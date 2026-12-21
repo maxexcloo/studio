@@ -22,6 +22,7 @@ import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
 import { flush, typeName, view } from "./civitai-options";
+import { InlineGallery } from "./inline-gallery";
 
 const PILL =
   "flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
@@ -293,6 +294,23 @@ export const feedHeight = (e: { model: CivitaiModel } | { item: CivitaiItem }, w
 /** A picture near a feed's width, where Civitai's address says which size it gives. */
 const wider = (url: string) => url.replace("/original=true/", "/width=1200/");
 
+/** An image or video's thumbnail, whole, and a still's larger picture over it once loaded. */
+export const Sample = (props: { thumbnail?: string; url?: string; still: boolean }) => (
+  <>
+    <Thumb src={props.thumbnail} class="object-contain!" />
+    <Show when={props.still && props.url}>
+      <img
+        src={wider(props.url!)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        class="absolute inset-0 size-full object-contain"
+      />
+    </Show>
+  </>
+);
+
 /** A model, image or video as a card in one column, its actions in reach under its picture. */
 export function FeedCard(
   props: TileProps & {
@@ -305,7 +323,7 @@ export function FeedCard(
 ) {
   const model = () => ("model" in props.of ? props.of.model : undefined);
   const item = () => ("item" in props.of ? props.of.item : undefined);
-  const cover = () => model()?.modelVersions?.[0]?.images?.[0];
+  const tileKey = () => (model() ? `model:${model()!.id}` : `media:${item()!.id}`);
   const label = () => model()?.name ?? mediaName(item()!);
   const about = () =>
     (model()
@@ -319,20 +337,49 @@ export function FeedCard(
       .filter(Boolean)
       .join(" · ");
   const prompt = () => item()?.generation?.prompt;
-  const still = () => (model() ? cover()?.type !== "video" : item()!.kind === "image");
+  // A model shows its version's samples; an image or video, itself.
+  const pictures = () =>
+    model()
+      ? (model()!.modelVersions?.[0]?.images ?? []).map((i) => ({
+          kind: i.type === "video" ? ("video" as const) : ("image" as const),
+          url: i.url,
+          thumbnail: i.thumbnail,
+        }))
+      : [
+          {
+            kind: item()!.kind === "video" ? ("video" as const) : ("image" as const),
+            url: item()!.url,
+            thumbnail: item()!.thumbnail,
+          },
+        ];
+  const slides = () =>
+    pictures().map((p, i) => ({
+      ...p,
+      key: `${tileKey()}:${i}`,
+      video: p.kind === "video" ? { file: p.url, poster: p.thumbnail } : undefined,
+    }));
   return (
     <article
-      data-tile={model() ? `model:${model()!.id}` : `media:${item()!.id}`}
+      data-tile={tileKey()}
       class="relative flex size-full flex-col overflow-hidden bg-surface md:rounded-lg"
     >
       <div
         class="flex shrink-0 items-center gap-3 px-4"
         style={{ height: `${scaled(FEED.head)}px` }}
       >
-        <div class="min-w-0 flex-1">
+        {/* It covers the card, so a press on its name or prompt opens it as its picture does. */}
+        <CardLink
+          href={props.href}
+          label={label()}
+          selecting={props.selecting}
+          selected={props.selected}
+          stretch
+          onPress={(e) => props.onClick(e)}
+          class="min-w-0 flex-1 focus-visible:status-focused"
+        >
           <h3 class="truncate text-base leading-5 font-medium">{label()}</h3>
           <p class="truncate text-xs text-muted">{about()}</p>
-        </div>
+        </CardLink>
         <Show when={item()?.generation?.tool === "ComfyUI"}>
           <Chip title="Has ComfyUI Metadata">Comfy</Chip>
         </Show>
@@ -346,35 +393,20 @@ export function FeedCard(
           <Tick on={props.selected} inline />
         </Show>
       </div>
-      {/* It covers the card, so a press on its name or prompt acts as one on its picture. */}
-      <CardLink
-        href={props.href}
-        label={label()}
-        selecting={props.selecting}
-        selected={props.selected}
-        stretch
-        onPress={(e) => props.onClick(e)}
-        class="min-h-0 w-full flex-1 bg-default focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+      <div
+        class={["min-h-0 w-full flex-1 bg-default", { "relative z-2": !props.selecting }]}
+        inert={props.selecting}
       >
-        <span class="relative block size-full overflow-hidden">
-          <Thumb src={cover()?.thumbnail ?? item()?.thumbnail} class="object-contain!" />
-          <Show when={still()}>
-            <img
-              src={wider(cover()?.url ?? item()?.url ?? "")}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              class="absolute inset-0 size-full object-contain"
+        <InlineGallery slides={slides()} onOpen={(_, e) => props.onClick(e)}>
+          {(i) => (
+            <Sample
+              thumbnail={pictures()[i()]?.thumbnail}
+              url={pictures()[i()]?.url}
+              still={pictures()[i()]?.kind === "image"}
             />
-          </Show>
-          <Show when={item()?.kind === "video"}>
-            <span class="absolute inset-0 m-auto grid size-14 place-items-center rounded-full bg-scrim text-on-media">
-              <Icon of={Play} class="size-6 fill-current" />
-            </span>
-          </Show>
-        </span>
-      </CardLink>
+          )}
+        </InlineGallery>
+      </div>
       <Show when={prompt()}>
         <p
           class="shrink-0 overflow-hidden px-4 pt-2 text-sm text-muted"

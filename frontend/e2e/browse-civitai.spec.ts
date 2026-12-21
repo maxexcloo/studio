@@ -328,3 +328,40 @@ test("Civitai's zoom steps its columns and keeps them after a reload @shared", a
   await page.reload();
   await expect(await zoom()).toHaveAttribute("aria-valuetext", after!);
 });
+
+test("A Civitai card pages through its samples in place and plays a video there", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // The stand-in's model with two more samples.
+  await page.route("**/api/plugins/civitai/models?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const images = json.items?.[0]?.modelVersions?.[0]?.images;
+    const first = images?.[0];
+    if (first)
+      for (const id of [12, 13]) images.push({ ...first, url: first.url.replace("9", String(id)) });
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Civitai");
+  const card = browser(page).locator("article[data-tile='model:7']");
+  await expect(card.getByText("1 of 3")).toBeVisible();
+  await card.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(card.getByText("2 of 3")).toBeVisible();
+  await card.getByRole("button", { name: "Open 2 of 3", exact: true }).press("ArrowRight");
+  await expect(card.getByText("3 of 3")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Next", exact: true })).toHaveCount(0);
+  await card.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(card.getByText("2 of 3")).toBeVisible();
+
+  // WebKit stalls on a routed video, so it fails to load in place of the stand-in's picture.
+  await page.route(`${civitaiMedia}/*.mp4`, (route) => route.abort());
+  await browser(page).getByText("Videos", { exact: true }).click();
+  const video = browser(page).locator("article[data-tile='media:10']");
+  await video.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(video.locator("video")).toBeAttached();
+  await expect(video.getByRole("button", { name: /^(Mute|Unmute)$/ })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Viewer", exact: true })).toHaveCount(0);
+  await video.getByRole("button", { name: "Open in Viewer", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Viewer", exact: true })).toBeAttached();
+});

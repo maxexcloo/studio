@@ -2,8 +2,6 @@ import {
   ArrowBigUp,
   Bookmark,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Ellipsis,
   EyeOff,
@@ -13,19 +11,18 @@ import {
   Sparkles,
   Type,
 } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact } from "../../lib/format";
 import { useRedditMetadata } from "../../queries/browse";
-import { reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
-import { InlineVideo } from "./inline-video";
+import { InlineGallery } from "./inline-gallery";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Dot, Flags, Posted } from "./reddit-meta";
 import { allImported, flush, listing, prefs, spot, veil } from "./reddit-state";
@@ -276,29 +273,6 @@ export function PostTile(props: CardProps & { square: boolean }) {
   );
 }
 
-/** Steps a post's gallery on or back in place, at its side's middle. */
-const Step = (props: {
-  label: string;
-  of: typeof ChevronLeft;
-  class: string;
-  onClick: () => void;
-}) => (
-  <button
-    type="button"
-    aria-label={props.label}
-    title={props.label}
-    class={[
-      "absolute inset-y-0 my-auto grid size-11 cursor-pointer place-items-center text-on-media outline-none [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus",
-      props.class,
-    ]}
-    onClick={() => props.onClick()}
-  >
-    <span class="grid size-8 place-items-center rounded-full bg-scrim">
-      <Icon of={props.of} class="size-4" />
-    </span>
-  </button>
-);
-
 /** Reddit's HTML as its text alone. */
 const textOf = (html: string) =>
   new DOMParser().parseFromString(html.replaceAll("</p>", "</p> "), "text/html").body.textContent;
@@ -307,13 +281,6 @@ const textOf = (html: string) =>
 export function PostCard(props: CardProps & { onOpenAt: (index: number) => void }) {
   const media = () => props.post.media ?? [];
   const [at, setAt] = createSignal(0);
-  let strip!: HTMLDivElement;
-  // A gallery steps on in place; the viewer opens on the one showing.
-  const step = (by: number) =>
-    strip.scrollTo({
-      left: (at() + by) * strip.clientWidth,
-      behavior: reducedMotion.matches ? "auto" : "smooth",
-    });
   const [shape, setShape] = createSignal<number>();
   const madeWith = useMadeWith(
     () => props.post,
@@ -364,76 +331,33 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           style={{ "aspect-ratio": String(ratio()) }}
           inert={props.selecting}
         >
-          <div
-            data-paging
-            ref={strip}
-            class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain no-scrollbar"
-            onScroll={(e: Event) => {
-              const el = e.currentTarget as HTMLElement;
-              setAt(Math.round(el.scrollLeft / el.clientWidth));
-            }}
+          <InlineGallery
+            slides={media().map((m, i) => ({
+              key: `${props.post.id}:${i}`,
+              kind: m.kind === "video" ? "video" : "image",
+              video:
+                m.kind === "video" && !veil(props.post)
+                  ? { file: m.file, stream: m.stream, poster: m.thumbnail }
+                  : undefined,
+            }))}
+            onAt={setAt}
+            onOpen={(i) => props.onOpenAt(i)}
           >
-            <For each={media()} keyed={(m) => m.path}>
-              {(m, i) => {
-                const picture = () => (
-                  <Picture
-                    src={m().thumbnail}
-                    full={m().kind === "image" ? m().file : undefined}
-                    contain
-                    blurred={!!veil(props.post)}
-                    onShape={(r) => {
-                      if (i() > 0) return;
-                      shapes.set(m().path, r);
-                      setShape(r);
-                    }}
-                  />
-                );
-                return (
-                  <Show
-                    when={m().kind === "video" && !veil(props.post)}
-                    fallback={
-                      <button
-                        type="button"
-                        aria-label={
-                          media().length > 1
-                            ? `Open ${i() + 1} of ${media().length}`
-                            : `Open ${m().kind === "video" ? "Video" : "Image"}`
-                        }
-                        class="relative size-full shrink-0 cursor-pointer snap-center overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
-                        onClick={() => props.onOpenAt(i())}
-                      >
-                        {picture()}
-                      </button>
-                    }
-                  >
-                    {/* A video plays where it is; its corner opens the viewer. */}
-                    <div class="relative size-full shrink-0 snap-center overflow-hidden">
-                      {picture()}
-                      <InlineVideo
-                        key={`${props.post.id}:${i()}`}
-                        file={m().file}
-                        stream={m().stream}
-                        poster={m().thumbnail}
-                        onExpand={() => props.onOpenAt(i())}
-                      />
-                    </div>
-                  </Show>
-                );
-              }}
-            </For>
-          </div>
+            {(i) => (
+              <Picture
+                src={media()[i()]?.thumbnail}
+                full={media()[i()]?.kind === "image" ? media()[i()]!.file : undefined}
+                contain
+                blurred={!!veil(props.post)}
+                onShape={(r) => {
+                  if (i() > 0) return;
+                  shapes.set(media()[0]!.path, r);
+                  setShape(r);
+                }}
+              />
+            )}
+          </InlineGallery>
           <Veil of={veil(props.post)} />
-          <Show when={media().length > 1}>
-            <span class={`${BADGE} pointer-events-none absolute right-3 bottom-3`}>
-              {at() + 1} / {media().length}
-            </span>
-            <Show when={at() > 0}>
-              <Step label="Previous" of={ChevronLeft} class="left-0" onClick={() => step(-1)} />
-            </Show>
-            <Show when={at() < media().length - 1}>
-              <Step label="Next" of={ChevronRight} class="right-0" onClick={() => step(1)} />
-            </Show>
-          </Show>
         </div>
       </Show>
       <Show when={!media().length && (props.post.link || excerpt())}>
