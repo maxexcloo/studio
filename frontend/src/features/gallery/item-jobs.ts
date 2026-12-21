@@ -71,8 +71,7 @@ export function useItemChoices() {
     editModel: () =>
       dflt(
         work.isSuccess ? work.data.editModel : undefined,
-        // Chat's edits run on Radiance alone.
-        models.loaded("image").filter((m) => !m.cloud && !!m.caps.edit),
+        models.loaded("image").filter((m) => !!m.caps.edit),
       ),
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
