@@ -59,10 +59,12 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
   );
   return list;
 };
-/** A LoRA's title by its ID, the ID itself while the Library names none. */
+/** A LoRA's title by its ID, the ID itself while the Library names none or is still loading. */
 export const useLoraTitle = () => {
   const entries = useLibraryItems(() => "loras");
-  const titles = createMemo(() => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])));
+  const titles = createMemo(
+    () => new Map((ready(entries) ?? []).map((e) => [e.id, e.name || e.id])),
+  );
   return (name: string) => titles().get(name) ?? name;
 };
 /** The LoRAs Radiance offers for a model, or every installed one. */

@@ -4,6 +4,7 @@ import { createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { JSONValue } from "../../api/types.gen";
 import { useRunCall } from "../../queries/chat";
+import { useLoraTitle } from "../../queries/library";
 import { modelName, useMediaModels, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -32,6 +33,7 @@ export function CallEditor(props: {
   const run = useRunCall(true);
   const media = useMediaModels();
   const models = useModels();
+  const titleOf = useLoraTitle();
   // The editor starts from the call as it was: a call without a count made one, and one that took
   // no words of its own, as an edit from a template, has an empty field for them.
   const before = untrack(() => ({
@@ -103,6 +105,7 @@ export function CallEditor(props: {
             <PickerChip
               label="Model"
               tall
+              useDefault={{ differs: !!inputs().model, reset: () => set({ model: "" }) }}
               text={
                 current()?.name ||
                 (inputs().model
@@ -147,10 +150,10 @@ export function CallEditor(props: {
               {(l) => (
                 <Chip
                   size="sm"
-                  removeLabel={`Remove ${l.name}`}
+                  removeLabel={`Remove ${titleOf(l.name)}`}
                   onRemove={() => set({ loras: inputs().loras.filter((x) => x !== l) })}
                 >
-                  {l.strength === undefined ? l.name : `${l.name} ${l.strength}`}
+                  {l.strength === undefined ? titleOf(l.name) : `${titleOf(l.name)} ${l.strength}`}
                 </Chip>
               )}
             </For>
