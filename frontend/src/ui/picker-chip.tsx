@@ -14,6 +14,8 @@ type ChipProps = {
   icon?: JSX.Element;
   active?: boolean;
   disabled?: boolean;
+  /** A plain icon button, as a field's own tools beside it are. */
+  ghost?: boolean;
   /** Chips beside full-height controls, such as the actions row, match them. */
   size?: "md" | "sm";
   /** The wide popup, for pickers that browse a library: its height is fixed and its parts scroll (`picker.tsx`). */
@@ -67,7 +69,7 @@ export function PickerChip(props: ChipProps) {
         <Button
           {...p}
           size={props.size ?? "sm"}
-          variant={props.active ? "accent" : "secondary"}
+          variant={props.active ? "accent" : props.ghost ? "ghost" : "secondary"}
           disabled={props.disabled}
           label={named() ? undefined : props.label}
           // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.

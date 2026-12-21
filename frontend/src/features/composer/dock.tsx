@@ -46,6 +46,7 @@ import { ComposerDrawer } from "./drawer";
 import { ModelChip } from "./model-chip";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { undoProposal } from "./proposal";
+import { RecentChip } from "./recent";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
 import { CurrentModel, readCurrent, usePromptText } from "./submit";
@@ -302,6 +303,7 @@ export function Dock() {
               } ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
             />
             <Show when={expanded()}>
+              <RecentChip />
               <PromptTools />
             </Show>
             <Show when={expanded() && !held()}>

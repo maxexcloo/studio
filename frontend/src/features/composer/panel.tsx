@@ -143,6 +143,33 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
+  // The output switch: first on the tools row, at the left of a desktop's one row.
+  const output = () => (
+    <Show when={!iterating()}>
+      <Segmented<Kind>
+        label="Output"
+        value={composer.kind}
+        // On a gallery, each output is its page, whose kind the composer then takes.
+        href={kindAt(`/${page()}`) ? (k) => GALLERIES[k] : undefined}
+        onChange={(k) =>
+          kindAt(`/${page()}`) ? navigate(GALLERIES[k], { scroll: false }) : switchKind(k)
+        }
+        options={outputs().map((o) => ({
+          value: o.value,
+          title: desktop() && !compact() ? undefined : o.name,
+          label:
+            desktop() && !compact() ? (
+              o.name
+            ) : (
+              <>
+                <Icon of={o.icon} class="size-5" />
+                <span class="sr-only">{o.name}</span>
+              </>
+            ),
+        }))}
+      />
+    </Show>
+  );
   const lesser = () => (
     <>
       <SeedChip />
@@ -184,6 +211,7 @@ function Expanded(props: PanelProps) {
         </div>
       </Show>
       <div class={desktop() ? "flex items-start gap-1.5" : "space-y-1"}>
+        <Show when={desktop()}>{output()}</Show>
         <div
           ref={chips}
           role="group"
@@ -243,35 +271,12 @@ function Expanded(props: PanelProps) {
           class={["flex items-center gap-1", desktop() ? "shrink-0" : "min-h-11 flex-wrap"]}
         >
           <NextFrame when={props.flush}>
-            <Show when={!iterating()}>
-              <Segmented<Kind>
-                label="Output"
-                value={composer.kind}
-                // On a gallery, each output is its page, whose kind the composer then takes.
-                href={kindAt(`/${page()}`) ? (k) => GALLERIES[k] : undefined}
-                onChange={(k) =>
-                  kindAt(`/${page()}`) ? navigate(GALLERIES[k], { scroll: false }) : switchKind(k)
-                }
-                options={outputs().map((o) => ({
-                  value: o.value,
-                  title: desktop() && !compact() ? undefined : o.name,
-                  label:
-                    desktop() && !compact() ? (
-                      o.name
-                    ) : (
-                      <>
-                        <Icon of={o.icon} class="size-5" />
-                        <span class="sr-only">{o.name}</span>
-                      </>
-                    ),
-                }))}
-              />
-            </Show>
+            <Show when={!desktop()}>{output()}</Show>
             <Show
               when={undoable()}
               fallback={
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   label="Clear"
                   onClick={() => {
                     const restoreMode = leaveModes(),
@@ -290,7 +295,7 @@ function Expanded(props: PanelProps) {
             >
               {(u) => (
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   label="Undo Clear"
                   onClick={() => {
                     u().run();
@@ -301,7 +306,6 @@ function Expanded(props: PanelProps) {
                 </Button>
               )}
             </Show>
-            <RecentChip />
             <Show when={gen.current()} fallback={send(() => "")}>
               <Estimate job={gen.job()}>{send}</Estimate>
             </Show>
