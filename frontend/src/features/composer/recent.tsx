@@ -1,6 +1,7 @@
 import { History, Pin, X } from "lucide";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
 
+import { ready } from "../../queries/client";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -98,7 +99,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
                   <span class="line-clamp-2 break-words">{d().prompt}</span>
                   <Show when={d().model}>
                     <span class="block text-xs text-muted">
-                      {modelName(models.data, d().model)}
+                      {modelName(ready(models), d().model)}
                     </span>
                   </Show>
                 </Choice>

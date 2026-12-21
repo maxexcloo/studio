@@ -130,7 +130,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         compose(
           () =>
             void askMask(
-              () => editPicture(m, model),
+              () => editPicture(m, model, false),
               () => leave(() => navigate(from, { replace: true, scroll: false })),
             ).catch(referenceFailed),
         );

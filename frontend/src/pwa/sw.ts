@@ -2,7 +2,7 @@
 // the app badge. Browsers check for a new worker on each navigation; a new build takes over at once,
 // the page offers a reload and its shell serves the next navigation.
 import type { PushNotification } from "../api/types.gen.ts";
-import { strategy } from "./routing.ts";
+import { isShellClient, strategy } from "./routing.ts";
 
 declare const __SHELL__: string[];
 declare const __VERSION__: string;
@@ -68,8 +68,9 @@ sw.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL(String(event.notification.data), sw.location.origin).href;
   const open = async () => {
-    // An open Studio routes there itself (`features/shell/app.tsx`) rather than reloading.
-    const [client] = await sw.clients.matchAll({ includeUncontrolled: true, type: "window" });
+    // An open Studio shell routes there itself (`features/shell/app.tsx`) rather than reloading.
+    const clients = await sw.clients.matchAll({ includeUncontrolled: true, type: "window" });
+    const client = clients.find((c) => isShellClient(c.url, sw.location.origin));
     if (client) {
       client.postMessage({ open: url });
       await client.focus().catch(() => {});

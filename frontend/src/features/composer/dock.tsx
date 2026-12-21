@@ -15,6 +15,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { departing, leave } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
+import { reportError } from "../../queries/client";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
@@ -134,8 +135,12 @@ export function Dock() {
   createEffect(source, (id) => {
     if (!id) return;
     void (async () => {
-      from = await fetchItem(id);
-      recreate(from);
+      try {
+        from = await fetchItem(id);
+        recreate(from);
+      } catch (e) {
+        reportError(e);
+      }
       // Staged once: a reload keeps the draft as edited since rather than recreating it again.
       if (untrack(source) === id) navigate("/create", { replace: true });
     })();

@@ -1,6 +1,14 @@
 import { useNavigate } from "@solidjs/router";
 // Turning the draft into a run: the request Studio takes, why Generate is blocked, and sending it.
-import { createContext, createMemo, createSignal, flush, untrack, useContext } from "solid-js";
+import {
+  createContext,
+  createMemo,
+  createSignal,
+  flush,
+  snapshot,
+  untrack,
+  useContext,
+} from "solid-js";
 
 import { firstReady, modelName } from "../../data/models";
 import { checkJob, uploading, useCompareRun } from "../../queries/composer";
@@ -163,7 +171,9 @@ function blockers(
         label: `Turn Off ${unusable > 1 ? `${unusable} LoRAs` : "LoRA"}`,
         apply: () =>
           updateDraft({
-            loras: d.loras.map((l) => (loras!.includes(l.name) ? l : { ...l, enabled: false })),
+            loras: snapshot(d.loras).map((l) =>
+              loras!.includes(l.name) ? l : { ...l, enabled: false },
+            ),
           }),
       },
     },

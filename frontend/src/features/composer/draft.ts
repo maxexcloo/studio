@@ -167,9 +167,9 @@ const shelve = (kind: Kind, d: Draft, taken = d.prompt) =>
   });
 
 /** Switches to a kind and replaces its draft, offering Undo when that drops a prompt of its own. */
-function replaceDraft(kind: Kind, next: Draft) {
+function replaceDraft(kind: Kind, next: Draft, undo = true) {
   const before = snapshot(composer[kind]);
-  if (before.prompt.trim() && before.prompt !== next.prompt) {
+  if (undo && before.prompt.trim() && before.prompt !== next.prompt) {
     shelve(kind, before);
     undoable("Draft replaced", () => {
       setShelf({ [kind]: unshelve(kind, before.prompt) });
@@ -186,7 +186,7 @@ function replaceDraft(kind: Kind, next: Draft) {
 /** Swaps the current output's draft with one from its shelf, which takes the current one's place. */
 export function swapDraft(d: Draft) {
   const kind = composer.kind,
-    next = snapshot(d),
+    next = { ...fresh(kind), ...snapshot(d) },
     current = snapshot(composer[kind]);
   shelve(kind, current, next.prompt);
   setComposer((c) => {
@@ -334,15 +334,21 @@ export async function addItemReference(m: StoreMedia) {
 }
 
 /** Edit in Composer: the image draft, on `model` if given, edits the item's picture (a video's last frame). */
-export async function editPicture(m: StoreMedia, model?: string) {
+export async function editPicture(m: StoreMedia, model?: string, undo = true) {
   const id = await referenceOf(m);
-  replaceDraft("image", {
-    ...snapshot(composer.image),
-    ...(model && { model }),
-    prompt: "",
-    references: [id],
-    mask: "",
-  });
+  replaceDraft(
+    "image",
+    {
+      ...snapshot(composer.image),
+      ...(model && { model }),
+      prompt: "",
+      references: [id],
+      mask: "",
+      compare: null,
+      parentId: undefined,
+    },
+    undo,
+  );
 }
 
 /** Animate in Composer: the video draft starts from the item as its first frame. */

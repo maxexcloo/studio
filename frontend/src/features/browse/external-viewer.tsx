@@ -13,7 +13,13 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
-import { besideMedia, pauseAll, viewerOptions, zoomShortcuts } from "../viewer/slides";
+import {
+  besideMedia,
+  pauseAll,
+  releaseVideo,
+  viewerOptions,
+  zoomShortcuts,
+} from "../viewer/slides";
 import { swipeToPage } from "../viewer/zoom";
 import { setViewing } from "./open";
 
@@ -150,6 +156,7 @@ export function ExternalViewer(props: {
     viewer.on("contentDeactivate", ({ content }) =>
       content.element?.querySelector("video")?.pause(),
     );
+    viewer.on("contentDestroy", ({ content }) => releaseVideo(content.element));
     // oxlint-disable-next-line solid/reactivity
     viewer.on("change", () => {
       setIndex(viewer.currIndex);
