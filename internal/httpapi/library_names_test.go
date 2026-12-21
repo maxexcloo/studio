@@ -36,7 +36,7 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	var facets store.GalleryFacets
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
-		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label == "Film Grain (Qwen)" && len(facets.Models) == 7 && facets.Models[0].Count == 4 {
+		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label == "Film Grain (Qwen)" && len(facets.Models) == 7 && facets.Models[0].Count == 4 && facets.Models[6].Label == "Grok Imagine Video 1.5 Lite" {
 			break
 		}
 	}
