@@ -323,10 +323,12 @@ func (s *service) fork(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 }
 
-// listedTool is a tool as the chat model sees it, with the title people read.
+// listedTool is a tool as the chat model sees it, with the title people read and whether a person
+// may run its calls again.
 type listedTool struct {
 	radiance.ToolDefinition
 	Title string `json:"title"`
+	Rerun bool   `json:"rerun,omitempty"`
 }
 
 func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -336,7 +338,7 @@ func (s *service) listTools(w http.ResponseWriter, r *http.Request, a store.Acco
 			continue
 		}
 		schema := tool.Schema(a.Role == store.Administrator)
-		out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, tool.Title}
+		out[name] = listedTool{radiance.ToolDefinition{Name: name, Description: tool.Description, Parameters: schema}, tool.Title, rerunnable[name]}
 	}
 	plugin.JSON(w, 200, out)
 }

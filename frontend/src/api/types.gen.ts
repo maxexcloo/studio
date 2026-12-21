@@ -1684,6 +1684,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "POST /api/plugins/chat/conversations/{id}/calls/{callId}/run": {
+    params: { "callId": string; "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "arguments"?: JSONValue; };
+    response: ChatConversation;
+    transport: "json";
+  };
   "POST /api/plugins/chat/conversations/{id}/fork": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2682,7 +2690,7 @@ export type ChatFile = { "id": number; "mime": string; "name": string; "size": n
 
 export type ChatInspection = { "issue"?: string; "reason"?: string; "status": string; };
 
-export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "title": string; };
+export type ChatListedTool = { "description": string; "name": string; "parameters": JSONValue; "rerun"?: boolean; "title": string; };
 
 export type ChatLoraPick = { "name": string; "reason": string; "strength": number; };
 

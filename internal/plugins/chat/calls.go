@@ -1,0 +1,164 @@
+package chat
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// rerunnable are the tools that queue work, whose calls a person may run again from their card.
+var rerunnable = map[string]bool{"animate": true, "edit_image": true, "generate": true, "more_like_this": true, "reuse": true}
+
+// callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
+// tool refused. It fails only when a stop ends the turn.
+func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+	switch {
+	case err == nil:
+		return result, nil
+	case errors.Is(err, context.Canceled) || errors.Is(err, errStopped) || errors.Is(context.Cause(ctx), errStopped):
+		slog.Info("Chat tool call cancelled", "conversation", c.ID, "tool", name, "error", cmp.Or(context.Cause(ctx), err))
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		return map[string]string{"error": "Tool call was cancelled"}, nil
+	}
+	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
+}
+
+// runCall runs a call from the thread again as the person's own turn, with the arguments the form
+// gives in place of its own. The new call and its result join the thread through the tool's usual
+// checks, the result telling the model the person ran it and what they changed; no reply follows.
+func (s *service) runCall(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	var form struct {
+		Arguments json.RawMessage `json:"arguments,omitempty"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	c, err := s.lookup(ctx, a.ID, r.PathValue("id"))
+	if !respond(w, err) {
+		return
+	}
+	records, err := s.records(ctx, a.ID, c.ID, 0, true)
+	if !respond(w, err) {
+		return
+	}
+	var call radiance.ChatCall
+	for _, m := range records {
+		if i := slices.IndexFunc(m.Calls, func(k radiance.ChatCall) bool { return k.ID == r.PathValue("callId") }); i >= 0 {
+			call = m.Calls[i]
+		}
+	}
+	name := call.Function.Name
+	tool, ok := s.Tools[name]
+	if !ok || !rerunnable[name] || !allowedTool(name, tool, a) {
+		respond(w, errInput)
+		return
+	}
+	args := json.RawMessage(call.Function.Arguments)
+	if len(form.Arguments) > 0 {
+		args = form.Arguments
+	}
+	changed, err := changedArguments(json.RawMessage(call.Function.Arguments), args)
+	if err != nil {
+		respond(w, errInput)
+		return
+	}
+	again := radiance.ChatCall{ID: rand.Text(), Type: "function", Function: radiance.ChatFunction{Name: name, Arguments: string(args)}}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping || s.Context.Err() != nil {
+		respond(w, errStopping)
+		return
+	}
+	var saved []Message
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,error='',updated_at=?
+			WHERE id=? AND account_id=? AND status<>'running' RETURNING `+fields, rand.Text(), time.Now().UnixMilli(), c.ID, a.ID))
+		if errors.Is(err, sql.ErrNoRows) {
+			return errRunning
+		}
+		if err == nil {
+			saved, err = appendMessages(ctx, tx, c, Message{ChatMessage: radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{again}}})
+		}
+		return err
+	})
+	if !respond(w, err) {
+		return
+	}
+	s.Publish(a.ID, "conversation.changed", c)
+	s.Publish(a.ID, "message", map[string]any{"conversationId": c.ID, "message": saved[0]})
+	work, cancel := context.WithCancelCause(s.Context)
+	s.running[c.ID] = cancel
+	s.wg.Go(func() {
+		result, err := s.callTool(work, a, c, name, tool, assistantArguments(name, args))
+		if err == nil {
+			err = s.save(work, a.ID, c, &saved, Message{ChatMessage: radiance.ChatMessage{Role: "tool", ToolCallID: again.ID, Content: ranByPerson(result, changed)}})
+		}
+		s.mu.Lock()
+		delete(s.running, c.ID)
+		s.mu.Unlock()
+		s.finish(work, a, c, nil, err)
+		if err == nil || errors.Is(context.Cause(work), errStopped) {
+			s.next(a.ID, c.ID, nil)
+		}
+		cancel(nil)
+	})
+	plugin.JSON(w, 202, c)
+}
+
+// changedArguments names, A–Z, the arguments of a call that differ from its earlier ones, which
+// must be a JSON object.
+func changedArguments(before, after json.RawMessage) ([]string, error) {
+	var was, now map[string]any
+	if err := json.Unmarshal(after, &now); err != nil || now == nil {
+		return nil, errInput
+	}
+	_ = json.Unmarshal(before, &was)
+	var changed []string
+	for key, value := range now {
+		if !reflect.DeepEqual(was[key], value) {
+			changed = append(changed, key)
+		}
+	}
+	for key := range was {
+		if _, kept := now[key]; !kept {
+			changed = append(changed, key)
+		}
+	}
+	slices.Sort(changed)
+	return changed, nil
+}
+
+// ranByPerson is a rerun's result as the model reads it, telling it the person ran the call.
+func ranByPerson(result any, changed []string) string {
+	note := "The person ran this call again themselves from its card in the chat."
+	if len(changed) > 0 {
+		note = "The person ran this call again themselves from its card in the chat, changing " + strings.Join(changed, ", ") + "."
+	}
+	raw, _ := json.Marshal(result)
+	var fields map[string]any
+	if json.Unmarshal(raw, &fields) != nil || fields == nil {
+		fields = map[string]any{"result": json.RawMessage(raw)}
+	}
+	fields["person"] = note
+	out, _ := json.Marshal(fields)
+	return string(out)
+}

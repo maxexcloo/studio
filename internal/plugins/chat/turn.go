@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -859,18 +858,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 						}
 					}
 				}
-				result, err = tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
-				if err != nil {
-					if errors.Is(err, context.Canceled) || errors.Is(err, errStopped) || errors.Is(context.Cause(ctx), errStopped) {
-						slog.Info("Chat tool call cancelled", "conversation", c.ID, "tool", name, "error", cmp.Or(context.Cause(ctx), err))
-						// The reply is saved with its calls.
-						if ctx.Err() != nil {
-							return nil, err
-						}
-						result = map[string]string{"error": "Tool call was cancelled"}
-					} else {
-						result = map[string]string{"error": plugin.ToolRefusal(err)}
-					}
+				// The reply is saved with its calls.
+				if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {
+					return nil, err
 				}
 			}
 			if images, ok := result.(plugin.Images); ok {
