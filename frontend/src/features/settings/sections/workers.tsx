@@ -14,6 +14,7 @@ import {
 import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
+import { confirmAction } from "../../../ui/dialogs";
 import { Empty } from "../../../ui/empty";
 import { Group, Preview } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
@@ -176,9 +177,27 @@ export function Unfinished() {
       {label}
     </Button>
   );
+  // Stopping an account's work confirms, as the queue's Stop All does.
+  const stopAll = (account: string, ids: number[]) => (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() =>
+        confirmAction({
+          title: "Stop All Generations",
+          action: "Stop All",
+          body: `Stops ${account}'s ${count(ids.length, "waiting or running generation")}. Results already saving are kept.`,
+          danger: true,
+          run: () => act.mutate({ action: "stop", ids }),
+        })
+      }
+    >
+      Stop All
+    </Button>
+  );
   return (
     <Group
-      title={status() === "failed" ? "Failed & Cancelled" : "Running and Queued"}
+      title={status() === "failed" ? "Failed & Cancelled" : "Running & Queued"}
       hint={
         maintenance.data &&
         `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
@@ -205,7 +224,7 @@ export function Unfinished() {
               <Row label={account()} hint={count(list().length, "item")}>
                 <Show when={list().length > 1}>
                   <div class="flex gap-2">
-                    <Show when={status() === "failed"} fallback={button("Stop All", "stop", ids())}>
+                    <Show when={status() === "failed"} fallback={stopAll(account(), ids())}>
                       {button("Retry All", "retry", ids())}
                       {button("Clear All", "clear", ids())}
                     </Show>
