@@ -110,8 +110,14 @@ export function Choice(props: {
 }
 
 /** Puts a popup's settings back to the model's own, from its title row; shown only once one differs. */
-export const UseDefault = (props: { onClick: () => void }) => (
-  <Button size="sm" variant="ghost" class="-mr-2 text-muted" onClick={() => props.onClick()}>
+export const UseDefault = (props: { onClick: () => void; disabled?: boolean }) => (
+  <Button
+    size="sm"
+    variant="ghost"
+    class="-mr-2 text-muted"
+    disabled={props.disabled}
+    onClick={() => props.onClick()}
+  >
     Use Default
   </Button>
 );

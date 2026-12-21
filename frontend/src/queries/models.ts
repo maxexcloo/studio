@@ -67,22 +67,23 @@ export type MediaModel = {
   resolutions?: string[];
 };
 
+/** A Radiance model as model pickers list it. */
+export const localModel = (m: Model): MediaModel => ({
+  id: m.id,
+  name: m.name,
+  state: m.state,
+  cloud: false,
+  family: m.familyName ?? "Other",
+  caps: m.capabilities,
+});
+
 function mediaModels(
   models: Model[],
   cloud: CloudGenerationModel[],
   kind: "image" | "video" | "audio",
 ) {
   return [
-    ...models
-      .filter((m) => makes(m, kind))
-      .map((m): MediaModel => ({
-        id: m.id,
-        name: m.name,
-        state: m.state,
-        cloud: false,
-        family: m.familyName ?? "Other",
-        caps: m.capabilities,
-      })),
+    ...models.filter((m) => makes(m, kind)).map(localModel),
     ...cloud
       .filter((m) => m.kind === kind)
       .map((m): MediaModel => ({
