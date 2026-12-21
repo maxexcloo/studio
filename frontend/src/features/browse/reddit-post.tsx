@@ -13,7 +13,7 @@ import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { Embedded } from "./embedded";
 import type { Reddit } from "./reddit-actions";
-import { Byline, Counts, Flags, Posted } from "./reddit-cards";
+import { Byline, Counts, Flags, Posted } from "./reddit-meta";
 import { openText } from "./reddit-state";
 
 const BLOCKS: Record<string, string> = {
