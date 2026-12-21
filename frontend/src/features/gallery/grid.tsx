@@ -48,14 +48,19 @@ type GridProps = {
   onEnd: () => void;
   /** Asks for newer items as the start comes near; a date jump pages them in above. */
   onStart?: () => void;
-  /** Holds the first tile in place even at the top, while items load above it. */
-  holdTop?: boolean;
-  /** Exposes the rows, for the date scrubber's jumps. */
-  ref?: (api: { scrollToDay: (day: string) => boolean }) => void;
+  /** A date jump's day: the grid lands on it once laid out, holding its place even at the top while items load above it. */
+  jump?: string;
+  /** Exposes the rows, for the date scrubber's jumps and thumb. */
+  ref?: (api: GridApi) => void;
 };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
+export type GridApi = {
+  scrollToDay: (day: string) => boolean;
+  /** The day at a scroll offset and how far through it the view is. */
+  place: (scrolled: number) => { day: string; f: number } | undefined;
+};
 type Placed = { item: StoreMedia; box: Box };
 const EMPTY = layout([], 0, 1, 0);
 
@@ -100,7 +105,7 @@ export function Grid(props: GridProps) {
       lineRows,
       // The view's top in the grid: changes above it keep the tiles after them as they were. A
       // jump's newer pages arrive above it even at its top.
-      Math.max(props.scroller().scrollTop - margin(), props.holdTop ? 1 : 0),
+      Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0),
       { gap: tileGap(), line: scaled(LINE) },
     ] as const;
     return untrack(() => layout(...args));
@@ -109,7 +114,7 @@ export function Grid(props: GridProps) {
   const pin = createHeldPlace(
     () => props.scroller(),
     margin,
-    () => props.holdTop,
+    () => props.jump,
     built,
   );
   const sizes = createMemo(() => rows().map((r) => r.height));
@@ -178,10 +183,32 @@ export function Grid(props: GridProps) {
   });
   onSettled(() => {
     props.ref?.({
+      // The day lands where the grid starts at the top, clear of the sticky toolbar.
       scrollToDay: (day) => {
         const top = built().days.get(day);
-        if (top !== undefined) props.scroller().scrollTo({ top: top + margin() });
+        if (top !== undefined) props.scroller().scrollTo({ top });
         return top !== undefined;
+      },
+      // A line sliding from the view's top to its foot as it scrolls from the start to the end, so
+      // the first and last days are reached.
+      place: (scrolled) => {
+        const s = props.scroller(),
+          end = s.scrollHeight - s.clientHeight,
+          y = scrolled + (end > 0 ? (scrolled / end) * (s.clientHeight - margin()) : 0);
+        let day: string | undefined,
+          from = 0,
+          to = built().height;
+        for (const [d, top] of built().days) {
+          if (top > y) {
+            to = top;
+            break;
+          }
+          day = d;
+          from = top;
+        }
+        return day === undefined
+          ? undefined
+          : { day, f: Math.min(1, (y - from) / Math.max(1, to - from)) };
       },
     });
   });
@@ -257,7 +284,9 @@ export function Grid(props: GridProps) {
         ref={grid}
         {...input.handlers}
         class="relative w-full touch-pan-x touch-pan-y no-callout pointer-coarse:select-none"
-        style={{ height: `${virtual.total()}px` }}
+        // From the layout rather than the virtualiser, so a place held as items arrive above it isn't
+        // clamped to the height before them.
+        style={{ height: `${built().height}px` }}
       >
         <For each={drawn()} keyed={(i) => i}>
           {(i) => (

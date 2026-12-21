@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
+import { documentScroller } from "../../lib/document-scroll";
 import { count, shortDate } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
@@ -14,6 +15,8 @@ const label = (period: string) => shortDate(new Date(`${period}T12:00`));
 export function Scrubber(props: {
   days: Day[];
   scroller: () => HTMLElement;
+  /** The day at a scroll offset and how far through it the view is. */
+  place: (top: number) => { day: string; f: number } | undefined;
   jump: (period: string) => void;
 }) {
   const total = createMemo(() => props.days.reduce((n, d) => n + d.items, 0));
@@ -26,6 +29,7 @@ export function Scrubber(props: {
       return at;
     });
   });
+  const index = createMemo(() => new Map(props.days.map((d, i) => [d.period, i])));
   const [active, setActive] = createSignal<number>();
   let track!: HTMLDivElement, thumb: HTMLDivElement | undefined;
 
@@ -42,22 +46,28 @@ export function Scrubber(props: {
     return dayOf(Math.max(0, (y - r.top) / r.height));
   };
   // Scrolling announces every frame; only another day changes the slider's value.
-  let announced = "";
+  let announced = "",
+    now = 0;
   const announce = (i: number) => {
     const d = props.days[i];
     if (!d || announced === `${i} ${d.period}`) return;
     announced = `${i} ${d.period}`;
+    now = i;
     track.setAttribute("aria-valuenow", String(i));
     track.setAttribute("aria-valuetext", label(d.period));
   };
-  // The thumb and the slider's value follow the scroll position directly, so scrolling never re-renders.
+  // The thumb and the slider's value follow the day in view, as the track lays days out, rather than
+  // how much of the list has loaded; scrolling never re-renders.
   createEffect(
     () => props.scroller(),
     (s) => {
       const sync = (top: number) => {
-        const at = top / Math.max(1, s.scrollHeight - s.clientHeight);
-        if (thumb)
-          thumb.style.transform = `translateY(${at * (track.clientHeight - thumb.offsetHeight)}px)`;
+        const p = props.place(top),
+          i = p && index().get(p.day),
+          at = i === undefined ? 0 : starts()[i] + (p!.f * props.days[i].items) / total(),
+          y = thumb && at * (track.clientHeight - thumb.offsetHeight);
+        // Moved once every reader of this frame has read, so none of them forces a restyle.
+        queueMicrotask(() => thumb && (thumb.style.transform = `translateY(${y}px)`));
         if (active() === undefined) announce(dayOf(at));
       };
       sync(s.scrollTop);
@@ -85,7 +95,7 @@ export function Scrubber(props: {
     setActive();
   };
   const keys = (e: KeyboardEvent) => {
-    const i = active() ?? 0,
+    const i = active() ?? now,
       step = { ArrowDown: 1, ArrowUp: -1, PageDown: 7, PageUp: -7, Home: -Infinity, End: Infinity }[
         e.key
       ];
@@ -103,6 +113,10 @@ export function Scrubber(props: {
       aria-valuemin={0}
       aria-valuemax={props.days.length - 1}
       onKeyDown={keys}
+      // Over a pane, which isn't the track's container, the wheel would scroll nothing.
+      onWheel={(e) => {
+        if (props.scroller() !== documentScroller()) props.scroller().scrollBy(0, e.deltaY);
+      }}
       onPointerDown={(e) => {
         track.setPointerCapture(e.pointerId);
         from = e.clientY;

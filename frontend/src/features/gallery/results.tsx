@@ -23,7 +23,7 @@ import { TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
 import { filterOf, activeCount, narrowed } from "./filters";
-import { Grid } from "./grid";
+import { Grid, type GridApi } from "./grid";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
@@ -103,7 +103,7 @@ export function Results(props: {
   const lines = createMemo(
     () => new Map(desktop() ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const) : []),
   );
-  let grid: { scrollToDay: (day: string) => boolean } | undefined;
+  let grid: GridApi | undefined;
   const scrubbing = () =>
     (props.days?.length ?? 0) > 3 && (c().sort === "newest" || c().sort === "oldest");
   const more = () => {
@@ -225,7 +225,7 @@ export function Results(props: {
               pane={props.pane}
               onEnd={more}
               onStart={moreNewer}
-              holdTop={!!jumped()}
+              jump={jumped()?.day}
               ref={(g) => (grid = g)}
             />
           </div>
@@ -250,6 +250,7 @@ export function Results(props: {
         <Scrubber
           days={c().sort === "oldest" ? [...props.days!].reverse() : props.days!}
           scroller={props.scroller}
+          place={(top) => grid?.place(top)}
           jump={jump}
         />
       </Show>

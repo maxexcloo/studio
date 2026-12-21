@@ -6,17 +6,20 @@ import { BAND, type Layout } from "./layout";
 /**
  * Holds the grid's place as results arrive or leave above the view: the view moves by as much as
  * the first tile in it moved, in the same frame. Appended pages move nothing, so a fling keeps
- * going. Returns `pin`, which keeps an item's tile where it is through the next change.
+ * going. A date jump lands on its day once that is laid out, even if newer items arrived with it,
+ * and holds its place even at the top. Returns `pin`, which keeps an item's tile where it is
+ * through the next change.
  */
 export function createHeldPlace(
   scroller: Accessor<HTMLElement>,
   margin: Accessor<number>,
-  holdTop: Accessor<boolean | undefined>,
+  jump: Accessor<string | undefined>,
   built: Accessor<Layout>,
 ) {
   let anchor: { key: number; top: number } | undefined;
   let recorded = 0,
-    laid: Layout | undefined;
+    laid: Layout | undefined,
+    landed: string | undefined;
   const remember = (scrolled: number, layout = built()) => {
     recorded = scrolled;
     const top = scrolled - margin(),
@@ -28,16 +31,30 @@ export function createHeldPlace(
         if (t.cell.type === "media" && y >= top && (!first || y < first.top))
           first = { key: t.cell.item.id, top: y };
       }
-    anchor = first && (top > 0 || holdTop()) ? first : undefined;
+    anchor = first && (top > 0 || jump()) ? first : undefined;
   };
   createEffect(built, (next) => {
     // A scroll whose frame hasn't run yet is read against the layout it was made in.
     const scrolled = scroller().scrollTop;
     if (laid && scrolled !== recorded) remember(scrolled, laid);
     laid = next;
+    const day = jump(),
+      at = day === undefined ? undefined : next.days.get(day);
+    if (day !== landed && at !== undefined) {
+      scroller().scrollTop = at;
+      remember(scroller().scrollTop, next);
+      landed = day;
+      return;
+    }
+    if (day === undefined) landed = undefined;
     const a = anchor;
     const y = a && next.tops.get(a.key);
-    if (!a || y === undefined || y === a.top) return;
+    // With the tile it held gone, as from a new list, it holds the first one in view from here on.
+    if (!a || y === undefined) {
+      remember(scrolled, next);
+      return;
+    }
+    if (y === a.top) return;
     anchor = { key: a.key, top: y };
     scroller().scrollTop += y - a.top;
     recorded = scroller().scrollTop;

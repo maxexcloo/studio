@@ -49,8 +49,10 @@ export function Gallery(props: { kind: Kind }) {
   );
   const timeline = useTimeline(filter);
   useNarrowHistory(() => props.kind);
-  useScrollMemory(view, () =>
-    JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
+  useScrollMemory(
+    view,
+    () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
+    () => !!transient(props.kind).jump,
   );
   // Runs and comparisons count their own records, not the gallery's items.
   const total = () =>

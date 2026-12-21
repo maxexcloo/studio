@@ -34,8 +34,15 @@ export function useNarrowHistory(kind: () => Kind) {
   });
 }
 
-/** Where each list was left, so coming back to a view (or a run's chip removed) returns to the same place. */
-export function useScrollMemory(scroller: () => HTMLElement | undefined, key: () => string) {
+/**
+ * Where each list was left, so coming back to a view (or a run's chip removed) returns to the same
+ * place. A list that `lands` itself, as a date jump does, is left where it lands.
+ */
+export function useScrollMemory(
+  scroller: () => HTMLElement | undefined,
+  key: () => string,
+  lands: () => boolean,
+) {
   const places = new Map<string, number>();
   let top = 0;
   createEffect(scroller, (el, was) => {
@@ -65,6 +72,7 @@ export function useScrollMemory(scroller: () => HTMLElement | undefined, key: ()
     // The first list opens at its top already; scrolling there late would undo a scroll made meanwhile.
     if (prev === undefined) return;
     places.set(prev, top);
+    if (lands()) return;
     const target = places.get(next) ?? 0;
     let f1 = 0,
       f2 = 0;
