@@ -1,5 +1,5 @@
 import { ChevronDown, Layers, Palette, RefreshCw, Sparkles } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
@@ -77,8 +77,17 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
   const [round, setRound] = createSignal(0);
   // Refresh moves away from the changes it showed.
   const [offered, setOffered] = createSignal<string[]>([]);
+  // The prompt once typing pauses, so each keystroke doesn't ask the writer again.
+  const [prompt, setPrompt] = createSignal(draft().prompt.trim());
+  createEffect(
+    () => draft().prompt.trim(),
+    (text) => {
+      const t = setTimeout(() => setPrompt(text), 600);
+      return () => clearTimeout(t);
+    },
+  );
   const suggestions = useChoices(
-    () => ["suggest", current()?.id, draft().prompt.trim(), round()],
+    () => ["suggest", current()?.id, prompt(), round()],
     async () =>
       (
         (
@@ -86,7 +95,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
             action: "suggest",
             model: props.model,
             generationModel: current()?.id,
-            prompt: draft().prompt,
+            prompt: prompt(),
             offered: offered(),
           })
         ).steps ?? []
