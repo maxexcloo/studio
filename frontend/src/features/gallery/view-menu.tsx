@@ -13,10 +13,10 @@ import {
   useViews,
 } from "../../queries/views";
 import { Button } from "../../ui/button";
+import { askText, confirmAction } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
-import { askText, confirmAction } from "./dialogs";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
@@ -80,8 +80,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const viewItems = (): MenuItem[] => [
     ...VIEWS.filter(
       ([v]) =>
-        (v !== "comparisons" || hasPlugin(me, "compare")) &&
-        (v !== "dream" || hasPlugin(me, "dream")),
+        // Neither comparisons nor Dream make audio.
+        (v !== "comparisons" || (props.kind !== "audio" && hasPlugin(me, "compare"))) &&
+        (v !== "dream" || (props.kind !== "audio" && hasPlugin(me, "dream"))),
     ).map(([v, l, page], i) => ({
       divider: i === 0,
       label: l,

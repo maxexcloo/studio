@@ -36,14 +36,14 @@ export default function Taste() {
       <div class="space-y-6 pb-8">
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Asks
-          title="Learnt Avoidances"
-          hint="Things you often ask to leave out. Chat and Dream avoid them until you remove them."
-          asks={asks("avoid")}
-        />
-        <Asks
           title="Often Asked For"
           hint="Things you often ask for. Studio leans towards them."
           asks={asks("want")}
+        />
+        <Asks
+          title="Learnt Avoidances"
+          hint="Things you often ask to leave out. Chat and Dream avoid them until you remove them."
+          asks={asks("avoid")}
         />
         <Learnt
           traits={taste.data!.learnt.liked ?? []}

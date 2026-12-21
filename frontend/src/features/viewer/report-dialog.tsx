@@ -1,5 +1,5 @@
 import { ScanSearch } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useSubmit } from "../../queries/jobs";
@@ -25,13 +25,23 @@ const REASONS: Record<string, string> = {
 };
 
 /** Report, loaded when it first opens. */
-export default function Report(props: { item: StoreMedia; onClose: () => void }) {
+export default function Report(props: { item: StoreMedia; open: boolean; onClose: () => void }) {
   const rating = useRating(),
     submit = useSubmit(),
     inspect = useInspect(),
     vision = useVisionModel();
   const [reason, setReason] = createSignal("", { ownedWrite: true });
   const [other, setOther] = createSignal("", { ownedWrite: true });
+  // Each opening starts afresh.
+  createEffect(
+    () => props.open,
+    (o) => {
+      if (!o) return;
+      setReason("");
+      setOther("");
+      inspect.reset();
+    },
+  );
   const issue = () => (reason() === "Other" ? other().trim() : reason());
   const send = (fix: boolean) => {
     const m = props.item;
@@ -59,7 +69,25 @@ export default function Report(props: { item: StoreMedia; onClose: () => void })
       if (r.issue && r.issue in REASONS) setReason(r.issue);
     }, noop);
   return (
-    <Modal open onOpenChange={(o) => !o && props.onClose()} title="Report" size="lg">
+    <Modal
+      open={props.open}
+      onOpenChange={(o) => !o && props.onClose()}
+      title="Report"
+      size="lg"
+      footer={
+        <DialogFooter>
+          <Button variant="secondary" disabled={!issue()} onClick={() => send(false)}>
+            Report Only
+          </Button>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button disabled={!issue() || !props.item.prompt} onClick={() => send(true)}>
+            Fix & Run Again
+          </Button>
+        </DialogFooter>
+      }
+    >
       <div class="space-y-4">
         <p class="text-sm text-muted">
           What's wrong with {props.item.title}? Studio learns from reports and can fix it on another
@@ -113,14 +141,6 @@ export default function Report(props: { item: StoreMedia; onClose: () => void })
             Inspect Image
           </Button>
         </div>
-        <DialogFooter>
-          <Button variant="tertiary" disabled={!issue()} onClick={() => send(false)}>
-            Report Only
-          </Button>
-          <Button disabled={!issue() || !props.item.prompt} onClick={() => send(true)}>
-            Fix and Run Again
-          </Button>
-        </DialogFooter>
       </div>
     </Modal>
   );

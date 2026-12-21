@@ -55,6 +55,8 @@ export type Trail = {
   text: string;
   /** Whether a step is being made. */
   making: boolean;
+  /** Whether it is pinned atop the list, by its first step's set. */
+  pinned: boolean;
 };
 
 const COVERS = 3;
@@ -66,7 +68,7 @@ export function useSteps() {
   const sets = useQuery(() => queries.allSets(trails));
   const known = createMemo(() => {
     const found = new Map<string, Trail>();
-    for (const { id, originRef: ref = "", name, latest, cover } of sets.data ?? []) {
+    for (const { id, originRef: ref = "", name, latest, cover, pinned } of sets.data ?? []) {
       const t = found.get(ref);
       const covers = t?.covers ?? [];
       found.set(ref, {
@@ -78,6 +80,7 @@ export function useSteps() {
         first: id,
         text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
         making: false,
+        pinned: !!t?.pinned || !!pinned,
       });
     }
     return [...found.values()];
@@ -224,6 +227,7 @@ export function useSteps() {
         first: t?.first,
         text: `${t?.text ?? ""}\n${name.toLowerCase()}`,
         making: true,
+        pinned: !!t?.pinned,
       });
     }
     return [...found.values()].sort((a, b) => b.latest - a.latest);

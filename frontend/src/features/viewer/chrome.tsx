@@ -4,7 +4,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
-import { desktop } from "../../lib/viewport";
+import { desktop, wide } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
@@ -58,6 +58,7 @@ export function ViewerChrome(props: {
   retry?: () => void;
 }) {
   const it = () => props.item;
+  const roomyBar = () => desktop() && (wide() || !props.wide);
   // The bars mount hidden and fade in from the next frame, with the opening zoom, rather than
   // painting over the gallery before PhotoSwipe's own transitions start.
   const [shown, setShown] = createSignal(false, { ownedWrite: true });
@@ -69,6 +70,7 @@ export function ViewerChrome(props: {
       <Show when={it().kind === "audio"}>
         <div
           data-theme="dark"
+          data-preset={document.documentElement.dataset.preset}
           class="pointer-events-none fixed left-0 z-(--layer-screen) text-on-media"
           style={{
             top: `${bars().top}px`,
@@ -210,7 +212,13 @@ export function ViewerChrome(props: {
               </div>
             </Show>
             {/* The actions sit centred; desktop keeps Thumbnails at their left and Zoom at their right. */}
-            <div class={["relative flex w-full", desktop() ? "px-36" : "px-1"]}>
+            {/* Beside the panel on a tablet the media is too narrow for both: Zoom goes, keys and pinch still zoom. */}
+            <div
+              class={[
+                "relative flex w-full",
+                desktop() ? (roomyBar() ? "px-36" : "px-14") : "px-1",
+              ]}
+            >
               <Show when={desktop() && props.opened && !comparing(it())}>
                 <div class="absolute inset-y-0 left-1 flex items-center">
                   <ActionButton
@@ -227,7 +235,7 @@ export function ViewerChrome(props: {
               <div class="@container flex min-w-0 flex-1 justify-center">
                 <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
               </div>
-              <Show when={desktop() && it().kind === "image" && !comparing(it())}>
+              <Show when={roomyBar() && it().kind === "image" && !comparing(it())}>
                 <div class="absolute inset-y-0 right-1 flex items-center">
                   <ZoomControls by={props.zoom} />
                 </div>
@@ -238,7 +246,7 @@ export function ViewerChrome(props: {
         <Show when={props.wide}>
           <aside
             aria-label="Details"
-            class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pb-6 text-foreground"
+            class="pointer-events-auto absolute right-0 bottom-0 overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
             style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
           >
             <Show when={props.opened}>

@@ -1,11 +1,42 @@
-let follow: ((id: number) => void) | undefined;
-let reveal: ((id: number) => void) | undefined;
+let follow: ((id: number) => boolean) | undefined;
+let reveal: ((id: number) => boolean) | undefined;
 let pending: ReturnType<typeof setTimeout> | undefined;
+let wanted: { id: number; timer: ReturnType<typeof setTimeout> } | undefined;
+
+const clearWanted = () => {
+  if (!wanted) return;
+  clearTimeout(wanted.timer);
+  wanted = undefined;
+};
+
+/** Scrolls a rendered `[data-id]` tile in any view (Chat, Iterate, Runs, etc.) into view. */
+function revealElement(id: number, focus: boolean) {
+  const el = document.querySelector<HTMLElement>(`[data-id="${id}"]:not([inert] *)`);
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  const pane = el.closest<HTMLElement>(".pane");
+  const bounds = pane ? pane.getBoundingClientRect() : { top: 56, bottom: innerHeight - 80 };
+  if (r.top < bounds.top || r.bottom > bounds.bottom)
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+  if (focus) {
+    const target = el.matches("button, a, [tabindex]")
+      ? el
+      : (el.querySelector<HTMLElement>("button, a, [tabindex]") ?? el);
+    target.focus({ preventScroll: true });
+  }
+  return true;
+}
 
 /** The gallery on screen registers how to bring a tile into view and focus it, and to follow the viewer. */
-export const registerReveal = (run: (id: number) => void, track: (id: number) => void) => {
+export const registerReveal = (run: (id: number) => boolean, track: (id: number) => boolean) => {
   follow = track;
   reveal = run;
+  if (wanted) {
+    const { id } = wanted;
+    requestAnimationFrame(() => {
+      if (reveal === run && run(id)) clearWanted();
+    });
+  }
   return () => {
     if (reveal === run) {
       follow = undefined;
@@ -14,12 +45,23 @@ export const registerReveal = (run: (id: number) => void, track: (id: number) =>
   };
 };
 /** Scrolls the item's tile into view instantly, without focusing it, once the viewer paging behind it pauses. */
-export const followTile = (id: number) => {
+export const followTile = (id: number, scoped = false) => {
   clearTimeout(pending);
-  pending = setTimeout(() => follow?.(id), 300);
+  pending = setTimeout(() => {
+    if (!scoped && follow?.(id)) return;
+    revealElement(id, false);
+  }, 300);
 };
 /** Scrolls the item's tile into view and focuses it, as the viewer does on close. */
-export const revealTile = (id: number) => {
+export const revealTile = (id: number, scoped = false) => {
   clearTimeout(pending);
-  reveal?.(id);
+  clearWanted();
+  if (!scoped && reveal?.(id)) return;
+  if (revealElement(id, true)) return;
+  if (!scoped) {
+    wanted = {
+      id,
+      timer: setTimeout(clearWanted, 2000),
+    };
+  }
 };

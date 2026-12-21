@@ -8,10 +8,10 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, Ideas, Suggested, Templates } from "./assistant-parts";
-import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
@@ -82,7 +82,7 @@ function Tools() {
     );
   return (
     <>
-      <Chip
+      <PickerChip
         label="AI Tools"
         panel
         tall
@@ -176,10 +176,25 @@ function Tools() {
             </Show>
           </div>
         )}
-      </Chip>
-      <Modal open={custom()} onOpenChange={setCustom} title="Custom" size="md">
+      </PickerChip>
+      <Modal
+        open={custom()}
+        onOpenChange={setCustom}
+        title="Custom"
+        size="md"
+        footer={
+          <DialogFooter>
+            <Button variant="tertiary" onClick={() => setCustom(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="custom-change-form" disabled={!change().trim()}>
+              Change Prompt
+            </Button>
+          </DialogFooter>
+        }
+      >
         <form
-          class="space-y-3"
+          id="custom-change-form"
           onSubmit={(e) => {
             e.preventDefault();
             setCustom(false);
@@ -194,14 +209,6 @@ function Tools() {
             placeholder="Make it a winter scene at dusk"
             rows={3}
           />
-          <DialogFooter>
-            <Button variant="tertiary" onClick={() => setCustom(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!change().trim()}>
-              Change Prompt
-            </Button>
-          </DialogFooter>
         </form>
       </Modal>
     </>

@@ -17,8 +17,8 @@ import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Ring, Tick } from "../../ui/selection-bar";
 import { typeName, view } from "./civitai-options";
-import { Ring, Tick } from "./tick";
 
 const compact = new Intl.NumberFormat("en-AU", { notation: "compact" }).format;
 export const PILL =

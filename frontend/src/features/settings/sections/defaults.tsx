@@ -12,11 +12,11 @@ import {
   useStudioDefaults,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
-import { askText } from "../../gallery/dialogs";
 import { DefaultRows, DefaultsGroup } from "./default-rows";
 
 /** Defaults: what new work starts with for this account, overriding Studio's defaults. */

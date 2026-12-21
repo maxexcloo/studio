@@ -1,4 +1,4 @@
-import { Clock, Globe, Link as LinkIcon, Rss, Search, User, X, type IconNode } from "lucide";
+import { Clock, Globe, Link as LinkIcon, Rss, Search, User, type IconNode } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -166,21 +166,13 @@ export function SearchField(props: {
         onChange={setText}
         icon={<Icon of={Search} />}
         inputmode="search"
+        enterkeyhint="search"
         autocomplete="off"
+        onClear={() => {
+          setText("");
+          if (spot().q) go({ q: "" });
+        }}
       />
-      <Show when={text()}>
-        <button
-          type="button"
-          aria-label="Clear Search"
-          class="absolute top-0 right-0 grid h-full w-10 cursor-pointer place-items-center text-muted hover:text-foreground"
-          onClick={() => {
-            setText("");
-            if (spot().q) go({ q: "" });
-          }}
-        >
-          <Icon of={X} />
-        </button>
-      </Show>
       <Show when={active() && rows().length}>
         {/* On phones it takes the screen's width under the header. */}
         <div

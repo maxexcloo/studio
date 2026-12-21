@@ -45,7 +45,7 @@ export function useGridInput(
       last = id;
       return;
     }
-    navigate(viewerPath(item(id)!));
+    navigate(viewerPath(item(id)!), { scroll: false });
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
   const arrows: Record<string, number> = {

@@ -5,6 +5,7 @@ import type { ChatMessage, ChatVersions } from "../../api/types.gen";
 import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { TextArea } from "../../ui/text-field";
@@ -146,21 +147,20 @@ export function Reply(props: {
           </Actions>
         </div>
       </Show>
-      <Show when={choosing()}>
-        <Modal open onOpenChange={setChoosing} title="Regenerate With" size="sm">
-          <ChatModelList
-            model={props.message.stats?.model ?? props.model ?? ""}
-            onPick={(model) => {
-              setChoosing(false);
-              regenerate.mutate({
-                id: props.id,
-                model,
-                messageId: props.message.id,
-              });
-            }}
-          />
-        </Modal>
-      </Show>
+      {/* Kept mounted, so it animates closed. */}
+      <Modal open={choosing()} onOpenChange={setChoosing} title="Regenerate With" size="sm">
+        <ChatModelList
+          model={props.message.stats?.model ?? props.model ?? ""}
+          onPick={(model) => {
+            setChoosing(false);
+            regenerate.mutate({
+              id: props.id,
+              model,
+              messageId: props.message.id,
+            });
+          }}
+        />
+      </Modal>
     </div>
   );
 }
@@ -245,11 +245,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
               } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed()) save();
             }}
           />
-          <Show when={edit.error}>
-            <p role="alert" class="text-sm text-danger">
-              {edit.error!.message}
-            </p>
-          </Show>
+          <Show when={edit.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
           <div class="flex justify-end gap-2">
             <Button variant="tertiary" size="sm" onClick={cancel}>
               Cancel

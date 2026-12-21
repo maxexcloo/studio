@@ -1,11 +1,13 @@
 import { History } from "lucide";
-import { createSignal, createStore, Show, snapshot, untrack } from "solid-js";
+import { createMemo, createSignal, createStore, Show, snapshot, untrack } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { useLibraryItems, useSaveItem, type LibraryKind } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
+import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -45,14 +47,16 @@ export const blank = (kind: string, from?: LibraryEntry): LibraryEntry => ({
 
 /** The record editor: Name, ID, Description, the kind's form and Advanced JSON. Records the account may not change open read-only. */
 export function Editor() {
+  // Kept while its sheet slides away.
+  const shown = createMemo((prev?: Request) => request() ?? prev);
   return (
-    <Show when={request()} keyed>
-      {(r) => <Form request={r} onClose={() => setRequest(undefined)} />}
+    <Show when={shown()} keyed>
+      {(r) => <Form open={!!request()} request={r} onClose={() => setRequest(undefined)} />}
     </Show>
   );
 }
 
-function Form(props: { request: Request; onClose: () => void }) {
+function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const save = useSaveItem(true);
   const me = useMe();
   const filesShown = useFilesShown();
@@ -80,20 +84,24 @@ function Form(props: { request: Request; onClose: () => void }) {
   const title = () => `${verb()} ${NOUN[entry.kind] ?? "Record"}`.trim();
   return (
     <Sheet
-      open
+      open={props.open}
       onOpenChange={(open) => !open && props.onClose()}
       title={title()}
       placement="right"
       tall
       footer={
-        <div class="flex items-center gap-2">
-          <Show when={editable() && !isNew() && props.request.entry.version > 1}>
-            <Button variant="ghost" onClick={() => setShowVersions((v) => !v)}>
-              <Icon of={History} />
-              Versions
-            </Button>
-          </Show>
-          <span class="flex-1" />
+        <DialogFooter
+          leading={
+            editable() &&
+            !isNew() &&
+            props.request.entry.version > 1 && (
+              <Button variant="ghost" onClick={() => setShowVersions((v) => !v)}>
+                <Icon of={History} />
+                Versions
+              </Button>
+            )
+          }
+        >
           <Show when={editable()} fallback={<Button onClick={() => props.onClose()}>Close</Button>}>
             <Button variant="tertiary" onClick={() => props.onClose()}>
               Cancel
@@ -102,7 +110,7 @@ function Form(props: { request: Request; onClose: () => void }) {
               {isNew() ? "Create" : "Save"}
             </Button>
           </Show>
-        </div>
+        </DialogFooter>
       }
     >
       <form
@@ -114,11 +122,7 @@ function Form(props: { request: Request; onClose: () => void }) {
         }}
       >
         <Show when={save.error}>
-          {(error) => (
-            <p role="alert" class="rounded-md bg-default px-3 py-2 text-sm text-danger">
-              {error().message}
-            </p>
-          )}
+          {(error) => <ErrorMessage boxed>{error().message}</ErrorMessage>}
         </Show>
         <Show when={restored()}>
           {(v) => (
@@ -232,7 +236,7 @@ function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
         class="font-mono text-xs!"
       />
       <Show when={bad()}>
-        <p class="text-xs text-danger">Invalid JSON. The form keeps the last valid value.</p>
+        <ErrorMessage>Invalid JSON. The form keeps the last valid value.</ErrorMessage>
       </Show>
     </div>
   );

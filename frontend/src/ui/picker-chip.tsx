@@ -2,9 +2,9 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronDown } from "lucide";
 import { createContext, Show, useContext } from "solid-js";
 
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Popup } from "../../ui/popup";
+import { Button } from "./button";
+import { Icon } from "./icon";
+import { Popup } from "./popup";
 
 type ChipProps = {
   /** The popup's title and, for chips with an icon or no text, the accessible name. */
@@ -37,8 +37,8 @@ type ChipProps = {
 /** True while the chip row has outgrown its line, so chips with an icon drop their names. */
 export const CompactChips = createContext<() => boolean>(() => false);
 
-/** A composer chip: a pill that opens its picker, anchored on desktop and a sheet on phones. */
-export function Chip(props: ChipProps) {
+/** A picker chip, as the composer's: a button that opens its picker, anchored on desktop and a sheet on phones. */
+export function PickerChip(props: ChipProps) {
   const compact = useContext(CompactChips);
   const named = () => !!props.text && !(props.icon && compact());
   return (
@@ -59,10 +59,7 @@ export function Chip(props: ChipProps) {
           label={named() ? undefined : props.label}
           // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.
           aria-label={props.icon || !props.text ? props.label : undefined}
-          class={[
-            "gap-1.5 [&_svg]:size-4",
-            props.shrink && named() ? "min-w-0 shrink" : "shrink-0",
-          ]}
+          class={["gap-1.5", props.shrink && named() ? "min-w-0 shrink" : "shrink-0"]}
         >
           {props.icon}
           <Show when={named()}>
@@ -79,7 +76,7 @@ export function Chip(props: ChipProps) {
   );
 }
 
-/** One row of a picker list; `on` marks the current choice. */
+/** One row of a picker list; `on` marks the current choice with a check at its end. */
 export function Choice(props: {
   on?: boolean;
   disabled?: boolean;
@@ -102,11 +99,11 @@ export function Choice(props: {
     >
       {props.lead}
       <span class="min-w-0 flex-1">{props.children}</span>
-      <Show when={props.on && !props.badged}>
-        <Icon of={Check} class="shrink-0" />
-      </Show>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>
+      </Show>
+      <Show when={props.on && !props.badged}>
+        <Icon of={Check} class="shrink-0" />
       </Show>
     </button>
   );

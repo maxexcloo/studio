@@ -1,3 +1,4 @@
+import { Download, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -14,20 +15,22 @@ import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup, RATING_OPTIONS, RATINGS } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { openEditor } from "./editor";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport, Toolbar } from "./parts";
+import { dataOf, ImportExport } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
 type Sort = "added" | "family" | "name";
 const SORTS: SortChoice<Sort>[][] = [
   [
-    { value: "added", label: "Added", order: ["Oldest First", "Newest First"] },
+    { value: "added", label: "Added", order: ["Newest First", "Oldest First"] },
     { value: "family", label: "Family" },
     { value: "name", label: "Name", order: ["A–Z", "Z–A"] },
   ],
@@ -36,12 +39,6 @@ const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
   descending: false,
 });
-const compare = (by: Sort) => (a: LibraryEntry, b: LibraryEntry) =>
-  (by === "added"
-    ? (a.savedAt ?? 0) - (b.savedAt ?? 0)
-    : by === "family"
-      ? (dataOf(a).family ?? "").localeCompare(dataOf(b).family ?? "")
-      : 0) || byName(a, b);
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
@@ -49,6 +46,8 @@ export function Loras() {
   const [status, setStatus] = createSignal<Status | "">("");
   const [rating, setRating] = createSignal("");
   const [testing, setTesting] = createSignal<LibraryEntry>();
+  // Kept while its dialog closes.
+  const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
   const loras = useLibraryItems(() => "loras");
   const ratings = useLoraRatings();
   const me = useMe();
@@ -69,6 +68,14 @@ export function Loras() {
     const family = dataOf(l).family;
     return family && (familyMap().get(family) ?? family);
   };
+  // Added lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
+  const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
+    sign *
+      (by === "added"
+        ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
+        : by === "family"
+          ? (familyOf(a) || "").localeCompare(familyOf(b) || "")
+          : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (loras.data ?? [])
       .filter(
@@ -90,7 +97,7 @@ export function Loras() {
               ? !l.installed
               : l.installed && (status() === "installed" || l.outdated))),
       )
-      .sort((a, b) => (sorting.descending ? -1 : 1) * compare(sorting.by)(a, b)),
+      .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
   const groups = createMemo(() => (shown().length ? [shown()] : []));
   const revealed = useRevealed(groups, (rows) => rows, 12);
@@ -169,6 +176,7 @@ export function Loras() {
             {
               section: "Export",
               label: "Export LoRAs",
+              icon: <Icon of={Download} />,
               onSelect: () => location.assign("/api/plugins/library/export/loras"),
             },
             ...(hasPlugin(me, "civitai")
@@ -176,6 +184,7 @@ export function Loras() {
                   {
                     section: "Updates",
                     label: "Check for Updates",
+                    icon: <Icon of={RefreshCw} />,
                     hint: checked()
                       ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
                       : undefined,
@@ -225,8 +234,8 @@ export function Loras() {
           </For>
         </Group>
       </Show>
-      <Show when={testing()}>
-        {(l) => <LoraTest lora={l()} onClose={() => setTesting(undefined)} />}
+      <Show when={tested()} keyed>
+        {(l) => <LoraTest open={!!testing()} lora={l} onClose={() => setTesting(undefined)} />}
       </Show>
     </>
   );

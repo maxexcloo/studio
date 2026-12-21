@@ -286,22 +286,27 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	plugin.JSON(w, http.StatusOK, result)
 }
 
-func (a API) titleSet(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct{ Title string }
+func (a API) updateSet(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var form struct {
+		Title  *string
+		Pinned *bool
+	}
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	title := strings.TrimSpace(form.Title)
-	if len(title) > store.MaxTitle {
-		plugin.Problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
-		return
+	if form.Title != nil {
+		*form.Title = strings.TrimSpace(*form.Title)
+		if len(*form.Title) > store.MaxTitle {
+			plugin.Problem(w, http.StatusBadRequest, "Keep the set title within its length limit")
+			return
+		}
 	}
 	set, ok := plugin.PathID(w, r, "set", "set")
 	if !ok {
 		return
 	}
 	filter := store.GalleryFilter{Set: set}
-	err := a.DB.TitleSet(r.Context(), session.Account.ID, set, title)
+	err := a.DB.UpdateSet(r.Context(), session.Account.ID, set, form.Title, form.Pinned)
 	var found []store.GallerySet
 	if err == nil {
 		found, err = a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)

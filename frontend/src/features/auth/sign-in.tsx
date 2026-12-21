@@ -5,7 +5,7 @@ import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 import { queryClient } from "../../queries/client";
 import { appPath, DESTINATION, signIn, useSignInInfo } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Mark } from "../../ui/mark";
 import { TextField } from "../../ui/text-field";
 
@@ -54,13 +54,7 @@ export default function SignIn() {
         <Loading
           fallback={
             <Card>
-              <p
-                role="status"
-                class="flex items-center justify-center gap-2 py-6 text-sm text-muted"
-              >
-                <Spinner />
-                Loading Studio
-              </p>
+              <LoadingState label="Loading Studio" compact />
             </Card>
           }
         >

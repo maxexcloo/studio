@@ -10,6 +10,7 @@ import { type Model } from "../../queries/models";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
+import { group } from "../../ui/menu-items";
 import { page } from "../shell/pages";
 import { useItemActions } from "./actions";
 import type { Differs } from "./differences";
@@ -17,7 +18,6 @@ import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
 import { BAND, HEADING, layout, LINE, type Box, type Cell, type Layout } from "./layout";
 import { fonts, lineRows } from "./line-rows";
-import { group } from "./menu-parts";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
@@ -65,7 +65,7 @@ const EMPTY = layout([], 0, 1, 0);
  * on the tile it was opened on.
  */
 export function Grid(props: GridProps) {
-  const actions = useItemActions();
+  const actions = useItemActions({ keys: "gallery" });
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
   // Tiles within the first screen load first; read once, as reading it can force a layout.
@@ -211,21 +211,23 @@ export function Grid(props: GridProps) {
     const top = built().tops.get(id);
     const height = rows()[Math.floor((top ?? 0) / BAND)]?.tiles.find((t) => t.cell.item.id === id)
       ?.box.height;
-    if (top === undefined || height === undefined) return;
+    if (top === undefined || height === undefined) return false;
     const s = props.scroller(),
       seen = s.clientHeight - parseFloat(getComputedStyle(props.pane).scrollPaddingBottom),
       view = s.scrollTop - margin();
-    if (top >= view && top + height <= view + seen) return;
-    s.scrollTo({ top: top + height / 2 + margin() - seen / 2, behavior: "instant" });
+    if (top < view || top + height > view + seen)
+      s.scrollTo({ top: Math.max(0, top + height / 2 + margin() - seen / 2), behavior: "instant" });
+    return true;
   };
   // Follows a tile, then focuses it once it is rendered.
   const reveal = (id: number) => {
-    follow(id);
+    if (!follow(id)) return false;
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true }),
       ),
     );
+    return true;
   };
   createEffect(
     () => page() === galleryPage(props.kind),
@@ -254,7 +256,7 @@ export function Grid(props: GridProps) {
       <div
         ref={grid}
         {...input.handlers}
-        class="relative w-full touch-pan-x touch-pan-y [-webkit-touch-callout:none] pointer-coarse:select-none"
+        class="relative w-full touch-pan-x touch-pan-y no-callout pointer-coarse:select-none"
         style={{ height: `${virtual.total()}px` }}
       >
         <For each={drawn()} keyed={(i) => i}>

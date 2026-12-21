@@ -9,6 +9,7 @@ import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { Ring, Tick } from "../../ui/selection-bar";
 import { CORNER, HoverClip } from "./clip";
 import type { Box } from "./layout";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
@@ -246,20 +247,10 @@ export function Tile(props: {
       </Show>
       <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
       <Show when={props.selecting}>
-        <span
-          class={`absolute top-(--tile-inset) left-(--tile-inset) grid size-6 place-items-center rounded-full border-2 ${
-            props.selected
-              ? "tick border-on-media bg-accent text-accent-foreground"
-              : "border-on-media/80 bg-veil"
-          }`}
-        >
-          <Show when={props.selected}>
-            <Icon of={Check} class="size-3.5" />
-          </Show>
-        </span>
+        <Tick on={props.selected} />
       </Show>
       <Show when={props.selected}>
-        <span class="pointer-events-none absolute inset-0 rounded-tile ring-3 ring-accent ring-inset" />
+        <Ring />
       </Show>
     </div>
   );

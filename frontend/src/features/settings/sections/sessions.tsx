@@ -4,9 +4,8 @@ import { dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
-import { Group } from "../../../ui/group";
+import { Group, Preview } from "../../../ui/group";
 import { Row } from "../../../ui/row";
-import { Preview } from "../form";
 
 /** Where this account was signed in most recently, this device first; Sign Out Others ends the rest. */
 export default function Sessions() {

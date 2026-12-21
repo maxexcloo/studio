@@ -17,7 +17,7 @@ export function Versions(props: {
     () => props.id,
   );
   return (
-    <div class="divide-y divide-separator rounded-lg bg-surface px-4">
+    <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
       <For each={versions.data} fallback={<Empty>No earlier versions.</Empty>}>
         {(v) => (
           <div class="flex min-h-row items-center gap-3 py-2">

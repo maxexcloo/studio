@@ -88,7 +88,7 @@ function List() {
     );
   };
   return (
-    <div class="space-y-3 pb-4">
+    <div class="flex flex-1 flex-col gap-3 pb-4">
       <Show
         when={results().length}
         fallback={<Empty title="No Discards">This week's discards show here.</Empty>}

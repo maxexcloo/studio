@@ -1,23 +1,14 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createMemo, Errored, Loading, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 
-import {
-  documentScroller,
-  holdFixed,
-  keepPlace,
-  placeOf,
-  restoreNow,
-  scrollWithWindow,
-} from "../../lib/document-scroll";
-import { pan } from "../../lib/drag";
-import { GAP, strip } from "../../lib/strip";
-import { desktop } from "../../lib/viewport";
+import { documentScroller, keepPlace, placeOf, scrollWithWindow } from "../../lib/document-scroll";
+import { desktop, wide } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
-import { fadeIn } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { LoadingState } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { leaving, page, scrollers } from "../shell/pages";
+import { BESIDE, usePaneSwipe } from "../shell/pane-swipe";
 import { current, deleting, setCurrent, setDeleting, setShown, shown } from "./current";
 import { ChatKeys } from "./keys";
 import { handover, setHandover } from "./links";
@@ -25,17 +16,28 @@ import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
 import { Thread } from "./thread";
 
-/** Chat: the list as a sidebar beside the thread on desktop; on phones the list or the thread. */
+/**
+ * Chat: the list as a sidebar beside the thread on wide screens; on portrait tablets and phones the
+ * list or the thread, as Iterate's.
+ */
 export default function Chat() {
+  const location = useLocation();
+  const atList = () => !wide() && location.pathname === "/chat" && !handover();
   return (
     <div class="flex h-full">
       <Show when={desktop()} fallback={<PhonePanes />}>
-        <aside aria-label="Chats" class="flex w-80 shrink-0 flex-col border-r border-separator p-3">
+        <aside
+          aria-label="Chats"
+          hidden={!wide() && !atList()}
+          class="flex min-w-0 flex-1 flex-col p-3 max-lg:animate-view-enter lg:w-80 lg:flex-none lg:border-r lg:border-separator"
+        >
           <ChatList />
         </aside>
-        <Loading fallback={<LoadingState label="Loading Chat" />}>
-          <Open />
-        </Loading>
+        <div hidden={atList()} class="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Loading fallback={<LoadingState label="Loading Chat" />}>
+            <Open />
+          </Loading>
+        </div>
       </Show>
       <Dialogs />
       <Show when={page() === "chat"}>
@@ -63,9 +65,9 @@ function Open() {
     handover() ? "new" : (linked() ?? current() ?? chatItems(chats.data)[0]?.id ?? "new"),
   );
   createEffect(id, (chat) => void setShown(chat));
-  // A bare `/chat` takes the address of the chat it shows; on phones it is the list.
+  // A bare `/chat` takes the address of the chat it shows; where there is no room beside it, it is the list.
   createEffect(
-    () => (location.pathname === "/chat" && (desktop() || handover()) ? id() : undefined),
+    () => (location.pathname === "/chat" && (wide() || handover()) ? id() : undefined),
     (chat) => {
       if (chat) navigate(`/chat/${chat}`, { replace: true, scroll: false });
     },
@@ -73,19 +75,22 @@ function Open() {
   return (
     <Errored
       fallback={(_e, reset) => (
-        <div class="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-muted">
+        <Empty
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCurrent(undefined);
+                navigate("/chat", { replace: true, scroll: false });
+                reset();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
           This chat couldn't load.
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setCurrent(undefined);
-              navigate("/chat", { replace: true });
-              reset();
-            }}
-          >
-            Retry
-          </Button>
-        </div>
+        </Empty>
       )}
     >
       <Thread id={id()} />
@@ -111,7 +116,7 @@ function Dialogs() {
         const list = deleting()!;
         if (list.some((c) => c.id === current())) {
           setCurrent(undefined);
-          navigate("/chat", { replace: true });
+          navigate("/chat", { replace: true, scroll: false });
         }
         void remove.mutate(list).then((results) => {
           if (!selecting()) return;
@@ -132,8 +137,7 @@ function Dialogs() {
 /**
  * A phone's list and open chat, one showing at a time in the page's flow so the window scrolls it
  * (lib/document-scroll.ts), each keeping its own place. The route picks the pane (`/chat` is the
- * list); a sideways drag slides the other in beside it, and one carried far enough or flicked
- * changes the route.
+ * list); a sideways drag slides the other in beside it (shell/pane-swipe.ts).
  */
 function PhonePanes() {
   const location = useLocation();
@@ -144,7 +148,7 @@ function PhonePanes() {
       ? location.pathname === "/chat" && !handover()
       : leaving()?.page === "chat" && !!was,
   );
-  let list!: HTMLElement, thread!: HTMLElement;
+  let root!: HTMLDivElement, list!: HTMLElement, thread!: HTMLElement;
   const key = (listed: boolean) => (listed ? "chat:list" : `chat:${shown() ?? "new"}`);
   createEffect(
     () => (page() === "chat" ? key(atList()) : undefined),
@@ -154,92 +158,27 @@ function PhonePanes() {
       return scrollWithWindow("page", owner);
     },
   );
-  let letGo: (() => void) | undefined;
-  // The shown pane, then the other, `side` along from it.
-  const panes = () => (atList() ? [list, thread] : [thread, list]);
-  const side = () => (atList() ? 1 : -1);
-  const slider = strip({
-    place: (x) => {
-      const [from, to] = panes();
-      from.style.transform = `translate3d(${x}px, 0, 0)`;
-      to.style.transform = `translate3d(${x + side() * (innerWidth + GAP)}px, 0, 0)`;
-    },
-    rest: (i) => {
-      if (!i) return reset();
-      keepPlace(key(!atList()), panes()[1].scrollTop);
-      if (atList()) return navigate(`/chat/${shown() ?? "new"}`, { replace: true, scroll: false });
+  usePaneSwipe({
+    page: "chat",
+    root: () => root,
+    list: () => list,
+    item: () => thread,
+    atList,
+    placeOf: (listed) => placeOf(key(listed)),
+    keepPlace: (listed, top) => keepPlace(key(listed), top),
+    show: (toList) => {
+      if (!toList) return navigate(`/chat/${shown() ?? "new"}`, { replace: true, scroll: false });
       setHandover(undefined);
       navigate("/chat", { replace: true, scroll: false });
     },
   });
-  const reset = () => {
-    slider.stop();
-    letGo?.();
-    letGo = undefined;
-  };
-  /** Brings the other pane in beside the shown one, where it was left or at a chat's newest end. */
-  const lift = () => {
-    const [from, to] = panes(),
-      { top, bottom } = from.getBoundingClientRect();
-    from.dataset.slide = to.dataset.slide = "";
-    to.scrollTop = placeOf(key(!atList())) ?? (atList() ? to.scrollHeight : 0);
-    const undo = [
-      holdFixed(from, -top, bottom - innerHeight),
-      holdFixed(to, to.scrollTop, -to.scrollTop),
-    ];
-    letGo = () => {
-      for (const u of undo) u();
-      for (const p of [from, to]) {
-        delete p.dataset.slide;
-        p.style.transform = "";
-      }
-    };
-  };
-  // The other pane has taken over, or another page has: once every effect has run, in the same frame.
-  createEffect(
-    () => [atList(), page()] as const,
-    ([listed, at], was) =>
-      queueMicrotask(() => {
-        if (!letGo) {
-          // A tap rather than a swipe changed the pane.
-          if (was && at === "chat" && was[1] === at && was[0] !== listed) fadeIn(panes()[0]);
-          return;
-        }
-        reset();
-        restoreNow();
-      }),
-  );
-  onSettled(() =>
-    pan(list.parentElement!, {
-      start: () => {
-        if (!slider.moving) return !letGo;
-        slider.grab();
-        return "caught";
-      },
-      // Only toward the other pane: leftwards from the list, rightwards from a chat. The other way
-      // is a swipe between pages (shell/page-swipe.ts).
-      take: (dx) => {
-        if (Math.sign(dx) === side()) return false;
-        lift();
-        slider.set(innerWidth, Math.min(0, side()), Math.max(0, side()));
-        slider.grab();
-        return true;
-      },
-      move: slider.drag,
-      end: slider.release,
-      cancel: () => slider.release(0, 0),
-    }),
-  );
-  // The pane out of view is kept drawn beside the shown one, so a drag finds it ready.
-  const beside =
-    "fixed inset-x-0 top-(--shell-top) bottom-0 overflow-hidden *:[--shell-top:0px] not-data-slide:invisible not-data-slide:[content-visibility:hidden]";
   return (
-    <div class="flex min-w-0 flex-1 touch-pan-y">
+    <div ref={root} class="flex min-w-0 flex-1 touch-pan-y">
       <section
         ref={list}
         aria-label="Chats"
         inert={!atList()}
-        class={["flex min-w-0 flex-1 flex-col", !atList() && beside]}
+        class={["flex min-w-0 flex-1 flex-col", !atList() && BESIDE]}
       >
         <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
           <ChatList />
@@ -248,7 +187,7 @@ function PhonePanes() {
       <section
         ref={thread}
         inert={atList()}
-        class={["flex min-w-0 flex-1 flex-col", atList() && beside]}
+        class={["flex min-w-0 flex-1 flex-col", atList() && BESIDE]}
       >
         <Loading fallback={<LoadingState label="Loading Chat" />}>
           <Open />

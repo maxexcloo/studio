@@ -128,7 +128,7 @@ export function CardFace(props: FaceProps) {
         aria-label="Details"
         onClick={() => props.onWhy?.()}
         class={[
-          "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
+          "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
           { "pointer-events-none opacity-0": props.bare, hidden: props.alone },
         ]}
       >
@@ -142,7 +142,7 @@ export function CardFace(props: FaceProps) {
         ref={measure}
         class={[
           "group/media relative min-h-0 flex-1 overflow-hidden",
-          props.alone ? "bg-media" : "rounded-lg bg-surface shadow-md",
+          props.alone ? "bg-media" : "rounded-lg bg-surface shadow-raised",
         ]}
       >
         <Show when={props.media}>

@@ -55,7 +55,7 @@ export const SHORTCUTS = {
     alone: { keys: "c", label: "Full Screen" },
     strip: { keys: "t", label: "Thumbnails" },
     details: { keys: RATING_KEYS.details, label: "Details" },
-    remove: { keys: "Delete", label: "Delete" },
+    remove: { keys: "Delete or Backspace", label: "Delete" },
     help: { keys: "?", label: "Keyboard Shortcuts" },
     zoomIn: { keys: "+ or =", label: "Zoom In" },
     zoomOut: { keys: "-", label: "Zoom Out" },
@@ -68,6 +68,16 @@ export const SHORTCUTS = {
     copy: { keys: "Mod+Shift+c", label: "Copy the Last Reply" },
     stop: { keys: "Escape", label: "Stop the Reply, From an Empty Message Box" },
     edit: { keys: "ArrowUp", label: "Edit Your Last Message, From an Empty Message Box" },
+    steer: { keys: "Alt+Enter", label: "Steer the Reply" },
+    saveEdit: { keys: "Mod+Enter", label: "Save an Edited Message" },
+  },
+  Composer: {
+    generate: { keys: "Mod+Enter", label: "Generate" },
+    pin: { keys: "Mod+s", label: "Pin the Prompt in Recent" },
+  },
+  "Mask Editor": {
+    undo: { keys: "Mod+z", label: "Undo" },
+    redo: { keys: "Mod+Shift+z", label: "Redo" },
   },
   Deck: {
     accept: { keys: "a", label: "Accept" },
@@ -124,12 +134,18 @@ const answers = (e: KeyboardEvent, s: Shortcut) =>
  * Keys for one surface while it is mounted. The latest surface answers, then Studio's; keys never fire
  * while composing, under an open dialog that isn't the surface's own or, unless `inFields`, while typing.
  */
-export function useShortcuts(name: string, list: Shortcut[]) {
-  const scope = { name, list };
+export function useShortcuts(name: string, keys: Shortcut[] | (() => Shortcut[])) {
+  // A function's list follows what it reads, such as Studio's page keys following its tabs.
+  const scope = {
+    name,
+    get list() {
+      return typeof keys === "function" ? keys() : keys;
+    },
+  };
   setScopes((s) => [...s, scope]);
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || layerOpen()) return;
-    const hit = list.find((s) => answers(e, s));
+    const hit = scope.list.find((s) => answers(e, s));
     const front = scopes().at(-1)!;
     const owner =
       front.list.some((s) => answers(e, s)) || fullScreen()

@@ -16,14 +16,15 @@ import { firstReady } from "../../data/models";
 import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useMediaModels, useModels } from "../../queries/models";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byLabel, choice } from "../../ui/menu-items";
 import type { ChangeAsk } from "../viewer/change";
-import { askText } from "./dialogs";
 import { ideaSections } from "./idea-sections";
 import { noop, useItemChoices, type Options } from "./item-jobs";
-import { allows, byLabel, choice, templateGroups } from "./menu-parts";
 import type { useSuggestions } from "./suggestions";
+import { allows, templateGroups } from "./template-menu";
 
 const VIDEO_EDITS = [
   ["Back & Forth", "loop", ArrowLeftRight],

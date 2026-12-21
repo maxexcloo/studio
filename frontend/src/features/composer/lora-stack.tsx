@@ -5,6 +5,7 @@ import { reorder } from "../../lib/drag";
 import { undoable } from "../../lib/undo";
 import type { Lora as LibraryLora } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Slider } from "../../ui/slider";
@@ -160,26 +161,28 @@ function Entry(props: {
           <p class="text-xs text-warning">Strengths outside 0–1.5 often break the picture.</p>
         </Show>
         <Show when={props.info?.triggers.length}>
-          <div role="group" aria-label="Trigger Words" class="flex flex-wrap gap-1.5">
+          <div
+            role="group"
+            aria-label="Trigger Words"
+            title="Added to the prompt when you generate"
+            class="flex flex-wrap gap-1.5"
+          >
             <For each={props.info!.triggers}>
               {(t) => {
                 const picked = () => !!props.lora.triggers?.includes(t);
                 return (
-                  <button
-                    type="button"
-                    aria-pressed={picked() ? "true" : "false"}
-                    title="Added to the prompt when you generate"
-                    onClick={() =>
+                  <ToggleChip
+                    pressed={picked()}
+                    onChange={(on) =>
                       set({
-                        triggers: picked()
-                          ? props.lora.triggers!.filter((x) => x !== t)
-                          : [...(props.lora.triggers ?? []), t],
+                        triggers: on
+                          ? [...(props.lora.triggers ?? []), t]
+                          : props.lora.triggers!.filter((x) => x !== t),
                       })
                     }
-                    class="max-w-full truncate rounded-md border border-border px-2 py-0.5 text-xs text-muted aria-pressed:border-transparent aria-pressed:bg-(--selected) aria-pressed:text-foreground pointer-coarse:min-h-11 pointer-coarse:px-3"
                   >
                     {t}
-                  </button>
+                  </ToggleChip>
                 );
               }}
             </For>

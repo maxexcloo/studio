@@ -1,25 +1,28 @@
 import { Columns2, Dices } from "lucide";
 import { For, Show } from "solid-js";
 
+import { useLibraryItems } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
 import { variantCount } from "./compare";
 import { draft, updateDraft, type Compare } from "./draft";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
+// Off, then A–Z.
 const AXES: Record<string, Compare["axis"] | ""> = {
   Off: "",
-  Model: "model",
-  Seed: "seed",
   LoRA: "lora",
+  Model: "model",
   Prompt: "prompt",
   Resolution: "size",
+  Seed: "seed",
 };
 const seeds = (n: number) =>
   Array.from({ length: n }, () => String(Math.floor(Math.random() * 4e9)));
@@ -27,6 +30,8 @@ const seeds = (n: number) =>
 /** The Compare chip (images): one setting varies across a set of runs that open side by side. */
 export function CompareChip() {
   const { list, current } = useCurrent();
+  const entries = useLibraryItems(() => "loras");
+  const titleOf = (name: string) => entries.data?.find((e) => e.id === name)?.name || name;
   const c = () => draft().compare;
   const set = (patch: Partial<Compare>) => updateDraft({ compare: { ...c()!, ...patch } });
   const toggle = (v: string) =>
@@ -51,7 +56,7 @@ export function CompareChip() {
   };
   const axisName = () => Object.keys(AXES).find((k) => AXES[k] === (c()?.axis ?? "")) ?? "Off";
   return (
-    <Chip
+    <PickerChip
       label="Compare"
       panel
       icon={<Icon of={Columns2} />}
@@ -71,8 +76,8 @@ export function CompareChip() {
             />
           </div>
           <Show when={c()?.axis === "model"}>
-            <div>
-              <For each={list()}>
+            <div class="-mx-3">
+              <For each={list().toSorted((a, b) => a.name.localeCompare(b.name))}>
                 {(p) => (
                   <Choice on={c()!.values.includes(p.id)} onClick={() => toggle(p.id)}>
                     {p.name}
@@ -115,12 +120,14 @@ export function CompareChip() {
                 />
               </Show>
               <Show when={!c()!.mix}>
-                <Select
-                  label="LoRA"
-                  value={c()!.lora ?? draft().loras[0].name}
-                  options={draft().loras.map((l) => l.name)}
-                  onChange={(lora) => set({ lora })}
-                />
+                <Labelled label="LoRA">
+                  <Select
+                    label="LoRA"
+                    value={c()!.lora ?? draft().loras[0].name}
+                    options={draft().loras.map((l) => ({ value: l.name, label: titleOf(l.name) }))}
+                    onChange={(lora) => set({ lora })}
+                  />
+                </Labelled>
               </Show>
               <TextField
                 label="Strengths"
@@ -162,7 +169,7 @@ export function CompareChip() {
             <p class="text-xs text-muted">One prompt per line.</p>
           </Show>
           <Show when={c()?.axis === "size"}>
-            <div>
+            <div class="-mx-3">
               {/* Compare runs images only. */}
               <For each={tiers("image", current()?.caps)}>
                 {(t) => {
@@ -190,6 +197,6 @@ export function CompareChip() {
           </Show>
         </div>
       )}
-    </Chip>
+    </PickerChip>
   );
 }

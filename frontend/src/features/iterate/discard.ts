@@ -5,7 +5,7 @@ import { count } from "../../lib/format";
 import { queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
-import { confirmAction } from "../gallery/dialogs";
+import { confirmAction } from "../../ui/dialogs";
 import { noop } from "../gallery/item-jobs";
 import type { Step, Trail } from "./steps";
 import { dropStep, keepTrail, leaveTrail, setStartedFrom } from "./trail";
@@ -24,7 +24,7 @@ async function resultsOf(id: number) {
   return [];
 }
 
-/** Delete for a step or a whole trail, each confirmed: it stops their jobs, then deletes their results. */
+/** Delete for a step, a whole trail or chosen trails, each confirmed: it stops their jobs, then deletes their results. */
 export function useDiscard(steps: () => Step[] = () => []) {
   const cancel = useCancel(),
     del = useDelete(),
@@ -69,15 +69,17 @@ export function useDiscard(steps: () => Step[] = () => []) {
     );
     dropStep(step.key);
   };
-  const removeTrail = async (ref: string) => {
-    leaveTrail(ref);
+  const removeTrails = async (refs: string[]) => {
+    for (const ref of refs) leaveTrail(ref);
     const jobs = await queryClient.fetchQuery(queries.queueJobs());
     // The listing below finds the results of jobs that were saving them.
-    await stop(jobs.filter((job) => job.originRef === ref));
+    await stop(jobs.filter((job) => refs.includes(job.originRef ?? "")));
     // Listings leave out disliked items unless asked for them.
     const found = await Promise.all(
-      [{}, { verdict: "hide" }].map((verdict) =>
-        api.request("GET /api/media", { query: { ...verdict, "origin-ref": ref, ids: "true" } }),
+      refs.flatMap((ref) =>
+        [{}, { verdict: "hide" }].map((verdict) =>
+          api.request("GET /api/media", { query: { ...verdict, "origin-ref": ref, ids: "true" } }),
+        ),
       ),
     );
     const ids = found.flatMap((list) => list.ids ?? []);
@@ -88,6 +90,15 @@ export function useDiscard(steps: () => Step[] = () => []) {
     }
     if (failed) reportError(`Couldn't delete ${count(failed, "item")}.`);
   };
+  const run = (refs: string[], onDone?: () => void) =>
+    void removeTrails(refs)
+      .catch(reportError)
+      .finally(() => {
+        onDone?.();
+        // Items no page has loaded leave no trace of their set to refresh by.
+        for (const queryKey of [keys.sets, keys.mediaLists])
+          void queryClient.invalidateQueries({ queryKey });
+      });
 
   return {
     step: (step: Step) => {
@@ -108,14 +119,20 @@ export function useDiscard(steps: () => Step[] = () => []) {
         action: "Delete",
         body: "Delete every picture in this trail? This can't be undone.",
         danger: true,
+        run: () => run([t.ref]),
+      }),
+    /** The trails chosen in the list, all at once; onDone follows, whatever failed. */
+    trails: (list: Trail[], onDone?: () => void) =>
+      confirmAction({
+        title: list.length === 1 ? "Delete Trail" : `Delete ${count(list.length, "Trail")}`,
+        action: "Delete",
+        body: `Delete every picture in ${list.length === 1 ? "this trail" : "these trails"}? This can't be undone.`,
+        danger: true,
         run: () =>
-          void removeTrail(t.ref)
-            .catch(reportError)
-            .finally(() => {
-              // Items no page has loaded leave no trace of their set to refresh by.
-              for (const queryKey of [keys.sets, keys.mediaLists])
-                void queryClient.invalidateQueries({ queryKey });
-            }),
+          run(
+            list.map((t) => t.ref),
+            onDone,
+          ),
       }),
   };
 }

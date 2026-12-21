@@ -224,11 +224,16 @@ export function PostDetails(props: {
 }
 
 /** A post without pictures of its own, in a sheet: its text or link, and its comments. */
-export function PostSheet(props: { post: RedditPost; reddit: Reddit; onClose: () => void }) {
+export function PostSheet(props: {
+  open: boolean;
+  post: RedditPost;
+  reddit: Reddit;
+  onClose: () => void;
+}) {
   const saved = () => props.reddit.saved().has(props.post.id);
   return (
     <Sheet
-      open
+      open={props.open}
       tall
       placement="right"
       title="Post"

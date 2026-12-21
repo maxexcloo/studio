@@ -1,5 +1,5 @@
 import { Plus } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
@@ -12,11 +12,12 @@ import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { Meter } from "../../ui/progress";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import { Toolbar } from "../../ui/toolbar";
 import { AddFile, DownloadRow, FOLDERS } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
-import { Toolbar } from "./parts";
 
 const DIRS = Object.keys(FOLDERS);
 
@@ -29,8 +30,12 @@ export function Files() {
   const fleet = useFleet();
   const verify = useVerifyFile();
   const [adding, setAdding] = createSignal(false);
+  const [added, setAdded] = createSignal(0);
   const [renaming, setRenaming] = createSignal<AgentFile>();
   const [fleetEdit, setFleetEdit] = createSignal<FleetEdit>();
+  // Each dialog keeps what it showed while it closes.
+  const renamed = createMemo((prev?: AgentFile) => renaming() ?? prev);
+  const fleetEdited = createMemo((prev?: FleetEdit) => fleetEdit() ?? prev);
   const check = (f: AgentFile) =>
     void verify
       .mutate({ directory: f.directory, name: f.name })
@@ -53,7 +58,13 @@ export function Files() {
         onQ={setQ}
         noun="Files"
         action={
-          <Button variant="secondary" onClick={() => setAdding(true)}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setAdded((n) => n + 1);
+              setAdding(true);
+            }}
+          >
             <Icon of={Plus} />
             New File
           </Button>
@@ -71,12 +82,7 @@ export function Files() {
                   {bytes(d.free)} free of {bytes(d.total)}
                 </span>
               </div>
-              <div class="h-1.5 overflow-hidden rounded-full bg-default">
-                <div
-                  class="h-full origin-left rounded-full bg-foreground/70"
-                  style={{ transform: `scaleX(${1 - d.free / d.total})` }}
-                />
-              </div>
+              <Meter label="Disk Used" value={d.total - d.free} max={d.total} />
             </div>
           )}
         </For>
@@ -156,27 +162,47 @@ export function Files() {
             : `${deleting()?.name} is deleted from disk. Radiance can't use it until it's downloaded again.`}
         </p>
       </Confirm>
-      <Show when={adding()}>
-        <AddFile onClose={() => setAdding(false)} />
+      {/* Each opening starts afresh; it stays mounted while closing. */}
+      <Show when={added()} keyed>
+        {(_run) => <AddFile open={adding()} onClose={() => setAdding(false)} />}
       </Show>
-      <Show when={renaming()} keyed>
-        {(f) => <Rename file={f} onClose={() => setRenaming(undefined)} />}
+      <Show when={renamed()} keyed>
+        {(f) => <Rename open={!!renaming()} file={f} onClose={() => setRenaming(undefined)} />}
       </Show>
-      <Show when={fleetEdit()} keyed>
-        {(edit) => <FleetDialog edit={edit} onClose={() => setFleetEdit(undefined)} />}
+      <Show when={fleetEdited()} keyed>
+        {(edit) => (
+          <FleetDialog open={!!fleetEdit()} edit={edit} onClose={() => setFleetEdit(undefined)} />
+        )}
       </Show>
     </>
   );
 }
 
-function Rename(props: { file: AgentFile; onClose: () => void }) {
+function Rename(props: { open: boolean; file: AgentFile; onClose: () => void }) {
   const rename = useRenameFile();
   const [name, setName] = createSignal(untrack(() => props.file.name));
   const [error, setError] = createSignal("");
   const changed = () => name().trim() && name().trim() !== props.file.name;
+  const form = createUniqueId();
   return (
-    <Modal open onOpenChange={() => props.onClose()} title="File Name" size="sm">
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onClose()}
+      title="File Name"
+      size="sm"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button type="submit" form={form} disabled={!changed() || rename.isPending}>
+            Rename
+          </Button>
+        </DialogFooter>
+      }
+    >
       <form
+        id={form}
         class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -185,21 +211,13 @@ function Rename(props: { file: AgentFile; onClose: () => void }) {
             .then(props.onClose, (err: Error) => setError(err.message));
         }}
       >
-        <TextField label="File Name" value={name()} onChange={setName} />
+        <TextField label="File Name" hideLabel value={name()} onChange={setName} />
         <p class={["text-xs", error() ? "text-danger" : "text-muted"]}>
           {error() ||
             (props.file.directory === "loras"
               ? "LoRAs can go one folder deep, as folder/name."
               : "")}
         </p>
-        <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onClose()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!changed() || rename.isPending}>
-            Rename
-          </Button>
-        </DialogFooter>
       </form>
     </Modal>
   );

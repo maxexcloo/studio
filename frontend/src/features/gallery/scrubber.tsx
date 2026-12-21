@@ -112,7 +112,7 @@ export function Scrubber(props: {
       onPointerUp={release}
       onPointerCancel={release}
       onBlur={release}
-      class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none outline-none md:w-8"
+      class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none md:w-8"
     >
       <Show when={desktop()}>
         <For each={props.days}>
@@ -131,7 +131,7 @@ export function Scrubber(props: {
       <Show when={active() !== undefined && props.days[active()!]}>
         {(d) => (
           <span
-            class="pointer-events-none absolute right-8 rounded-full bg-overlay px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-(--overlay-shadow) tabular-nums md:right-10"
+            class="pointer-events-none absolute right-8 rounded-full bg-overlay px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-overlay tabular-nums md:right-10"
             style={{ top: `calc(${starts()[active()!] * 100}% - 1rem)` }}
           >
             {label(d().period)} · {count(d().items, "Result")}

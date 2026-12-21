@@ -187,7 +187,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       data-queue-job={props.job.id}
       // Rows out of view skip style and layout, so a long queue closes, and fills in, as lightly as a short one.
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 4.5rem" }}
-      {...props.drag?.li}
+      data-order={props.drag?.at()}
     >
       <RecordRow
         name={title()}

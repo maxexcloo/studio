@@ -1,16 +1,17 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, createUniqueId, Show } from "solid-js";
 
 import type { StoreAdminAccount } from "../../../api/types.gen";
 import { useAdminChange } from "../../../queries/admin";
 import { useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { CopyButton } from "../../../ui/copy-button";
-import { DialogFooter } from "../../../ui/modal";
+import { Labelled } from "../../../ui/group";
+import { DialogFooter, Modal } from "../../../ui/modal";
 import { Select } from "../../../ui/select";
 import { TextField } from "../../../ui/text-field";
 
 export type Dialog = {
-  kind: "new" | "rename" | "password" | "settings" | "gallery" | "delete" | "disable";
+  kind: "new" | "rename" | "password" | "settings" | "gallery" | "delete" | "disable" | "taste";
   account?: StoreAdminAccount;
 };
 /** A readable generated password, shown once. */
@@ -19,8 +20,11 @@ const generate = () =>
     "-",
   );
 
+const TITLES = { new: "New User", rename: "Rename", password: "Set Password" };
+
 /** New User, Rename and Set Password; a generated password shows once. */
 export function AccountForm(props: {
+  open: boolean;
   dialog: Dialog;
   groups: string[];
   groupId: (name: string) => string;
@@ -28,6 +32,8 @@ export function AccountForm(props: {
   onDone: () => void;
 }) {
   const change = useAdminChange();
+  const form = createUniqueId();
+  const kind = () => props.dialog.kind as keyof typeof TITLES;
   const [name, setName] = createSignal(() => props.dialog.account?.name ?? "");
   const [group, setGroup] = createSignal(() => props.defaultGroup);
   const [subject, setSubject] = createSignal("");
@@ -62,76 +68,90 @@ export function AccountForm(props: {
     else props.onDone();
   };
   return (
-    <div class="space-y-4">
-      <Show
-        when={password()}
-        fallback={
-          <form class="space-y-4" onSubmit={submit}>
-            <Show when={props.dialog.kind !== "password"}>
-              <TextField label="Name" value={name()} onChange={setName} />
-            </Show>
-            <Show when={props.dialog.kind === "new"}>
-              <div class="space-y-1.5">
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onDone()}
+      title={TITLES[kind()]}
+      size="md"
+      footer={
+        <DialogFooter>
+          <Show when={!password()} fallback={<Button onClick={() => props.onDone()}>Done</Button>}>
+            <Button variant="tertiary" onClick={() => props.onDone()}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form={form}
+              disabled={
+                change.isPending ||
+                (kind() !== "password" && !name().trim()) ||
+                (kind() === "new" && !subject().trim())
+              }
+            >
+              {kind() === "new" ? "Create User" : TITLES[kind()]}
+            </Button>
+          </Show>
+        </DialogFooter>
+      }
+    >
+      <div class="space-y-4">
+        <Show
+          when={password()}
+          fallback={
+            <form id={form} class="space-y-4" onSubmit={submit}>
+              <Show when={kind() !== "password"}>
                 <TextField
-                  label={local() ? "Username" : "Sign-In Identity"}
-                  value={subject()}
-                  onChange={setSubject}
+                  label="Name"
+                  hideLabel={kind() === "rename"}
+                  value={name()}
+                  onChange={setName}
                 />
-                <p class="text-xs text-muted">
-                  {local()
-                    ? "Letters, digits, dots, dashes or underscores. Studio makes a password and shows it once."
-                    : "The single sign-on subject this account signs in as."}
+              </Show>
+              <Show when={kind() === "new"}>
+                <div class="space-y-1.5">
+                  <TextField
+                    label={local() ? "Username" : "Sign-In Identity"}
+                    value={subject()}
+                    onChange={setSubject}
+                  />
+                  <p class="text-xs text-muted">
+                    {local()
+                      ? "Letters, digits, dots, dashes or underscores. Studio makes a password and shows it once."
+                      : "The single sign-on subject this account signs in as."}
+                  </p>
+                </div>
+                <Labelled label="Group">
+                  <Select
+                    label="Group"
+                    value={group()}
+                    options={props.groups}
+                    onChange={setGroup}
+                  />
+                </Labelled>
+              </Show>
+              <Show when={kind() === "password"}>
+                <p class="text-sm text-muted">
+                  Studio makes a new password for {props.dialog.account!.name} and shows it once.
+                  Their other sessions end.
                 </p>
-              </div>
-              <div class="space-y-1.5">
-                <p class="label">Group</p>
-                <Select label="Group" value={group()} options={props.groups} onChange={setGroup} />
-              </div>
-            </Show>
-            <Show when={props.dialog.kind === "password"}>
+              </Show>
+            </form>
+          }
+        >
+          {(p) => (
+            <>
               <p class="text-sm text-muted">
-                Studio makes a new password for {props.dialog.account!.name} and shows it once.
-                Their other sessions end.
+                Give this password to {name() || props.dialog.account?.name}. Studio shows it only
+                once.
               </p>
-            </Show>
-            <DialogFooter>
-              <Button variant="tertiary" onClick={() => props.onDone()}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={
-                  change.isPending ||
-                  (props.dialog.kind !== "password" && !name().trim()) ||
-                  (props.dialog.kind === "new" && !subject().trim())
-                }
-              >
-                {
-                  { new: "Create User", rename: "Rename", password: "Set Password" }[
-                    props.dialog.kind as "new"
-                  ]
-                }
-              </Button>
-            </DialogFooter>
-          </form>
-        }
-      >
-        {(p) => (
-          <>
-            <p class="text-sm text-muted">
-              Give this password to {name() || props.dialog.account?.name}. Studio shows it only
-              once.
-            </p>
-            <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
-              <code class="min-w-0 flex-1 truncate text-base">{p()}</code>
-              <CopyButton text={p()} />
-            </div>
-            <DialogFooter>
-              <Button onClick={() => props.onDone()}>Done</Button>
-            </DialogFooter>
-          </>
-        )}
-      </Show>
-    </div>
+              <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
+                <code class="min-w-0 flex-1 truncate text-base">{p()}</code>
+                <CopyButton text={p()} />
+              </div>
+            </>
+          )}
+        </Show>
+      </div>
+    </Modal>
   );
 }

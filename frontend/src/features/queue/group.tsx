@@ -47,7 +47,7 @@ export function RunGroup(props: {
       .join(" · ");
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   return (
-    <div {...props.drag?.li}>
+    <div data-order={props.drag?.at()}>
       <Group
         title={
           <Show when={chat()} fallback={title()}>

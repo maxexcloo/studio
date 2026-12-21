@@ -16,6 +16,7 @@ import {
 } from "../../queries/chat";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
@@ -195,11 +196,11 @@ export function Composer(props: {
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
         />
         <Show when={blind()}>
-          <p class="px-2.5 py-1 text-sm text-danger">
+          <ErrorMessage class="px-2.5 py-1">
             This chat model can't read{" "}
             {!readsImages() && attachments().some((a) => a.url) ? "images" : "PDFs"}. Remove them or
             choose another model.
-          </p>
+          </ErrorMessage>
         </Show>
         <TextArea
           label="Message"

@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { likePrompt } from "../../queries/composer";
+import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/empty";
 import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../iterate/trail";
@@ -13,8 +14,8 @@ export const changePrompt = (text: string) => {
   updateDraft({ prompt: text });
 };
 
-const ACTION =
-  "font-medium text-foreground pointer-coarse:-mr-2 pointer-coarse:min-h-11 pointer-coarse:px-2";
+/** A status line's action, overhanging the line rather than heightening it. */
+const ACTION = "-my-2 -mr-2 shrink-0";
 
 /** The assistant at work, with Stop, or the change it proposed, with Undo. */
 export function AssistStatus(props: { class: string }) {
@@ -29,17 +30,17 @@ export function AssistStatus(props: { class: string }) {
           fallback={
             <>
               <span class="min-w-0 flex-1 truncate">{proposal()!.summary}</span>
-              <button type="button" onClick={undoProposal} class={ACTION}>
+              <Button variant="ghost" size="sm" onClick={undoProposal} class={ACTION}>
                 Undo
-              </button>
+              </Button>
             </>
           }
         >
           <Spinner />
           <span class="min-w-0 flex-1 truncate">{busy()}</span>
-          <button type="button" onClick={stopAssistance} class={ACTION}>
+          <Button variant="ghost" size="sm" onClick={stopAssistance} class={ACTION}>
             Stop
-          </button>
+          </Button>
         </Show>
       </p>
     </Show>
@@ -57,13 +58,14 @@ export function EditStatus(props: { class: string }) {
         <span class="min-w-0 flex-1 truncate">
           {varyingPrompt() ? "Varying prompt" : "Editing prompt"}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => (varyingPrompt() ? cancelVary() : cancelEdit())}
           class={ACTION}
         >
           Cancel
-        </button>
+        </Button>
       </p>
     </Show>
   );

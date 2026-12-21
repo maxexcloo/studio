@@ -6,16 +6,27 @@ import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
+import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
 import { ASPECTS as SHAPES, dimensions, tiers } from "../composer/profile";
-import { ASPECTS, RANGES } from "./limits";
+import { ASPECTS, RANGES, type LimitNames } from "./limits";
 
 const KINDS = ["image", "video"] as const;
 type Kind = (typeof KINDS)[number];
+
+/** Names models and LoRAs by their records, as limits show them. */
+export function useLimitNames(): LimitNames {
+  const models = useModels(),
+    loras = useLibraryItems(() => "loras");
+  return {
+    model: (id) => models.data?.find((m) => m.id === id)?.name ?? id,
+    lora: (id) => loras.data?.find((l) => l.id === id)?.name ?? id,
+  };
+}
 
 const pick = (all: Record<string, string>, labels: string[]) =>
   Object.keys(all).filter((k) => labels.includes(all[k]));
@@ -29,8 +40,7 @@ function NameChips(props: {
   onChange: (v: string[]) => void;
 }) {
   return (
-    <div class="space-y-1.5">
-      <span class="label">{props.label}</span>
+    <Labelled label={props.label}>
       <div class="flex flex-wrap items-center gap-2">
         <For each={props.value}>
           {(v) => (
@@ -46,7 +56,7 @@ function NameChips(props: {
           label={`Add ${props.label}`}
           placement="bottom-start"
           trigger={(p) => (
-            <Button {...p} size="sm" variant="ghost">
+            <Button {...p} size="sm" variant="ghost" disabled={!props.items.length}>
               <Icon of={Plus} />
               {props.value.length ? "Add" : "Any"}
             </Button>
@@ -54,7 +64,7 @@ function NameChips(props: {
           items={props.items}
         />
       </div>
-    </div>
+    </Labelled>
   );
 }
 
@@ -67,6 +77,7 @@ export function ProjectLimits(props: {
 }) {
   const models = useModels();
   const loras = useLibraryItems(() => "loras");
+  const limitNames = useLimitNames();
   const loraItems = (have: string[], add: (v: string[]) => void): MenuItem[] =>
     (loras.data ?? [])
       .filter((l) => !have.includes(l.id))
@@ -76,16 +87,16 @@ export function ProjectLimits(props: {
   const setSizes = (kind: Kind, sizes: string[]) =>
     set({ resolutions: { ...c().resolutions, [kind]: sizes } });
   const sizes = (kind: Kind): MenuItem[] =>
-    tiers(kind).map((t) => ({
-      label: t.name,
-      items: SHAPES[kind]
+    tiers(kind).map((t) => {
+      const items = SHAPES[kind]
         .map((a) => dimensions(a, t.pixels))
         .filter((d) => !chosen(kind).includes(`${d.w}x${d.h}`))
         .map((d) => ({
           label: d.label,
           onSelect: () => setSizes(kind, [...chosen(kind), `${d.w}x${d.h}`]),
-        })),
-    }));
+        }));
+      return { label: t.name, items, disabled: !items.length };
+    });
   const c = () => props.value;
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
   const names = () =>
@@ -105,25 +116,23 @@ export function ProjectLimits(props: {
   return (
     <div class="space-y-4">
       <h3 class="text-xs text-muted">Generation Limits</h3>
-      <div class="space-y-1.5">
-        <span class="label">Aspects</span>
+      <Labelled label="Aspects">
         <Chips
           label="Aspects"
           options={Object.values(ASPECTS)}
           value={(c().aspects ?? []).map((a) => ASPECTS[a] ?? a)}
           onChange={(labels) => set({ aspects: pick(ASPECTS, labels) })}
         />
-      </div>
+      </Labelled>
       <Show when={Object.keys(names()).length}>
-        <div class="space-y-1.5">
-          <span class="label">Models</span>
+        <Labelled label="Models">
           <Chips
             label="Models"
-            options={Object.values(names())}
+            options={Object.values(names()).sort((a, b) => a.localeCompare(b))}
             value={(c().models ?? []).map((id) => names()[id] ?? id)}
             onChange={(labels) => set({ models: pick(names(), labels) })}
           />
-        </div>
+        </Labelled>
       </Show>
       <For each={KINDS}>
         {(kind) => (
@@ -139,6 +148,7 @@ export function ProjectLimits(props: {
       <NameChips
         label="Preferred LoRAs"
         value={props.favourites}
+        name={limitNames.lora}
         items={loraItems(props.favourites, props.onFavourites)}
         onChange={props.onFavourites}
       />
@@ -152,12 +162,12 @@ export function ProjectLimits(props: {
         <NameChips
           label="Allowed LoRAs"
           value={c().loras ?? []}
+          name={limitNames.lora}
           items={loraItems(c().loras ?? [], (v) => set({ loras: v }))}
           onChange={(v) => set({ loras: v })}
         />
       </Show>
-      <div class="space-y-1.5">
-        <span class="label">Transparency</span>
+      <Labelled label="Transparency">
         <Segmented
           label="Transparency"
           value={transparent()}
@@ -168,7 +178,7 @@ export function ProjectLimits(props: {
             { value: "on", label: "On" },
           ]}
         />
-      </div>
+      </Labelled>
       <div class="grid grid-cols-[1fr_5rem_5rem] items-end gap-2">
         <For each={RANGES}>
           {([key, label]) => (

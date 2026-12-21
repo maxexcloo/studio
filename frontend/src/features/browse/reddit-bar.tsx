@@ -12,11 +12,13 @@ import { createSignal, Show } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { desktop } from "../../lib/viewport";
-import { useDeleteCollection } from "../../queries/browse";
+import { useDeleteCollection, useRenameCollection } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { SortButton } from "./frame";
@@ -105,14 +107,14 @@ function SortControls(props: Sorting) {
   return (
     <Show when={desktop()} fallback={<SortButton items={onSaved() ? saves() : menu()} />}>
       <Show when={!onSaved()} fallback={button(SAVED_SORTS[props.savedSort], "Sort", saves())}>
-        {/* A narrow window keeps the same choices in a menu. */}
-        <div class="hidden @5xl:block">
+        {/* A narrow window keeps the same choices, the time range among them, in one menu. */}
+        <div class="hidden items-center gap-1 @5xl:flex">
           <Segmented label="Sort" value={sort()} onChange={setSort} options={sorts()} />
+          <Show when={ranged()}>{button(PERIODS[period()], "Time", periods())}</Show>
         </div>
         <div class="@5xl:hidden">
           {button(sorts().find((s) => s.value === sort())?.label ?? SORTS.hot, "Sort", menu())}
         </div>
-        <Show when={ranged()}>{button(PERIODS[period()], "Time", periods())}</Show>
       </Show>
     </Show>
   );
@@ -159,6 +161,11 @@ function CollectionMenu(props: {
 }) {
   const [deleting, setDeleting] = createSignal<string>();
   const remove = useDeleteCollection();
+  const rename = useRenameCollection();
+  const count = (c: string) =>
+    c
+      ? [...props.reddit.saved().values()].filter((s) => s.lists.includes(c)).length
+      : props.reddit.saved().size;
   const items = (): MenuItem[] => [
     ...["", ...props.reddit.collections()].map((c) => ({
       label: c || "All Saved",
@@ -170,7 +177,16 @@ function CollectionMenu(props: {
           {
             label: "Rename Collection…",
             divider: true,
-            onSelect: () => setAsking({ rename: props.collection }),
+            onSelect: () => {
+              const from = props.collection;
+              askText({
+                title: "Rename Collection",
+                label: "Name",
+                action: "Save",
+                initial: from,
+                run: (name) => void rename.mutate({ from, name }),
+              });
+            },
           },
           {
             label: "Delete Collection",
@@ -188,9 +204,16 @@ function CollectionMenu(props: {
         placement="bottom-start"
         items={items()}
         trigger={(p) => (
-          <Button {...p} variant="ghost" menu aria-label="Collection" class="min-w-0 shrink px-2">
-            <span class="min-w-0 truncate text-base font-semibold">
-              {props.collection || "All Saved"}
+          <Button
+            {...p}
+            variant="ghost"
+            menu
+            aria-label="Collection"
+            class="min-w-11 shrink gap-1.5 px-2! md:shrink-0"
+          >
+            <span class="min-w-0 truncate md:max-w-56">{props.collection || "All Saved"}</span>
+            <span class="font-normal text-muted tabular-nums max-md:hidden">
+              {count(props.collection)}
             </span>
           </Button>
         )}
@@ -226,68 +249,74 @@ export function Strip(props: {
   const more = (): MenuItem[] => {
     const m = memberOf(here());
     return [
-      // Desktop has room for these beside the title.
-      ...(!desktop() && m?.kind === "subreddit"
-        ? [
-            {
-              label: "Add to Feed",
-              icon: <Icon of={ListPlus} />,
-              items: props.reddit.feedItems(m.name),
-            },
-          ]
-        : []),
-      ...(feed() && !feed()!.user
-        ? [
-            {
-              label: "Edit Feed…",
-              icon: <Icon of={Pencil} />,
-              onSelect: () =>
-                setAsking({
-                  feed: {
-                    id: feed()!.id,
-                    name: feed()!.name,
-                    subreddits: feed()!.subreddits ?? [],
-                  },
-                }),
-            },
-          ]
-        : []),
-      ...(!desktop() && m
-        ? [
-            {
-              label: "In Your Places",
-              icon: <Icon of={Star} />,
-              checked: props.reddit.follows(m),
-              onSelect: () => props.reddit.follow(m),
-            },
-          ]
-        : []),
-      {
-        label: "Open First",
-        icon: <Icon of={House} />,
-        checked: prefs.home === here(),
-        onSelect: () => savePrefs({ home: prefs.home === here() ? "" : here() }),
-      },
-      ...(!feed() && here().includes("+")
-        ? [
-            {
-              label: "Save as Feed…",
-              icon: <Icon of={ListPlus} />,
-              onSelect: () => setAsking({ feed: { subreddits: here().slice(3).split("+") } }),
-            },
-          ]
-        : []),
-      {
-        label: "Open on Reddit",
-        icon: <Icon of={ExternalLink} />,
-        divider: true,
-        onSelect: () =>
-          void window.open(
-            redditUrl(props.reddit.redlib(), path()),
-            "_blank",
-            "noopener,noreferrer",
-          ),
-      },
+      // Settings first, then what it adds to, then leaving for Reddit.
+      ...group([
+        ...(!desktop() && m
+          ? [
+              {
+                label: "In Your Places",
+                icon: <Icon of={Star} />,
+                checked: props.reddit.follows(m),
+                onSelect: () => props.reddit.follow(m),
+              },
+            ]
+          : []),
+        {
+          label: "Open First",
+          icon: <Icon of={House} />,
+          checked: prefs.home === here(),
+          onSelect: () => savePrefs({ home: prefs.home === here() ? "" : here() }),
+        },
+      ]),
+      ...group([
+        // Desktop has room for this beside the title.
+        ...(!desktop() && m?.kind === "subreddit"
+          ? [
+              {
+                label: "Add to Feed",
+                icon: <Icon of={ListPlus} />,
+                items: props.reddit.feedItems(m.name),
+              },
+            ]
+          : []),
+        ...(feed() && !feed()!.user
+          ? [
+              {
+                label: "Edit Feed…",
+                icon: <Icon of={Pencil} />,
+                onSelect: () =>
+                  setAsking({
+                    feed: {
+                      id: feed()!.id,
+                      name: feed()!.name,
+                      subreddits: feed()!.subreddits ?? [],
+                    },
+                  }),
+              },
+            ]
+          : []),
+        ...(!feed() && here().includes("+")
+          ? [
+              {
+                label: "Save as Feed…",
+                icon: <Icon of={ListPlus} />,
+                onSelect: () => setAsking({ feed: { subreddits: here().slice(3).split("+") } }),
+              },
+            ]
+          : []),
+      ]),
+      ...group([
+        {
+          label: "Open on Reddit",
+          icon: <Icon of={ExternalLink} />,
+          onSelect: () =>
+            void window.open(
+              redditUrl(props.reddit.redlib(), path()),
+              "_blank",
+              "noopener,noreferrer",
+            ),
+        },
+      ]),
     ];
   };
   return (
@@ -334,7 +363,7 @@ export function Strip(props: {
                 value: "here",
                 label: <span class="block max-w-24 truncate md:max-w-48">{named()}</span>,
               },
-              { value: "all", label: "All Reddit" },
+              { value: "all", label: "All of Reddit" },
             ]}
           />
         </Show>

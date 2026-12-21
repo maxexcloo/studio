@@ -166,6 +166,11 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     all.map((b) => (b.getBoundingClientRect().top + b.getBoundingClientRect().bottom) / 2),
   );
   expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
+  const edges = await buttons.evaluateAll((all) =>
+    all.map((b) => [b.getBoundingClientRect().left, b.getBoundingClientRect().right]),
+  );
+  for (const [left, right] of edges)
+    expect(left >= 0 && right <= page.viewportSize()!.width).toBe(true);
 });
 
 test("Upscale queues an upscale, and a refusal's notification can be dismissed @shared", async ({

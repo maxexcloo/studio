@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
 import { bytes, count } from "../../../lib/format";
@@ -7,7 +7,6 @@ import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, RecordRow } from "../../../ui/group";
-import { Modal } from "../../../ui/modal";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -44,6 +43,11 @@ const confirmations = (a: StoreAdminAccount, change: ReturnType<typeof useAdminC
     body: `${a.name} can't sign in until you enable the account again. Their gallery stays.`,
     run: () => change.mutate({ op: "update", id: a.id, account: { disabled: true } }),
   },
+  taste: {
+    title: "Reset Taste",
+    body: `What Studio has learnt of ${a.name}'s taste is cleared.`,
+    run: () => change.mutate({ op: "taste", id: a.id }),
+  },
 });
 type Confirmations = ReturnType<typeof confirmations>;
 
@@ -56,10 +60,10 @@ export default function Users() {
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
   const close = () => setDialog(undefined);
-  const confirmation = () => {
-    const d = dialog();
-    return d?.account && confirmations(d.account, change)[d.kind as keyof Confirmations];
-  };
+  // Kept while its dialog closes.
+  const shown = createMemo((prev?: Dialog) => dialog() ?? prev);
+  const confirmation = (d: Dialog) =>
+    d.account && confirmations(d.account, change)[d.kind as keyof Confirmations];
   return (
     <>
       <Group
@@ -88,7 +92,7 @@ export default function Users() {
               menu={[
                 {
                   label: "Group",
-                  items: (admin.data?.groups ?? []).map((g) => ({
+                  items: sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => ({
                     label: g.name,
                     checked: a.groupId === g.id,
                     onSelect: () =>
@@ -114,13 +118,8 @@ export default function Users() {
                   onSelect: () => setDialog({ kind: "settings", account: a }),
                 },
                 {
-                  label: "Delete Gallery",
-                  danger: true,
-                  divider: true,
-                  onSelect: () => setDialog({ kind: "gallery", account: a }),
-                },
-                {
                   label: a.disabled ? "Enable" : "Disable",
+                  divider: true,
                   onSelect: () =>
                     a.disabled
                       ? change.mutate({ op: "update", id: a.id, account: { disabled: false } })
@@ -128,61 +127,57 @@ export default function Users() {
                 },
                 {
                   label: "Reset Taste",
-                  onSelect: () => change.mutate({ op: "taste", id: a.id }),
+                  onSelect: () => setDialog({ kind: "taste", account: a }),
                 },
                 {
                   label: "Delete",
                   danger: true,
+                  divider: true,
                   onSelect: () => setDialog({ kind: "delete", account: a }),
+                },
+                {
+                  label: "Delete Gallery",
+                  danger: true,
+                  onSelect: () => setDialog({ kind: "gallery", account: a }),
                 },
               ]}
             />
           )}
         </For>
       </Group>
-      <Switch>
-        <Match
-          when={
-            dialog()?.kind === "new" || dialog()?.kind === "rename" || dialog()?.kind === "password"
-          }
-        >
-          <Modal
-            open
-            onOpenChange={close}
-            title={
-              { new: "New User", rename: "Rename", password: "Set Password" }[
-                dialog()!.kind as "new"
-              ]
-            }
-            size="md"
-          >
-            <AccountForm
-              dialog={dialog()!}
-              groups={(admin.data?.groups ?? []).map((g) => g.name)}
-              groupId={(name) => admin.data?.groups?.find((g) => g.name === name)?.id ?? ""}
-              defaultGroup={groupName(admin.data?.defaultGroup ?? null)}
-              onDone={close}
-            />
-          </Modal>
-        </Match>
-        <Match when={dialog()?.kind === "settings"}>
-          <PersonSettings account={dialog()!.account!} onClose={close} />
-        </Match>
-        <Match when={confirmation()}>
-          {(c) => (
-            <Confirm
-              open
-              onOpenChange={close}
-              title={c().title}
-              action={c().title}
-              danger
-              onConfirm={c().run}
-            >
-              <p>{c().body}</p>
-            </Confirm>
-          )}
-        </Match>
-      </Switch>
+      <Show when={shown()} keyed>
+        {(d) => (
+          <Switch>
+            <Match when={d.kind === "new" || d.kind === "rename" || d.kind === "password"}>
+              <AccountForm
+                open={!!dialog()}
+                dialog={d}
+                groups={sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => g.name)}
+                groupId={(name) => admin.data?.groups?.find((g) => g.name === name)?.id ?? ""}
+                defaultGroup={groupName(admin.data?.defaultGroup ?? null)}
+                onDone={close}
+              />
+            </Match>
+            <Match when={d.kind === "settings"}>
+              <PersonSettings open={!!dialog()} account={d.account!} onClose={close} />
+            </Match>
+            <Match when={confirmation(d)}>
+              {(c) => (
+                <Confirm
+                  open={!!dialog()}
+                  onOpenChange={close}
+                  title={c().title}
+                  action={c().title}
+                  danger
+                  onConfirm={c().run}
+                >
+                  <p>{c().body}</p>
+                </Confirm>
+              )}
+            </Match>
+          </Switch>
+        )}
+      </Show>
     </>
   );
 }

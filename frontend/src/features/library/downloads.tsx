@@ -1,16 +1,17 @@
 import { Upload } from "lucide";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, createUniqueId, onCleanup, Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
 import { useDownload, useStopDownload, useUploadFile } from "../../queries/library";
 import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
+import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Progress } from "../../ui/progress";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
-import { Labelled } from "./parts";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
@@ -78,7 +79,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
 }
 
 /** New File's dialog, which downloads a link or uploads a file onto Radiance's disks. */
-export function AddFile(props: { onClose: () => void }) {
+export function AddFile(props: { open: boolean; onClose: () => void }) {
   const download = useDownload();
   const upload = useUploadFile();
   const [url, setUrl] = createSignal("");
@@ -89,6 +90,11 @@ export function AddFile(props: { onClose: () => void }) {
   // Closing the dialog stops an upload in flight.
   const stop = new AbortController();
   onCleanup(() => stop.abort());
+  const close = () => {
+    stop.abort();
+    props.onClose();
+  };
+  const form = createUniqueId();
   const valid = () => file() !== null || /^https?:\/\/\S+$/.test(url());
   const submit = () => {
     const chosen = file();
@@ -110,8 +116,24 @@ export function AddFile(props: { onClose: () => void }) {
       .then(props.onClose, () => {});
   };
   return (
-    <Modal open onOpenChange={() => props.onClose()} title="New File" size="md">
+    <Modal
+      open={props.open}
+      onOpenChange={close}
+      title="New File"
+      size="md"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form={form} disabled={!valid() || upload.isPending}>
+            {file() ? "Upload" : "Download"}
+          </Button>
+        </DialogFooter>
+      }
+    >
       <form
+        id={form}
         class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -143,8 +165,7 @@ export function AddFile(props: { onClose: () => void }) {
           }
         >
           {(chosen) => (
-            <div class="space-y-1.5">
-              <p class="label">File</p>
+            <Labelled label="File">
               <div class="flex items-center gap-2">
                 <span class="min-w-0 flex-1 truncate text-sm">
                   {chosen().name} · {bytes(chosen().size)}
@@ -158,7 +179,7 @@ export function AddFile(props: { onClose: () => void }) {
                   Clear
                 </Button>
               </div>
-            </div>
+            </Labelled>
           )}
         </Show>
         <Labelled label="Folder">
@@ -181,17 +202,7 @@ export function AddFile(props: { onClose: () => void }) {
             <p class="text-xs text-muted tabular-nums">Uploading · {sent()}%</p>
           </div>
         </Show>
-        <Show when={upload.error}>
-          {(error) => <p class="text-sm text-danger">{error().message}</p>}
-        </Show>
-        <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onClose()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!valid() || upload.isPending}>
-            {file() ? "Upload" : "Download"}
-          </Button>
-        </DialogFooter>
+        <Show when={upload.error}>{(error) => <ErrorMessage>{error().message}</ErrorMessage>}</Show>
       </form>
     </Modal>
   );

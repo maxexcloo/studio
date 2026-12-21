@@ -6,6 +6,7 @@ import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Dialogs } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { AccountGate } from "../auth/gate";
@@ -134,7 +135,7 @@ function Shell(props: { children: JSX.Element }) {
       if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
     },
   );
-  useShortcuts("Studio", [
+  useShortcuts("Studio", () => [
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
     ...pages().map((p, i) => ({
       keys: String(i + 1),
@@ -160,6 +161,7 @@ function Shell(props: { children: JSX.Element }) {
         <Loading>{props.children}</Loading>
       </div>
       <ReportDialog />
+      <Dialogs />
       <Show when={problemUILoaded()}>
         <Loading fallback={null}>
           <ProblemReportUI />

@@ -10,14 +10,23 @@ import { TastePreferences } from "../../taste/preferences";
 import { DefaultsGroup } from "./default-rows";
 
 /** What an administrator sets for one person, with the components of their own Settings; each change saves at once. */
-export function PersonSettings(props: { account: StoreAdminAccount; onClose: () => void }) {
+export function PersonSettings(props: {
+  open: boolean;
+  account: StoreAdminAccount;
+  onClose: () => void;
+}) {
   const me = useMe();
   const { dream, saveTaste, saveWork, setDream, taste, work } = useAccountPreferences(
     () => props.account.id,
     { dream: hasPlugin(me, "dream"), taste: hasPlugin(me, "taste") },
   );
   return (
-    <Modal open onOpenChange={props.onClose} title={`${props.account.name}'s Settings`} size="md">
+    <Modal
+      open={props.open}
+      onOpenChange={props.onClose}
+      title={`${props.account.name}'s Settings`}
+      size="md"
+    >
       <div class="space-y-4">
         <Show when={work.data}>
           {(value) => (

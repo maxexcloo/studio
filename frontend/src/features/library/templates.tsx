@@ -14,10 +14,11 @@ import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Switch } from "../../ui/switch";
+import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
 import { TYPES } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, Toolbar, ImportExport } from "./parts";
+import { dataOf, ImportExport } from "./parts";
 
 const MENUS = [
   { value: "animate", label: "Animate" },

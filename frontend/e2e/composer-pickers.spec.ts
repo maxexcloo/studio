@@ -96,23 +96,31 @@ test("A size applies from its tier's list, and Use Default shows only while one 
   await expect(reset).toBeHidden();
 });
 
-test("A phone sheet's body scrolls rather than dragging the sheet", async ({ page }) => {
+test("A phone sheet's body scrolls naturally and pulls down to dismiss from the top", async ({
+  page,
+}) => {
   test.skip(!isPhone(page), "Bottom sheets are a phone layout");
   await open(page, "/create");
   await chip(page, "AI Tools").click();
   const sheet = page.getByRole("dialog", { name: "AI Tools", exact: true });
   const body = sheet.getByRole("button", { name: "Review Prompt", exact: true });
   await expect(body).toBeVisible();
-  // Nothing cancels the browser's own scroll, even pulling down from the top.
-  const cancelled = await body.evaluate((el) => {
-    const move = (type: string, y: number) => {
-      const e = new Event(type, { bubbles: true, cancelable: true });
-      Object.assign(e, { touches: [{ clientX: 100, clientY: y }] });
-      el.dispatchEvent(e);
-      return e.defaultPrevented;
+  // Scrolling down into the body is left to native scroll; pulling down from the top drags the sheet.
+  const { scrolled, pulled } = await body.evaluate((el) => {
+    const run = (ys: number[]) => {
+      const send = (type: string, y: number) => {
+        const e = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(e, { touches: [{ clientX: 100, clientY: y }] });
+        el.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      send("touchstart", 200);
+      const cancelled = ys.some((y) => send("touchmove", y));
+      el.dispatchEvent(new Event("touchend", { bubbles: true, cancelable: true }));
+      return cancelled;
     };
-    move("touchstart", 200);
-    return [220, 260, 320].some((y) => move("touchmove", y));
+    return { scrolled: run([180, 140, 100]), pulled: run([220, 260, 320]) };
   });
-  expect(cancelled).toBe(false);
+  expect(scrolled).toBe(false);
+  expect(pulled).toBe(true);
 });

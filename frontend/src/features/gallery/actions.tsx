@@ -111,7 +111,7 @@ export function useItemActions(options: Options = {}) {
         group: "rate",
         label: m.verdict === "star" ? "Undo Like" : "Like",
         icon: icon(LIKE),
-        hint: keyHint(RATING_KEYS.like),
+        hint: options.keys ? keyHint(RATING_KEYS.like) : undefined,
         onSelect: () => star(m),
       },
       {
@@ -119,7 +119,7 @@ export function useItemActions(options: Options = {}) {
         group: "rate",
         label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
         icon: icon(DISLIKE),
-        hint: keyHint(RATING_KEYS.dislike),
+        hint: options.keys ? keyHint(RATING_KEYS.dislike) : undefined,
         onSelect: () => hide(m),
       },
       {

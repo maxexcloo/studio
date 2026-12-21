@@ -9,6 +9,7 @@ import { useMe, useSubmitProblems } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Popup } from "../../ui/popup";
@@ -136,13 +137,7 @@ function ReportProblemModal() {
             }
           }}
         />
-        <Show when={submit.error}>
-          {(err) => (
-            <p role="alert" class="text-xs text-danger">
-              {err().message}
-            </p>
-          )}
-        </Show>
+        <Show when={submit.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
       </form>
     </Modal>
   );
@@ -194,6 +189,16 @@ function ReviewModeBar() {
               title="Mark Problem"
               placement="bottom-start"
               class="w-80"
+              footer={(close) => (
+                <DialogFooter>
+                  <Button variant="tertiary" onClick={close}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" form="mark-problem-form" disabled={!note().trim()}>
+                    Add
+                  </Button>
+                </DialogFooter>
+              )}
               trigger={(p) => (
                 <Button {...p} variant="secondary" size="sm" class="shrink-0">
                   <Icon of={Plus} />
@@ -203,7 +208,8 @@ function ReviewModeBar() {
             >
               {(close) => (
                 <form
-                  class="mt-3 space-y-3"
+                  id="mark-problem-form"
+                  class="space-y-3"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const trimmed = note().trim();
@@ -225,14 +231,6 @@ function ReviewModeBar() {
                     placeholder="One-line note…"
                     autofocus={desktop()}
                   />
-                  <div class="flex justify-end gap-2">
-                    <Button size="sm" variant="tertiary" onClick={close}>
-                      Cancel
-                    </Button>
-                    <Button type="submit" size="sm" disabled={!note().trim()}>
-                      Add
-                    </Button>
-                  </div>
                 </form>
               )}
             </Popup>
@@ -249,7 +247,7 @@ function ReviewModeBar() {
                 setReviewOpen(true);
               }}
             >
-              Review &amp; Submit…
+              Review &amp; Submit
             </Button>
             <Button
               size="sm"
@@ -283,13 +281,7 @@ function ReviewModeBar() {
         }
       >
         <div class="space-y-3">
-          <Show when={submit.error}>
-            {(err) => (
-              <p role="alert" class="text-xs text-danger">
-                {err().message}
-              </p>
-            )}
-          </Show>
+          <Show when={submit.error}>{(err) => <ErrorMessage>{err().message}</ErrorMessage>}</Show>
           <Show
             when={markedProblems().length}
             fallback={

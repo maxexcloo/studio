@@ -12,8 +12,11 @@ export const RANGES = [
   ["steps", "Steps"],
 ] as const;
 
+/** How limits name models and LoRAs, by their IDs. */
+export type LimitNames = { model: (id: string) => string; lora: (id: string) => string };
+
 /** The limits a project sets, as short badges: models, LoRAs, aspects, sizes, transparency, ranges. */
-export function limitBadges(c: DreamConstraints, modelName: (id: string) => string) {
+export function limitBadges(c: DreamConstraints, names: LimitNames) {
   const range = ([key, label]: (typeof RANGES)[number]) => {
     const { min, max } = c.ranges?.[key] ?? {};
     if (min === undefined && max === undefined) return [];
@@ -22,8 +25,8 @@ export function limitBadges(c: DreamConstraints, modelName: (id: string) => stri
     ];
   };
   return [
-    ...(c.models ?? []).map(modelName),
-    ...(c.noLoras ? ["No LoRAs"] : (c.loras ?? []).map((n) => `LoRA ${n}`)),
+    ...(c.models ?? []).map(names.model),
+    ...(c.noLoras ? ["No LoRAs"] : (c.loras ?? []).map((id) => `LoRA ${names.lora(id)}`)),
     ...(c.aspects ?? []).map((a) => ASPECTS[a] ?? a),
     ...(c.resolutions?.image ?? []),
     ...(c.resolutions?.video ?? []),

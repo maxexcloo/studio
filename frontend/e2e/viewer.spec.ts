@@ -23,7 +23,7 @@ test("Report records its reason and fixes the image as a new version @shared", a
   await viewerAction(page, isPhone(page) ? "Report…" : "Report");
   const dialog = page.getByRole("dialog", { name: "Report", exact: true });
   await dialog.getByRole("radio", { name: "Hands", exact: true }).click();
-  await dialog.getByRole("button", { name: "Fix and Run Again", exact: true }).click();
+  await dialog.getByRole("button", { name: "Fix & Run Again", exact: true }).click();
   await expect(dialog).toBeHidden();
   const read = async () => (await (await request.get(`/api/media/${media}`)).json()).issue;
   await expect.poll(read).toBe("Hands");

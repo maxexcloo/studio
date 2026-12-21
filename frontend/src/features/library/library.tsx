@@ -1,7 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import {
-  ChevronDown,
   Cpu,
   FolderKanban,
   HardDrive,
@@ -13,10 +12,12 @@ import {
 } from "lucide";
 import { createMemo, createSignal, For, lazy, Loading, Show, type Component } from "solid-js";
 
+import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, isAdmin, useDeployment, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -144,6 +145,7 @@ export default function Library() {
             ? [
                 {
                   label: "Files & Variants",
+                  icon: <Icon of={HardDrive} />,
                   checked: filesShown(),
                   keepOpen: true,
                   onSelect: () => showFiles({ shown: !filesShown() }),
@@ -159,10 +161,9 @@ export default function Library() {
           })),
         ]}
         trigger={(p) => (
-          <button {...p} class="flex min-h-11 items-center gap-1.5 rounded-md">
+          <Button {...p} variant="ghost" menu class="-ml-2 px-2 [font:inherit]">
             {current().title}
-            <Icon of={ChevronDown} class="shrink-0 opacity-60" />
-          </button>
+          </Button>
         )}
       />
     </Loading>
@@ -171,24 +172,24 @@ export default function Library() {
     <Layer
       label="Library"
       title={desktop() ? "Library" : picker()}
-      onClose={() => navigate(`/${page()}`)}
+      onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
       scroller={() => bodies.get(current().id)}
       place={() => current().id}
     >
       <Guard what="the library">
         <Loading
           fallback={
-            <div class="flex-1">
+            <div class="flex flex-1">
               <LoadingState label="Loading Library" />
             </div>
           }
         >
           <Show when={desktop()}>
-            <nav aria-label="Library Sections" class="w-60 shrink-0 overflow-y-auto px-3">
+            <nav aria-label="Library Sections" class="pane w-60 shrink-0 px-3 pb-3">
               <For each={GROUPS.filter((g) => visible().some((s) => s.group === g))}>
                 {(group) => (
                   <div class="space-y-0.5 pb-4">
-                    <h3 class="px-3 pb-1 text-xs text-muted">{group}</h3>
+                    <h3 class="px-3 pb-1 text-xs font-medium text-muted">{group}</h3>
                     <For each={visible().filter((s) => s.group === group)}>
                       {(s) => (
                         <NavItem

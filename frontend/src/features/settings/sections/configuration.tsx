@@ -1,4 +1,3 @@
-import { Search } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
@@ -9,12 +8,11 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
-import { TextField } from "../../../ui/text-field";
+import { SearchField } from "../../../ui/text-field";
 import { keyTitle as title, Locked } from "../form";
 import { useSettingChoices } from "./config-choices";
 import { EditSetting } from "./config-edit";
@@ -40,15 +38,7 @@ export default function Configuration() {
   const [q, setQ] = createSignal("");
   return (
     <>
-      <TextField
-        label="Search Settings"
-        hideLabel
-        placeholder="Search Settings"
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        value={q()}
-        onChange={setQ}
-      />
+      <SearchField label="Search Settings" value={q()} onChange={setQ} />
       <Settings
         match={(s) =>
           `${names(s.key).group} ${names(s.key).label} ${s.description}`
@@ -128,6 +118,8 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
 function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavailable?: boolean }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
+  // Each opening starts from the stored value; the dialog stays mounted while closing.
+  const [opened, setOpened] = createSignal(0);
   const s = () => props.setting;
   const label = () => names(s().key).label;
   const locked = () => s().source === "file";
@@ -167,7 +159,10 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
                         size="sm"
                         variant="secondary"
                         disabled={locked()}
-                        onClick={() => setEditing(true)}
+                        onClick={() => {
+                          setOpened((n) => n + 1);
+                          setEditing(true);
+                        }}
                       >
                         Edit
                       </Button>
@@ -204,13 +199,16 @@ function Setting(props: { setting: HttpapiAppSetting; choices?: Choice[]; unavai
           onChange={set}
         />
       </Show>
-      <Show when={editing()}>
-        <EditSetting
-          setting={s()}
-          label={label()}
-          choices={props.choices}
-          onClose={() => setEditing(false)}
-        />
+      <Show when={opened()} keyed>
+        {(_run) => (
+          <EditSetting
+            open={editing()}
+            setting={s()}
+            label={label()}
+            choices={props.choices}
+            onClose={() => setEditing(false)}
+          />
+        )}
       </Show>
     </>
   );

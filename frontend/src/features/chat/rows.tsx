@@ -1,6 +1,5 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  Check,
   Ellipsis,
   FileDown,
   Images,
@@ -22,10 +21,11 @@ import { dayLabel, timeLabel } from "../../lib/format";
 import { chatItems, updateChat, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
+import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { askText } from "../gallery/dialogs";
+import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
 import { setHandover } from "./links";
@@ -33,8 +33,9 @@ import { selected, selecting, setSelected, setSelecting, toggleSelected } from "
 import { useIsUnread } from "./unread";
 
 /**
- * A conversation's menu, shared by its list row (which adds Pin and Select) and the thread header
- * (which counts the chat's results). Rename and Delete wait while it replies.
+ * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
+ * thread header (which counts the chat's results): Select, organising, links/export/gallery, then
+ * Delete. Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
@@ -46,33 +47,18 @@ export function chatMenu(
     ...(row
       ? [
           {
-            label: c.pinned ? "Unpin" : "Pin",
-            icon: <Icon of={c.pinned ? PinOff : Pin} />,
-            onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
+            label: "Select",
+            icon: <Icon of={SquareCheck} />,
+            onSelect: () => {
+              setSelected(new Set([c.id]));
+              setSelecting(true);
+            },
           },
         ]
       : []),
     {
-      label: "Show in Gallery",
-      divider: true,
-      hint: results ? String(results) : undefined,
-      icon: <Icon of={Images} />,
-      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
-    },
-    {
-      label: "Copy Chat Link",
-      divider: true,
-      icon: <Icon of={Link} />,
-      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
-    },
-    {
-      label: "Export as Markdown",
-      icon: <Icon of={FileDown} />,
-      onSelect: () => void exportChat(c),
-    },
-    {
       label: "Instructions…",
-      divider: true,
+      divider: row,
       icon: <Icon of={ScrollText} />,
       onSelect: () =>
         askText({
@@ -86,6 +72,15 @@ export function chatMenu(
           run: (instructions) => void updateChat(c.id, { instructions }),
         }),
     },
+    ...(row
+      ? [
+          {
+            label: c.pinned ? "Unpin" : "Pin",
+            icon: <Icon of={c.pinned ? PinOff : Pin} />,
+            onSelect: () => void updateChat(c.id, { pinned: !c.pinned }),
+          },
+        ]
+      : []),
     {
       label: "Rename…",
       icon: <Icon of={Pencil} />,
@@ -99,18 +94,23 @@ export function chatMenu(
           run: (title) => void updateChat(c.id, { title }),
         }),
     },
-    ...(row
-      ? [
-          {
-            label: "Select",
-            icon: <Icon of={SquareCheck} />,
-            onSelect: () => {
-              setSelected(new Set([c.id]));
-              setSelecting(true);
-            },
-          },
-        ]
-      : []),
+    {
+      label: "Copy Chat Link",
+      divider: true,
+      icon: <Icon of={Link} />,
+      onSelect: () => void copy(`${location.origin}/chat/${c.id}`),
+    },
+    {
+      label: "Export as Markdown",
+      icon: <Icon of={FileDown} />,
+      onSelect: () => void exportChat(c),
+    },
+    {
+      label: "Show in Gallery",
+      hint: results ? String(results) : undefined,
+      icon: <Icon of={Images} />,
+      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
+    },
     {
       label: "Delete",
       icon: <Icon of={Trash2} />,
@@ -130,7 +130,7 @@ export function useOpenChat() {
   const navigate = useNavigate();
   return (id: string) => {
     setHandover(undefined);
-    navigate(`/chat/${id}`);
+    navigate(`/chat/${id}`, { scroll: false });
   };
 }
 
@@ -163,20 +163,22 @@ export function Rows(props: { q: string }) {
     };
   });
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
-  const group = (c: ChatConversation) =>
+  const section = (c: ChatConversation) =>
     c.pinned ? "Pinned" : dayLabel(c.updatedAt) === "Today" ? "Today" : "Earlier";
   const groups = createMemo(() =>
     ["Pinned", "Today", "Earlier"]
-      .map((label) => ({ label, items: rows().filter((c) => group(c) === label) }))
+      .map((label) => ({ label, items: rows().filter((c) => section(c) === label) }))
       .filter((g) => g.items.length),
   );
   const [menuFor, setMenuFor] = createSignal<ChatConversation>();
   return (
     <>
       <ContextMenu
+        class="flex flex-1 flex-col"
         items={() => (menuFor() && !selecting() ? chatMenu(menuFor()!, navigate, true) : [])}
       >
         <div
+          class="flex flex-1 flex-col no-callout"
           onContextMenu={(e) => {
             const id = (e.target as HTMLElement).closest<HTMLElement>("[data-chat]")?.dataset.chat;
             const c = rows().find((x) => x.id === id);
@@ -249,18 +251,7 @@ function Row(props: { chat: ChatConversation; unread: boolean; onOpen: () => voi
         class="flex min-h-row min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2.5 text-left"
       >
         <Show when={selecting()}>
-          <span
-            class={[
-              "grid size-5 shrink-0 place-items-center rounded-full border-2",
-              selected().has(c().id)
-                ? "tick border-accent bg-accent text-accent-foreground"
-                : "border-muted",
-            ]}
-          >
-            <Show when={selected().has(c().id)}>
-              <Icon of={Check} class="size-3" />
-            </Show>
-          </span>
+          <Tick inline on={selected().has(c().id)} />
         </Show>
         <span class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
           <Show when={c().cover} fallback={<Icon of={MessageSquare} class="opacity-60" />}>

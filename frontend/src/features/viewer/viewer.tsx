@@ -16,6 +16,7 @@ import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
 import { followTile, revealTile } from "../gallery/reveal";
 import { choices, kindAt, type Kind } from "../gallery/state";
+import { openShortcuts } from "../shell/sheets";
 import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { useFullScreen } from "./full-screen";
@@ -81,6 +82,7 @@ export default function Viewer() {
   const actions = useItemActions({
     onJob: (j) => follow(j, j.parentId),
     frameAt: () => video()?.currentTime ?? 0,
+    keys: "viewer",
   });
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
@@ -146,18 +148,23 @@ export default function Viewer() {
     slideContent(viewer, () => items, setVideo);
     onSlide(viewer, (i) => {
       navigate(viewerPath(items[i], scope()), { replace: true, scroll: false });
-      if (!scope()) followTile(items[i].id);
+      followTile(items[i].id, !!scope());
       setLast(i === items.length - 1);
       loadNear(source, i, items.length);
     });
     viewer.on("close", () => {
       if (!pswp) return;
       const m = items[viewer.potentialIndex];
+      const scoped = !!scope();
       pswp = undefined;
       closeViewer(navigate, m.kind, scope());
-      // Closing refreshes a Viewed filter, which what was just viewed now changes, and focuses the tile it came from.
-      if (!scope() && choices(kind()).viewed) void source.refetch();
-      if (!scope()) requestAnimationFrame(() => revealTile(m.id));
+      // Closing refreshes a Viewed filter, which what was just viewed now changes, and reveals the item it closed on.
+      if (!scoped && choices(kind()).viewed) void source.refetch();
+      requestAnimationFrame(() => {
+        revealTile(m.id, scoped);
+        // Re-check a frame later in case a popped history entry or newly-shown gallery finished settling.
+        requestAnimationFrame(() => revealTile(m.id, scoped));
+      });
     });
     // A phone's tap toggles Full Screen; a double tap undoes that and zooms at the point or out. On desktop a
     // click on the media does nothing and one well beside it and clear of the bars closes (32 px slop).
@@ -255,7 +262,7 @@ export default function Viewer() {
       run: () => {
         const it = item(),
           to = it?.upscaleId ?? (it?.action === "upscale" ? it.parentId : undefined);
-        if (to) navigate(viewerPath({ ...it!, id: to }, scope()), { replace: true });
+        if (to) navigate(viewerPath({ ...it!, id: to }, scope()), { replace: true, scroll: false });
         else openMenu("upscale");
       },
     },
@@ -266,7 +273,8 @@ export default function Viewer() {
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },
     { ...k.remove, run: () => item() && actions.remove(item()!) },
-    { ...k.help, run: () => openMenu("shortcuts") },
+    // A phone's header has no shortcuts popup, so Studio's sheet lists them.
+    { ...k.help, run: () => (desktop() ? openMenu("shortcuts") : openShortcuts()) },
     ...zoom,
     {
       ...k.close,

@@ -7,7 +7,7 @@ import { shown as shownChat } from "../chat/current";
 import { indicator, leaving, page, setLeaving, type Page } from "./pages";
 
 /** The screen's edges, where iOS's own swipe goes back and forward. */
-const EDGE = 24;
+export const EDGE = 24;
 /** How much wider the tab indicator grows as a page is pulled past an end by its own width. */
 const STRETCH = 0.4;
 
@@ -16,8 +16,8 @@ const CONTROLS = "input, textarea, select, canvas, audio, video[controls], [cont
 /** What lies over the pages while open. */
 const OVERLAYS = ".pswp, .popover:not([data-closed]), [role=dialog]:not([inert] *)";
 
-/** Whether nothing between the touched element and the pages takes a drag itself. */
-function free(target: Element, stack: HTMLElement) {
+/** Whether nothing between the touched element and `stack` takes a drag itself. */
+export function free(target: Element, stack: HTMLElement) {
   if (target.closest(CONTROLS) || document.querySelector(OVERLAYS)) return false;
   for (let el: Element | null = target; el && el !== stack; el = el.parentElement) {
     const { overflowX, touchAction } = getComputedStyle(el);
@@ -180,20 +180,23 @@ export function pageSwipe(
       const { clientX } = e.touches[0]!;
       if (opening || clientX < EDGE || clientX > innerWidth - EDGE) return false;
       if (slider.moving) {
+        // Near rest, finish the settle immediately so a tap on the arrived page isn't swallowed.
+        if (slider.nearRest) {
+          slider.landNow();
+          return false;
+        }
         slider.grab();
         return "caught";
       }
-      if (!pages().includes(page()) || !free(e.target as Element, stack)) return false;
-      // The pages either side are drawn just out of view, so the first move only shifts them.
-      arrange(pages());
-      for (const i of [-1, 1]) {
-        show(i);
-        const b = beside.get(i);
-        if (b) shift(b.el, i * step);
-      }
-      return true;
+      return pages().includes(page()) && free(e.target as Element, stack);
     },
-    take: () => {
+    take: (dx) => {
+      // Only mount and peek the neighbour once a horizontal swipe actually commits, not on every tap or scroll.
+      arrange(pages());
+      const dir = dx > 0 ? -1 : 1;
+      show(dir);
+      const b = beside.get(dir);
+      if (b) shift(b.el, dir * step);
       lift();
       slider.grab();
       return true;

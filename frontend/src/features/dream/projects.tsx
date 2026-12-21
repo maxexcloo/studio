@@ -5,7 +5,6 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
 import { useDeleteProject, useProjects, useSaveProject } from "../../queries/dream-projects";
-import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
@@ -13,9 +12,10 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { SwitchRow } from "../../ui/switch";
-import { Toolbar } from "../library/parts";
+import { Toolbar } from "../../ui/toolbar";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
+import { useLimitNames } from "./project-limits";
 import { ProjectSheet } from "./project-sheet";
 
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
@@ -75,15 +75,12 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const [confirming, setConfirming] = createSignal(false);
   const p = () => props.project;
   const open = () => navigate(`/library/projects?project=${p().id}`);
-  const models = useModels();
+  const names = useLimitNames();
   const toggle = (enabled: boolean) =>
     save.mutate({ id: p().id, input: { ...p(), enabled, constraints: p().constraints } });
   return (
     <article
-      class={[
-        "space-y-3 rounded-lg border border-border bg-surface p-4",
-        { "opacity-70": !p().enabled },
-      ]}
+      class={["space-y-3 rounded-lg bg-(--card-surface) p-4", { "opacity-70": !p().enabled }]}
     >
       <div class="flex items-start gap-2">
         <div class="min-w-0 flex-1">
@@ -108,17 +105,13 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
                 {p().unseen} New
               </Chip>
             </Show>
-            <For
-              each={limitBadges(
-                p().constraints,
-                (id) => models.data?.find((m) => m.id === id)?.name ?? id,
-              )}
-            >
+            <For each={limitBadges(p().constraints, names)}>
               {(c) => <Chip size="sm">{c}</Chip>}
             </For>
           </div>
         </div>
         <Menu
+          label={`${p().name} Actions`}
           trigger={(t) => (
             <Button {...t} variant="ghost" label={`${p().name} Menu`}>
               <Icon of={Ellipsis} />

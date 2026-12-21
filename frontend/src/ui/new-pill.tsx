@@ -1,17 +1,33 @@
-import { ArrowUp } from "lucide";
+import { ArrowDown, ArrowUp } from "lucide";
 
+import { Button } from "./button";
 import { Icon } from "./icon";
 
-/** A floating "N New ↑" over a scroller: new items are off-screen and a tap goes to them. Place it in a `relative` parent. */
-export function NewPill(props: { count: number; label?: string; onClick: () => void }) {
+/**
+ * A floating "N New ↑" over a scroller: new items are off-screen and a tap goes to them, above
+ * (`up`, the default) or below. Place it in a `relative` parent.
+ */
+export function NewPill(props: {
+  count: number;
+  label?: string;
+  direction?: "up" | "down";
+  onClick: () => void;
+}) {
+  const down = () => props.direction === "down";
   return (
-    <button
-      type="button"
+    <Button
+      variant="tertiary"
+      size="sm"
       onClick={() => props.onClick()}
-      class="over-pane top-16 left-1/2 z-20 flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium shadow-(--overlay-shadow) pointer-coarse:h-11 animate-rise"
+      class={[
+        "over-pane left-1/2 z-(--layer-raised) -translate-x-1/2 border border-border shadow-overlay [--button-bg-hover:var(--surface-hover)] [--button-bg:var(--surface)] animate-rise",
+        down() ? "bottom-4" : "top-16",
+      ]}
     >
-      <Icon of={ArrowUp} />
-      {props.count} {props.label ?? "New"}
-    </button>
+      <Icon of={down() ? ArrowDown : ArrowUp} />
+      <span class="tabular-nums">
+        {props.count} {props.label ?? "New"}
+      </span>
+    </Button>
   );
 }

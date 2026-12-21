@@ -35,9 +35,7 @@ export function ActiveFilters(props: {
       <div
         class={[
           "flex gap-2",
-          props.inline
-            ? "min-w-0 items-center overflow-x-auto [scrollbar-width:none]"
-            : "flex-wrap pb-3",
+          props.inline ? "min-w-0 items-center overflow-x-auto no-scrollbar" : "flex-wrap pb-3",
         ]}
       >
         {props.children}

@@ -5,9 +5,9 @@ import { byName } from "../../lib/sort";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
+import { askText } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
-import { askText } from "./dialogs";
 import { noop } from "./item-jobs";
 import { setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
@@ -127,6 +127,7 @@ export function useCollectionItems(ids: () => number[], kind: () => Kind) {
           {
             divider: true,
             label: "Remove from Collection",
+            danger: true,
             onSelect: () =>
               void removeFrom
                 .mutate({ collection: view().slice(11), ids: ids() })

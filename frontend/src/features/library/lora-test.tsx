@@ -2,9 +2,11 @@ import { useNavigate } from "@solidjs/router";
 import { createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { byName } from "../../lib/sort";
 import { useLoraActivation, useLoraInfo } from "../../queries/library";
 import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { Labelled } from "../../ui/group";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
@@ -19,12 +21,13 @@ function sweep(range?: number[]) {
 }
 
 /** Test a LoRA: stages a comparison of its strengths on a local image model in the composer. */
-export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
+export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {
   const models = useModels();
   const navigate = useNavigate();
   const activation = useLoraActivation();
   const d = untrack(() => dataOf(props.lora));
-  const images = () => (models.data ?? []).filter((m) => makes(m, "image"));
+  const images = () =>
+    (models.data ?? []).filter((m) => makes(m, "image")).toSorted((a, b) => byName(a, b));
   const [model, setModel] = createSignal<string>();
   const chosen = () => model() ?? images()[0]?.id ?? "";
   const [prompt, setPrompt] = createSignal(
@@ -43,27 +46,12 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
     navigate("/create");
   };
   return (
-    <Modal open onOpenChange={() => props.onClose()} title={`Test ${props.lora.name}`} size="lg">
-      <div class="space-y-4">
-        <div class="space-y-1.5">
-          <p class="label">Model</p>
-          <Select
-            label="Model"
-            value={chosen()}
-            options={images().map((m) => ({ value: m.id, label: m.name }))}
-            onChange={setModel}
-          />
-          <Show when={info.data}>
-            {(i) => (
-              <p class="text-xs text-muted">
-                {i().available
-                  ? "Radiance offers it for this model."
-                  : "Radiance doesn't offer it for this model."}
-              </p>
-            )}
-          </Show>
-        </div>
-        <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onClose()}
+      title={`Test ${props.lora.name}`}
+      size="lg"
+      footer={
         <DialogFooter>
           <Show when={info.data?.managed}>
             <Button
@@ -81,6 +69,27 @@ export function LoraTest(props: { lora: LibraryEntry; onClose: () => void }) {
             Compare
           </Button>
         </DialogFooter>
+      }
+    >
+      <div class="space-y-4">
+        <Labelled label="Model">
+          <Select
+            label="Model"
+            value={chosen()}
+            options={images().map((m) => ({ value: m.id, label: m.name }))}
+            onChange={setModel}
+          />
+          <Show when={info.data}>
+            {(i) => (
+              <p class="text-xs text-muted">
+                {i().available
+                  ? "Radiance offers it for this model."
+                  : "Radiance doesn't offer it for this model."}
+              </p>
+            )}
+          </Show>
+        </Labelled>
+        <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
       </div>
     </Modal>
   );

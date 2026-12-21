@@ -4,8 +4,8 @@ import { For, Show } from "solid-js";
 
 import { queries } from "../../data/core";
 import { gated } from "../../queries/gate";
+import { Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea, TextField } from "../../ui/text-field";
-import { Chip, Choice } from "./chip";
 import { draft, updateDraft } from "./draft";
 import { FieldClear } from "./field-clear";
 import { useCurrent } from "./submit";
@@ -42,7 +42,7 @@ export function DurationChip() {
   const choices = () => [...STEPS.filter((s) => s < most()), Math.floor(most())];
   return (
     <Show when={most() > 0}>
-      <Chip
+      <PickerChip
         label="Duration"
         text={draft().seconds ? `${draft().seconds} s` : "Auto Duration"}
         narrow
@@ -73,7 +73,7 @@ export function DurationChip() {
             </For>
           </div>
         )}
-      </Chip>
+      </PickerChip>
     </Show>
   );
 }
@@ -84,11 +84,12 @@ export function VoiceChip() {
   const caps = () => current()?.caps;
   const voices = useQuery(() => ({
     ...gated(queries.voices(current()?.id ?? ""), !!caps()?.voiceLibrary, { voices: [] }),
-    select: (r: { voices: string[] | null }) => r.voices ?? [],
+    select: (r: { voices: string[] | null }) =>
+      (r.voices ?? []).toSorted((a, b) => a.localeCompare(b)),
   }));
   return (
     <Show when={caps()?.voice || caps()?.voiceLibrary}>
-      <Chip label="Voice" text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}>
+      <PickerChip label="Voice" text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}>
         {(close) => (
           <div class="-mx-3">
             <Choice
@@ -125,7 +126,7 @@ export function VoiceChip() {
             </Show>
           </div>
         )}
-      </Chip>
+      </PickerChip>
     </Show>
   );
 }

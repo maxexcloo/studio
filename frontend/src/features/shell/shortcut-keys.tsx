@@ -2,6 +2,7 @@ import { For } from "solid-js";
 
 const mac = navigator.platform.startsWith("Mac");
 const NAMES: Record<string, string> = {
+  Alt: mac ? "⌥" : "Alt",
   ArrowDown: "↓",
   ArrowLeft: "←",
   ArrowRight: "→",

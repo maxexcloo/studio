@@ -11,7 +11,6 @@ import {
   useProposals,
   useSaveProject,
 } from "../../queries/dream-projects";
-import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -21,6 +20,7 @@ import { SwitchRow } from "../../ui/switch";
 import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
+import { useLimitNames } from "./project-limits";
 
 /** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */
 export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => void }) {
@@ -62,7 +62,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
   const save = useSaveProject();
-  const models = useModels();
+  const names = useLimitNames();
   const proposals = useProposals();
   const results = useProjectResults(() => props.project.id);
   const p = () => props.project;
@@ -76,8 +76,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       ["Avoid", p().brief.avoid],
       ["Animate Template", p().animationTheme],
     ].filter(([, v]) => v);
-  const limits = () =>
-    limitBadges(p().constraints, (id) => models.data?.find((m) => m.id === id)?.name ?? id);
+  const limits = () => limitBadges(p().constraints, names);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
   const items = () => results.data.flatMap(mediaOf);
   return (
@@ -95,7 +94,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
         {stats().review === null ? "" : ` · Brief Score ${stats().review!.toFixed(1)}/10`} ·{" "}
         {Math.round(stats().share * 100)}% of turns
       </p>
-      <section class="divide-y divide-separator rounded-lg bg-surface px-4">
+      <section class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
         <SwitchRow
           label="Higher Priority"

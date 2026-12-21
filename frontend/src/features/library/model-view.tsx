@@ -55,7 +55,7 @@ export const SORTS: SortChoice<ModelSort>[][] = [
     { value: "Family", label: "Family" },
     { value: "Guide", label: "Guide" },
     { value: "Name", label: "Name", order: ["A–Z", "Z–A"] },
-    { value: "Runs", label: "Runs", order: ["Fewest First", "Most First"] },
+    { value: "Runs", label: "Runs", order: ["Most First", "Fewest First"] },
     { value: "Status", label: "Status" },
     { value: "Type", label: "Type" },
   ],
@@ -83,16 +83,26 @@ export function ModelFilters(props: {
 }
 
 /** A model's card as Radiance serves it, read-only. */
-export const RadianceCard = (props: { card: Card; title: string; onClose: () => void }) => (
-  <Modal open onOpenChange={() => props.onClose()} title={props.title} size="lg">
-    <div class="space-y-3 text-sm">
-      <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
-        {JSON.stringify(props.card, null, 2)}
-      </pre>
+export const RadianceCard = (props: {
+  open: boolean;
+  card: Card;
+  title: string;
+  onClose: () => void;
+}) => (
+  <Modal
+    open={props.open}
+    onOpenChange={() => props.onClose()}
+    title={props.title}
+    size="lg"
+    footer={
       <DialogFooter>
         <Button onClick={() => props.onClose()}>Done</Button>
       </DialogFooter>
-    </div>
+    }
+  >
+    <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
+      {JSON.stringify(props.card, null, 2)}
+    </pre>
   </Modal>
 );
 

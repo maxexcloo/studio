@@ -21,11 +21,11 @@ import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
-import { group } from "./menu-parts";
 import { selectAll } from "./select-all";
 import {
   animateItems,
@@ -130,14 +130,18 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     // and the actions keep to the right.
     <Bar count={selection(props.kind).size}>
       <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
-      <Button variant="ghost" size="sm" class="shrink-0" onClick={() => void selectAll(props.kind)}>
+      {/* As tall as the bar's actions, so All and None line up with them. */}
+      <Button
+        variant="ghost"
+        class="h-12! shrink-0 @max-xs:h-11!"
+        onClick={() => void selectAll(props.kind)}
+      >
         All
       </Button>
       <Show when={desktop()}>
         <Button
           variant="ghost"
-          size="sm"
-          class="shrink-0"
+          class="h-12! shrink-0"
           disabled={!selection(props.kind).size}
           onClick={() => keep([])}
         >

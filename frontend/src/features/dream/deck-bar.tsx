@@ -1,13 +1,4 @@
-import {
-  Check,
-  Clapperboard,
-  Flag,
-  Maximize2,
-  Pencil,
-  RefreshCw,
-  SkipForward,
-  Undo2,
-} from "lucide";
+import { Check, Clapperboard, Maximize2, Pencil, RefreshCw, SkipForward, Undo2 } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
@@ -42,14 +33,19 @@ const Light = (props: { to: Fling; class: string }) => (
 );
 
 /** The verdicts are circles, larger than the quiet tools and set apart from them. */
-const CIRCLE = "relative border border-border bg-default";
+const CIRCLE = "relative border";
+const LIKED = "border-success/30 bg-success-soft text-success-soft-foreground hover:bg-success/20!";
+const PASSED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hover:bg-danger/20!";
+/** Dark ink keeps the filled orange answer legible in every preset, light or dark. */
+const ACCEPT = "bg-(--brand-orange) text-[#0b0c0f] hover:bg-(--brand-orange)/90!";
 /** Rounds the verdicts' buttons whole, through the radius their controls read. */
 const ROUND = { "--field-radius": "9999px" };
 
 /**
- * A deck's bar, one row at every width: the create menus, Upscale and Undo as quiet tools, and
- * after a gap the verdicts as circles: Like, Pass (which dislikes; Review calls it Dislike) and the
- * filled answer, Accept or Review's Skip. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or right-clicking it offers its settings and
+ * A deck's bar, one row at every width: the create menus and Upscale as quiet tools, then past a
+ * separator Undo and the verdicts as circles: Like in green, Pass in red (which dislikes; Review
+ * calls it Dislike) and the filled orange answer, Accept or Review's Skip. Undo stays in place,
+ * disabled, with nothing to undo. Upscale runs at once; holding or right-clicking it offers its settings and
  * results, as Pass offers its reasons. Each create trigger carries `data-menu`, so keys can find it.
  */
 export function DeckBar(props: {
@@ -122,24 +118,35 @@ export function DeckBar(props: {
               </>
             )}
           </Show>
+        </div>
+        <Show when={props.menus}>
+          <span aria-hidden="true" class="mx-1.5 h-6 w-px shrink-0 bg-separator max-md:mx-1" />
+        </Show>
+        <div
+          class={["flex shrink-0 items-center gap-1.5", { "ml-2 max-md:ml-1": !props.menus }]}
+          style={ROUND}
+        >
           <Show when={props.undo}>
             {(u) => (
-              <ActionButton label="Undo" disabled={!u().can} onClick={() => u().run()}>
+              <ActionButton
+                label="Undo"
+                disabled={!u().can}
+                class={[CIRCLE, "border-border bg-default text-muted"]}
+                onClick={() => u().run()}
+              >
                 <Icon of={Undo2} />
               </ActionButton>
             )}
           </Show>
-        </div>
-        <div class="ml-2 flex shrink-0 items-center gap-1.5 max-md:ml-1" style={ROUND}>
           <ActionButton
             label="Like"
             disabled={props.disabled}
             on={props.liked}
-            class={[CIRCLE, "active:text-star"]}
+            class={[CIRCLE, LIKED]}
             onClick={props.like}
           >
-            <Light to="up" class="inset-0 bg-brand" />
-            <Icon of={LIKE} class={["relative", { "fill-star text-star": props.liked }]} />
+            <Light to="up" class="inset-0 bg-success/25" />
+            <Icon of={LIKE} class={["relative", { "fill-current": props.liked }]} />
           </ActionButton>
           <ContextMenu
             items={() => [
@@ -151,7 +158,6 @@ export function DeckBar(props: {
                   }))),
               {
                 label: "Report…",
-                icon: <Icon of={Flag} />,
                 divider: !props.review,
                 onSelect: props.report,
               },
@@ -160,7 +166,7 @@ export function DeckBar(props: {
             <ActionButton
               label={props.review ? "Dislike" : "Pass"}
               disabled={props.disabled}
-              class={[CIRCLE, "active:bg-danger/25 active:text-danger"]}
+              class={[CIRCLE, PASSED]}
               onClick={() => props.dislike()}
             >
               <Light to="left" class="inset-0 bg-danger/25" />
@@ -169,11 +175,12 @@ export function DeckBar(props: {
           </ContextMenu>
           {/* The light rings the button from behind it. */}
           <span class="relative flex">
-            <Light to="right" class="-inset-1 bg-accent/40" />
+            <Light to="right" class="-inset-1 bg-(--brand-orange)/40" />
             <NamedAction
               label={props.review ? "Skip" : "Accept"}
               icon={<Icon of={props.review ? SkipForward : Check} />}
               variant="primary"
+              class={ACCEPT}
               disabled={props.disabled}
               onClick={props.accept}
             />

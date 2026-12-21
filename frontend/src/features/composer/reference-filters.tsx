@@ -1,11 +1,9 @@
-import { Search } from "lucide";
 import { Show } from "solid-js";
 
 import { FacetChoices, FilterPopup, FilterSection, RATING_OPTIONS } from "../../ui/filter-popup";
-import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
-import { TextField } from "../../ui/text-field";
+import { SearchField } from "../../ui/text-field";
 
 export type PickerTab = "gallery" | "uploads";
 export type PickerFilter = { kind: string; sort: string; verdict: string };
@@ -36,15 +34,11 @@ export function PickerBar(props: {
           { value: "uploads", label: "Uploads" },
         ]}
       />
-      <TextField
+      <SearchField
         class="min-w-0 flex-1"
         label="Search"
-        hideLabel
         value={props.q}
         onChange={props.onSearch}
-        placeholder="Search"
-        icon={<Icon of={Search} />}
-        inputmode="search"
       />
       <Show when={props.tab === "gallery" && props.filters}>
         {(filters) => {
@@ -79,8 +73,8 @@ export function PickerBar(props: {
                   value={filters().sort}
                   onChange={(sort) => set({ sort })}
                   options={[
-                    { value: "newest", label: "Newest" },
-                    { value: "oldest", label: "Oldest" },
+                    { value: "newest", label: "Newest First" },
+                    { value: "oldest", label: "Oldest First" },
                     { value: "starred", label: "Liked First" },
                   ]}
                 />

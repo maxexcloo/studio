@@ -6,8 +6,9 @@ import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { allows, byLabel } from "../gallery/menu-parts";
-import { Choice } from "./chip";
+import { byLabel } from "../../ui/menu-items";
+import { Choice } from "../../ui/picker-chip";
+import { allows } from "../gallery/template-menu";
 import { draft, updateDraft, type Draft } from "./draft";
 import { propose } from "./proposal";
 import { useCurrent } from "./submit";
@@ -158,7 +159,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
             </p>
           }
         >
-          <For each={ideas.data}>
+          <For each={byLabel(ideas.data ?? [])}>
             {(i) => (
               <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i.text, i.label)}>
                 <span class="block truncate">{i.label}</span>

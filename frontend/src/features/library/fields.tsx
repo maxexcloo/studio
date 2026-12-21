@@ -1,13 +1,14 @@
 import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import { words } from "../../lib/format";
+import { Labelled } from "../../ui/group";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
 import { ModelFields } from "./model-fields";
-import { Labelled, type RecordData } from "./parts";
+import { type RecordData } from "./parts";
 
 export const TYPES = [
   { value: "animate", label: "Animate" },

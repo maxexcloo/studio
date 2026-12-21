@@ -527,6 +527,16 @@ func TestSetTitles(t *testing.T) {
 	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":""}`, nil, 200)); set.Title != "" || set.Name != "Gum trees" {
 		t.Fatalf("cleared set title: %+v", set)
 	}
+	request(t, f, "PUT", walk, `{"title":"Morning Walk"}`, nil, 200).Body.Close()
+	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"pinned":true}`, nil, 200)); !set.Pinned || set.Title != "Morning Walk" {
+		t.Fatalf("pinned set: %+v", set)
+	}
+	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"title":"Evening Walk"}`, nil, 200)); !set.Pinned || set.Title != "Evening Walk" {
+		t.Fatalf("renamed pinned set: %+v", set)
+	}
+	if set = readJSON[store.GallerySet](t, request(t, f, "PUT", walk, `{"pinned":false}`, nil, 200)); set.Pinned || set.Title != "Evening Walk" {
+		t.Fatalf("unpinned set: %+v", set)
+	}
 }
 
 func TestGalleryFiltersComparedItems(t *testing.T) {

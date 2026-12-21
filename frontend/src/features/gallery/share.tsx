@@ -170,6 +170,7 @@ export function copyActions() {
             {
               divider: true,
               label: "Revoke Links",
+              danger: true,
               onSelect: () =>
                 void revokeShares(m.id).then(
                   () => toast.success("Links revoked."),

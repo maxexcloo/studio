@@ -9,7 +9,7 @@ type ModelKey = "imageModel" | "editModel" | "videoModel" | "textModel";
 const NONE = "unset";
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const SECONDS = [0, 5, 8, 10, 15];
-const seconds = (n: number) => `${n} seconds`;
+const seconds = (n: number) => `${n} Seconds`;
 /** The choices, with a value set elsewhere (the API, an older choice) kept so the select shows it. */
 const withCurrent = (list: number[], value?: number) =>
   value && !list.includes(value) ? [...list, value].sort((a, b) => a - b) : list;
@@ -52,7 +52,8 @@ export function DefaultRows(props: {
           { value: NONE, label: unset(key) },
           ...(models.data ?? [])
             .filter((m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit))
-            .map((m) => ({ value: m.id, label: m.name })),
+            .map((m) => ({ value: m.id, label: m.name }))
+            .toSorted((a, b) => a.label.localeCompare(b.label)),
         ]}
         onChange={(id) => props.onChange({ [key]: id === NONE ? "" : id })}
       />

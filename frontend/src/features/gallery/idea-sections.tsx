@@ -2,7 +2,7 @@ import { Layers, Palette, Sparkles } from "lucide";
 
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel, group } from "./menu-parts";
+import { byLabel, group } from "../../ui/menu-items";
 
 /**
  * A create menu's body, the same in every one: the Library's templates ending with the menu's own

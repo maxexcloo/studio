@@ -1,9 +1,9 @@
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { QueueCapabilities } from "../../api/types.gen";
+import { Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
-import { Chip, Choice, UseDefault } from "./chip";
 import { composer, draft, updateDraft } from "./draft";
 import {
   ASPECTS,
@@ -90,7 +90,7 @@ export function SizeChip() {
     return `${w ? aspectOf(w, h) : draft().aspect} · ${tier ? resolutionLabel(tier) : Math.max(w, h)}`;
   };
   return (
-    <Chip
+    <PickerChip
       label="Size & Aspect"
       icon={<Shape aspect={sizes.size().replace("x", ":") || "1:1"} size={14} />}
       text={summary()}
@@ -104,7 +104,7 @@ export function SizeChip() {
       {(close) => (
         <SizePicker sizes={sizes} resolutions={choices()} resolution={resolution()} close={close} />
       )}
-    </Chip>
+    </PickerChip>
   );
 }
 

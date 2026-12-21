@@ -1,5 +1,5 @@
 import type { DreamProject, DreamProjectInput } from "../../api/types.gen";
-import { limitBadges } from "./limits";
+import { limitBadges, type LimitNames } from "./limits";
 
 /** The project fields a suggestion can change that read as text, which Edit can rewrite. */
 export type TextField = "description" | "avoid" | "styles" | "animationTheme";
@@ -28,7 +28,7 @@ export const withText = (
 export function fieldChanges(
   before: DreamProject | undefined,
   after: DreamProjectInput,
-  modelName: (id: string) => string,
+  names: LimitNames,
 ): FieldChange[] {
   const text = (label: string, field: TextField) => ({
     label,
@@ -37,7 +37,7 @@ export function fieldChanges(
     text: field,
   });
   const limits = (p?: DreamProjectInput | DreamProject) =>
-    p ? limitBadges(p.constraints, modelName).join(" · ") : "";
+    p ? limitBadges(p.constraints, names).join(" · ") : "";
   return [
     text("Brief", "description"),
     text("Avoid", "avoid"),

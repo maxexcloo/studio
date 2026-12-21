@@ -69,7 +69,7 @@ describe("the ends", () => {
 describe("the finger's speed", () => {
   it("counts its last moments", () => {
     const speed = speedometer();
-    for (let t = 0; t <= 200; t += 10) speed.add(t, t < 140 ? 0 : t - 140);
+    for (let t = 0; t <= 200; t += 10) speed.add(t, t < 110 ? 0 : t - 110);
     expect(speed.at(200)).toBeCloseTo(1000);
   });
 

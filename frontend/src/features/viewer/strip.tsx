@@ -8,6 +8,7 @@ import { queries } from "../../data/core";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
+import { reducedMotion } from "../../theme/motion";
 import { Spinner } from "../../ui/empty";
 import { Segmented } from "../../ui/segmented";
 import type { Kind } from "../gallery/state";
@@ -131,7 +132,11 @@ export function Strip(props: {
     (i) => {
       const runsShown = source() === "versions" ? runs().length : 0;
       const thumb = el.children[i + runsShown] as HTMLElement | undefined;
-      thumb?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      thumb?.scrollIntoView({
+        inline: "center",
+        block: "nearest",
+        behavior: reducedMotion.matches ? "instant" : "smooth",
+      });
       // Focus left on the thumbnail paged from would ring it beside the current one.
       if (el.contains(document.activeElement)) thumb?.focus({ preventScroll: true });
     },
@@ -177,7 +182,7 @@ export function Strip(props: {
         }}
         data-strip
         class={[
-          "fade-x flex min-w-48 flex-1 gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5 [scrollbar-width:none]",
+          "fade-x flex min-w-48 flex-1 gap-1 no-scrollbar overflow-x-auto overscroll-x-contain px-1 py-0.5",
           { hidden: source() === "compare" },
         ]}
       >

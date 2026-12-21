@@ -322,12 +322,21 @@ func (p videoProvider) start(ctx context.Context, job store.Job, request map[str
 }
 
 // alignFrames is the request sent for an H3 clip with a start or end picture: its prompt led by
-// the line MiniMax's guide gives for those pictures, which H3 reads as <Picture 1> and <Picture 2>
-// only then. The job keeps the prompt as written.
+// the line MiniMax's guide gives for those pictures. Radiance numbers reference pictures 1..M,
+// then first_frame as M+1 and last_frame as M+2 (or M+1 without a first frame). The job keeps
+// the prompt as written.
 func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request map[string]json.RawMessage) (map[string]json.RawMessage, error) {
 	var start, end bool
+	var refImages int
 	for _, ref := range job.References {
-		start, end = start || ref.Role == "start", end || ref.Role == "end"
+		switch ref.Role {
+		case "start":
+			start = true
+		case "end":
+			end = true
+		case "reference":
+			refImages++
+		}
 	}
 	if !start && !end {
 		return request, nil
@@ -336,23 +345,24 @@ func (p videoProvider) alignFrames(ctx context.Context, job store.Job, request m
 	if err != nil {
 		return nil, err
 	}
-	return frameLine(cards[job.Model], start, end, request), nil
+	return frameLine(cards[job.Model], start, end, refImages, request), nil
 }
 
-func frameLine(card radiance.Model, start, end bool, request map[string]json.RawMessage) map[string]json.RawMessage {
+func frameLine(card radiance.Model, start, end bool, refImages int, request map[string]json.RawMessage) map[string]json.RawMessage {
 	if card.Metadata.FamilyName != radiance.H3Family {
 		return request
 	}
-	line := h3.FirstFrame
+	firstNum := refImages + 1
+	line := fmt.Sprintf("For the target video, at 0.00 seconds into the target video, <Picture %d> (from [Shot 1]) is fully referenced.", firstNum)
 	if end {
 		seconds, ok := clipSeconds(card, request["seconds"])
 		if !ok {
 			return request
 		}
 		last := fmt.Sprintf("%.2f", seconds)
-		line = "How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1]) aligns with the " + last + "-second mark of the target video."
+		line = fmt.Sprintf("How the reference pictures align with the target video \u2014 <Picture %d> (from [Shot 1]) aligns with the %s-second mark of the target video.", firstNum, last)
 		if start {
-			line = "How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the " + last + "-second mark of the target video."
+			line = fmt.Sprintf("How the reference pictures align with the target video \u2014 Picture %d (from Shot 1) aligns with the 0.00-second mark of the target video; Picture %d (from Shot 1) aligns with the %s-second mark of the target video.", firstNum, firstNum+1, last)
 		}
 	}
 	var prompt string

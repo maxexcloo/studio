@@ -6,8 +6,8 @@ import { desktop } from "../../lib/viewport";
 import { useChatModels } from "../../queries/chat";
 import { useAssistantModel } from "../../queries/composer";
 import { Icon } from "../../ui/icon";
+import { PickerChip, UseDefault } from "../../ui/picker-chip";
 import { ChatModelList } from "../chat/model-chip";
-import { Chip, UseDefault } from "../composer/chip";
 import { setWriter } from "./trail";
 
 // No model picked follows Studio's text model.
@@ -25,7 +25,7 @@ export function WriterChip() {
   createEffect(model, setWriter);
   onCleanup(() => setWriter(""));
   return (
-    <Chip
+    <PickerChip
       label="Writing Model"
       titled
       shrink
@@ -47,6 +47,6 @@ export function WriterChip() {
           }}
         />
       )}
-    </Chip>
+    </PickerChip>
   );
 }

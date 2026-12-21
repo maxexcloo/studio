@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, createUniqueId, Show } from "solid-js";
 
 import {
   changePassword,
@@ -28,6 +28,7 @@ export default function Account() {
   const enhance = useEnhance();
   const uncensored = useSetUncensored();
   const [changing, setChanging] = createSignal(false);
+  const [opened, setOpened] = createSignal(0);
   const admin = () => isAdmin(me);
   return (
     <>
@@ -78,20 +79,28 @@ export default function Account() {
         </Row>
         <Show when={signIn.data?.mode === "local"}>
           <Row label="Password">
-            <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setOpened((n) => n + 1);
+                setChanging(true);
+              }}
+            >
               Change
             </Button>
           </Row>
         </Show>
       </Group>
-      <Modal open={changing()} onOpenChange={setChanging} title="Change Password" size="sm">
-        <ChangePassword onDone={() => setChanging(false)} />
-      </Modal>
+      {/* Each opening starts with empty fields; it stays mounted while closing. */}
+      <Show when={opened()} keyed>
+        {(_run) => <ChangePassword open={changing()} onDone={() => setChanging(false)} />}
+      </Show>
     </>
   );
 }
 
-function ChangePassword(props: { onDone: () => void }) {
+function ChangePassword(props: { open: boolean; onDone: () => void }) {
   const [busy, setBusy] = createSignal(false);
   const [current, setCurrent] = createSignal("");
   const [password, setPassword] = createSignal("");
@@ -103,32 +112,42 @@ function ChangePassword(props: { onDone: () => void }) {
       .then(props.onDone, (err: Error) => setError(err.message))
       .finally(() => setBusy(false));
   };
+  const form = createUniqueId();
   return (
-    <form onSubmit={submit} class="space-y-4">
-      <TextField
-        label="Current Password"
-        type="password"
-        autocomplete="current-password"
-        value={current()}
-        onChange={setCurrent}
-      />
-      <TextField
-        label="New Password"
-        type="password"
-        autocomplete="new-password"
-        value={password()}
-        onChange={setPassword}
-        error={error()}
-      />
-      <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
-      <DialogFooter>
-        <Button variant="tertiary" onClick={() => props.onDone()}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={!current() || !password() || busy()}>
-          Change Password
-        </Button>
-      </DialogFooter>
-    </form>
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onDone()}
+      title="Change Password"
+      size="sm"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={() => props.onDone()}>
+            Cancel
+          </Button>
+          <Button type="submit" form={form} disabled={!current() || !password() || busy()}>
+            Change Password
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <form id={form} onSubmit={submit} class="space-y-4">
+        <TextField
+          label="Current Password"
+          type="password"
+          autocomplete="current-password"
+          value={current()}
+          onChange={setCurrent}
+        />
+        <TextField
+          label="New Password"
+          type="password"
+          autocomplete="new-password"
+          value={password()}
+          onChange={setPassword}
+          error={error()}
+        />
+        <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
+      </form>
+    </Modal>
   );
 }

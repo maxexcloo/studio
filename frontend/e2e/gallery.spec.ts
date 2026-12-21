@@ -207,7 +207,7 @@ test("Export Gallery downloads everything the view matches as one ZIP", async ({
   await (await searchGallery(page, prompt)).press("Enter");
   await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
   await page.getByRole("button", { name: "Import & Export", exact: true }).click();
-  await pick(page, "Export Gallery…");
+  await pick(page, "Export Gallery");
   const dialog = page.getByRole("dialog", { name: "Export Gallery", exact: true });
   const download = page.waitForEvent("download");
   await dialog.getByRole("button", { name: "Export", exact: true }).click();

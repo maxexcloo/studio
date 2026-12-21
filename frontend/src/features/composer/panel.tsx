@@ -9,12 +9,12 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { animate, reducedMotion, SPRING } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { CompactChips, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { leaveModes } from "../iterate/trail";
 import { AssistantChip } from "./assistant";
 import { DurationChip, Instructions, VoiceChip } from "./audio";
-import { Chip, CompactChips } from "./chip";
 import { useChipFit } from "./chip-fit";
 import { CompareChip } from "./compare-chip";
 import { clearDraft, composer, draft, revision, switchKind, updateDraft, type Kind } from "./draft";
@@ -210,9 +210,9 @@ function Expanded(props: PanelProps) {
                     <SettingsChip />
                   </Show>
                   <Show when={more()} fallback={lesser()}>
-                    <Chip label="More" icon={<Icon of={Ellipsis} />}>
+                    <PickerChip label="More" icon={<Icon of={Ellipsis} />}>
                       {() => <div class="flex flex-wrap gap-1.5">{lesser()}</div>}
-                    </Chip>
+                    </PickerChip>
                   </Show>
                 </NextFrame>
               </NextFrame>

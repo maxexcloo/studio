@@ -78,10 +78,13 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
     rewrites++;
     return route.continue();
   });
-  const edit = step.getByRole("button", { name: "Edit Prompt", exact: true });
+  const openStepAction = async (name: string) => {
+    await step.getByRole("button", { name: "Step Actions", exact: true }).click();
+    await pick(page, name);
+  };
   const field = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
   // Cancel goes back to typing a change.
-  await edit.click();
+  await openStepAction("Edit Prompt");
   await expect(field).toHaveValue(first);
   await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
   await expect(page.getByText("Editing prompt", { exact: true })).toHaveCount(0);
@@ -90,7 +93,7 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
     await page.goBack();
     await expect(page.getByRole("dialog", { name: "Composer" })).toBeHidden();
   }
-  await edit.click();
+  await openStepAction("Edit Prompt");
   await expect(field).toHaveValue(first);
   const edited = `${first} on a plate`;
   await field.fill(edited);
@@ -134,7 +137,10 @@ test("A change that asks to vary makes one step of pictures with their own promp
   await expect(pictures(page, change)).toHaveCount(2);
   await expect(regions).toHaveCount(2);
   // No one prompt is the step's, so each picture's menu edits its own.
-  await expect(step.getByRole("button", { name: "Edit Prompt", exact: true })).toHaveCount(0);
+  await step.getByRole("button", { name: "Step Actions", exact: true }).click();
+  await expect(page.getByRole("menu").getByText("Edit Prompt", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
   // The next change builds on the prompt that was varied, not on a variation.
   const asked = page.waitForRequest(TRAIL_STEP);
   await send(page, `fixture:reply {"prompt":"${first} in fog"}`);
@@ -165,8 +171,11 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
   };
   const closed = () => expect(page.getByRole("dialog", { name: "Composer" })).toBeHidden();
   // Cancel goes back to typing a change.
-  const vary = step.getByRole("button", { name: "Vary", exact: true });
-  await vary.click();
+  const openVary = async () => {
+    await step.getByRole("button", { name: "Step Actions", exact: true }).click();
+    await pick(page, "Vary");
+  };
+  await openVary();
   await expect(varying).toBeVisible();
   await expect(field).toHaveAttribute("placeholder", "What to vary? (e.g. outfits, lighting)…");
   await page.getByRole("button", { name: "Cancel", exact: true }).last().click();
@@ -176,7 +185,7 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
     await closed();
   }
   // With nothing typed, the writer chooses what to vary.
-  await vary.click();
+  await openVary();
   await expect(varying).toBeVisible();
   expect(await run()).toMatchObject({ vary: true, basePrompt: first, variants: 4 });
   await expect(pictures(page, "Vary")).toHaveCount(4, { timeout: 15_000 });

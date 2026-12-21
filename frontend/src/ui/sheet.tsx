@@ -167,7 +167,10 @@ function Panel(
           </Show>
         </div>
         {/* The pixel past its end keeps a phone's short body a scroller too: it bounces as a long one does, and iOS doesn't hand the touch to the page beneath. */}
-        <div class="relative mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 max-md:after:absolute max-md:after:top-full max-md:after:left-0 max-md:after:size-px pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5">
+        <div
+          ref={props.motion.body}
+          class="relative mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 max-md:after:absolute max-md:after:top-full max-md:after:left-0 max-md:after:size-px pt-[3px] pb-4 text-sm leading-[1.43] text-foreground md:px-5"
+        >
           {props.children}
         </div>
         <Show when={props.footer}>

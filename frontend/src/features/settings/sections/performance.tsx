@@ -141,7 +141,7 @@ function Benchmarks() {
   const of = (suite: StoreSuite) =>
     (benchmarks.data?.results ?? []).filter((b) => b.suite === suite);
   const shown = () =>
-    (["betterbench", "qualitybench", "mediabench"] as const).filter(
+    (["betterbench", "mediabench", "qualitybench"] as const).filter(
       (suite) => of(suite).length || benchmarks.data?.runner.installed?.includes(suite),
     );
   return (

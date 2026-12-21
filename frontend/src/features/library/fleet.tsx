@@ -1,9 +1,10 @@
-import { createSignal, untrack } from "solid-js";
+import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import type { LibraryFleetModel } from "../../api/types.gen";
 import { words } from "../../lib/format";
 import { useSaveFleetModel } from "../../queries/fleet";
 import { Button } from "../../ui/button";
+import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
@@ -18,7 +19,7 @@ export type FleetEdit = { version: string } & (
 const stem = (name: string) => name.replace(/\.[^.]+$/, "");
 
 /** Edit Radiance… and Add to Radiance…: the keys of a fleet entry Studio may change. */
-export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
+export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: () => void }) {
   const save = useSaveFleetModel();
   const edit = untrack(() => props.edit);
   const entry = "entry" in edit ? edit.entry : undefined;
@@ -30,6 +31,7 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
   const [loraDir, setLoraDir] = createSignal(entry?.loraDir ?? "");
   const [pin, setPin] = createSignal(entry?.pin ?? false);
   const [error, setError] = createSignal("");
+  const form = createUniqueId();
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     // A pool's members and the state Radiance reports aren't the file's to change.
@@ -50,12 +52,22 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
   };
   return (
     <Modal
-      open
+      open={props.open}
       onOpenChange={() => props.onClose()}
       title={entry ? "Edit Radiance" : "Add to Radiance"}
       size="lg"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={() => props.onClose()}>
+            Cancel
+          </Button>
+          <Button type="submit" form={form} disabled={!name().trim() || save.isPending}>
+            {entry ? "Save" : "Add"}
+          </Button>
+        </DialogFooter>
+      }
     >
-      <form class="space-y-4" onSubmit={submit}>
+      <form id={form} class="space-y-4" onSubmit={submit}>
         <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
         <p class="-mt-3 text-xs text-muted">The name requests use for this model.</p>
         {!entry && <Stepper label="Cards" value={tp()} min={1} max={64} onChange={setTp} />}
@@ -75,15 +87,9 @@ export function FleetDialog(props: { edit: FleetEdit; onClose: () => void }) {
           checked={pin()}
           onChange={setPin}
         />
-        {error() && <p class="text-sm text-danger">{error()}</p>}
-        <DialogFooter>
-          <Button variant="tertiary" onClick={() => props.onClose()}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={!name().trim() || save.isPending}>
-            {entry ? "Save" : "Add"}
-          </Button>
-        </DialogFooter>
+        <Show when={error()}>
+          <ErrorMessage>{error()}</ErrorMessage>
+        </Show>
       </form>
     </Modal>
   );

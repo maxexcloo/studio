@@ -1,0 +1,51 @@
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Show } from "solid-js";
+
+import { Empty, LoadingState } from "./empty";
+import { pickerKeys } from "./picker-keys";
+import { SearchField } from "./text-field";
+
+/**
+ * A searchable picker list: a search field driving the keyboard (`picker-keys.ts`), then the
+ * matching choices under their group headings, each row a `Choice`. `groups` lists the matches for
+ * a query; `loading` stands in for them until the list arrives.
+ */
+export function GroupedPicker<T>(props: {
+  /** The search's name and placeholder, such as Search Models. */
+  label: string;
+  groups: (q: string) => readonly (readonly [string, T[]])[];
+  id: (item: T) => string;
+  loading?: boolean;
+  loadingLabel?: string;
+  /** Shown when nothing matches. */
+  empty: string;
+  children: (item: () => T) => JSX.Element;
+}) {
+  const [q, setQ] = createSignal("");
+  const groups = createMemo(() => props.groups(q()));
+  return (
+    <div {...pickerKeys}>
+      <SearchField label={props.label} value={q()} onChange={setQ} />
+      <Show
+        when={!props.loading}
+        fallback={<LoadingState compact label={props.loadingLabel ?? "Loading"} />}
+      >
+        {/* Keyed, so typing a search keeps the rows that still match. */}
+        <For
+          each={groups()}
+          keyed={([group]) => group}
+          fallback={<Empty compact>{props.empty}</Empty>}
+        >
+          {(group) => (
+            <div class="-mx-3">
+              <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
+              <For each={group()[1]} keyed={props.id}>
+                {props.children}
+              </For>
+            </div>
+          )}
+        </For>
+      </Show>
+    </div>
+  );
+}

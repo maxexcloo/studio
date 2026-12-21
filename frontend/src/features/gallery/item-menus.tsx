@@ -119,7 +119,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
                 updateDraft({ model, prompt: "" });
                 await addItemReference(m);
               },
-              () => leave(() => navigate(from, { replace: true })),
+              () => leave(() => navigate(from, { replace: true, scroll: false })),
             ),
         );
       },
@@ -137,6 +137,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
+      keys: options.keys === "viewer",
     }),
     discover: (m: StoreMedia): MenuItem[] => [
       {

@@ -1,8 +1,7 @@
 import { Ellipsis } from "lucide";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
-import { byName } from "../../lib/sort";
 import { useKeepRates } from "../../queries/dream";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -61,10 +60,16 @@ export function Learnt(props: {
 
 function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
   const models = useModels();
+  // A–Z by the names shown, not the IDs behind them.
+  const sorted = createMemo(() => {
+    const [kind, list] = [props.kind, models.data];
+    const name = (r: DreamKeepRate) => refName(kind, r.name, list);
+    return props.rates.toSorted((a, b) => name(a).localeCompare(name(b)));
+  });
   return (
     <Show when={props.rates.length}>
       <Group title={props.title}>
-        <For each={[...props.rates].sort(byName)}>
+        <For each={sorted()}>
           {(r) => (
             <Row label={refName(props.kind, r.name, models.data)}>
               <span class="text-sm text-muted tabular-nums">

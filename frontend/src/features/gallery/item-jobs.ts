@@ -80,6 +80,8 @@ export type Options = {
   /** The Iterate trail an animated clip joins. */
   trail?: () => string;
   frameAt?: () => number;
+  /** Where the menus show, so they hint only the keys bound there: F and D in the gallery, R and P too in the viewer. */
+  keys?: "gallery" | "viewer";
 };
 
 /** The generation requests an item's actions make. */

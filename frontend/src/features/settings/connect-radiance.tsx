@@ -1,5 +1,6 @@
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
 
+import { desktop } from "../../lib/viewport";
 import { useAppSettings, useConnectRadiance, useDeployment } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -11,23 +12,41 @@ import { TextField } from "../../ui/text-field";
  */
 export function ConnectRadiance() {
   const deployment = useDeployment();
+  const asking = () => !!(deployment.isSuccess && deployment.data.connectRadiance);
+  // Kept once asked, so connecting plays the dialog's exit.
+  const asked = createMemo((prev?: boolean) => prev || asking());
   return (
-    <Show when={deployment.isSuccess && deployment.data.connectRadiance}>
-      <Form url={deployment.data!.radianceUrl} />
+    <Show when={asked()}>
+      <Form open={asking()} url={deployment.data?.radianceUrl ?? ""} />
     </Show>
   );
 }
 
-function Form(props: { url: string }) {
+function Form(props: { open: boolean; url: string }) {
   const setting = useAppSettings();
   const save = useConnectRadiance();
   const [url, setUrl] = createSignal<string>();
   const value = () =>
     url() ??
     (props.url || String(setting.data?.find((s) => s.key === "radiance.url")?.value ?? ""));
+  const form = createUniqueId();
   return (
-    <Modal required open onOpenChange={() => {}} title="Connect to Radiance" size="lg">
+    <Modal
+      required
+      open={props.open}
+      onOpenChange={() => {}}
+      title="Connect to Radiance"
+      size="lg"
+      footer={
+        <DialogFooter>
+          <Button type="submit" form={form} disabled={!value().trim() || save.isPending}>
+            Connect
+          </Button>
+        </DialogFooter>
+      }
+    >
       <form
+        id={form}
         class="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -40,16 +59,11 @@ function Form(props: { url: string }) {
         <TextField
           label="Radiance Address"
           hideLabel
-          autofocus
+          autofocus={desktop()}
           value={value()}
           onChange={setUrl}
           error={save.error?.message}
         />
-        <DialogFooter>
-          <Button type="submit" disabled={!value().trim() || save.isPending}>
-            Connect
-          </Button>
-        </DialogFooter>
       </form>
     </Modal>
   );
