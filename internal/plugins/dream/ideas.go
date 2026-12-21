@@ -172,9 +172,21 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
 	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool, firstOnly bool) (card, error) {
-	prompts, err := taste.Inspiration(ctx, s.Store, a.ID, "dream")
-	if err != nil {
-		return card{}, err
+	// Of the cards that go first, only More Like This builds on liked prompts.
+	steering := !firstOnly
+	if firstOnly {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM dream_steers WHERE account_id=? AND remaining>0)", a.ID).Scan(&steering)
+		}); err != nil {
+			return card{}, err
+		}
+	}
+	var prompts []taste.Liked
+	var err error
+	if steering {
+		if prompts, err = taste.Inspiration(ctx, s.Store, a.ID, "dream"); err != nil {
+			return card{}, err
+		}
 	}
 	distilled, guidance := map[string]bool{}, map[string]float64{}
 	for model, sh := range shapes {

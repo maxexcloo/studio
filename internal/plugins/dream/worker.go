@@ -397,7 +397,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
-	ahead := v.generating >= s.slots(ctx)
+	ahead := v.generating > 0 && v.generating >= s.slots(ctx)
 	now := time.Now()
 	if err := s.upscaleNext(ctx, a, state, v.idleDue(s.settings.idle("image"), now).IsZero(), now); err != nil {
 		return err
@@ -521,16 +521,6 @@ func (s *service) step(ctx context.Context, id int64) error {
 			families[model.ID] = model.Metadata.FamilyName
 		}
 	}
-	var catalogue map[string][]string
-	if provider == store.ProviderRadiance {
-		catalogue, err = s.loraCatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
-		if err != nil {
-			return err
-		}
-		for model, names := range catalogue {
-			catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
-		}
-	}
 	allowance := v.allowance[kind]
 	full := func(source string) bool {
 		if source == "comparison" {
@@ -546,7 +536,19 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	i := slices.IndexFunc(v.pending, fits)
 	written := i >= 0
+	// Only writing a card reads the LoRA catalogue.
+	var catalogue map[string][]string
 	propose := func(firstOnly bool) (card, error) {
+		if provider == store.ProviderRadiance && catalogue == nil {
+			read, err := s.loraCatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
+			if err != nil {
+				return card{}, err
+			}
+			catalogue = map[string][]string{}
+			for model, names := range read {
+				catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
+			}
+		}
 		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
 	}
