@@ -360,7 +360,7 @@ type normalisation struct {
 }
 
 // normalise maps every orphaned reference it can to what it now names, apply writing the change.
-// Each reference is written in its own transaction.
+// Each reference is read outside the write lock, then written, if it maps anything, in its own transaction.
 func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normalisation, error) {
 	tables := map[string]bool{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -386,30 +386,36 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 		if !tables[r.table] {
 			continue
 		}
-		run := l.Store.Read
-		if apply {
-			run = l.Store.Write
+		var held map[string]int
+		err := l.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+			held, err = r.values(ctx, tx)
+			return err
+		})
+		if err != nil {
+			return normalisation{}, fmt.Errorf("%s.%s: %w", r.table, r.column, err)
 		}
-		err := run(ctx, func(tx *sql.Tx) error {
-			held, err := r.values(ctx, tx)
-			if err != nil {
-				return fmt.Errorf("%s.%s: %w", r.table, r.column, err)
+		mapped := map[string]string{}
+		for id, n := range held {
+			if c.has(r.kind, id) {
+				continue
 			}
-			for id, n := range held {
-				if c.has(r.kind, id) {
-					continue
-				}
-				to := c.match(r.kind, id)
-				counts[remap{Kind: r.kind, From: id, To: to}] += n
-				if apply && to != "" {
-					if err := r.rewrite(ctx, tx, id, to); err != nil {
-						return err
-					}
+			to := c.match(r.kind, id)
+			counts[remap{Kind: r.kind, From: id, To: to}] += n
+			if to != "" {
+				mapped[id] = to
+			}
+		}
+		if !apply || len(mapped) == 0 {
+			continue
+		}
+		if err := l.Store.Write(ctx, func(tx *sql.Tx) error {
+			for from, to := range mapped {
+				if err := r.rewrite(ctx, tx, from, to); err != nil {
+					return err
 				}
 			}
 			return nil
-		})
-		if err != nil {
+		}); err != nil {
 			return normalisation{}, err
 		}
 	}
