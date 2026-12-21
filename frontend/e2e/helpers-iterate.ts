@@ -22,6 +22,14 @@ export const row = (page: Page, name: string) =>
   trailList(page).locator("[data-trail]").filter({ hasText: name });
 export const backToTrails = (page: Page) =>
   page.getByRole("button", { name: "Iterate", exact: true }).click();
+/**
+ * Opens a trail from the list, searched for by name so other specs' trails arriving can't move its
+ * row from under the tap.
+ */
+export async function openFromList(page: Page, name: string) {
+  await page.getByRole("textbox", { name: "Search Iterate", exact: true }).fill(name);
+  await row(page, name).getByRole("button").first().click();
+}
 
 /** Starts a new trail; on a phone an empty one, which may still follow another spec's, has New Iterate only in its list. */
 export async function newTrail(page: Page) {
