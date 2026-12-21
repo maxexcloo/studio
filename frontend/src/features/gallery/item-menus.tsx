@@ -72,10 +72,18 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       run: (prompt) => again(m, { prompt, seed: m.settings.seed, enhance: "off" }),
     });
   };
-  // An edit the assistant writes runs at once on the Edit menu's model, keeping the image.
+  // An edit the assistant writes runs on the Edit menu's model, keeping the image; with Review
+  // Prompt on, its proposal opens for review first.
   const editChange = (m: StoreMedia, ask: ChangeAsk) => {
     const model = writer();
     if (!model || !hasPlugin(me, "chat")) return "change" in ask && edit(m, ask.change);
+    if (review.first())
+      return reviewPrompt({
+        kind: "image",
+        write: () =>
+          proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel() }),
+        run: (prompt) => edit(m, prompt),
+      });
     void api
       .request("POST /api/plugins/chat/edit", {
         body: {

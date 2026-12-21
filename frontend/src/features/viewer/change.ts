@@ -29,20 +29,24 @@ export const queueChange = (
     })
     .catch((e: Error) => void toast.error(e.message));
 
-/** The prompt the assistant proposes for a change to an item; the caller shows a failure. */
+/**
+ * The prompt the assistant proposes for a change to an item, recreated on its own model or edited
+ * on `generationModel`; the caller shows a failure.
+ */
 export async function proposeChange(
   m: StoreMedia,
   ask: ChangeAsk,
   writer: string,
   context?: string,
+  edit?: { generationModel?: string },
 ) {
   const out = await askAssistant({
     action: "ask-change",
     context,
     mediaId: m.id,
     model: writer,
-    generationModel: m.model,
-    mode: "recreate",
+    generationModel: edit ? edit.generationModel : m.model,
+    mode: edit ? "edit" : "recreate",
     prompt: m.prompt,
     ...("template" in ask ? { templateId: ask.template } : ask),
   });
