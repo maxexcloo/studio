@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { desktop } from "../../lib/viewport";
-import { viewEnter } from "../../theme/motion";
+import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Reddit } from "./reddit-actions";
@@ -36,7 +36,7 @@ export function Posts(props: {
   });
   createEffect(
     () => [path(), prefs.display].join(" "),
-    () => void viewEnter(frame()!),
+    () => void fadeIn(frame()!),
   );
   const columns = createMemo(() =>
     desktop()

@@ -6,7 +6,7 @@ import { useFirstFrame } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { animate, reducedMotion, SPRING } from "../../theme/motion";
+import { animate, reducedMotion, SLIDE } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { CompactChips, PickerChip } from "../../ui/picker-chip";
@@ -97,8 +97,8 @@ function Expanded(props: PanelProps) {
       if (!on || props.flush || reducedMotion.matches) return;
       animate(
         el,
-        { opacity: [0, 1], transform: ["translateY(12px)", "translateY(0px)"] },
-        SPRING,
+        { opacity: [0, 1], transform: ["translateY(4px)", "translateY(0px)"] },
+        SLIDE,
       ).finished.then(() => (el.style.transform = ""));
     },
   );

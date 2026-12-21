@@ -4,8 +4,6 @@ const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
   return i === 20 ? 1 : (1 - (1 + t) * Math.exp(-t)).toFixed(4);
 }).join(", ")})`;
 
-/** The spring behind sheets, the dock and the tab indicator, as `--ease-spring` in tokens.css. */
-export const SPRING = { duration: 320, easing: "var(--ease-spring)" };
 /** Sheets slide in and out in 180ms, ease-out, as `--duration-sheet`. */
 export const SLIDE = { duration: 180, easing: "var(--ease-out)" };
 /** A firmer spring for drags that settle on a snap point. */
@@ -47,17 +45,7 @@ export function animate(
   return el.animate(keyframes, { duration, easing });
 }
 
-/** Settles in an element that stays mounted as the view it shows changes, as `animate-view-enter` does a new one. */
-export function viewEnter(el: Element) {
-  if (reducedMotion.matches) return;
-  animate(
-    el,
-    { opacity: [0, 1], transform: ["translateY(4px)", "none"] },
-    { duration: 160, easing: "var(--ease-out)" },
-  );
-}
-
-/** Fades in a view that holds fixed parts, which moving it would shift. */
+/** Fades in an element that stays mounted as the view it shows changes, as `animate-view-enter` does a new one. */
 export function fadeIn(el: Element) {
   if (reducedMotion.matches) return;
   animate(el, { opacity: [0, 1] }, { duration: 110, easing: "var(--ease-out)" });

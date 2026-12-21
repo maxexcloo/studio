@@ -101,7 +101,7 @@ export function Modal(props: {
           />
           <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out-quad)] motion-safe:data-exiting:animate-[overlay-exit_var(--duration-fast)_var(--ease-out-quad)_forwards] md:w-fit md:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
             >

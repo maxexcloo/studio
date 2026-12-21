@@ -6,7 +6,7 @@ import { leave } from "../../lib/back";
 import { documentScroller, ownsWindow, programmaticScroll } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
-import { fastMotion, reducedMotion, viewEnter } from "../../theme/motion";
+import { fadeIn, fastMotion, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -102,7 +102,7 @@ export function Thread(props: { id: string }) {
   createEffect(
     () => (props.id === "new" || chat.isSuccess ? props.id : undefined),
     (id) => {
-      if (id === "new" || (id && chat.data?.messages?.length)) viewEnter(content);
+      if (id === "new" || (id && chat.data?.messages?.length)) fadeIn(content);
     },
   );
   // A search result opens at the message it matched, which flashes once in view.

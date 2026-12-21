@@ -209,31 +209,6 @@ html[data-scroll="page"] .composer-dock {
     }
   }
 }
-/* Every control answers a press at once, then eases back in its own transition. Zero specificity lets
-   one with its own transform, or a container whose own control is pressed, be; the important
-   duration, in this first layer, beats every component's and utility's transition. */
-@layer base {
-  @media (prefers-reduced-motion: no-preference) {
-    :where(:root:not([data-motion="off"]))
-      :where(
-        button,
-        a[href],
-        [role="button"],
-        [role="menuitem"],
-        [role="menuitemcheckbox"],
-        [role="menuitemradio"],
-        [role="option"],
-        [role="radio"],
-        [role="switch"],
-        [role="tab"]
-      ):where(
-        :active:not(:disabled, [data-disabled], [aria-disabled="true"], :has(button:active))
-      ) {
-      transform: scale(0.97);
-      transition-duration: 0s !important;
-    }
-  }
-}
 /* Pan and tap only, so the page itself never pinch-zooms or double-tap zooms. */
 html {
   touch-action: pan-x pan-y;
@@ -305,47 +280,16 @@ body {
 @keyframes popover-enter {
   from {
     opacity: 0;
-    scale: 0.96;
-    translate: 0 2px;
-  }
-}
-@keyframes popover-exit {
-  to {
-    opacity: 0;
-    scale: 0.97;
+    scale: 0.98;
   }
 }
 @keyframes overlay-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 0, 0) scale(1.04);
-  }
-}
-@keyframes overlay-exit {
-  from {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) scale(0.95);
+    transform: scale(0.98);
   }
 }
 @keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-}
-/* A new step, card or message settling into place. */
-@keyframes step-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
-  }
-}
-/* A view taking another's place. */
-@keyframes view-enter {
   from {
     opacity: 0;
     transform: translateY(4px);
@@ -426,7 +370,7 @@ body {
     transform: scale(1);
   }
   40% {
-    transform: scale(1.35);
+    transform: scale(1.15);
   }
   100% {
     transform: scale(1);
@@ -448,7 +392,7 @@ body {
 }
 @keyframes tick {
   from {
-    transform: scale(0.4);
+    transform: scale(0.7);
     opacity: 0;
   }
 }

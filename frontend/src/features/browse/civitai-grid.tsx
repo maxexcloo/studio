@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, untrack } from 
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
-import { viewEnter } from "../../theme/motion";
+import { fadeIn } from "../../theme/motion";
 import { view, type Size } from "./civitai-options";
 import { scrollerOf } from "./frame";
 
@@ -100,7 +100,7 @@ export function Masonry<T extends { key: string }>(props: {
   );
   createEffect(
     () => view.display,
-    () => viewEnter(root),
+    () => fadeIn(root),
   );
   return (
     <div
