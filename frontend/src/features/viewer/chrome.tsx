@@ -1,9 +1,8 @@
 import { Portal } from "@solidjs/web";
-import { GalleryHorizontal, Info, Keyboard, Maximize, PenLine, X } from "lucide";
+import { GalleryHorizontal, Info, Maximize, PenLine, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
@@ -11,13 +10,11 @@ import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
-import { Popup } from "../../ui/popup";
 import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
 import { openRename } from "../gallery/dialogs";
-import { ShortcutList } from "../shell/shortcuts-sheet";
 import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
@@ -137,20 +134,6 @@ export function ViewerChrome(props: {
             <ActionButton label="Full Screen" onClick={() => props.onFullScreen()}>
               <Icon of={Maximize} />
             </ActionButton>
-          </Show>
-          <Show when={desktop()}>
-            <Popup
-              title="Keyboard Shortcuts"
-              placement="bottom-end"
-              class="w-96"
-              trigger={(p) => (
-                <ActionButton {...p} data-menu="shortcuts" label="Keyboard Shortcuts">
-                  <Icon of={Keyboard} />
-                </ActionButton>
-              )}
-            >
-              {() => <ShortcutList list={Object.values(SHORTCUTS.Viewer)} />}
-            </Popup>
           </Show>
           <ActionButton
             label="Details"

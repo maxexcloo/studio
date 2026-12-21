@@ -265,7 +265,7 @@ test("Download names a GIF in the making with a spinner, then saves it @shared",
   await expect(action(page, "Download")).toBeVisible();
 });
 
-test("? lists the viewer's keys in a popover from its header @shared", async ({
+test("? lists the viewer's keys in the shortcuts sheet @shared", async ({
   page,
   request,
 }) => {
