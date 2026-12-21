@@ -296,6 +296,8 @@ export function Menu(props: {
   label?: string;
   /** Text above the rows, such as who the account menu belongs to. */
   header?: JSX.Element;
+  /** Room for rows with a description, such as the switch between Studio and its browsers. */
+  wide?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
@@ -362,7 +364,8 @@ export function Menu(props: {
             }}
             class={[
               PANEL,
-              "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
+              "z-(--layer-popover) max-h-(--kb-popper-content-available-height)",
+              props.wide ? "min-w-72" : "min-w-52",
             ]}
           >
             <div class={LIST}>
