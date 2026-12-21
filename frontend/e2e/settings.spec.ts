@@ -54,9 +54,15 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   // A device without the paint hint, such as a new one, still gets the account's theme.
   await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("studio:theme")))
+    .poll(() =>
+      page.evaluate(() =>
+        localStorage.getItem(`studio:${localStorage.getItem("studio:account")}:theme`),
+      ),
+    )
     .toContain("light");
-  await page.evaluate(() => localStorage.removeItem("studio:theme"));
+  await page.evaluate(() =>
+    localStorage.removeItem(`studio:${localStorage.getItem("studio:account")}:theme`),
+  );
   await page.reload();
   await expect(page.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
   await page.getByRole("radio", { name: "Dark", exact: true }).click({ force: true });
@@ -109,7 +115,9 @@ test("Density, Size and Animations change the app at once and follow the account
   if (isPhone(page)) expect((await look()).target).toBeGreaterThanOrEqual(44);
   await pick("Animations", "Off");
   await expect(page.locator("html")).toHaveAttribute("data-motion", "off");
-  await page.evaluate(() => localStorage.removeItem("studio:theme"));
+  await page.evaluate(() =>
+    localStorage.removeItem(`studio:${localStorage.getItem("studio:account")}:theme`),
+  );
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-size", "small");
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
