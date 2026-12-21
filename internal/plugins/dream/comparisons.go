@@ -550,7 +550,8 @@ const halfLife = 60 * 24 * time.Hour
 
 // axisScores learns from the account's answered comparisons: the
 // things that differed between sides gain where the kept sides had them and lose where the passed
-// ones did; keeping every side (or none) moves them together. Dream reads the scores to choose
+// ones did; passing every side lowers them together, while keeping every side prefers none, so
+// what Dream shows most never gains by being shown. Dream reads the scores to choose
 // models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
 func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]float64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.decided_at,(SELECT json_group_array(json_object('media',m.media_id,'choice',m.choice))
@@ -596,7 +597,7 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 				keptSides = append(keptSides, attrs)
 			}
 		}
-		if len(all) < 2 {
+		if len(all) < 2 || len(keptSides) == len(all) {
 			continue
 		}
 		decay := math.Pow(.5, float64(now.Sub(time.UnixMilli(decided)))/float64(halfLife))
@@ -619,8 +620,6 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 			switch len(keptSides) {
 			case 0:
 				scores[attr] -= .5 * decay
-			case len(all):
-				scores[attr] += .5 * decay
 			default:
 				scores[attr] += (float64(share)/float64(len(keptSides)) - float64(count-share)/float64(len(all)-len(keptSides))) * decay
 			}
