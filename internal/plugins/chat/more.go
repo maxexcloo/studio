@@ -15,12 +15,14 @@ import (
 )
 
 // MoreInput asks for new results like one item (scope image) or like its whole set (scope set),
-// each with a freshly written variation of the source prompt.
+// each with a freshly written variation of the source prompt. GenerationModel runs them on another
+// model of the item's kind than its own, keeping only the prompt.
 type MoreInput struct {
-	ID    int64  `json:"id"`
-	Scope string `json:"scope,omitempty"`
-	Count int    `json:"count,omitempty"`
-	Model string `json:"model"`
+	ID              int64  `json:"id"`
+	Scope           string `json:"scope,omitempty"`
+	Count           int    `json:"count,omitempty"`
+	Model           string `json:"model"`
+	GenerationModel string `json:"generationModel,omitempty"`
 }
 
 var moreInstruction = prompts.Lines(`Write %d distinct variations of the person's visual generation prompt for more results like it. Keep its subject, style, medium, mood and format, and vary one or two details each time (pose, moment, framing, setting detail or light) so each result is new but clearly belongs with the source. Never repeat an earlier prompt. Keep each about as long as the source.`,
@@ -82,7 +84,7 @@ func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([
 		if prompt == "" || len(jobs) == input.Count {
 			continue
 		}
-		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Enhance: enhanceOff})
+		job, err := queue.ReuseJob(item, queue.Reuse{Prompt: &prompt, Model: input.GenerationModel, Enhance: enhanceOff})
 		if err != nil {
 			return nil, err
 		}

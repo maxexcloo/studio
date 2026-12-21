@@ -43,7 +43,7 @@ export function useRecreateMenu(ctx: {
   /** Whether R and P are bound where the menu shows, as in the viewer. */
   keys?: boolean;
 }) {
-  const { again } = ctx.jobs;
+  const { again, rerun } = ctx.jobs;
   const me = useMe(),
     choices = useItemChoices(),
     models = useMediaModels(),
@@ -114,19 +114,25 @@ export function useRecreateMenu(ctx: {
             },
           ]
         : []),
-      {
-        label: "Run Again",
-        icon: icon(Shuffle),
-        disabled: !m.prompt,
-        hint: ctx.keys ? keyHint("r") : undefined,
-        onSelect: () => again(m),
-      },
-      {
-        label: "Run Again, Same Seed",
-        icon: icon(Repeat),
-        disabled: !m.prompt || !m.settings.seed,
-        onSelect: () => again(m, { seed: m.settings.seed }),
-      },
+      rerun(
+        m,
+        {
+          label: "Run Again",
+          icon: icon(Shuffle),
+          disabled: !m.prompt,
+          hint: ctx.keys ? keyHint("r") : undefined,
+        },
+        (model) => again(m, {}, model),
+      ),
+      rerun(
+        m,
+        {
+          label: "Run Again, Same Seed",
+          icon: icon(Repeat),
+          disabled: !m.prompt || !m.settings.seed,
+        },
+        (model) => again(m, { seed: m.settings.seed }, model),
+      ),
     ];
     const composer: MenuItem[] = [
       ...(hasPlugin(me, "compare")

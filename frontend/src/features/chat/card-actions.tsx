@@ -122,6 +122,25 @@ export function CardActions(props: {
   );
 }
 
+/** An action that runs at once, or a menu of models when the item's own model is gone. */
+function Rerun(props: { row: MenuItem }) {
+  return (
+    <Show
+      when={!props.row.disabled && props.row.items}
+      fallback={
+        <Act
+          label={props.row.label}
+          icon={props.row.icon}
+          disabled={props.row.disabled}
+          onClick={() => props.row.onSelect?.()}
+        />
+      }
+    >
+      {(items) => <ActMenu label={props.row.label} icon={props.row.icon} items={items} />}
+    </Show>
+  );
+}
+
 function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
   const menus = () => props.actions.menus;
   const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
@@ -175,17 +194,15 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
       : [];
   return (
     <div role="toolbar" aria-label="Result Actions" class="-ml-2 flex flex-wrap items-center">
-      <Act
-        label="More Like This"
-        icon={<Icon of={Sparkles} />}
-        disabled={!more() || more()!.disabled}
-        onClick={() => more()?.onSelect?.()}
+      <Rerun
+        row={more() ?? { label: "More Like This", icon: <Icon of={Sparkles} />, disabled: true }}
       />
-      <Act
-        label="Run Again"
-        icon={<Icon of={RefreshCw} />}
-        disabled={!props.m.prompt}
-        onClick={() => props.actions.again(props.m, { count: props.m.settings.count ?? 1 })}
+      <Rerun
+        row={props.actions.rerun(
+          props.m,
+          { label: "Run Again", icon: <Icon of={RefreshCw} />, disabled: !props.m.prompt },
+          (model) => props.actions.again(props.m, { count: props.m.settings.count ?? 1 }, model),
+        )}
       />
       <ActMenu
         label="Edit"

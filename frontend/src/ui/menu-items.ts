@@ -57,13 +57,20 @@ const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
 /** Model families A–Z, then Other and Cloud, as every model picker lists them. */
 export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b);
 
-/** Models under their families' headings, even a lone family: families A–Z, then Other and Cloud, as every model picker lists them. */
+/**
+ * Models under their families' headings, even a lone family: families A–Z, then Other and Cloud, as
+ * every model picker lists them; `first` puts one family ahead, such as the one a model replaces.
+ */
 export const byFamily = <T extends { name: string; family: string }, R extends object>(
   list: T[],
   item: (x: T) => R,
+  first?: string,
 ): (R & { section?: string })[] => {
   const sorted = [...list].sort(
-    (a, b) => familyOrder(a.family, b.family) || a.name.localeCompare(b.name),
+    (a, b) =>
+      Number(b.family === first) - Number(a.family === first) ||
+      familyOrder(a.family, b.family) ||
+      a.name.localeCompare(b.name),
   );
   return sorted.map((x, i) => ({
     ...item(x),

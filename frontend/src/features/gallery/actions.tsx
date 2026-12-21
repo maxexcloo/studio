@@ -230,6 +230,7 @@ export function useItemActions(options: Options = {}) {
     hide,
     remove,
     again: jobs.again,
+    rerun: jobs.rerun,
     prepare,
     want,
     motion: jobs.motion,

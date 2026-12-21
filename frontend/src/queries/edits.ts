@@ -22,6 +22,6 @@ export const useSaveFrame = () =>
 /** The assistant writes variations of the item's prompt and runs them. */
 export const useMoreLikeThis = () =>
   useMutation(() => ({
-    mutationFn: ({ id, model }: { id: number; model: string }) =>
-      api.request("POST /api/plugins/chat/more", { body: { count: 4, id, model } }),
+    mutationFn: (body: { id: number; model: string; generationModel?: string }) =>
+      api.request("POST /api/plugins/chat/more", { body: { count: 4, ...body } }),
   }));
