@@ -230,7 +230,7 @@ export function failure(job: { kind: string; error?: string }) {
   if (/no model\b.*served|unknown model|model\b.*not found|model\b.*not available/.test(err))
     return "That model isn't available right now. Try another model.";
   if (/out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/.test(err))
-    return "Not enough memory right now. Try a smaller size, fewer outputs, or try again shortly.";
+    return "Not enough memory right now. Try again shortly, or a smaller size.";
   if (/too long to load|timed out|timeout|deadline|expired|reported nothing/.test(err))
     return `Timed out before this ${what} finished. Try again or switch models.`;
   if (/restarting|shutting down|stopping the model/.test(err))

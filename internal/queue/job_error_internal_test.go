@@ -13,7 +13,7 @@ import (
 // A failed run says what went wrong and what to do, without the server's internals.
 func TestAFailedRunIsActionable(t *testing.T) {
 	const (
-		memory      = "Out of memory — try a smaller size or fewer images"
+		memory      = "Out of memory — other models may hold it; try again shortly"
 		restart     = "The model is restarting — try again"
 		unavailable = "The generator is temporarily unavailable — try again"
 		unexplained = "The generator returned an error — try again or switch models"
