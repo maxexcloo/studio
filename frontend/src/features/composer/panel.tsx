@@ -1,4 +1,3 @@
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { ArrowUp, AudioLines, Check, Film, Image } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
@@ -14,14 +13,13 @@ import { Icon } from "../../ui/icon";
 import { CompactChips } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
-import { GALLERIES, kindAt } from "../gallery/state";
+import { GALLERIES } from "../gallery/state";
 import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
-import { page } from "../shell/pages";
 import { AssistantChip } from "./assistant";
 import { Instructions, VoiceChip } from "./audio";
 import { CompareChip } from "./compare-chip";
-import { clearDraft, composer, draft, switchKind, updateDraft, type Kind } from "./draft";
+import { clearDraft, composer, draft, updateDraft, type Kind } from "./draft";
 import { Estimate } from "./estimate";
 import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
@@ -41,7 +39,12 @@ import { ClearUndoButton } from "./undo";
  * Length, then Settings, Seed, AI Tools and Compare), with panel chips icon-only on desktop and
  * value chips always labelled.
  */
-type PanelProps = { flush?: boolean; shown: boolean; onSent: () => void };
+type PanelProps = {
+  flush?: boolean;
+  shown: boolean;
+  onSent: () => void;
+  onSwitchKind: (kind: Kind) => void;
+};
 /** How long Generate's Sent shows before the composer reacts to the send. */
 const SENT_SEEN = 600;
 export default function Panel(props: PanelProps) {
@@ -59,7 +62,6 @@ function NextFrame(props: { when?: boolean; children: JSX.Element }) {
 }
 
 function Expanded(props: PanelProps) {
-  const navigate = useNavigate();
   const me = useMe(),
     gen = useGenerate(),
     count = useCount();
@@ -136,25 +138,20 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
-  // The output switch, first on the tools row.
+  // The output switch: icon-only links to each mode's gallery page, keeping the composer open on click.
   const output = () => (
     <Show when={!iterating()}>
       <Segmented<Kind>
         label="Output"
         value={composer.kind}
-        // On a gallery, each output is its page, whose kind the composer then takes.
-        href={kindAt(`/${page()}`) ? (k) => GALLERIES[k] : undefined}
-        onChange={(k) =>
-          kindAt(`/${page()}`) ? navigate(GALLERIES[k], { scroll: false }) : switchKind(k)
-        }
+        href={(k) => GALLERIES[k]}
+        onChange={props.onSwitchKind}
         options={outputs().map((o) => ({
           value: o.value,
-          title: desktop() ? undefined : o.name,
-          label: desktop() ? (
-            o.name
-          ) : (
+          title: o.name,
+          label: (
             <>
-              <Icon of={o.icon} class="size-5" />
+              <Icon of={o.icon} />
               <span class="sr-only">{o.name}</span>
             </>
           ),

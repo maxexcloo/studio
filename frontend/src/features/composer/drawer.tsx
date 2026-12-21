@@ -7,12 +7,17 @@ import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
-import { draft } from "./draft";
+import { draft, type Kind } from "./draft";
 import { FieldClear } from "./field-clear";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { usePromptText } from "./submit";
 
-type PanelComponent = Component<{ flush?: boolean; shown: boolean; onSent: () => void }>;
+type PanelComponent = Component<{
+  flush?: boolean;
+  shown: boolean;
+  onSent: () => void;
+  onSwitchKind: (kind: Kind) => void;
+}>;
 
 /**
  * The composer on phones: a sheet as tall as its content, the prompt, the chips wrapped so all
@@ -23,6 +28,7 @@ export function ComposerDrawer(props: {
   open: boolean;
   panel: PanelComponent;
   onClose: () => void;
+  onSwitchKind: (kind: Kind) => void;
 }) {
   let prompt!: HTMLTextAreaElement;
   const text = usePromptText();
@@ -71,7 +77,13 @@ export function ComposerDrawer(props: {
         </div>
         <Loading fallback={<LoadingState compact label="Loading Models" class="min-h-44" />}>
           <Guard what="the composer">
-            <Dynamic component={props.panel} flush shown={!typing()} onSent={props.onClose} />
+            <Dynamic
+              component={props.panel}
+              flush
+              shown={!typing()}
+              onSent={props.onClose}
+              onSwitchKind={props.onSwitchKind}
+            />
           </Guard>
         </Loading>
         <Show when={typing()}>

@@ -27,10 +27,10 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
-import { choices, kindAt } from "../gallery/state";
+import { choices, galleryPage, kindAt } from "../gallery/state";
 import { iterating, listing } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
-import { page } from "../shell/pages";
+import { page, setPage } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import {
@@ -42,6 +42,7 @@ import {
   recreate,
   referenceFailed,
   switchKind,
+  type Kind,
 } from "./draft";
 import { ComposerDrawer } from "./drawer";
 import { ModelChip } from "./model-chip";
@@ -100,11 +101,21 @@ export function Dock() {
   const source = () => Number(location.pathname.match(/^\/create\/(\d+)/)?.[1]) || 0;
   let prompt!: HTMLTextAreaElement,
     from: StoreMedia | undefined,
+    switched = false,
     popupOpen = false,
     refocusing = false;
-  const close = (refocus = true) => {
-    leave(() => navigate(from ? viewerPath(from) : `/${page()}`, { replace: true }));
+  const onSwitchKind = (kind: Kind) => {
+    switchKind(kind);
+    setPage(galleryPage(kind));
     from = undefined;
+    switched = true;
+  };
+  const close = (refocus = true) => {
+    const target = from ? viewerPath(from) : `/${page()}`;
+    if (switched) navigate(target, { replace: true });
+    else leave(() => navigate(target, { replace: true }));
+    from = undefined;
+    switched = false;
     // Desktops get the compact prompt back, without that focus reopening it; phones drop focus so the keyboard closes.
     requestAnimationFrame(() => {
       if (!desktop() || !refocus) return prompt.blur();
@@ -133,9 +144,12 @@ export function Dock() {
     const kind = iterating() ? "image" : kindAt(`/${page()}`);
     return kind === "audio" && !models.list("audio").length ? undefined : kind;
   };
-  createEffect(gallery, (kind) => {
-    if (kind) switchKind(kind);
-  });
+  createEffect(
+    () => (!open() ? gallery() : undefined),
+    (kind) => {
+      if (kind) switchKind(kind);
+    },
+  );
   createEffect(source, (id) => {
     if (!id) return;
     void (async () => {
@@ -162,6 +176,7 @@ export function Dock() {
   );
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
   createEffect(open, (o) => {
+    if (!o) switched = false;
     if (o && desktop())
       requestAnimationFrame(() => {
         prompt.focus({ preventScroll: true });
@@ -370,6 +385,7 @@ export function Dock() {
                   <Panel
                     shown={expanded()}
                     flush={held() && !desktop()}
+                    onSwitchKind={onSwitchKind}
                     onSent={() => {
                       if (!desktop() && !held()) close();
                     }}
@@ -381,7 +397,12 @@ export function Dock() {
         </form>
       </div>
       <Show when={!desktop()}>
-        <ComposerDrawer open={showing()} panel={Panel} onClose={() => close(false)} />
+        <ComposerDrawer
+          open={showing()}
+          panel={Panel}
+          onClose={() => close(false)}
+          onSwitchKind={onSwitchKind}
+        />
       </Show>
     </Show>
   );
