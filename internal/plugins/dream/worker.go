@@ -226,8 +226,10 @@ type snapshot struct {
 	comparing  int
 	generating int
 	allowance  map[string]quota
-	// ownJob is when the account's own work last changed.
-	ownJob int64
+	// peopleJob is when anyone's non-Dream work last changed, and peopleActive whether any such
+	// job still waits or runs.
+	peopleJob    int64
+	peopleActive bool
 	// othersBusy is whether anyone's own work on Radiance waits or runs, while which Dream uses only
 	// resident models.
 	othersBusy bool
@@ -262,8 +264,9 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			return err
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
-		    coalesce((SELECT max(updated_at) FROM jobs WHERE account_id=?1 AND origin!='dream'),0)
-		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.ownJob); err != nil {
+		    coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0),
+		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND status IN ('queued','running','cancelling'))
+		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}
 		if v.run, err = readRun(ctx, tx, account); err != nil {
@@ -307,6 +310,20 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		return nil
 	})
 	return v, err
+}
+
+// idleDue is when Dream may run after anyone's non-Dream work, or zero when already past delay.
+func (v snapshot) idleDue(delay time.Duration, now time.Time) time.Time {
+	if delay <= 0 {
+		return time.Time{}
+	}
+	if v.peopleActive {
+		return now.Add(delay)
+	}
+	if due := time.UnixMilli(v.peopleJob).Add(delay); now.Before(due) {
+		return due
+	}
+	return time.Time{}
 }
 
 // loveEvery is how many cards of a kind Dream makes for each love card, while it has others to make.
@@ -382,7 +399,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// card ahead for each kind, so the next starts as soon as one finishes.
 	ahead := v.generating >= s.slots(ctx)
 	now := time.Now()
-	if err := s.upscaleNext(ctx, a, state, s.settings, v.ownJob, now); err != nil {
+	if err := s.upscaleNext(ctx, a, state, v.idleDue(s.settings.idle("image"), now).IsZero(), now); err != nil {
 		return err
 	}
 	// A pending card whose kind was turned off since, or whose provider can no longer make it, is
@@ -751,7 +768,7 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	var until, rested time.Time
 	var capped, unavailable, yielding bool
 	for _, candidate := range kinds {
-		if due := time.UnixMilli(v.ownJob).Add(s.settings.idle(candidate)); s.settings.idle(candidate) > 0 && now.Before(due) {
+		if due := v.idleDue(s.settings.idle(candidate), now); !due.IsZero() {
 			if until.IsZero() || due.Before(until) {
 				until = due
 			}
@@ -799,7 +816,7 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	// While Dream writes ahead it waits for nothing.
 	if kind == "" && !ahead {
 		if !until.IsZero() {
-			return "", nil, nil, s.wait(ctx, id, state.Version, until, "Dream waits after your most recent generation request")
+			return "", nil, nil, s.wait(ctx, id, state.Version, until, "Dream waits after the most recent generation request")
 		}
 		if !rested.IsZero() {
 			return "", nil, nil, s.wait(ctx, id, state.Version, rested, "Dream rests models that kept failing or could not load")
@@ -955,8 +972,8 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules setting
 		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
 		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND provider='radiance' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
-			EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running','cancelling') AND id NOT IN (SELECT job_id FROM dream_jobs)),
-			coalesce((SELECT max(updated_at) FROM jobs WHERE id NOT IN (SELECT job_id FROM dream_jobs)),0)`).Scan(&loaded, &busy, &idleSince)
+			EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running','cancelling') AND origin!='dream'),
+			coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0)`).Scan(&loaded, &busy, &idleSince)
 		return err
 	})
 	if err != nil || loaded == "" || !slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Model != loaded }) {

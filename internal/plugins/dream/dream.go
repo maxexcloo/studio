@@ -149,7 +149,8 @@ func replyError(w http.ResponseWriter, err error) bool {
 	return false
 }
 
-// jobFinished wakes Dream when a job ends: Dream's own, or the account's, which Dream waits for.
+// jobFinished wakes Dream when a job ends: Dream's own for that account, or any non-Dream job,
+// which other accounts waiting on the idle delay or Radiance may be waiting on.
 func (s *service) jobFinished(account int64, value any) {
 	if job, ok := value.(store.Job); ok {
 		if job.Staged && job.Status == "done" {
@@ -158,6 +159,9 @@ func (s *service) jobFinished(account int64, value any) {
 			}
 		}
 		s.signal(account)
+		if job.Origin != "dream" {
+			s.signalWaiting()
+		}
 	}
 }
 

@@ -296,11 +296,11 @@ func (s *service) decided(account, id int64, action string, outcome decision) {
 const upscaleSince = 7 * 24 * time.Hour
 
 // upscaleNext queues Upscale Kept Results' upscale of one result kept or liked in Dream this past
-// week without one, on the first upscaler Radiance serves for its kind, once the account's own work
+// week without one, on the first upscaler Radiance serves for its kind, once non-Dream work
 // has been idle for the image delay and no other Dream upscale waits or runs. Each that
 // finishes wakes Dream for the next.
-func (s *service) upscaleNext(ctx context.Context, a store.Account, state accountState, rules settings, ownJob int64, now time.Time) error {
-	if state.Effective.UpscaleKept == "off" || now.Before(time.UnixMilli(ownJob).Add(rules.idle("image"))) {
+func (s *service) upscaleNext(ctx context.Context, a store.Account, state accountState, idle bool, now time.Time) error {
+	if state.Effective.UpscaleKept == "off" || !idle {
 		return nil
 	}
 	var media int64
