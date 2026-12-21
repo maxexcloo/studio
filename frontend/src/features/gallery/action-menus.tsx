@@ -2,6 +2,7 @@ import { createSignal, getOwner, isDisposed, runWithOwner } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
+import type { Batch } from "./animate-menu";
 import type { Options, useItemJobs } from "./item-jobs";
 import type { Mode } from "./suggestions";
 
@@ -48,7 +49,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     };
   return {
     menus: {
-      animate: menu("animate"),
+      animate: (m: StoreMedia, suggest?: boolean, batch?: Batch): MenuItem[] => {
+        const l = loaded();
+        if (!l) return (start(), PENDING);
+        return l.menus.animate(m, suggest, batch);
+      },
       edit: menu("edit"),
       recreate: menu("recreate"),
       upscale: menu("upscale"),

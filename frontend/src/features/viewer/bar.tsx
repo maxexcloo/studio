@@ -6,10 +6,12 @@ import { queueStatuses } from "../../data/core";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
 import { divide, type useItemActions } from "../gallery/actions";
+import { writingMotion } from "../gallery/item-jobs";
 
 type Actions = ReturnType<typeof useItemActions>;
 // Each create menu with its suggestions' mode; Upscale has none.
@@ -41,6 +43,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       return () => clearTimeout(t);
     },
   );
+  const writing = (key: string) => key === "animate" && writingMotion().has(props.item.id);
   // Audio has none of them.
   const creates = () => NAMED.filter(([, key]) => all().some((a) => a.id === key));
   const named = () => (
@@ -57,7 +60,13 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
             placement="top-start"
             items={props.actions.menus[key](props.item)}
             trigger={(p) => (
-              <NamedAction {...p} data-menu={key} label={label} icon={<Icon of={icon} />} menu />
+              <NamedAction
+                {...p}
+                data-menu={key}
+                label={writing(key) ? "Writing Motion…" : label}
+                icon={writing(key) ? <Spinner /> : <Icon of={icon} />}
+                menu
+              />
             )}
           />
         </span>

@@ -48,15 +48,11 @@ const applied = (
   return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
 };
 
+/** The first item's Animate choices, each run on every selected item in one request. */
 export const animateItems = (sel: Applied): MenuItem[] =>
-  applied(
-    sel,
-    (m) => sel.actions.menus.animate(m, false),
-    (i) =>
-      i.checked !== undefined ||
-      i.label.includes("Composer") ||
-      /^(Custom|Review Prompt)/.test(i.label),
-  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
+  sel.actions.menus
+    .animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep })
+    .filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
 export const editItems = (sel: Applied): MenuItem[] =>
   applied(

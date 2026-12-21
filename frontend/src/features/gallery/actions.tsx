@@ -27,7 +27,7 @@ import { chatAbout } from "../chat/links";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
-import { noop, useItemJobs, type Options } from "./item-jobs";
+import { noop, useItemJobs, writingMotion, type Options } from "./item-jobs";
 import { download, downloadGif, makingGif, shareOne } from "./share";
 
 export { noop };
@@ -69,8 +69,9 @@ export function useItemActions(options: Options = {}) {
       {
         id: "animate",
         group: "create",
-        label: "Animate",
-        icon: icon(Clapperboard),
+        // Writing the motion takes a while before its job shows, so Animate names it meanwhile.
+        label: writingMotion().has(m.id) ? "Writing Motion…" : "Animate",
+        icon: writingMotion().has(m.id) ? <Spinner /> : icon(Clapperboard),
         get items() {
           return menus.animate(m);
         },

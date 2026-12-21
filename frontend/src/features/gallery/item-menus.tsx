@@ -93,13 +93,12 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       );
   };
   const animating = useAnimateRun(jobs);
-  const suggestions = useSuggestions(
-    (mode, m, request) =>
-      mode === "motion"
-        ? animating.motion(m, request)
-        : mode === "edit"
-          ? editChange(m, { change: request })
-          : change(m, { change: request }),
+  const suggestions = useSuggestions((mode, m, request) =>
+    mode === "motion"
+      ? animating.motion(m, request)
+      : mode === "edit"
+        ? editChange(m, { change: request })
+        : change(m, { change: request }),
   );
   const changeTemplates = () => ready(templates) ?? [];
 
