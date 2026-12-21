@@ -139,6 +139,17 @@ func (c Capabilities) Fit(ratio float64, area int) string {
 	return fmt.Sprintf("%dx%d", side(w), side(h))
 }
 
+// Ratio reads a width:height aspect such as 16:9, refusing one past 4:1 either way.
+func Ratio(aspect string) (float64, bool) {
+	w, h, ok := strings.Cut(aspect, ":")
+	x, errX := strconv.ParseFloat(w, 64)
+	y, errY := strconv.ParseFloat(h, 64)
+	if !ok || errX != nil || errY != nil || x <= 0 || y <= 0 || x/y > 4 || y/x > 4 {
+		return 0, false
+	}
+	return x / y, true
+}
+
 func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:

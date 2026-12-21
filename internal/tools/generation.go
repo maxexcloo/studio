@@ -416,13 +416,10 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 	switch {
 	case args.Aspect != "":
 		aspect := strings.ToLower(strings.TrimSpace(args.Aspect))
-		w, h, ok := strings.Cut(strings.ReplaceAll(cmp.Or(aspectWords[aspect], aspect), "/", ":"), ":")
-		x, errX := strconv.ParseFloat(w, 64)
-		y, errY := strconv.ParseFloat(h, 64)
-		if !ok || errX != nil || errY != nil || x <= 0 || y <= 0 || x/y > 4 || y/x > 4 {
+		var ok bool
+		if ratio, ok = queue.Ratio(strings.ReplaceAll(cmp.Or(aspectWords[aspect], aspect), "/", ":")); !ok {
 			return "", invalid("give the aspect as width:height, such as 16:9")
 		}
-		ratio = x / y
 	case args.Kind == "video":
 		ratio = 16.0 / 9
 	case shaped:
