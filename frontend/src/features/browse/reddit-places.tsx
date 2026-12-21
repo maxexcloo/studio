@@ -1,13 +1,18 @@
 import type { JSX } from "@solidjs/web";
 import {
   Bookmark,
+  Copy,
   Ellipsis,
   Globe,
   House,
   Import,
   Layers,
+  ListPlus,
+  Pencil,
   Plus,
   Rss,
+  StarOff,
+  Trash2,
   TrendingUp,
   User,
   type IconNode,
@@ -107,6 +112,7 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
   };
   const first = (place: string): MenuItem => ({
     label: "Open First",
+    icon: <Icon of={House} />,
     checked: prefs.home === place,
     onSelect: () => savePrefs({ home: prefs.home === place ? "" : place }),
   });
@@ -133,11 +139,13 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
           ...group([
             {
               label: "Edit Feed…",
+              icon: <Icon of={Pencil} />,
               onSelect: () =>
                 setAsking({ feed: { id: f.id, name: f.name, subreddits: f.subreddits ?? [] } }),
             },
             {
               label: "Subreddits",
+              icon: <Icon of={Rss} />,
               items: (f.subreddits ?? [])
                 .toSorted((a, b) => a.localeCompare(b))
                 .map((s) => ({ label: `r/${s}`, onSelect: () => pick(`/r/${s}`) })),
@@ -146,19 +154,33 @@ export function Places(props: { reddit: Reddit; onPick?: () => void }) {
           ...group([
             {
               label: "Copy as Multireddit",
+              icon: <Icon of={Copy} />,
               onSelect: () => void copy((f.subreddits ?? []).join("+")),
             },
           ]),
         ]),
-    { label: "Delete Feed", danger: true, divider: true, onSelect: () => setDeleting(f) },
+    {
+      label: "Delete Feed",
+      icon: <Icon of={Trash2} />,
+      danger: true,
+      divider: true,
+      onSelect: () => setDeleting(f),
+    },
   ];
   const memberMenu = (m: Member): MenuItem[] => [
     first(memberPath(m)),
     ...(m.kind === "subreddit"
-      ? group([{ label: "Add to Feed", items: props.reddit.feedItems(m.name) }])
+      ? group([
+          {
+            label: "Add to Feed",
+            icon: <Icon of={ListPlus} />,
+            items: props.reddit.feedItems(m.name),
+          },
+        ])
       : []),
     {
       label: "Remove",
+      icon: <Icon of={StarOff} />,
       danger: true,
       divider: true,
       onSelect: () => props.reddit.follow(m),
