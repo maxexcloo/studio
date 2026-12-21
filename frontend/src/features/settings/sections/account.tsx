@@ -18,8 +18,9 @@ import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
+import { Sessions } from "./sessions";
 
-/** Account: what Studio offers this person, and who is signed in. */
+/** Account: what Studio offers this person, who is signed in and where. */
 export default function Account() {
   const me = useMe();
   const preferences = usePreferences();
@@ -92,6 +93,7 @@ export default function Account() {
           </Row>
         </Show>
       </Group>
+      <Sessions />
       {/* Each opening starts with empty fields; it stays mounted while closing. */}
       <Show when={opened()} keyed>
         {(_run) => <ChangePassword open={changing()} onDone={() => setChanging(false)} />}

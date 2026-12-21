@@ -29,7 +29,7 @@ import { KINDS, running, ServiceState } from "../../queue/health";
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
 const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
-/** Workers: each Radiance service's health and load with its controls, and the queue-wide hold. */
+/** Workers: the queue-wide hold, everyone's unfinished work and each Radiance service's health and load with its controls. */
 export default function Workers() {
   const services = useServices();
   const queue = useQueueState();
@@ -74,6 +74,7 @@ export default function Workers() {
           )}
         </For>
       </Group>
+      <Unfinished />
       <Group
         title="Services"
         hint={
@@ -173,8 +174,8 @@ export default function Workers() {
   );
 }
 
-/** Unfinished Items: each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
-export function Unfinished() {
+/** Each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
+function Unfinished() {
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
   const maintenance = useMaintenance();

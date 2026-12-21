@@ -4,6 +4,7 @@ import { resets } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
@@ -13,10 +14,11 @@ import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { originName } from "../../gallery/origins";
 
-/** Usage: results by model, then by origin, over a period. */
+/** Usage: results by model, then by origin, over a period, then cloud quota and credit while Cloud runs. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
+  const me = useMe();
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
   const models = useModels();
@@ -134,12 +136,15 @@ export default function Usage() {
           </For>
         </Group>
       </Show>
+      <Show when={hasPlugin(me, "cloud")}>
+        <CloudCredits />
+      </Show>
     </>
   );
 }
 
-/** Cloud Credits: the shared daily quota and each provider's remaining credit. */
-export function CloudCredits() {
+/** The shared daily quota and each provider's remaining credit. */
+function CloudCredits() {
   const quota = useCloudUsage();
   const credits = useTextCredits();
   const accounts = () =>

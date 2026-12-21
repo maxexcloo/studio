@@ -5,18 +5,15 @@ import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 /** Settings' sections by their address, with the title each shows as its heading. */
 const SECTIONS = [
   ["account", "Account"],
-  ["sessions", "Sessions"],
   ["appearance", "Appearance"],
   ["notifications", "Notifications"],
+  ["browse", "Browse"],
   ["configuration", "Configuration"],
   ["defaults", "Defaults"],
   ["model-policy", "Model Policy"],
   ["workers", "Workers"],
-  ["unfinished", "Unfinished Items"],
   ["usage", "Usage"],
   ["performance", "Performance"],
-  ["reddit", "Reddit"],
-  ["civitai", "Civitai"],
   ["upkeep", "Gallery Upkeep"],
   ["shortcuts", "Keyboard Shortcuts"],
   ["about", "About"],
@@ -46,7 +43,7 @@ test("Settings lists You and Admin and switches between sections @shared", async
   await nav.getByRole("button", { name: "Workers", exact: true }).click();
   await expect(title(page, "Workers")).toBeVisible();
   await open(page, "/settings/admin");
-  await expect(nav.locator("[aria-current]")).toHaveText("Civitai");
+  await expect(nav.locator("[aria-current]")).toHaveText("Browse");
 });
 
 test("Appearance saves the theme to the account at once", async ({ page }) => {
@@ -160,14 +157,14 @@ test("Configuration holds Dream's policy, which applies once Studio restarts @sh
   await expect(ceiling).toBeChecked();
 });
 
-test("Groups creates, edits and deletes an access group @shared", async ({ page, request }) => {
+test("Accounts creates, edits and deletes an access group @shared", async ({ page, request }) => {
   const name = unique("Friends");
-  // Groups are for several accounts, which single-user mode hides; the group routes still answer.
+  // Accounts are for several people, which single-user mode hides; the group routes still answer.
   await page.route("**/api/settings/deployment", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await open(page, "/settings/groups");
+  await open(page, "/settings/accounts");
   await page.getByRole("button", { name: "New Group", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Group", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -206,14 +203,14 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
   await request.delete(`/api/admin/groups/${(await other.json()).id}`);
 });
 
-test("Users creates an account and deletes it @shared", async ({ page }) => {
+test("Accounts creates a user and deletes it @shared", async ({ page }) => {
   const name = unique("Robin");
-  // Users is for several accounts, which single-user mode hides; the account routes still answer.
+  // Accounts are for several people, which single-user mode hides; the account routes still answer.
   await page.route("**/api/settings/deployment", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await open(page, "/settings/users");
+  await open(page, "/settings/accounts");
   await page.getByRole("button", { name: "New User", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New User", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -235,12 +232,13 @@ test("Users creates an account and deletes it @shared", async ({ page }) => {
   await expect(more).toHaveCount(0);
 });
 
-test("Workers shows its services, queue hold and a way to Radiance's models @shared", async ({
+test("Workers shows its services, queue hold, unfinished work and a way to Radiance's models @shared", async ({
   page,
 }) => {
   await open(page, "/settings/workers");
   await expect(page.getByRole("switch", { name: "Hold Queue", exact: true })).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Show", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
@@ -251,7 +249,7 @@ test("Notifications offers its events", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Events", level: 3 })).toBeVisible();
 });
 
-test("Sessions shows the three latest, this device first, until Show More @shared", async ({
+test("Account's Sessions shows the three latest, this device first, until Show More @shared", async ({
   page,
 }) => {
   const day = 24 * 3600;
@@ -273,7 +271,7 @@ test("Sessions shows the three latest, this device first, until Show More @share
       ],
     }),
   );
-  await open(page, "/settings/sessions");
+  await open(page, "/settings/account");
   const rows = page.getByRole("button", { name: "Sign Out", exact: true });
   await expect(rows).toHaveCount(3);
   await expect(page.getByText("This Device", { exact: true })).toBeVisible();

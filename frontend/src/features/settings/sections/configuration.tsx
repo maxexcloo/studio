@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { useRevealed } from "../../../lib/reveal";
 import { useRestart } from "../../../queries/admin";
-import { useAppSettings, useSaveSetting } from "../../../queries/settings";
+import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
@@ -49,15 +49,24 @@ export default function Configuration() {
     </>
   );
 }
-export const Reddit = () => <Settings match={(s) => s.key.startsWith("plugins.reddit.")} />;
-export const Civitai = () => <Settings match={(s) => s.key.startsWith("plugins.civitai.")} />;
+/** Browse: the settings of Civitai and Reddit, whichever run. */
+export function Browse() {
+  const me = useMe();
+  return (
+    <Settings
+      match={(s) =>
+        ["civitai", "reddit"].some((id) => hasPlugin(me, id) && s.key.startsWith(`plugins.${id}.`))
+      }
+    />
+  );
+}
 
 function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
   const settings = useAppSettings();
   const restart = useRestart();
   const choices = useSettingChoices(() => settings.data ?? []);
   const [restarting, setRestarting] = createSignal(false);
-  // A plugin's own page already names its one group.
+  // A page of one group needs no heading.
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
     const order = (s: HttpapiAppSetting) => (s.key.endsWith(".enabled") ? "" : names(s.key).label);

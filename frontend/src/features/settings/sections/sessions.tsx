@@ -8,7 +8,7 @@ import { Group, Preview } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 
 /** Where this account was signed in most recently, this device first; Sign Out Others ends the rest. */
-export default function Sessions() {
+export function Sessions() {
   const sessions = useSessions();
   const signOut = useSignOutSession();
   const [confirming, setConfirming] = createSignal(false);
@@ -21,7 +21,7 @@ export default function Sessions() {
   return (
     <>
       <Group
-        title="Signed In"
+        title="Sessions"
         action={
           <Show when={others()}>
             <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
