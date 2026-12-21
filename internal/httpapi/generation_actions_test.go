@@ -759,7 +759,7 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	problem := readJSON[struct{ Error string }](t, request(t, c.f, "GET", saved, "", nil, 503))
-	if !strings.HasPrefix(written.Error, "Not available yet") || problem.Error != written.Error || len(c.local()) != 0 {
-		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want not available yet", written, problem, c.local())
+	if written.Error != "No chat model is free right now" || problem.Error != written.Error || len(c.local()) != 0 {
+		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want no chat model free", written, problem, c.local())
 	}
 }

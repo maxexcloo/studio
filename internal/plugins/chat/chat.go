@@ -100,7 +100,7 @@ var errIdle = errors.New("No reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
 var errRunning = errors.New("A reply is already running in this conversation")
 var errStopping = errors.New("Studio is stopping")
-var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
+var errUnavailable = errors.New("No chat model is free right now")
 
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]uint64{}, latest: map[savedKey]uint64{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
