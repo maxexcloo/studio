@@ -203,7 +203,7 @@ func TestLoRAValidationAndAssistantInspection(t *testing.T) {
 		t.Fatal("the issue assistant returned no revised prompt")
 	}
 	check := readJSON[struct{ Status, Issue string }](t, request(t, f, "POST", "/api/plugins/chat/assistant/inspect",
-		fmt.Sprintf(`{"model":"fixture-chat","mediaId":%d}`, item.ID), nil, 200))
+		fmt.Sprintf(`{"mediaId":%d}`, item.ID), nil, 200))
 	if check.Status != "issue" || check.Issue != "The upper branches are cropped." {
 		t.Fatalf("wrong visual inspection: %+v", check)
 	}

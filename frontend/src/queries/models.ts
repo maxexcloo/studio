@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/solid-query";
 
 import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
-import { keys, queries, visionModel } from "../data/core";
+import { keys, queries } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
 import { queryClient } from "./client";
 import { gated } from "./gate";
@@ -17,11 +17,6 @@ export const rereadModels = () =>
 export const useModels = () =>
   useQuery(() => ({ ...queries.models(), select: (models) => models.data ?? [] }));
 export const useModelTimes = () => useQuery(() => queries.modelTimes());
-/** The first chat model that reads images, which Inspect Image uses. */
-export const useVisionModel = () => {
-  const models = useQuery(() => queries.models());
-  return () => visionModel(models.data?.data);
-};
 export const useServices = () =>
   useQuery(() => ({ ...queries.services(), select: (services) => services ?? [] }));
 

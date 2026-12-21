@@ -140,6 +140,18 @@ func (a *Assistant) AskVision(ctx context.Context, messages []ChatMessage) (repl
 	return a.ask(ctx, model, away, messages)
 }
 
+// ReadsImages reports whether a person's image read (AskVision, else LocalVision) has a model to
+// use: a cloud model the gateway says reads images, or a Radiance one among models.
+func (a *Assistant) ReadsImages(ctx context.Context, models []Model) bool {
+	if CloudModel(a.Model) && a.CloudModels != nil {
+		if listed, err := a.CloudModels(ctx); err == nil && slices.ContainsFunc(listed, func(m Model) bool { return m.Capabilities.ImageInput }) {
+			return true
+		}
+	}
+	_, ok := a.LocalVision(ctx, models, true)
+	return ok
+}
+
 func (a *Assistant) ask(ctx context.Context, model string, away bool, messages []ChatMessage) (reply string, ok bool, err error) {
 	a.mu.Lock()
 	resting := time.Now().Before(a.until[model])

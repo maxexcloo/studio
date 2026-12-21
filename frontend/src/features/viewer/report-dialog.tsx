@@ -2,9 +2,9 @@ import { ScanSearch } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useReadsImages } from "../../queries/chat";
 import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
-import { useVisionModel } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
@@ -29,7 +29,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   const rating = useRating(),
     submit = useSubmit(),
     inspect = useInspect(),
-    vision = useVisionModel();
+    reads = useReadsImages();
   const [reason, setReason] = createSignal("", { ownedWrite: true });
   const [other, setOther] = createSignal("", { ownedWrite: true });
   // Each opening starts afresh.
@@ -111,36 +111,24 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
             placeholder="Describe the issue"
           />
         </Show>
-        <div class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm">
-          <Show
-            when={inspect.data}
-            fallback={<span class="flex-1 text-muted">A vision model can look for the issue.</span>}
-          >
-            {(r) => (
-              <span class="flex-1">
-                {r().issue ? (
-                  <>
-                    <b class="font-medium">{r().issue}: </b>
-                    {r().reason}
-                  </>
-                ) : (
-                  r().reason
-                )}
-              </span>
-            )}
-          </Show>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={look}
-            disabled={!vision() || inspect.isPending}
-          >
-            <Show when={inspect.isPending} fallback={<Icon of={ScanSearch} />}>
-              <Spinner />
+        <Show when={reads.data}>
+          <div class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm">
+            <Show
+              when={inspect.data}
+              fallback={
+                <span class="flex-1 text-muted">A vision model can look for the issue.</span>
+              }
+            >
+              {(r) => <span class="flex-1">{r().issue ?? r().reason}</span>}
             </Show>
-            Inspect Image
-          </Button>
-        </div>
+            <Button size="sm" variant="ghost" onClick={look} disabled={inspect.isPending}>
+              <Show when={inspect.isPending} fallback={<Icon of={ScanSearch} />}>
+                <Spinner />
+              </Show>
+              Inspect Image
+            </Button>
+          </div>
+        </Show>
       </div>
     </Modal>
   );

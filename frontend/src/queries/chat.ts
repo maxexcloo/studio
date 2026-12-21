@@ -70,6 +70,9 @@ export const useChatModels = () =>
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
 export const useTextModel = () =>
   useQuery(() => ({ ...chatQueries.models(), select: (r) => r.default }));
+/** Whether the assistant has a model that reads images, which Inspect Image needs. */
+export const useReadsImages = () =>
+  useQuery(() => ({ ...chatQueries.models(), select: (r) => r.vision }));
 /** The IDs of the items a chat has made. */
 export const chatResults = (id: string) => ({
   queryKey: ["plugin", "chat", "results", id],

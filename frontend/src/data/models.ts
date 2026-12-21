@@ -1,5 +1,4 @@
 // The models Studio offers, read only from what Studio says of each: its name and state.
-import type { StudioResponse } from "../api/types.gen.ts";
 
 /** Radiance's model states: a resident model runs at once, a cold one loads on first use. */
 const states: Record<string, [status: string, group: string, color: string]> = {
@@ -30,7 +29,3 @@ export function firstReady<T extends { cloud: boolean; state: string }>(list: T[
  */
 export const named = (id: string, ...names: (string | null | undefined)[]) =>
   names.find((name) => name && name !== id) ?? undefined;
-
-/** The first chat model that reads images, which inspects them. */
-export const visionModel = (models: StudioResponse<"GET /api/models">["data"] | undefined) =>
-  models?.find(({ capabilities }) => capabilities.kind === "chat" && capabilities.vision)?.id;
