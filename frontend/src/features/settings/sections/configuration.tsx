@@ -33,40 +33,67 @@ const shown = (s: HttpapiAppSetting) => {
 };
 const NONE = "unset";
 
-/** Configuration: Studio's settings, grouped by plugin or block. A value in studio.yaml wins and shows locked. */
+/** The section each block's settings show in, by key prefix; a plugin's only while it runs. The rest stay in Configuration. */
+const HOMES: Record<string, string> = {
+  agent: "workers",
+  assistant: "studio-defaults",
+  background: "upkeep",
+  generation: "workers",
+  models: "upkeep",
+  "plugins.civitai": "browse",
+  "plugins.reddit": "browse",
+  radiance: "workers",
+};
+function useHome() {
+  const me = useMe();
+  return (key: string) => {
+    const [block, plugin] = key.split(".");
+    if (block !== "plugins") return HOMES[block];
+    return hasPlugin(me, plugin) ? HOMES[`plugins.${plugin}`] : undefined;
+  };
+}
+
+/** Configuration: Studio's settings without a section of their own; search finds every setting. A value in studio.yaml wins and shows locked. */
 export default function Configuration() {
   const [q, setQ] = createSignal("");
+  const home = useHome();
   return (
     <>
       <SearchField label="Search Settings" value={q()} onChange={setQ} />
       <Settings
+        search
         match={(s) =>
-          `${names(s.key).group} ${names(s.key).label} ${s.description}`
-            .toLowerCase()
-            .includes(q().trim().toLowerCase())
+          q().trim()
+            ? `${names(s.key).group} ${names(s.key).label} ${s.description}`
+                .toLowerCase()
+                .includes(q().trim().toLowerCase())
+            : !home(s.key)
         }
       />
     </>
   );
 }
+
 /** Browse: the settings of Civitai and Reddit, whichever run. */
-export function Browse() {
-  const me = useMe();
-  return (
-    <Settings
-      match={(s) =>
-        ["civitai", "reddit"].some((id) => hasPlugin(me, id) && s.key.startsWith(`plugins.${id}.`))
-      }
-    />
-  );
+export const Browse = () => <Placed section="browse" />;
+
+/** The settings that show in a section, under a heading for each block. */
+export function Placed(props: { section: string; titled?: boolean }) {
+  const home = useHome();
+  return <Settings titled={props.titled} match={(s) => home(s.key) === props.section} />;
 }
 
-function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
+function Settings(props: {
+  match: (s: HttpapiAppSetting) => boolean;
+  /** Says so when nothing matches. */
+  search?: boolean;
+  /** Heads even a lone group, for settings shown among a section's own. */
+  titled?: boolean;
+}) {
   const settings = useAppSettings();
   const restart = useRestart();
   const choices = useSettingChoices(() => settings.data ?? []);
   const [restarting, setRestarting] = createSignal(false);
-  // A page of one group needs no heading.
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
     const order = (s: HttpapiAppSetting) => (s.key.endsWith(".enabled") ? "" : names(s.key).label);
@@ -86,10 +113,10 @@ function Settings(props: { match: (s: HttpapiAppSetting) => boolean }) {
       <For
         each={shown.groups()}
         keyed={(g) => g.group}
-        fallback={<Empty>No settings match.</Empty>}
+        fallback={props.search && <Empty>No settings match.</Empty>}
       >
         {(g) => (
-          <Group title={groups().length > 1 ? g().group : undefined}>
+          <Group title={props.titled || groups().length > 1 ? g().group : undefined}>
             <For each={shown.rows(g())} keyed={(s) => s.key}>
               {(s) => (
                 <Setting

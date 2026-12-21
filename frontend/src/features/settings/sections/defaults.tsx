@@ -17,6 +17,7 @@ import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
+import { Placed } from "./configuration";
 import { DefaultRows, DefaultsGroup } from "./default-rows";
 
 /** Defaults: what new work starts with for this account, overriding Studio's defaults. */
@@ -62,7 +63,7 @@ export default function Defaults() {
   );
 }
 
-/** Studio-wide defaults for everyone, edited under Settings › Admin › Defaults. */
+/** Studio-wide defaults for everyone, edited under Settings › Admin › Defaults, then the assistant's models. */
 export function StudioDefaults() {
   const me = useMe();
   const work = useStudioDefaults();
@@ -98,6 +99,7 @@ export function StudioDefaults() {
               )}
             </Group>
           </Show>
+          <Placed section="studio-defaults" titled />
         </>
       )}
     </Show>

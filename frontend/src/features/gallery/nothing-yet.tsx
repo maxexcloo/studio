@@ -25,8 +25,8 @@ export function NothingYet(props: { noun: string }) {
             address.isSuccess && address.data
               ? `Radiance isn't answering at ${String(address.data)}.`
               : "Radiance isn't answering.",
-          to: "/settings/configuration",
-          label: "Open Configuration",
+          to: "/settings/workers",
+          label: "Open Workers",
         }
       : models.isSuccess && !models.data?.length
         ? { message: "Radiance has no models.", to: "/library/files", label: "Open Files" }

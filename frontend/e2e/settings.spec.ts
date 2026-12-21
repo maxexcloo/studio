@@ -130,7 +130,7 @@ test("A theme changed on another device shows here at once @shared", async ({ pa
   await expect(page.locator("html")).toHaveAttribute("data-size", "large");
 });
 
-test("Configuration holds Dream's policy, which applies once Studio restarts @shared", async ({
+test("Configuration holds Dream's policy, which applies once Studio restarts, and finds settings shown elsewhere @shared", async ({
   page,
 }) => {
   const save = () =>
@@ -155,6 +155,11 @@ test("Configuration holds Dream's policy, which applies once Studio restarts @sh
   await ceiling.press("Space");
   await saved;
   await expect(ceiling).toBeChecked();
+  // Settings with a section of their own show there, and search still finds them here.
+  const retries = page.getByText("Retry Attempts", { exact: true });
+  await expect(retries).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Search Settings", exact: true }).fill("retry attempts");
+  await expect(retries).toBeVisible();
 });
 
 test("Accounts creates, edits and deletes an access group @shared", async ({ page, request }) => {
@@ -242,6 +247,7 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Generation", exact: true })).toBeVisible();
 });
 
 test("Notifications offers its events", async ({ page }) => {
