@@ -539,6 +539,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// as does one on a provider not making the kind now.
 	fits := func(c card) bool {
 		return c.Kind == kind && !c.rests(r.resting) && c.Members <= allowance.available() && !full(c.Source) &&
+			(c.Provider != store.ProviderCloud || c.Members <= cloudLeft) &&
 			(c.Provider == provider || c.Provider == store.ProviderCloud && len(cloudModels) > 0)
 	}
 	i := slices.IndexFunc(v.pending, fits)
@@ -556,7 +557,11 @@ func (s *service) step(ctx context.Context, id int64) error {
 				catalogue[model] = slices.DeleteFunc(names, func(name string) bool { return !lean.allows("lora:" + name) })
 			}
 		}
-		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, allowance.available(), catalogue, families,
+		available := allowance.available()
+		if provider == store.ProviderCloud {
+			available = min(available, cloudLeft)
+		}
+		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
 	}
 	var pending card
@@ -588,6 +593,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 			return s.transition(ctx, id, state.Version, waiting, unseen)
 		}
 		if errors.Is(err, errNothing) {
+			if provider == store.ProviderCloud && cloudLeft < allowance.available() {
+				return s.limited(ctx, id, state.Version, queue.CloudResetsAt(now), queue.ErrDailyLimit.Error())
+			}
 			return s.limited(ctx, id, state.Version, tomorrow(now), "Today’s Dream allowance cannot fit another card")
 		}
 		if err != nil {
@@ -688,9 +696,11 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		return nil
 	})
-	// The card needs more of the Cloud limit than today leaves.
+	// The Cloud limit dropped meanwhile; the next step re-reads it and either picks a smaller or
+	// local card or waits until the UTC reset.
 	if errors.Is(err, queue.ErrDailyLimit) {
-		return s.limited(ctx, id, version, queue.CloudResetsAt(time.Now()), err.Error())
+		s.signal(id)
+		return nil
 	}
 	if errors.Is(err, errQuota) {
 		return s.limited(ctx, id, version, tomorrow(time.Now()), err.Error())

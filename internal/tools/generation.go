@@ -643,6 +643,9 @@ func (s services) cloudModels(ctx context.Context, a store.Account, kind string)
 		if kind != "" && card.Kind != kind {
 			continue
 		}
+		if s.Store.CheckModel(ctx, a, id) != nil {
+			continue
+		}
 		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
 		for _, k := range []string{"image", "edit", "video"} {
 			if chosen[k] == id {

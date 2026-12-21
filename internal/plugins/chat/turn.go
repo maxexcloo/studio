@@ -550,7 +550,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 			s.next(a.ID, c.ID, loading)
 			// Titling follows, so the next queued message needn't wait for it.
 			if last != nil {
-				s.title(context.WithoutCancel(work), a.ID, c, last.Content)
+				s.title(s.Context, a.ID, c, last.Content)
 			}
 		}
 		cancel(nil)

@@ -27,13 +27,22 @@ func (s *service) title(ctx context.Context, account int64, c Conversation, repl
 	}
 	// A refusal for memory is waited out as for a reply; any other failure leaves the title.
 	var text string
+	var waited bool
 	for start := time.Now(); ; {
 		text, err = s.write(ctx, c.Model, titleInstruction, "User: "+menuText(first, 2000)+"\nAssistant: "+menuText(reply, 2000))
 		if err == nil || s.waitForMemory(ctx, account, c, start, err) != nil {
 			break
 		}
+		waited = true
 	}
-	s.wait(account, c.ID, "")
+	if waited {
+		s.mu.Lock()
+		_, active := s.running[c.ID]
+		s.mu.Unlock()
+		if !active {
+			s.wait(account, c.ID, "")
+		}
+	}
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	line = strings.Trim(strings.TrimSpace(line), `"'*#.`)
 	if err != nil || line == "" || len(line) > 160 {
