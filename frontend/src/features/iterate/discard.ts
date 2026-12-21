@@ -76,25 +76,35 @@ export function useDiscard(steps: () => Step[] = () => []) {
     await stop(jobs.filter((job) => refs.includes(job.originRef ?? "")));
     // Listings leave out disliked items unless asked for them.
     const found = await Promise.all(
-      refs.flatMap((ref) =>
-        [{}, { verdict: "hide" }].map((verdict) =>
-          api.request("GET /api/media", { query: { ...verdict, "origin-ref": ref, ids: "true" } }),
-        ),
-      ),
+      refs.map(async (ref) => {
+        const lists = await Promise.all(
+          [{}, { verdict: "hide" }].map((verdict) =>
+            api.request("GET /api/media", {
+              query: { ...verdict, "origin-ref": ref, ids: "true" },
+            }),
+          ),
+        );
+        return { ref, ids: lists.flatMap((list) => list.ids ?? []) };
+      }),
     );
-    const ids = found.flatMap((list) => list.ids ?? []);
-    let failed = 0;
+    const ids = found.flatMap((f) => f.ids);
+    const failed = new Set<number>();
     for (let at = 0; at < ids.length; at += BULK) {
       const results = await bulk.mutate({ action: "delete", ids: ids.slice(at, at + BULK) });
-      failed += (results ?? []).filter((r) => r.error).length;
+      for (const r of results ?? []) if (r.error) failed.add(r.id);
     }
-    if (failed) reportError(`Couldn't delete ${count(failed, "item")}.`);
+    if (failed.size) reportError(`Couldn't delete ${count(failed.size, "item")}.`);
+    return found.filter((f) => f.ids.some((id) => failed.has(id))).map((f) => f.ref);
   };
-  const run = (refs: string[], onDone?: () => void) =>
+  /** Deletes the trails; onDone hears which failed, every one when the deleting did. */
+  const run = (refs: string[], onDone?: (failed: string[]) => void) =>
     void removeTrails(refs)
-      .catch(reportError)
-      .finally(() => {
-        onDone?.();
+      .catch((error: unknown) => {
+        reportError(error);
+        return refs;
+      })
+      .then((failed) => {
+        onDone?.(failed);
         // Items no page has loaded leave no trace of their set to refresh by.
         for (const queryKey of [keys.sets, keys.mediaLists])
           void queryClient.invalidateQueries({ queryKey });
@@ -119,8 +129,8 @@ export function useDiscard(steps: () => Step[] = () => []) {
         danger: true,
         run: () => run([t.ref]),
       }),
-    /** The trails chosen in the list, all at once; onDone follows, whatever failed. */
-    trails: (list: Trail[], onDone?: () => void) =>
+    /** The trails chosen in the list, all at once; onDone hears which of them failed. */
+    trails: (list: Trail[], onDone?: (failed: string[]) => void) =>
       confirmAction({
         title: list.length === 1 ? "Delete Iterate" : `Delete ${count(list.length, "Iterate")}`,
         action: "Delete",

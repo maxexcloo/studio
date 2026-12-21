@@ -255,7 +255,11 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                   size="sm"
                   class="shrink-0 text-danger"
                   disabled={chosen().some((t) => writing(t.ref))}
-                  onClick={() => discard.trails(chosen(), exitSelecting)}
+                  onClick={() =>
+                    discard.trails(chosen(), (failed) =>
+                      failed.length ? setSelected(new Set(failed)) : exitSelecting(),
+                    )
+                  }
                 >
                   <Icon of={Trash2} />
                   Delete
