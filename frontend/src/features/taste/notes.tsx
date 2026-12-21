@@ -25,7 +25,7 @@ export function Notes(props: { notes: TasteNote[] }) {
   return (
     <Group
       title="Notes"
-      hint="What you or Chat noted about your taste. Dream reads the latest two."
+      hint="What you or Chat noted about your taste. Where Taste applies, Dream reads the latest two and Chat the latest five."
       action={
         <Button size="sm" variant="secondary" onClick={() => write()}>
           New Note
