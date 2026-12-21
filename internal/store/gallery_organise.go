@@ -119,18 +119,19 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
 		return hit.value, nil
 	}
-	out, err := s.readFacets(ctx, account, filter)
+	out, err := s.readFacets(ctx, account, filter, "")
 	// A facet in use counts its values as if it weren't, so another of them can join it.
 	for _, own := range []struct {
+		facet  string
 		chosen []string
 		clear  func(*GalleryFilter)
 		values func(*GalleryFacets) *[]FacetValue
 	}{
-		{filter.Models, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Models }},
-		{filter.LoRAs, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.LoRAs }},
-		{filter.Tags, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Tags }},
-		{filter.Sizes, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Sizes }},
-		{filter.Aspects, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Aspects }},
+		{"models", filter.Models, func(f *GalleryFilter) { f.Models = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Models }},
+		{"loras", filter.LoRAs, func(f *GalleryFilter) { f.LoRAs = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.LoRAs }},
+		{"tags", filter.Tags, func(f *GalleryFilter) { f.Tags = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Tags }},
+		{"sizes", filter.Sizes, func(f *GalleryFilter) { f.Sizes = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Sizes }},
+		{"aspects", filter.Aspects, func(f *GalleryFilter) { f.Aspects = nil }, func(g *GalleryFacets) *[]FacetValue { return &g.Aspects }},
 	} {
 		if err != nil || len(own.chosen) == 0 {
 			continue
@@ -138,7 +139,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		without := filter
 		own.clear(&without)
 		var wider GalleryFacets
-		if wider, err = s.readFacets(ctx, account, without); err == nil {
+		if wider, err = s.readFacets(ctx, account, without, own.facet); err == nil {
 			*own.values(&out) = *own.values(&wider)
 		}
 	}
@@ -148,7 +149,9 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	return out, err
 }
 
-func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter) (GalleryFacets, error) {
+// readFacets counts every facet, or only the one named.
+func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter, only string) (GalleryFacets, error) {
+	want := func(facet string) bool { return only == "" || only == facet }
 	where, args := galleryWhere(account, filter)
 	kept := "WITH kept AS (SELECT id, " + resolved("model", "media.model") + " AS model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
 	var sizes strings.Builder
@@ -190,29 +193,37 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	// Tags take longest, so they are counted beside the rest on another connection.
 	tagged := make(chan error, 1)
 	go func() {
+		if !want("tags") {
+			tagged <- nil
+			return
+		}
 		tagged <- scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.Tags))
 	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.
-		if err := scan(tx, "SELECT model, "+sizes.String()+" END, "+aspects.String()+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
-			func(rows *sql.Rows) error {
-				var model, size, aspect, origin string
-				var n int
-				if err := rows.Scan(&model, &size, &aspect, &origin, &n); err != nil {
-					return err
-				}
-				for target, value := range map[*[]FacetValue]string{&out.Models: model, &out.Sizes: size, &out.Aspects: aspect, &out.Origins: origin} {
-					if value != "" {
-						counts[target][value] += n
+		if want("models") || want("sizes") || want("aspects") {
+			if err := scan(tx, "SELECT model, "+sizes.String()+" END, "+aspects.String()+" END, origin, count(*) FROM kept GROUP BY 1, 2, 3, 4",
+				func(rows *sql.Rows) error {
+					var model, size, aspect, origin string
+					var n int
+					if err := rows.Scan(&model, &size, &aspect, &origin, &n); err != nil {
+						return err
 					}
-				}
-				return nil
-			}); err != nil {
-			return err
+					for target, value := range map[*[]FacetValue]string{&out.Models: model, &out.Sizes: size, &out.Aspects: aspect, &out.Origins: origin} {
+						if value != "" {
+							counts[target][value] += n
+						}
+					}
+					return nil
+				}); err != nil {
+				return err
+			}
 		}
-		if err := scan(tx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
-			listed(&out.LoRAs)); err != nil {
-			return err
+		if want("loras") {
+			if err := scan(tx, "SELECT "+resolved("lora", "l.name")+", count(*) FROM kept JOIN media_loras l ON l.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1",
+				listed(&out.LoRAs)); err != nil {
+				return err
+			}
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT kind, id, max(name) FROM library_names WHERE name <> '' GROUP BY 1, 2")
 		if err != nil {
