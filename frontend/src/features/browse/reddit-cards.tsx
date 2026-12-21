@@ -43,8 +43,8 @@ const domain = (link: string) =>
 const BADGE =
   "flex h-6 items-center gap-1 rounded-full bg-scrim px-2 text-xs text-on-media tabular-nums [&_svg]:size-3";
 
-/** Whether an image's file carries generation settings, asked once its picture shows; only PNGs can. */
-function useHasPrompt(post: () => RedditPost, ready: () => boolean) {
+/** The tool whose settings a post lists or its image's file carries, asked once its picture shows; only PNGs can. */
+function useMadeWith(post: () => RedditPost, ready: () => boolean) {
   const png = () => {
     const first = post().media?.[0];
     return ready() && first?.kind === "image" && /\.png(?:\?|$)/.test(first.path)
@@ -52,7 +52,7 @@ function useHasPrompt(post: () => RedditPost, ready: () => boolean) {
       : undefined;
   };
   const embedded = useRedditMetadata(png);
-  return () => !!post().metadata || (!!png() && !!embedded.data?.metadata);
+  return () => post().metadata?.tool ?? (png() ? embedded.data?.metadata?.tool : undefined);
 }
 
 /** A post's picture, fading in over the space it holds, blurred while it is veiled; `full` sharpens it. */
@@ -112,8 +112,8 @@ const Veil = (props: { of?: string }) => (
   </Show>
 );
 
-/** What a tile says over its picture's foot: what it holds, then whether it has a prompt and is imported. */
-function Badges(props: { post: RedditPost; prompt: boolean }) {
+/** What a tile says over its picture's foot: what it holds, then whether it has a prompt (or ComfyUI's) and is imported. */
+function Badges(props: { post: RedditPost; madeWith?: string }) {
   const media = () => props.post.media ?? [];
   return (
     <div class="pointer-events-none absolute inset-x-(--tile-inset) bottom-(--tile-inset) flex items-center gap-1">
@@ -129,10 +129,19 @@ function Badges(props: { post: RedditPost; prompt: boolean }) {
         </span>
       </Show>
       <span class="ml-auto" />
-      <Show when={props.prompt}>
-        <span class={BADGE} role="img" aria-label="Has a Prompt" title="Has a Prompt">
-          <Icon of={Sparkles} />
-        </span>
+      <Show when={props.madeWith}>
+        <Show
+          when={props.madeWith === "ComfyUI"}
+          fallback={
+            <span class={BADGE} role="img" aria-label="Has a Prompt" title="Has a Prompt">
+              <Icon of={Sparkles} />
+            </span>
+          }
+        >
+          <span class={BADGE} title="Has ComfyUI Metadata">
+            Comfy
+          </span>
+        </Show>
       </Show>
       <Show when={allImported(props.post)}>
         <span class={BADGE} role="img" aria-label="Imported" title="Imported">
@@ -175,7 +184,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
   const ratio = () =>
     props.square ? 1 : src() ? Math.max(0.5, Math.min(2, shape() ?? shapeOf(first()) ?? 0.8)) : 1.2;
   const [shown, setShown] = createSignal(false);
-  const prompt = useHasPrompt(() => props.post, shown);
+  const madeWith = useMadeWith(() => props.post, shown);
   const saved = () => props.reddit.saved().has(props.post.id);
   return (
     <article
@@ -209,7 +218,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
             />
             <Veil of={veil(props.post)} />
           </Show>
-          <Badges post={props.post} prompt={prompt()} />
+          <Badges post={props.post} madeWith={madeWith()} />
         </div>
         <Show when={prefs.titles}>
           <div class="p-2">
@@ -261,9 +270,9 @@ export function PostTile(props: CardProps & { square: boolean }) {
   );
 }
 
-/** Flags beside a post's title: NSFW, Spoiler and its flair. */
-export const Flags = (props: { post: RedditPost }) => (
-  <Show when={props.post.nsfw || props.post.spoiler || props.post.flair}>
+/** Flags beside a post's title: NSFW, Spoiler, its flair and, given `comfy`, ComfyUI metadata. */
+export const Flags = (props: { post: RedditPost; comfy?: boolean }) => (
+  <Show when={props.post.nsfw || props.post.spoiler || props.post.flair || props.comfy}>
     <span class="flex flex-wrap gap-1">
       <Show when={props.post.nsfw}>
         <Chip tone="danger">NSFW</Chip>
@@ -273,6 +282,9 @@ export const Flags = (props: { post: RedditPost }) => (
       </Show>
       <Show when={props.post.flair}>
         <Chip>{props.post.flair}</Chip>
+      </Show>
+      <Show when={props.comfy}>
+        <Chip title="Has ComfyUI Metadata">Comfy</Chip>
       </Show>
     </span>
   </Show>
@@ -362,6 +374,10 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       behavior: reducedMotion.matches ? "auto" : "smooth",
     });
   const [shape, setShape] = createSignal<number>();
+  const madeWith = useMadeWith(
+    () => props.post,
+    () => shape() !== undefined,
+  );
   const ratio = () => Math.max(0.75, Math.min(2, shape() ?? shapeOf(media()[0]) ?? 1));
   const excerpt = createMemo(() => (props.post.text ? textOf(props.post.text) : ""));
   const saved = () => props.reddit.saved().has(props.post.id);
@@ -396,7 +412,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         >
           {props.post.title}
         </CardLink>
-        <Flags post={props.post} />
+        <Flags post={props.post} comfy={madeWith() === "ComfyUI"} />
       </div>
       <Show when={media().length}>
         <div

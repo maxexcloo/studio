@@ -17,6 +17,7 @@ import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { compact } from "../../lib/format";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
@@ -260,9 +261,16 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
               {compact((props.item.stats?.likeCount ?? 0) + (props.item.stats?.heartCount ?? 0))}
             </span>
           </Show>
-          <Show when={view.badges && props.item.generation?.prompt}>
-            <PromptMark />
-          </Show>
+          <span class="flex items-center gap-1">
+            <Show when={view.badges && props.item.generation?.tool === "ComfyUI"}>
+              <span class={PILL} title="Has ComfyUI Metadata">
+                Comfy
+              </span>
+            </Show>
+            <Show when={view.badges && props.item.generation?.prompt}>
+              <PromptMark />
+            </Show>
+          </span>
         </span>
       </span>
     </Savable>
@@ -324,6 +332,9 @@ export function FeedCard(
           <h3 class="truncate text-base leading-5 font-medium">{label()}</h3>
           <p class="truncate text-xs text-muted">{about()}</p>
         </div>
+        <Show when={item()?.generation?.tool === "ComfyUI"}>
+          <Chip title="Has ComfyUI Metadata">Comfy</Chip>
+        </Show>
         <Show when={props.installed || model()?.imported}>
           <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
             <Icon of={Check} class="size-3.5" />
