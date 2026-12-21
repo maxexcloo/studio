@@ -51,6 +51,8 @@ type service struct {
 	batching sync.Map
 	// screened holds the ready comparisons screen has measured, so each is measured once.
 	screened screenedCards
+	// picks is whether Compare runs, whose picked winners Dream learns from.
+	picks bool
 }
 
 func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Contribution, error) {
@@ -71,7 +73,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, errors.New("override must be on or off")
 	}
 	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
+	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, picks: deps.Enabled("compare")}
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker}
 	if deps.Switches.DreamProposals {

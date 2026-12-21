@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, RotateCcw, Volume2, VolumeX } from "lucide";
+import { Ellipsis, RotateCcw, Trophy, Volume2, VolumeX } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -14,6 +14,7 @@ import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { recreate } from "../composer/draft";
+import { newTrail } from "../iterate/trail";
 import { failure } from "../queue/model";
 import { Details, EditDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
@@ -73,6 +74,7 @@ export function Side(props: {
   /** Absent where a side can't be retried. */
   onRetry?: () => Promise<unknown>;
   selected: boolean;
+  winner: boolean;
   tall: boolean;
   /** Plays the side's sound. */
   heard: boolean;
@@ -85,6 +87,10 @@ export function Side(props: {
     <section aria-label={props.side.label} class="flex min-h-0 flex-col">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
         <span class="truncate">{props.side.label}</span>
+        <Show when={props.winner}>
+          <Icon of={Trophy} class="shrink-0 text-star" />
+          <span class="sr-only">Winner</span>
+        </Show>
       </div>
       <div
         class={[
@@ -153,14 +159,17 @@ export function Side(props: {
   );
 }
 
-/** The selected side's actions: Like, Dislike and More. */
+/** The selected side's actions: Like, Dislike, Pick Winner and More. */
 export function SideBar(props: {
   item?: StoreMedia;
   /** The sides' items, which its viewer pages through. */
   ids: number[];
+  winner: boolean;
+  /** Absent where no winner can be picked. */
+  onPick?: (m: StoreMedia) => void;
 }) {
   const [details, setDetails] = createSignal(false);
-  const navigate = useNavigate();
+  const continueIn = useContinue();
   const openViewer = useOpenViewer();
   const rating = useRating();
   return (
@@ -184,6 +193,11 @@ export function SideBar(props: {
               class={m().verdict === "hide" ? "pop fill-danger text-danger" : "opacity-60"}
             />
           </ActionButton>
+          <Show when={props.onPick}>
+            <ActionButton label="Pick Winner" on={props.winner} onClick={() => props.onPick!(m())}>
+              <Icon of={Trophy} class={{ "pop text-star": props.winner }} />
+            </ActionButton>
+          </Show>
           <Show when={m().kind === "video"}>
             <ActionButton
               label={sound.muted ? "Unmute" : "Mute"}
@@ -196,15 +210,12 @@ export function SideBar(props: {
           <Menu
             label="Side"
             items={[
+              ...(m().kind === "image"
+                ? [{ label: "Continue in Iterate", onSelect: () => continueIn("iterate", m()) }]
+                : []),
               { label: "Details", onSelect: () => setDetails(true) },
               { label: "Open", onSelect: () => openViewer(m(), props.ids) },
-              {
-                label: "Recreate in Composer",
-                onSelect: () => {
-                  recreate(m());
-                  navigate("/create");
-                },
-              },
+              { label: "Recreate in Composer", onSelect: () => continueIn("create", m()) },
             ]}
             trigger={(p) => (
               <ActionButton {...p} label="More">
@@ -224,4 +235,14 @@ export function SideBar(props: {
       )}
     </Show>
   );
+}
+
+/** Carries on from a side: a new Iterate trail from it, or the composer with its settings. */
+export function useContinue() {
+  const navigate = useNavigate();
+  return (to: "iterate" | "create", m: StoreMedia) => {
+    if (to === "iterate") newTrail(m);
+    else recreate(m);
+    navigate(`/${to}`);
+  };
 }

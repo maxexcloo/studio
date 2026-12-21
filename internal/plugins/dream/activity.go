@@ -137,7 +137,7 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		if learnt, err = axisScores(ctx, tx, a.ID); err != nil {
+		if learnt, err = axisScores(ctx, tx, a.ID, s.picks); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (

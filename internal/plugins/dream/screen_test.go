@@ -71,7 +71,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		t.Errorf("distinct sides and sides without vectors should be shown: %s", got)
 	}
 	scores := func() (out map[string]float64) {
-		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { out, err = axisScores(ctx, tx, a.ID); return err }); err != nil {
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { out, err = axisScores(ctx, tx, a.ID, false); return err }); err != nil {
 			t.Fatal(err)
 		}
 		return out

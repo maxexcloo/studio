@@ -82,6 +82,39 @@ test("Like on a comparison's side shows it liked, and Undo Like takes it back", 
   await expect(comparison.getByRole("button", { name: "Like", exact: true })).toBeVisible();
 });
 
+test("Pick Winner likes one side in place of an earlier pick and offers Iterate @shared", async ({
+  page,
+  request,
+}) => {
+  const first = await upload(request, "Dawn.png", [220, 150, 90]);
+  const second = await upload(request, "Dusk.png", [70, 60, 140]);
+  const id = await compare(request, unique("Sky Pair"), [first, second]);
+  const verdicts = async () => {
+    const c = (await read(request, id)) as Comparison & {
+      winnerId?: number;
+      variants: { media: { id: number; verdict: string }[] }[];
+    };
+    const sides = c.variants.flatMap((v) => v.media);
+    return {
+      winner: c.winnerId,
+      liked: sides.filter((m) => m.verdict === "star").map((m) => m.id),
+    };
+  };
+  await open(page, `/compare/${id}`);
+  const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
+  const pickWinner = comparison.getByRole("button", { name: "Pick Winner", exact: true });
+  await pickWinner.click();
+  await expect(pickWinner).toHaveAttribute("aria-pressed", "true");
+  const { winner } = await verdicts();
+  await comparison.getByRole("button", { name: /^Select / }).click();
+  await expect(pickWinner).toHaveAttribute("aria-pressed", "false");
+  await pickWinner.click();
+  const other = winner === first ? second : first;
+  await expect.poll(verdicts).toEqual({ winner: other, liked: [other] });
+  await comparison.getByRole("button", { name: "Continue in Iterate", exact: true }).click();
+  await expect(page).toHaveURL(/\/iterate$/);
+});
+
 test("Split shows two variants to compare @shared", async ({ page, request }) => {
   const title = unique("Three Lights");
   const ids = [];

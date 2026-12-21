@@ -41,6 +41,15 @@ export const useArchiveComparison = () =>
         ? api.request("POST /api/plugins/compare/comparisons/{id}/restore", { params: param(id) })
         : api.request("DELETE /api/plugins/compare/comparisons/{id}", { params: param(id) }),
   }));
+/** Likes a side as the winner, taking the like from the rest, in place of an earlier pick. */
+export const usePickWinner = () =>
+  useMutation(() => ({
+    mutationFn: ({ id, mediaId }: { id: number; mediaId: number }) =>
+      api.request("PUT /api/plugins/compare/comparisons/{id}/winner", {
+        params: param(id),
+        body: { mediaId },
+      }),
+  }));
 export const useAddVariants = () =>
   useMutation(() => ({
     mutationFn: ({ id, variants }: { id: number; variants: CompareVariantInputInput[] }) =>

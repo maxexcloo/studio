@@ -3,24 +3,29 @@ import type { JSX } from "@solidjs/web";
 import { ArrowLeft, Ellipsis } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
-import { useComparison, useRetryVariant } from "../../queries/compare";
+import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
 import { modelName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { NoticeSlot } from "../../ui/notice-slot";
 import { Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
+import { toast } from "../../ui/toast";
+import { noop } from "../gallery/actions";
 import { contrast } from "../gallery/differences";
 import { page } from "../shell/pages";
 import { openShortcuts } from "../shell/sheets";
 import { useComparisonMenu } from "./menu";
+import { useContinue } from "./side";
 import { firstResults, sidesOf } from "./sides";
 import { Stage } from "./stage";
 
@@ -86,6 +91,8 @@ function Workspace(props: { id: number; back: () => void }) {
     sidesOf(c(), (id) => modelName(models.isSuccess ? models.data : undefined, id)),
   );
   const retry = useRetryVariant();
+  const pick = usePickWinner();
+  const continueIn = useContinue();
   const menu = useComparisonMenu();
   const layout = () => prefs.layout,
     setLayout = (layout: Layout) => savePrefs({ layout });
@@ -105,6 +112,18 @@ function Workspace(props: { id: number; back: () => void }) {
       .filter(Boolean)
       .join(" · ");
   const first = () => sides().find((s) => s.media)?.media;
+  // Picking a winner offers to carry on from it.
+  const pickWinner = (m: StoreMedia) =>
+    void pick.mutate({ id: props.id, mediaId: m.id }).then(
+      () =>
+        toast.success("Winner picked", {
+          action:
+            m.kind === "image"
+              ? { label: "Continue in Iterate", onClick: () => continueIn("iterate", m) }
+              : { label: "Open in Composer", onClick: () => continueIn("create", m) },
+        }),
+      noop,
+    );
 
   const k = SHORTCUTS.Compare;
   // A screen takes every key, so it answers ? itself.
@@ -119,12 +138,14 @@ function Workspace(props: { id: number; back: () => void }) {
         <Button variant="ghost" label="Back" onClick={() => props.back()}>
           <Icon of={ArrowLeft} />
         </Button>
-        <div class="min-w-0 flex-1">
-          <h1 class="truncate text-base font-medium">
-            {c().title || (differs().includes("Prompt") ? "" : c().prompt) || "Comparison"}
-          </h1>
-          <p class="truncate text-xs text-muted tabular-nums">{summary()}</p>
-        </div>
+        <NoticeSlot class="flex-1">
+          <div class="min-w-0 flex-1">
+            <h1 class="truncate text-base font-medium">
+              {c().title || (differs().includes("Prompt") ? "" : c().prompt) || "Comparison"}
+            </h1>
+            <p class="truncate text-xs text-muted tabular-nums">{summary()}</p>
+          </div>
+        </NoticeSlot>
         <Show when={desktop()}>
           <Segmented<Layout>
             label="Layout"
@@ -155,6 +176,8 @@ function Workspace(props: { id: number; back: () => void }) {
       <Stage
         sides={sides()}
         layout={layout()}
+        winnerId={c().winnerId}
+        onPick={c().archivedAt === undefined ? pickWinner : undefined}
         onRetry={(s) => retry.mutate({ id: props.id, position: s.variant.position })}
       />
     </>

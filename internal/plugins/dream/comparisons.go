@@ -548,16 +548,23 @@ func attributes(model string, params map[string]any) []string {
 // halfLife is how long a comparison answer takes to count half as much.
 const halfLife = 60 * 24 * time.Hour
 
-// axisScores learns from the account's answered comparisons: the
-// things that differed between sides gain where the kept sides had them and lose where the passed
-// ones did; passing every side lowers them together, while keeping every side prefers none, so
-// what Dream shows most never gains by being shown. Dream reads the scores to choose
-// models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
-func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]float64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT c.inputs,c.decided_at,(SELECT json_group_array(json_object('media',m.media_id,'choice',m.choice))
-		FROM dream_members m WHERE m.card_id=c.id),(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
-		FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
-		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_by='you' ORDER BY c.id DESC LIMIT 500`, account)
+// axisScores learns from the account's answered comparisons, and with picks from the winners picked
+// in Compare: the things that differed between sides gain where the kept sides had them and lose
+// where the passed ones did; passing every side lowers them together, while keeping every side
+// prefers none, so what Dream shows most never gains by being shown. Dream reads the scores to
+// choose models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
+func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map[string]float64, error) {
+	sides := `json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))`
+	query := `SELECT c.decided_at,(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')),
+		(SELECT ` + sides + ` FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
+		FROM dream_cards c WHERE c.account_id=?1 AND c.source='comparison' AND c.status='decided' AND c.decided_by='you'`
+	if picks {
+		// A variant comparing existing media stands for the job that made it.
+		query += ` UNION ALL SELECT c.picked_at,json_array(c.winner_id),(SELECT ` + sides + ` FROM comparison_variants v
+		JOIN jobs j ON j.id=coalesce(v.job_id,(SELECT job_id FROM media WHERE id=v.media_id)) WHERE v.comparison_id=c.id)
+		FROM comparisons c JOIN media w ON w.id=c.winner_id WHERE c.account_id=?1 AND w.deleted_at IS NULL`
+	}
+	rows, err := tx.QueryContext(ctx, query+` ORDER BY 1 DESC LIMIT 500`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -565,26 +572,19 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 	scores := map[string]float64{}
 	now := time.Now()
 	for rows.Next() {
-		var raw, members, jobs []byte
 		var decided int64
-		if err := rows.Scan(&raw, &decided, &members, &jobs); err != nil {
+		var members, jobs []byte
+		if err := rows.Scan(&decided, &members, &jobs); err != nil {
 			return nil, err
 		}
-		var choices []struct {
-			Media  int64
-			Choice string
-		}
+		var chosen []int64
 		var sides []struct {
 			Model   string
 			Request map[string]any
 			Media   []int64
 		}
-		if json.Unmarshal(members, &choices) != nil || json.Unmarshal(jobs, &sides) != nil {
+		if json.Unmarshal(members, &chosen) != nil || json.Unmarshal(jobs, &sides) != nil {
 			continue
-		}
-		chosen := map[int64]bool{}
-		for _, c := range choices {
-			chosen[c.Media] = c.Choice == "keep" || c.Choice == "like"
 		}
 		var keptSides, all [][]string
 		for _, s := range sides {
@@ -593,7 +593,7 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64) (map[string]floa
 			}
 			attrs := attributes(s.Model, s.Request)
 			all = append(all, attrs)
-			if chosen[s.Media[0]] {
+			if slices.ContainsFunc(s.Media, func(m int64) bool { return slices.Contains(chosen, m) }) {
 				keptSides = append(keptSides, attrs)
 			}
 		}

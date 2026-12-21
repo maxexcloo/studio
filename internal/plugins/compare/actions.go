@@ -3,6 +3,7 @@ package compare
 import (
 	"database/sql"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -66,6 +67,67 @@ func (s *service) setArchive(w http.ResponseWriter, r *http.Request, a store.Acc
 	})
 	if plugin.Respond(w, err, notFound) {
 		s.changed(a.ID, id, action)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// pick makes one of a comparison's results its winner, in place of any earlier pick: it likes the
+// winner and takes the like from the other results, so Taste learns as from any like.
+func (s *service) pick(w http.ResponseWriter, r *http.Request, a store.Account) {
+	id, ok := plugin.PathID(w, r, "id", "comparison")
+	if !ok {
+		return
+	}
+	var input struct {
+		MediaID int64 `json:"mediaId"`
+	}
+	if !plugin.Decode(w, r, &input) {
+		return
+	}
+	ctx := r.Context()
+	var changed []store.Media
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT m.id,m.verdict FROM comparisons c JOIN comparison_variants v ON v.comparison_id=c.id
+			LEFT JOIN jobs j ON j.id=v.job_id JOIN json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value
+			WHERE c.account_id=? AND c.id=? AND c.archived_at IS NULL AND NOT m.hidden AND m.deleted_at IS NULL`, a.ID, id)
+		if err != nil {
+			return err
+		}
+		results, err := store.Collect(rows, func(rows *sql.Rows) (store.Media, error) {
+			var m store.Media
+			return m, rows.Scan(&m.ID, &m.Verdict)
+		})
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(results, func(m store.Media) bool { return m.ID == input.MediaID }) {
+			return sql.ErrNoRows
+		}
+		for _, m := range results {
+			next := "star"
+			if m.ID != input.MediaID {
+				if m.Verdict != "star" {
+					continue
+				}
+				next = "neutral"
+			}
+			if m.Verdict == next {
+				continue
+			}
+			m, err := store.SetVerdict(ctx, tx, a.ID, m.ID, &next)
+			if err != nil {
+				return err
+			}
+			changed = append(changed, m)
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=?,picked_at=? WHERE id=?", input.MediaID, time.Now().UnixMilli(), id)
+		return err
+	})
+	if plugin.Respond(w, err, notFound) {
+		for _, m := range changed {
+			_ = s.PublishCore(a.ID, "media.verdict", m)
+		}
+		s.changed(a.ID, id, "picked")
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

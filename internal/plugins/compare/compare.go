@@ -40,6 +40,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "PATCH", Path: "/comparisons/{id}", Handler: s.edit},
 			{Method: "DELETE", Path: "/comparisons/{id}", Handler: s.archive},
 			{Method: "POST", Path: "/comparisons/{id}/restore", Handler: s.restore},
+			{Method: "PUT", Path: "/comparisons/{id}/winner", Handler: s.pick},
 			{Method: "POST", Path: "/comparisons/{id}/again", Handler: s.again},
 			{Method: "GET", Path: "/comparisons/{id}/recreate", Handler: s.recreate},
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: s.variants},

@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 
+import type { StoreMedia } from "../../api/types.gen";
 import { sound } from "../../lib/sound";
 import type { Layout } from "./compare";
 import { Side, SideBar, SplitView } from "./side";
@@ -12,6 +13,9 @@ import type { Side as SideOf } from "./sides";
 export function Stage(props: {
   sides: SideOf[];
   layout: Layout;
+  winnerId?: number;
+  /** Absent where no winner can be picked. */
+  onPick?: (m: StoreMedia) => void;
   onSelect?: (s: SideOf) => void;
   onRetry?: (s: SideOf) => Promise<unknown>;
 }) {
@@ -43,6 +47,7 @@ export function Stage(props: {
                     item={s.media}
                     ids={ids()}
                     selected={props.sides.length > 1 && selected() === s}
+                    winner={!!s.media && s.media.id === props.winnerId}
                     tall={props.layout === "scroll"}
                     heard={!sound.muted && selected() === s}
                     onSelect={() => {
@@ -60,7 +65,12 @@ export function Stage(props: {
         </Show>
       </div>
       <div class="flex shrink-0 justify-center pt-2 dock-area">
-        <SideBar item={selected()?.media} ids={ids()} />
+        <SideBar
+          item={selected()?.media}
+          ids={ids()}
+          winner={!!selected()?.media && selected()?.media?.id === props.winnerId}
+          onPick={ids().length > 1 ? props.onPick : undefined}
+        />
       </div>
     </>
   );
