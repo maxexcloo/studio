@@ -1,0 +1,115 @@
+// The References picker and the chosen references under the prompt.
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+
+import { expect, open, test, unique, upload } from "./fixtures";
+
+/** Picks the composer's model by name. */
+async function useModel(page: Page, current: RegExp, name: string) {
+  await page
+    .getByRole("group", { name: "Generation Inputs", exact: true })
+    .getByRole("button", { name: current })
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill(name);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+}
+
+/** Opens References on Fixture Inpaint, which takes two pictures, over a gallery of at least three. */
+async function inpaintPictures(page: Page, request: APIRequestContext) {
+  for (const colour of [
+    [200, 40, 40],
+    [40, 200, 40],
+    [40, 40, 200],
+  ])
+    await upload(request, `${unique("Reference")}.png`, colour);
+  await open(page, "/create");
+  await useModel(page, /Fixture Image/, "Fixture Inpaint");
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const pictures = page.getByRole("group", { name: "Pictures", exact: true });
+  return { pictures, tiles: pictures.locator("button[data-index]") };
+}
+
+const centre = async (l: Locator) => {
+  const box = (await l.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+test("Shift picks a run of references up to the model's slots, numbered @shared", async ({
+  page,
+  request,
+}) => {
+  const { pictures, tiles } = await inpaintPictures(page, request);
+  await tiles.nth(0).click();
+  await tiles.nth(2).click({ modifiers: ["Shift"] });
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(2);
+  await expect(tiles.nth(1)).toContainText("2");
+  // Every slot is filled, so the rest wait, greyed, until one is taken back.
+  await expect(tiles.nth(2)).toHaveAttribute("aria-disabled", "true");
+  await tiles.nth(2).click({ force: true });
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(2);
+  await tiles.nth(1).click();
+  await expect(tiles.nth(2)).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("Dragging across tiles picks each one swept @shared", async ({ page, request }) => {
+  const { pictures, tiles } = await inpaintPictures(page, request);
+  const from = await centre(tiles.nth(0)),
+    to = await centre(tiles.nth(1));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(0);
+  await page.mouse.up();
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(2);
+});
+
+test("The chosen references reorder under the prompt and open in the viewer @shared", async ({
+  page,
+  request,
+}) => {
+  const { tiles } = await inpaintPictures(page, request);
+  await tiles.nth(0).click();
+  await tiles.nth(1).click({ modifiers: ["Shift"] });
+  await page.keyboard.press("Escape");
+  const strip = page.getByRole("group", { name: "Chosen References", exact: true });
+  const thumbs = strip.getByRole("button", { name: /^View / });
+  await expect(thumbs).toHaveCount(2);
+  const order = () =>
+    thumbs.locator("img").evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));
+  const [first, second] = await order();
+  await thumbs.nth(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(order).toEqual([second, first]);
+  // Dragged by the mouse, one follows the pointer and takes its new place once let go.
+  const from = await centre(thumbs.nth(1)),
+    to = await centre(thumbs.nth(0));
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(order).toEqual([first, second]);
+  await strip.getByRole("button", { name: "Remove Reference 2", exact: true }).click();
+  await expect(thumbs).toHaveCount(1);
+  await thumbs.first().click();
+  await expect(page).toHaveURL(/\/images\/\d+\?from=\/create/);
+});
+
+test("Switching kind keeps each list built @shared", async ({ page }) => {
+  await open(page, "/videos");
+  await page
+    .getByRole("textbox", { name: "Prompt", exact: true })
+    .fill(unique("A harbour at dusk"));
+  await useModel(page, /Fixture Video/, "Fixture Video Frames");
+  await page.getByRole("button", { name: "References", exact: true }).click();
+  const frames = page.getByRole("group", { name: "Frames", exact: true });
+  await expect(frames).toBeVisible();
+  await frames.evaluate((el) => (el.dataset.kept = ""));
+  await page.getByRole("tab", { name: /^Song/ }).click();
+  await expect(page.getByRole("group", { name: "Songs", exact: true })).toBeVisible();
+  await expect(frames).toBeHidden();
+  await page.getByRole("tab", { name: /^Frames/ }).click();
+  await expect(frames).toHaveAttribute("data-kept", "");
+  await expect(page.getByRole("tab", { name: /^Frames/ })).toContainText("0 / 2");
+});
