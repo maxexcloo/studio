@@ -1,13 +1,4 @@
-import {
-  Blend,
-  Hash,
-  PenLine,
-  Repeat,
-  Repeat2,
-  ScanText,
-  Shuffle,
-  WandSparkles,
-} from "lucide";
+import { Blend, Hash, PenLine, Repeat, Repeat2, ScanText, Shuffle, WandSparkles } from "lucide";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
 import { keyHint } from "../../lib/shortcuts";
