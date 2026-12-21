@@ -337,6 +337,19 @@ func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limi
 		account, before, group, group, string(wanted), string(wanted), limit)
 }
 
+// JobsByID returns the account's jobs matching ids (including archived jobs), ordered by id.
+func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job, error) {
+	if len(ids) == 0 {
+		return []Job{}, nil
+	}
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+		account, string(wanted))
+}
+
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, "WHERE status IN ('queued', 'running', 'cancelling') ORDER BY id")
 }

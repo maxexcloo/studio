@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -212,4 +213,31 @@ func TestStopAllStopsEveryUnfinishedJob(t *testing.T) {
 	if open, err := f.db.Stoppable(t.Context(), 0); err != nil || len(open) != 0 {
 		t.Fatalf("left unfinished: %+v %v", open, err)
 	}
+}
+
+func TestListJobsByID(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	other, err := f.db.SignIn(t.Context(), "other", "Other", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
+	second := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a wattle"}}`, nil, 202))
+	exec(t, f, `INSERT INTO jobs(account_id,kind,model,origin,request,status,created_at,updated_at)
+		VALUES (?,'image',?,'composer','{"prompt":"theirs"}','done',0,0)`, other.ID, radiancefake.ImageModel)
+	var theirs int64
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT id FROM jobs WHERE account_id = ?`, other.ID).Scan(&theirs)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	page := readJSON[struct{ Items []store.Job }](t,
+		request(t, f, "GET", fmt.Sprintf("/api/jobs?id=%d&id=%d&id=%d", first.ID, second.ID, theirs), "", nil, 200))
+	if len(page.Items) != 2 || page.Items[0].ID != first.ID || page.Items[1].ID != second.ID {
+		t.Fatalf("batch jobs returned %+v, want [%d %d]", page.Items, first.ID, second.ID)
+	}
+	request(t, f, "GET", "/api/jobs?id=bogus", "", nil, 400).Body.Close()
 }
