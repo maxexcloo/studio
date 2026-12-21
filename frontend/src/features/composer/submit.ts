@@ -24,6 +24,7 @@ import { useEnhanceReview } from "./enhance";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 import { request } from "./request";
+import { useUpscaleAfter } from "./upscale-after";
 
 /** The video length a run asks for: the draft's, else the defaults' when the model allows it, else the model's own (0). */
 function useLength(current: () => MediaModel | undefined) {
@@ -201,13 +202,17 @@ export function useGenerate() {
     enhanceFirst = useEnhanceReview(() => current()?.id);
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
   const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));
-  // LoRAs the model can't use stay in the draft, unsent, for a model that can.
+  const upscale = useUpscaleAfter();
+  // LoRAs the model can't use stay in the draft, unsent, for a model that can. The upscale sends
+  // the account's choices it showed, so a rerun repeats it.
   const sendable = (): Draft => {
     const d = draft(),
       fit = fits.data;
     return {
       ...d,
       loras: fit ? d.loras.filter((l) => fit.includes(l.name)) : d.loras,
+      upscaleModel: upscale.engine(),
+      upscaleSize: upscale.size(),
       ...(asWritten() && { enhance: "off" }),
     };
   };

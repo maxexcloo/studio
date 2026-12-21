@@ -60,6 +60,8 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     references: refs.length ? refs : undefined,
     mask: p.caps.inpaint && d.mask ? d.mask : undefined,
     upscaleAfter: !video && d.upscale ? true : undefined,
+    upscaleModel: !video && d.upscale ? d.upscaleModel : undefined,
+    upscaleSize: !video && d.upscale ? d.upscaleSize : undefined,
     enhance: d.enhance,
   });
 }

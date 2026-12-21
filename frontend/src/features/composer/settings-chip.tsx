@@ -14,6 +14,7 @@ import { TextField } from "../../ui/text-field";
 import { composer, draft, updateDraft } from "./draft";
 import { lengths, qualityLabel } from "./profile";
 import { useCount, useCurrent, useStandardLength } from "./submit";
+import { UpscaleAfter } from "./upscale-after";
 
 const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 /** Whether a recommended range leaves a choice: unknown or wider than one value. */
@@ -164,6 +165,8 @@ export function SettingsChip() {
             transparent: false,
             seed: "",
             upscale: false,
+            upscaleModel: undefined,
+            upscaleSize: undefined,
             quality: quality(),
             sound: undefined,
           }),
@@ -266,13 +269,8 @@ export function SettingsChip() {
               </Show>
             </div>
           </Show>
-          <Show when={composer.kind === "image"}>
-            <SwitchRow
-              label="Draft Then Upscale"
-              hint="Fast drafts; liked ones upscale 2×."
-              checked={draft().upscale}
-              onChange={(upscale) => updateDraft({ upscale })}
-            />
+          <Show when={composer.kind === "image" && !current()?.cloud}>
+            <UpscaleAfter />
           </Show>
         </div>
       )}

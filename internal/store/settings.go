@@ -230,8 +230,11 @@ type JobInput struct {
 	// Target is an upscale's long side to reach; without one, Scale is how many times it grows.
 	Target int `json:"target,omitempty"`
 	Scale  int `json:"scale,omitempty"`
-	// UpscaleAfter queues an upscale of each image the job makes.
-	UpscaleAfter bool `json:"upscaleAfter,omitempty"`
+	// UpscaleAfter queues an upscale of each image the job makes, with UpscaleModel at
+	// UpscaleSize ("2x", "4x" or a long side such as "2048"), else the account's defaults at 2×.
+	UpscaleAfter bool   `json:"upscaleAfter,omitempty"`
+	UpscaleModel string `json:"upscaleModel,omitempty"`
+	UpscaleSize  string `json:"upscaleSize,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
 }
@@ -255,8 +258,12 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 		set("scale", in.Scale)
 	}
 	body, _ := json.Marshal(request)
-	return Job{Kind: kind, Provider: provider, Request: body, References: slices.Clone(in.References), LoRATriggers: in.Triggers(),
-		UpscaleAfter: in.UpscaleAfter, Enhance: in.Enhance}
+	job := Job{Kind: kind, Provider: provider, Request: body, References: slices.Clone(in.References), LoRATriggers: in.Triggers(),
+		Enhance: in.Enhance}
+	if in.UpscaleAfter {
+		job.UpscaleAfter = &UpscaleAfter{in.UpscaleModel, in.UpscaleSize}
+	}
+	return job
 }
 
 // Triggers are the trigger words chosen for the settings' LoRAs.
