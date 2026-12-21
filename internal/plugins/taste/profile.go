@@ -342,7 +342,12 @@ type Steering struct {
 	Never    Side   `json:"never"`
 	// Shapes are the learnt scores of the shapes their liked results had, by ratio.
 	Shapes map[string]float64 `json:"shapes,omitempty"`
+	// Explore is whether they ask for variety, in their likes or what they keep asking for.
+	Explore bool `json:"explore,omitempty"`
 }
+
+// variety are words asking for something new each time.
+var variety = []string{"adventurous", "different", "diverse", "eclectic", "experimental", "novel", "surprising", "unexpected", "unique", "varied", "variety"}
 
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.phrases() }
@@ -420,6 +425,9 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 		return out, nil
 	}
 	out.Likes, out.Dislikes = p.Likes, rest
+	out.Explore = slices.ContainsFunc(slices.Concat([]string{p.Likes.Text}, p.Likes.ids("words"), phrasesOf(asks, want)), func(text string) bool {
+		return slices.ContainsFunc(variety, func(word string) bool { return Mentions(text, word) })
+	})
 	samples, _, err := s.samples(ctx, account)
 	if err != nil {
 		return out, err

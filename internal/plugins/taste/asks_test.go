@@ -193,6 +193,16 @@ func TestAskingForSomethingEndsItsAvoidance(t *testing.T) {
 	}
 }
 
+func TestAskingForVarietyExplores(t *testing.T) {
+	s, a := tasteStore(t)
+	for i := range 3 {
+		hear(t, s, a.ID, fmt.Sprintf("chat:c:%d", i), "give me varied looks")
+	}
+	if steering, err := SteeringFor(t.Context(), s.Store, a.ID, "dream"); err != nil || !steering.Explore {
+		t.Errorf("asking for varied looks should explore: %+v %v", steering, err)
+	}
+}
+
 func TestJobsTeachAcrossDaysAndOnlyThePersonsWords(t *testing.T) {
 	s, a := tasteStore(t)
 	ctx := t.Context()

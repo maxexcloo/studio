@@ -475,7 +475,12 @@ func (b builder) idea() (card, error) {
 			return c, err
 		}
 	}
-	share, err := exploreShare(b.ctx, b.tx, b.account.ID, b.settings.Exploration)
+	// Asking for variety makes Adaptive adventurous; Familiar stays as chosen.
+	exploration := b.settings.Exploration
+	if exploration == "adaptive" && b.steering.Explore {
+		exploration = "adventurous"
+	}
+	share, err := exploreShare(b.ctx, b.tx, b.account.ID, exploration)
 	if err != nil {
 		return card{}, err
 	}
