@@ -21,8 +21,8 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw, "recreate"],
   ["Upscale", "upscale", Maximize2, undefined],
 ] as const;
-// Phones keep these beside the create menus; desktop shows every action but Title & Notes, which the
-// header offers beside Details.
+// Phones keep these beside the create menus; desktop shows every action but Title & Notes, which
+// Details offers.
 const PHONE_BAR = ["dislike", "like"];
 /** Set apart at the end of the desktop bar. */
 const END = ["report", "delete"];

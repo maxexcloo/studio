@@ -1,5 +1,5 @@
 import { Portal } from "@solidjs/web";
-import { GalleryHorizontal, Info, Maximize, PenLine, X } from "lucide";
+import { GalleryHorizontal, Info, Maximize, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -14,7 +14,6 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
-import { openRename } from "../gallery/dialogs";
 import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
@@ -110,11 +109,6 @@ export function ViewerChrome(props: {
             <Heading item={it()} models={props.models} />
           </NoticeSlot>
           <Position item={it()} position={props.position} />
-          <Show when={desktop()}>
-            <ActionButton label="Title & Notes" onClick={() => openRename(it())}>
-              <Icon of={PenLine} />
-            </ActionButton>
-          </Show>
           {/* A phone's tap on the media is its Full Screen, so its header offers Thumbnails instead,
               out of the way while zoomed in; a comparison always shows its sides. */}
           <Show
@@ -259,6 +253,9 @@ export function ViewerChrome(props: {
             style={{ width: `${PANEL}px` }}
           >
             <Show when={props.opened}>
+              <div class="-mt-2 -mr-2 flex justify-end">
+                <EditDetails item={it()} />
+              </div>
               <Details item={it()} />
             </Show>
           </aside>

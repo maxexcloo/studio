@@ -14,14 +14,28 @@ import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { noop } from "../gallery/actions";
 
-/** Each reason and the fix it asks for when run again (American English, for the model). */
-const REASONS: Record<string, string> = {
+const PICTURE = {
   Anatomy: "correct anatomy and proportions",
   Artefacts: "clean, free of artifacts and noise",
   Face: "a natural, well-formed face",
   Hands: "natural hands with five fingers",
-  Text: "legible, correctly spelled text",
   "Wrong Subject": "exactly the subject described",
+};
+/** Each kind's reasons and the fix each asks for when run again (American English, for the model). */
+const REASONS: Record<string, Record<string, string>> = {
+  image: { ...PICTURE, Text: "legible, correctly spelled text" },
+  video: {
+    ...PICTURE,
+    Flicker: "stable frames without flicker",
+    Motion: "smooth, natural motion",
+  },
+  audio: {
+    "Cut Off": "a complete ending without abrupt cuts",
+    Lyrics: "lyrics sung clearly and correctly",
+    Noise: "clean audio without noise or distortion",
+    Voice: "a clear, natural voice",
+    "Wrong Style": "exactly the style described",
+  },
 };
 
 /** Report, loaded when it first opens. */
@@ -42,12 +56,13 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
       inspect.reset();
     },
   );
+  const reasons = () => REASONS[props.item.kind] ?? REASONS.image;
   const issue = () => (reason() === "Other" ? other().trim() : reason());
   const send = (fix: boolean) => {
     const m = props.item;
     rating.report(m, issue());
     if (fix) {
-      const want = REASONS[reason()] ?? other().trim();
+      const want = reasons()[reason()] ?? other().trim();
       submit.mutate({
         kind: m.kind,
         model: m.model,
@@ -66,7 +81,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   };
   const look = () =>
     inspect.mutate(props.item.id).then((r) => {
-      if (r.issue && r.issue in REASONS) setReason(r.issue);
+      if (r.issue && r.issue in reasons()) setReason(r.issue);
     }, noop);
   return (
     <Modal
@@ -97,7 +112,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
           run.
         </p>
         <div role="radiogroup" aria-label="Reason" class="flex flex-wrap gap-2">
-          <For each={[...Object.keys(REASONS), "Other"]}>
+          <For each={[...Object.keys(reasons()).sort(), "Other"]}>
             {(r) => (
               <ToggleChip radio pressed={reason() === r} onChange={() => setReason(r)}>
                 {r === "Other" ? "Other Issue…" : r}
@@ -114,7 +129,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
             placeholder="Describe the issue"
           />
         </Show>
-        <Show when={reads.data}>
+        <Show when={reads.data && props.item.kind === "image"}>
           <div class="flex items-center gap-2 rounded-lg bg-default px-3 py-2 text-sm">
             <Show
               when={inspect.data}
