@@ -17,7 +17,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel, choice, group } from "../../ui/menu-items";
+import { byFamily, choice, group } from "../../ui/menu-items";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
@@ -107,7 +107,7 @@ export function useRecreateMenu(ctx: {
               label: "Recreate On",
               icon: icon(Route),
               disabled: !m.prompt,
-              items: byLabel(sameKind(m)).map((x) => ({
+              items: byFamily(sameKind(m), (x) => ({
                 label: x.name,
                 onSelect: () => again(m, {}, x.id),
               })),
