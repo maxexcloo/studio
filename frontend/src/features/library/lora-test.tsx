@@ -98,7 +98,9 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
             )}
           </Show>
         </Labelled>
-        <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
+        <Labelled label="Prompt">
+          <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
+        </Labelled>
       </div>
     </Modal>
   );
