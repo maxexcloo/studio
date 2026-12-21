@@ -4,7 +4,7 @@ import { type InfiniteData, useInfiniteQuery, useMutation, useQuery } from "@tan
 import { createStore } from "solid-js";
 
 import { api } from "../api/client";
-import type { ChatConversation, ChatMessage, StudioRequest } from "../api/types.gen";
+import type { ChatConversation, ChatMessage, JSONValue, StudioRequest } from "../api/types.gen";
 import {
   chatKeys,
   chatQueries,
@@ -166,6 +166,19 @@ export const useRegenerate = () =>
       api.request("POST /api/plugins/chat/conversations/{id}/regenerate", {
         params: { id: v.id },
         body: { model: v.model, messageId: v.messageId },
+      }),
+  }));
+/**
+ * Runs a call from the thread again as the person's own, with the arguments they changed; an
+ * editor's failure shows in the editor.
+ */
+export const useRunCall = (inline = false) =>
+  useMutation(() => ({
+    meta: inline ? { inlineError: true } : undefined,
+    mutationFn: (v: { id: string; callId: string; arguments?: JSONValue }) =>
+      api.request("POST /api/plugins/chat/conversations/{id}/calls/{callId}/run", {
+        params: { id: v.id, callId: v.callId },
+        body: { arguments: v.arguments },
       }),
   }));
 /** Shows another version of a message; the thread follows it. */

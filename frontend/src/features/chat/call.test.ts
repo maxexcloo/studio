@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import { callInputs, withInputs } from "./call";
+
+describe("withInputs", () => {
+  it("writes back only what changed, in the tool's own arguments", () => {
+    const json = JSON.stringify({
+      prompt: "A heron",
+      models: ["a", "b"],
+      count: 2,
+      size: "512x512",
+    });
+    const before = callInputs("generate", json)!;
+    expect(before).toMatchObject({ prompts: ["A heron"], model: "a", count: 2, items: [] });
+    const after = { ...before, prompts: ["A heron at dusk"], aspect: "16:9" };
+    expect(withInputs("generate", json, before, after)).toEqual({
+      prompts: ["A heron at dusk"],
+      models: ["a", "b"],
+      count: 2,
+      aspect: "16:9",
+    });
+  });
+
+  it("puts an edit's new words in place of its template", () => {
+    const json = JSON.stringify({ id: 7, template: "night" });
+    const before = callInputs("edit_image", json)!;
+    expect(before).toMatchObject({ prompts: [], items: [7] });
+    expect(
+      withInputs("edit_image", json, before, { ...before, prompts: ["Make it snow"] }),
+    ).toEqual({
+      id: 7,
+      change: "Make it snow",
+    });
+  });
+});

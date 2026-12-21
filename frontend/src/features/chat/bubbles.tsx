@@ -125,6 +125,9 @@ export function Reply(props: {
             name={call.function.name}
             arguments={call.function.arguments}
             result={props.results.get(`${props.message.id}:${call.id}`)}
+            conversation={props.id}
+            callId={call.id}
+            busy={props.busy}
             chat={props.lost === `${props.message.id}:${call.id}` ? props.id : undefined}
             actions={tap.shows()}
             itemActions={props.itemActions}

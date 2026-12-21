@@ -1,0 +1,142 @@
+// A generation call's inputs as its card shows them and Edit & Run changes them, read from and
+// written back to the arguments of the tool it called.
+
+type Args = Record<string, unknown>;
+
+/** What a call made with: its prompts, model, count, aspect, LoRAs and the items it starts from. */
+export type CallInputs = {
+  kind: "image" | "video";
+  prompts: string[];
+  model: string;
+  /** Zero where the tool takes no count or the call gave none. */
+  count: number;
+  aspect: string;
+  loras: { name: string; strength?: number }[];
+  /** The references a generation follows, or the gallery items an edit, animation or rerun starts from. */
+  items: number[];
+};
+
+/** Where each tool keeps its inputs; tools not listed have none to show. */
+type Fields = { prompt?: string; model?: string; count?: number; items?: string };
+const FIELDS: Record<string, Fields & { verbs: [string, string] }> = {
+  animate: {
+    prompt: "instruction",
+    model: "generation_model",
+    items: "ids",
+    verbs: ["Animating", "Animated"],
+  },
+  edit_image: {
+    prompt: "change",
+    model: "generation_model",
+    count: 100,
+    items: "id",
+    verbs: ["Editing", "Edited"],
+  },
+  generate: {
+    prompt: "prompts",
+    model: "models",
+    count: 500,
+    items: "references",
+    verbs: ["Generating", "Generated"],
+  },
+  more_like_this: { count: 4, items: "id", verbs: ["Making", "Made"] },
+  reuse: {
+    prompt: "prompt",
+    model: "model",
+    count: 100,
+    items: "ids",
+    verbs: ["Remaking", "Remade"],
+  },
+};
+
+/** What a call that made something did, as it runs and once it has: Generating, Generated. */
+export const callVerbs = (name: string): [string, string] =>
+  FIELDS[name]?.verbs ?? ["Making", "Made"];
+
+/** The most a call's count may be, zero for a tool without one. */
+export const maxCount = (name: string) => FIELDS[name]?.count ?? 0;
+
+/** Whether a call takes words of the person's: prompts, a change or an instruction. */
+export const takesPrompt = (name: string) => !!FIELDS[name]?.prompt;
+
+/** Whether a call's items are a single item it can't go without, as an edit's image. */
+export const singleItem = (name: string) => FIELDS[name]?.items === "id";
+
+const parse = (json: string | undefined): Args => {
+  try {
+    const value: unknown = JSON.parse(json || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Args) : {};
+  } catch {
+    return {};
+  }
+};
+
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+const ids = (v: unknown) =>
+  (typeof v === "number" ? [v] : list(v)).filter((x): x is number => typeof x === "number");
+
+// An animation with a finished prompt keeps it under prompt, else under instruction.
+const promptKey = (name: string, a: Args) =>
+  name === "animate" && text(a.prompt) ? "prompt" : FIELDS[name]?.prompt;
+
+/** A call's inputs, or nothing for a tool without any to show. */
+export function callInputs(name: string, json: string | undefined): CallInputs | undefined {
+  const f = FIELDS[name];
+  if (!f) return undefined;
+  const a = parse(json);
+  const prompts =
+    name === "generate"
+      ? [text(a.prompt), ...list(a.prompts).map(text)].filter(Boolean)
+      : [text(a[promptKey(name, a) ?? ""])].filter(Boolean);
+  const loras = list(a.loras).flatMap((l) =>
+    l && typeof l === "object" && typeof (l as Args).name === "string"
+      ? [
+          {
+            name: (l as Args).name as string,
+            strength: (l as Args).strength as number | undefined,
+          },
+        ]
+      : [],
+  );
+  return {
+    kind: name === "animate" || a.kind === "video" ? "video" : "image",
+    prompts,
+    model: text(name === "generate" ? list(a.models)[0] : a[f.model ?? ""]),
+    count: f.count && typeof a.count === "number" ? a.count : 0,
+    aspect: text(a.aspect),
+    loras,
+    items: ids(a[f.items ?? ""]),
+  };
+}
+
+/** A call's arguments with the inputs that changed from `before` to `after` written in. */
+export function withInputs(
+  name: string,
+  json: string | undefined,
+  before: CallInputs,
+  after: CallInputs,
+) {
+  const f = FIELDS[name]!;
+  const a = parse(json);
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  if (!same(before.prompts, after.prompts)) {
+    const key = promptKey(name, a)!;
+    if (name === "generate") {
+      delete a.prompt;
+      a.prompts = after.prompts;
+    } else a[key] = after.prompts[0] || undefined;
+    // A change in the person's words replaces an edit's template.
+    if (name === "edit_image" && a[key]) delete a.template;
+  }
+  if (before.model !== after.model) a[f.model!] = name === "generate" ? [after.model] : after.model;
+  if (before.count !== after.count) a.count = after.count;
+  if (before.aspect !== after.aspect) {
+    delete a.size;
+    a.aspect = after.aspect || undefined;
+  }
+  if (!same(before.loras, after.loras)) a.loras = after.loras;
+  if (!same(before.items, after.items))
+    a[f.items!] = f.items === "id" ? after.items[0] : after.items;
+  return a;
+}

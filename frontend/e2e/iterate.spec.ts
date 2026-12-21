@@ -486,7 +486,7 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
   const first = unique("A yellow kite");
   const id = await chatRuns(request, title, [first]);
   await openChat(page, { id, title });
-  await withActions(page, "1 Image");
+  await withActions(page, "Generated 1 Image");
   await log(page)
     .getByRole("toolbar", { name: "Result Actions", exact: true })
     .getByRole("button", { name: "More Actions", exact: true })

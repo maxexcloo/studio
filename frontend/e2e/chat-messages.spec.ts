@@ -262,7 +262,7 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
   // A call's runs share its card and grid.
   const prompts = [unique("A lighthouse at dusk"), unique("A red bicycle on a pier")];
   await say(page, `fixture:tool generate ${JSON.stringify({ prompts })}`);
-  await expect(messages.getByText("2 Images", { exact: true })).toHaveCount(1);
+  await expect(messages.getByText("Generated 2 Images", { exact: true })).toHaveCount(1);
   await expect(messages.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
 
   // Ten calls at once stream under indices past any small limit.

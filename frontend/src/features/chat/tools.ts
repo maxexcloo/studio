@@ -2,9 +2,15 @@ import type { StoreMedia } from "../../api/types.gen";
 
 /**
  * What a tool's reply holds for the person: its error, the media it returned, whether more match
- * than it returned, and the jobs it queued.
+ * than it returned, the jobs it queued, and whether the person ran the call themselves.
  */
-type ToolOutcome = { error?: string; media: StoreMedia[]; more: boolean; jobs: number[] };
+type ToolOutcome = {
+  error?: string;
+  media: StoreMedia[];
+  more: boolean;
+  jobs: number[];
+  person?: boolean;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -25,10 +31,16 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
   } catch {
     return outcome;
   }
+  outcome.person = isRecord(value) && typeof value.person === "string";
   if (isRecord(value) && typeof value.error === "string") return { ...outcome, error: value.error };
   outcome.more = isRecord(value) && !!value.nextCursor;
   const seen = new Set<number>();
+  const isJob = (job: unknown): job is { id: number } =>
+    isRecord(job) && typeof job.id === "number" && typeof job.status === "string";
   const visit = (node: unknown) => {
+    // A list of jobs, as More Like This returns.
+    if (Array.isArray(node) && node.length && node.every(isJob))
+      return node.forEach((job) => outcome.jobs.push(job.id));
     if (Array.isArray(node)) return node.forEach(visit);
     if (!isRecord(node)) return;
     if (isMedia(node.media)) {
@@ -62,6 +74,36 @@ export function toolArguments(json: string | undefined): [string, string][] {
         ? v.join(", ")
         : JSON.stringify(v),
   ]);
+}
+
+/**
+ * What a lookup read, as named lines: a list by the names of what it holds (or how many), anything
+ * else as it reads. Studio's own notes to the model are left out.
+ */
+export function toolSummary(json: string | undefined): [string, string][] {
+  let value: unknown;
+  try {
+    value = JSON.parse(json ?? "");
+  } catch {
+    return [];
+  }
+  const named = (v: unknown) =>
+    isRecord(v) ? [v.name, v.title, v.label].find((x) => typeof x === "string") : undefined;
+  const line = (v: unknown): string => {
+    if (Array.isArray(v)) {
+      const names = v.map((x) => (isRecord(x) ? named(x) : x)).filter((x) => typeof x === "string");
+      if (names.length < v.length) return `${v.length} ${v.length === 1 ? "Item" : "Items"}`;
+      return names.slice(0, 8).join(", ") + (v.length > 8 ? ` and ${v.length - 8} More` : "");
+    }
+    if (isRecord(v))
+      return (named(v) as string | undefined) ?? Object.keys(v).map(toolTitle).join(", ");
+    return String(v);
+  };
+  if (Array.isArray(value)) return value.length ? [["Items", line(value)]] : [];
+  if (!isRecord(value)) return value == null ? [] : [["Result", String(value)]];
+  return Object.entries(value)
+    .filter(([key, v]) => key !== "note" && key !== "person" && v != null && v !== "")
+    .map(([key, v]) => [toolTitle(key), line(v)]);
 }
 
 /** A tool's name as people read it: `edit_image` is Edit Image. */
