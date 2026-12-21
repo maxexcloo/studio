@@ -174,7 +174,7 @@ export function PostDetails(props: {
     <div class="flex flex-col gap-3 text-sm">
       <h2 class="text-base font-medium wrap-break-word">{props.post.title}</h2>
       <Byline post={props.post} onOpen={props.onOpen} />
-      <Flags post={props.post} />
+      <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
       <div class="flex items-center justify-between gap-2">
         <Counts
           post={{
