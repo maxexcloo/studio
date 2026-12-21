@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -47,17 +46,17 @@ func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account)
 		plugin.Problem(w, 400, "Choose a Civitai picture")
 		return
 	}
-	s.Media.RemoteThumb(w, r, src, fetchRendition(src))
+	s.Media.RemoteThumb(w, r, src, s.fetchRendition(src))
 }
 
 // fetchRendition downloads a picture's rendition, keeping at most 32 MiB of it.
-func fetchRendition(src string) func(context.Context) (io.ReadCloser, error) {
+func (s *service) fetchRendition(src string) func(context.Context) (io.ReadCloser, error) {
 	return func(ctx context.Context) (io.ReadCloser, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rendition(src), nil)
 		if err != nil {
 			return nil, err
 		}
-		res, err := remote.PublicMediaClient.Do(req)
+		res, err := s.download.Do(req)
 		if err != nil {
 			return nil, err
 		}

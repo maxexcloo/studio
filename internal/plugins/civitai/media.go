@@ -140,7 +140,7 @@ func (s *service) answerMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 			sources = append(sources, media.URL)
 		}
 	}
-	s.Media.WarmRemoteThumbs(s.Context, sources, fetchRendition)
+	s.Media.WarmRemoteThumbs(s.Context, sources, s.fetchRendition)
 	plugin.JSON(w, 200, result)
 }
 

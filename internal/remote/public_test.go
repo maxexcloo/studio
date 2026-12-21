@@ -25,7 +25,7 @@ func TestPublicAddress(t *testing.T) {
 }
 
 func TestPublicMediaClientRefusesLocalHosts(t *testing.T) {
-	if _, err := PublicMediaClient.Get("http://localhost/"); err == nil {
+	if _, err := PublicMediaClient().Get("http://localhost/"); err == nil {
 		t.Fatal("fetched a loopback host")
 	}
 }

@@ -25,7 +25,6 @@ import (
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
-	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -36,9 +35,7 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 func TestImportURL(t *testing.T) {
 	t.Parallel()
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
-	public := remote.PublicMediaClient
-	t.Cleanup(func() { remote.PublicMediaClient = public })
-	remote.PublicMediaClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+	f.files.Public = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		body := io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))
 		return &http.Response{StatusCode: 200, ContentLength: -1, Header: http.Header{}, Body: body, Request: r}, nil
 	})}

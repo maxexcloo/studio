@@ -42,10 +42,8 @@ func ImportURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// PublicMediaClient dials only a checked IP, including after redirects.
-var PublicMediaClient = publicMediaClient()
-
-func publicMediaClient() *http.Client {
+// PublicMediaClient returns a client that dials only a checked IP, including after redirects.
+func PublicMediaClient() *http.Client {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
