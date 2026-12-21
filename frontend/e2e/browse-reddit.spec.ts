@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique } from "./fixtures";
+import { pick } from "./helpers";
 import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
 import { createChat, openChat } from "./helpers-chat";
 
@@ -212,11 +213,39 @@ test("Selected posts import together", async ({ page }) => {
   await expect(page.getByText("Imported 2 posts to Images")).toBeVisible();
 });
 
-test("Recreate imports the picture shown and opens the composer", async ({ page }) => {
+test("Recreate in Composer imports the picture shown and opens the composer", async ({ page }) => {
   await openPost(page, "A heron at dawn");
   await action(page, "Recreate").click();
+  await pick(page, "Recreate in Composer");
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/create$/);
+});
+
+test("Animate in the viewer imports the picture shown, then animates its copy", async ({
+  page,
+}) => {
+  await openOwn(page);
+  await post(page, "A heron at dawn").click();
+  await expect(viewer(page)).toBeAttached();
+  const imported = page.waitForResponse(
+    (r) => /\/api\/plugins\/reddit\/posts\/[^/]+\/import$/.test(r.url()) && r.ok(),
+  );
+  await action(page, "Animate").click();
+  await pick(page, "Custom…");
+  const item = (await (await imported).json()) as { id: number };
+  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
+  await dialog.getByRole("textbox", { name: "Motion" }).fill("the heron takes off");
+  const sent = page.waitForRequest(
+    (r) => r.url().endsWith("/api/plugins/chat/animate") && r.method() === "POST",
+  );
+  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+  // Review Prompt is on by default, so the motion prompt waits for Run.
+  await page
+    .getByRole("dialog", { name: "Review Prompt" })
+    .getByRole("button", { name: "Run", exact: true })
+    .click();
+  expect((await sent).postDataJSON()).toMatchObject({ ids: [item.id] });
+  await expect(action(page, "View in Gallery")).toBeVisible();
 });
 
 test("Studio's mark switches to Civitai, then back to Studio @shared", async ({ page }) => {

@@ -1,12 +1,13 @@
-import { Bookmark, Check, Download, Images, Image as ImageIcon } from "lucide";
+import { Bookmark, Check, Download, ExternalLink, Images, Image as ImageIcon } from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
-import { ExternalViewer, type ExternalItem } from "./external-viewer";
+import { Icon } from "../../ui/icon";
+import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails } from "./reddit-post";
 import { allImported, imported, open } from "./reddit-state";
-import { USES } from "./use";
+import { useStudioActions } from "./studio-actions";
 
 type Shown = { post: RedditPost; media: RedditPostMedia; index: number };
 
@@ -31,6 +32,7 @@ export function PostsViewer(props: {
     },
   );
   const [busy, setBusy] = createSignal(false);
+  const studio = useStudioActions();
   const shown = createMemo(() =>
     posts().flatMap((post) => (post.media ?? []).map((media, index) => ({ post, media, index }))),
   );
@@ -57,26 +59,29 @@ export function PostsViewer(props: {
     await run();
     setBusy(false);
   };
-  const actions = ({ post, media, index }: Shown) => {
+  // Studio's create menus first, as in the gallery's viewer, then Reddit's own.
+  const actions = ({ post, media, index }: Shown): ExternalAction[] => {
     const { reddit } = props;
     const item = imported(post, index);
     const many = post.media!.length;
+    const saved = reddit.saved().has(post.id);
     return [
-      {
-        label: reddit.saved().has(post.id) ? "Saved" : "Save",
-        icon: Bookmark,
-        on: reddit.saved().has(post.id),
-        run: () => reddit.toggleSaved(post),
-      },
+      ...studio({
+        key: `${post.id}:${index}`,
+        kind: media.kind === "video" ? "video" : "image",
+        prompt: post.metadata?.prompt,
+        imported: item,
+        take: () => reddit.take(post, index),
+      }),
       item
         ? {
             label: "View in Gallery",
-            icon: ImageIcon,
+            icon: <Icon of={ImageIcon} />,
             run: () => reddit.view(item, media.kind),
           }
         : {
             label: "Import",
-            icon: Download,
+            icon: <Icon of={Download} />,
             busy: busy(),
             run: guard(() => reddit.importOne(post, index)),
           },
@@ -84,21 +89,23 @@ export function PostsViewer(props: {
         ? [
             {
               label: allImported(post) ? "All Imported" : `Import All ${many}`,
-              icon: allImported(post) ? Check : Images,
+              icon: <Icon of={allImported(post) ? Check : Images} />,
               busy: busy() || allImported(post),
               run: guard(() => reddit.importAll(post)),
             },
           ]
         : []),
-      ...USES.filter(
-        (u) => u.use !== "import" && (media.kind === "image" || u.use === "reference"),
-      ).map((u) => ({
-        label: u.label,
-        icon: u.icon,
-        busy: busy(),
-        creates: true,
-        run: guard(() => reddit.use(post, index, u.use)),
-      })),
+      {
+        label: saved ? "Saved" : "Save",
+        icon: <Icon of={Bookmark} class={{ "fill-current": saved }} />,
+        on: saved,
+        run: () => reddit.toggleSaved(post),
+      },
+      {
+        label: "Open on Reddit",
+        icon: <Icon of={ExternalLink} />,
+        run: () => void window.open(reddit.link(post), "_blank", "noopener,noreferrer"),
+      },
     ];
   };
   return (

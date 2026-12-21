@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
-import { openFilters, pickFilter, touchDrag } from "./helpers";
+import { openFilters, pick, pickFilter, touchDrag } from "./helpers";
 import {
   browser,
   expectCompact,
@@ -130,7 +130,8 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Edit", exact: true }).click();
+  await pick(page, "Reference in Composer");
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
 });
