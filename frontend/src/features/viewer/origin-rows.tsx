@@ -23,7 +23,7 @@ export function OriginRows(props: { item: StoreMedia }) {
   };
   return (
     <>
-      <p class="py-1 text-sm">
+      <Row dense label="From">
         <Show
           when={thread()}
           fallback={
@@ -46,7 +46,7 @@ export function OriginRows(props: { item: StoreMedia }) {
             </Show>
           )}
         </Show>
-      </p>
+      </Row>
       <Show when={props.item.setId}>
         {(id) => (
           <Row dense label="Run">
