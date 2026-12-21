@@ -91,18 +91,16 @@ export function useSuggestions(
     if (m.kind !== "image" && mode !== "recreate") return;
     if (on() && (w?.m.id !== m.id || w.mode !== mode)) setWanted({ m, mode });
   };
-  // Every menu's suggestions for the item shown, so they are written before a menu opens; steps
-  // being written wait for their event rather than asking again.
+  // The Animate menu's suggestions for the item shown (a video's Recreate), so they are written
+  // before it opens; the others wait until their menu is about to open. Steps being written wait
+  // for their event rather than asking again.
   const prepare = (m: StoreMedia) => {
     if (!on()) return;
-    const modes: Mode[] = m.kind === "image" ? ["edit", "recreate", "motion"] : ["recreate"];
-    const ctx = contextOf(m);
-    for (const mode of modes)
-      void queryClient.prefetchQuery({
-        ...chatQueries.nextSteps(m.id, answerMode(m, mode), ctx),
-        staleTime: 10 * 60 * 1000,
-        retry: false,
-      });
+    void queryClient.prefetchQuery({
+      ...chatQueries.nextSteps(m.id, answerMode(m, "motion"), contextOf(m), true),
+      staleTime: 10 * 60 * 1000,
+      retry: false,
+    });
   };
   const refresh = (m: StoreMedia, mode: Mode, context = contextOf(m)) => {
     setSlotRefreshing(m.id, mode, true);

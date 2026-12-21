@@ -849,7 +849,8 @@ func (s *service) askCloudVision(ctx context.Context, messages []radiance.ChatMe
 
 // savedNextSteps answers the viewer's menus for an item with its saved next steps. Without them it
 // starts writing them and answers 202 at once, and a "next-steps" event brings them, so the viewer
-// can ask ahead as it opens the item without waiting on the model.
+// can ask ahead as it opens the item without waiting on the model. A speculative ask, made as an
+// item merely shows, uses only the cloud assistant, so swiping never loads a Radiance chat model.
 func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
@@ -873,6 +874,11 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		plugin.JSON(w, 200, draft)
 		return
 	}
+	speculative := r.URL.Query().Get("speculative") != ""
+	if speculative && s.Assistant.CloudOut() {
+		plugin.JSON(w, 202, map[string]string{"status": "skipped"})
+		return
+	}
 	if s.Assistant.CloudOut() {
 		if _, err := s.localModel(r.Context(), a, ""); !respond(w, err) {
 			return
@@ -885,7 +891,9 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		return
 	}
 	if gen, ok := s.saved.start(key); ok {
-		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, false) })
+		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, speculative) })
+	} else if !speculative {
+		s.saved.want(key)
 	}
 	plugin.JSON(w, 202, map[string]string{"status": "writing"})
 }
@@ -902,13 +910,20 @@ type nextStepsWritten struct {
 }
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
-// tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure.
+// tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure,
+// unless a menu asked meanwhile, which then has them written as any other ask would.
 func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
-	defer cancel()
 	draft, err := s.writeNextSteps(ctx, a, item, key, gen, "", preload)
-	stale := !s.saved.finish(key, gen)
-	if stale || (preload && err != nil) {
+	cancel()
+	latest, wanted := s.saved.finish(key, gen)
+	if preload && err != nil && wanted {
+		if gen, ok := s.saved.start(key); ok {
+			s.backgroundNextSteps(a, item, key, gen, false)
+		}
+		return
+	}
+	if !latest || (preload && err != nil) {
 		return
 	}
 	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
@@ -1063,6 +1078,8 @@ type savedSteps struct {
 	items   map[savedKey]saved
 	writing map[savedKey]uint64
 	latest  map[savedKey]uint64
+	// wanted are keys a menu asked for while a speculative write was under way.
+	wanted map[savedKey]bool
 }
 
 type savedKey struct {
@@ -1140,12 +1157,25 @@ func (c *savedSteps) start(key savedKey) (uint64, bool) {
 	return c.seq, true
 }
 
-// finish clears key's in-flight mark and reports whether gen is still the latest write for key.
-func (c *savedSteps) finish(key savedKey, gen uint64) bool {
+// want marks key as asked for by a menu while it is being written.
+func (c *savedSteps) want(key savedKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.wanted == nil {
+		c.wanted = map[savedKey]bool{}
+	}
+	c.wanted[key] = true
+}
+
+// finish clears key's in-flight mark and reports whether gen is still the latest write for key,
+// and whether a menu asked for it meanwhile.
+func (c *savedSteps) finish(key savedKey, gen uint64) (latest, wanted bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.writing[key] == gen {
 		delete(c.writing, key)
 	}
-	return c.latest == nil || gen >= c.latest[key]
+	wanted = c.wanted[key]
+	delete(c.wanted, key)
+	return c.latest == nil || gen >= c.latest[key], wanted
 }

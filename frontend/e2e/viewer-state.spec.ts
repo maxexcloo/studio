@@ -217,25 +217,26 @@ test("Closing the viewer after paging far lands on the last item shown", async (
   await expect(tile(page, order[10]!)).toBeInViewport({ ratio: 1 });
 });
 
-test("The viewer's menus open with their suggestions already asked for", async ({
+test("The viewer asks ahead only for Animate's suggestions, and others as their menu opens", async ({
   page,
   request,
 }) => {
-  const asked = new Set<string>();
+  const asked: string[] = [];
   await page.route("**/api/plugins/chat/next-steps/*", (route) => {
     const url = new URL(route.request().url());
     const mode = url.searchParams.get("mode") ?? "";
-    asked.add(mode);
+    asked.push(`${mode}${url.searchParams.get("speculative") ? " ahead" : ""}`);
     const steps = [{ label: `Suggested ${mode || "Change"}`, request: "Make it dusk" }];
     return route.fulfill({
       json: { mediaId: Number(url.pathname.split("/").pop()), mode, steps, motion: steps },
     });
   });
   await viewNew(page, request);
-  // No menu has opened, yet each one's suggestions are asked for.
-  await expect.poll(() => [...asked].sort()).toEqual(["animate", "edit", "recreate"]);
+  // No menu has opened, yet Animate's suggestions are asked for, only from the cloud.
+  await expect.poll(() => asked).toEqual(["animate ahead"]);
   await action(page, "Edit").click();
   await expect(page.getByRole("menuitem", { name: "Suggested edit", exact: true })).toBeVisible();
+  expect(asked).toEqual(["animate ahead", "edit"]);
 });
 
 test("Download names a GIF in the making with a spinner, then saves it @shared", async ({
