@@ -311,7 +311,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
   await expect(viewButton(page)).toHaveAccessibleName(/^Uploads( \d+)?$/);
-  await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 });
 
 test("Uploads shows uploads and shares without generations @shared", async ({ page, request }) => {

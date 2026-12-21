@@ -54,7 +54,7 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
   await search.fill(word.toLowerCase());
   await expect(chats.getByText(found.title, { exact: true })).toBeVisible();
   // A row shows its chat's last line.
-  await expect(chats.getByRole("button").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(
+  await expect(chats.getByRole("link").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(
     1,
   );
   await search.fill(`${word} nowhere`);

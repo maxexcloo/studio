@@ -461,11 +461,11 @@ test("A clip animated from a step's Animate menu shows in that step", async ({ p
   const first = unique("A windmill");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
-  await expect(step.getByRole("button", { name: "Image" })).toHaveCount(1);
+  await expect(step.getByRole("link", { name: "Image" })).toHaveCount(1);
   await animate(page, step);
   // Review Prompt, a shared preference, may hold the motion prompt for Run.
   const review = page.getByRole("dialog", { name: "Review Prompt" });
-  const clip = step.getByRole("button", { name: "Video" });
+  const clip = step.getByRole("link", { name: "Video" });
   await expect(review.or(clip)).toBeVisible();
   if (await review.isVisible())
     await review.getByRole("button", { name: "Run", exact: true }).click();
