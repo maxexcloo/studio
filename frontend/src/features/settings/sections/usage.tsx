@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { resets } from "../../../lib/format";
+import { count, resets } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
@@ -108,7 +108,7 @@ export default function Usage() {
               <div class="flex justify-between gap-3 text-sm">
                 <span class="truncate">{modelName(models.data, r().model)}</span>
                 <span class="text-muted tabular-nums">
-                  {r().outputs} results
+                  {count(r().outputs, "result")}
                   {r().marked ? ` · ${Math.round((r().starred / r().marked) * 100)}% liked` : ""}
                   {r().failed ? ` · ${r().failed} failed` : ""}
                 </span>
@@ -128,7 +128,7 @@ export default function Usage() {
             {(o) => (
               <Row label={originName(o().origin)}>
                 <span class="text-sm text-muted tabular-nums">
-                  {o().outputs} results
+                  {count(o().outputs, "result")}
                   {o().failed ? ` · ${o().failed} failed` : ""}
                 </span>
               </Row>

@@ -157,7 +157,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
 function Thumbs(props: { ids: number[] }) {
   return (
     <div class="grid grid-cols-8 gap-1">
-      <For each={props.ids} fallback={<Empty class="col-span-8">No results yet.</Empty>}>
+      <For each={props.ids} fallback={<Empty compact class="col-span-8">No results yet.</Empty>}>
         {(id) => (
           <img
             src={thumbUrl({ id })}
