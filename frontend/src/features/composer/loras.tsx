@@ -26,7 +26,11 @@ import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { editing, useCurrent } from "./submit";
 
 const sort = (value: string): SortChoice<string> => ({ value, label: value });
-const SORTS = [[sort("Most Used"), sort("Least Used")], [sort("Liked First")], [sort("Name")]];
+const SORTS = [
+  [sort("Most Used"), sort("Least Used")],
+  [sort("Liked First")],
+  [{ value: "Name", label: "Name A–Z" }],
+];
 const sorters = (
   titleOf: (name: string) => string,
 ): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
