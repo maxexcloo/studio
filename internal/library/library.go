@@ -183,7 +183,7 @@ func (l library) holdSteps(ctx context.Context, account store.Account, model, ro
 
 func (l library) changed(ctx context.Context, event string, e Entry) {
 	if e.Owner == 0 && (e.Kind == modelKind || e.Kind == "loras") {
-		go l.refreshNames(context.WithoutCancel(ctx))
+		go l.tidy(context.WithoutCancel(ctx))
 	}
 	payload := map[string]any{"id": e.ID, "kind": e.Kind, "version": e.Version}
 	if e.Owner != 0 {

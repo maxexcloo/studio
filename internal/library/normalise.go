@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -68,11 +69,12 @@ func (c catalogue) match(kind, id string) string {
 	}
 	if kind == "model" {
 		// The old app called the cloud models Grok, and named some kind first (video-grok-imagine-1.5).
-		if id == "grok" {
+		folded := fold(id)
+		if folded == "grok" {
 			return radiance.CloudFamily
 		}
 		for _, k := range []string{"image", "video"} {
-			if rest, ok := strings.CutPrefix(id, k+"-"+radiance.CloudFamily+"-"); ok {
+			if rest, ok := strings.CutPrefix(folded, k+"-"+radiance.CloudFamily+"-"); ok {
 				return radiance.CloudFamily + "-" + k + "-" + rest
 			}
 		}
@@ -193,6 +195,7 @@ func (l library) catalogue(ctx context.Context) (catalogue, error) {
 			c.runs[member] = card.ID
 		}
 	}
+	c.add("model", radiance.CloudFamily)
 	c.add("guide", radiance.CloudFamily)
 	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, "SELECT kind, id, data FROM library_items WHERE owner_id=0 AND kind IN (?, 'loras') OR kind='styles'", modelKind)
@@ -427,26 +430,36 @@ func (l library) normalise(ctx context.Context, c catalogue, apply bool) (normal
 	return out, nil
 }
 
-// normaliseOnStart maps orphaned references once Radiance answers, again only after the catalogue
-// changes, then names what media hold.
+// normaliseOnStart tidies once Radiance answers.
 func (l library) normaliseOnStart(ctx context.Context) {
-	defer l.refreshNames(ctx)
-	for {
-		c, err := l.catalogue(ctx)
-		if err == nil {
-			l.normaliseOnce(ctx, c)
-			return
-		}
-		if !errors.Is(err, errNoCatalogue) {
-			slog.Error("Studio could not read the catalogue to normalise metadata", "error", err)
-			return
-		}
+	for !l.tidy(ctx) {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(time.Minute):
 		}
 	}
+}
+
+// normalising keeps one pass at a time.
+var normalising sync.Mutex
+
+// tidy maps orphaned references when the catalogue changed since they last were, then names what
+// media hold; it reports false while Radiance doesn't answer.
+func (l library) tidy(ctx context.Context) bool {
+	defer l.refreshNames(ctx)
+	normalising.Lock()
+	defer normalising.Unlock()
+	c, err := l.catalogue(ctx)
+	if errors.Is(err, errNoCatalogue) {
+		return false
+	}
+	if err != nil {
+		slog.Error("Studio could not read the catalogue to normalise metadata", "error", err)
+		return true
+	}
+	l.normaliseOnce(ctx, c)
+	return true
 }
 
 func (l library) normaliseOnce(ctx context.Context, c catalogue) {
@@ -468,7 +481,11 @@ func (l library) normaliseOnce(ctx context.Context, c catalogue) {
 	}); err != nil {
 		slog.Error("Studio could not record normalising metadata", "error", err)
 	}
-	slog.Info("Normalised metadata", "mapped", len(result.Mapped), "orphaned", len(result.Orphaned))
+	rows := 0
+	for _, m := range result.Mapped {
+		rows += m.Rows
+	}
+	slog.Info("Normalised metadata", "mapped", len(result.Mapped), "rows", rows, "orphaned", len(result.Orphaned))
 }
 
 // normaliseRoute previews (GET) or applies (POST) normalising metadata, for administrators.
@@ -485,7 +502,9 @@ func (l library) normaliseRoute(w http.ResponseWriter, r *http.Request, a store.
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
+	normalising.Lock()
 	result, err := l.normalise(r.Context(), c, r.Method == http.MethodPost)
+	normalising.Unlock()
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}

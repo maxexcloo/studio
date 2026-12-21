@@ -149,6 +149,7 @@ func (l library) changeFleet(w http.ResponseWriter, r *http.Request, preview fun
 
 // fleetChanged tells administrators Radiance's models or fleet file changed.
 func (l library) fleetChanged(ctx context.Context) {
+	go l.tidy(context.WithoutCancel(ctx))
 	for _, id := range l.administrators(ctx) {
 		l.Publish(id, "fleet.changed", struct{}{})
 	}

@@ -110,7 +110,7 @@ func (l library) refreshNames(ctx context.Context) {
 	}
 	// Cloud models are the gateway's, which Studio names by their ID.
 	for _, s := range stored {
-		if s.Kind == "model" && strings.HasPrefix(s.Alias, radiance.CloudFamily+"-") {
+		if s.Kind == "model" && strings.HasPrefix(s.Alias, radiance.CloudFamily+"-") && !strings.Contains(s.Alias, ",") {
 			add("model", s.Alias, s.Alias, radiance.CloudModelName(s.Alias))
 		}
 	}
