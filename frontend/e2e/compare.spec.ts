@@ -25,7 +25,7 @@ async function listComparisons(page: Page, text: string) {
 }
 
 const card = (page: Page, title: string) =>
-  page.getByRole("button", { name: new RegExp(`^${title}`) });
+  page.getByRole("link", { name: new RegExp(`^${title}`) });
 /** Picks a row of the toolbar's Filters menu. */
 const filter = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Filters", exact: true }).click();
@@ -231,7 +231,7 @@ test("A compared result's Details open its comparison", async ({ page, request }
   const id = await compare(request, title, [first!, second!]);
   await open(page, `/images/${first}`);
   await viewerReady(page);
-  const openComparison = page.getByRole("button", { name: "Open Comparison", exact: true });
+  const openComparison = page.getByRole("link", { name: "Open Comparison", exact: true });
   // Desktop keeps the Details panel open between viewers, so Details may close it.
   await expect(async () => {
     if (!(await openComparison.isVisible())) await action(page, "Details").click();
@@ -304,7 +304,7 @@ test("Comparisons search their variants' names and sort by how many they hold @s
   await run(`${word} Small`, [label, "Plain"]);
   await run(`${word} Large`, ["Matte", "Plain", "Speckled"]);
   await listComparisons(page, label);
-  const cards = page.getByRole("button", { name: new RegExp(`^${word} `) });
+  const cards = page.getByRole("link", { name: new RegExp(`^${word} `) });
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("Small");
   await searchGallery(page, word);

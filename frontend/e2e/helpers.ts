@@ -4,8 +4,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, generate, isPhone, open, unique } from "./fixtures";
 
 /** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
-export const tile = (page: Page, id: number) =>
-  page.locator(`[role="button"][data-id="${id}"]:not([inert] *)`);
+export const tile = (page: Page, id: number) => page.locator(`a[data-id="${id}"]:not([inert] *)`);
 
 /** The gallery search field; phones open it from a button. */
 export async function searchGallery(page: Page, text: string) {
@@ -27,7 +26,7 @@ export async function openResults(page: Page, prompt: string, count = 1) {
 /** Searches the gallery and waits for the filter to apply, which leaves only the `count` matches. */
 export async function searchFor(page: Page, text: string, count: number) {
   const field = await searchGallery(page, text);
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(count);
+  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(count);
   return field;
 }
 
@@ -44,7 +43,10 @@ export const onePage = (page: Page) =>
   });
 
 /** A page or section tab by its exact name. */
-export const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+export const tab = (page: Page, name: string) =>
+  page
+    .getByRole("navigation", { name: "Pages", exact: true })
+    .getByRole("link", { name, exact: true });
 
 /** The View menu's button, named by the current view. */
 export const viewButton = (page: Page, gallery = "Images") =>

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique } from "./fixtures";
+import { tab } from "./helpers";
 import { log } from "./helpers-chat";
 
 /** Scrolls the tallest scroller in view, the document included, down a little and returns a reader of its offset. */
@@ -55,7 +56,7 @@ test("A tap on the active tab returns to the default subpage, then scrolls to th
   );
   await open(page, `/chat/${id}`);
   await scrollDown(page);
-  await page.getByRole("tab", { name: "Chat", exact: true }).tap();
+  await tab(page, "Chat").tap();
   await expect(page).toHaveURL(/\/chat$/);
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
 });
@@ -75,15 +76,14 @@ test("Coming back to a page by its tab keeps its place", async ({ page, request 
   // Earlier messages mount above, which moves the offset but not the view.
   let before = NaN;
   await expect.poll(async () => before === (before = await offset())).toBe(true);
-  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
-  await tab("Images").click();
+  await tab(page, "Images").click();
   await expect(page).toHaveURL(/\/images$/);
-  await tab("Chat").click();
+  await tab(page, "Chat").click();
   await expect(page).toHaveURL(new RegExp(id));
   // Any scroll to the top is a smooth one.
   await page.waitForTimeout(500);
   expect(await offset()).toBe(before);
-  await tab("Chat").click();
+  await tab(page, "Chat").click();
   await expect.poll(offset).toBe(0);
 });
 
@@ -98,10 +98,10 @@ test("A header page that scrolls with the window holds it only while it shows, b
   await expect(bar).toBeInViewport();
   // The top bar stays at the top, the page in the flow beneath it.
   await expect.poll(async () => (await bar.boundingBox())?.y).toBe(0);
-  await page.getByRole("tab", { name: "Chat", exact: true }).click();
+  await tab(page, "Chat").click();
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
   await expect(page.getByRole("region", { name: "Dream" })).toBeHidden();
-  await page.getByRole("tab", { name: "Dream", exact: true }).click();
+  await tab(page, "Dream").click();
   await expect(html).toHaveAttribute("data-scroll", "page");
   await page.evaluate(() => {
     history.pushState(null, "", "/settings/configuration");
@@ -126,7 +126,7 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
   const html = page.locator("html");
   await open(page, "/images");
   await expect(html).toHaveAttribute("data-scroll", "page");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   const offset = await scrollDown(page);
   expect(
     await page.evaluate(
@@ -134,11 +134,11 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
     ),
   ).toBe(true);
   expect((await page.getByRole("banner").boundingBox())!.y).toBe(0);
-  await page.getByRole("tab", { name: "Chat", exact: true }).click();
+  await tab(page, "Chat").click();
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
-  await page.getByRole("tab", { name: "Images", exact: true }).click();
+  await tab(page, "Images").click();
   await expect.poll(offset).toBe(100);
-  await page.getByRole("tab", { name: "Images", exact: true }).tap();
+  await tab(page, "Images").tap();
   await expect.poll(offset).toBe(0);
 });
 

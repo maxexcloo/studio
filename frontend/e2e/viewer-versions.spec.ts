@@ -29,10 +29,10 @@ test("Choosing a version in Details marks it in place without moving the panel @
   const details = page.getByRole("complementary", { name: "Details", exact: true });
   const current = details.locator("[aria-current]").first();
   await expect(current).toHaveAccessibleName("Show Version 2");
-  await expect(details.getByRole("button", { name: /^This/ })).toContainText("Recreated: fog");
+  await expect(details.getByRole("link", { name: /^This/ })).toContainText("Recreated: fog");
 
   await details.evaluate((el) => (el.scrollTop = 24));
-  const sibling = details.getByRole("button", { name: "Show Version 4", exact: true });
+  const sibling = details.getByRole("link", { name: "Show Version 4", exact: true });
   const before = {
     top: await details.evaluate((el) => el.scrollTop),
     y: (await sibling.boundingBox())!.y,
@@ -41,7 +41,7 @@ test("Choosing a version in Details marks it in place without moving the panel @
   await sibling.click();
   await expect(page).toHaveURL(new RegExp(`/images/${versions[3]}$`));
   await expect(sibling).toHaveAttribute("aria-current", "true");
-  await expect(details.getByRole("button", { name: /^This/ })).toContainText("Recreated: rain");
+  await expect(details.getByRole("link", { name: /^This/ })).toContainText("Recreated: rain");
   await expect(details.getByRole("button", { name: "Copy Title" })).toHaveCount(0);
   expect(await details.evaluate((el) => el.scrollTop)).toBe(before.top);
   expect((await sibling.boundingBox())!.y).toBe(before.y);

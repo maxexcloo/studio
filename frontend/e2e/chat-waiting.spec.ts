@@ -25,7 +25,7 @@ test("A reply waiting on its model says why, in the thread and the list, and sto
   await expect(log(page).getByText("Loading Fixture Chat", { exact: true })).toBeVisible();
   const row = page
     .getByRole("navigation", { name: "Chats", exact: true })
-    .getByRole("button", { name: new RegExp(`^${chat.title} `) });
+    .getByRole("link", { name: new RegExp(`^${chat.title} `) });
   await expect(row).toContainText("Loading Fixture Chat");
   const stopped = page.waitForRequest(
     (r) => r.method() === "POST" && r.url().endsWith(`/conversations/${chat.id}/stop`),

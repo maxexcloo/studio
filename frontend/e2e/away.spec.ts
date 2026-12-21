@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "./fixtures";
-import { tile } from "./helpers";
+import { tab, tile } from "./helpers";
 
 /** Hides or shows the page as switching apps or tabs does; the event stream closes while hidden. */
 const setVisible = (page: Page, visible: boolean) =>
@@ -21,7 +21,7 @@ test("Returning tells of what finished while away, and Show picks it out in the 
   // Its tile arriving shows the stream is open and knows where to resume.
   const [first] = (await generate(request, { prompt: unique("A lit harbour") })).results;
   await expect(tile(page, first!)).toBeAttached();
-  await page.getByRole("tab", { name: "Videos", exact: true }).click();
+  await tab(page, "Videos").click();
   await setVisible(page, false);
   const made = (await generate(request, { prompt: unique("A missed harbour"), count: 2 })).results;
   await setVisible(page, true);

@@ -27,7 +27,7 @@ test("A chat search shows the line that matched and opens the chat at it", async
   await page.getByRole("textbox", { name: "Search Chats", exact: true }).fill(word);
   const row = page
     .getByRole("navigation", { name: "Chats", exact: true })
-    .getByRole("button", { name: new RegExp(`^${chat.title} `) });
+    .getByRole("link", { name: new RegExp(`^${chat.title} `) });
   await expect(row).toContainText(`Bake the ${word} slowly.`);
   await row.click();
   const line = log(page).getByText(`Bake the ${word} slowly.`, { exact: true });

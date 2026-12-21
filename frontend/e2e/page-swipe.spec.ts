@@ -35,7 +35,7 @@ test.beforeEach(({ page }) => {
 
 test("Swiping sideways moves between the pages and stops at each end", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   for (const [name, path] of [
     ["Videos", "videos"],
     ["Audio", "audio"],
@@ -44,7 +44,7 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   ] as const) {
     await left(page);
     await expect(page).toHaveURL(new RegExp(`/${path}$`));
-    await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
     await clean(page);
   }
   // Nothing lies past Dream, whose toolbar swipes as its card doesn't.
@@ -83,7 +83,7 @@ test("Swiping crosses Chat and Iterate cleanly without opening their lists", asy
 
 test("Slanted, short and edge swipes leave the page where it is", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   await touchDrag(page, [300, 300], [180, 480]);
   await touchDrag(page, [385, 400], [60, 400]);
   await touchDrag(page, [5, 400], [330, 400]);
@@ -147,7 +147,7 @@ test("A tap after a swipe away and back opens a tile", async ({ page, request })
 
 test("The pages and the tab indicator follow the finger, then settle", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const indicator = () =>
     page.locator("header .tabs__indicator").evaluate((e) => e.getBoundingClientRect().x);
@@ -212,7 +212,7 @@ test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) 
 
 test("A finger catches a page on its way and can send it back", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   // Slowed, so the touch lands mid-slide however slow the machine.
   await page.evaluate(() => {
@@ -241,7 +241,7 @@ test("A finger catches a page on its way and can send it back", async ({ page })
 
 test("A tap on a tab slides its page in and the old one out", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)').first()).toBeVisible();
+  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await record(page, "Chat");
   await tab(page, "Chat").tap();
@@ -265,7 +265,7 @@ test.describe("On iOS", () => {
     await tall(page);
     for (const name of ["Chat", "Images", "Videos", "Audio", "Iterate", "Dream"]) {
       if (name !== "Chat") await carried(page, 330, 60, 300);
-      await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+      await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
       await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
       await clean(page);
       // iOS's status-bar tap scrolls only a document that itself scrolls and bounces.
@@ -293,7 +293,9 @@ test.describe("On iOS", () => {
       await expect.poll(() => scrollY(page), `${name}'s tab`).toBe(0);
       await down();
       // The gap beside the tabs.
-      const list = (await page.getByRole("tablist").first().boundingBox())!;
+      const list = (await page
+        .getByRole("navigation", { name: "Pages", exact: true })
+        .boundingBox())!;
       await page.touchscreen.tap(list.x + list.width + 8, 4);
       await expect.poll(() => scrollY(page), `${name}'s top bar`).toBe(0);
     }

@@ -25,7 +25,7 @@ test("Library opens on its sections and each one has its own address @shared", a
     ["Suggestions", "suggestions"],
     ["Taste", "taste"],
   ] as const) {
-    await nav.getByRole("button", { name: section, exact: true }).click();
+    await nav.getByRole("link", { name: section, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/library/${address}$`));
   }
   await page.getByRole("button", { name: "Close", exact: true }).click();

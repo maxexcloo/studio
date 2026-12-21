@@ -139,7 +139,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
+  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   await tile(page, first!).click();
   await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
     "1 / 3",
@@ -161,7 +161,7 @@ test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page,
   });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(2);
+  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   paging = true;
   await tile(page, ids[0]!).click();
   await viewerReady(page);
@@ -226,7 +226,7 @@ test("The thumbnail strip opens from its handle, and a thumbnail opens its item"
   await show.click();
   await pick(page, "Run");
   await expect(show).toHaveAccessibleName("Show: Run");
-  const thumbs = page.locator("[data-strip] button");
+  const thumbs = page.locator("[data-strip] a");
   await expect(thumbs).toHaveCount(2);
   await thumbs.and(page.locator(":not([aria-current])")).click();
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));

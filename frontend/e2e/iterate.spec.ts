@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 
 import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
-import { pick } from "./helpers";
+import { pick, tab } from "./helpers";
 import { log, openChat, withActions } from "./helpers-chat";
 import {
   animate,
@@ -331,7 +331,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByText("From Iterate", { exact: true })).toBeVisible();
-  await expect(page.locator('[role="button"][data-id]:not([inert] *)')).toHaveCount(1);
+  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(1);
 });
 
 test("On a phone the list and the open trail scroll with the window, each to its own place", async ({
@@ -358,7 +358,7 @@ test("On a phone the list and the open trail scroll with the window, each to its
     await expect.poll(scrollY).toBe(to);
     await frame();
   };
-  const tab = page.getByRole("tab", { name: "Iterate", exact: true });
+  const iterate = tab(page, "Iterate");
   await down(300);
   await backToTrails(page);
   await expect(trailList(page)).toBeVisible();
@@ -367,16 +367,16 @@ test("On a phone the list and the open trail scroll with the window, each to its
   await page.evaluate(() => history.back());
   await expect(trailList(page)).toBeHidden();
   await expect.poll(scrollY).toBe(300);
-  await tab.tap();
+  await iterate.tap();
   await expect(trailList(page)).toBeVisible();
   await expect.poll(scrollY).toBe(200);
-  await tab.tap();
+  await iterate.tap();
   await expect.poll(scrollY).toBe(0);
   await down(200);
   // Another page and back keeps the list where it was.
-  await page.getByRole("tab", { name: "Images", exact: true }).tap();
+  await tab(page, "Images").tap();
   await expect(page).toHaveURL(/\/images$/);
-  await tab.tap();
+  await iterate.tap();
   await expect(trailList(page)).toBeVisible();
   await expect.poll(scrollY).toBe(200);
   // The status-bar tap.
@@ -450,9 +450,9 @@ test("A picture's Animate menu says why Animate couldn't run @shared", async ({ 
 test("Iterate's composer makes pictures whatever another page made last", async ({ page }) => {
   await open(page, "/videos");
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
-  await page.getByRole("tab", { name: "Iterate", exact: true }).click();
+  await tab(page, "Iterate").click();
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe an image…");
-  await page.getByRole("tab", { name: "Videos", exact: true }).click();
+  await tab(page, "Videos").click();
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
 });
 
@@ -507,7 +507,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
   test.slow();
   // Chat's own composer shares the dock's look; Iterate must make room for its own.
   await open(page, "/chat");
-  await page.getByRole("tab", { name: "Iterate", exact: true }).click();
+  await tab(page, "Iterate").click();
   await newTrail(page);
   const first = unique("A tin robot");
   const region = (name: string) => page.getByRole("region", { name, exact: true });

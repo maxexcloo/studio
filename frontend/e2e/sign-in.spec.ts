@@ -11,7 +11,7 @@ test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ pag
     "href",
     "/api/auth/login",
   );
-  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Pages", exact: true })).toHaveCount(0);
 });
 
 test("An unreachable Studio offers Retry, which leaves the error once it answers @shared", async ({
