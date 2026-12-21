@@ -52,17 +52,17 @@ export const byLabel = <
   );
 };
 
+const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
+/** Model families A–Z, then Other and Cloud, as every model picker lists them. */
+export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b);
+
 /** Models under their families' headings when there are several: families A–Z, then Other and Cloud, as every model picker lists them. */
 export const byFamily = <T extends { name: string; family: string }>(
   list: T[],
   item: (x: T) => MenuItem,
 ): MenuItem[] => {
-  const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
   const sorted = [...list].sort(
-    (a, b) =>
-      rank(a.family) - rank(b.family) ||
-      a.family.localeCompare(b.family) ||
-      a.name.localeCompare(b.name),
+    (a, b) => familyOrder(a.family, b.family) || a.name.localeCompare(b.name),
   );
   const several = new Set(sorted.map((x) => x.family)).size > 1;
   return sorted.map((x, i) => ({

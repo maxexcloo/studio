@@ -4,6 +4,7 @@ import { elapsed } from "../../lib/format";
 import { ready } from "../../queries/client";
 import { type MediaModel, modelName, useModelTimes, useModels } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
+import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { abilities, modelLabel, stateOf } from "./profile";
 
@@ -31,9 +32,8 @@ export function ModelList(props: {
     for (const p of all)
       if (`${p.name} ${p.family}`.toLowerCase().includes(find))
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
-    const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
     return [...out]
-      .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
+      .sort(([a], [b]) => familyOrder(a, b))
       .map(
         ([f, items]) =>
           [f, items.sort((a, b) => name(a, all).localeCompare(name(b, all)))] as const,

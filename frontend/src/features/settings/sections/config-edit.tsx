@@ -6,6 +6,7 @@ import { useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Checkbox } from "../../../ui/checkbox";
 import { Empty } from "../../../ui/empty";
+import { familyOrder } from "../../../ui/menu-items";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { type Choice } from "../../../ui/select";
 import { TextArea, TextField } from "../../../ui/text-field";
@@ -41,10 +42,7 @@ export function EditSetting(props: {
   const form = createUniqueId();
   const groups = (): (readonly [string, Choice[]])[] => {
     if (!props.models) return [["", props.choices ?? []]];
-    const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
-    const families = [...new Set(props.models.map((m) => m.family))].sort(
-      (a, b) => rank(a) - rank(b) || a.localeCompare(b),
-    );
+    const families = [...new Set(props.models.map((m) => m.family))].sort(familyOrder);
     return families.map((f) => [
       f,
       props.models!.filter((m) => m.family === f).map((m) => ({ value: m.id, label: m.name })),
