@@ -67,8 +67,7 @@ export function Messages(props: {
   const queued = createMemo(() => (chat.data.messages ?? []).filter((m) => m.queue));
   const running = () => chat.data.conversation.status === "running";
   const lastTurn = () => messages().at(-1)?.turn;
-  // Single O(N) pass for tool results, per-turn reply text/end/versions, and legacy lost-call
-  // detection, avoiding O(N^2) scans and repeated JSON.parse of large tool payloads.
+  // One pass over the messages; a generate call whose result has neither jobs nor an error is lost.
   const derived = createMemo(() => {
     const list = messages();
     const results = new Map<string, string>();
