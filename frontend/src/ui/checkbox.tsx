@@ -12,7 +12,7 @@ const CONTROL = [
   "group-data-checked:border-transparent group-data-checked:text-accent-foreground group-data-checked:before:scale-100 group-data-checked:before:opacity-100",
 ];
 
-/** A checkbox and its label; `hideLabel` keeps the label for screen readers only. */
+/** A label and its checkbox, trailing at the row's end; `hideLabel` keeps the label for screen readers only. */
 export function Checkbox(props: {
   label: string;
   checked: boolean;
@@ -26,19 +26,23 @@ export function Checkbox(props: {
       onChange={props.onChange}
       disabled={props.disabled}
       class={[
-        "group inline-flex shrink-0 cursor-(--cursor-interactive) flex-row items-center gap-3 text-sm outline-none no-highlight select-none data-disabled:status-disabled",
+        "group shrink-0 cursor-(--cursor-interactive) flex-row items-center gap-3 text-sm outline-none no-highlight select-none data-disabled:status-disabled",
+        props.hideLabel ? "inline-flex" : "flex w-full",
         { "min-h-9 pointer-coarse:min-h-11": !props.disabled },
       ]}
     >
       <KCheckbox.Input />
+      <KCheckbox.Label
+        data-slot="label"
+        class={props.hideLabel ? "sr-only" : "min-w-0 flex-1 truncate"}
+      >
+        {props.label}
+      </KCheckbox.Label>
       <KCheckbox.Control class={CONTROL}>
         <KCheckbox.Indicator class="relative z-10 flex size-3 items-center justify-center text-accent-foreground [&_svg]:size-full [&_svg]:transform-gpu">
           <Icon of={Check} />
         </KCheckbox.Indicator>
       </KCheckbox.Control>
-      <KCheckbox.Label data-slot="label" class={{ "sr-only": props.hideLabel }}>
-        {props.label}
-      </KCheckbox.Label>
     </KCheckbox>
   );
 }

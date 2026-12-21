@@ -191,8 +191,8 @@ export function ModelTile(props: TileProps & { model: CivitaiModel; installed?: 
           <Show when={view.badges}>
             <Show when={(props.installed || props.model.imported) && !props.selecting}>
               <span class={`${badges} ${PILL} top-(--tile-inset) left-(--tile-inset)`}>
-                <Icon of={Check} class="size-3" />
                 {props.installed ? "Installed" : "In Library"}
+                <Icon of={Check} class="size-3" />
               </span>
             </Show>
             <span class={`${badges} bottom-(--tile-inset) left-(--tile-inset)`}>
@@ -251,8 +251,8 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
             </Show>
             <Show when={view.badges && props.item.mediaId}>
               <span class={PILL}>
-                <Icon of={Check} class="size-3" />
                 Imported
+                <Icon of={Check} class="size-3" />
               </span>
             </Show>
           </span>
@@ -321,18 +321,18 @@ export function FeedCard(
         class="flex shrink-0 items-center gap-3 px-4"
         style={{ height: `${scaled(FEED.head)}px` }}
       >
-        <Show when={props.selecting}>
-          <Tick on={props.selected} inline />
-        </Show>
         <div class="min-w-0 flex-1">
           <h3 class="truncate text-base leading-5 font-medium">{label()}</h3>
           <p class="truncate text-xs text-muted">{about()}</p>
         </div>
         <Show when={props.installed || model()?.imported}>
           <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-            <Icon of={Check} class="size-3.5" />
             {props.installed ? "Installed" : "In Library"}
+            <Icon of={Check} class="size-3.5" />
           </span>
+        </Show>
+        <Show when={props.selecting}>
+          <Tick on={props.selected} inline />
         </Show>
       </div>
       {/* It covers the card, so a press on its name or prompt acts as one on its picture. */}

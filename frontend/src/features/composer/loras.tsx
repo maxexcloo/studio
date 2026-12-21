@@ -1,4 +1,4 @@
-import { Check, Layers, Sparkles } from "lucide";
+import { Layers, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -110,12 +110,10 @@ export function LorasChip() {
   );
 }
 
-/** The newest picture made with a LoRA, or its icon, checked while the LoRA is chosen. */
-const Thumb = (props: { lora: LibraryLora; on: boolean }) => (
+/** The newest picture made with a LoRA, or its icon. */
+const Thumb = (props: { lora: LibraryLora }) => (
   <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
-    <Show when={!props.on}>
-      <Icon of={Layers} />
-    </Show>
+    <Icon of={Layers} />
     <Show when={props.lora.latest}>
       {(id) => (
         <img
@@ -127,11 +125,6 @@ const Thumb = (props: { lora: LibraryLora; on: boolean }) => (
           class="absolute inset-0 size-full object-cover"
         />
       )}
-    </Show>
-    <Show when={props.on}>
-      <span class="absolute inset-0 grid place-items-center bg-scrim text-on-media">
-        <Icon of={Check} class="size-5" />
-      </span>
     </Show>
   </span>
 );
@@ -298,11 +291,10 @@ function Picker(props: {
                     ]}
                   >
                     <Choice
-                      badged
                       on={chosen(l().name)}
                       disabled={!props.usable(l().name) && !chosen(l().name)}
                       onClick={() => toggle(l())}
-                      lead={<Thumb lora={l()} on={chosen(l().name)} />}
+                      lead={<Thumb lora={l()} />}
                     >
                       <span class="block truncate">{titleOf(l().name)}</span>
                       <Show

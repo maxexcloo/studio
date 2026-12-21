@@ -44,6 +44,8 @@ export function RecordRow(props: {
   meta?: JSX.Element;
   onOpen?: () => void;
   trailing?: JSX.Element;
+  /** A state mark at the end of the row's button, such as a selection tick. */
+  mark?: JSX.Element;
   /** Left out while the row is being selected. */
   menu?: MenuItem[];
   /** A media ID shown as the row's thumbnail. */
@@ -89,6 +91,7 @@ export function RecordRow(props: {
             {props.meta}
           </span>
         </span>
+        {props.mark}
       </button>
       {props.trailing}
       <Show when={props.menu}>
