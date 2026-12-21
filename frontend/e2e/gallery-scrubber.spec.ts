@@ -95,6 +95,31 @@ test("Dragging the date scrubber lands on the day under the thumb and scrolls on
   await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThan(landed + 300);
 });
 
+test("Clicking the date scrubber's track lands on the day there @shared", async ({ page }) => {
+  await serve(page);
+  await open(page, "/images");
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const track = (await scrubber.boundingBox())!;
+  await page.mouse.click(track.x + track.width / 2, track.y + track.height * 0.6125);
+
+  // The middle of day 24 of 40 is under the pointer; it lands at the top, clear of the toolbar.
+  const day = (await scrubber.getAttribute("aria-valuetext"))!;
+  expect(day).toBe(
+    new Date(items[24 * 15]!.createdAt).toLocaleDateString("en-AU", {
+      day: "numeric",
+      month: "short",
+      timeZone: "Australia/Sydney",
+    }),
+  );
+  const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
+  const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
+  await expect
+    .poll(async () => (await heading.boundingBox())?.y ?? -1)
+    .toBeGreaterThan(top.y + top.height);
+  expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+});
+
 test("End scrolls the gallery before anything in it is clicked @shared", async ({ page }) => {
   await serve(page);
   await open(page, "/images");

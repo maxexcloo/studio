@@ -10,7 +10,8 @@ const label = (period: string) => shortDate(new Date(`${period}T12:00`));
 
 /**
  * The date scrubber: a density track of results per day down the right edge. Dragging shows the
- * day and its count and jumps there; arrows, Page keys, Home and End step through days.
+ * day and its count and jumps there, as a click does on desktop; arrows, Page keys, Home and End
+ * step through days.
  */
 export function Scrubber(props: {
   days: Day[];
@@ -82,7 +83,8 @@ export function Scrubber(props: {
     announce(at);
     props.jump(d.period);
   };
-  // A tap on the track does nothing; only a drag along it jumps.
+  // A desktop click jumps to its day, as a scrollbar track's does; a tap on a touch screen does
+  // nothing, and only a drag along it jumps.
   let from: number | undefined;
   const move = (e: PointerEvent) => {
     if (from === undefined || !track.hasPointerCapture(e.pointerId)) return;
@@ -123,7 +125,10 @@ export function Scrubber(props: {
         r = undefined;
       }}
       onPointerMove={move}
-      onPointerUp={release}
+      onPointerUp={(e) => {
+        if (desktop() && from !== undefined && active() === undefined) go(dayAt(e.clientY));
+        release();
+      }}
       onPointerCancel={release}
       onBlur={release}
       class="group over-pane top-16 right-0 bottom-28 z-(--layer-raised) w-6 touch-none no-callout outline-none md:w-8"
