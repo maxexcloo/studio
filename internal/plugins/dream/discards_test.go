@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/events"
@@ -26,8 +27,9 @@ func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &service{Store: db, Media: files, Publish: func(int64, string, any) error { return nil }}
+	var card int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})
+		card = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})
 		if _, err := tx.Exec("UPDATE dream_cards SET format='single',members=1,source='explore' WHERE id=?", card); err != nil {
 			return err
 		}
@@ -54,5 +56,12 @@ func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
 	}
 	if judged != (tally{0, 1}) {
 		t.Errorf("Dream should still count the pass: %+v", judged)
+	}
+	undoW := httptest.NewRecorder()
+	undoR := httptest.NewRequestWithContext(ctx, "POST", "/cards/"+strconv.FormatInt(card, 10)+"/undo", nil)
+	undoR.SetPathValue("id", strconv.FormatInt(card, 10))
+	s.undo(undoW, undoR, a)
+	if undoW.Code != 409 {
+		t.Errorf("undoing a card whose discards were deleted should conflict, got %d: %s", undoW.Code, undoW.Body.String())
 	}
 }

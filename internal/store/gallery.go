@@ -374,7 +374,7 @@ func (s *Store) galleryRows(ctx context.Context, query string, args ...any) ([]M
 
 func (s *Store) EditMedia(ctx context.Context, account, id int64, title, notes *string) (Media, error) {
 	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET title = coalesce(?1,title), title_auto = title_auto AND ?1 IS NULL, notes = coalesce(?2,notes)
-		WHERE account_id = ?3 AND id = ?4 RETURNING `+mediaColumns, title, notes, account, id))
+		WHERE account_id = ?3 AND id = ?4 AND deleted_at IS NULL RETURNING `+mediaColumns, title, notes, account, id))
 }
 
 // A nil verdict undoes the latest change for this item.
@@ -390,7 +390,7 @@ func (s *Store) Verdict(ctx context.Context, account, id int64, verdict *string)
 
 // SetVerdict records a media verdict inside a transaction, keeping its undo history.
 func SetVerdict(ctx context.Context, tx *sql.Tx, account, id int64, verdict *string) (Media, error) {
-	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=?", account, id))
+	item, err := scanMedia(tx.QueryRowContext(ctx, "SELECT "+mediaColumns+" FROM media WHERE account_id=? AND id=? AND deleted_at IS NULL", account, id))
 	if err != nil {
 		return item, err
 	}

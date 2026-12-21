@@ -131,7 +131,7 @@ func (s *Store) OwnerStats(ctx context.Context, actor int64) ([]OwnerStats, erro
 			  (SELECT count(*) FROM media m WHERE m.account_id=a.id AND m.hidden=0 AND m.deleted_at IS NULL AND m.kind='image'),
 			  (SELECT count(*) FROM media m WHERE m.account_id=a.id AND m.hidden=0 AND m.deleted_at IS NULL AND m.kind='video'),
 			  (SELECT coalesce(sum(size),0) FROM (SELECT max(coalesce(m.bytes,0)) AS size FROM media m
-			      WHERE m.account_id=a.id GROUP BY m.path)),
+			      WHERE m.account_id=a.id AND m.deleted_at IS NULL GROUP BY m.path)),
 			  a.deleted
 			FROM accounts a WHERE a.deleted=0 OR EXISTS (SELECT 1 FROM media m WHERE m.account_id=a.id) ORDER BY a.id`)
 		if err != nil {
@@ -214,12 +214,12 @@ func (s *Store) PurgeGalleryBatch(ctx context.Context, actor, account int64, lim
 
 // UnmeasuredMedia lists media stored before Studio recorded sizes.
 func (s *Store) UnmeasuredMedia(ctx context.Context, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE bytes IS NULL ORDER BY id LIMIT ?", limit)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE bytes IS NULL AND deleted_at IS NULL ORDER BY id LIMIT ?", limit)
 }
 
 // UnsizedMedia lists media with an ID above after whose width or height is 0.
 func (s *Store) UnsizedMedia(ctx context.Context, after int64, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id > ? AND (width <= 0 OR height <= 0) ORDER BY id LIMIT ?", after, limit)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id > ? AND (width <= 0 OR height <= 0) AND deleted_at IS NULL ORDER BY id LIMIT ?", after, limit)
 }
 
 // SetMediaDimensions records each item's width and height.

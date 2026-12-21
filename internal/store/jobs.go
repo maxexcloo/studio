@@ -120,7 +120,7 @@ type JobRequestSummary struct {
 
 // jobFields are a job's columns but its request and Studio's settings for running it.
 const jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
-	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), queue_position,
+	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id AND deleted_at IS NULL), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), queue_position,
 	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
