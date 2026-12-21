@@ -23,10 +23,14 @@ export function Side(props: {
   const type = (v: string) => {
     setText(v);
     clearTimeout(timer);
-    timer = window.setTimeout(() => props.onSave({ ...props.side, text: v }), 500);
+    timer = window.setTimeout(
+      () => props.onSave({ ...props.side, text: v }),
+      500,
+    );
   };
   const refs = () => props.side.refs ?? [];
-  const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
+  const save = (next: TasteRef[]) =>
+    props.onSave({ ...props.side, text: text(), refs: next });
   return (
     <Group title={props.title}>
       <div class="space-y-3 py-3">
@@ -37,44 +41,52 @@ export function Side(props: {
           placeholder={props.placeholder}
           rows={2}
         />
-        <div class="flex flex-wrap items-center gap-2">
-          <For each={refs()}>
-            {(r) => {
-              const name = () => refName(r.kind, r.id);
-              return (
-                <Chip
-                  disabled={props.title !== "Dislikes"}
-                  title={
-                    props.title === "Dislikes"
-                      ? r.never
-                        ? "Never: Studio avoids it entirely"
-                        : "Tap to mark Never"
-                      : undefined
-                  }
-                  pressed={!!r.never}
-                  onClick={() => save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))}
-                  removeLabel={`Remove ${name()}`}
-                  onRemove={() => save(refs().filter((x) => x !== r))}
-                >
-                  <Show when={r.never}>
-                    <Icon of={Ban} class="size-3.5 text-danger" />
-                  </Show>
-                  <span class="text-muted">{KIND[r.kind]}</span>
-                  {name()}
-                </Chip>
-              );
-            }}
-          </For>
-          <AddRefs
-            title={props.title}
-            refs={refs()}
-            onToggle={(ref) =>
-              refs().some((r) => sameRef(r, ref))
-                ? save(refs().filter((r) => !sameRef(r, ref)))
-                : save([...refs(), ref])
-            }
-          />
-        </div>
+        <Show when={refs().length}>
+          <div class="flex flex-wrap items-center gap-2">
+            <For each={refs()}>
+              {(r) => {
+                const name = () => refName(r.kind, r.id);
+                return (
+                  <Chip
+                    disabled={props.title !== "Dislikes"}
+                    title={
+                      props.title === "Dislikes"
+                        ? r.never
+                          ? "Never: Studio avoids it entirely"
+                          : "Tap to mark Never"
+                        : undefined
+                    }
+                    pressed={!!r.never}
+                    onClick={() =>
+                      save(
+                        refs().map((x) =>
+                          x === r ? { ...x, never: !x.never } : x,
+                        ),
+                      )
+                    }
+                    removeLabel={`Remove ${name()}`}
+                    onRemove={() => save(refs().filter((x) => x !== r))}
+                  >
+                    <Show when={r.never}>
+                      <Icon of={Ban} class="size-3.5 text-danger" />
+                    </Show>
+                    <span class="text-muted">{KIND[r.kind]}</span>
+                    {name()}
+                  </Chip>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+        <AddRefs
+          title={props.title}
+          refs={refs()}
+          onToggle={(ref) =>
+            refs().some((r) => sameRef(r, ref))
+              ? save(refs().filter((r) => !sameRef(r, ref)))
+              : save([...refs(), ref])
+          }
+        />
       </div>
     </Group>
   );

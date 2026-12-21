@@ -1,111 +1,140 @@
 import { Plus } from "lucide";
-import { createSignal } from "solid-js";
-
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
-import { Segmented } from "../../ui/segmented";
-import { dataOf } from "../library/parts";
 import { Shape } from "../composer/size-chip";
+import { dataOf } from "../library/parts";
 import { refName, sameRef, SHAPES } from "./names";
 
-type Kind = "loras" | "models" | "shapes";
-type Row = { ref: TasteRef; label: string; group: string; aspect?: string };
-
-/** Add to Likes or Dislikes: LoRAs, models or shapes by family, searchable, each tap adding or removing one. */
-export function AddRefs(props: {
+type Props = {
   title: string;
   refs: TasteRef[];
   onToggle: (ref: TasteRef) => void;
-}) {
+};
+type Row = { ref: TasteRef; label: string; group: string; description: string };
+
+/** A row's muted line, each part title-cased, such as "Image · Edit". */
+const line = (...parts: (string | false | undefined)[]) =>
+  parts
+    .filter(Boolean)
+    .map((p) => (p as string).replace(/^[a-z]/, (c) => c.toUpperCase()))
+    .join(" · ");
+
+const AddButton = (props: { name: string }) => (p: object) => (
+  <Button {...p} size="sm" variant="ghost" class="shrink-0 whitespace-nowrap">
+    <Icon of={Plus} />
+    Add {props.name}
+  </Button>
+);
+
+/** A side's add buttons, one per kind, each tap of a listed value adding or removing it. */
+export function AddRefs(props: Props) {
+  const on = (ref: TasteRef) => props.refs.some((x) => sameRef(x, ref));
+  const menu = (
+    items: { ref: TasteRef; label: string; icon?: MenuItem["icon"] }[],
+  ) =>
+    items.map((i): MenuItem => ({
+      label: i.label,
+      icon: i.icon,
+      toggle: true,
+      checked: on(i.ref),
+      onSelect: () => props.onToggle(i.ref),
+    }));
+  return (
+    <div class="-mx-1 flex gap-1 overflow-x-auto no-scrollbar px-1">
+      <PickRefs {...props} kind="loras" name="LoRA" />
+      <PickRefs {...props} kind="models" name="Model" />
+      <Menu
+        label={`Add Shape to ${props.title}`}
+        placement="bottom-start"
+        trigger={AddButton({ name: "Shape" })}
+        items={() =>
+          menu(
+            SHAPES.map((s) => ({
+              ref: { kind: "shapes", id: s.id },
+              label: s.name,
+              icon: <Shape aspect={s.aspect} />,
+            })),
+          )
+        }
+      />
+    </div>
+  );
+}
+
+/** LoRAs or models by family, searchable, as the composer's pickers list them. */
+function PickRefs(props: Props & { kind: "loras" | "models"; name: string }) {
   const models = useModels();
   const loras = useLibraryItems(() => "loras");
-  const [kind, setKind] = createSignal<Kind>("models");
   const familyName = (family?: string) =>
-    (family && (models.data?.find((m) => m.family === family)?.familyName ?? family)) || "Other";
+    (family &&
+      (models.data?.find((m) => m.family === family)?.familyName ?? family)) ||
+    "Other";
   const rows = (): Row[] =>
-    kind() === "models"
+    props.kind === "models"
       ? (models.data ?? []).map((m) => ({
           ref: { kind: "models", id: m.id },
           label: refName("models", m.id, models.data),
           group: m.familyName || "Other",
+          description: line(
+            m.capabilities.kind,
+            m.capabilities.edit && "Edit",
+            m.capabilities.loras && "LoRAs",
+          ),
         }))
-      : kind() === "loras"
-        ? (loras.data ?? []).map((l) => ({
-            ref: { kind: "loras", id: l.id },
-            label: l.name || l.id,
-            group: familyName(dataOf(l).family),
-          }))
-        : SHAPES.map((s) => ({
-            ref: { kind: "shapes", id: s.id },
-            label: s.name,
-            group: "",
-            aspect: s.aspect,
-          }));
-  // Families A–Z with Other last, as model menus list them; shapes keep their own order.
+      : (loras.data ?? []).map((l) => ({
+          ref: { kind: "loras", id: l.id },
+          label: l.name || l.id,
+          group: familyName(dataOf(l).family),
+          description: line(dataOf(l).role, dataOf(l).base),
+        }));
+  // Families A–Z with Other last, as model menus list them.
   const groups = (q: string) => {
     const find = q.trim().toLowerCase();
     const out = new Map<string, Row[]>();
     for (const r of rows())
       if (`${r.label} ${r.group}`.toLowerCase().includes(find))
         out.set(r.group, [...(out.get(r.group) ?? []), r]);
-    if (kind() === "shapes") return [...out];
     return [...out]
       .sort(([a], [b]) => familyOrder(a, b))
-      .map(([g, items]) => [g, items.sort((a, b) => a.label.localeCompare(b.label))] as const);
+      .map(
+        ([g, items]) =>
+          [g, items.sort((a, b) => a.label.localeCompare(b.label))] as const,
+      );
   };
-  const loading = () =>
-    kind() === "models" ? models.isPending : kind() === "loras" && loras.isPending;
   return (
     <Popup
-      title={`Add to ${props.title}`}
+      title={`Add ${props.name} to ${props.title}`}
       class="w-96"
       placement="bottom-start"
       tall
-      trigger={(p) => (
-        <Button {...p} size="sm" variant="ghost">
-          <Icon of={Plus} />
-          Add
-        </Button>
-      )}
+      trigger={AddButton({ name: props.name })}
     >
       {() => (
-        <div class="space-y-3">
-          <Segmented<Kind>
-            label="Type"
-            class="w-full"
-            value={kind()}
-            onChange={setKind}
-            options={[
-              { value: "loras", label: "LoRAs" },
-              { value: "models", label: "Models" },
-              { value: "shapes", label: "Shapes" },
-            ]}
-          />
-          <GroupedPicker
-            label={`Search ${kind() === "loras" ? "LoRAs" : kind() === "models" ? "Models" : "Shapes"}`}
-            groups={groups}
-            id={(r) => `${r.ref.kind}:${r.ref.id}`}
-            loading={loading()}
-            empty={rows().length ? "Nothing matches." : "Nothing to add yet."}
-          >
-            {(r) => (
-              <Choice
-                lead={r().aspect && <Shape aspect={r().aspect!} />}
-                on={props.refs.some((x) => sameRef(x, r().ref))}
-                onClick={() => props.onToggle(r().ref)}
-              >
-                {r().label}
-              </Choice>
-            )}
-          </GroupedPicker>
-        </div>
+        <GroupedPicker
+          label={`Search ${props.name}s`}
+          groups={groups}
+          id={(r) => `${r.ref.kind}:${r.ref.id}`}
+          loading={props.kind === "models" ? models.isPending : loras.isPending}
+          empty={rows().length ? "Nothing matches." : "Nothing to add yet."}
+        >
+          {(r) => (
+            <Choice
+              description={r().description}
+              on={props.refs.some((x) => sameRef(x, r().ref))}
+              onClick={() => props.onToggle(r().ref)}
+            >
+              {r().label}
+            </Choice>
+          )}
+        </GroupedPicker>
       )}
     </Popup>
   );
