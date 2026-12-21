@@ -30,6 +30,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 - Peer ordering: `Images`, `Videos`, `Text` (with `Cloud` after `Videos`), sized options small-to-large, other peers A–Z unless semantically ordered (`Like` before `Dislike`; `Settings`: `You`, `Admin`, then `About` and `Keyboard Shortcuts`).
 - Item actions share one definition of availability, labels, icons, groups and order across tiles, context menus, the viewer and the selection bar (built from `ui/action-bar.tsx`). Desktop opens submenus to the side; phone/scrollable menus drill in with `Back`.
 - Ratings are `Like` (star) and `Dislike` (hide). `Dislike` hides immediately without a toast, offering `Undo Dislike` (or `Undo` for bulk selection). Shortcuts: `D` dislikes, `F` likes everywhere; decks add `A` (Accept) and `S` (Skip).
+- A picker with a few single-choice filters lists them in a Filters menu (`ui/filter-popup.tsx` `FilterMenu`: a section per group, a check on each choice); segmented controls stay in toolbars, never in menus.
 - Unavailable actions grey out in menus; the gallery selection bar shows only applicable actions. Finishing a selection action clears selection except for failed items.
 
 ## Layers, Focus & Phones

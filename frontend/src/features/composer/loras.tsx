@@ -11,11 +11,10 @@ import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
-import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
+import { FilterMenu } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
-import { Segmented } from "../../ui/segmented";
 import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
@@ -237,29 +236,27 @@ function Picker(props: {
           <div class="flex items-center gap-1">
             <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
             <SortMenu groups={SORTS} value={browse.sort} onChange={(sort) => setBrowse({ sort })} />
-            <FilterPopup active={Number(browse.scope === "all") + Number(!!family())}>
-              <FilterSection title="Show">
-                <Segmented
-                  label="Show"
-                  value={browse.scope}
-                  onChange={(scope) => setBrowse({ scope })}
-                  options={[
-                    { value: "fits", label: "This Model" },
-                    { value: "all", label: "All" },
-                  ]}
-                />
-              </FilterSection>
-              <Show when={families().length > 1}>
-                <FilterSection title="Family">
-                  <FacetChoices
-                    title="Family"
-                    value={family()}
-                    options={families()}
-                    onChange={(family) => setBrowse({ family })}
-                  />
-                </FilterSection>
-              </Show>
-            </FilterPopup>
+            <FilterMenu
+              active={Number(browse.scope === "all") + Number(!!family())}
+              items={[
+                ...(["fits", "all"] as const).map((scope, i) => ({
+                  section: i ? undefined : "Show",
+                  label: scope === "fits" ? "Fits This Model" : "All LoRAs",
+                  checked: browse.scope === scope,
+                  keepOpen: true,
+                  onSelect: () => setBrowse({ scope }),
+                })),
+                ...(families().length > 1
+                  ? [{ value: "", label: "Any Family" }, ...families()].map((f, i) => ({
+                      section: i ? undefined : "Family",
+                      label: f.label,
+                      checked: family() === f.value,
+                      keepOpen: true,
+                      onSelect: () => setBrowse({ family: f.value }),
+                    }))
+                  : []),
+              ]}
+            />
             <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
               <Button
                 variant="ghost"
