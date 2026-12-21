@@ -361,7 +361,9 @@ test("The output switch links to each gallery page @shared", async ({ page }) =>
   await expect(page).toHaveURL(/\/videos$/);
 });
 
-test("Undo puts a cleared draft back and Shift-click clears it again @shared", async ({ page }) => {
+test("Clear turns into Undo, which puts the draft back, and Shift-click clears it again @shared", async ({
+  page,
+}) => {
   const prompt = await openComposer(page);
   const text = unique("Lantern");
   await prompt.fill(text);
@@ -371,6 +373,7 @@ test("Undo puts a cleared draft back and Shift-click clears it again @shared", a
   const undo = actions.getByRole("button", { name: "Undo", exact: true });
   await undo.click();
   await expect(prompt).toHaveValue(text);
-  await undo.click({ modifiers: ["Shift"] });
+  await expect(undo).toHaveCount(0);
+  await actions.getByRole("button", { name: "Clear", exact: true }).click({ modifiers: ["Shift"] });
   await expect(prompt).toHaveValue("");
 });
