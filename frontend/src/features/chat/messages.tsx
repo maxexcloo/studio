@@ -252,10 +252,7 @@ export function Messages(props: {
             </Show>
             <div
               data-message={m().id}
-              class={[
-                "below-bars [content-visibility:auto] [contain-intrinsic-size:auto_180px]",
-                { "animate-step-in": untrack(() => arrives(m())) },
-              ]}
+              class={["below-bars", { "animate-step-in": untrack(() => arrives(m())) }]}
             >
               <Switch>
                 <Match when={m().role === "user"}>
