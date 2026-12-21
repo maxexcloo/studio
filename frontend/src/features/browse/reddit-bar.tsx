@@ -1,8 +1,18 @@
-import { ArrowLeft, Ellipsis, ExternalLink, House, ListPlus, Compass, Pencil, Star } from "lucide";
+import {
+  ArrowLeft,
+  Copy,
+  Ellipsis,
+  ExternalLink,
+  House,
+  ListPlus,
+  Pencil,
+  Star,
+  Trash2,
+} from "lucide";
 import { createSignal, Show } from "solid-js";
 
-import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
-import { compact } from "../../lib/format";
+import type { RedditFeed, RedditSubredditInfo } from "../../data/plugins/reddit/queries";
+import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { useDeleteCollection, useRenameCollection } from "../../queries/browse";
 import { Button } from "../../ui/button";
@@ -11,12 +21,11 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
-import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
 import { SortButton } from "./frame";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
-import { Places } from "./reddit-places";
-import { back, go, listing, path, prefs, savePrefs, spot, trail } from "./reddit-state";
+import { PlacesMenu } from "./reddit-places";
+import { back, go, listing, open, path, prefs, savePrefs, spot, trail } from "./reddit-state";
 import { ViewPopup } from "./reddit-view";
 import {
   feedPlace,
@@ -34,14 +43,6 @@ import {
   type Sort,
 } from "./redlib";
 
-const choices = <T extends string>(of: Record<T, string>) =>
-  (Object.entries(of) as [T, string][]).map(([value, label]) => ({ value, label }));
-/** Sorts in their groups, each after the first starting with a divider, as in a sort menu. */
-const grouped = <T extends string>(of: Record<T, string>, groups: T[][]) =>
-  groups.flatMap((g, gi) =>
-    g.map((value, i) => ({ value, label: of[value], divider: gi > 0 && i === 0 })),
-  );
-
 const SAVED_SORTS = {
   saved: "Last Saved",
   new: "Newest",
@@ -52,73 +53,80 @@ const SAVED_SORTS = {
 export type SavedSort = keyof typeof SAVED_SORTS;
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
-/** Sort and, where it ranks one, the time range: sorts in view where there is room, else one menu. */
+/**
+ * Sort as one menu, each of its time ranges a choice of its own (`Top · This Week`), so any
+ * listing is one pick away; its button reads the choice on desktop.
+ */
 function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
   const user = () => memberOf(spot().place)?.kind === "user";
-  const sorts = () =>
-    searching()
-      ? grouped(SEARCH_SORTS, [["relevance", "hot"], ["new"], ["top", "comments"]])
-      : grouped(SORTS, [["hot", "rising"], ["new"], ["top", "controversial"]]).filter(
-          (s) => !user() || s.value !== "rising",
-        );
   // A user's posts have no Rising, so they load Hot instead.
   const sort = () =>
     searching() ? prefs.searchSort : user() && prefs.sort === "rising" ? "hot" : prefs.sort;
-  const setSort = (v: string) =>
-    savePrefs(searching() ? { searchSort: v as SearchSort } : { sort: v as Sort });
   const period = () => (searching() ? prefs.searchPeriod : prefs.period);
-  const setPeriod = (v: Period) => savePrefs(searching() ? { searchPeriod: v } : { period: v });
-  const ranged = () => searching() || timed(prefs.sort);
-  const periods = (): MenuItem[] =>
-    choices(PERIODS).map((p) => ({
-      label: p.label,
-      checked: p.value === period(),
-      onSelect: () => setPeriod(p.value),
-    }));
-  const menu = (): MenuItem[] => [
-    ...sorts().map((s, i) => ({
-      label: s.label,
-      section: i === 0 ? "Sort" : undefined,
-      divider: s.divider,
-      checked: s.value === sort(),
-      // Its time range follows in the same menu.
-      keepOpen: searching() || timed(s.value as Sort),
-      onSelect: () => setSort(s.value),
-    })),
-    ...(ranged() ? periods().map((p, i) => ({ ...p, section: i === 0 ? "Time" : undefined })) : []),
-  ];
+  const ranged = (s: string) => (searching() ? s === "top" : timed(s as Sort));
+  const label = () => {
+    const name = (searching() ? SEARCH_SORTS : SORTS)[sort() as Sort & SearchSort];
+    return ranged(sort()) ? `${name} · ${PERIODS[period()]}` : name;
+  };
+  const pick = (s: string, p: Period) =>
+    savePrefs(
+      searching()
+        ? { searchSort: s as SearchSort, searchPeriod: p }
+        : { sort: s as Sort, period: p },
+    );
+  const menu = (): MenuItem[] => {
+    const plain = searching()
+      ? (["relevance", "hot", "new", "comments"] as const)
+      : (["hot", "new", "rising"] as const).filter((s) => !user() || s !== "rising");
+    const timedSorts = searching() ? (["top"] as const) : (["top", "controversial"] as const);
+    const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
+    return [
+      // A search's other sorts look over all time.
+      ...plain.map((s) => ({
+        label: names[s]!,
+        checked: sort() === s,
+        onSelect: () => pick(s, searching() ? "all" : period()),
+      })),
+      ...timedSorts.flatMap((s) =>
+        (Object.entries(PERIODS) as [Period, string][]).map(([p, name], i) => ({
+          label: `${names[s]} · ${name}`,
+          section: i ? undefined : names[s],
+          checked: sort() === s && period() === p,
+          onSelect: () => pick(s, p),
+        })),
+      ),
+    ];
+  };
   const saves = (): MenuItem[] =>
-    grouped(SAVED_SORTS, [["saved", "new"], ["title", "titleReverse"], ["top"]]).map((s) => ({
-      label: s.label,
-      divider: s.divider,
-      checked: s.value === props.savedSort,
-      onSelect: () => props.onSavedSort(s.value),
+    (Object.entries(SAVED_SORTS) as [SavedSort, string][]).map(([value, name]) => ({
+      label: name,
+      // Recency, then by title, then by score.
+      divider: value === "title" || value === "top",
+      checked: value === props.savedSort,
+      onSelect: () => props.onSavedSort(value),
     }));
   const onSaved = () => spot().place === SAVED;
-  const button = (label: string, name: string, items: MenuItem[]) => (
-    <Menu
-      label={name}
-      items={items}
-      trigger={(p) => (
-        <Button {...p} variant="ghost" menu aria-label={`${name}: ${label}`} class="shrink-0 px-2">
-          {label}
-        </Button>
-      )}
-    />
-  );
   return (
     <Show when={desktop()} fallback={<SortButton items={onSaved() ? saves() : menu()} />}>
-      <Show when={!onSaved()} fallback={button(SAVED_SORTS[props.savedSort], "Sort", saves())}>
-        {/* A narrow window keeps the same choices, the time range among them, in one menu. */}
-        <div class="hidden items-center gap-1 @5xl:flex">
-          <Segmented label="Sort" value={sort()} onChange={setSort} options={sorts()} />
-          <Show when={ranged()}>{button(PERIODS[period()], "Time", periods())}</Show>
-        </div>
-        <div class="@5xl:hidden">
-          {button(sorts().find((s) => s.value === sort())?.label ?? SORTS.hot, "Sort", menu())}
-        </div>
-      </Show>
+      <Menu
+        label="Sort"
+        items={onSaved() ? saves : menu}
+        trigger={(p) => {
+          const shown = () => (onSaved() ? SAVED_SORTS[props.savedSort] : label());
+          return (
+            <Button
+              {...p}
+              variant="ghost"
+              menu
+              aria-label={`Sort: ${shown()}`}
+              class="shrink-0 px-2"
+            >
+              {shown()}
+            </Button>
+          );
+        }}
+      />
     </Show>
   );
 }
@@ -245,6 +253,7 @@ export function Strip(props: {
   collection: string;
   onCollection: (name: string) => void;
 }) {
+  const [deleting, setDeleting] = createSignal<RedditFeed>();
   const feed = () => props.reddit.feeds().find((f) => feedPlace(f) === spot().place);
   const here = () => spot().place;
   const named = () => placeLabel(here(), props.reddit.feeds());
@@ -309,6 +318,15 @@ export function Strip(props: {
           : []),
       ]),
       ...group([
+        ...(feed() && !feed()!.user
+          ? [
+              {
+                label: "Copy as Multireddit",
+                icon: <Icon of={Copy} />,
+                onSelect: () => void copy((feed()!.subreddits ?? []).join("+")),
+              },
+            ]
+          : []),
         {
           label: "Open on Reddit",
           icon: <Icon of={ExternalLink} />,
@@ -320,6 +338,17 @@ export function Strip(props: {
             ),
         },
       ]),
+      ...(feed()
+        ? [
+            {
+              label: "Delete Feed",
+              icon: <Icon of={Trash2} />,
+              danger: true,
+              divider: true,
+              onSelect: () => setDeleting(feed()),
+            },
+          ]
+        : []),
     ];
   };
   return (
@@ -332,30 +361,19 @@ export function Strip(props: {
       <Show
         when={here() !== SAVED}
         fallback={
-          <CollectionMenu
-            reddit={props.reddit}
-            collection={props.collection}
-            onCollection={props.onCollection}
-          />
+          <>
+            <PlacesMenu reddit={props.reddit} title="Saved" />
+            <CollectionMenu
+              reddit={props.reddit}
+              collection={props.collection}
+              onCollection={props.onCollection}
+            />
+          </>
         }
       >
         <Show
           when={spot().q && searchable(here())}
-          fallback={
-            <>
-              <Show when={!spot().q && props.about?.icon}>
-                <img src={props.about!.icon} alt="" class="size-8 shrink-0 rounded-full" />
-              </Show>
-              <div class="min-w-0">
-                <h2 class="truncate text-base leading-5 font-semibold">{title()}</h2>
-                <Show when={!spot().q && props.about?.members}>
-                  <p class="truncate text-xs leading-4 text-muted tabular-nums">
-                    {compact(props.about!.members)} members
-                  </p>
-                </Show>
-              </div>
-            </>
-          }
+          fallback={<PlacesMenu reddit={props.reddit} title={title()} about={props.about} />}
         >
           <Segmented
             label="Search In"
@@ -385,27 +403,27 @@ export function Strip(props: {
           />
         </div>
       </Show>
+      <Confirm
+        open={!!deleting()}
+        onOpenChange={(o) => !o && setDeleting(undefined)}
+        title="Delete Feed"
+        action="Delete"
+        danger
+        onConfirm={() => {
+          void props.reddit.saveFeeds(props.reddit.feeds().filter((f) => f.id !== deleting()?.id));
+          open("");
+        }}
+      >
+        {`“${deleting()?.name}” is removed from your feeds.`}
+      </Confirm>
     </>
   );
 }
 
-/** Reddit's controls: Places, then Sort and View. */
-export function Tools(props: Sorting & { reddit: Reddit }) {
+/** Reddit's controls: Sort, then View. */
+export function Tools(props: Sorting) {
   return (
     <>
-      <Popup
-        title="Places"
-        placement="bottom-end"
-        class="w-72"
-        tall
-        trigger={(p) => (
-          <Button {...p} variant="ghost" label="Places">
-            <Icon of={Compass} />
-          </Button>
-        )}
-      >
-        {(close) => <Places reddit={props.reddit} onPick={close} />}
-      </Popup>
       <SortControls savedSort={props.savedSort} onSavedSort={props.onSavedSort} />
       <ViewPopup />
     </>

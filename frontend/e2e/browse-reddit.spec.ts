@@ -17,10 +17,12 @@ const action = (page: Page, name: string) =>
   page.locator("[data-chrome]").getByRole("toolbar").getByRole("button", { name, exact: true });
 const viewer = (page: Page) => page.getByRole("dialog", { name: "Viewer", exact: true });
 
-/** Reddit's places, opened from Places in its bar. */
+/** Reddit's places, opened from the place's title. */
 async function places(page: Page) {
-  await browser(page).getByRole("button", { name: "Places", exact: true }).click();
-  return page.getByRole("navigation", { name: "Places" });
+  await browser(page)
+    .getByRole("button", { name: /^Places: / })
+    .click();
+  return page.getByRole("menu", { name: "Places" });
 }
 
 /** Opens a subreddit whose posts are this run's alone, so what it saves or imports is new. */
@@ -66,7 +68,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
-    (await places(page)).getByRole("button", { name: new RegExp(`^${feed}(?: 1)?$`) }),
+    (await places(page)).getByRole("menuitemradio", { name: new RegExp(`^${feed}(?: 1)?$`) }),
   ).toBeVisible();
 });
 
@@ -94,7 +96,7 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
     .getByRole("textbox", { name: "Name", exact: true })
     .fill(collection);
   await page.getByRole("button", { name: "Create", exact: true }).click();
-  await (await places(page)).getByRole("button", { name: /^Saved/ }).click();
+  await (await places(page)).getByRole("menuitemradio", { name: "Saved", exact: true }).click();
   const chosen = browser(page).getByRole("button", { name: "Collection", exact: true });
   await chosen.click();
   await page.getByRole("menuitemradio", { name: collection, exact: true }).click();
@@ -123,14 +125,43 @@ test("A picture's own prompt goes to the composer @shared", async ({ page }) => 
 
 test("Reddit keeps its place while Studio's pages are open @shared", async ({ page }) => {
   await openSource(page, "Reddit");
-  await (await places(page)).getByRole("button", { name: "Popular", exact: true }).click();
+  const popular = (await places(page)).getByRole("menuitemradio", { name: "Popular", exact: true });
+  // Each place is a link, so it opens in a new tab too.
+  await expect(popular).toHaveAttribute("href", "?reddit=r/popular");
+  await popular.click();
   await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Studio", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Reddit", exact: true }).click();
   await expect(
-    (await places(page)).getByRole("button", { name: "Popular", exact: true }),
-  ).toHaveAttribute("aria-current", /./);
+    (await places(page)).getByRole("menuitemradio", { name: "Popular", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+});
+
+test("Places ends with going to any subreddit or user @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  await (
+    await places(page)
+  )
+    .getByRole("menuitem", { name: "Go to Subreddit or User…", exact: true })
+    .click();
+  await expect(search(page)).toBeFocused();
+});
+
+test("One sort menu picks a sort and its time range at once @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  const sort = browser(page).getByRole("button", { name: /^Sort/ });
+  await sort.click();
+  await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
+  if (!isPhone(page)) await expect(sort).toHaveText("Top · This Week");
+  await sort.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemradio", { name: "Hot", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
 });
 
 test("A pasted share link opens its post @shared", async ({ page }) => {
@@ -176,11 +207,13 @@ test("A post's subreddit and author link to their places in Browse @shared", asy
   await details.getByRole("link", { name: "u/heronwatcher", exact: true }).click();
   await expect(viewer(page)).toBeHidden();
   await expect(
-    browser(page).getByRole("heading", { name: "u/heronwatcher", exact: true }),
+    browser(page).getByRole("button", { name: "Places: u/heronwatcher", exact: true }),
   ).toBeVisible();
   // The address opens the place too, as a new tab does.
   await page.goto("/images?reddit=r/birds");
-  await expect(browser(page).getByRole("heading", { name: "r/birds", exact: true })).toBeVisible();
+  await expect(
+    browser(page).getByRole("button", { name: "Places: r/birds", exact: true }),
+  ).toBeVisible();
 });
 
 test("A gallery post imports all its pictures, then opens in the gallery @shared", async ({
@@ -274,7 +307,9 @@ test("Reddit opens as a feed under a header of two lines, searches and subreddit
   await expectCompact(page);
   await search(page).fill("r/herons");
   await search(page).press("Enter");
-  await expect(browser(page).getByRole("heading", { name: "r/herons", exact: true })).toBeVisible();
+  await expect(
+    browser(page).getByRole("button", { name: "Places: r/herons", exact: true }),
+  ).toBeVisible();
   await expect(post(page, "A heron at dawn")).toBeVisible();
   await expectCompact(page);
   await search(page).fill("heron");

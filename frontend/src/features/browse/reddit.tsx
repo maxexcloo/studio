@@ -217,7 +217,6 @@ export default function Reddit() {
       }
       tools={
         <Tools
-          reddit={reddit}
           savedSort={prefs.savedSort}
           onSavedSort={(savedSort: SavedSort) => savePrefs({ savedSort })}
         />

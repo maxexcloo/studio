@@ -48,11 +48,11 @@ export const SEARCH_SORTS = {
   top: "Top",
 } as const;
 export const PERIODS = {
-  hour: "Hour",
-  day: "Day",
-  week: "Week",
-  month: "Month",
-  year: "Year",
+  hour: "Past Hour",
+  day: "Today",
+  week: "This Week",
+  month: "This Month",
+  year: "This Year",
   all: "All Time",
 } as const;
 export type Sort = keyof typeof SORTS;
