@@ -112,7 +112,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       ((e.clientY - r.top) * canvas.height) / r.height,
     ] as const;
   };
-  // The Hand tool, or a second finger, pans; two fingers pinch.
+  // The Hand tool pans; two fingers pinch.
   const gesture = (e: PointerEvent) => {
     const before = pointers.get(e.pointerId);
     if (!before) return;
@@ -124,7 +124,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         now = Math.hypot(e.clientX - o.x, e.clientY - o.y);
       const r = canvas.getBoundingClientRect();
       if (was) zoom(now / was, (e.clientX + o.x) / 2 - r.left, (e.clientY + o.y) / 2 - r.top);
-    } else if (pointers.size === 1)
+    } else if (pointers.size === 1 && tool() === "hand")
       setView((v) => ({ ...v, x: v.x + e.clientX - before.x, y: v.y + e.clientY - before.y }));
   };
   const lift = (e: PointerEvent) => pointers.delete(e.pointerId);
@@ -143,8 +143,9 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     ctx.moveTo(...at(e, r));
     ctx.lineTo(...at(e, r));
     ctx.stroke();
+    // A second finger turns the stroke into a pinch, which moves the canvas, so the stroke ends.
     const move = (m: PointerEvent) => {
-      if (pointers.size > 1) return;
+      if (pointers.size > 1) return end();
       ctx.lineTo(...at(m, r));
       ctx.stroke();
     };
