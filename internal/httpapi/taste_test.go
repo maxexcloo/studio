@@ -262,7 +262,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	lines := strings.Join(steering.Lines(), "\n")
 	if err != nil || !strings.Contains(lines, "What they like: Warm palettes") || !strings.Contains(lines, "What they dislike: Busy scenes") ||
 		!strings.Contains(lines, "Never include these or anything equivalent: Clown, neon") ||
-		!strings.Contains(lines, "Use these models less: fixture-image") || !strings.Contains(lines, "Favourite shapes: Portrait 2:3") ||
+		!strings.Contains(lines, "Use these models less: fixture-image") || !strings.Contains(lines, "Favorite shapes: Portrait 2:3") ||
 		!strings.Contains(steering.Learnt, "Likes ") {
 		t.Fatalf("wrong steering: %s %+v %v", lines, steering, err)
 	}
@@ -275,7 +275,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("the prompt writer missed never-marked dislikes, or used likes while its area is off: %s", sent)
 	}
 	patch(`{"areas":["dream","suggestions","writing"]}`)
-	if sent := rewrite(); !strings.Contains(sent, "What they like: Warm palettes") || !strings.Contains(sent, "Favourite shapes: Portrait 2:3") {
+	if sent := rewrite(); !strings.Contains(sent, "What they like: Warm palettes") || !strings.Contains(sent, "Favorite shapes: Portrait 2:3") {
 		t.Fatalf("the prompt writer missed likes with its area on: %s", sent)
 	}
 	patch(`{"areas":["suggestions","writing"],"dislikes":{"text":"Busy scenes","refs":[{"kind":"words","id":"Clown","never":true}]}}`)
