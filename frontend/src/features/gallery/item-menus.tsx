@@ -105,7 +105,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const menus = {
     animate: useAnimateMenu(jobs, animating, suggestions, (m) =>
       compose(() => {
-        animate(m);
+        animate(m, suggestions.motionIdea(m));
         updateDraft({
           ...(choices.videoModel() && { model: choices.videoModel() }),
           seconds: choices.length(),

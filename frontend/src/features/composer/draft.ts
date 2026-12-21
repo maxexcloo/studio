@@ -351,11 +351,11 @@ export async function editPicture(m: StoreMedia, model?: string, undo = true) {
   );
 }
 
-/** Animate in Composer: the video draft starts from the item as its first frame. */
-export const animate = (m: StoreMedia) =>
+/** Animate in Composer: the video draft starts from the item as its first frame, with `prompt` if given. */
+export const animate = (m: StoreMedia, prompt = "") =>
   replaceDraft("video", {
     ...fresh("video"),
-    prompt: m.prompt ? `${m.prompt}, slow push in` : "",
+    prompt,
     references: [m.id],
     parentId: m.id,
   });

@@ -176,5 +176,10 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       ],
     };
   };
-  return { items, prepare, want };
+  /** The first motion idea already written for an image, if any. */
+  const motionIdea = (m: StoreMedia) => {
+    const data = queryClient.getQueryData<NextSteps>(key(m, "motion"));
+    return written(data) ? (data.motion?.[0]?.request ?? "") : "";
+  };
+  return { items, motionIdea, prepare, want };
 }
