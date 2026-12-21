@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ChevronDown, SlidersHorizontal } from "lucide";
+import { SlidersHorizontal } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -304,16 +304,6 @@ export function Dock() {
             <Show when={expanded()}>
               <RecentChip />
               <PromptTools />
-            </Show>
-            <Show when={expanded() && !held()}>
-              <Button
-                variant="ghost"
-                label="Collapse"
-                onClick={() => close()}
-                class="mr-0.5 shrink-0"
-              >
-                <Icon of={ChevronDown} />
-              </Button>
             </Show>
             <Show when={!expanded() && !(!desktop() && iterating())}>
               <Loading
