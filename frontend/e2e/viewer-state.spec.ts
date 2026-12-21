@@ -233,7 +233,7 @@ test("The viewer's menus open with their suggestions already asked for", async (
   });
   await viewNew(page, request);
   // No menu has opened, yet each one's suggestions are asked for.
-  await expect.poll(() => [...asked].sort()).toEqual(["", "edit", "recreate"]);
+  await expect.poll(() => [...asked].sort()).toEqual(["animate", "edit", "recreate"]);
   await action(page, "Edit").click();
   await expect(page.getByRole("menuitem", { name: "Suggested edit", exact: true })).toBeVisible();
 });

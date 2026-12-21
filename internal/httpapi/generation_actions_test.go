@@ -376,13 +376,16 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 	next := func(extra string, status int) draft {
 		return ask(fmt.Sprintf(`{"action":"next-steps","model":"fixture-chat","mediaId":%d%s}`, item.ID, extra), status)
 	}
-	if both := next("", 200); len(both.Steps) != 1 || both.Steps[0].Label != "Add Rain" || len(both.Motion) != 1 || both.Motion[0].Request != "A leaf drifts down and lands." {
-		t.Fatalf("next steps: %+v", both)
+	if steps := next("", 200); len(steps.Steps) != 1 || steps.Steps[0].Label != "Add Rain" || steps.Motion != nil {
+		t.Fatalf("next steps: %+v", steps)
+	}
+	if motion := next(`,"mode":"animate"`, 200); len(motion.Motion) != 1 || motion.Motion[0].Request != "A leaf drifts down and lands." || motion.Steps != nil {
+		t.Fatalf("animate next steps: %+v", motion)
 	}
 	if edits := next(`,"mode":"edit"`, 200); len(edits.Steps) != 1 || edits.Motion != nil {
 		t.Fatalf("edit next steps: %+v", edits)
 	}
-	next(`,"mode":"animate"`, 400)
+	next(`,"mode":"upscale"`, 400)
 	if _, err := f.db.DeleteMedia(t.Context(), 1, item.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +628,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		tokens              int
 	}
 	var calls []asked
-	statuses := []int{200, 200, 200, 400, 503}
+	statuses := []int{200, 200, 400, 503}
 	c := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model     string
@@ -662,8 +665,8 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	if steps, motion := ask("edit", 200); !slices.Equal(steps, four) || motion != nil {
 		t.Fatalf("edit next steps %v, motion %v, want four steps", steps, motion)
 	}
-	if steps, motion := ask("", 200); !slices.Equal(steps, four) || len(motion) != 3 {
-		t.Fatalf("next steps %v, motion %v, want four steps and one motion idea per approach", steps, motion)
+	if steps, motion := ask("animate", 200); steps != nil || len(motion) != 3 {
+		t.Fatalf("animate next steps %v, motion %v, want one motion idea per approach", steps, motion)
 	}
 	mu.Lock()
 	menus := []string{}
@@ -674,7 +677,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		menus = append(menus, call.menu)
 	}
 	mu.Unlock()
-	if slices.Sort(menus[1:]); !slices.Equal(menus, []string{"steps", "motion", "steps"}) {
+	if !slices.Equal(menus, []string{"steps", "motion"}) {
 		t.Fatalf("asked the gateway for %v, want one menu per call", menus)
 	}
 	ask("edit", 500)
@@ -685,8 +688,8 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(calls) != 5 || !slices.Equal(local(), []string{radiancefake.ChatModel, radiancefake.ChatModel}) {
-		t.Fatalf("asked the gateway %d times and Radiance %v, want 5 and the resident model twice", len(calls), local())
+	if len(calls) != 4 || !slices.Equal(local(), []string{radiancefake.ChatModel, radiancefake.ChatModel}) {
+		t.Fatalf("asked the gateway %d times and Radiance %v, want 4 and the resident model twice", len(calls), local())
 	}
 }
 

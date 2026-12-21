@@ -38,9 +38,9 @@ export const joinContext = (...parts: (string | undefined)[]) => {
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
   !!data && !("status" in data) && !("error" in data);
-/** Motion ideas come with an image's unnarrowed answer, as a video's changes do. */
+/** The mode Studio writes a menu's suggestions under: a video's only ones are unnarrowed. */
 const answerMode = (m: StoreMedia, mode: Mode) =>
-  mode === "motion" || m.kind !== "image" ? "" : mode;
+  m.kind !== "image" ? "" : mode === "motion" ? "animate" : mode;
 
 /**
  * The assistant's suggestions for an item's Edit, Recreate and Animate menus (`next-steps`), asked
