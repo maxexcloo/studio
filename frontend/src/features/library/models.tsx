@@ -185,7 +185,25 @@ export function Models() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="Models">
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="Models"
+        imports={
+          <ImportExport
+            items={[
+              ...browse({ civitai: "model", reddit: false }),
+              ...importRecord(),
+              {
+                section: "Export",
+                label: "Export Models",
+                icon: <Icon of={Download} />,
+                onSelect: () => location.assign("/api/plugins/library/export/models"),
+              },
+            ]}
+          />
+        }
+      >
         <SortMenu
           groups={SORTS}
           value={sorting.by}
@@ -196,18 +214,6 @@ export function Models() {
         />
         <ModelFilters filters={filters()} onFilter={onFilter} options={options()} />
         <Duplicates />
-        <ImportExport
-          items={[
-            ...browse({ civitai: "model", reddit: false }),
-            ...importRecord(),
-            {
-              section: "Export",
-              label: "Export Models",
-              icon: <Icon of={Download} />,
-              onSelect: () => location.assign("/api/plugins/library/export/models"),
-            },
-          ]}
-        />
       </Toolbar>
       <ModelFilterChips filters={filters()} onFilter={onFilter} />
       <Show

@@ -153,7 +153,39 @@ export function Loras() {
   };
   return (
     <>
-      <Toolbar q={q()} onQ={setQ} noun="LoRAs">
+      <Toolbar
+        q={q()}
+        onQ={setQ}
+        noun="LoRAs"
+        imports={
+          <ImportExport
+            items={[
+              ...browse({ civitai: "lora", reddit: false }),
+              ...importRecord(),
+              {
+                section: "Export",
+                label: "Export LoRAs",
+                icon: <Icon of={Download} />,
+                onSelect: () => location.assign("/api/plugins/library/export/loras"),
+              },
+              ...(hasPlugin(me, "civitai")
+                ? [
+                    {
+                      section: "Updates",
+                      label: "Check for Updates",
+                      icon: <Icon of={RefreshCw} />,
+                      hint: checked()
+                        ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
+                        : undefined,
+                      disabled: check.isPending,
+                      onSelect: () => check.mutate(),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        }
+      >
         <SortMenu
           groups={SORTS}
           value={sorting.by}
@@ -221,32 +253,6 @@ export function Loras() {
             ]}
           />
         </FilterPopup>
-        <ImportExport
-          items={[
-            ...browse({ civitai: "lora", reddit: false }),
-            ...importRecord(),
-            {
-              section: "Export",
-              label: "Export LoRAs",
-              icon: <Icon of={Download} />,
-              onSelect: () => location.assign("/api/plugins/library/export/loras"),
-            },
-            ...(hasPlugin(me, "civitai")
-              ? [
-                  {
-                    section: "Updates",
-                    label: "Check for Updates",
-                    icon: <Icon of={RefreshCw} />,
-                    hint: checked()
-                      ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
-                      : undefined,
-                    disabled: check.isPending,
-                    onSelect: () => check.mutate(),
-                  },
-                ]
-              : []),
-          ]}
-        />
       </Toolbar>
       <ActiveFilters active={status() || rating() || family() || role() || uncensored()}>
         <Show when={status()}>
