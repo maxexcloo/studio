@@ -1,17 +1,16 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 
-import { documentScroller, keepPlace, placeOf, scrollWithWindow } from "../../lib/document-scroll";
+import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
 import { leaving, page, scrollers } from "../shell/pages";
-import { BESIDE, usePaneSwipe } from "../shell/pane-swipe";
 import { current, deleting, setCurrent, setDeleting, setShown, shown } from "./current";
 import { ChatKeys } from "./keys";
-import { handover, setHandover } from "./links";
+import { handover } from "./links";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
 import { Thread } from "./thread";
@@ -137,18 +136,16 @@ function Dialogs() {
 /**
  * A phone's list and open chat, one showing at a time in the page's flow so the window scrolls it
  * (lib/document-scroll.ts), each keeping its own place. The route picks the pane (`/chat` is the
- * list); a sideways drag slides the other in beside it (shell/pane-swipe.ts).
+ * list), while sideways swipes always move between app pages.
  */
 function PhonePanes() {
   const location = useLocation();
-  const navigate = useNavigate();
   // A tab that slides Chat's list away keeps it showing until it has gone.
   const atList = createMemo<boolean>((was) =>
     page() === "chat"
       ? location.pathname === "/chat" && !handover()
       : leaving()?.page === "chat" && !!was,
   );
-  let root!: HTMLDivElement, list!: HTMLElement, thread!: HTMLElement;
   const key = (listed: boolean) => (listed ? "chat:list" : `chat:${shown() ?? "new"}`);
   createEffect(
     () => (page() === "chat" ? key(atList()) : undefined),
@@ -158,37 +155,19 @@ function PhonePanes() {
       return scrollWithWindow("page", owner);
     },
   );
-  usePaneSwipe({
-    page: "chat",
-    root: () => root,
-    list: () => list,
-    item: () => thread,
-    atList,
-    placeOf: (listed) => placeOf(key(listed)),
-    keepPlace: (listed, top) => keepPlace(key(listed), top),
-    show: (toList) => {
-      if (!toList) return navigate(`/chat/${shown() ?? "new"}`, { replace: true, scroll: false });
-      setHandover(undefined);
-      navigate("/chat", { replace: true, scroll: false });
-    },
-  });
   return (
-    <div ref={root} class="flex min-w-0 flex-1 touch-pan-y">
+    <div class="flex min-w-0 flex-1 touch-pan-y">
       <section
-        ref={list}
         aria-label="Chats"
+        hidden={!atList()}
         inert={!atList()}
-        class={["flex min-w-0 flex-1 flex-col", !atList() && BESIDE]}
+        class="flex min-w-0 flex-1 flex-col"
       >
         <div class="flex flex-1 flex-col px-3 pt-2 pb-(--safe-bottom)">
           <ChatList />
         </div>
       </section>
-      <section
-        ref={thread}
-        inert={atList()}
-        class={["flex min-w-0 flex-1 flex-col", atList() && BESIDE]}
-      >
+      <section hidden={atList()} inert={atList()} class="flex min-w-0 flex-1 flex-col">
         <Loading fallback={<LoadingState label="Loading Chat" />}>
           <Open />
         </Loading>

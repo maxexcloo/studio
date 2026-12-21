@@ -55,25 +55,24 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   await expect(page).toHaveURL(/\/audio$/);
 });
 
-test("A chat lies between its list and Iterate, and Iterate swipes straight through", async ({
+test("Swiping crosses Chat and Iterate cleanly without opening their lists", async ({
   page,
   request,
 }) => {
   const { id, title } = await createChat(request, "Swiped Along");
   await openChat(page, { id, title });
+  // Swiping right at Chat's open thread stops at the first page instead of opening the list.
+  await right(page, 300);
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await left(page, 300);
   await expect(page).toHaveURL(/\/iterate$/);
   await left(page, 300);
   await expect(page).toHaveURL(/\/images$/);
-  // Swiping right crosses Iterate in one swipe without trapping on the Trails list.
+  // Swiping right crosses Iterate in one swipe back to the open chat.
   await right(page, 300);
   await expect(page).toHaveURL(/\/iterate$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  await right(page, 300);
-  await expect(page).toHaveURL(/\/chat$/);
-  await right(page, 300);
-  await expect(page).toHaveURL(/\/chat$/);
   await clean(page);
 });
 
@@ -261,11 +260,6 @@ test.describe("On iOS", () => {
     await tall(page);
     for (const name of ["Chat", "Iterate", "Images", "Videos", "Audio", "Dream"]) {
       if (name !== "Chat") await carried(page, 330, 60, 300);
-      // Chat's tab took it to the list, which the chat lies beside.
-      if (name === "Iterate") {
-        await expect(page).toHaveURL(/\/chat\/new$/);
-        await carried(page, 330, 60, 300);
-      }
       await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
       await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
       await clean(page);
