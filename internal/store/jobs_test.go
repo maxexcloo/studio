@@ -35,9 +35,13 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	}
 	upscale := func(model string) Job {
 		t.Helper()
+		request := `{"scale":2}`
+		if model == "swinir" {
+			request = `{"target":256}`
+		}
 		var job int64
 		if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,parent_id,status,action,created_at,updated_at)
-			VALUES (?,'upscale',?,'{}',?,'running','upscale',0,0) RETURNING id`, a.ID, model, image).Scan(&job); err != nil {
+			VALUES (?,'upscale',?,?,?,'running','upscale',0,0) RETURNING id`, a.ID, model, request, image).Scan(&job); err != nil {
 			t.Fatal(err)
 		}
 		return Job{ID: job, AccountID: a.ID, Kind: "upscale", Request: []byte("{}")}
@@ -57,8 +61,8 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Upscale{
-		{ID: second.Results[0].ID, Model: "swinir", Width: 256, Height: 256, CreatedAt: list[0].CreatedAt},
-		{ID: first.Results[0].ID, Model: "realesrgan", Width: 128, Height: 128, CreatedAt: list[1].CreatedAt},
+		{ID: second.Results[0].ID, Model: "swinir", Target: 256, Width: 256, Height: 256, CreatedAt: list[0].CreatedAt},
+		{ID: first.Results[0].ID, Model: "realesrgan", Scale: 2, Width: 128, Height: 128, CreatedAt: list[1].CreatedAt},
 	}
 	if !slices.Equal(list, want) {
 		t.Fatalf("upscales = %+v, want %+v", list, want)
@@ -68,6 +72,19 @@ func TestUpscalesKeepEachCopyAndFollowDeletedImage(t *testing.T) {
 	}
 	if _, err := db.Upscales(ctx, other.ID, image); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("another account listed the upscales: %v", err)
+	}
+	// An earlier copy or the original can be shown instead, but never another item.
+	if item, err := db.ShowUpscale(ctx, a.ID, image, &first.Results[0].ID); err != nil || item.UpscaleID == nil || *item.UpscaleID != first.Results[0].ID {
+		t.Fatalf("showing the first upscale = %v, %v", item.UpscaleID, err)
+	}
+	if item, err := db.ShowUpscale(ctx, a.ID, image, nil); err != nil || item.UpscaleID != nil {
+		t.Fatalf("showing the original = %v, %v", item.UpscaleID, err)
+	}
+	if _, err := db.ShowUpscale(ctx, a.ID, image, &image); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("showed an item that isn't an upscale: %v", err)
+	}
+	if _, err := db.ShowUpscale(ctx, a.ID, image, &second.Results[0].ID); err != nil {
+		t.Fatal(err)
 	}
 	// Deleting the latest copy makes the one before it the latest.
 	if _, err := db.DeleteMedia(ctx, a.ID, second.Results[0].ID); err != nil {

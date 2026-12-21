@@ -2356,6 +2356,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/media/{id}/upscale": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "upscaleId"?: number | null; };
+    response: StoreMedia;
+    transport: "json";
+  };
   "PUT /api/media/{id}/verdict": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3132,7 +3140,7 @@ export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
-export type StoreUpscale = { "createdAt": number; "height": number; "id": number; "model": string; "modelName": string; "width": number; };
+export type StoreUpscale = { "createdAt": number; "height": number; "id": number; "model": string; "modelName": string; "scale"?: number; "target"?: number; "width": number; };
 
 export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 

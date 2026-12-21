@@ -84,6 +84,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/media/{id}/mask", a.authenticated(a.mask))
 	mux.HandleFunc("PATCH /api/media/{id}", a.authenticated(a.editMedia))
 	mux.HandleFunc("PUT /api/media/{id}/verdict", a.authenticated(a.verdict))
+	mux.HandleFunc("PUT /api/media/{id}/upscale", a.authenticated(a.showUpscale))
 	mux.HandleFunc("DELETE /api/media/{id}/verdict", a.authenticated(a.verdict))
 	mux.HandleFunc("POST /api/media/{id}/report", a.authenticated(a.report))
 	mux.HandleFunc("GET /api/media/{id}/derived", a.authenticated(a.derived))
