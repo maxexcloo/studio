@@ -1,7 +1,7 @@
 import { Columns2, Dices } from "lucide";
 import { For, Show } from "solid-js";
 
-import { useLibraryItems } from "../../queries/library";
+import { useLoraTitle } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -30,8 +30,7 @@ const seeds = (n: number) =>
 /** The Compare chip (images): one setting varies across a set of runs that open side by side. */
 export function CompareChip() {
   const { list, current } = useCurrent();
-  const entries = useLibraryItems(() => "loras");
-  const titleOf = (name: string) => entries.data?.find((e) => e.id === name)?.name || name;
+  const titleOf = useLoraTitle();
   const c = () => draft().compare;
   const set = (patch: Partial<Compare>) => updateDraft({ compare: { ...c()!, ...patch } });
   const toggle = (v: string) =>
