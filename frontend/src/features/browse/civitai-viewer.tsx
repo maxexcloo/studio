@@ -1,21 +1,16 @@
-import {
-  Bookmark,
-  Clapperboard,
-  Download,
-  ExternalLink,
-  Image,
-  Paperclip,
-  RefreshCw,
-  WandSparkles,
-} from "lucide";
+import { Bookmark, Download, ExternalLink, Image, WandSparkles } from "lucide";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { importCivitaiMedia } from "../../queries/browse";
+import { Icon } from "../../ui/icon";
+import { updateDraft } from "../composer/draft";
 import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
-import { ExternalViewer, type ExternalItem } from "./external-viewer";
+import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
+import { useStudioActions } from "./studio-actions";
 
 /** Civitai's images and videos in the viewer, stepping through the listing as it loads. */
 export function CivitaiViewer(props: {
@@ -28,6 +23,7 @@ export function CivitaiViewer(props: {
   onClose: () => void;
 }) {
   const saved = useSaved();
+  const studio = useStudioActions();
   const items = (): ExternalItem[] =>
     props.items.map((m) => ({
       key: String(m.id),
@@ -43,31 +39,55 @@ export function CivitaiViewer(props: {
       title: mediaName(m),
       subtitle: m.baseModel,
     }));
-  const actions = (i: number) => {
+  // Studio's create menus first, as in the gallery's viewer, then Civitai's own.
+  const actions = (i: number): ExternalAction[] => {
     const item = props.items[i];
     if (!item) return [];
     const ref = { kind: "media" as const, id: item.id, name: mediaName(item) };
-    const busy = props.handoff.busy();
-    const use = (as: Parameters<Handoff["use"]>[1]) => () => props.handoff.use(item, as);
+    const on = !!saved.of(ref);
     return [
+      ...studio({
+        key: String(item.id),
+        kind: item.kind === "video" ? "video" : "image",
+        prompt: item.generation?.prompt,
+        imported: item.mediaId,
+        take: () => importCivitaiMedia(item.id),
+        // Recreating in the composer takes the LoRAs it used that are installed here too.
+        after: (row) =>
+          row === "Recreate in Composer"
+            ? props.handoff.recipe(item).then((made) => () => updateDraft(made))
+            : undefined,
+      }),
       item.mediaId
-        ? { label: "View in Gallery", icon: Image, run: () => props.handoff.inGallery(item) }
-        : { label: "Import", icon: Download, busy, run: use("import") },
+        ? {
+            label: "View in Gallery",
+            icon: <Icon of={Image} />,
+            run: () => props.handoff.inGallery(item),
+          }
+        : {
+            label: "Import",
+            icon: <Icon of={Download} />,
+            busy: props.handoff.busy(),
+            run: () => props.handoff.use(item, "import"),
+          },
       ...(item.generation?.prompt
-        ? [{ label: "Use Prompt", icon: WandSparkles, run: () => props.handoff.usePrompt(item) }]
+        ? [
+            {
+              label: "Use Prompt",
+              icon: <Icon of={WandSparkles} />,
+              run: () => props.handoff.usePrompt(item),
+            },
+          ]
         : []),
-      { label: "Animate", icon: Clapperboard, busy, creates: true, run: use("animate") },
-      { label: "Recreate", icon: RefreshCw, busy, creates: true, run: use("recreate") },
-      { label: "Reference", icon: Paperclip, busy, creates: true, run: use("reference") },
       {
         label: "Save",
-        icon: Bookmark,
-        on: !!saved.of(ref),
+        icon: <Icon of={Bookmark} class={{ "fill-current": on }} />,
+        on,
         run: () => saved.toggle(ref),
       },
       {
         label: "Open on Civitai",
-        icon: ExternalLink,
+        icon: <Icon of={ExternalLink} />,
         run: () => open(item.source, "_blank", "noreferrer"),
       },
     ];

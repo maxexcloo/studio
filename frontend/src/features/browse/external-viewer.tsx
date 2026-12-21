@@ -1,7 +1,7 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, X, type IconNode } from "lucide";
+import { Info, X } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
@@ -9,6 +9,7 @@ import { sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
@@ -38,15 +39,19 @@ export type ExternalItem = {
   subtitle?: string;
 };
 
-type ExternalAction = {
+export type ExternalAction = {
   label: string;
-  icon: IconNode;
-  run: () => unknown;
+  icon: JSX.Element;
+  /** Runs the action, unless it opens `items` as a menu. */
+  run?: () => unknown;
+  items?: () => MenuItem[];
+  /** Runs as its menu is about to open. */
+  onOpen?: () => void;
   busy?: boolean;
-  /** Shows as a toggle, filled while on. */
+  /** Shows as a toggle, shaded while on. */
   on?: boolean;
-  /** Carries it into the composer, as the gallery viewer's create menus do: named where there's room. */
-  creates?: boolean;
+  /** Actions in a row with the same group sit together; `create` names its own where there's room. */
+  group?: string;
 };
 
 const typing = (t: EventTarget | null) =>
@@ -70,6 +75,54 @@ const slide = (m: ExternalItem): SlideData =>
         height: m.height ?? 0,
         alt: m.title,
       };
+
+/** One action of the bar: named in the create group, else an icon; a menu where it has rows. */
+function Action(props: { action: ExternalAction }) {
+  const named = () => props.action.group === "create";
+  const button = (p: object) => (
+    <Show
+      when={named()}
+      fallback={
+        <ActionButton
+          {...p}
+          label={props.action.label}
+          on={props.action.on}
+          class="aria-pressed:bg-on-media/15"
+          disabled={props.action.busy}
+        >
+          {props.action.icon}
+        </ActionButton>
+      }
+    >
+      <NamedAction
+        {...p}
+        label={props.action.label}
+        icon={props.action.icon}
+        menu={!!props.action.items}
+        disabled={props.action.busy}
+      />
+    </Show>
+  );
+  return (
+    <Show when={props.action.items} fallback={button({ onClick: () => props.action.run?.() })}>
+      {(items) => (
+        <span
+          class="contents"
+          onPointerOver={() => props.action.onOpen?.()}
+          onFocusIn={() => props.action.onOpen?.()}
+          onClick={() => props.action.onOpen?.()}
+        >
+          <Menu
+            label={props.action.label}
+            placement={named() ? "top-start" : "top-end"}
+            items={items()}
+            trigger={button}
+          />
+        </span>
+      )}
+    </Show>
+  );
+}
 
 /**
  * The viewer for media from an outside source, as Studio's own: the media between two solid bars,
@@ -95,6 +148,14 @@ export function ExternalViewer(props: {
   let pswp: PhotoSwipe | undefined;
   const item = () => props.items[index()];
   const actions = () => props.actions(index());
+  const groups = createMemo(() =>
+    actions().reduce<ExternalAction[][]>((all, a) => {
+      const last = all.at(-1);
+      if (last && last[0]!.group === a.group) last.push(a);
+      else all.push([a]);
+      return all;
+    }, []),
+  );
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -322,44 +383,17 @@ export function ExternalViewer(props: {
             class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
-            {/* As the gallery viewer's bar: what goes to the composer by name, then the rest as icons. */}
+            {/* As the gallery viewer's bar: the create menus by name, then the rest as icons, by group. */}
             <div class={["flex w-full py-1", desktop() ? "px-14" : "px-1"]}>
               <div class="@container flex min-w-0 flex-1 justify-center">
                 <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
-                  <For each={[true, false]} keyed={false}>
-                    {(creates) => (
-                      <Show when={actions().some((a) => !!a.creates === creates())}>
-                        <div class="flex flex-wrap items-center justify-center gap-0.5">
-                          <For
-                            each={actions().filter((a) => !!a.creates === creates())}
-                            keyed={false}
-                          >
-                            {(a) => (
-                              <Show
-                                when={creates()}
-                                fallback={
-                                  <ActionButton
-                                    label={a().label}
-                                    on={a().on}
-                                    class="aria-pressed:bg-on-media/15"
-                                    disabled={a().busy}
-                                    onClick={() => a().run()}
-                                  >
-                                    <Icon of={a().icon} class={{ "fill-current": !!a().on }} />
-                                  </ActionButton>
-                                }
-                              >
-                                <NamedAction
-                                  label={a().label}
-                                  icon={<Icon of={a().icon} />}
-                                  disabled={a().busy}
-                                  onClick={() => a().run()}
-                                />
-                              </Show>
-                            )}
-                          </For>
-                        </div>
-                      </Show>
+                  <For each={groups()} keyed={false}>
+                    {(group) => (
+                      <div class="flex flex-wrap items-center justify-center gap-0.5">
+                        <For each={group()} keyed={false}>
+                          {(a) => <Action action={a()} />}
+                        </For>
+                      </div>
                     )}
                   </For>
                 </div>

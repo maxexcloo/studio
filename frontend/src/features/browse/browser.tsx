@@ -1,3 +1,4 @@
+import { useBeforeLeave } from "@solidjs/router";
 import { lazy, Loading, Match, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -25,6 +26,9 @@ export function Browser() {
     const s = browsing();
     return s && hasPlugin(me, s) ? s : undefined;
   };
+  // Studio's own actions that open another page, such as the composer, leave Browse for it; the
+  // pages beneath only replace their address, which keeps it.
+  useBeforeLeave((e) => !e.options?.replace && browsing() && setBrowsing(undefined));
   return (
     <Show when={source()}>
       {(s) => (

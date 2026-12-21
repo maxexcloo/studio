@@ -338,6 +338,7 @@ export function useReddit() {
     remove,
     saved,
     saveFeeds,
+    take,
     toggleSaved,
     use,
     usePrompt,
