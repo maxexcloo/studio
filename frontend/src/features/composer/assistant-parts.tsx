@@ -104,8 +104,12 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
         }
       >
         <For
-          each={byLabel(suggestions.data ?? [])}
-          fallback={<p class="px-3 py-2 text-xs text-muted">No suggestions right now.</p>}
+          each={byLabel(suggestions.data?.list ?? [])}
+          fallback={
+            <p class="truncate px-3 py-2 text-xs text-muted" title={suggestions.data?.error}>
+              {suggestions.data?.error ?? "No suggestions right now."}
+            </p>
+          }
         >
           {(s) => (
             <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(s.text)}>
@@ -120,7 +124,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
       <Choice
         lead={<Icon of={RefreshCw} />}
         onClick={() => {
-          setOffered(suggestions.data?.map((s) => s.label) ?? []);
+          setOffered(suggestions.data?.list.map((s) => s.label) ?? []);
           setRound((r) => r + 1);
         }}
       >
@@ -148,7 +152,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
   );
   // With no ideas (or Taste disabled) the section leaves the menu rather than saying so.
   return (
-    <Show when={on() && (ideas.isPending || ideas.data?.length)}>
+    <Show when={on() && (ideas.isPending || ideas.data?.list.length)}>
       <div>
         <Section label="Prompt Ideas" />
         <Loading
@@ -159,7 +163,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
             </p>
           }
         >
-          <For each={byLabel(ideas.data ?? [])}>
+          <For each={byLabel(ideas.data?.list ?? [])}>
             {(i) => (
               <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(i.text, i.label)}>
                 <span class="block truncate">{i.label}</span>
@@ -173,7 +177,7 @@ export function Ideas(props: { model: string; pick: (prompt: string, label: stri
         <Choice
           lead={<Icon of={RefreshCw} />}
           onClick={() => {
-            setOffered(ideas.data?.map((i) => i.label) ?? []);
+            setOffered(ideas.data?.list.map((i) => i.label) ?? []);
             setRound((r) => r + 1);
           }}
         >
