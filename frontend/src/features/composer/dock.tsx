@@ -372,11 +372,11 @@ export function Dock() {
               <Loading
                 fallback={
                   <Show when={expanded()}>
-                    {/* As tall as the desktop panel's row of chips and row of actions, so it gives way without a jump. */}
+                    {/* As tall as the desktop panel's single row of chips and actions, so it gives way without a jump. */}
                     <LoadingState
                       compact
                       label="Loading Models"
-                      class={desktop() ? "h-20 py-0" : undefined}
+                      class={desktop() ? "h-10 py-0" : undefined}
                     />
                   </Show>
                 }

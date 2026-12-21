@@ -191,12 +191,12 @@ function Expanded(props: PanelProps) {
         </div>
       </Show>
       <ReferenceStrip />
-      {/* The chips on their own lines, then the output switch, Clear and Generate. */}
-      <div class={desktop() ? "space-y-2" : "space-y-1"}>
+      {/* One wrapping row of chips and actions (right-aligned); phones keep actions on their own footer row. */}
+      <div class={["flex flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}>
         <div
           role="group"
           aria-label="Generation Inputs"
-          class={["flex min-w-0 flex-1 flex-wrap", desktop() ? "gap-1.5" : "gap-1"]}
+          class={["flex min-w-0 flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}
         >
           <CompactChips value={desktop}>
             <Show when={iterating() && hasPlugin(me, "chat")}>
@@ -241,11 +241,16 @@ function Expanded(props: PanelProps) {
         <div
           role="group"
           aria-label="Generation Actions"
-          class={["flex items-center gap-1", { "min-h-11 flex-wrap": !desktop() }]}
+          class={[
+            "ml-auto flex shrink-0 items-center gap-1",
+            { "min-h-11 w-full flex-wrap": !desktop() },
+          ]}
         >
           <NextFrame when={props.flush}>
             {output()}
-            <span class="flex-1" />
+            <Show when={!desktop()}>
+              <span class="flex-1" />
+            </Show>
             <ClearUndoButton
               clear={() => {
                 leaveModes();
