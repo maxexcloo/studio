@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
-import { Errored, For, Loading, onSettled, Show } from "solid-js";
+import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { follow } from "../../lib/link";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
@@ -9,6 +9,7 @@ import { desktop, touchOnly, wide } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion } from "../../theme/motion";
+import { CivitaiLogo, CivitaiMark, RedditLogo, RedditMark } from "../../ui/brand-marks";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { Icon } from "../../ui/icon";
@@ -166,7 +167,7 @@ const WORDMARK =
   "text-[1.4375rem] leading-none font-[750] tracking-[-0.03em] whitespace-nowrap font-stretch-[112%]";
 
 /**
- * Studio's mark, the same on Studio, Civitai and Reddit, opens the switch between them; while no
+ * The logo of the site in view, Studio, Civitai or Reddit, opens the switch between them; while no
  * outside browser runs it goes to Images (scrolling it to the top there).
  */
 export function Wordmark(props: { crowded?: boolean }) {
@@ -202,9 +203,34 @@ export function Wordmark(props: { crowded?: boolean }) {
         { "max-[389px]:hidden": props.crowded },
       ]}
     >
-      {/* The full wordmark on desktop; phones keep the S from the icon beside the tabs. */}
-      <Show when={desktop()} fallback={<Mark class="h-5" />}>
-        <span class={WORDMARK}>Studio.</span>
+      {/* The site's full logo on desktop, both browsers' as wide so switching between them keeps the
+      search in place; phones keep the mark alone, in a box taking the room Studio's own mark takes. */}
+      <Show
+        when={desktop()}
+        fallback={
+          <span class="-mx-0.5 flex w-5 justify-center">
+            <Switch fallback={<Mark class="h-5" />}>
+              <Match when={browsing() === "civitai"}>
+                <CivitaiMark />
+              </Match>
+              <Match when={browsing() === "reddit"}>
+                <RedditMark />
+              </Match>
+            </Switch>
+          </span>
+        }
+      >
+        <Switch fallback={<span class={WORDMARK}>Studio.</span>}>
+          <Match when={browsing() === "civitai"}>
+            {/* Wrapped, as the button pulls its own icons in at the sides. */}
+            <span class="w-28 shrink-0">
+              <CivitaiLogo class="block h-6 w-full" />
+            </span>
+          </Match>
+          <Match when={browsing() === "reddit"}>
+            <RedditLogo class="w-28 shrink-0" />
+          </Match>
+        </Switch>
       </Show>
       <Show when={menu}>
         <Icon of={ChevronDown} class="-ml-0.5 size-3.5 text-muted" />
