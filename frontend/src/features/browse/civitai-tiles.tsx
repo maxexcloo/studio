@@ -122,7 +122,7 @@ function Tile(props: {
         // Edge to edge, its focus ring sits inside it, over the picture.
         flush()
           ? "after:pointer-events-none after:absolute after:inset-0 after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus"
-          : "rounded-tile focus-visible:ring-2 focus-visible:ring-focus",
+          : "focus-visible:ring-2 focus-visible:ring-focus md:rounded-tile",
         props.class,
       ].join(" ")}
     >
@@ -315,7 +315,7 @@ export function FeedCard(
   return (
     <article
       data-tile={model() ? `model:${model()!.id}` : `media:${item()!.id}`}
-      class="relative flex size-full flex-col overflow-hidden rounded-lg bg-surface"
+      class="relative flex size-full flex-col overflow-hidden bg-surface md:rounded-lg"
     >
       <div
         class="flex shrink-0 items-center gap-3 px-4"

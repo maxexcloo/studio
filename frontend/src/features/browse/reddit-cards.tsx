@@ -180,7 +180,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
   return (
     <article
       data-post={props.post.id}
-      class={["group relative overflow-hidden bg-surface", { "rounded-tile": !flush() }]}
+      class="group relative overflow-hidden bg-surface md:rounded-tile"
     >
       <CardLink
         href={props.reddit.link(props.post)}
@@ -193,7 +193,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
           // Edge to edge, its focus ring sits over the picture.
           flush()
             ? "after:pointer-events-none after:absolute after:inset-0 after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus"
-            : "rounded-tile focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset",
+            : "focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset md:rounded-tile",
         ].join(" ")}
       >
         <div
@@ -382,7 +382,10 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
   return (
     <article
       data-post={props.post.id}
-      class={["relative overflow-hidden rounded-lg", props.selected ? "bg-default" : "bg-surface"]}
+      class={[
+        "relative overflow-hidden md:rounded-lg",
+        props.selected ? "bg-default" : "bg-surface",
+      ]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
         <div class={["flex items-center gap-3", above()]} inert={props.selecting}>

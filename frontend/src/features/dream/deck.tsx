@@ -190,6 +190,7 @@ export function Deck(props: {
         media={c().media}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}
+        edge={!props.review}
         controls={controls()}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
