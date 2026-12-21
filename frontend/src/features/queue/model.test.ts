@@ -112,11 +112,35 @@ test("failure explains common causes plainly without leaking raw provider errors
   ).toBe("Blocked by content moderation.");
   expect(
     failure(job(2, 2, "failed", { kind: "video", error: "cloud video ended with status expired" })),
-  ).toBe("Timed out before this video finished.");
+  ).toBe("Timed out before this video finished. Try again or switch models.");
   expect(
     failure(job(3, 3, "failed", { kind: "video", error: "cloud video ended with status failed" })),
-  ).toBe("The service failed to finish this video. Try again.");
+  ).toBe("The service failed to finish this video. Try again or switch models.");
   expect(
-    failure(job(4, 4, "failed", { kind: "image", error: "fixture image generation failed" })),
+    failure(
+      job(4, 4, "failed", { kind: "image", error: "no model 'kromafine' is served here (404)" }),
+    ),
+  ).toBe("That model isn't available right now. Try another model.");
+  expect(
+    failure(
+      job(5, 5, "failed", {
+        kind: "image",
+        error: "The generator refused this run — check its settings",
+      }),
+    ),
+  ).toBe("Prompt, size, reference or length isn't supported for this image.");
+  expect(
+    failure(job(6, 6, "failed", { kind: "image", error: "The model took too long to load" })),
+  ).toBe("Timed out before this image finished. Try again or switch models.");
+  expect(
+    failure(
+      job(7, 7, "failed", {
+        kind: "image",
+        error: "Out of memory — try a smaller size or fewer images",
+      }),
+    ),
+  ).toBe("Not enough memory right now. Try a smaller size, fewer outputs, or try again shortly.");
+  expect(
+    failure(job(8, 8, "failed", { kind: "image", error: "fixture image generation failed" })),
   ).toBe("Couldn't make this image.");
 });

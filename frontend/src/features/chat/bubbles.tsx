@@ -22,7 +22,7 @@ import { VersionSteps } from "./versions";
 export const Fold = (props: { label: string; text: string; busy?: boolean }) => {
   let details!: HTMLDetailsElement;
   return (
-    <details ref={details} class="group text-sm text-muted">
+    <details ref={details} class="group below-bars text-sm text-muted">
       <summary class="flex min-h-8 cursor-pointer list-none items-center gap-1 hover:text-foreground">
         <span class={{ "animate-pulse": props.busy }}>{props.label}</span>
         <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
@@ -33,8 +33,10 @@ export const Fold = (props: { label: string; text: string; busy?: boolean }) => 
           if (window.getSelection()?.toString()) return;
           e.stopPropagation();
           details.open = false;
-          if (details.getBoundingClientRect().top < 80)
-            details.scrollIntoView({ block: "nearest" });
+          const scroller = details.closest(".pane");
+          const visibleTop = scroller ? scroller.getBoundingClientRect().top + 16 : 112;
+          if (details.getBoundingClientRect().top < visibleTop)
+            details.scrollIntoView({ block: "start" });
         }}
       >
         {props.text}
@@ -92,7 +94,9 @@ export function Reply(props: {
   const name = () => {
     const model = props.message.stats?.model;
     return (
-      model && (chatModels.data?.find((m) => m.id === model)?.name ?? modelName(models.data, model))
+      model &&
+      ((chatModels.isSuccess ? chatModels.data?.find((m) => m.id === model)?.name : undefined) ??
+        modelName(models.isSuccess ? models.data : undefined, model))
     );
   };
   return (
@@ -131,7 +135,7 @@ export function Reply(props: {
             message={props.message}
             text={props.text}
             busy={props.busy}
-            extra={[
+            extra={() => [
               makeImages(props.id, props.text),
               {
                 label: "Regenerate With…",
@@ -148,6 +152,7 @@ export function Reply(props: {
                 variant="ghost"
                 size="sm"
                 label="Regenerate"
+                disabled={props.busy}
                 onClick={() =>
                   regenerate.mutate({
                     id: props.id,
@@ -177,6 +182,7 @@ export const Said = (props: { message: ChatMessage }) => (
 /** Your message; Edit answers it again as a new version, keeping this one. */
 export function Mine(props: { id: string; message: ChatMessage; model?: string; busy: boolean }) {
   const tap = useTapToShow();
+  const regenerate = useRegenerate();
   const [editing, setEditing] = createSignal(false);
   createEffect(
     () => editAsked() === props.message.id,
@@ -192,6 +198,7 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
   const changed = () => !!text().trim() && text() !== (props.message.content ?? "");
   const cancel = () => {
     setEditing(false);
+    setText(props.message.content ?? "");
     edit.reset();
   };
   const save = () =>
@@ -218,6 +225,21 @@ export function Mine(props: { id: string; message: ChatMessage; model?: string; 
                 busy={props.busy}
               >
                 <VersionSteps id={props.id} versions={props.message.versions} busy={props.busy} />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label="Retry"
+                  disabled={props.busy}
+                  onClick={() =>
+                    regenerate.mutate({
+                      id: props.id,
+                      messageId: props.message.id,
+                      model: props.model,
+                    })
+                  }
+                >
+                  <Icon of={RefreshCw} />
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"

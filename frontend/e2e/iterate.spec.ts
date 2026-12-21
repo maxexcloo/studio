@@ -347,18 +347,19 @@ test("On a phone the list and the open trail scroll with the window, each to its
       .locator("[data-id]:not([inert] *)")
       .first(),
   ).toBeVisible();
-  // Taller than the screen whatever either holds.
+  // Taller than the screen whatever either holds; settle its resize before scrolling up.
   await page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  await frame();
+  await frame();
   const scrollY = () => page.evaluate(() => window.scrollY);
   const down = async (to: number) => {
     await page.evaluate((y) => scrollTo(0, y), to);
     await expect.poll(scrollY).toBe(to);
-    // Its place is kept as the scroll is heard.
-    await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
+    await frame();
   };
   const tab = page.getByRole("tab", { name: "Iterate", exact: true });
   await down(300);
-  // The trail's header stays in view beneath the top bar.
   await backToTrails(page);
   await expect(trailList(page)).toBeVisible();
   await expect.poll(scrollY).toBe(0);
@@ -367,8 +368,7 @@ test("On a phone the list and the open trail scroll with the window, each to its
   await expect(trailList(page)).toBeHidden();
   await expect.poll(scrollY).toBe(300);
   await tab.tap();
-  await expect.poll(scrollY).toBe(0);
-  await backToTrails(page);
+  await expect(trailList(page)).toBeVisible();
   await expect.poll(scrollY).toBe(200);
   await tab.tap();
   await expect.poll(scrollY).toBe(0);

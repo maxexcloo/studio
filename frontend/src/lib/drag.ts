@@ -103,6 +103,8 @@ export function drag(
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== id || !stop()) return;
+    d.x = e.clientX - x0;
+    d.y = e.clientY - y0;
     const first = samples.find((s) => e.timeStamp - s.t <= RECENT) ?? samples.at(-1)!,
       dt = e.timeStamp - first.t;
     d.vx = dt > 0 ? (d.x - first.x) / dt : 0;
@@ -156,17 +158,12 @@ type PanHandlers = {
   end: (dx: number, v: number) => void;
   /** Stopped by a second finger or the system. */
   cancel: () => void;
-  /** Ended, or turned out to be a scroll, without being taken. */
-  leave?: () => void;
 };
-
-/** The element whose pan holds the finger, which the ones around it then leave alone. */
-let holder: HTMLElement | undefined;
 
 /**
  * One-finger sideways pans inside an element with `touch-action: pan-y`, heard as touch events so
  * each move draws in the frame it arrives in. Once taken, moves are kept from the browser, so iOS
- * neither scrolls nor cancels the touch when it drifts. The innermost element's pan takes it.
+ * neither scrolls nor cancels the touch when it drifts.
  */
 export function pan(el: HTMLElement, h: PanHandlers) {
   let press: AbortController | undefined,
@@ -190,33 +187,28 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     startTarget = null;
     const was = taken;
     taken = false;
-    if (was) holder = undefined;
     return was;
   };
   const drop = () => {
     if (!press) return;
     if (stop()) h.cancel();
-    else h.leave?.();
-  };
-  const hold = () => {
-    taken = true;
-    holder = el;
   };
   const move = (e: TouchEvent) => {
+    if (e.touches.length !== 1) return drop();
     const t = e.touches[0]!;
     x = t.clientX;
     if (!taken) {
+      if (!e.cancelable) return drop();
       const dx = Math.abs(x - x0),
         dy = Math.abs(t.clientY - y0);
-      if (holder) return drop();
       if (Math.hypot(dx, dy) < PAN_SLOP) return;
       if (dx < dy * PAN_LEAD || !startTarget || !h.take(x - x0, startTarget)) return drop();
-      hold();
+      taken = true;
       // Moves from here, so the page doesn't jump by the slop and velocity reflects the real drag.
       x0 = x;
       speed.reset();
       speed.add(e.timeStamp, x);
-      if (e.cancelable) e.preventDefault();
+      e.preventDefault();
       h.move(0);
       return;
     }
@@ -229,7 +221,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
   };
   const end = (e: TouchEvent) => {
     const pending = frame !== 0;
-    if (!stop()) return h.leave?.();
+    if (!stop()) return;
     // No click follows a swipe.
     if (e.cancelable) e.preventDefault();
     if (pending) h.move(x - x0);
@@ -240,7 +232,6 @@ export function pan(el: HTMLElement, h: PanHandlers) {
     (e) => {
       if (e.touches.length !== 1) return drop();
       drop();
-      if (holder) return;
       const start = h.start(e);
       if (!start) return;
       const t = e.touches[0]!;
@@ -249,7 +240,7 @@ export function pan(el: HTMLElement, h: PanHandlers) {
       startTarget = e.target as Element | null;
       speed.reset();
       speed.add(e.timeStamp, x);
-      if (start === "caught") hold();
+      if (start === "caught") taken = true;
       press = new AbortController();
       const { signal } = press;
       // The touched element hears the rest even once a render has taken it off the page.
@@ -300,6 +291,7 @@ export function pullDown(
     if (e.touches.length !== 1) return cancel();
     const t = e.touches[0]!;
     if (!pulling) {
+      if (!e.cancelable) return void stop();
       const dx = t.clientX - x0,
         dy = t.clientY - y0;
       if (Math.hypot(dx, dy) < SLOP) return;

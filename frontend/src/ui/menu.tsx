@@ -144,7 +144,6 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
         const [side, setSide] = createSignal<Side>("right");
         const [subOpen, setSubOpen] = createSignal(false);
         let trigger: HTMLElement | undefined;
-        let backHandled = false;
         const closeSub = () => setSubOpen(false);
         return (
           <>
@@ -209,7 +208,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       el.addEventListener("pointerleave", keepStillOpen, { capture: true });
                     }}
                     disabled={item().disabled}
-                    onClick={() => !desktop() && subOpen() && closeSub()}
+                    onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
                     class={[row, { "text-danger": item().danger }]}
                   >
                     {item().icon ?? (indent() && <span class="icon shrink-0" />)}
@@ -220,6 +219,21 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
+                    {/* Blocks taps on the visible parent menu behind a phone submenu so closing it never fires a parent row. */}
+                    <Show when={!desktop() && subOpen()}>
+                      <div
+                        class="pointer-events-auto fixed inset-0 z-(--layer-submenu) cursor-pointer"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          swallowClick();
+                          closeSub();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          closeSub();
+                        }}
+                      />
+                    </Show>
                     <DropdownMenu.SubContent
                       ref={scrollList}
                       onPointerDownOutside={(e: CustomEvent<{ originalEvent?: PointerEvent }>) => {
@@ -240,16 +254,15 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                         <Show when={!desktop()}>
                           <button
                             type="button"
+                            aria-label="Back"
                             onPointerUp={(e) => {
-                              backHandled = true;
-                              queueMicrotask(() => (backHandled = false));
                               e.stopPropagation();
                               swallowClick();
                               closeSub();
                             }}
                             onClick={(e) => {
                               e.stopPropagation();
-                              if (!backHandled) closeSub();
+                              closeSub();
                             }}
                             class={[LIST_ITEM, "font-medium text-muted"]}
                           >
@@ -291,12 +304,12 @@ export function Menu(props: {
   // Without one, a modal menu's pointer-events on the body restyles the whole page as it opens.
   const [modal, setModal] = createSignal(false);
   const close = () => setOpen(false);
-  useOverlay(open, close);
+  const tap = useOverlay(open, close);
   let content: HTMLElement | undefined;
   const show = (next: boolean) => {
     if (next) {
       opening(close);
-      setModal(!!document.querySelector("[role=dialog]"));
+      setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
     } else closing(close);
     setOpen(next);
   };
@@ -311,6 +324,12 @@ export function Menu(props: {
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         onClick: first,
+        onKeyDown: (e: KeyboardEvent) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            first();
+          }
+        },
       })}
     >
       <DropdownMenu
@@ -322,9 +341,12 @@ export function Menu(props: {
       >
         <DropdownMenu.Trigger as={props.trigger} />
         <DropdownMenu.Portal>
-          {/* Catches the tap that closes a non-modal menu, which would otherwise act on what lies beneath. */}
-          <Show when={open() && !modal()}>
-            <div class="fixed inset-0 z-(--layer-popover)" />
+          {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
+          <Show when={open()}>
+            <div
+              ref={tap}
+              class="pointer-events-auto fixed inset-0 z-(--layer-popover) cursor-pointer"
+            />
           </Show>
           <DropdownMenu.Content
             onPointerDownOutside={swallowClick}

@@ -81,30 +81,29 @@ export function DreamDeck() {
   );
   const models = useModels();
   const projects = useProjects();
-  const projectOf = (id?: number) => projects.data.find((p) => p.id === id);
+  const modelList = () => (models.isSuccess ? models.data : undefined);
+  const projectOf = (id?: number) =>
+    projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
   const contextOf = (m: StoreMedia) => {
     const card = shown().find((c) => mediaOf(c).some((x) => x.id === m.id));
     if (!card) return undefined;
     const parts: string[] = [];
-    const project = projectOf(card.projectId);
-    if (project) {
-      parts.push(`Dream project: ${project.name}`);
-      if (project.brief.description) parts.push(`Brief: ${project.brief.description}`);
-      if (project.brief.styles) parts.push(`Styles: ${project.brief.styles}`);
-      if (project.brief.avoid) parts.push(`Avoid: ${project.brief.avoid}`);
-    }
+    // Dream project brief is already loaded from the DB on the server; send only ephemeral card context here.
     if (card.notes) parts.push(`Notes: ${card.notes}`);
     if (card.reason) parts.push(`Why shown: ${card.reason}`);
     if (card.question) parts.push(`Question: ${card.question}`);
-    return parts.join("\n") || undefined;
+    const text = parts.join("\n");
+    return text ? text.slice(0, 1600) : undefined;
   };
   const menus = useDeckMenus(contextOf);
   const marks = useMarks();
-  const activeParents = useQueueJobs((list) =>
-    list
-      .filter((j) => (j.status === "queued" || j.status === "running") && j.parentId)
-      .map((j) => j.parentId!)
-      .sort((a, b) => a - b),
+  const activeParents = useQueueJobs(
+    (list) =>
+      list
+        .filter((j) => (j.status === "queued" || j.status === "running") && j.parentId)
+        .map((j) => j.parentId!)
+        .sort((a, b) => a - b),
+    () => page() === "dream",
   );
   const sent = new Set<number>();
   // A new version of the shown card is on its way, so judging waits for it.
@@ -117,8 +116,8 @@ export function DreamDeck() {
   const deckCard = (e: Entry): DeckCard => ({
     id: idOf(e),
     kind: e.card.kind,
-    title: headingOf(e.card, models.data, e.several ? e.media : undefined),
-    caption: captionOf(e.card, models.data, e.several ? e.media : undefined),
+    title: headingOf(e.card, modelList(), e.several ? e.media : undefined),
+    caption: captionOf(e.card, modelList(), e.several ? e.media : undefined),
     media: e.media,
     source: e.card.source,
     // A comparison's base isn't one of its sides, so it offers no Original.
@@ -128,7 +127,7 @@ export function DreamDeck() {
   const sidesOf = (card: DreamCard, shown: StoreMedia): Sides => {
     const all = mediaOf(card);
     const judged = membersOf(card.id);
-    const labels = all.map((m, i) => sideOf(card, m, models.data) || `Side ${i + 1}`);
+    const labels = all.map((m, i) => sideOf(card, m, modelList()) || `Side ${i + 1}`);
     return {
       question: card.question,
       axis: axisOf(card)!,

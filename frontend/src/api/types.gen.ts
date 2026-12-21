@@ -2646,7 +2646,7 @@ export type ChatMotionDraft = { "error"?: string; "id": number; "prompt"?: strin
 
 export type ChatNextStep = { "brief"?: string; "label": string; "request": string; };
 
-export type ChatNextStepsWritten = { "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "steps"?: Array<ChatNextStep>; };
+export type ChatNextStepsWritten = { "context"?: string; "error"?: string; "mediaId": number; "mode": string; "motion"?: Array<ChatNextStep>; "steps"?: Array<ChatNextStep>; };
 
 export type ChatPromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 

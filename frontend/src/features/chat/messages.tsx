@@ -125,90 +125,98 @@ export function Messages(props: {
   // message, so new ones join it without unmounting any; a message to show (the first unread)
   // mounts with all after it.
   const [mounted, setMounted] = createSignal({ id: "", first: 0 }, { ownedWrite: true });
-  const start = () => {
+  const start = createMemo(() => {
     const list = messages();
     const first = mounted().id === props.id ? mounted().first : list.at(-OPENING)?.id;
     const at = list.findIndex((m) => m.id >= Math.min(first ?? 0, props.from ?? Infinity));
     return at < 0 ? Math.max(0, list.length - OPENING) : at;
-  };
-  // The window pins to its first message once the chat shows.
+  });
+  // Pin the window to its first mounted message, and lower it whenever a search/unread jump reaches earlier.
   createEffect(
-    () => (mounted().id === props.id ? undefined : messages()[start()]?.id),
+    () => {
+      const first = messages()[start()]?.id;
+      if (!first) return undefined;
+      return mounted().id !== props.id || first < mounted().first ? first : undefined;
+    },
     (first) => {
       if (first) setMounted({ id: props.id, first });
     },
   );
   const shown = createMemo(() => messages().slice(start()));
+  const hasMore = createMemo(() => start() > 0);
+  const watchRoot = createMemo<HTMLElement | null | false>(() =>
+    hasMore() && props.scroller() ? (desktop() ? props.scroller()! : null) : false,
+  );
   let top: HTMLDivElement | undefined;
   // Keep one IntersectionObserver while earlier messages remain, instead of recreating it on every batch.
-  createEffect(
-    () => [start() > 0, desktop() ? props.scroller() : null] as const,
-    ([hasMore, root]) => {
-      if (!hasMore || !top) return;
-      let waiting: (() => void) | undefined;
-      const stopWaiting = () => {
-        if (!waiting) return;
-        removeEventListener("scroll", waiting);
-        waiting = undefined;
-      };
-      let disposed = false;
-      let recheck = 0;
-      const reveal = (el: HTMLElement) => {
-        const at = untrack(start);
-        if (!at) return;
-        // Skip scrollTop clamping while iOS is rubber-banding above the top (scrollTop < 0).
-        if (el.scrollTop < 0) {
-          if (!waiting) {
-            waiting = () => {
-              if (el.scrollTop < 0) return;
-              stopWaiting();
-              reveal(el);
-            };
-            addEventListener("scroll", waiting, { passive: true });
-          }
-          return;
+  createEffect(watchRoot, (root) => {
+    if (root === false || !top) return;
+    let waiting: (() => void) | undefined;
+    let waitingOn: EventTarget | undefined;
+    const stopWaiting = () => {
+      if (!waiting || !waitingOn) return;
+      waitingOn.removeEventListener("scroll", waiting);
+      waiting = undefined;
+      waitingOn = undefined;
+    };
+    let disposed = false;
+    let recheck = 0;
+    const reveal = (el: HTMLElement) => {
+      const at = untrack(start);
+      if (!at) return;
+      // Skip scrollTop clamping while iOS/macOS is rubber-banding above the top (scrollTop < 0).
+      if (el.scrollTop < 0) {
+        if (!waiting) {
+          waiting = () => {
+            if (el.scrollTop < 0) return;
+            stopWaiting();
+            reveal(el);
+          };
+          waitingOn = desktop() ? el : window;
+          waitingOn.addEventListener("scroll", waiting, { passive: true });
         }
-        // A reader already at the very top (a tap on the tab, a long fling) stays there as the
-        // earlier rows arrive, so it reaches the start; anyone else keeps their place.
-        const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
-        setMounted({
-          id: props.id,
-          first: untrack(messages)[Math.max(0, at - MORE)]!.id,
-        });
-        flush();
-        if (below !== undefined && el.scrollTop >= 0) el.scrollTop = el.scrollHeight - below;
-        // If still parked near the top after mounting a batch, re-check on the next paint frame.
-        if (untrack(start) > 0) {
-          cancelAnimationFrame(recheck);
-          recheck = requestAnimationFrame(() => {
-            if (!disposed && top && untrack(start) > 0) {
-              watch.unobserve(top);
-              watch.observe(top);
-            }
-          });
-        }
-      };
-      const watch = new IntersectionObserver(
-        ([e]) => {
-          const el = props.scroller();
-          if (!e?.isIntersecting || !el) return;
-          reveal(el);
-        },
-        // The window scrolls a phone's thread, whose root is then the viewport.
-        {
-          root,
-          rootMargin: "1000px 0px 0px 0px",
-        },
-      );
-      watch.observe(top);
-      return () => {
-        disposed = true;
+        return;
+      }
+      // A reader already at the very top (a tap on the tab, a long fling) stays there as the
+      // earlier rows arrive, so it reaches the start; anyone else keeps their place.
+      const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
+      setMounted({
+        id: props.id,
+        first: untrack(messages)[Math.max(0, at - MORE)]!.id,
+      });
+      flush();
+      if (below !== undefined && el.scrollTop >= 0) el.scrollTop = el.scrollHeight - below;
+      // If still parked near the top after mounting a batch, re-check on the next paint frame.
+      if (untrack(start) > 0) {
         cancelAnimationFrame(recheck);
-        stopWaiting();
-        watch.disconnect();
-      };
-    },
-  );
+        recheck = requestAnimationFrame(() => {
+          if (!disposed && top && untrack(start) > 0) {
+            watch.unobserve(top);
+            watch.observe(top);
+          }
+        });
+      }
+    };
+    const watch = new IntersectionObserver(
+      ([e]) => {
+        const el = props.scroller();
+        if (!e?.isIntersecting || !el) return;
+        reveal(el);
+      },
+      // The window scrolls a phone's thread, whose root is then the viewport.
+      {
+        root,
+        rootMargin: "1000px 0px 0px 0px",
+      },
+    );
+    watch.observe(top);
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(recheck);
+      stopWaiting();
+      watch.disconnect();
+    };
+  });
 
   // What a chat opened with is history, which mounts as it was; only what comes after settles in.
   const history = createMemo<{ id: string; seen: Set<number> }>((was) => {

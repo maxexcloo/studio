@@ -30,6 +30,7 @@ export function swipe(
   stage: HTMLElement,
   h: {
     parts: () => Parts | undefined;
+    element?: (id: number) => HTMLElement | undefined;
     /** A swipe committed toward `to` on the card `id` it grabbed. */
     commit: (to: Fling, id: number) => void;
     details: () => void;
@@ -115,19 +116,38 @@ export function swipe(
   return {
     settle,
     /**
-     * Sends the top card off the way it was judged, from wherever a drag left it, and lets the
-     * next card take its place; resolves once it has gone.
+     * Sends the judged card off the way it was judged, from wherever a drag left it, without
+     * disturbing an overlapping drag on the next card; resolves once it has gone.
      */
-    fly(to: Fling): Promise<void> {
-      const from = parts ?? h.parts();
-      const card = from?.card;
-      const start = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
-      const [fx, fy, fast] = [x, y, speed];
-      parts = from;
-      settle();
-      if (!card || reducedMotion.matches) return Promise.resolve();
-      const s = stampsOf(card)[to];
+    fly(to: Fling, targetId?: number): Promise<void> {
+      const fromDrag = parts && (targetId === undefined || parts.id === targetId);
+      const card = fromDrag
+        ? parts!.card
+        : ((targetId !== undefined ? h.element?.(targetId) : undefined) ?? h.parts()?.card);
+      const [fx, fy, fast] = fromDrag ? [x, y, speed] : [0, 0, 0];
+      const start = `translate3d(${fx}px, ${fy}px, 0) rotate(${fx / 24}deg)`;
+      const cardStamps = card ? stampsOf(card) : {};
+      // Settle the next card and bar lights (and drag state if this was the dragged card) without
+      // stripping the flying card's transform before WAAPI takes over, preventing a 1-frame snap.
+      if (fromDrag) {
+        for (const el of [parts?.next, ...Object.values(lights)])
+          for (const p of STYLES) el?.style.removeProperty(p);
+        for (const [way, el] of Object.entries(cardStamps))
+          if (way !== to) for (const p of STYLES) el?.style.removeProperty(p);
+        h.dragging(false);
+        parts = undefined;
+        stamps = {};
+        lights = {};
+        shown = { right: 0, left: 0, up: 0 };
+        x = y = speed = 0;
+      }
+      if (!card || reducedMotion.matches) {
+        if (card) for (const p of STYLES) card.style.removeProperty(p);
+        return Promise.resolve();
+      }
+      const s = cardStamps[to];
       if (s) {
+        s.style.transition = "none";
         s.style.opacity = "1";
         s.style.scale = "1";
       }
@@ -139,22 +159,28 @@ export function swipe(
       // Halved when Animations is Fast, as every animation is.
       const duration = fastMotion() ? flight / 2 : flight;
       card.style.transition = "none";
-      return card
-        .animate(
-          {
-            transform: [
-              start,
-              `translate3d(${ex}px, ${ey}px, 0) rotate(${up ? fx / 24 : ex / 24}deg)`,
-            ],
-            opacity: [1, 0],
-          },
-          // Ease-in, so the card speeds away; the theme has no ease-in token to read.
-          { duration, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-        )
-        .finished.then(
-          () => {},
-          () => {},
-        );
+      const anim = card.animate(
+        {
+          transform: [
+            start,
+            `translate3d(${ex}px, ${ey}px, 0) rotate(${up ? fx / 24 : ex / 24}deg)`,
+          ],
+          opacity: [1, 0],
+        },
+        // Ease-in, so the card speeds away; the theme has no ease-in token to read.
+        { duration, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
+      );
+      card.style.removeProperty("transform");
+      return anim.finished.then(
+        () => {
+          for (const p of STYLES) card.style.removeProperty(p);
+          if (s) for (const p of STYLES) s.style.removeProperty(p);
+        },
+        () => {
+          for (const p of STYLES) card.style.removeProperty(p);
+          if (s) for (const p of STYLES) s.style.removeProperty(p);
+        },
+      );
     },
   };
 }

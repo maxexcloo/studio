@@ -237,11 +237,11 @@ type snapshot struct {
 }
 
 // peopleBusy reports whether anyone's own work, anything a person asked for including Chat's,
-// waits or runs on Radiance. Dream keeps writing and admitting cards meanwhile, as the queue holds
-// Dream's jobs until people's work is done.
+// waits unheld or runs on Radiance. Dream keeps writing and admitting cards meanwhile, as the queue
+// holds Dream's jobs until people's work is done.
 func peopleBusy(ctx context.Context, tx *sql.Tx) (busy bool, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND provider='radiance'
-	    AND status IN ('queued','running','cancelling'))`).Scan(&busy)
+	    AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))`).Scan(&busy)
 	return busy, err
 }
 
@@ -265,7 +265,7 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		}
 		if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(status='ready' AND source='comparison'),0),coalesce(sum(status='generating'),0),
 		    coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0),
-		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND status IN ('queued','running','cancelling'))
+		    EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`)))
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.comparing, &v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}
@@ -972,7 +972,7 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules setting
 		// +status keeps SQLite on jobs_updated, newest first, rather than sorting every finished job.
 		err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT model FROM jobs WHERE kind='image' AND provider='radiance' AND +status IN ('running','done')
 			ORDER BY updated_at DESC,id DESC LIMIT 1),''),
-			EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running','cancelling') AND origin!='dream'),
+			EXISTS(SELECT 1 FROM jobs WHERE origin!='dream' AND (status IN ('running','cancelling') OR (status='queued' AND NOT `+store.HeldJobSQL+`))),
 			coalesce((SELECT max(updated_at) FROM jobs WHERE origin!='dream'),0)`).Scan(&loaded, &busy, &idleSince)
 		return err
 	})

@@ -1,14 +1,8 @@
 import { For } from "solid-js";
 
 import { elapsed } from "../../lib/format";
-import {
-  type MediaModel,
-  modelName,
-  useCloudFallbacks,
-  useCloudUsage,
-  useModelTimes,
-  useModels,
-} from "../../queries/models";
+import { ready } from "../../queries/client";
+import { type MediaModel, modelName, useModelTimes, useModels } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { draft, updateDraft } from "./draft";
@@ -37,20 +31,17 @@ function chooseModel(p: MediaModel) {
 
 /**
  * Models to pick from, as every model picker lists them: a search, families A–Z then Other and Cloud,
- * a ready dot, abilities and, for work an agent starts (`limited`), the cloud's daily quota.
+ * a ready dot and abilities.
  */
 export function ModelList(props: {
   list: MediaModel[];
   current?: string;
   onPick: (p: MediaModel) => void;
-  limited?: boolean;
 }) {
   const models = useModels(),
-    times = useModelTimes(),
-    usage = useCloudUsage(),
-    fallbacks = useCloudFallbacks();
+    times = useModelTimes();
   const name = (p: MediaModel, all: MediaModel[]) =>
-    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, all);
+    modelLabel({ ...p, name: p.name || modelName(ready(models), p.id) }, all);
   const groups = (q: string) => {
     const all = props.list;
     const find = q.trim().toLowerCase();
@@ -68,27 +59,12 @@ export function ModelList(props: {
   };
   /** How long it usually takes here, then what it can do. */
   const details = (p: MediaModel) => {
-    const ms = times.data?.[p.id];
+    const ms = ready(times)?.[p.id];
     return [ms && `Usually ${elapsed(ms)}`, abilities(p)].filter(Boolean).join(" · ");
   };
-  const status = (p: MediaModel) => {
-    if (p.cloud && props.limited) {
-      const u = usage.data,
-        to = fallbacks.data?.find((f) => f.kind === p.caps.kind);
-      const target = to && models.data?.find((m) => m.id === to.model);
-      const blocked = target && stateOf(target.state).blocked;
-      const fallback = to
-        ? blocked
-          ? ` · Fallback ${modelName(models.data, to.model)} (${stateOf(target.state).label})`
-          : ` · Falls back to ${modelName(models.data, to.model)}`
-        : "";
-      return u && u.used >= u.limit
-        ? `Limit Reached${fallback}`
-        : `${u?.used ?? 0} of ${u?.limit ?? 0} Today${fallback}`;
-    }
+  const status = (p: MediaModel) =>
     // The dot shows readiness; only a state that blocks a run is named.
-    return stateOf(p.state).blocked ? stateOf(p.state).label : "";
-  };
+    stateOf(p.state).blocked ? stateOf(p.state).label : "";
   return (
     <GroupedPicker
       label="Search Models"

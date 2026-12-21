@@ -3,26 +3,26 @@ import { pan } from "../../lib/drag";
 import { strip } from "../../lib/strip";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { fadeIn } from "../../theme/motion";
-import { shown as shownChat } from "../chat/current";
+import { chatAtList, shown as shownChat } from "../chat/current";
 import { listing as listingTrail, trail } from "../iterate/trail";
 import { indicator, leaving, page, setLeaving, type Page } from "./pages";
 
 /** The screen's edges, where iOS's own swipe goes back and forward. */
-export const EDGE = 24;
+const EDGE = 24;
 /** How much wider the tab indicator grows as a page is pulled past an end by its own width. */
 const STRETCH = 0.4;
 
 /** What takes a sideways touch itself. */
 const CONTROLS = "input, textarea, select, canvas, audio, video[controls], [contenteditable]";
 /** What lies over the pages while open. */
-const OVERLAYS = ".pswp, .popover:not([data-closed]), [role=dialog]:not([inert] *)";
+const OVERLAYS = ".pswp, .popover:not([data-closed]), [role=dialog]:not([inert], [inert] *)";
 
 /** Fast touchstart check with zero style/layout reads. */
-export const freeQuick = (target: Element) =>
+const freeQuick = (target: Element) =>
   !target.closest(CONTROLS) && !document.querySelector(OVERLAYS);
 
 /** Checks ancestor touch-action and horizontal scrollers once a horizontal drag actually commits. */
-export function freeScroll(target: Element, stack: HTMLElement) {
+function freeScroll(target: Element, stack: HTMLElement) {
   for (let el: Element | null = target; el && el !== stack; el = el.parentElement) {
     const { overflowX, touchAction } = getComputedStyle(el);
     if (touchAction === "none" || touchAction === "pan-x") return false;
@@ -30,10 +30,6 @@ export function freeScroll(target: Element, stack: HTMLElement) {
   }
   return true;
 }
-
-/** Whether nothing between the touched element and `stack` takes a drag itself. */
-export const free = (target: Element, stack: HTMLElement) =>
-  freeQuick(target) && freeScroll(target, stack);
 
 /**
  * Slides sideways between the header's pages on touch screens: the pages and the tab indicator
@@ -63,7 +59,7 @@ export function pageSwipe(
   // On a phone, pages scroll with the window and Chat/Iterate key each thread or trail separately.
   const key = (p: Page) => {
     if (p === "chat")
-      return leaving()?.page === "chat" && leaving()?.path === "/chat"
+      return (leaving()?.page === "chat" ? leaving()?.path === "/chat" : chatAtList())
         ? "chat:list"
         : `chat:${shownChat() ?? "new"}`;
     if (p === "iterate") return listingTrail() ? "iterate:list" : `iterate:${trail() ?? "new"}`;
@@ -72,7 +68,9 @@ export function pageSwipe(
   const path = (p: Page) => {
     const left = leaving();
     if (left?.page === p) return left.path;
-    return p === "chat" && !desktop() && shownChat() ? `/chat/${shownChat()}` : `/${p}`;
+    return p === "chat" && !desktop() && !chatAtList() && shownChat()
+      ? `/chat/${shownChat()}`
+      : `/${p}`;
   };
   const shift = (e: HTMLElement, x: number) =>
     (e.style.transform = `translate3d(${Math.round(x * 100) / 100}px, 0, 0)`);
@@ -89,7 +87,8 @@ export function pageSwipe(
       const saved = top ?? placeOf(key(p));
       const targetTop = saved ?? (p === "chat" || p === "iterate" ? e.scrollHeight : 0);
       if (e.scrollTop !== targetTop) e.scrollTop = targetTop;
-      undo = holdFixed(e, targetTop, -targetTop);
+      const actual = e.scrollTop;
+      undo = holdFixed(e, actual, -actual);
     }
     beside.set(i, { el: e, undo });
   };
@@ -232,7 +231,6 @@ export function pageSwipe(
     move: slider.drag,
     end: slider.release,
     cancel: () => slider.release(0, 0),
-    leave: clear,
   });
 
   return {

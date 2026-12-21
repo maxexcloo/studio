@@ -20,12 +20,14 @@ type QueueState struct {
 	Done map[int64]int `json:"done"`
 }
 
-// A job waits while its account is paused, its group is paused, an administrator holds the queue
-// or pauses the Radiance service that runs it.
-const heldJob = `(EXISTS (SELECT 1 FROM queue_hold)
+// HeldJobSQL matches a queued job held by an account pause, group pause, queue hold, or paused
+// Radiance service.
+const HeldJobSQL = `(EXISTS (SELECT 1 FROM queue_hold)
 	OR coalesce((SELECT paused FROM queue_controls WHERE account_id=jobs.account_id),0)
 	OR EXISTS (SELECT 1 FROM queue_group_holds h WHERE h.account_id=jobs.account_id AND h.group_id=coalesce(jobs.group_id,jobs.id))
 	OR jobs.provider='radiance' AND EXISTS (SELECT 1 FROM service_holds WHERE kind=jobs.kind))`
+
+const heldJob = HeldJobSQL
 
 func (s *Store) QueueState(ctx context.Context, account int64) (QueueState, error) {
 	var state QueueState

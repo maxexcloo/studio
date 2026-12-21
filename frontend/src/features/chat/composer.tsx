@@ -122,7 +122,11 @@ export function Composer(props: {
         const made = await createChat(model(), titleFrom(content));
         id = made.id;
         if (freshThinking()) await updateChat(made.id, { thinking: freshThinking() });
-        navigate(`/chat/${id}`, { replace: true, scroll: false });
+        navigate(`/chat/${id}`, {
+          replace: true,
+          scroll: false,
+          state: history.state?.fromChats ? { fromChats: true } : undefined,
+        });
       }
       await sendMessage(id, {
         content: body,

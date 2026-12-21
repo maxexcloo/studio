@@ -27,11 +27,13 @@ export const setItemContext = (id: number, text: string) =>
     }
     return { ...all, [id]: clean };
   });
-export const joinContext = (...parts: (string | undefined)[]) =>
-  parts
+export const joinContext = (...parts: (string | undefined)[]) => {
+  const text = parts
     .map((p) => p?.trim())
     .filter(Boolean)
-    .join("\n") || undefined;
+    .join("\n");
+  return text ? text.slice(0, 1800) : undefined;
+};
 
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
@@ -54,9 +56,20 @@ export function useSuggestions(
   const on = () => hasPlugin(me, "chat") && !!writer();
   // The menu last about to open; one shows at a time.
   const [wanted, setWanted] = createSignal<{ m: StoreMedia; mode: Mode }>();
-  const [refreshing, setRefreshing] = createSignal(false);
-  const key = (m: StoreMedia, mode: Mode) => chatKeys.nextSteps(m.id, answerMode(m, mode));
+  const [refreshing, setRefreshing] = createSignal<ReadonlySet<string>>(new Set());
+  const slotOf = (id: number, mode: Mode) => `${id}:${mode}`;
+  const isRefreshing = (id: number, mode: Mode) => refreshing().has(slotOf(id, mode));
+  const setSlotRefreshing = (id: number, mode: Mode, busy: boolean) =>
+    setRefreshing((all) => {
+      const next = new Set(all);
+      const slot = slotOf(id, mode);
+      if (busy) next.add(slot);
+      else next.delete(slot);
+      return next;
+    });
   const contextOf = (m: StoreMedia) => joinContext(surfaceContext?.(m), itemContext(m.id));
+  const key = (m: StoreMedia, mode: Mode, context = contextOf(m)) =>
+    chatKeys.nextSteps(m.id, answerMode(m, mode), context ?? "");
   const query = useQuery(() => {
     const w = wanted();
     const options = w
@@ -92,8 +105,8 @@ export function useSuggestions(
       });
   };
   const refresh = (m: StoreMedia, mode: Mode, context = contextOf(m)) => {
-    setRefreshing(true);
-    const k = key(m, mode);
+    setSlotRefreshing(m.id, mode, true);
+    const k = key(m, mode, context);
     askAssistant({
       action: "next-steps",
       context,
@@ -106,12 +119,13 @@ export function useSuggestions(
           queryClient.setQueryData<NextSteps>(k, {
             mediaId: m.id,
             mode: answerMode(m, mode),
+            context: context || undefined,
             steps: d.steps,
             motion: d.motion,
           }),
         (e: Error) => void toast.error(e.message),
       )
-      .finally(() => setRefreshing(false));
+      .finally(() => setSlotRefreshing(m.id, mode, false));
   };
   /** The menu's suggestions, or one greyed line saying why there are none, and its Guide / Refresh. */
   const items = (mode: Mode, m: StoreMedia): { options: MenuItem[]; refresh: MenuItem[] } => {
@@ -126,9 +140,10 @@ export function useSuggestions(
         : query.isError
           ? (query.error as Error).message
           : undefined;
+    const busy = isRefreshing(m.id, mode);
     const status = steps.length
       ? undefined
-      : refreshing() || (data ? "status" in data : !failed)
+      : busy || (data ? "status" in data : !failed)
         ? "Loading…"
         : (failed ?? "No suggestions.");
     const options: MenuItem[] = status
@@ -145,7 +160,7 @@ export function useSuggestions(
           label: "Guide…",
           icon: <Icon of={PenLine} />,
           hint: itemContext(m.id) ? "Set" : undefined,
-          disabled: refreshing(),
+          disabled: busy,
           onSelect: () =>
             askText({
               title: "Guide Suggestions & Runs",
@@ -158,14 +173,16 @@ export function useSuggestions(
               optional: true,
               run: (text) => {
                 setItemContext(m.id, text);
-                refresh(m, mode, joinContext(surfaceContext?.(m), text));
+                // Re-warm all modes under the new guidance, and immediately refresh the open mode.
+                const nextContext = joinContext(surfaceContext?.(m), text);
+                refresh(m, mode, nextContext);
               },
             }),
         },
         {
           label: "Refresh",
           icon: <Icon of={RefreshCw} />,
-          disabled: refreshing(),
+          disabled: busy,
           keepOpen: true,
           onSelect: () => refresh(m, mode),
         },

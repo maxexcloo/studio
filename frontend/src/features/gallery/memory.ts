@@ -1,7 +1,7 @@
 import { createEffect, onSettled } from "solid-js";
 
 import { leave, pushEntry } from "../../lib/back";
-import { documentScroller } from "../../lib/document-scroll";
+import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { installedIos } from "../../lib/viewport";
 import { setTransient, transient, type Kind } from "./state";
@@ -40,19 +40,41 @@ export function useScrollMemory(scroller: () => HTMLElement | undefined, key: ()
   let top = 0;
   createEffect(scroller, (el, was) => {
     if (!el) return;
+    let f1 = 0,
+      f2 = 0;
     // Back on the window after a tab or a layer, two frames on, so it outlasts the window's own
     // restore; its own pane, hidden then, isn't scrolled, as that would lay out the page now showing.
-    if (was && top && el === documentScroller())
-      requestAnimationFrame(() => requestAnimationFrame(() => el.scrollTo({ top })));
-    return onScrollFrame(el, (t) => (top = t));
+    const saved = top;
+    if (was && saved && el === documentScroller())
+      f1 = requestAnimationFrame(() => {
+        f2 = requestAnimationFrame(() => {
+          if (scroller() === el) el.scrollTo({ top: saved });
+        });
+      });
+    const stop = onScrollFrame(el, (t) => {
+      if (el === documentScroller() && programmaticScroll()) return;
+      top = t;
+    });
+    return () => {
+      cancelAnimationFrame(f1);
+      cancelAnimationFrame(f2);
+      stop();
+    };
   });
   createEffect(key, (next, prev) => {
     // The first list opens at its top already; scrolling there late would undo a scroll made meanwhile.
     if (prev === undefined) return;
     places.set(prev, top);
+    const target = places.get(next) ?? 0;
+    let f1 = 0,
+      f2 = 0;
     // Two frames: the new list's rows have to lay out before the place can hold.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => scroller()?.scrollTo({ top: places.get(next) ?? 0 })),
-    );
+    f1 = requestAnimationFrame(() => {
+      f2 = requestAnimationFrame(() => scroller()?.scrollTo({ top: target }));
+    });
+    return () => {
+      cancelAnimationFrame(f1);
+      cancelAnimationFrame(f2);
+    };
   });
 }

@@ -67,8 +67,10 @@ function Drawer(props: SheetProps) {
     () => props.open,
     (open) => {
       if (open) {
+        const wasExiting = exiting();
         setExiting(false);
         setPresent(true);
+        if (wasExiting && !reducedMotion.matches) motion.open();
         return;
       }
       if (!present()) return;
@@ -98,7 +100,7 @@ function Drawer(props: SheetProps) {
             ref={[motion.backdrop, tap]}
             inert={exiting()}
             class={[
-              "fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer bg-backdrop",
+              "fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) h-(--visual-viewport-height) w-full cursor-pointer touch-none bg-backdrop",
               { "pointer-events-none": exiting() },
             ]}
           />

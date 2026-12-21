@@ -353,8 +353,14 @@ func (q *Queue) PauseService(ctx context.Context, kind string, paused bool) erro
 	q.creating.Lock()
 	err := q.db.SetServiceHold(ctx, kind, paused)
 	q.creating.Unlock()
-	if err != nil || paused {
+	if err != nil {
 		return err
+	}
+	if paused {
+		if waiting, err := q.db.ReleasableAll(ctx); err == nil {
+			q.pruneDeferred(waiting, 0)
+		}
+		return nil
 	}
 	return q.releaseJobs(ctx, 0, q.db.ReleasableAll)
 }
@@ -370,7 +376,7 @@ func (q *Queue) StopService(ctx context.Context, kind string) ([]store.Job, erro
 		active.mu.Lock()
 		job := active.job
 		active.mu.Unlock()
-		if job.Route() != kind || job.Status != "running" {
+		if job.Route() != kind || (job.Status != "running" && job.Status != "queued") {
 			continue
 		}
 		cancelled, err := q.cancelEach(ctx, job.AccountID, []store.Job{job}, false)

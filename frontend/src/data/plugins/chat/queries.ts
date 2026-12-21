@@ -34,7 +34,8 @@ export const chatKeys = {
   conversations: ["plugin", "chat", "conversations"],
   drafts: ["plugin", "chat", "drafts"],
   models: ["plugin", "chat", "models"],
-  nextSteps: (id: number, mode: string) => ["plugin", "chat", "next-steps", id, mode],
+  nextSteps: (id: number, mode: string, context = "") =>
+    ["plugin", "chat", "next-steps", id, mode, context] as const,
   recreation: (id: number, model: string) => ["plugin", "chat", "recreation", id, model],
   /** Conversations whose title or messages contain a query; every search without one. */
   search: (query?: string) =>
@@ -86,23 +87,26 @@ export const chatQueries = {
       queryKey: chatKeys.models,
     }),
   /** An item's next steps for a mode. Their event can fill them before the answer that they are being written. */
-  nextSteps: (id: number, mode: string, context?: string) =>
-    queryOptions({
+  nextSteps: (id: number, mode: string, context = "") => {
+    const clean = context.trim();
+    const key = chatKeys.nextSteps(id, mode, clean);
+    return queryOptions({
       queryFn: async ({ client }): Promise<NextSteps> => {
-        const writes = () => client.getQueryState(chatKeys.nextSteps(id, mode))?.dataUpdateCount;
+        const writes = () => client.getQueryState(key)?.dataUpdateCount;
         const before = writes();
         const answer = await api.request("GET /api/plugins/chat/next-steps/{id}", {
           params: { id: String(id) },
-          query: { context: context || undefined, mode: mode || undefined },
+          query: { context: clean || undefined, mode: mode || undefined },
         });
-        const filled = client.getQueryData<NextSteps>(chatKeys.nextSteps(id, mode));
+        const filled = client.getQueryData<NextSteps>(key);
         // A failure held from before is being written again; one that came meanwhile is the outcome.
         const done =
           filled && !("status" in filled) && (!("error" in filled) || writes() !== before);
         return "status" in answer && done ? filled : answer;
       },
-      queryKey: chatKeys.nextSteps(id, mode),
-    }),
+      queryKey: key,
+    });
+  },
   /** A prompt recreating an item on a model. Its event can fill it before the answer that it is being written. */
   recreation: (id: number, model: string) =>
     queryOptions({

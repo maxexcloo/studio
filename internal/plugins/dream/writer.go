@@ -879,15 +879,22 @@ func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brie
 	}
 	seenBrief := brief
 	seenBrief.Seeing = true
-	messages = seenBrief.Messages()
-	messages[1].Images = []string{image}
-	if reply, ok, err := s.Assistant.AskVision(ctx, messages); err != nil || ok {
+	seen := seenBrief.Messages()
+	seen[1].Images = []string{image}
+	if len(messages) > 2 {
+		seen = append(seen, messages[2:]...)
+	}
+	if reply, ok, err := s.Assistant.AskVision(ctx, seen); err != nil || ok {
 		return reply, ok, err
 	}
 	for _, m := range models {
 		if m.Capabilities.Chat && m.Capabilities.ImageInput && m.State == "resident" {
-			reply, err := s.Radiance.Chat(radiance.WithBackground(radiance.Fit(ctx, m)), m.ID, messages, nil, nil)
-			return radiance.WithoutThinking(reply.Content), err == nil, err
+			reply, err := s.Radiance.Chat(radiance.WithBackground(radiance.Fit(ctx, m)), m.ID, seen, nil, nil)
+			if err != nil {
+				slog.Warn("Dream's resident vision writer failed; falling back to text writer", "model", m.ID, "error", err)
+				return "", false, nil
+			}
+			return radiance.WithoutThinking(reply.Content), true, nil
 		}
 	}
 	return "", false, nil

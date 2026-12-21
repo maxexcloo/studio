@@ -232,8 +232,8 @@ func (s *service) resend(w http.ResponseWriter, r *http.Request, a store.Account
 	})
 }
 
-// regenerate answers a reply's user message again as a new version beside the reply, the last
-// unless the form names one of its messages, on another model when the form names one.
+// regenerate answers a user message (or a reply's user message) again as a new version, the last
+// unless the form names one, on another model when the form names one.
 func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		MessageID int64  `json:"messageId,omitempty"`
@@ -245,7 +245,7 @@ func (s *service) regenerate(w http.ResponseWriter, r *http.Request, a store.Acc
 	s.run(w, r, a, form.Model, func(ctx context.Context, tx *sql.Tx, c Conversation) (*int64, []Message, error) {
 		var user int64
 		err := tx.QueryRowContext(ctx, branch+`SELECT id FROM chat_messages WHERE id IN branch AND role='user'
-			AND (?2=0 OR id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE id=?2 AND id IN branch AND role='assistant'))
+			AND (?2=0 OR id=?2 OR (id<?2 AND EXISTS (SELECT 1 FROM chat_messages WHERE id=?2 AND id IN branch AND role='assistant')))
 			ORDER BY id DESC LIMIT 1`, c.ID, form.MessageID).Scan(&user)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = errInput

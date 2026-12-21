@@ -148,7 +148,8 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 // needed—so Animate, Edit, Recreate and suggestions adapt automatically from any screen.
 func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
 	var parts []string
-	if item.SetTitle != "" {
+	hasSetTitle := item.SetTitle != ""
+	if hasSetTitle {
 		parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(item.SetTitle), 140))
 	}
 	origin := item
@@ -157,7 +158,8 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 		if err != nil {
 			break
 		}
-		if item.SetTitle == "" && parent.SetTitle != "" {
+		if !hasSetTitle && parent.SetTitle != "" {
+			hasSetTitle = true
 			parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
 		}
 		origin = parent
@@ -214,36 +216,33 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 			parts = append(parts, "Assistant context in chat: "+note)
 		}
 	case origin.Origin == "dream" && origin.OriginRef != "":
-		var name, rawBrief string
+		var name, description, styles, avoid string
 		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx,
-				`SELECT name, brief FROM dream_projects WHERE account_id=? AND id=?`,
+				`SELECT name, description, styles, avoid FROM dream_projects WHERE account_id=? AND id=?`,
 				account, origin.OriginRef,
-			).Scan(&name, &rawBrief)
+			).Scan(&name, &description, &styles, &avoid)
 		})
 		if name = strings.TrimSpace(name); name != "" {
 			parts = append(parts, "Dream project: "+radiance.Truncate(name, 140))
 		} else if origin.OriginDetail != "" {
 			parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(origin.OriginDetail), 140))
 		}
-		var pb struct {
-			Description string `json:"description"`
-			Styles      string `json:"styles"`
+		if d := strings.TrimSpace(description); d != "" {
+			parts = append(parts, "Project brief: "+radiance.Truncate(strings.Join(strings.Fields(d), " "), 240))
 		}
-		if json.Unmarshal([]byte(rawBrief), &pb) == nil {
-			if d := strings.TrimSpace(pb.Description); d != "" {
-				parts = append(parts, "Project brief: "+radiance.Truncate(strings.Join(strings.Fields(d), " "), 240))
-			}
-			if st := strings.TrimSpace(pb.Styles); st != "" {
-				parts = append(parts, "Project art direction: "+radiance.Truncate(strings.Join(strings.Fields(st), " "), 180))
-			}
+		if st := strings.TrimSpace(styles); st != "" {
+			parts = append(parts, "Project art direction: "+radiance.Truncate(strings.Join(strings.Fields(st), " "), 180))
+		}
+		if av := strings.TrimSpace(avoid); av != "" {
+			parts = append(parts, "Project avoid: "+radiance.Truncate(strings.Join(strings.Fields(av), " "), 140))
 		}
 	case strings.HasPrefix(origin.OriginRef, "trail:"):
 		var steps []string
 		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx,
 				`SELECT DISTINCT coalesce(nullif(trim(s.title),''), substr(m.prompt,1,160))
-				 FROM media m LEFT JOIN gallery_sets s ON s.id=m.set_id
+				 FROM media m LEFT JOIN sets s ON s.id=m.set_id
 				 WHERE m.account_id=? AND m.origin_ref=? AND m.deleted_at IS NULL
 				 ORDER BY m.id DESC LIMIT 4`,
 				account, origin.OriginRef,

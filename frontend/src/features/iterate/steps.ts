@@ -4,6 +4,7 @@ import { createEffect, createMemo } from "solid-js";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
+import { page } from "../shell/pages";
 import { pending, setLatestTrail, startedFrom, trailAfter, trails, trailSteps } from "./trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
@@ -98,8 +99,9 @@ export function useSteps() {
   }));
   // Steps another page or device sent, while they run: ignore unrelated non-trail jobs so chat
   // progress ticks do not rebuild Iterate's steps while Iterate is hidden.
-  const queued = useQueueJobs((list) =>
-    list.filter((j) => j.originRef?.startsWith("trail:") || j.action === "animate"),
+  const queued = useQueueJobs(
+    (list) => list.filter((j) => !j.action && underWay(j) && j.originRef?.startsWith("trail:")),
+    () => page() === "iterate",
   );
   const jobs = useQueries(() => ({
     queries: pending().flatMap((p) => p.jobs.map((id) => queries.job(id))),
@@ -132,7 +134,9 @@ export function useSteps() {
         });
     }
     for (const step of groups.values()) step.varied = isVaried(step.items);
-    const byId = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
+    const byId = new Map(
+      jobs.flatMap((q) => (q.isSuccess && q.data ? [[q.data.id, q.data] as const] : [])),
+    );
     const mySets = new Set<number>();
     const open = trailAfter(latest());
     const own = pending().filter((p) => p.trail === open);
@@ -162,7 +166,7 @@ export function useSteps() {
     const mine = new Set(own.flatMap((p) => p.jobs));
     // The jobs of one run, such as a varied step's, share a set and so a step.
     const runs = new Map<string, StoreJob[]>();
-    for (const job of queued.data ?? []) {
+    for (const job of queued.isSuccess ? (queued.data ?? []) : []) {
       if (job.originRef !== open || job.action || !underWay(job)) continue;
       if (mine.has(job.id) || (job.setId && mySets.has(job.setId))) continue;
       const key = job.setId ? `set:${job.setId}` : `job:${job.id}`;
@@ -203,7 +207,9 @@ export function useSteps() {
   });
   // The trails with the steps under way: those mark their trail, and list one with no results yet.
   const all = createMemo(() => {
-    const jobOf = new Map(jobs.flatMap((q) => (q.data ? [[q.data.id, q.data] as const] : [])));
+    const jobOf = new Map(
+      jobs.flatMap((q) => (q.isSuccess && q.data ? [[q.data.id, q.data] as const] : [])),
+    );
     const mine = new Set(pending().flatMap((p) => p.jobs));
     const making = [
       ...pending().flatMap((p) => {
@@ -212,7 +218,7 @@ export function useSteps() {
           ? [{ ref: p.trail, name: p.prompt, at: p.key }]
           : [];
       }),
-      ...(queued.data ?? []).flatMap((job) =>
+      ...(queued.isSuccess ? (queued.data ?? []) : []).flatMap((job) =>
         job.originRef?.startsWith("trail:") && !job.action && underWay(job) && !mine.has(job.id)
           ? [{ ref: job.originRef, name: job.prompt ?? "", at: job.createdAt }]
           : [],

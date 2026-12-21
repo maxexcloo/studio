@@ -702,12 +702,15 @@ func (s *service) nextSteps(ctx context.Context, a store.Account, input assistan
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	return s.writeNextSteps(ctx, a, item, key, input.Model, strings.TrimSpace(input.Context))
+	key.context = strings.TrimSpace(input.Context)
+	gen := s.saved.bump(key)
+	return s.writeNextSteps(ctx, a, item, key, gen, input.Model, false)
 }
 
 // writeNextSteps suggests changes to an item and, for an image without a mode, what animating it
-// could show, and keeps them for the viewer's menus.
-func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, model, extraContext string) (assistantDraft, error) {
+// could show, and keeps them for the viewer's menus. When cloudOnly is true (speculative preload),
+// it will not fall back onto a local Radiance chat model.
+func (s *service) writeNextSteps(ctx context.Context, a store.Account, item store.Media, key savedKey, gen uint64, model string, cloudOnly bool) (assistantDraft, error) {
 	steering, err := s.taste(ctx, a.ID, "suggestions")
 	if err != nil {
 		return assistantDraft{}, err
@@ -745,7 +748,7 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		"Look for subtle, character-driven moments and unexpected interactions with what is already in frame.",
 	}
 	lens := "\nCreative sensibility for this set: " + lenses[rand.IntN(len(lenses))]
-	combinedContext := s.combineContext(ctx, a.ID, item, extraContext)
+	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
 	var draft assistantDraft
 	var motionErr error
 	var wg sync.WaitGroup
@@ -754,13 +757,13 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 			build := func(seeing bool) string {
 				return nextStepsInstruction(item, key.mode, true, seeing, combinedContext) + lens + avoidOffered(labels(before.Motion)) + steering
 			}
-			draft.Motion, motionErr = s.suggestNext(ctx, a, local, build, text, image, true)
+			draft.Motion, motionErr = s.suggestNext(ctx, a, local, build, text, image, true, cloudOnly)
 		})
 	}
 	build := func(seeing bool) string {
 		return nextStepsInstruction(item, key.mode, false, seeing, combinedContext) + lens + avoidOffered(labels(before.Steps)) + steering
 	}
-	draft.Steps, err = s.suggestNext(ctx, a, local, build, text, image, false)
+	draft.Steps, err = s.suggestNext(ctx, a, local, build, text, image, false, cloudOnly)
 	wg.Wait()
 	if err = cmp.Or(err, motionErr); err != nil {
 		return assistantDraft{}, err
@@ -768,14 +771,15 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 	if len(draft.Steps) == 0 {
 		return assistantDraft{}, errReply
 	}
-	s.saved.put(key, draft)
+	s.saved.put(key, draft, gen)
 	return draft, nil
 }
 
 // suggestNext asks the assistant model for one menu's next steps: motion ideas or changes. When an
 // image is available it prefers a vision-capable model so suggestions follow what actually rendered.
-// While the cloud model is out, or when its replies are unusable, local's Radiance model writes them.
-func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, text, image string, motion bool) ([]nextStep, error) {
+// While the cloud model is out, or when its replies are unusable, local's Radiance model writes them
+// unless cloudOnly is true.
+func (s *service) suggestNext(ctx context.Context, a store.Account, local func() (string, error), instruction func(seeing bool) string, text, image string, motion, cloudOnly bool) ([]nextStep, error) {
 	var list []nextStep
 	check := func(parsed *struct {
 		Steps  []nextStep
@@ -801,6 +805,8 @@ func (s *service) suggestNext(ctx context.Context, a store.Account, local func()
 	switch {
 	case err == nil:
 		return list, nil
+	case cloudOnly:
+		return nil, err
 	case errors.Is(err, errReply):
 		slog.Warn("The cloud assistant model's next steps were unusable; a Radiance chat model writes them", "model", s.Assistant.Model)
 	case !errors.Is(err, errCloudOut):
@@ -866,6 +872,7 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 	if !respond(w, err) {
 		return
 	}
+	key.context = extraContext
 	if draft, ok := s.saved.get(key); ok {
 		plugin.JSON(w, 200, draft)
 		return
@@ -881,8 +888,8 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 		plugin.Problem(w, 503, "Studio is stopping")
 		return
 	}
-	if s.saved.start(key) {
-		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, extraContext) })
+	if gen, ok := s.saved.start(key); ok {
+		s.wg.Go(func() { s.backgroundNextSteps(a, item, key, gen, false) })
 	}
 	plugin.JSON(w, 202, map[string]string{"status": "writing"})
 }
@@ -891,20 +898,24 @@ func (s *service) savedNextSteps(w http.ResponseWriter, r *http.Request, a store
 type nextStepsWritten struct {
 	MediaID int64 `json:"mediaId"`
 	// Mode is the mode the viewer asked with: "" when none narrows them.
-	Mode   string     `json:"mode"`
-	Steps  []nextStep `json:"steps,omitempty"`
-	Motion []nextStep `json:"motion,omitempty"`
-	Error  string     `json:"error,omitempty"`
+	Mode    string     `json:"mode"`
+	Context string     `json:"context,omitempty"`
+	Steps   []nextStep `json:"steps,omitempty"`
+	Motion  []nextStep `json:"motion,omitempty"`
+	Error   string     `json:"error,omitempty"`
 }
 
 // backgroundNextSteps writes an item's next steps apart from the request that asked for them, and
-// tells the account's viewers.
-func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, extraContext string) {
+// tells the account's viewers. Speculative preloads use cloudOnly and stay silent on failure.
+func (s *service) backgroundNextSteps(a store.Account, item store.Media, key savedKey, gen uint64, preload bool) {
 	ctx, cancel := context.WithTimeout(s.Context, nextStepsBudget)
 	defer cancel()
-	draft, err := s.writeNextSteps(ctx, a, item, key, "", extraContext)
-	s.saved.finish(key)
-	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Steps: draft.Steps, Motion: draft.Motion}
+	draft, err := s.writeNextSteps(ctx, a, item, key, gen, "", preload)
+	stale := !s.saved.finish(key, gen)
+	if stale || (preload && err != nil) {
+		return
+	}
+	event := nextStepsWritten{MediaID: item.ID, Mode: string(key.mode), Context: key.context, Steps: draft.Steps, Motion: draft.Motion}
 	switch {
 	case errors.Is(err, errUnavailable):
 		event.Error = err.Error()
@@ -921,6 +932,9 @@ func (s *service) backgroundNextSteps(a store.Account, item store.Media, key sav
 func (s *service) preloadNextSteps(account int64, payload any) {
 	item, ok := payload.(store.Media)
 	if !ok || item.ID < 1 || (item.Kind != "image" && item.Kind != "video") || (item.Hidden && item.Origin != "dream") {
+		return
+	}
+	if strings.TrimSpace(item.Prompt) == "" && strings.TrimSpace(item.Caption) == "" {
 		return
 	}
 	if !s.Switches.Titles || s.Assistant == nil || s.Assistant.CloudOut() || s.Connected == nil || !s.Connected(account) {
@@ -942,14 +956,15 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 		}
 		for _, mode := range modes {
 			key := savedKey{account: a.ID, media: item.ID, mode: mode}
-			if _, ok := s.saved.get(key); ok || !s.saved.start(key) {
+			if _, ok := s.saved.get(key); ok {
 				continue
 			}
+			// Acquire the concurrency slot before marking the key in-flight so interactive requests
+			// are never held behind queued speculative preloads.
 			if s.preloadSem != nil {
 				select {
 				case s.preloadSem <- struct{}{}:
 				case <-s.Context.Done():
-					s.saved.finish(key)
 					return
 				}
 			}
@@ -957,10 +972,22 @@ func (s *service) preloadNextSteps(account int64, payload any) {
 				if s.preloadSem != nil {
 					<-s.preloadSem
 				}
-				s.saved.finish(key)
 				return
 			}
-			s.backgroundNextSteps(a, item, key, "")
+			if _, ok := s.saved.get(key); ok {
+				if s.preloadSem != nil {
+					<-s.preloadSem
+				}
+				continue
+			}
+			gen, started := s.saved.start(key)
+			if !started {
+				if s.preloadSem != nil {
+					<-s.preloadSem
+				}
+				continue
+			}
+			s.backgroundNextSteps(a, item, key, gen, true)
 			if s.preloadSem != nil {
 				<-s.preloadSem
 			}
@@ -1047,23 +1074,29 @@ func (s *service) style(ctx context.Context, a store.Account, kind, id string) (
 	return library.FindTemplate(ctx, s.Store, a, kind, id)
 }
 
-// savedSteps keeps each account's latest next steps per item and mode for a day, and which are
-// being written.
+// savedSteps keeps each account's latest next steps per item, mode and context for a day, and
+// tracks which are being written along with a monotonic generation so stale background writes
+// cannot overwrite newer refreshes.
 type savedSteps struct {
 	mu      sync.Mutex
+	seq     uint64
 	items   map[savedKey]saved
-	writing map[savedKey]bool
+	writing map[savedKey]uint64
+	latest  map[savedKey]uint64
 }
 
 type savedKey struct {
 	account, media int64
 	mode           changeAction
+	context        string
 }
 
 type saved struct {
 	draft assistantDraft
 	until time.Time
 }
+
+const maxSavedSteps = 500
 
 func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 	c.mu.Lock()
@@ -1072,33 +1105,67 @@ func (c *savedSteps) get(key savedKey) (assistantDraft, bool) {
 	return entry.draft, ok && time.Now().Before(entry.until)
 }
 
-func (c *savedSteps) put(key savedKey, draft assistantDraft) {
+func (c *savedSteps) bump(key savedKey) uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.latest == nil {
+		c.latest = map[savedKey]uint64{}
+	}
+	c.seq++
+	c.latest[key] = c.seq
+	return c.seq
+}
+
+func (c *savedSteps) put(key savedKey, draft assistantDraft, gen uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.latest != nil && gen < c.latest[key] {
+		return
+	}
 	if c.items == nil {
 		c.items = map[savedKey]saved{}
 	}
 	now := time.Now()
 	maps.DeleteFunc(c.items, func(_ savedKey, entry saved) bool { return now.After(entry.until) })
+	for len(c.items) >= maxSavedSteps {
+		var oldestKey savedKey
+		var oldestTime time.Time
+		for k, v := range c.items {
+			if oldestTime.IsZero() || v.until.Before(oldestTime) {
+				oldestKey, oldestTime = k, v.until
+			}
+		}
+		delete(c.items, oldestKey)
+	}
 	c.items[key] = saved{draft: draft, until: now.Add(24 * time.Hour)}
 }
 
-// start reports whether key's next steps were not being written, and marks them so.
-func (c *savedSteps) start(key savedKey) bool {
+// start reports whether key's next steps were not being written, marks them so, and returns a
+// generation number for stale-write detection.
+func (c *savedSteps) start(key savedKey) (uint64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.writing == nil {
-		c.writing = map[savedKey]bool{}
+		c.writing = map[savedKey]uint64{}
 	}
-	if c.writing[key] {
-		return false
+	if c.latest == nil {
+		c.latest = map[savedKey]uint64{}
 	}
-	c.writing[key] = true
-	return true
+	if c.writing[key] != 0 {
+		return 0, false
+	}
+	c.seq++
+	c.writing[key] = c.seq
+	c.latest[key] = c.seq
+	return c.seq, true
 }
 
-func (c *savedSteps) finish(key savedKey) {
+// finish clears key's in-flight mark and reports whether gen is still the latest write for key.
+func (c *savedSteps) finish(key savedKey, gen uint64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.writing, key)
+	if c.writing[key] == gen {
+		delete(c.writing, key)
+	}
+	return c.latest == nil || gen >= c.latest[key]
 }

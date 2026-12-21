@@ -14,7 +14,7 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { useItem } from "../../queries/media";
+import { cachedMedia, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -103,8 +103,11 @@ function ActMenu(props: {
  * it was with a new seed: its prompt, settings, model and count), then the gallery's Edit, Animate
  * and Upscale menus, Versions for an edit, then everything else under More Actions.
  */
-export function CardActions(props: { id: number; actions: Actions }) {
-  const item = useItem(() => props.id);
+export function CardActions(props: { id: number; actions: Actions; ready?: boolean }) {
+  const item = useItem(
+    () => props.id,
+    () => !!cachedMedia(props.id) || props.ready !== false,
+  );
   return (
     <Show when={item.isSuccess && item.data}>{(m) => <Row m={m()} actions={props.actions} />}</Show>
   );

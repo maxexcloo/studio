@@ -22,9 +22,12 @@ Never suggest boring micro-fidgets (blinking, breathing, subtle head turns, slid
 Each request is one vivid, concrete direction of 25 to 65 words in the present tense, played as one continuous take with no jarring cuts: specific multi-beat actions and tactile details, props/environment interaction, the camera behavior, any quoted exchange and voice/accent when multiple people are visible, and the natural sound. Describe all actions at crisp real-time speed and avoid slow-motion wording (slowly, lingering, unhurried, lagging). Keep it physically believable and finishable in one clip, preserving identity, outfit, and setting with no new characters or scene jumps.`
 
 // cameraMoves are the camera moves a camera idea must name.
-var cameraMoves = []string{"push in", "push-in", "pushes in", "dolly", "dollies", "pull back", "pull-back", "pulls back", "pull out",
-	"pulls out", "pan", "pans", "tilt", "tilts", "tracking", "tracks", "truck", "trucks",
-	"arc", "arcs", "orbit", "orbits", "crane", "cranes", "handheld", "rack focus", "racks focus", "zoom", "zooms"}
+var cameraMoves = []string{"push in", "push-in", "pushes in", "pushing in", "dolly", "dollies", "dollying",
+	"pull back", "pull-back", "pulls back", "pulling back", "pull out", "pulls out", "pulling out",
+	"pan", "pans", "panning", "tilt", "tilts", "tilting", "tracking", "tracks", "truck", "trucks", "trucking",
+	"arc", "arcs", "arcing", "orbit", "orbits", "orbiting", "crane", "cranes", "craning", "handheld",
+	"rack focus", "racks focus", "racking focus", "zoom", "zooms", "zooming",
+	"wide reveal", "reveal", "reveals", "gliding", "sweeping"}
 
 // names reports whether text says one of terms as whole words.
 func names(text string, terms []string) bool {

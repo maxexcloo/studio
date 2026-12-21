@@ -12,11 +12,23 @@ export const useQueueJobs = <T = StoreJob[]>(
   select?: (jobs: StoreJob[]) => T,
   enabled?: () => boolean,
 ) =>
-  useQuery(() => ({
-    ...queries.queueJobs(),
-    enabled: enabled ? enabled() : true,
-    select: select ?? ((jobs) => jobs as T),
-  }));
+  useQuery(() => {
+    const on = enabled ? enabled() : true;
+    const base = queries.queueJobs();
+    const pick = select ?? ((jobs: StoreJob[]) => jobs as T);
+    // Solid Query v6 still notifies cache subscribers on disabled queries sharing the same queryKey,
+    // so disabled callers switch to an idle key with immediate initialData (never suspending transitions).
+    if (!on)
+      return {
+        ...base,
+        queryKey: ["queue-jobs", "idle"] as unknown as typeof base.queryKey,
+        queryFn: () => [] as StoreJob[],
+        initialData: [] as StoreJob[],
+        enabled: false,
+        select: pick,
+      };
+    return { ...base, enabled: true, select: pick };
+  });
 export const useQueueState = () => useQuery(() => queries.queue());
 /** A running job's latest partial image of each output, by output index; job events fill them in. */
 export const usePreviews = (job: () => number) => {

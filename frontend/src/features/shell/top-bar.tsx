@@ -5,7 +5,7 @@ import { Errored, For, Loading, onSettled, Show } from "solid-js";
 
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
-import { touchOnly } from "../../lib/viewport";
+import { desktop, touchOnly, wide } from "../../lib/viewport";
 import { useDreamCount } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion } from "../../theme/motion";
@@ -17,6 +17,10 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
+import { chatAtList, shown as shownChat } from "../chat/current";
+import { setHandover } from "../chat/links";
+import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
+import { listing as listingTrail, setBrowsing as setBrowsingTrails } from "../iterate/trail";
 import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import {
@@ -48,6 +52,46 @@ export function TopBar() {
   onSettled(() => scrollsOnStatusTap(() => scrollers.get(page())));
   // The page a press began on: a mouse changes page as it presses, before the click.
   let pressed: Page | undefined;
+  const pageTarget = (p: Page) =>
+    p === "chat" && !desktop() && !chatAtList() && shownChat() ? `/chat/${shownChat()}` : `/${p}`;
+  // Tapping the active tab closes any overlay or returns to that tab's default subpage; once there, scrolls to top.
+  const onActiveTab = (p: Page) => {
+    const onPage =
+      location.pathname === `/${p}` ||
+      ((p === "chat" || p === "dream") && location.pathname.startsWith(`/${p}/`));
+    if (!onPage) {
+      navigate(`/${p}`, { scroll: false });
+      return;
+    }
+    if (p === "chat") {
+      if (!wide() && location.pathname !== "/chat") {
+        setHandover(undefined);
+        navigate("/chat", { scroll: false });
+        return;
+      }
+      scrollToTop(p);
+      return;
+    }
+    if (p === "iterate") {
+      if (!wide() && !listingTrail()) {
+        setBrowsingTrails(true);
+        return;
+      }
+      scrollToTop(p);
+      return;
+    }
+    const kind = kindAt(`/${p}`);
+    if (kind) {
+      const c = choices(kind);
+      const t = transient(kind);
+      if (c.view !== "all" || Object.values(t).some(Boolean)) {
+        choose(kind, { view: "all" });
+        setTransient(kind, {});
+        return;
+      }
+    }
+    scrollToTop(p);
+  };
   return (
     <header
       class={[
@@ -63,10 +107,11 @@ export function TopBar() {
           class="justify-self-center"
           value={page()}
           onChange={(p) => {
+            if (p === page()) return;
             // On touch screens the page slides away as a swipe would take it.
             if (touchOnly && !reducedMotion.matches)
               setLeaving({ page: page(), path: location.pathname, top: scrollY });
-            navigate(`/${p}`, { scroll: false });
+            navigate(pageTarget(p as Page), { scroll: false });
           }}
         >
           <div class={`tabs__list-container ${PILL}`}>
@@ -83,7 +128,7 @@ export function TopBar() {
                     aria-label={TABS[p].label}
                     title={TABS[p].label}
                     onPointerDown={() => (pressed = page())}
-                    onClick={() => pressed === p && scrollToTop(p)}
+                    onClick={() => pressed === p && onActiveTab(p)}
                     onPointerEnter={() => preload(p)}
                     onFocus={() => preload(p)}
                     class={`tabs__tab relative shrink-0 px-0 ${size()}`}

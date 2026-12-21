@@ -28,7 +28,9 @@ func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, re
 		return j, false
 	}
 	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, Enhance: j.Enhance,
-		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, Run: j.Run, AccountID: j.AccountID}, true
+		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, SetTitle: j.SetTitle, GroupID: j.GroupID,
+		Run: j.Run, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
+		UpscaleAfter: j.UpscaleAfter, AccountID: j.AccountID}, true
 }
 
 // refusal names why the cloud refused a job, or returns "" for a failure a rerun can't avoid.
@@ -59,7 +61,7 @@ func userError(err error) error {
 	case radiance.IsBillingError(upstream.Status, upstream.Message, upstream.Detail):
 		slog.Warn("Cloud provider billing or account error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
 		return errors.New(radiance.BillingErrorMessage)
-	case upstream.Status == 502:
+	case upstream.Status == 502 || upstream.Status == 503 || upstream.Status == 504:
 		slog.Warn("Cloud provider gateway error", "status", upstream.Status, "detail", radiance.Truncate(upstream.Detail, 500))
 		return errors.New(radiance.GatewayErrorMessage)
 	}
@@ -96,8 +98,8 @@ func (p provider) refund(ctx context.Context, j store.Job) error {
 		return nil
 	}
 	day := j.CreatedAt / 86400000
-	return p.db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE cloud_usage SET count=max(0,count-?) WHERE account_id=? AND day=?`, p.Credits(j), j.AccountID, day)
+	return p.db.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(context.WithoutCancel(ctx), `UPDATE cloud_usage SET count=max(0,count-?) WHERE account_id=? AND day=?`, p.Credits(j), j.AccountID, day)
 		return err
 	})
 }

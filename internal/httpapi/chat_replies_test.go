@@ -46,7 +46,13 @@ func TestChatRegeneratesAndDeletesReplies(t *testing.T) {
 	}
 	messages := read()
 
-	request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[2].ID), nil, 400).Body.Close()
+	request(t, f, "POST", path+"/regenerate", `{"messageId":999999}`, nil, 400).Body.Close()
+	request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[2].ID), nil, 202).Body.Close()
+	idle()
+	if got, want := contents(), []string{"one", "A deterministic Studio fixture reply.", "fixture:reply Two.", "Two."}; !slices.Equal(got, want) {
+		t.Fatalf("retrying an earlier user message should show its new reply: %q", got)
+	}
+	messages = read()
 	request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[3].ID), nil, 202).Body.Close()
 	idle()
 	if got, want := contents(), []string{"one", "A deterministic Studio fixture reply.", "fixture:reply Two.", "Two."}; !slices.Equal(got, want) {

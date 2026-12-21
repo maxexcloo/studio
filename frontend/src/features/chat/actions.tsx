@@ -47,7 +47,7 @@ export function Actions(props: {
   text: string;
   align?: "end";
   busy: boolean;
-  extra?: MenuItem[];
+  extra?: MenuItem[] | (() => MenuItem[]);
   children?: JSX.Element;
 }) {
   const fork = useForkChat(useOpenChat());
@@ -58,7 +58,7 @@ export function Actions(props: {
       disabled: fork.isPending,
       onSelect: () => fork.mutate({ id: props.id, messageId: props.message.id }),
     },
-    ...(props.extra ?? []),
+    ...(typeof props.extra === "function" ? props.extra() : (props.extra ?? [])),
     {
       label: "Delete",
       icon: <Icon of={Trash2} />,
@@ -85,7 +85,7 @@ export function Actions(props: {
             <Icon of={Ellipsis} />
           </Button>
         )}
-        items={menu()}
+        items={menu}
       />
     </div>
   );

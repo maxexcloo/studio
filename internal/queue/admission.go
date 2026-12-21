@@ -108,6 +108,9 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		refs[i] = job.References
 	}
 	copy(jobs, saved)
+	if slices.ContainsFunc(saved, paced) {
+		q.ensureFleet(ctx)
+	}
 	if slices.ContainsFunc(saved, ownWork) {
 		q.yieldDream()
 	}

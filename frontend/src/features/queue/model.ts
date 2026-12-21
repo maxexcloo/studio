@@ -78,7 +78,8 @@ export function entries(jobs: StoreJob[]): Entry[] {
   for (const run of list) {
     const shown = seen.get(run[0].groupId) ?? new Map<number, StoreJob>();
     const here = new Set(run.map((j) => j.id));
-    for (const [id, j] of shown) if (!here.has(id) && j.status === "failed") shown.delete(id);
+    for (const [id, j] of shown)
+      if (!here.has(id) && (j.status === "failed" || j.status === "cancelling")) shown.delete(id);
     for (const j of run) shown.set(j.id, j);
     seen.set(run[0].groupId, shown);
   }
@@ -218,27 +219,46 @@ export function failure(job: StoreJob) {
   const what = { audio: "clip", video: "video" }[job.kind] ?? "image";
   const err = (job.error ?? "").toLowerCase();
   if (!err) return `Couldn't make this ${what}.`;
-  if (/moderat|policy|safety|refused|nsfw|inappropriate|violat|blocked/.test(err))
+  if (
+    /moderat|policy|safety|nsfw|inappropriate|violat|content.*(block|filter|reject)|blocked by/.test(
+      err,
+    )
+  )
     return "Blocked by content moderation.";
   if (/quota|billing|credit|rate limit|too many requests|daily limit|usage limit|429|402/.test(err))
     return "Usage limit reached. Try again later.";
-  if (/timed out|timeout|deadline|expired|reported nothing/.test(err))
-    return `Timed out before this ${what} finished.`;
+  if (/no model\b.*served|unknown model|model\b.*not found|model\b.*not available/.test(err))
+    return "That model isn't available right now. Try another model.";
+  if (/out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/.test(err))
+    return "Not enough memory right now. Try a smaller size, fewer outputs, or try again shortly.";
+  if (/too long to load|timed out|timeout|deadline|expired|reported nothing/.test(err))
+    return `Timed out before this ${what} finished. Try again or switch models.`;
+  if (/restarting|shutting down|stopping the model/.test(err))
+    return "The model is restarting. Try again shortly.";
+  if (/is busy|overloaded/.test(err)) return "The generator is busy right now. Try again shortly.";
+  if (/stopped waiting/.test(err)) return `Stopped waiting to start this ${what}. Try again.`;
+  if (/status cancell?ed|cloud video cancell?ed|was cancelled|canceled/.test(err))
+    return `Cancelled before this ${what} finished.`;
   if (
-    /502|503|504|gateway|unavailable|overloaded|offline|unreachable|connection|not serving|failed to load/.test(
+    /502|503|504|gateway|unavailable|offline|unreachable|could not reach|connection|not serving|failed to load|could not be loaded/.test(
       err,
     )
   )
-    return "Service temporarily unavailable. Try again shortly.";
+    return "Generator is temporarily unavailable. Try again shortly.";
+  if (/access the media file|process the media file/.test(err))
+    return `Couldn't read or process the source file for this ${what}.`;
   if (
-    /invalid|unsupported|too long|too large|too small|aspect|duration|dimensions|resolution|reference/.test(
+    /invalid|unsupported|check its settings|too long|too large|too small|aspect|duration|dimensions|resolution|reference|prompt.*empty|missing.*prompt|bad request/.test(
       err,
     )
   )
-    return `Prompt, size or length isn't supported for this ${what}.`;
-  if (/status cancell?ed/.test(err)) return `Cancelled before this ${what} finished.`;
-  if (/status failed|status error|internal error|\b500\b/.test(err))
-    return `The service failed to finish this ${what}. Try again.`;
+    return `Prompt, size, reference or length isn't supported for this ${what}.`;
+  if (
+    /status failed|status error|cloud video (failed|error)|internal error|\b500\b|returned an error|could not complete/.test(
+      err,
+    )
+  )
+    return `The service failed to finish this ${what}. Try again or switch models.`;
   return `Couldn't make this ${what}.`;
 }
 

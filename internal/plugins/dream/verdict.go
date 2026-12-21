@@ -303,22 +303,23 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 	if state.Effective.UpscaleKept == "off" || !idle {
 		return nil
 	}
-	var media int64
+	var candidates []int64
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
+		rows, err := tx.QueryContext(ctx, `SELECT m.id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
 			WHERE c.account_id=?1 AND m.account_id=?1 AND dm.choice IN ('keep','like') AND c.decided_at>=?2 AND m.deleted_at IS NULL
 			AND m.upscale_id IS NULL AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=?1 AND j.kind='upscale' AND j.parent_id=m.id)
 			AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=?1 AND j.kind='upscale' AND j.origin='dream' AND j.status IN ('queued','running','cancelling'))
-			ORDER BY c.decided_at DESC LIMIT 1`, a.ID, now.Add(-upscaleSince).UnixMilli()).Scan(&media)
-	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
+			ORDER BY c.decided_at DESC LIMIT 20`, a.ID, now.Add(-upscaleSince).UnixMilli())
+		if err != nil {
+			return err
+		}
+		candidates, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+			var id int64
+			return id, rows.Scan(&id)
+		})
 		return err
-	}
-	item, err := s.Store.Media(ctx, a.ID, media)
-	if err != nil {
+	})
+	if err != nil || len(candidates) == 0 {
 		return err
 	}
 	options, err := s.Queue.UpscaleOptions(ctx, a)
@@ -326,20 +327,28 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 		slog.Warn("Dream could not read the upscalers for kept results", "account", a.ID, "error", err)
 		return nil
 	}
-	request, scale := json.RawMessage(`{}`), 2
-	switch {
-	case state.Effective.UpscaleKept == "4x":
-		request, scale = json.RawMessage(`{"scale":4}`), 4
-	case state.Effective.UpscaleKept == "auto" && item.Kind == "image":
-		request, scale = json.RawMessage(`{"target":4096}`), 0
-	}
-	engine, ok := options.Engine(item.Kind == "video", scale)
-	if !ok {
+	for _, media := range candidates {
+		item, err := s.Store.Media(ctx, a.ID, media)
+		if err != nil {
+			continue
+		}
+		request, scale := json.RawMessage(`{}`), 2
+		switch {
+		case state.Effective.UpscaleKept == "4x":
+			request, scale = json.RawMessage(`{"scale":4}`), 4
+		case state.Effective.UpscaleKept == "auto" && item.Kind == "image":
+			request, scale = json.RawMessage(`{"target":4096}`), 0
+		}
+		engine, ok := options.Engine(item.Kind == "video", scale)
+		if !ok {
+			continue
+		}
+		id := media
+		job := store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &id, Origin: "dream"}
+		if _, err := s.Queue.Admit(ctx, a, job); err != nil {
+			slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
+		}
 		return nil
-	}
-	job := store.Job{Kind: "upscale", Model: engine.ID, Request: request, ParentID: &media, Origin: "dream"}
-	if _, err := s.Queue.Admit(ctx, a, job); err != nil {
-		slog.Warn("Dream could not upscale a kept result", "media", media, "error", err)
 	}
 	return nil
 }

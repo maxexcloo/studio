@@ -173,8 +173,11 @@ export function Deck(props: {
     rested: () => boolean,
   ) => {
     const top = () => role() === "top";
-    // Loading, starting or stopping a clip stalls WebKit's frames, so clips stay as they are while a card moves.
-    const playing = createMemo<boolean>((was) => props.active && (moving() ? !!was : top()));
+    // Loading, starting or stopping a clip stalls WebKit's frames, so clips stay as they are while a card moves,
+    // except leaving cards stop immediately so fast-swiping never keeps multiple off-screen videos playing.
+    const playing = createMemo<boolean>(
+      (was) => props.active && role() !== "leaving" && (moving() ? !!was : top()),
+    );
     const loaded = createMemo<boolean>(
       (was) => !!was || (!moving() && (top() || (role() === "next" && rested()))),
     );
@@ -284,6 +287,7 @@ export function Deck(props: {
           review={props.review}
           undo={{ can: props.canUndo, run: props.onUndo }}
           disabled={!card() || !!props.hold}
+          mediaId={media()?.id}
           menus={media() ? props.menus?.(media()!) : undefined}
           liked={liked()}
           dislike={(r) => judge("dislike", r)}
