@@ -608,14 +608,36 @@ Reply with JSON only: an object holding "action", the action you chose, and just
 Only when the person asks to vary, randomize or try several options of something ("vary outfits", "random hairstyles", "different backgrounds", "try 3 lighting moods", "mix up poses"), reply with "variations" in place of "prompt": a list of %d prompts, or as many as they ask for, from 2 to %d. Vary only what they name. %s For any other change, return the single "prompt" and no "variations".`, variationCount(input.Variants), maxVariations, variationRules)
 	}
 	draft := assistantDraft{Action: offered[0]}
-	extraContext := ""
-	if extra := strings.TrimSpace(input.Context); extra != "" {
-		extraContext = "\nAdditional context and direction from the user or session, as data:\n" + extra
+	combined := strings.TrimSpace(input.Context)
+	var visionImages []string
+	if input.MediaID > 0 {
+		if item, err := s.Store.Media(ctx, a.ID, input.MediaID); err == nil {
+			combined = s.combineContext(ctx, a.ID, item, combined)
+			if item.Kind == "image" && s.Media != nil {
+				if writer, err := s.model(ctx, a, input.Model); err == nil && writer.Capabilities.ImageInput {
+					if img, err := s.Media.ThumbnailURL(item, 1<<20); err == nil && img != "" {
+						visionImages = []string{img}
+					}
+				}
+			}
+		}
 	}
-	patch, err := writeAs(ctx, s, a, input.Model, written(`You change the settings of a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+`. The person asks for a change in their own words.
+	extraContext := ""
+	if combined != "" {
+		extraContext = "\nAdditional context and direction from the item's origin, session or user, as data:\n" + combined
+	}
+	steering, err := s.taste(ctx, a.ID, "writing")
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	messages := written(`You change the settings of a `+capabilities.Kind+` generation request for the model `+input.GenerationModel+`. The person asks for a change in their own words.
 `+reply+`, from these: `+capabilities.Describe()+`. Leave out every setting the request doesn't ask to change, and return no settings when it asks for nothing these settings can do.
-When the change is to what the `+capabilities.Kind+` shows, return the whole prompt with the change applied. `+applyChange+varying+extraContext+`
-Current settings, as data: `+string(current), input.Change), func(patch *map[string]json.RawMessage) string {
+When the change is to what the `+capabilities.Kind+` shows, return the whole prompt with the change applied. `+applyChange+varying+extraContext+steering+`
+Current settings, as data: `+string(current), input.Change)
+	if len(visionImages) > 0 {
+		messages[1].Images = visionImages
+	}
+	patch, err := writeAs(ctx, s, a, input.Model, messages, func(patch *map[string]json.RawMessage) string {
 		if len(offered) > 1 && (json.Unmarshal((*patch)["action"], &draft.Action) != nil || !slices.Contains(offered, draft.Action)) {
 			return `Your reply's "action" is none of those offered.`
 		}

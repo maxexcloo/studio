@@ -135,8 +135,17 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 			VALUES (?,?,?,'cloud/talker','idle','','t1',?,1)`, conv.ID, a.ID, "Culture Shock Series", "Candid slice-of-life film feel."); err != nil {
 			return err
 		}
-		_, err := appendMessages(ctx, tx, conv, Message{ChatMessage: radiance.ChatMessage{Role: "user", Content: "Make candid scenes in a busy Tokyo hotel lobby"}})
-		return err
+		for _, m := range []radiance.ChatMessage{
+			{Role: "user", Content: "Start a series of candid slice-of-life scenes in Tokyo"},
+			{Role: "assistant", Content: "Setting up natural candid hotel and street scenes."},
+			{Role: "user", Content: "Round 2 in a neon arcade"},
+			{Role: "user", Content: "Round 3 in a busy Tokyo hotel lobby"},
+		} {
+			if _, err := appendMessages(ctx, tx, conv, Message{ChatMessage: m}); err != nil {
+				return err
+			}
+		}
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +154,15 @@ func TestItemOriginContextReadsSourceChatAndSetTitle(t *testing.T) {
 		OriginRef: conv.ID,
 		SetTitle:  "Round 3 Hotel Lobby",
 	}, "Keep it lively.")
-	for _, want := range []string{"Round 3 Hotel Lobby", "Culture Shock Series", "Candid slice-of-life film feel.", "busy Tokyo hotel lobby", "Keep it lively."} {
+	for _, want := range []string{
+		"Round 3 Hotel Lobby",
+		"Culture Shock Series",
+		"Candid slice-of-life film feel.",
+		"Opening chat request: Start a series of candid slice-of-life scenes in Tokyo",
+		"Round 3 in a busy Tokyo hotel lobby",
+		"Setting up natural candid hotel and street scenes.",
+		"Keep it lively.",
+	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("combineContext missing %q:\n%s", want, got)
 		}

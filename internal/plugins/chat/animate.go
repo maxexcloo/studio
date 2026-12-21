@@ -143,40 +143,58 @@ func (s *service) animateBrief(ctx context.Context, a store.Account, models []ra
 	return brief, err
 }
 
-// itemOriginContext pulls concise origin context (chat title/instructions/user turns, Dream
-// project brief, or Iterate trail steps) from the database so Animate, Edit, Recreate and
-// suggestions adapt to the item's story from any screen (Gallery, Viewer, Chat, Dream, Trails).
+// itemOriginContext pulls concise origin context (chat title/instructions/opening & latest turns,
+// Dream project brief, or Iterate trail steps) from the database—walking up derived parents when
+// needed—so Animate, Edit, Recreate and suggestions adapt automatically from any screen.
 func (s *service) itemOriginContext(ctx context.Context, account int64, item store.Media) string {
 	var parts []string
 	if item.SetTitle != "" {
 		parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(item.SetTitle), 140))
 	}
+	origin := item
+	for hops := 0; origin.OriginRef == "" && origin.ParentID != nil && *origin.ParentID > 0 && hops < 3; hops++ {
+		parent, err := s.Store.Media(ctx, account, *origin.ParentID)
+		if err != nil {
+			break
+		}
+		if item.SetTitle == "" && parent.SetTitle != "" {
+			parts = append(parts, "Series / set: "+radiance.Truncate(strings.TrimSpace(parent.SetTitle), 140))
+		}
+		origin = parent
+	}
 	switch {
-	case item.Origin == "chat" && item.OriginRef != "":
-		var title, instructions string
-		var userTurns []string
+	case origin.Origin == "chat" && origin.OriginRef != "":
+		var title, instructions, firstUser, lastAssistant string
+		var recentUsers []string
 		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			if err := tx.QueryRowContext(ctx,
 				`SELECT title, instructions FROM chat_conversations WHERE account_id=? AND id=?`,
-				account, item.OriginRef,
+				account, origin.OriginRef,
 			).Scan(&title, &instructions); err != nil {
 				return err
 			}
+			_ = tx.QueryRowContext(ctx, branch+
+				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id ASC LIMIT 1`,
+				origin.OriginRef,
+			).Scan(&firstUser)
 			rows, err := tx.QueryContext(ctx, branch+
-				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id DESC LIMIT 3`,
-				item.OriginRef,
+				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='user' AND trim(content)<>'' ORDER BY id DESC LIMIT 2`,
+				origin.OriginRef,
 			)
-			if err != nil {
-				return err
-			}
-			defer rows.Close()
-			for rows.Next() {
-				var content string
-				if rows.Scan(&content) == nil {
-					userTurns = append(userTurns, radiance.Truncate(strings.Join(strings.Fields(content), " "), 200))
+			if err == nil {
+				defer rows.Close()
+				for rows.Next() {
+					var content string
+					if rows.Scan(&content) == nil {
+						recentUsers = append(recentUsers, radiance.Truncate(strings.Join(strings.Fields(content), " "), 200))
+					}
 				}
 			}
-			return rows.Err()
+			_ = tx.QueryRowContext(ctx, branch+
+				`SELECT content FROM chat_messages WHERE conversation_id=?1 AND id IN branch AND queue='' AND role='assistant' AND trim(content)<>'' ORDER BY id DESC LIMIT 1`,
+				origin.OriginRef,
+			).Scan(&lastAssistant)
+			return nil
 		})
 		if strings.TrimSpace(title) != "" {
 			parts = append(parts, "Source chat: "+radiance.Truncate(strings.TrimSpace(title), 140))
@@ -184,22 +202,29 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 		if strings.TrimSpace(instructions) != "" {
 			parts = append(parts, "Chat direction: "+radiance.Truncate(strings.Join(strings.Fields(instructions), " "), 240))
 		}
-		slices.Reverse(userTurns)
-		for _, turn := range userTurns {
+		slices.Reverse(recentUsers)
+		firstClean := radiance.Truncate(strings.Join(strings.Fields(firstUser), " "), 200)
+		if firstClean != "" && !slices.Contains(recentUsers, firstClean) {
+			parts = append(parts, "Opening chat request: "+firstClean)
+		}
+		for _, turn := range recentUsers {
 			parts = append(parts, "User request in chat: "+turn)
 		}
-	case item.Origin == "dream" && item.OriginRef != "":
+		if note := radiance.Truncate(strings.Join(strings.Fields(lastAssistant), " "), 200); note != "" {
+			parts = append(parts, "Assistant context in chat: "+note)
+		}
+	case origin.Origin == "dream" && origin.OriginRef != "":
 		var name, rawBrief string
 		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx,
 				`SELECT name, brief FROM dream_projects WHERE account_id=? AND id=?`,
-				account, item.OriginRef,
+				account, origin.OriginRef,
 			).Scan(&name, &rawBrief)
 		})
 		if name = strings.TrimSpace(name); name != "" {
 			parts = append(parts, "Dream project: "+radiance.Truncate(name, 140))
-		} else if item.OriginDetail != "" {
-			parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(item.OriginDetail), 140))
+		} else if origin.OriginDetail != "" {
+			parts = append(parts, "Dream project: "+radiance.Truncate(strings.TrimSpace(origin.OriginDetail), 140))
 		}
 		var pb struct {
 			Description string `json:"description"`
@@ -213,7 +238,7 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 				parts = append(parts, "Project art direction: "+radiance.Truncate(strings.Join(strings.Fields(st), " "), 180))
 			}
 		}
-	case strings.HasPrefix(item.OriginRef, "trail:"):
+	case strings.HasPrefix(origin.OriginRef, "trail:"):
 		var steps []string
 		_ = s.Store.Read(ctx, func(tx *sql.Tx) error {
 			rows, err := tx.QueryContext(ctx,
@@ -221,7 +246,7 @@ func (s *service) itemOriginContext(ctx context.Context, account int64, item sto
 				 FROM media m LEFT JOIN gallery_sets s ON s.id=m.set_id
 				 WHERE m.account_id=? AND m.origin_ref=? AND m.deleted_at IS NULL
 				 ORDER BY m.id DESC LIMIT 4`,
-				account, item.OriginRef,
+				account, origin.OriginRef,
 			)
 			if err != nil {
 				return err
