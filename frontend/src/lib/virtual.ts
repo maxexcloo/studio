@@ -35,17 +35,13 @@ function observeElementOffset(v: Instance, cb: (offset: number, scrolling: boole
   };
 }
 
-/** TanStack Virtual for Solid 2 (@tanstack/solid-virtual targets Solid 1): visible rows and total size as signals. */
+/** TanStack Virtual for Solid 2 (@tanstack/solid-virtual targets Solid 1): the visible rows as a signal. */
 export function createVirtualizer(
   scroller: () => HTMLElement | undefined,
   options: () => { sizes: number[]; scrollMargin: number },
 ) {
   const [items, setItems] = createSignal<VirtualItem[]>([], { ownedWrite: true });
-  const [total, setTotal] = createSignal(0, { ownedWrite: true });
-  const sync = (v: Instance) => {
-    setItems(v.getVirtualItems());
-    setTotal(v.getTotalSize());
-  };
+  const sync = (v: Instance) => setItems(v.getVirtualItems());
   const v = new Virtualizer<HTMLElement, Element>({
     count: 0,
     estimateSize: () => 0,
@@ -74,5 +70,5 @@ export function createVirtualizer(
     },
   );
   onSettled(() => v._didMount());
-  return { items, total };
+  return { items };
 }

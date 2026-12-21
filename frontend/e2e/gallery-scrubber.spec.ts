@@ -1,0 +1,96 @@
+import type { Page } from "@playwright/test";
+
+import { expect, open, test } from "./fixtures";
+
+// Forty days of fifteen items, newest first, each day between 11:00 and 19:00 in Sydney.
+const DAYS = 40;
+const items = Array.from({ length: DAYS * 15 }, (_, i) => {
+  const at = Date.UTC(2026, 1, 20 - Math.floor(i / 15), 8) - (i % 15) * 1_800_000;
+  return {
+    id: 900_000 + i,
+    kind: "image",
+    width: [512, 768, 640][i % 3],
+    height: [768, 512, 640][i % 3],
+    duration: 0,
+    mime: "image/png",
+    prompt: `Scrubbed ${i}`,
+    model: "",
+    settings: {},
+    title: "",
+    notes: "",
+    review: "pending",
+    verdict: "neutral",
+    origin: "composer",
+    createdAt: at,
+  };
+});
+const period = (t: number) => new Date(t).toISOString().slice(0, 10);
+
+/** Serves the gallery's list and timeline from `items`, a page of 45 at a time. */
+async function serve(page: Page) {
+  await page.route("**/api/gallery/timeline?*", (route) =>
+    route.fulfill({
+      json: Array.from({ length: DAYS }, (_, d) => ({
+        period: period(items[d * 15]!.createdAt),
+        items: 15,
+      })),
+    }),
+  );
+  await page.route(/\/api\/media\?/, (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("ids")) return route.continue();
+    const p = url.searchParams;
+    const oldest = p.get("sort") === "oldest";
+    const list = (oldest ? [...items].reverse() : items).filter(
+      (m) =>
+        (!p.has("until") || m.createdAt <= Number(p.get("until"))) &&
+        (!p.has("from") || m.createdAt >= Number(p.get("from"))),
+    );
+    const start = Number(p.get("cursor") ?? 0);
+    const next = start + 45;
+    return route.fulfill({
+      json: {
+        items: list.slice(start, next),
+        ...(next < list.length ? { nextCursor: String(next) } : {}),
+      },
+    });
+  });
+}
+
+test("Dragging the date scrubber lands on the day under the thumb and scrolls on from there @shared", async ({
+  page,
+}) => {
+  await serve(page);
+  await open(page, "/images");
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const thumb = scrubber.locator("div");
+  const track = (await scrubber.boundingBox())!;
+  const x = track.x + track.width / 2;
+  const target = track.y + track.height * 0.75;
+
+  // A quick drag reaches days not loaded yet, so the list restarts there with newer items above.
+  await page.mouse.move(x, track.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(x, track.y + 20, { steps: 2 });
+  await page.mouse.move(x, target, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: /^Remove From / })).toBeVisible();
+
+  // The day it shows lands at the top, clear of the toolbar, once its list arrives, and the thumb
+  // stays by the pointer rather than going back to the top.
+  const day = (await scrubber.getAttribute("aria-valuetext"))!;
+  const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
+  const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
+  await expect
+    .poll(async () => (await heading.boundingBox())?.y ?? -1)
+    .toBeGreaterThan(top.y + top.height);
+  expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+  expect(Math.abs((await thumb.boundingBox())!.y - target)).toBeLessThan(80);
+
+  // The wheel over the scrubber scrolls the gallery, holding its place as newer days page in above.
+  const landed = (await heading.boundingBox())!.y;
+  await page.mouse.move(x, track.y + track.height / 2);
+  await page.mouse.wheel(0, -600);
+  await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThan(landed + 300);
+});
