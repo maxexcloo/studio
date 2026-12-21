@@ -73,6 +73,9 @@ test("Copy copies the prompt and the details @shared", async ({ context, page, r
   expect(copied).toContain(`Prompt: ${prompt}`);
   expect(copied).toMatch(/^Model: \S/m);
   expect(copied).toMatch(/^Dimensions: \d+ × \d+$/m);
+  // From the item's own read, which the gallery's copy lacks.
+  expect(copied).toMatch(/^File Size: \S/m);
+  expect(copied).toMatch(/^Total: \S/m);
 });
 
 test("Chat About This starts a chat draft that names the image", async ({ page, request }) => {
