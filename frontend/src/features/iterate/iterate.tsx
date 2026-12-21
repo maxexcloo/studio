@@ -6,9 +6,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { useBack } from "../../lib/back";
 import {
   documentScroller,
-  keepPlace,
   ownsWindow,
-  placeOf,
   programmaticScroll,
   scrollWithWindow,
 } from "../../lib/document-scroll";
@@ -23,7 +21,6 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
-import { BESIDE, usePaneSwipe } from "../shell/pane-swipe";
 import { useOpenViewer } from "../viewer/link";
 import { useDiscard } from "./discard";
 import { StepView } from "./step-view";
@@ -77,10 +74,7 @@ function useDockRoom() {
  * list of trails is a sidebar beside them, and takes their place on phones and portrait tablets.
  */
 export default function Iterate() {
-  let root!: HTMLDivElement,
-    aside!: HTMLElement,
-    detail!: HTMLDivElement,
-    scroller!: HTMLDivElement,
+  let scroller!: HTMLDivElement,
     content!: HTMLDivElement,
     top!: HTMLDivElement;
   const { steps, list, trails, loading } = useSteps();
@@ -222,13 +216,12 @@ export default function Iterate() {
       };
     },
   );
-  // A trail settles in as it takes another's place, or the list's on a phone.
+  // A trail settles in as it takes another's place, or the list's.
   createEffect(
     () => [trail(), listing()] as const,
     ([ref, atList], was) => {
       if (!was || atList || page() !== "iterate") return;
-      // On a phone the pane swipe settles in the list's place itself.
-      if (ref !== was[0] || (was[1] && desktop())) viewEnter(content);
+      if (ref !== was[0] || was[1]) viewEnter(content);
     },
   );
   // The composer growing or shrinking changes the room beneath the steps.
@@ -293,42 +286,21 @@ export default function Iterate() {
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
   const ids = () => steps().flatMap((s) => s.items.map((m) => m.id));
-  // A phone's list and open trail share the window, the other drawn beside for a swipe to bring in.
-  usePaneSwipe({
-    page: "iterate",
-    root: () => root,
-    list: () => aside,
-    item: () => detail,
-    atList: listing,
-    placeOf: (listed) =>
-      placeOf(ownerKey(listed)) ?? (listed ? listTop : atEnd ? undefined : lastTop),
-    keepPlace: (listed, at) => {
-      if (listed) listTop = at;
-      else lastTop = at;
-      keepPlace(ownerKey(listed), at);
-    },
-    show: setBrowsing,
-  });
   return (
-    <div ref={root} class="flex h-full touch-pan-y">
-      <Show when={wide() || listing() || !desktop()}>
+    <div class="flex h-full touch-pan-y">
+      <Show when={wide() || listing()}>
         <aside
-          ref={aside}
           aria-label="Trails"
           inert={!wide() && !listing()}
-          class={[
-            "flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3",
-            !desktop() && !listing() && BESIDE,
-          ]}
+          class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3"
         >
           <TrailList trails={trails()} loading={loading()} />
         </aside>
       </Show>
       <div
-        ref={detail}
-        hidden={desktop() && listing()}
+        hidden={listing()}
         inert={listing()}
-        class={["relative flex min-h-0 min-w-0 flex-1 flex-col", !desktop() && listing() && BESIDE]}
+        class="relative flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <DetailHeader
           title={shown()?.name ?? "New Trail"}

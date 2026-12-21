@@ -55,14 +55,19 @@ test("Swiping sideways moves between the pages and stops at each end", async ({ 
   await expect(page).toHaveURL(/\/audio$/);
 });
 
-test("A chat lies between its list and Iterate", async ({ page, request }) => {
+test("A chat lies between its list and Iterate, and Iterate swipes straight through", async ({
+  page,
+  request,
+}) => {
   const { id, title } = await createChat(request, "Swiped Along");
   await openChat(page, { id, title });
   await left(page, 300);
   await expect(page).toHaveURL(/\/iterate$/);
-  // Iterate opens on its trail, so a swipe right shows its list first, then returns to the chat.
+  await left(page, 300);
+  await expect(page).toHaveURL(/\/images$/);
+  // Swiping right crosses Iterate in one swipe without trapping on the Trails list.
   await right(page, 300);
-  await expect(page.getByRole("complementary", { name: "Trails" })).not.toHaveAttribute("inert");
+  await expect(page).toHaveURL(/\/iterate$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await right(page, 300);
