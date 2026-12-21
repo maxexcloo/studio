@@ -251,6 +251,10 @@ export default function Viewer() {
   });
 
   const k = SHORTCUTS.Viewer;
+  const skip = (by: number) => {
+    const v = video();
+    if (v) v.currentTime = Math.max(v.currentTime + by, 0);
+  };
   useShortcuts("Viewer", [
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
     { ...k.like, run: () => item() && star(item()!) },
@@ -275,6 +279,8 @@ export default function Viewer() {
         else v?.pause();
       },
     },
+    { ...k.back, run: () => skip(-5) },
+    { ...k.forward, run: () => skip(5) },
     { ...k.alone, run: () => setUi(!ui()) },
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },

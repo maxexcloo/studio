@@ -1,29 +1,21 @@
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { duration } from "../lib/format";
 import { ActionButton } from "./action-bar";
 import { Icon } from "./icon";
 
 /**
- * The one row of video and audio controls, in the bar beneath the media: Play, then with `seek` the
- * playhead, then Mute. The video pauses while the tab is hidden and plays on when it
- * returns.
+ * A video or clip's playing state, time and length as it plays. It pauses while the tab is hidden and
+ * plays on when it returns.
  */
-export function VideoControls(props: {
-  video: HTMLVideoElement;
-  muted: boolean;
-  /** Without it, as for a clip, there is no Mute. */
-  onMute?: (muted: boolean) => void;
-  seek?: boolean;
-  class?: string;
-}) {
+export function usePlayback(video: () => HTMLVideoElement | undefined) {
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
-  const play = () => void props.video.play().catch(() => {});
-  onSettled(() => {
-    const v = props.video;
+  const play = (v: HTMLVideoElement) => void v.play().catch(() => {});
+  createEffect(video, (v) => {
+    if (!v) return;
     const sync = () => {
       setPlaying(!v.paused);
       setTime(v.currentTime);
@@ -37,7 +29,7 @@ export function VideoControls(props: {
       if (document.hidden) {
         resume = !v.paused;
         v.pause();
-      } else if (resume) play();
+      } else if (resume) play(v);
     };
     document.addEventListener("visibilitychange", visibility);
     return () => {
@@ -45,6 +37,33 @@ export function VideoControls(props: {
       document.removeEventListener("visibilitychange", visibility);
     };
   });
+  return {
+    playing,
+    time,
+    length,
+    toggle: () => {
+      const v = video();
+      if (v?.paused) play(v);
+      else v?.pause();
+    },
+    seek: (to: number) => {
+      const v = video();
+      if (!v) return;
+      v.currentTime = Math.min(Math.max(to, 0), length());
+      setTime(v.currentTime);
+    },
+  };
+}
+
+/** The one row of video controls, in the bar beneath the media: Play, then with `seek` the playhead, then Mute. */
+export function VideoControls(props: {
+  video: HTMLVideoElement;
+  muted: boolean;
+  onMute: (muted: boolean) => void;
+  seek?: boolean;
+  class?: string;
+}) {
+  const { playing, time, length, toggle } = usePlayback(() => props.video);
   return (
     <div
       data-no-swipe
@@ -54,7 +73,7 @@ export function VideoControls(props: {
       <ActionButton
         label={playing() ? "Pause" : "Play"}
         class="pointer-events-auto"
-        onClick={() => (props.video.paused ? play() : props.video.pause())}
+        onClick={toggle}
       >
         <Icon of={playing() ? Pause : Play} />
       </ActionButton>
@@ -76,21 +95,17 @@ export function VideoControls(props: {
           </div>
         </Show>
       </div>
-      <Show when={props.onMute}>
-        {(onMute) => (
-          <ActionButton
-            label={props.muted ? "Unmute" : "Mute"}
-            class="pointer-events-auto"
-            onClick={() => {
-              const muted = !props.muted;
-              props.video.muted = muted;
-              onMute()(muted);
-            }}
-          >
-            <Icon of={props.muted ? VolumeX : Volume2} />
-          </ActionButton>
-        )}
-      </Show>
+      <ActionButton
+        label={props.muted ? "Unmute" : "Mute"}
+        class="pointer-events-auto"
+        onClick={() => {
+          const muted = !props.muted;
+          props.video.muted = muted;
+          props.onMute(muted);
+        }}
+      >
+        <Icon of={props.muted ? VolumeX : Volume2} />
+      </ActionButton>
     </div>
   );
 }

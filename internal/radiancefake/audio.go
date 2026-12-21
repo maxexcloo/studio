@@ -3,6 +3,7 @@ package radiancefake
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -35,7 +36,7 @@ var speechFields = []string{"model", "input", "instructions", "voice", "language
 	"seed", "max_new_tokens", "duration", "num_inference_steps", "guidance_scale", "user", "references", "split_granularity",
 	"timestamp_granularities"}
 
-// speech answers with a second of silence as a WAV, after Radiance's checks of the request.
+// speech answers with a second of rising tone as a WAV, after Radiance's checks of the request.
 func speech(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if !decode(w, r, &body) {
@@ -58,7 +59,7 @@ func speech(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "instructions: this model needs a style")
 	default:
 		w.Header().Set("Content-Type", "audio/wav")
-		_, _ = w.Write(silence(8000))
+		_, _ = w.Write(tone(8000))
 	}
 }
 
@@ -70,13 +71,17 @@ func voices(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, map[string]any{"voices": Voices})
 }
 
-// silence is a second of 16-bit mono PCM at rate as a WAV file.
-func silence(rate uint32) []byte {
+// tone is a second of 16-bit mono PCM at rate as a WAV file: a 440 Hz tone growing from quiet to
+// loud, so its waveform has a shape.
+func tone(rate uint32) []byte {
 	var b bytes.Buffer
 	size := rate * 2
 	for _, v := range []any{[]byte("RIFF"), 36 + size, []byte("WAVEfmt "), uint32(16), uint16(1), uint16(1), rate, rate * 2, uint16(2), uint16(16), []byte("data"), size} {
 		_ = binary.Write(&b, binary.LittleEndian, v)
 	}
-	b.Write(make([]byte, size))
+	for i := range rate {
+		t := float64(i) / float64(rate)
+		_ = binary.Write(&b, binary.LittleEndian, int16(30000*t*math.Sin(2*math.Pi*440*t)))
+	}
 	return b.Bytes()
 }

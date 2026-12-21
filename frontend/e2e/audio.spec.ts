@@ -26,7 +26,7 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   await t.getByRole("button", { name: "Play", exact: true }).click();
   await expect(t.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await t.getByRole("button", { name: "Pause", exact: true }).click();
-  // The viewer shows the words it was made from with a player of its own, which has no Mute.
+  // The viewer shows the words it was made from on a stage of its own, with no Mute.
   await t.click({ position: { x: 8, y: 60 } });
   await expect(page).toHaveURL(new RegExp(`/audio/${clip}$`));
   await expect(page.getByRole("heading", { name: "Lyrics", exact: true })).toBeVisible();
@@ -34,8 +34,17 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
     page.getByText(`${lyrics}, we sail till dawn`, { exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByText("Folk", { exact: true }).first()).toBeVisible();
+  const position = page.getByRole("slider", { name: "Position", exact: true });
   await expect(
-    page.locator("[data-chrome]").getByRole("button", { name: "Play", exact: true }),
+    position.locator("..").getByRole("button", { name: "Play", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Mute|Unmute)$/ })).toHaveCount(0);
+  // Its waveform seeks by key while focused, without paging, and by a tap.
+  await expect(position).toHaveAttribute("aria-valuemax", "1");
+  await position.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(position).toHaveAttribute("aria-valuenow", "1");
+  await expect(page).toHaveURL(new RegExp(`/audio/${clip}$`));
+  await position.click({ position: { x: 4, y: 8 } });
+  await expect(position).not.toHaveAttribute("aria-valuenow", "1");
 });
