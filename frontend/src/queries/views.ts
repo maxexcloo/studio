@@ -1,7 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { StoreCollection, StoreGalleryFilterInput } from "../api/types.gen";
+import type {
+  HttpapiMediaSelectionInput,
+  StoreCollection,
+  StoreGalleryFilterInput,
+} from "../api/types.gen";
 // Saved views and collections: the gallery's named ways of narrowing the list.
 import { keys, queries } from "../data/core";
 import { optimistic, queryClient } from "./client";
@@ -34,23 +38,24 @@ export const useDeleteView = () =>
   }));
 export const useAddToCollection = () =>
   useMutation(() => ({
-    mutationFn: ({
+    // A new collection is made, then filled, as a selection may be a query.
+    mutationFn: async ({
       collection,
       name,
-      ids,
+      media,
     }: {
       collection?: string;
       name?: string;
-      ids: number[];
+      media: HttpapiMediaSelectionInput;
     }) =>
-      collection
-        ? api.request("POST /api/gallery/collections/{collection}/media", {
-            params: { collection },
-            body: { ids },
-          })
-        : api.request("POST /api/gallery/collections", {
-            body: { name: name!, mediaIds: ids },
-          }),
+      api.request("POST /api/gallery/collections/{collection}/media", {
+        params: {
+          collection:
+            collection ??
+            (await api.request("POST /api/gallery/collections", { body: { name: name! } })).id,
+        },
+        body: media,
+      }),
   }));
 
 /** Changes the cached collection list at once; the undo restores it. */
@@ -91,9 +96,15 @@ export const useDeleteCollection = () => {
 };
 export const useRemoveFromCollection = () =>
   useMutation(() => ({
-    mutationFn: ({ collection, ids }: { collection: string; ids: number[] }) =>
+    mutationFn: ({
+      collection,
+      media,
+    }: {
+      collection: string;
+      media: HttpapiMediaSelectionInput;
+    }) =>
       api.request("DELETE /api/gallery/collections/{collection}/media", {
         params: { collection },
-        body: { ids },
+        body: media,
       }),
   }));

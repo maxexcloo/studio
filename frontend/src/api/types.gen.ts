@@ -1600,7 +1600,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "action": string; "ids": Array<number> | null; };
+    request: { "action": string; "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; };
     response: Array<HttpapiBulkResult> | null;
     transport: "json";
   };
@@ -2894,7 +2894,7 @@ export type HttpapiFleetPerformance = { "decodeTps"?: number; "loadSeconds"?: nu
 
 export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<PluginTraffic> | null; };
 
-export type HttpapiMediaSelectionInput = { "ids": Array<number> | null; };
+export type HttpapiMediaSelectionInput = { "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; };
 
 export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
 

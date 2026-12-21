@@ -221,6 +221,41 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   expect([...body.ids].sort()).toEqual([...results].sort());
 });
 
+test("Select All's Like reaches every match, past what one request may name @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A counted shell");
+  await generate(request, { prompt, count: 100 });
+  await generate(request, { prompt, count: 1 });
+  await open(page, "/images");
+  const searched = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/media" &&
+      new URL(r.url()).searchParams.get("q") === prompt &&
+      r.ok(),
+  );
+  await searchGallery(page, prompt);
+  await searched;
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  const bar = selectionBar(page);
+  await bar.getByRole("button", { name: "All", exact: true }).click();
+  await expect(bar).toContainText("101 Selected");
+  await bar.getByRole("button", { name: "Like", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (
+            await request.get(
+              `/api/media?${new URLSearchParams({ q: prompt, verdict: "star", ids: "true" })}`,
+            )
+          ).json()) as { ids?: number[] }
+        ).ids?.length,
+    )
+    .toBe(101);
+});
+
 test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
   const prompt = unique("An exported pebble");
   await generate(request, { prompt, count: 2 });

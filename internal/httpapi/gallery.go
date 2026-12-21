@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -76,59 +77,72 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 	return f, nil
 }
 
-func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	query := r.URL.Query()
+// galleryQuery reads a listing's filter from its query, answering a bad one itself; empty is true
+// when similar finds nothing alike, which lists nothing rather than everything.
+func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int64, query url.Values) (f store.GalleryFilter, empty, ok bool) {
 	f, err := a.parseGallery(query)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; shuffle sort needs a seed")
-		return
+		return f, false, false
 	}
 	// Each id keeps that item, in the order given, such as the media a comparison shows.
 	for _, raw := range query["id"] {
 		id, err := positive(raw)
 		if err != nil {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
-			return
+			return f, false, false
 		}
 		f.IDs = append(f.IDs, id)
+	}
+	// similar lists the items that look most like that one, closest first, within the filter.
+	if v := query.Get("similar"); v != "" {
+		id, err := positive(v)
+		if err != nil {
+			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
+			return f, false, false
+		}
+		if _, err := a.DB.Media(ctx, owner, id); !lookup(w, err) {
+			return f, false, false
+		}
+		f.IDs, _, err = a.Gallery.Similar(ctx, owner, id, "similar")
+		if errors.Is(err, gallery.ErrOff) {
+			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
+			return f, false, false
+		}
+		if !lookup(w, err) {
+			return f, false, false
+		}
+		if len(f.IDs) == 0 {
+			return f, true, true
+		}
+	}
+	f.Chosen = len(f.IDs) > 0
+	return f, false, true
+}
+
+func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	query := r.URL.Query()
+	owner := session.Account.ID
+	f, empty, ok := a.galleryQuery(w, r.Context(), owner, query)
+	if !ok {
+		return
 	}
 	limit, ok := pageLimit(w, r)
 	if !ok {
 		return
 	}
-	owner := session.Account.ID
 	result := struct {
 		Items []store.Media `json:"items"`
 		// IDs answers ids=true: every match's ID, in no order, without the items.
 		IDs        []int64 `json:"ids,omitempty"`
 		NextCursor string  `json:"nextCursor,omitempty"`
 	}{Items: []store.Media{}}
-	// similar lists the items that look most like that one, closest first, within the filter.
-	if v := query.Get("similar"); v != "" {
-		id, err := positive(v)
-		if err != nil {
-			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
-			return
-		}
-		if _, err := a.DB.Media(r.Context(), owner, id); !lookup(w, err) {
-			return
-		}
-		f.IDs, _, err = a.Gallery.Similar(r.Context(), owner, id, "similar")
-		if errors.Is(err, gallery.ErrOff) {
-			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
-			return
-		}
-		if !lookup(w, err) {
-			return
-		}
-		// Nothing alike yet, such as before the item is read, lists nothing rather than everything.
-		if len(f.IDs) == 0 {
-			plugin.JSON(w, http.StatusOK, result)
-			return
-		}
+	if empty {
+		plugin.JSON(w, http.StatusOK, result)
+		return
 	}
-	f.Chosen = len(f.IDs) > 0
 	if query.Get("ids") == "true" {
+		var err error
 		result.IDs, err = a.DB.GalleryIDs(r.Context(), owner, f)
 		if lookup(w, err) {
 			plugin.JSON(w, http.StatusOK, result)
