@@ -12,8 +12,6 @@ export type Card = {
   state?: string;
   capabilities?: Record<string, unknown>;
   pinned?: boolean;
-  pool?: string[];
-  routes_to?: string;
 };
 const KINDS: Record<string, string> = {
   chat: "Text",

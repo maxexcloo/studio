@@ -71,20 +71,11 @@ export function useModelList(
     Type: kindOf(m) ?? "Other",
   });
   const admin = () => isAdmin(me);
-  // Administrators see every card; others one row per model they pick: a pool, not its members or quant variants, and only models that make something.
+  // Each pool lists once, without its members. Administrators see every such card; others one row per model they pick: not quant variants, and only models that make something.
   const listed = createMemo(() => {
-    const raw = models.data ?? [];
-    if (admin()) return raw.map((row) => row.model as unknown as Card);
-    const hidden = new Set<string>();
-    for (const row of raw) {
-      const m = row.model as unknown as Card;
-      if (row.member) hidden.add(m.id);
-      for (const member of m.pool ?? []) hidden.add(member);
-      if (m.routes_to && m.routes_to !== m.id) hidden.add(m.routes_to);
-    }
-    const candidates = raw
-      .map((row) => row.model as unknown as Card)
-      .filter((m) => !hidden.has(m.id) && generates(m));
+    const raw = (models.data ?? []).map((row) => row.model as unknown as Card);
+    if (admin()) return raw;
+    const candidates = raw.filter(generates);
     const baseNames = new Set(candidates.map((m) => nameOf(m.id).trim().toLowerCase()));
     const baseIds = new Set(candidates.map((m) => m.id.toLowerCase()));
     return candidates.filter((m) => {

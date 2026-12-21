@@ -43,11 +43,9 @@ test("Models › Guide… opens the guide filed under the model's family @shared
   await expect(editor).toBeHidden();
 });
 
-test("Models lists a pool's members for an administrator and opens one's editor @shared", async ({
-  page,
-}) => {
+test("Models lists a pool once and opens a model's editor @shared", async ({ page }) => {
   await open(page, "/library/models");
-  await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(4);
+  await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(1);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image SDXL · Image/ });
   await row.click();
