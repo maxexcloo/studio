@@ -115,10 +115,13 @@ export const askIdeas = (model: string, offered?: string[]) =>
     body: { model, ...(offered?.length ? { offered } : {}) },
   });
 
-/** The prompt leaves the key, so typing doesn't refetch; the estimate comes from the model's recent runs. */
+/** The prompts leave the key, so typing doesn't refetch; the estimate comes from the model's recent runs. */
 export const useEstimate = (job: () => Job) =>
   useQuery(() => ({
-    queryKey: ["estimate", { ...job(), request: { ...job().request, prompt: "" } }],
+    queryKey: [
+      "estimate",
+      { ...job(), request: { ...job().request, prompt: "", negative: undefined } },
+    ],
     // Studio rejects a draft without a prompt, so there is nothing to estimate until one is typed.
     enabled: !!job().request.prompt?.trim(),
     // An estimate is optional, so a rejected draft simply has none.
