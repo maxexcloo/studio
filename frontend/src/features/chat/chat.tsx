@@ -8,7 +8,15 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
 import { leaving, page, scrollers } from "../shell/pages";
-import { current, deleting, setCurrent, setDeleting, setShown, shown } from "./current";
+import {
+  current,
+  deleting,
+  setChatAtList,
+  setCurrent,
+  setDeleting,
+  setShown,
+  shown,
+} from "./current";
 import { ChatKeys } from "./keys";
 import { handover } from "./links";
 import { ChatList } from "./list";
@@ -146,6 +154,9 @@ function PhonePanes() {
       ? location.pathname === "/chat" && !handover()
       : leaving()?.page === "chat" && !!was,
   );
+  createEffect(() => (page() === "chat" ? atList() : undefined), (v) => {
+    if (v !== undefined) setChatAtList(v);
+  });
   const key = (listed: boolean) => (listed ? "chat:list" : `chat:${shown() ?? "new"}`);
   createEffect(
     () => (page() === "chat" ? key(atList()) : undefined),

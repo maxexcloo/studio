@@ -114,6 +114,7 @@ export function CardFace(props: FaceProps) {
   const [box, setBox] = createSignal(0, { ownedWrite: true });
   let sizes: ResizeObserver | undefined;
   const measure = (el: HTMLDivElement) => {
+    if (el.clientHeight) setBox(el.clientWidth / el.clientHeight);
     sizes = new ResizeObserver(([e]) => {
       const { inlineSize, blockSize } = e!.contentBoxSize[0]!;
       setBox(blockSize ? inlineSize / blockSize : 0);

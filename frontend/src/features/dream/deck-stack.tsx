@@ -14,8 +14,8 @@ import type { DeckCard } from "./deck";
 import type { Fling } from "./release";
 import { swipe } from "./swipe";
 
-/** How many cards stay rendered: the top one and two behind it, their media decoded ahead. */
-export const DEPTH = 3;
+/** How many cards stay rendered: the top one and three behind it, their media decoded ahead. */
+export const DEPTH = 4;
 
 /** How long (ms) the cards rest before the next one's clip loads, clear of the top one's start. */
 const REST = 200;
@@ -71,6 +71,7 @@ export function Stack(props: {
   // A card that has flown off is removed a frame before the next clip starts, as WebKit drops frames
   // doing both at once.
   const [clearing, setClearing] = createSignal(false, { ownedWrite: true });
+  let clearGen = 0;
   /** A card is under the finger, flying off or being removed. */
   const moving = createMemo(() => dragging() || leaving().length > 0 || clearing());
   const [rested, setRested] = createSignal(false, { ownedWrite: true });
@@ -82,6 +83,15 @@ export function Stack(props: {
   });
   const gone = (id: number) => leaving().some((c) => c.id === id);
   const near = createMemo(() => props.cards.slice(0, DEPTH));
+  // If Undo puts a mid-flight card back onto the stack, cancel its flight immediately so it becomes interactive.
+  createEffect(
+    () => leaving().filter((c) => near().some((n) => n.id === c.id)),
+    (back) => {
+      if (!back.length) return;
+      for (const c of back) for (const a of els.get(c.id)?.getAnimations() ?? []) a.cancel();
+      setLeaving((l) => l.filter((c) => !back.includes(c)));
+    },
+  );
   const shown = createMemo(() => [...leaving(), ...near().filter((c) => !gone(c.id))]);
   const depth = (id: number) => near().findIndex((c) => c.id === id);
   const role = (id: number): Role => {
@@ -98,6 +108,7 @@ export function Stack(props: {
   onSettled(() => {
     const gesture = swipe(stage, {
       parts,
+      element: (id) => els.get(id),
       commit: props.onFling,
       details: props.onDetails,
       dragging: setDragging,
@@ -107,15 +118,26 @@ export function Stack(props: {
       settle: gesture.settle,
       fly: (to) => {
         const top = props.cards[0];
-        if (!top) return;
+        if (!top || gone(top.id)) return;
         setLeaving((l) => [...l, top]);
-        void gesture.fly(to).then(() => {
+        void gesture.fly(to, top.id).then(() => {
           // Brought back by Undo mid-flight, the card keeps its element, which drops the flight's end.
           if (near().some((c) => c.id === top.id))
             for (const a of els.get(top.id)?.getAnimations() ?? []) a.cancel();
+          let remaining = 0;
+          setLeaving((l) => {
+            const next = l.filter((c) => c !== top);
+            remaining = next.length;
+            return next;
+          });
+          if (remaining > 0 || dragging()) return;
+          const gen = ++clearGen;
           setClearing(true);
-          setLeaving((l) => l.filter((c) => c !== top));
-          requestAnimationFrame(() => requestAnimationFrame(() => setClearing(false)));
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              if (gen === clearGen) setClearing(false);
+            }),
+          );
         });
       },
     });

@@ -10,11 +10,11 @@ import { useItemChoices } from "../gallery/item-jobs";
 import type { Mode } from "../gallery/suggestions";
 
 export type DeckMenus = {
-  animate?: MenuItem[];
-  edit: MenuItem[];
-  recreate: MenuItem[];
+  animate?: () => MenuItem[];
+  edit: () => MenuItem[];
+  recreate: () => MenuItem[];
   /** Upscale's settings and results, which holding Upscale opens. */
-  upscale: MenuItem[];
+  upscale: () => MenuItem[];
   /** Upscales the result with the remembered settings. */
   upscaleNow: () => void;
   /** Asks for the result's suggestions as its Animate, Edit or Recreate menu is about to open. */
@@ -106,10 +106,10 @@ export function useDeckMenus(context?: (m: StoreMedia) => string | undefined) {
   const { menus, prepare, upscale, want } = useItemActions({ context });
   const choices = useItemChoices();
   return (media: StoreMedia): DeckMenus => ({
-    animate: media.kind === "image" ? menus.animate(media) : undefined,
-    edit: menus.edit(media),
-    recreate: menus.recreate(media),
-    upscale: menus.upscale(media),
+    animate: media.kind === "image" ? () => menus.animate(media) : undefined,
+    edit: () => menus.edit(media),
+    recreate: () => menus.recreate(media),
+    upscale: () => menus.upscale(media),
     upscaleNow: () => void upscale(media, choices.sizeRequest()),
     want: (mode) => want(mode, media),
     prepare: () => prepare(media),

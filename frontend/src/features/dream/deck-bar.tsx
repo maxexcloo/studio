@@ -34,10 +34,11 @@ const Light = (props: { to: Fling; class: string }) => (
 
 /** The verdicts are circles, larger than the quiet tools and set apart from them. */
 const CIRCLE = "relative border";
-const LIKED = "border-success/30 bg-success-soft text-success-soft-foreground hover:bg-success/20!";
+const LIKED =
+  "border-success/30 bg-success-soft text-success-soft-foreground hover:bg-success/20! aria-pressed:border-success aria-pressed:bg-success/25 aria-pressed:ring-2 aria-pressed:ring-success/40";
 const PASSED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hover:bg-danger/20!";
 /** Dark ink keeps the filled orange answer legible in every preset, light or dark. */
-const ACCEPT = "bg-(--brand-orange) text-[#0b0c0f] hover:bg-(--brand-orange)/90!";
+const ACCEPT = "bg-(--brand-orange) text-warning-foreground hover:bg-(--brand-orange)/90!";
 /** Rounds the verdicts' buttons whole, through the radius their controls read. */
 const ROUND = { "--field-radius": "9999px" };
 
@@ -59,13 +60,15 @@ export function DeckBar(props: {
   report: () => void;
   /** Gallery Review: Skip in place of Accept, and no reasons. */
   review?: boolean;
+  mediaId?: number;
   menus?: DeckMenus;
 }) {
   // The menus' suggestions are asked for once a result has shown for a moment.
   createEffect(
-    () => props.menus,
-    (m) => {
-      const t = setTimeout(() => m?.prepare(), PREPARE_AFTER);
+    () => props.mediaId,
+    (id) => {
+      if (id === undefined) return;
+      const t = setTimeout(() => props.menus?.prepare(), PREPARE_AFTER);
       return () => clearTimeout(t);
     },
   );
@@ -92,7 +95,7 @@ export function DeckBar(props: {
                         <Menu
                           label={label}
                           placement="top-start"
-                          items={m()[key] ?? []}
+                          items={() => m()[key]?.() ?? []}
                           trigger={(p) => (
                             <NamedAction
                               {...p}
@@ -108,7 +111,7 @@ export function DeckBar(props: {
                     );
                   }}
                 </For>
-                <ContextMenu items={() => m().upscale}>
+                <ContextMenu items={() => m().upscale()}>
                   <NamedAction
                     data-menu="upscale"
                     label="Upscale"

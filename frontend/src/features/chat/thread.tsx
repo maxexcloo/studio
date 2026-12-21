@@ -81,7 +81,7 @@ export function Thread(props: { id: string }) {
     const s = scroller(),
       top = s.scrollTop;
     // Ignore elastic overscroll past either end on iOS so bounce doesn't look like scrolling up.
-    if (top < 0 || top + s.clientHeight > s.scrollHeight) return;
+    if (top < 0 || top + s.clientHeight > s.scrollHeight + 1) return;
     if (s.scrollHeight - top - s.clientHeight < 80) atEnd = true;
     // On a desktop a box shrinking after a send grows the pane, which clamps its scroll up.
     else if (top < lastTop && s.clientHeight <= lastHeight && !clamped) atEnd = false;
@@ -178,7 +178,7 @@ export function Thread(props: { id: string }) {
             class="-ml-3 shrink-0 lg:hidden"
             onClick={() => {
               setHandover(undefined);
-              leave(() => navigate("/chat", { replace: true, scroll: false }));
+              leave(() => navigate("/chat", { replace: true, scroll: false }), "fromChats");
             }}
           >
             <Icon of={ArrowLeft} />
@@ -262,12 +262,14 @@ export function Thread(props: { id: string }) {
               size="sm"
               label="Scroll to Newest"
               class="absolute bottom-full left-1/2 mb-2 animate-rise -translate-x-1/2 shadow-overlay"
-              onClick={() =>
+              onClick={() => {
+                atEnd = true;
+                setAway(false);
                 scroller().scrollTo({
                   top: scroller().scrollHeight,
                   behavior: reducedMotion.matches ? "auto" : "smooth",
-                })
-              }
+                });
+              }}
             >
               <Icon of={ArrowDown} />
             </Button>

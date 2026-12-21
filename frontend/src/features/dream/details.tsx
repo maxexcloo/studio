@@ -1,6 +1,5 @@
-import { useNavigate } from "@solidjs/router";
-import { Ellipsis, Flag, Maximize2 } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { Ellipsis, ExternalLink, Flag } from "lucide";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
@@ -27,17 +26,18 @@ export function Details(props: {
   project?: DreamProject;
   onReport: () => void;
 }) {
-  const navigate = useNavigate(),
-    openViewer = useOpenViewer();
+  const openViewer = useOpenViewer();
   const models = useModels();
   const notes = useCardNotes();
   const asks = useCardAsks();
   const [text, setText] = createSignal(() => props.card.notes ?? "");
   let timer = 0;
+  onCleanup(() => clearTimeout(timer));
   const type = (v: string) => {
     setText(v);
+    const cardId = props.card.id;
     clearTimeout(timer);
-    timer = window.setTimeout(() => notes.mutate({ id: props.card.id, text: v }), 600);
+    timer = window.setTimeout(() => notes.mutate({ id: cardId, text: v }), 600);
   };
   const styles = () => {
     const inputs = props.card.inputs;
@@ -51,14 +51,13 @@ export function Details(props: {
       ? undefined
       : [`${c.aiScore}/10`, c.aiNote].filter(Boolean).join(" · ");
   };
-  /** Closes the sheet for a page, or for an item's viewer over Dream. */
-  const go = (to: string | Pick<StoreMedia, "id" | "kind">) => {
+  /** Closes the sheet for an item's viewer over Dream. */
+  const go = (to: Pick<StoreMedia, "id" | "kind">) => {
     props.onOpenChange(false);
-    if (typeof to === "string") navigate(to);
-    else openViewer(to);
+    openViewer(to);
   };
   const cardActions = (m: StoreMedia): MenuItem[] => [
-    { label: "Open", icon: <Icon of={Maximize2} />, onSelect: () => go(m) },
+    { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: () => go(m) },
     ...asks(props.card, m).map((a, i) => ({
       label: a.label,
       icon: <Icon of={a.icon} />,
@@ -94,7 +93,7 @@ export function Details(props: {
                   <Icon of={Ellipsis} />
                 </Button>
               )}
-              items={cardActions(m())}
+              items={() => cardActions(m())}
             />
           )}
         </Show>
@@ -117,7 +116,7 @@ export function Details(props: {
               ["Source", sourceLabel(props.card)],
               ["Project", props.project?.name],
               ["Styles", styles()],
-              ["Model", modelOf(props.card, models.data, props.media?.id)],
+              ["Model", modelOf(props.card, models.isSuccess ? models.data : undefined, props.media?.id)],
               ["Dream's Review", review()],
               ["Failed", props.card.error && "Couldn't make every result."],
             ]}
