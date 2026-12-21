@@ -69,7 +69,7 @@ func PublicMediaClient() *http.Client {
 		return nil, errors.New("media host is unavailable or outside the public network")
 	}
 	t.ResponseHeaderTimeout = 30 * time.Second
-	return &http.Client{Transport: stallGuard{t}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	return &http.Client{Transport: stallGuard{t, stallTimeout}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 4 {
 			return errors.New("media URL redirected too many times")
 		}
@@ -78,9 +78,12 @@ func PublicMediaClient() *http.Client {
 	}}
 }
 
-// stallGuard ends a response whose body sends nothing for 30 seconds, leaving large downloads that
+// stallGuard ends a response whose body sends nothing for timeout, leaving large downloads that
 // keep flowing to finish.
-type stallGuard struct{ http.RoundTripper }
+type stallGuard struct {
+	http.RoundTripper
+	timeout time.Duration
+}
 
 func (g stallGuard) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
@@ -89,7 +92,7 @@ func (g stallGuard) RoundTrip(req *http.Request) (*http.Response, error) {
 		cancel()
 		return nil, err
 	}
-	res.Body = &stallBody{ReadCloser: res.Body, timer: time.AfterFunc(stallTimeout, cancel), cancel: cancel}
+	res.Body = &stallBody{ReadCloser: res.Body, timeout: g.timeout, timer: time.AfterFunc(g.timeout, cancel), cancel: cancel}
 	return res, nil
 }
 
@@ -97,14 +100,15 @@ const stallTimeout = 30 * time.Second
 
 type stallBody struct {
 	io.ReadCloser
-	timer  *time.Timer
-	cancel context.CancelFunc
+	timeout time.Duration
+	timer   *time.Timer
+	cancel  context.CancelFunc
 }
 
 func (b *stallBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if n > 0 {
-		b.timer.Reset(stallTimeout)
+		b.timer.Reset(b.timeout)
 	}
 	return n, err
 }
