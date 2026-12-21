@@ -184,7 +184,7 @@ export function ViewerChrome(props: {
           <div
             // Its border sits outside it.
             ref={trackBar("bottom", 1)}
-            class="flex flex-col items-center gap-2 pb-(--safe-bottom)"
+            class="flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]"
           >
             <Show when={props.job}>
               {(j) => {

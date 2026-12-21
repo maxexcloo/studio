@@ -312,7 +312,7 @@ export function ExternalViewer(props: {
           <div
             data-chrome
             ref={trackBar("bottom")}
-            class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-(--safe-bottom)"
+            class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             {/* As the gallery viewer's bar: what goes to the composer by name, then the rest as icons. */}
