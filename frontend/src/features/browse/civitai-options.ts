@@ -1,7 +1,7 @@
 import { persisted } from "../../lib/persisted";
 
-export const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
-export const MEDIA_SORTS = ["Most Collected", "Most Comments", "Most Reactions", "Newest"];
+export const MODEL_SORTS = [["Highest Rated", "Most Downloaded", "Most Liked"], ["Newest"]];
+export const MEDIA_SORTS = [["Most Collected", "Most Comments", "Most Reactions"], ["Newest"]];
 /** Civitai's periods by the name each is shown with. */
 export const PERIODS: Record<string, string> = {
   Day: "Today",

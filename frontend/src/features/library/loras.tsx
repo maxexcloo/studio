@@ -29,11 +29,9 @@ const STATUSES = { installed: "Installed", available: "Available", outdated: "Ou
 type Status = keyof typeof STATUSES;
 type Sort = "added" | "family" | "name";
 const SORTS: SortChoice<Sort>[][] = [
-  [
-    { value: "added", label: "Added", order: ["Newest First", "Oldest First"] },
-    { value: "family", label: "Family" },
-    { value: "name", label: "Name", order: ["A–Z", "Z–A"] },
-  ],
+  [{ value: "added", label: "Added", order: ["Newest First", "Oldest First"] }],
+  [{ value: "family", label: "Family" }],
+  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
 ];
 const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,

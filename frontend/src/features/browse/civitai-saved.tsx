@@ -175,8 +175,8 @@ const likes = (e: SavedEntry) =>
     : (e.item.stats?.likeCount ?? 0) + (e.item.stats?.heartCount ?? 0);
 const SORTS = [
   { value: "popular", label: "Most Liked" },
-  { value: "name", label: "Name A–Z" },
-  { value: "newest", label: "Newest Saved" },
+  { value: "name", label: "Name A–Z", divider: true },
+  { value: "newest", label: "Newest Saved", divider: true },
   { value: "oldest", label: "Oldest Saved" },
 ];
 const KINDS = [
