@@ -32,4 +32,14 @@ describe("withInputs", () => {
       change: "Make it snow",
     });
   });
+
+  it("reads a generate call's singular model and replaces it with models on edit", () => {
+    const json = JSON.stringify({ prompt: "A heron", model: "a" });
+    const before = callInputs("generate", json)!;
+    expect(before.model).toBe("a");
+    expect(withInputs("generate", json, before, { ...before, model: "b" })).toEqual({
+      prompt: "A heron",
+      models: ["b"],
+    });
+  });
 });
