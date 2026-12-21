@@ -240,7 +240,6 @@ var qualities = map[string][]string{"grok-imagine-image-2.0": {"low", "medium"}}
 // when given none.
 var resolutions = map[string][]string{
 	"grok-imagine-image-2.0":      {"1k", "2k"},
-	"grok-imagine-video":          {"480p", "720p"},
 	"grok-imagine-video-1.5":      {"480p", "720p", "1080p"},
 	"grok-imagine-video-1.5-lite": {"480p", "720p", "1080p"},
 }
