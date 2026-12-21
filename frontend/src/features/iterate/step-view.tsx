@@ -1,4 +1,4 @@
-import { Clapperboard, Ellipsis, Pencil, Shuffle, Trash2 } from "lucide";
+import { Clapperboard, CornerLeftUp, Ellipsis, GitBranch, Pencil, Shuffle, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -39,15 +39,31 @@ export function StepView(props: {
   actions: Actions;
   onEdit: (prompt: string) => void;
   onVary: (prompt: string) => void;
+  onBranch: (item: StoreMedia) => void;
   onDelete: () => void;
+  /** The trail the picture a trail started from came from, which it opens. */
+  source?: { name: string; open: () => void };
 }) {
   const [open, setOpen] = createSignal(false);
   const stepChange = () => (!props.step.varied ? props.step.change : undefined);
   const stepStatus = () => status(props.step);
+  // The picture a trail started from belongs to the gallery or the trail it came from, not this one.
+  const seed = () => props.step.key.startsWith("from:");
+  // A varied step's pictures each have their own prompt, which their menus edit, vary and branch from.
+  const picture = () =>
+    props.step.varied || seed() ? undefined : props.step.items.find((m) => m.kind === "image");
   const stepActions = (): MenuItem[] => {
-    // A varied step's pictures each have their own prompt, which their menus edit and vary.
     const promptActions = Boolean(props.step.prompt && !props.step.varied);
     return [
+      ...(picture()
+        ? [
+            {
+              label: "Continue From Here",
+              icon: <Icon of={GitBranch} />,
+              onSelect: () => props.onBranch(picture()!),
+            },
+          ]
+        : []),
       ...(promptActions
         ? [
             {
@@ -66,13 +82,17 @@ export function StepView(props: {
               : []),
           ]
         : []),
-      {
-        label: "Delete Step",
-        icon: <Icon of={Trash2} />,
-        danger: true,
-        divider: promptActions,
-        onSelect: () => props.onDelete(),
-      },
+      ...(seed()
+        ? []
+        : [
+            {
+              label: "Delete Step",
+              icon: <Icon of={Trash2} />,
+              danger: true,
+              divider: promptActions || !!picture(),
+              onSelect: () => props.onDelete(),
+            },
+          ]),
     ];
   };
   return (
@@ -83,8 +103,21 @@ export function StepView(props: {
       style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
     >
       <Page class="pb-2">
-        <Show when={stepChange() || stepStatus()}>
+        <Show when={stepChange() || stepStatus() || props.source}>
           <div class="mb-0.5 flex items-center gap-2 text-xs">
+            <Show when={props.source}>
+              {(source) => (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="-my-1.5 -ml-3 min-w-0 text-muted"
+                  onClick={() => source().open()}
+                >
+                  <Icon of={CornerLeftUp} />
+                  <span class="truncate">From {source().name}</span>
+                </Button>
+              )}
+            </Show>
             <Show when={stepChange()}>
               {(change) => <p class="min-w-0 flex-1 truncate text-muted">{change()}</p>}
             </Show>
@@ -118,7 +151,11 @@ export function StepView(props: {
             </button>
           </h2>
           {/* A step still being written has only the change typed, not yet a prompt or a job to stop. */}
-          <Show when={props.step.items.length || props.step.jobs.length}>
+          <Show
+            when={
+              (props.step.items.length || props.step.jobs.length) && (!seed() || props.step.prompt)
+            }
+          >
             <Menu
               label="Step Actions"
               items={stepActions}

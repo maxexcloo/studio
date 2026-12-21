@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowDown, ArrowLeft, Ellipsis, Pencil, Shuffle } from "lucide";
+import { ArrowDown, ArrowLeft, Ellipsis, GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -28,6 +28,8 @@ import { type Step, useSteps } from "./steps";
 import {
   editPrompt,
   listing,
+  newTrail,
+  openTrail,
   pending,
   setBrowsing,
   setLatest,
@@ -270,17 +272,26 @@ export default function Iterate() {
     varyPrompt(prompt);
     compose();
   };
+  const branch = (m: StoreMedia) => {
+    newTrail(m.id);
+    compose();
+  };
   /** A tile's menu: its own prompt's actions, then those it has everywhere. */
   const tileMenu = (m: StoreMedia): MenuItem[] => {
     const shared = actions.context(m);
     if (m.kind !== "image" || !m.prompt) return shared;
     return [
+      { label: "Continue From Here", icon: <Icon of={GitBranch} />, onSelect: () => branch(m) },
       { label: "Edit Prompt", icon: <Icon of={Pencil} />, onSelect: () => edit(m.prompt) },
       ...(writer()
         ? [{ label: "Vary", icon: <Icon of={Shuffle} />, onSelect: () => vary(m.prompt) }]
         : []),
       ...shared.map((item, i) => (i ? item : { ...item, divider: true })),
     ];
+  };
+  const source = (ref?: string) => {
+    const t = ref && trails().find((t) => t.ref === ref);
+    return t ? { name: t.name, open: () => openTrail(t.ref) } : undefined;
   };
   const at = (e: Event) =>
     cachedMedia(Number((e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id));
@@ -374,7 +385,9 @@ export default function Iterate() {
                         arrives={untrack(() => arrives(s()))}
                         onEdit={edit}
                         onVary={vary}
+                        onBranch={branch}
                         onDelete={() => discard.step(s())}
+                        source={source(s().source)}
                         actions={actions}
                       />
                     )}

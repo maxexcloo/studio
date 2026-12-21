@@ -8,7 +8,7 @@ import { useBulk, useDelete } from "../../queries/media";
 import { confirmAction } from "../../ui/dialogs";
 import { noop } from "../gallery/item-jobs";
 import type { Step, Trail } from "./steps";
-import { dropStep, keepTrail, leaveTrail, setStartedFrom } from "./trail";
+import { dropStep, keepTrail, leaveTrail } from "./trail";
 
 /** The most items one bulk request takes. */
 const BULK = 100;
@@ -102,8 +102,6 @@ export function useDiscard(steps: () => Step[] = () => []) {
 
   return {
     step: (step: Step) => {
-      // The picture a trail started from belongs to the gallery, so it only leaves the trail.
-      if (step.key.startsWith("from:")) return void setStartedFrom(undefined);
       const items = step.items.length;
       confirmAction({
         title: "Delete Step",
