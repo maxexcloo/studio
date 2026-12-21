@@ -13,7 +13,13 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
-import { besideMedia, pauseAll, releaseVideo, viewerOptions, zoomShortcuts } from "../viewer/slides";
+import {
+  besideMedia,
+  pauseAll,
+  releaseVideo,
+  viewerOptions,
+  zoomShortcuts,
+} from "../viewer/slides";
 import { swipeToPage } from "../viewer/zoom";
 import { setViewing } from "./open";
 
