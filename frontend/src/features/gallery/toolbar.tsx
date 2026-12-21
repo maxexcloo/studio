@@ -1,3 +1,4 @@
+import { useSearchParams } from "@solidjs/router";
 import { GalleryHorizontalEnd, Search, SquareCheck, Upload } from "lucide";
 import { createSignal, lazy, Loading, Show, untrack } from "solid-js";
 
@@ -7,7 +8,7 @@ import { usePageCounts } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
-import { FilterPopup } from "../../ui/filter-popup";
+import { FilterMenu, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
@@ -36,6 +37,11 @@ import { ViewMenu } from "./view-menu";
 export const FilterBody = lazy(() =>
   import("./filter-body").then((m) => ({ default: m.FilterBody })),
 );
+// A comparison has no Unrated filter: it is Liked, Disliked or neither.
+const SHOWS = [
+  ...RATING_OPTIONS.filter((o) => o.value !== "neutral"),
+  { value: "archived", label: "Archived" },
+];
 const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["most", "fewest"],
   ["name", "nameReverse"],
@@ -55,6 +61,9 @@ export function Toolbar(props: {
   const pages = usePageCounts(() => props.kind);
   const noun = () => TABS[galleryPage(props.kind)].label;
   const [searching, setSearching] = createSignal(false);
+  // Comparisons keep their Show filter in the address, as their list reads it.
+  const [params, setParams] = useSearchParams<{ show?: string }>();
+  const setShow = (show: string) => setParams({ show: show || undefined }, { replace: true });
   const [text, setText] = createSignal(() => c().q);
   let input: HTMLInputElement | undefined;
   untrack(() => props.search)(() => (desktop() ? input?.focus() : setSearching(true)));
@@ -66,7 +75,7 @@ export function Toolbar(props: {
     timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
   };
   const grouped = () => c().view === "runs" || c().view === "comparisons";
-  // An empty gallery has nothing to search, sort or select; runs and comparisons take no filters or selection.
+  // An empty gallery has nothing to search, sort or select; runs take no filters, and neither runs nor comparisons a selection.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());
   const runSorts = () =>
     RUN_GROUPS.map((group) =>
@@ -186,17 +195,32 @@ export function Toolbar(props: {
               fallback="newest"
             />
           </Show>
-          <FilterPopup
-            active={activeCount(c())}
-            onReset={() => clearFilters(props.kind, c().q)}
-            changed={filtersChanged(props.kind)}
-            class="w-128 outline-none"
-            disabled={grouped() || empty()}
+          <Show
+            when={c().view === "comparisons"}
+            fallback={
+              <FilterPopup
+                active={activeCount(c())}
+                onReset={() => clearFilters(props.kind, c().q)}
+                changed={filtersChanged(props.kind)}
+                class="w-128 outline-none"
+                disabled={grouped() || empty()}
+              >
+                <Loading fallback={<LoadingState label="Loading Filters" />}>
+                  <FilterBody kind={props.kind} />
+                </Loading>
+              </FilterPopup>
+            }
           >
-            <Loading fallback={<LoadingState label="Loading Filters" />}>
-              <FilterBody kind={props.kind} />
-            </Loading>
-          </FilterPopup>
+            <FilterMenu
+              active={+!!params.show}
+              onReset={() => setShow("")}
+              items={SHOWS.map((o) => ({
+                label: o.label,
+                checked: params.show === o.value,
+                onSelect: () => setShow(o.value),
+              }))}
+            />
+          </Show>
           <Button
             variant={selecting(props.kind) ? "secondary" : "ghost"}
             label="Select"
