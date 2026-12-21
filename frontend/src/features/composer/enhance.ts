@@ -1,4 +1,5 @@
 // Prompt enhancement: the Improve Prompt template Studio rewrites a prompt with before it runs.
+import { sortedBy } from "../../lib/sort";
 import { askAssistant, useAssistantModel, useTemplates } from "../../queries/composer";
 import { usePreferences } from "../../queries/settings";
 import { draft } from "./draft";
@@ -24,7 +25,8 @@ export function useEnhance() {
   };
   return {
     fallback,
-    others: () => (styles.data ?? []).filter((s) => !LEVELS.some((l) => l.id === s.id)),
+    others: () =>
+      sortedBy(styles.data, (s) => s.name).filter((s) => !LEVELS.some((l) => l.id === s.id)),
     level: () => draft().enhance ?? fallback(),
   };
 }

@@ -61,7 +61,7 @@ export function Details(props: {
     ...asks(props.card, m).map((a, i) => ({
       label: a.label,
       icon: <Icon of={a.icon} />,
-      divider: i === 0,
+      divider: i === 0 || !!a.divider,
       onSelect: () => {
         props.onOpenChange(false);
         a.run();
