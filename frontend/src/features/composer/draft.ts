@@ -155,11 +155,16 @@ export const [shelf, setShelf] = persisted<Record<Kind, Draft[]>>("draft-shelf",
   video: [],
   audio: [],
 });
-const unshelve = (kind: Kind, prompt: string) =>
-  shelf[kind].filter((d) => d.prompt.trim() !== prompt.trim()).map((d) => snapshot(d));
-/** Puts a draft with a prompt on its output's shelf, replacing one with the same prompt. */
-const shelve = (kind: Kind, d: Draft) =>
-  d.prompt.trim() && setShelf({ [kind]: [d, ...unshelve(kind, d.prompt)].slice(0, 5) });
+/** The output's shelf without drafts of these prompts. */
+const unshelve = (kind: Kind, ...prompts: string[]) =>
+  shelf[kind]
+    .filter((d) => !prompts.some((p) => d.prompt.trim() === p.trim()))
+    .map((d) => snapshot(d));
+/** Puts a draft with a prompt on its output's shelf, replacing one with the same prompt, less `taken`'s. */
+const shelve = (kind: Kind, d: Draft, taken = d.prompt) =>
+  setShelf({
+    [kind]: [...(d.prompt.trim() ? [d] : []), ...unshelve(kind, d.prompt, taken)].slice(0, 5),
+  });
 
 /** Switches to a kind and replaces its draft, offering Undo when that drops a prompt of its own. */
 function replaceDraft(kind: Kind, next: Draft) {
@@ -183,8 +188,7 @@ export function swapDraft(d: Draft) {
   const kind = composer.kind,
     next = snapshot(d),
     current = snapshot(composer[kind]);
-  setShelf({ [kind]: unshelve(kind, next.prompt) });
-  shelve(kind, current);
+  shelve(kind, current, next.prompt);
   setComposer((c) => {
     c[kind] = next;
   });
