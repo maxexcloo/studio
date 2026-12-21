@@ -1,4 +1,4 @@
-import { Download, RefreshCw } from "lucide";
+import { Copy, Download, ExternalLink, FlaskConical, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -123,15 +123,22 @@ export function Loras() {
           ? [
               {
                 label: "Copy Trigger Words",
+                icon: <Icon of={Copy} />,
                 onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
               },
             ]
           : []),
-        { label: "Test…", disabled: !l.installed, onSelect: () => setTesting(l) },
+        {
+          label: "Test…",
+          icon: <Icon of={FlaskConical} />,
+          disabled: !l.installed,
+          onSelect: () => setTesting(l),
+        },
         ...(dataOf(l).source
           ? [
               {
                 label: "Open Source Page",
+                icon: <Icon of={ExternalLink} />,
                 onSelect: () => open(dataOf(l).source, "_blank", "noreferrer"),
               },
             ]

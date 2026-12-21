@@ -1,4 +1,4 @@
-import { Undo2 } from "lucide";
+import { Redo2, Undo2 } from "lucide";
 import { Show } from "solid-js";
 
 import { Button } from "../../ui/button";
@@ -12,8 +12,18 @@ export const UndoButton = () => (
     <ContextMenu
       class="contents"
       items={() => [
-        { label: "Undo", disabled: !history().undo.length, onSelect: undoDraft },
-        { label: "Redo", disabled: !history().redo.length, onSelect: redoDraft },
+        {
+          label: "Undo",
+          icon: <Icon of={Undo2} />,
+          disabled: !history().undo.length,
+          onSelect: undoDraft,
+        },
+        {
+          label: "Redo",
+          icon: <Icon of={Redo2} />,
+          disabled: !history().redo.length,
+          onSelect: redoDraft,
+        },
       ]}
     >
       <Button

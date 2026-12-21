@@ -1,3 +1,15 @@
+import {
+  ImageOff,
+  KeyRound,
+  Pencil,
+  RotateCcw,
+  Shield,
+  SlidersHorizontal,
+  Trash2,
+  UserCheck,
+  Users as UsersIcon,
+  UserX,
+} from "lucide";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
@@ -7,6 +19,7 @@ import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, ListFooter, RecordRow } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -85,6 +98,7 @@ export default function Users() {
               menu={[
                 {
                   label: "Group",
+                  icon: <Icon of={UsersIcon} />,
                   items: sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => ({
                     label: g.name,
                     checked: a.groupId === g.id,
@@ -94,6 +108,7 @@ export default function Users() {
                 },
                 {
                   label: a.role === "administrator" ? "Make User" : "Make Administrator",
+                  icon: <Icon of={Shield} />,
                   onSelect: () =>
                     change.mutate({
                       op: "update",
@@ -101,17 +116,24 @@ export default function Users() {
                       account: { role: a.role === "administrator" ? "user" : "administrator" },
                     }),
                 },
-                { label: "Rename…", onSelect: () => setDialog({ kind: "rename", account: a }) },
+                {
+                  label: "Rename…",
+                  icon: <Icon of={Pencil} />,
+                  onSelect: () => setDialog({ kind: "rename", account: a }),
+                },
                 {
                   label: "Set Password…",
+                  icon: <Icon of={KeyRound} />,
                   onSelect: () => setDialog({ kind: "password", account: a }),
                 },
                 {
                   label: "Settings…",
+                  icon: <Icon of={SlidersHorizontal} />,
                   onSelect: () => setDialog({ kind: "settings", account: a }),
                 },
                 {
                   label: a.disabled ? "Enable" : "Disable",
+                  icon: <Icon of={a.disabled ? UserCheck : UserX} />,
                   divider: true,
                   onSelect: () =>
                     a.disabled
@@ -120,16 +142,19 @@ export default function Users() {
                 },
                 {
                   label: "Reset Taste",
+                  icon: <Icon of={RotateCcw} />,
                   onSelect: () => setDialog({ kind: "taste", account: a }),
                 },
                 {
                   label: "Delete",
+                  icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,
                   onSelect: () => setDialog({ kind: "delete", account: a }),
                 },
                 {
                   label: "Delete Gallery",
+                  icon: <Icon of={ImageOff} />,
                   danger: true,
                   onSelect: () => setDialog({ kind: "gallery", account: a }),
                 },

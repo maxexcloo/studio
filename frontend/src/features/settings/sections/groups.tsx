@@ -1,3 +1,4 @@
+import { Check, Pencil, Trash2 } from "lucide";
 import {
   createMemo,
   createSignal,
@@ -18,6 +19,7 @@ import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
 import { Group, ListFooter, RecordRow } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
@@ -44,14 +46,16 @@ export default function Groups() {
               } · ${count(Object.values(g.features ?? {}).filter(Boolean).length, "feature")}`}
               onOpen={() => setEditing(g)}
               menu={[
-                { label: "Edit", onSelect: () => setEditing(g) },
+                { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => setEditing(g) },
                 {
                   label: "Make Default",
+                  icon: <Icon of={Check} />,
                   disabled: admin.data?.defaultGroup === g.id,
                   onSelect: () => change.mutate({ op: "defaultGroup", group: g.id }),
                 },
                 {
                   label: "Delete",
+                  icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,
                   onSelect: () => setDeleting(g),

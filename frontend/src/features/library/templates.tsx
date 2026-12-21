@@ -1,4 +1,4 @@
-import { Plus } from "lucide";
+import { Plus, RotateCcw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
@@ -216,6 +216,7 @@ export function Templates() {
                       ? [
                           {
                             label: "Restore Built-In Wording",
+                            icon: <Icon of={RotateCcw} />,
                             onSelect: () => void restore.mutate(e()).catch(() => {}),
                           },
                         ]
