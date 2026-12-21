@@ -1,86 +1,245 @@
-import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
-import { aspectOf, thumbUrl } from "../../api/media";
+import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { ready } from "../../queries/client";
 import { useDerived, useVersions } from "../../queries/media";
+import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
+import { originName } from "../gallery/origins";
+import { plainModelName } from "./facts";
 import { useOpenViewer } from "./link";
 
-const ACTIONS: Record<string, string> = {
-  edit: "Edit",
-  recreate: "Recreate",
-  upscale: "Upscale",
-  animate: "Animation",
-  fix: "Fix",
-  frame: "Frame",
+const DONE: Record<string, string> = {
+  animate: "Animated",
+  edit: "Edited",
+  extend: "Extended",
+  fix: "Fixed",
+  frame: "Frame from the clip",
+  inpaint: "Painted in",
+  recreate: "Recreated",
+  upscale: "Upscaled",
+  vary: "Varied",
+  "video-edit": "Edited",
 };
+const SETTINGS = ["aspect", "guidance", "steps"] as const;
+const FILLER = new Set(["a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "the", "to"]);
+const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 
-/** What changed from the parent: the action plus any setting that differs. */
-function changes(m: StoreMedia, parent: StoreMedia) {
-  const a = { ...m.settings, aspect: aspectOf(m) },
-    b = { ...parent.settings, aspect: aspectOf(parent) },
-    out = [m.action ? (ACTIONS[m.action] ?? m.action) : "New version"];
-  if (m.model !== parent.model) out.push(`model ${parent.modelName} → ${m.modelName}`);
-  for (const k of ["steps", "guidance", "seed", "aspect"] as const)
-    if (a[k] !== undefined && a[k] !== b[k]) out.push(`${k} ${b[k] ?? "–"} → ${a[k]}`);
-  if (m.prompt !== parent.prompt && m.action !== "upscale") out.push("prompt changed");
-  if (m.width !== parent.width)
-    out.push(`${parent.width}×${parent.height} → ${m.width}×${m.height}`);
-  return out.join(" · ");
+/** The words a prompt gained, or the whole prompt when most of it is new, as an animation's motion is. */
+function promptChange(now: string, was: string) {
+  if (!now || now === was) return "";
+  const old = new Set(words(was)),
+    all = words(now);
+  const added = [...new Set(all.filter((w) => !old.has(w) && !FILLER.has(w)))];
+  if (added.length > all.length / 2) return now;
+  if (added.length) return added.join(" ");
+  const kept = new Set(all);
+  const removed = [...new Set(words(was).filter((w) => !kept.has(w) && !FILLER.has(w)))];
+  return removed.length ? `without ${removed.join(" ")}` : "";
 }
 
-/** Where the item came from: its origin rows, then the original, parents, this, its versions and what was made from it. */
-export function Lineage(props: { item: StoreMedia; children: JSX.Element }) {
-  const openViewer = useOpenViewer();
-  const versions = useVersions(() => props.item.id),
-    derived = useDerived(() => props.item.id);
-  const all = () => {
-    const list = [...(ready(versions) ?? [])];
-    for (const d of ready(derived) ?? []) if (!list.some((x) => x.id === d.id)) list.push(d);
-    return list;
+/** What a version changed from its parent, in plain words: "Recreated on Kromafine", "Edited: sunset glow". */
+function change(m: StoreMedia, parent: StoreMedia) {
+  const model = m.model !== parent.model ? plainModelName(m.modelName) : "";
+  const prompt =
+    m.action === "upscale" || m.action === "frame" ? "" : promptChange(m.prompt, parent.prompt);
+  const verb = m.action ? (DONE[m.action] ?? "Remade") : model ? "Remade" : prompt && "Reworded";
+  if (verb) return `${verb}${model ? ` on ${model}` : ""}${prompt ? `: ${prompt}` : ""}`;
+  const changed = SETTINGS.filter(
+    (k) => m.settings[k] !== undefined && m.settings[k] !== parent.settings[k],
+  );
+  if (changed.length) return `Changed ${changed.join(", ")}`;
+  return m.settings.seed !== parent.settings.seed ? "New seed" : "Remade";
+}
+
+/** How an original came about: "Composer · Krea 2". */
+const made = (m: StoreMedia) =>
+  [originName(m.origin), plainModelName(m.modelName)].filter(Boolean).join(" · ");
+
+type Node = { m: StoreMedia; depth: number; note: string };
+
+/** The family in tree order from the original: each item, then what was made from it, oldest first. */
+function tree(family: StoreMedia[]) {
+  const byId = new Map(family.map((m) => [m.id, m]));
+  const children = new Map<number, StoreMedia[]>();
+  for (const m of family) {
+    const key = m.parentId && byId.has(m.parentId) ? m.parentId : 0;
+    children.set(key, [...(children.get(key) ?? []), m]);
+  }
+  const out: Node[] = [];
+  const walk = (id: number, depth: number) => {
+    for (const m of children.get(id) ?? []) {
+      const parent = m.parentId ? byId.get(m.parentId) : undefined;
+      out.push({ m, depth, note: parent ? change(m, parent) : made(m) });
+      walk(m.id, depth + 1);
+    }
   };
-  const role = (m: StoreMedia) =>
-    m.id === props.item.id
-      ? "This"
-      : !m.parentId
-        ? "Original"
-        : m.id === props.item.parentId
-          ? "Parent"
-          : m.parentId === props.item.id
-            ? "Made From This"
-            : "Version";
-  const parentOf = (m: StoreMedia) => all().find((x) => x.id === m.parentId);
+  walk(0, 0);
+  // Generations show only where versions branch below the original; a line or a fan reads in order.
+  const branched =
+    [...children].some(([id, list]) => id && list.length > 1) && out.some((n) => n.depth > 1);
+  return branched ? out : out.map((n) => ({ ...n, depth: 0 }));
+}
+
+/**
+ * Thumbnails that scroll sideways within themselves, in a fixed order; the current one is ringed
+ * and brought into view, without moving anything else, only when it is out of sight.
+ */
+function Thumbs(props: { nodes: Node[]; current?: number; label: (i: number) => string }) {
+  const openViewer = useOpenViewer();
+  let el!: HTMLDivElement,
+    smooth = false;
+  createEffect(
+    () => props.nodes.findIndex((n) => n.m.id === props.current),
+    (i) => {
+      const thumb = el.children[i] as HTMLElement | undefined;
+      if (thumb) {
+        const left = thumb.offsetLeft,
+          right = left + thumb.offsetWidth;
+        const to =
+          left < el.scrollLeft
+            ? left - 4
+            : right > el.scrollLeft + el.clientWidth
+              ? right - el.clientWidth + 4
+              : undefined;
+        if (to !== undefined)
+          el.scrollTo({
+            left: to,
+            behavior: smooth && !reducedMotion.matches ? "smooth" : "instant",
+          });
+      }
+      smooth = true;
+    },
+  );
   return (
-    <Section title="Origin">
-      {props.children}
-      <Show when={all().length > 1}>
-        <ol class="mt-2 space-y-1">
-          <For each={all()}>
-            {(m) => (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => openViewer(m)}
-                  class={[
-                    "flex w-full items-center gap-3 rounded-md p-1.5 text-left hover:bg-default",
-                    { "bg-default": m.id === props.item.id },
-                  ]}
-                >
-                  <img src={thumbUrl(m)} alt="" class="size-10 shrink-0 rounded-sm object-cover" />
-                  <span class="min-w-0 text-sm">
-                    <span class="block truncate font-medium">{role(m)}</span>
-                    <span class="block truncate text-xs text-muted">
-                      {parentOf(m) ? changes(m, parentOf(m)!) : m.title}
-                    </span>
-                  </span>
-                </button>
-              </li>
+    <div
+      ref={el}
+      class="relative flex items-start gap-1 overflow-x-auto overscroll-x-contain p-0.5 pb-1"
+    >
+      <For each={props.nodes} keyed={(n) => n.m.id}>
+        {(n, i) => (
+          <button
+            type="button"
+            aria-label={props.label(i())}
+            aria-current={n().m.id === props.current ? "true" : undefined}
+            title={n().note}
+            onClick={() => n().m.id !== props.current && openViewer(n().m)}
+            class={[
+              "size-12 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              n().m.id === props.current ? "ring-2 ring-focus" : "ring-1 ring-border ring-inset",
+            ]}
+            style={{
+              background: placeholderOf(n().m),
+              "margin-top": `${Math.min(n().depth, 3) * 4}px`,
+            }}
+          >
+            <img
+              src={thumbUrl(n().m)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              class="size-full object-cover"
+            />
+          </button>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** One step on the way from the original to this item, with what it changed. */
+function Step(props: { m: StoreMedia; label: string; note: string; current?: boolean }) {
+  const openViewer = useOpenViewer();
+  return (
+    <button
+      type="button"
+      aria-current={props.current ? "true" : undefined}
+      onClick={() => !props.current && openViewer(props.m)}
+      class={[
+        "flex w-full items-center gap-3 rounded-md p-1.5 text-left",
+        props.current ? "bg-default" : "hover:bg-default",
+      ]}
+    >
+      <img
+        src={thumbUrl(props.m)}
+        alt=""
+        class="size-10 shrink-0 rounded-sm object-cover"
+        style={{ background: placeholderOf(props.m) }}
+      />
+      <span class="min-w-0 text-sm">
+        <span class="block truncate font-medium">{props.label}</span>
+        <span class="block truncate text-xs text-muted" title={props.note}>
+          {props.note}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The item's versions: the whole family in one strip from the original, which keeps its order and
+ * place as the viewer steps through it, then the way from the original through the parent to this.
+ * While another family loads, the last one stays.
+ */
+export function Lineage(props: { item: StoreMedia }) {
+  const versions = useVersions(() => props.item.id);
+  const view = createMemo<ReturnType<typeof tree> | undefined>((last) => {
+    if (versions.isError) return undefined;
+    const family = versions.isSuccess ? versions.data : undefined;
+    return family?.some((m) => m.id === props.item.id) ? tree(family) : last;
+  });
+  const node = (id?: number) => view()?.find((n) => n.m.id === id);
+  const steps = () => {
+    const v = view()!,
+      here = node(props.item.id),
+      root = v[0];
+    if (!here || here === root) return [{ ...root, label: "Original" }];
+    const parent = node(here.m.parentId);
+    return [
+      { ...root, label: "Original" },
+      ...(parent && parent !== root ? [{ ...parent, label: "Parent" }] : []),
+      { ...here, label: "This" },
+    ];
+  };
+  return (
+    <Show when={(view()?.length ?? 0) > 1}>
+      <Section title={`Versions · ${view()!.length}`}>
+        <Thumbs
+          nodes={view()!}
+          current={props.item.id}
+          label={(i) => (i ? `Show Version ${i}` : "Show Original")}
+        />
+        <div class="mt-2 space-y-1">
+          <For each={steps()} keyed={(s) => s.label}>
+            {(s) => (
+              <Step
+                m={s().m}
+                label={s().label}
+                note={s().note}
+                current={s().m.id === props.item.id}
+              />
             )}
           </For>
-        </ol>
-      </Show>
-    </Section>
+        </div>
+      </Section>
+    </Show>
+  );
+}
+
+/** What took the item as a reference without being made from it. */
+export function MadeWith(props: { item: StoreMedia }) {
+  const derived = useDerived(() => props.item.id);
+  const nodes = () =>
+    (derived.isSuccess ? derived.data : []).map((m) => ({
+      m,
+      depth: 0,
+      note: made(m),
+    }));
+  return (
+    <Show when={nodes().length}>
+      <Section title="Made With This">
+        <Thumbs nodes={nodes()} label={(i) => `Show Result ${i + 1}`} />
+      </Section>
+    </Show>
   );
 }

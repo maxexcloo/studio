@@ -1,11 +1,11 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
-import { useVersions } from "../../queries/media";
+import { useDetail, useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -16,8 +16,8 @@ import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
-import { outputRows, referencesOf, settingRows, timingRows } from "./facts";
-import { Lineage } from "./lineage";
+import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
+import { Lineage, MadeWith } from "./lineage";
 import { useOpenViewer } from "./link";
 import { OriginRows } from "./origin-rows";
 
@@ -29,11 +29,19 @@ export const EditDetails = (props: { item: StoreMedia }) => (
   </Button>
 );
 
-const QUANT_SUFFIX =
-  /\s+(?:\([^)]*\d[^)]*\)|(?:\d+STEP\s+)?(?:BF16|FP16|FP8|FP4|I8G?|IQ\d+[A-Z]*|Q\d+[A-Z0-9_]*))$/i;
-
-/** The item's details: title and notes, origin, lineage, prompt, model, settings, file and timing. */
+/** The item's details, once its versions first land: they lead, so nothing moves down when they do. */
 export function Details(props: { item: StoreMedia }) {
+  const versions = useVersions(() => props.item.id);
+  const settled = createMemo<boolean>((was) => !!was || !versions.isPending);
+  return (
+    <Show when={settled()}>
+      <Body item={props.item} />
+    </Show>
+  );
+}
+
+/** Versions, title and notes, origin, prompt, model, settings, file and timing. */
+function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
   const models = useModels(),
@@ -48,6 +56,9 @@ export function Details(props: { item: StoreMedia }) {
   const refs = () => referencesOf(props.item).filter((r) => !brokenRefs().includes(r.id));
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
+  // A list's copy of the item lacks its file size and timing, which only its own read carries.
+  const detail = useDetail(() => props.item.id);
+  const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
   const searchTag = (tag: string) => {
     const kind = props.item.kind as Kind;
     setTransient(kind, {});
@@ -80,14 +91,14 @@ export function Details(props: { item: StoreMedia }) {
   );
   const output = () =>
     outputRows(
-      props.item,
+      full(),
       props.item.action === "upscale"
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
     );
   const shownModelName = () => {
     const raw = props.item.modelName;
-    return admin() ? raw : raw.replace(QUANT_SUFFIX, "");
+    return admin() ? raw : plainModelName(raw);
   };
   const generation = (): [string, string | undefined][] => [
     [
@@ -112,10 +123,11 @@ export function Details(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator">
+      <Lineage item={props.item} />
       <Show
         when={props.item.title || props.item.notes || props.item.caption || props.item.tags?.length}
       >
-        <section class="pb-2">
+        <section class="py-2">
           <Show when={props.item.title}>
             <div class="flex items-start justify-between gap-2">
               <p class="text-base font-medium">{props.item.title}</p>
@@ -151,9 +163,9 @@ export function Details(props: { item: StoreMedia }) {
           </Show>
         </section>
       </Show>
-      <Lineage item={props.item}>
+      <Section title="Origin">
         <OriginRows item={props.item} />
-      </Lineage>
+      </Section>
       <Show when={props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
@@ -236,14 +248,15 @@ export function Details(props: { item: StoreMedia }) {
       <Section title="Output" copy={{ text: text(output()), label: "Copy Output" }}>
         {rows(output())}
       </Section>
-      <Show when={props.item.timing}>
+      <Show when={full().timing}>
         <Section
           title="Timing"
-          copy={{ text: text(timingRows(props.item), true), label: "Copy Timing" }}
+          copy={{ text: text(timingRows(full()), true), label: "Copy Timing" }}
         >
-          {rows(timingRows(props.item), true)}
+          {rows(timingRows(full()), true)}
         </Section>
       </Show>
+      <MadeWith item={props.item} />
     </div>
   );
 }

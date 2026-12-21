@@ -2,6 +2,11 @@ import type { StoreMedia } from "../../api/types.gen";
 import { bytes, dateTime, duration } from "../../lib/format";
 
 type Row = [string, string | undefined];
+
+const QUANT_SUFFIX =
+  /\s+(?:\([^)]*\d[^)]*\)|(?:\d+STEP\s+)?(?:BF16|FP16|FP8|FP4|I8G?|IQ\d+[A-Z]*|Q\d+[A-Z0-9_]*))$/i;
+/** A model's name without the quantisation it was served at, which only admins see. */
+export const plainModelName = (name: string) => name.replace(QUANT_SUFFIX, "");
 const elapsed = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

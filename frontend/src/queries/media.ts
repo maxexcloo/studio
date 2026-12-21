@@ -77,6 +77,7 @@ export const useWaveform = (id: () => number) => useQuery(() => queries.waveform
 export const usePageCounts = (kind: () => string) => useQuery(() => queries.pageCounts(kind()));
 export const useTimeline = (filter: () => MediaFilter) => useQuery(() => timelineQuery(filter()));
 /** An item's original file name, size and timing, which only its own read carries. */
+export const useDetail = (id: () => number) => useQuery(() => queries.detail(id()));
 export const fetchDetail = (id: number) => queryClient.fetchQuery(queries.detail(id));
 /** An item by ID: the cached copy, else read from Studio. */
 export const fetchItem = (id: number) => queryClient.fetchQuery(queries.item(id));
