@@ -9,7 +9,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { SortMenu } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
 import { Zoom } from "../../ui/zoom";
 import { TABS } from "../shell/pages";
@@ -23,9 +23,9 @@ import {
   columnsOf,
   RUN_SORTS,
   setColumns,
+  SORTS,
   setTransient,
   type Kind,
-  type Sort,
   galleryPage,
 } from "./state";
 import { ViewMenu } from "./view-menu";
@@ -34,17 +34,6 @@ import { ViewMenu } from "./view-menu";
 export const FilterBody = lazy(() =>
   import("./filter-body").then((m) => ({ default: m.FilterBody })),
 );
-// Time first, then Liked First and Shuffle together; the time pair keeps its direction order.
-const SORTS: SortChoice<Sort>[][] = [
-  [
-    { value: "newest", label: "Newest First" },
-    { value: "oldest", label: "Oldest First" },
-  ],
-  [
-    { value: "starred", label: "Liked First" },
-    { value: "shuffle", label: "Shuffle" },
-  ],
-];
 const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["most", "fewest"],
   ["name", "nameReverse"],

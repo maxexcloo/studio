@@ -10,12 +10,9 @@ async function attachFiles(page: Page) {
   return page.getByRole("dialog", { name: "Attach Files", exact: true });
 }
 
-/** Uploads' file input, which the gallery tab doesn't offer. */
+/** Upload's file input, beside the picker's search. */
 async function uploadInput(picker: Locator) {
   const input = picker.getByLabel("Upload Files", { exact: true });
-  await expect(input).toHaveCount(0);
-  await picker.getByRole("tab", { name: "Uploads", exact: true }).click();
-  // The tab list keeps Escape to itself.
   await input.focus();
   return input;
 }

@@ -1,89 +1,158 @@
+import { SlidersHorizontal, Upload } from "lucide";
 import { Show } from "solid-js";
 
-import { FacetChoices, FilterPopup, FilterSection, RATING_OPTIONS } from "../../ui/filter-popup";
-import { Segmented } from "../../ui/segmented";
+import { Button } from "../../ui/button";
+import { CountBadge } from "../../ui/count-badge";
+import { Spinner } from "../../ui/empty";
+import { RATING_OPTIONS } from "../../ui/filter-popup";
+import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
+import { defaultRow } from "../../ui/menu-items";
 import { SortMenu } from "../../ui/sort-menu";
-import { TabList } from "../../ui/tabs";
 import { SearchField } from "../../ui/text-field";
+import { SORTS, type Sort } from "../gallery/state";
 
-export type PickerTab = "gallery" | "uploads";
-export type PickerFilter = { kind: string; sort: string; verdict: string };
-export const fresh: PickerFilter = { kind: "image", sort: "newest", verdict: "" };
+export type PickerFilter = {
+  source: "gallery" | "uploads";
+  kind: string;
+  verdict: string;
+  sort: Sort;
+  /** Fixes Shuffle's order until a sort is picked again. */
+  seed: string;
+};
+export const fresh: PickerFilter = {
+  source: "gallery",
+  kind: "image",
+  verdict: "",
+  sort: "newest",
+  seed: "0",
+};
 
 /**
- * A picker's one line: Gallery or Uploads, the search and, over the gallery, Sort and Filters:
- * pictures or videos (a frame is taken) and their rating. `filters` is left out where only one
- * kind of item fits.
+ * A picker's list query: the gallery or uploads, searched, filtered and sorted, of `only` the kind
+ * given, else the gallery's chosen type.
+ */
+export const listOf = (f: PickerFilter, q: string, only?: string) => ({
+  origin: f.source === "uploads" ? "upload" : undefined,
+  kind: only ?? (f.source === "gallery" ? f.kind : undefined),
+  verdict: f.verdict || undefined,
+  sort: f.sort,
+  seed: f.sort === "shuffle" ? f.seed : undefined,
+  q: q || undefined,
+});
+
+/**
+ * A picker's one line, as a gallery's toolbar: Search, Sort, Filters (the gallery or uploads,
+ * pictures or videos where `types`, and rating) and Upload.
  */
 export function PickerBar(props: {
-  tab: PickerTab;
-  onTab: (tab: PickerTab) => void;
   q: string;
   onSearch: (q: string) => void;
-  filters?: PickerFilter;
+  filters: PickerFilter;
   onFilters: (filters: PickerFilter) => void;
+  /** Whether Type applies, left out where only one kind of item fits. */
+  types?: boolean;
+  /** The files Upload takes, as an input's `accept`. */
+  accept: string;
+  uploading?: boolean;
+  onFiles: (files: FileList) => void;
 }) {
+  let input!: HTMLInputElement;
+  const set = (patch: Partial<PickerFilter>) => props.onFilters({ ...props.filters, ...patch });
+  const typed = () => !!props.types && props.filters.source === "gallery";
+  const active = () =>
+    Number(props.filters.source !== fresh.source) +
+    Number(typed() && props.filters.kind !== fresh.kind) +
+    Number(props.filters.verdict !== fresh.verdict);
+  const options = (
+    section: string,
+    list: { value: string; label: string }[],
+    key: "source" | "kind" | "verdict",
+  ): MenuItem[] =>
+    list.map((o, i) => ({
+      label: o.label,
+      section: i ? undefined : section,
+      checked: o.value === props.filters[key],
+      keepOpen: true,
+      onSelect: () => set({ [key]: o.value }),
+    }));
+  const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
+  const items = (): MenuItem[] => [
+    defaultRow(!!active(), reset),
+    ...options(
+      "Source",
+      [
+        { value: "gallery", label: "Gallery" },
+        { value: "uploads", label: "Uploads" },
+      ],
+      "source",
+    ),
+    ...(typed()
+      ? options(
+          "Type",
+          [
+            { value: "image", label: "Images" },
+            { value: "video", label: "Videos" },
+          ],
+          "kind",
+        )
+      : []),
+    ...options("Rating", [{ value: "", label: "Any" }, ...RATING_OPTIONS], "verdict"),
+  ];
   return (
-    <div class="flex items-center gap-1 md:gap-2">
-      <TabList
-        class="shrink-0"
-        label="Source"
-        value={props.tab}
-        onChange={props.onTab}
-        options={[
-          { value: "gallery", label: "Gallery" },
-          { value: "uploads", label: "Uploads" },
-        ]}
-      />
+    <div class="flex shrink-0 items-center gap-1 select-none">
       <SearchField
-        class="min-w-0 flex-1"
+        class="mr-1 min-w-0 flex-1"
         label="Search"
         value={props.q}
         onChange={props.onSearch}
       />
-      <Show when={props.tab === "gallery" && props.filters}>
-        {(filters) => {
-          const set = (patch: Partial<PickerFilter>) => props.onFilters({ ...filters(), ...patch });
-          const active = () =>
-            Number(filters().kind !== fresh.kind) + Number(filters().verdict !== fresh.verdict);
-          return (
-            <>
-              <SortMenu
-                groups={[
-                  [
-                    { value: "newest", label: "Newest First" },
-                    { value: "oldest", label: "Oldest First" },
-                  ],
-                  [{ value: "starred", label: "Liked First" }],
-                ]}
-                value={filters().sort}
-                onChange={(sort) => set({ sort })}
-              />
-              <FilterPopup active={active()}>
-                <FilterSection title="Rating">
-                  <FacetChoices
-                    title="Rating"
-                    value={filters().verdict}
-                    onChange={(verdict) => set({ verdict })}
-                    options={RATING_OPTIONS}
-                  />
-                </FilterSection>
-                <FilterSection title="Type">
-                  <Segmented
-                    label="Type"
-                    value={filters().kind}
-                    onChange={(kind) => set({ kind })}
-                    options={[
-                      { value: "image", label: "Images" },
-                      { value: "video", label: "Videos" },
-                    ]}
-                  />
-                </FilterSection>
-              </FilterPopup>
-            </>
-          );
+      <SortMenu
+        groups={SORTS}
+        value={props.filters.sort}
+        fallback={fresh.sort}
+        onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
+      />
+      <Menu
+        label="Filters"
+        items={items}
+        trigger={(p) => (
+          <Button
+            {...p}
+            variant={active() ? "secondary" : "ghost"}
+            label="Filters"
+            class="relative"
+          >
+            <Icon of={SlidersHorizontal} />
+            <Show when={active()}>
+              <CountBadge count={active()} />
+            </Show>
+          </Button>
+        )}
+      />
+      <Button
+        variant="ghost"
+        label="Upload"
+        disabled={props.uploading}
+        onClick={() => input.click()}
+      >
+        <Show when={props.uploading} fallback={<Icon of={Upload} />}>
+          <Spinner />
+        </Show>
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={props.accept}
+        aria-label="Upload Files"
+        tabindex="-1"
+        class="sr-only"
+        onChange={(e) => {
+          if (e.currentTarget.files) props.onFiles(e.currentTarget.files);
+          e.currentTarget.value = "";
         }}
-      </Show>
+      />
     </div>
   );
 }

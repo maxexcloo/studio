@@ -12,7 +12,7 @@ import { draft, droppedId, droppedReference, updateDraft, type ReferenceField } 
  * Moves a slot's item, into an empty slot too: a gap before it holds 0, as an End Frame with no
  * Start Frame does, and trailing gaps go.
  */
-const move = (list: number[], from: number, to: number) => {
+export const move = (list: number[], from: number, to: number) => {
   const next = [...list];
   while (next.length <= to) next.push(0);
   next.splice(to, 0, ...next.splice(from, 1));

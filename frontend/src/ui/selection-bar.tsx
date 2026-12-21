@@ -70,8 +70,11 @@ export function SelectionBar(props: {
   );
 }
 
-/** A selectable item's tick: in its picture's corner, or `inline` in a row or a card's heading. */
-export const Tick = (props: { on?: boolean; inline?: boolean }) => (
+/**
+ * A selectable item's tick: in its picture's corner, or `inline` in a row or a card's heading; `n`
+ * numbers it where the order of what is picked matters.
+ */
+export const Tick = (props: { on?: boolean; inline?: boolean; n?: number }) => (
   <span
     class={[
       "pointer-events-none grid size-6 shrink-0 place-items-center rounded-full border-2",
@@ -85,7 +88,9 @@ export const Tick = (props: { on?: boolean; inline?: boolean }) => (
     ]}
   >
     <Show when={props.on}>
-      <Icon of={Check} class="size-3.5" />
+      <Show when={props.n} fallback={<Icon of={Check} class="size-3.5" />}>
+        <span class="text-xs font-semibold tabular-nums">{props.n}</span>
+      </Show>
     </Show>
   </span>
 );

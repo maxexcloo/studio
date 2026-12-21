@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { columnsOn, withColumns, type Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
+import type { SortChoice } from "../../ui/sort-menu";
 import type { Page } from "../shell/pages";
 
 /** Each kind's gallery page. */
@@ -150,6 +151,18 @@ export function narrowFromLink(kind: Kind, search: string) {
   clearFilters(kind);
   return true;
 }
+
+// Time first, then Liked First and Shuffle together; the time pair keeps its direction order.
+export const SORTS: SortChoice<Sort>[][] = [
+  [
+    { value: "newest", label: "Newest First" },
+    { value: "oldest", label: "Oldest First" },
+  ],
+  [
+    { value: "starred", label: "Liked First" },
+    { value: "shuffle", label: "Shuffle" },
+  ],
+];
 
 /** Labels for the single-choice filters beside Date. */
 export const RUN_SORTS = {
