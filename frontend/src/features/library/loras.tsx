@@ -20,6 +20,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { openEditor } from "./editor";
+import { ROLES } from "./fields";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
@@ -37,7 +38,11 @@ const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
   descending: false,
 });
-const [filter, setFilter] = persisted("library-loras-filter", { family: "" });
+const [filter, setFilter] = persisted("library-loras-filter", {
+  family: "",
+  role: "",
+  uncensored: "",
+});
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
@@ -75,6 +80,12 @@ export function Loras() {
   );
   // A family no LoRA is for any longer filters nothing.
   const family = () => (families().some((f) => f.value === filter.family) ? filter.family : "");
+  const roles = createMemo(() =>
+    ROLES.filter((r) => (loras.data ?? []).some((l) => dataOf(l).role === r.value)),
+  );
+  const role = () => (roles().some((r) => r.value === filter.role) ? filter.role : "");
+  const anyUncensored = () => (loras.data ?? []).some((l) => l.uncensored);
+  const uncensored = () => (anyUncensored() ? filter.uncensored : "");
   // Added lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
     sign *
@@ -100,6 +111,8 @@ export function Loras() {
             .includes(q().trim().toLowerCase()) &&
           (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
           (!family() || dataOf(l).family === family()) &&
+          (!role() || dataOf(l).role === role()) &&
+          (!uncensored() || l.uncensored) &&
           (!status() ||
             (status() === "available"
               ? !l.installed
@@ -155,7 +168,7 @@ export function Loras() {
           descending={sorting.descending}
           onDescending={(descending) => setSorting({ descending })}
         />
-        <FilterPopup active={+!!status() + +!!rating() + +!!family()}>
+        <FilterPopup active={+!!status() + +!!rating() + +!!family() + +!!role() + +!!uncensored()}>
           <FilterFacets
             facets={[
               {
@@ -171,6 +184,26 @@ export function Loras() {
                       value: family(),
                       options: families(),
                       onChange: (family: string) => setFilter({ family }),
+                    },
+                  ]
+                : []),
+              ...(roles().length
+                ? [
+                    {
+                      title: "Role",
+                      value: role(),
+                      options: roles(),
+                      onChange: (role: string) => setFilter({ role }),
+                    },
+                  ]
+                : []),
+              ...(anyUncensored()
+                ? [
+                    {
+                      title: "Content",
+                      value: uncensored(),
+                      options: [{ value: "yes", label: "Uncensored" }],
+                      onChange: (uncensored: string) => setFilter({ uncensored }),
                     },
                   ]
                 : []),
@@ -215,11 +248,11 @@ export function Loras() {
         />
       </Toolbar>
       <ActiveFilters
-        active={status() || rating() || family()}
+        active={status() || rating() || family() || role() || uncensored()}
         onClear={() => {
           setStatus("");
           setRating("");
-          setFilter({ family: "" });
+          setFilter({ family: "", role: "", uncensored: "" });
         }}
       >
         <Show when={status()}>
@@ -233,6 +266,17 @@ export function Loras() {
             />
           )}
         </Show>
+        <Show when={role()}>
+          {(r) => (
+            <FilterChip
+              label={ROLES.find((o) => o.value === r())!.label}
+              onRemove={() => setFilter({ role: "" })}
+            />
+          )}
+        </Show>
+        <Show when={uncensored()}>
+          <FilterChip label="Uncensored" onRemove={() => setFilter({ uncensored: "" })} />
+        </Show>
         <Show when={rating()}>
           <FilterChip
             label={RATINGS[rating() as keyof typeof RATINGS]}
@@ -243,7 +287,11 @@ export function Loras() {
       <Show
         when={shown().length}
         fallback={
-          <Empty>{q().trim() || rating() || status() || family() ? "No LoRAs match." : "No LoRAs yet."}</Empty>
+          <Empty>
+            {q().trim() || rating() || status() || family() || role() || uncensored()
+              ? "No LoRAs match."
+              : "No LoRAs yet."}
+          </Empty>
         }
       >
         <Group title={count(shown().length, "LoRA")}>

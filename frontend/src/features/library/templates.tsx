@@ -2,6 +2,7 @@ import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
@@ -36,6 +37,7 @@ const usedIn = (e: LibraryEntry) => {
   if (d.kind !== "change") return [d.kind ?? "improve"];
   return d.actions?.length ? d.actions : ["edit", "recreate"];
 };
+const [filter, setFilter] = persisted("library-templates-filter", { modifier: "", uncensored: "" });
 const labelOf = (list: { value: string; label: string }[], value: string) =>
   list.find((o) => o.value === value)?.label ?? "";
 
@@ -55,13 +57,19 @@ export function Templates() {
     const f = flipped()[e.id];
     return f && f.version === e.version ? f.on : dataOf(e).enabled !== false;
   };
+  const anyModifier = () => (items.data ?? []).some((e) => dataOf(e).modifier);
+  const modifier = () => (anyModifier() ? filter.modifier : "");
+  const anyUncensored = () => (items.data ?? []).some((e) => e.uncensored);
+  const uncensored = () => (anyUncensored() ? filter.uncensored : "");
   const shown = createMemo(() =>
     (items.data ?? [])
       .filter(
         (e) =>
           `${e.name} ${e.id} ${e.description}`.toLowerCase().includes(q().trim().toLowerCase()) &&
           (!menuOf() || usedIn(e).includes(menuOf())) &&
-          (!status() || enabled(e) === (status() === "enabled")),
+          (!status() || enabled(e) === (status() === "enabled")) &&
+          (!modifier() || dataOf(e).modifier === true) &&
+          (!uncensored() || e.uncensored),
       )
       .sort(byName),
   );
@@ -115,21 +123,42 @@ export function Templates() {
           </Show>
         }
       >
-        <FilterPopup active={+!!menuOf() + +!!status()}>
+        <FilterPopup active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}>
           <FilterFacets
             facets={[
               { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
               { title: "Used In", value: menuOf(), options: MENUS, onChange: setMenuOf },
+              ...(anyModifier()
+                ? [
+                    {
+                      title: "Modifier",
+                      value: modifier(),
+                      options: [{ value: "yes", label: "Modifiers" }],
+                      onChange: (modifier: string) => setFilter({ modifier }),
+                    },
+                  ]
+                : []),
+              ...(anyUncensored()
+                ? [
+                    {
+                      title: "Content",
+                      value: uncensored(),
+                      options: [{ value: "yes", label: "Uncensored" }],
+                      onChange: (uncensored: string) => setFilter({ uncensored }),
+                    },
+                  ]
+                : []),
             ]}
           />
         </FilterPopup>
         <ImportExport items={importRecord()} />
       </Toolbar>
       <ActiveFilters
-        active={menuOf() || status()}
+        active={menuOf() || status() || modifier() || uncensored()}
         onClear={() => {
           setMenuOf("");
           setStatus("");
+          setFilter({ modifier: "", uncensored: "" });
         }}
       >
         <Show when={menuOf()}>
@@ -138,13 +167,21 @@ export function Templates() {
         <Show when={status()}>
           {(s) => <FilterChip label={labelOf(STATUSES, s())} onRemove={() => setStatus("")} />}
         </Show>
+        <Show when={modifier()}>
+          <FilterChip label="Modifiers" onRemove={() => setFilter({ modifier: "" })} />
+        </Show>
+        <Show when={uncensored()}>
+          <FilterChip label="Uncensored" onRemove={() => setFilter({ uncensored: "" })} />
+        </Show>
       </ActiveFilters>
       <For
         each={revealed.groups()}
         keyed={(g) => g.title}
         fallback={
           <Empty>
-            {q().trim() || menuOf() || status() ? "No templates match." : "No templates yet."}
+            {q().trim() || menuOf() || status() || modifier() || uncensored()
+              ? "No templates match."
+              : "No templates yet."}
           </Empty>
         }
       >
