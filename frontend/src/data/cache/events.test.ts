@@ -71,6 +71,16 @@ test("a hide keeps the item where it was chosen or any verdict lists", () => {
   expect(ids(client, keys.media(any))).toEqual([[5]]);
 });
 
+test("an archived item stays where any review lists, and leaves the gallery", () => {
+  const any: MediaFilter = { "origin-ref": "trail:a", verdict: "any", review: "any" };
+  const step = (fields = {}) => media(5, { originRef: "trail:a", ...fields });
+  const client = seed([{}], pages([[media(9), step()]]));
+  client.setQueryData(keys.media(any), pages([[step()]]));
+  send(client, { payload: step({ review: "archived" }), type: "media.updated" });
+  expect(ids(client, keys.media({}))).toEqual([[9]]);
+  expect(ids(client, keys.media(any))).toEqual([[5]]);
+});
+
 test("a titled set renames its items and refreshes the sets", () => {
   const client = seed([{}], pages([[media(9, { setId: 3 }), media(5)]]));
   client.setQueryData(keys.sets, []);

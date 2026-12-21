@@ -60,7 +60,8 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
     filter.verdict === "any" ||
       (filter.verdict ? item.verdict === filter.verdict : chosen || item.verdict !== "hide"),
     // Archived items list only in the Archived view.
-    chosen || !!filter.review || item.review !== "archived",
+    filter.review === "any" ||
+      (filter.review ? item.review === filter.review : chosen || item.review !== "archived"),
     !filter.set || String(item.setId) === filter.set,
     !filter["origin-ref"] || item.originRef === filter["origin-ref"],
     !filter["origin-ref-prefix"] || !!item.originRef?.startsWith(filter["origin-ref-prefix"]),
@@ -77,7 +78,7 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
     filter.q?.trim() ||
     from === undefined ||
     until === undefined ||
-    SERVER_ONLY.some((key) => filter[key] !== undefined && filter[key] !== "") ||
+    SERVER_ONLY.some((key) => !["", "any", undefined].includes(filter[key] as string)) ||
     !chronological(filter);
   return unknown || (video !== null && item.kind !== "video" && item.setId !== undefined)
     ? undefined

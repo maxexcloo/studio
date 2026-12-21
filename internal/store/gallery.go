@@ -250,10 +250,14 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.OriginRefPrefix != "" {
 		add("substr(origin_ref, 1, ?)=?", len(filter.OriginRefPrefix), filter.OriginRefPrefix)
 	}
-	if filter.Review != "" {
+	switch filter.Review {
+	case "any":
+	case "":
+		if !filter.Chosen {
+			add("review <> 'archived'")
+		}
+	default:
 		add("review=?", filter.Review)
-	} else if !filter.Chosen {
-		add("review <> 'archived'")
 	}
 	if filter.Viewed != nil {
 		add("(viewed_at IS NOT NULL)=?", *filter.Viewed)
