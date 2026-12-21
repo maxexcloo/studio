@@ -618,6 +618,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			return nil, err
 		}
 	}
+	summary, summaryTo, err := s.summary(ctx, account, c.ID, records)
+	if err != nil {
+		return nil, err
+	}
+	summarised := false
 	contextFrom := c.ContextFrom
 	// A cloud model's context comes from its gateway's list, so a refusal as too long refits once
 	// on half of it.
@@ -671,6 +676,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		// Each round sends what fits the model's context, from the newest messages back.
 		prompt := func(start int) []radiance.ChatMessage {
 			history := []radiance.ChatMessage{system}
+			if start > 0 && summary != "" {
+				history[0].Content += earlier + summary
+			}
 			// A call a stop or restart cut short has no saved result, so the model hears it didn't finish.
 			var unanswered []string
 			answer := func() {
@@ -707,6 +715,13 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		if err != nil {
 			s.wait(account, c.ID, "")
 			return nil, err
+		}
+		// Messages left out for the first time are summarised, once a turn, so the model keeps their gist.
+		if start > 0 && records[start].ID > summaryTo && !summarised {
+			summarised = true
+			s.wait(account, c.ID, "Summarising earlier messages")
+			summary, summaryTo = s.summarise(ctx, account, c, records, start, summary, summaryTo)
+			s.wait(account, c.ID, "")
 		}
 		history := prompt(start)
 		if from := records[start].ID; from != contextFrom {

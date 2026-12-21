@@ -1,7 +1,10 @@
 package chat
 
 import (
+	"context"
 	"errors"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -45,5 +48,42 @@ func TestFitKeepsTheNewestTurnsThatFit(t *testing.T) {
 	failing := func(int) (int, error) { return 0, errors.New("Radiance is out") }
 	if _, err := fit(turns, 16000, failing); err == nil {
 		t.Error("a failed count should fail the turn")
+	}
+}
+
+// Turns trimmed from a long chat reach the model as a summary, written once rather than every turn.
+func TestChatSummarisesTrimmedTurns(t *testing.T) {
+	var summaries atomic.Int32
+	systems := make(chan string, 8)
+	turns := make(chan map[string]string, 16)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		switch system := messages[0].Content; {
+		case strings.HasPrefix(system, summaryInstruction):
+			summaries.Add(1)
+			return radiance.ChatMessage{Role: "assistant", Content: "They want lighthouses at dusk."}, nil
+		case strings.HasPrefix(system, titleInstruction):
+			return radiance.ChatMessage{Role: "assistant", Content: "Lighthouses"}, nil
+		default:
+			systems <- system
+			return radiance.ChatMessage{Role: "assistant", Content: "Sure."}, nil
+		}
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Cloud.Models = func(context.Context) ([]radiance.Model, error) {
+		m := radiance.Model{ID: "cloud/talker", MaxModelLen: 3000}
+		m.Capabilities.Chat = true
+		return []radiance.Model{m}, nil
+	}
+	long := strings.Repeat("lighthouse at dusk ", 260)
+	say(t, s, a, turns, long)
+	if system := <-systems; strings.Contains(system, earlier) {
+		t.Fatalf("a chat that fits was summarised: %q", system)
+	}
+	say(t, s, a, turns, long)
+	if system := <-systems; !strings.Contains(system, earlier+"They want lighthouses at dusk.") || summaries.Load() != 1 {
+		t.Fatalf("the trimmed turn was not summarised once: %d %q", summaries.Load(), system)
 	}
 }
