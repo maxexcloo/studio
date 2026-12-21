@@ -1,14 +1,17 @@
-import { Redo2, Undo2 } from "lucide";
-import { Show } from "solid-js";
+import { Redo2, Undo2, X } from "lucide";
 
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
-import { history, redoDraft, undoDraft } from "./draft";
+import { draftIsFresh, history, redoDraft, undoDraft } from "./draft";
 
-/** Undo for the draft once it has any: a click undoes, Shift-click redoes, and a hold or right-click offers both. */
-export const UndoButton = () => (
-  <Show when={history().undo.length || history().redo.length}>
+/**
+ * Clear while the draft holds anything, else Undo once there is something to undo, so one button
+ * clears and puts back. Shift-click redoes, and a hold or right-click offers Undo, Redo and Clear.
+ */
+export function ClearUndoButton(props: { clear: () => void }) {
+  const undoing = () => draftIsFresh() && history().undo.length > 0;
+  return (
     <ContextMenu
       class="contents"
       items={() => [
@@ -24,18 +27,22 @@ export const UndoButton = () => (
           disabled: !history().redo.length,
           onSelect: redoDraft,
         },
+        { label: "Clear", icon: <Icon of={X} />, disabled: draftIsFresh(), onSelect: props.clear },
       ]}
     >
       <Button
         variant="ghost"
-        label="Undo"
-        onClick={(e: MouseEvent) => (e.shiftKey ? redoDraft() : undoDraft())}
+        label={undoing() ? "Undo" : "Clear"}
+        disabled={draftIsFresh() && !undoing()}
+        onClick={(e: MouseEvent) =>
+          e.shiftKey ? redoDraft() : undoing() ? undoDraft() : props.clear()
+        }
       >
-        <Icon of={Undo2} />
+        <Icon of={undoing() ? Undo2 : X} />
       </Button>
     </ContextMenu>
-  </Show>
-);
+  );
+}
 
 /** Mod+Z undoes and Mod+Shift+Z redoes the draft, unless a text field takes them for its own text. */
 export function undoKey(e: KeyboardEvent) {

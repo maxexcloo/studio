@@ -170,6 +170,15 @@ const restore = (kind: Kind, before: Draft) => () => {
   touch();
 };
 
+/** True while the draft holds nothing Clear would take away. */
+export function draftIsFresh() {
+  const d = draft() as Record<string, unknown>,
+    f = fresh(composer.kind) as Record<string, unknown>;
+  return [...new Set([...Object.keys(d), ...Object.keys(f)])].every(
+    (k) => JSON.stringify(d[k] ?? null) === JSON.stringify(f[k] ?? null),
+  );
+}
+
 /** Clears the draft, which Undo puts back. */
 export function clearDraft() {
   remember(composer.kind);

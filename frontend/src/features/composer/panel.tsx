@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ArrowUp, AudioLines, Check, Film, Image, X } from "lucide";
+import { ArrowUp, AudioLines, Check, Film, Image } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
@@ -34,7 +34,7 @@ import { ReferencesChip } from "./references";
 import { CountChip, LengthChip, SeedChip, SettingsChip } from "./settings-chip";
 import { SizeChip } from "./size-chip";
 import { CurrentModel, error, label, readCurrent, sent, useCount, useGenerate } from "./submit";
-import { UndoButton } from "./undo";
+import { ClearUndoButton } from "./undo";
 
 /**
  * The expanded composer under the prompt: the chips in Studio's order (Model, References, Mask,
@@ -274,17 +274,12 @@ function Expanded(props: PanelProps) {
           <NextFrame when={props.flush}>
             {output()}
             <span class="flex-1" />
-            <Button
-              variant="ghost"
-              label="Clear"
-              onClick={() => {
+            <ClearUndoButton
+              clear={() => {
                 leaveModes();
                 clearDraft();
               }}
-            >
-              <Icon of={X} />
-            </Button>
-            <UndoButton />
+            />
             <Show when={gen.current()} fallback={send(() => "")}>
               <Estimate job={gen.job()}>{send}</Estimate>
             </Show>
