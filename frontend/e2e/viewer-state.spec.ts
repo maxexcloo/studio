@@ -217,7 +217,7 @@ test("Closing the viewer after paging far lands on the last item shown", async (
   await expect(tile(page, order[10]!)).toBeInViewport({ ratio: 1 });
 });
 
-test("The viewer asks ahead only for Animate's suggestions, and others as their menu opens", async ({
+test("The viewer asks ahead for every menu's suggestions, so a menu opens with them", async ({
   page,
   request,
 }) => {
@@ -232,11 +232,13 @@ test("The viewer asks ahead only for Animate's suggestions, and others as their 
     });
   });
   await viewNew(page, request);
-  // No menu has opened, yet Animate's suggestions are asked for, only from the cloud.
-  await expect.poll(() => asked).toEqual(["animate ahead"]);
+  // No menu has opened, yet every menu's suggestions are asked for, only from the cloud.
+  await expect
+    .poll(() => [...asked].sort())
+    .toEqual(["animate ahead", "edit ahead", "recreate ahead"]);
   await action(page, "Edit").click();
   await expect(page.getByRole("menuitem", { name: "Suggested edit", exact: true })).toBeVisible();
-  expect(asked).toEqual(["animate ahead", "edit"]);
+  expect(asked).toHaveLength(3);
 });
 
 test("Download names a GIF in the making with a spinner, then saves it @shared", async ({
