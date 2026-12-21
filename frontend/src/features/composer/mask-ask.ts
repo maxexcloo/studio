@@ -11,11 +11,12 @@ export const [maskAsked, setMaskAsked] = createSignal<() => void>();
  */
 export async function askMask(fill: () => Promise<void>, back: () => void) {
   const kind = composer.kind,
-    before = JSON.parse(JSON.stringify(snapshot(composer[kind]))) as Draft;
+    before = JSON.parse(JSON.stringify(snapshot(composer.image))) as Draft;
   await fill();
   setMaskAsked(() => () => {
     setComposer((c) => {
-      c[kind] = before;
+      c.kind = kind;
+      c.image = before;
     });
     updateDraft({});
     back();
