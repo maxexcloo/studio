@@ -29,3 +29,4 @@ export { catalogue } from "./plugins/catalogue.ts";
 export { loadRegistry } from "./plugins/registry.ts";
 export { underWay } from "./cache/lists.ts";
 export { createQueryClient, startSync, type Sync } from "./sync.ts";
+export type { Away } from "./events/away.ts";

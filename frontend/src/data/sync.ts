@@ -1,12 +1,13 @@
 // Connects the account event stream to the query cache and any loaded plugins.
 import { MutationCache, notifyManager, QueryClient } from "@tanstack/query-core";
 
-import { restarting, StudioError, studioFetch } from "../api/client.ts";
+import { api, restarting, StudioError, studioFetch } from "../api/client.ts";
 import { applyComposerEvent } from "./cache/composer.ts";
 import { applyEvent } from "./cache/events.ts";
 import { refreshSoon } from "./cache/lists.ts";
 import { keys } from "./cache/queries.ts";
 import { share } from "./cache/share.ts";
+import { type Away, watchAway } from "./events/away.ts";
 import { openStream, pageLifecycle } from "./events/stream.ts";
 import { createRegistry, type Registry } from "./plugins/registry.ts";
 
@@ -48,6 +49,7 @@ export function createQueryClient(onMutationError: (error: Error) => void) {
 
 export function startSync(client: QueryClient) {
   let registry = createRegistry([]);
+  let reportAway = (_away: Away) => {};
   const stream = openStream({
     fetch: studioFetch,
     lifecycle: pageLifecycle,
@@ -55,6 +57,7 @@ export function startSync(client: QueryClient) {
     // stopping the others or the stream.
     receive: (event) =>
       notifyManager.batch(() => {
+        gather(event);
         for (const apply of [applyEvent, applyComposerEvent, registry.handle])
           try {
             apply(client, event);
@@ -67,12 +70,26 @@ export function startSync(client: QueryClient) {
     session: "/api/me",
     url: "/api/events",
   });
+  const gather = watchAway({
+    lifecycle: pageLifecycle,
+    recent: async (since) => {
+      const { items } = await api.request("GET /api/media", {
+        query: { limit: "100", sort: "newest" },
+      });
+      return (items ?? []).filter((m) => m.createdAt >= since);
+    },
+    report: (away) => reportAway(away),
+  });
   // Radiance sends no event when a model's state changes, so returning to the page reads the
   // models again, in one batch with the events the stream replays then.
   pageLifecycle.subscribe(() => {
     if (pageLifecycle.visible()) refreshSoon(client, keys.models);
   });
   return {
+    /** Hears what finished while the app was hidden or offline, once the stream has caught up. */
+    onAway: (report: (away: Away) => void) => {
+      reportAway = report;
+    },
     /** Swaps in the registry once enabled plugins have loaded, so their events reach them. */
     setRegistry: (next: Registry) => {
       registry = next;

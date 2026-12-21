@@ -1,3 +1,5 @@
+import { createSignal } from "solid-js";
+
 let follow: ((id: number) => boolean) | undefined;
 let reveal: ((id: number) => boolean) | undefined;
 let pending: ReturnType<typeof setTimeout> | undefined;
@@ -52,10 +54,29 @@ export const followTile = (id: number, scoped = false) => {
     revealElement(id, false);
   }, 300);
 };
+const [lit, setLit] = createSignal<ReadonlySet<number>>(new Set(), { ownedWrite: true });
+let unlit: ReturnType<typeof setTimeout> | undefined;
+let litOnReveal: number | undefined;
+
+/** Whether a tile is picked out as just arrived. */
+export const highlighted = (id: number) => lit().has(id);
+/** Picks out tiles that just arrived for a few seconds. */
+export function highlight(ids: number[]) {
+  clearTimeout(unlit);
+  setLit(new Set(ids));
+  unlit = setTimeout(() => setLit(new Set<number>()), 4000);
+}
+/** Picks out the item's tile when it is next revealed, as the viewer opened on it closes. */
+export const highlightOnReveal = (id: number) => {
+  litOnReveal = id;
+};
+
 /** Scrolls the item's tile into view and focuses it, as the viewer does on close. */
 export const revealTile = (id: number, scoped = false) => {
   clearTimeout(pending);
   clearWanted();
+  if (litOnReveal === id) highlight([id]);
+  litOnReveal = undefined;
   if (!scoped && reveal?.(id)) return;
   if (revealElement(id, true)) return;
   if (!scoped) {

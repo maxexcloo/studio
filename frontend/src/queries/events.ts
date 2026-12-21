@@ -3,7 +3,7 @@
 import { createSignal } from "solid-js";
 
 import type { StudioEvent, StudioEventMap } from "../api/types.gen";
-import { catalogue, loadRegistry, startSync } from "../data/core";
+import { type Away, catalogue, loadRegistry, startSync } from "../data/core";
 import { toast } from "../ui/toast";
 import { queryClient } from "./client";
 import { isSignedOut, meQuery, toSignIn } from "./settings";
@@ -49,6 +49,10 @@ sync.stream.subscribe(() => {
         : "reconnecting",
   );
 });
+
+/** What finished while the app was away, as it returns (`features/shell/away.ts` tells of it). */
+export const [away, setAway] = createSignal<Away>();
+sync.onAway(setAway);
 
 // A session that ended elsewhere shows as a 401 on any request.
 // A failed refetch with data on screen shows nothing otherwise; one toast covers any number of them.
