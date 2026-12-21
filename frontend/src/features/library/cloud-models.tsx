@@ -32,7 +32,9 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
           {(m) => (
             <RecordRow
               name={m().name}
-              meta={["Cloud", ...m().kinds.toSorted(), guideOf(m().family)].filter(Boolean).join(" · ")}
+              meta={["Cloud", ...m().kinds.toSorted(), guideOf(m().family)]
+                .filter(Boolean)
+                .join(" · ")}
               onOpen={() => guide(m())}
               menu={[{ label: "Guide…", onSelect: () => guide(m()) }]}
             />
