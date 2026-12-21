@@ -29,10 +29,7 @@ function Shape(props: { aspect: string; size?: number }) {
     };
   };
   return (
-    <span
-      class="inline-block shrink-0 rounded-xs border-[1.5px] border-current"
-      style={box()}
-    />
+    <span class="inline-block shrink-0 rounded-xs border-[1.5px] border-current" style={box()} />
   );
 }
 
@@ -51,12 +48,10 @@ function useSizes() {
   const offered = () => (current()?.cloud ? [] : tiers(kind(), caps()));
   const usual = () => usualPixels(kind(), caps());
   const usualTier = () =>
-    offered().find((t) => t.pixels >= usual() * 0.95)?.name ??
-    offered().at(-1)?.name;
+    offered().find((t) => t.pixels >= usual() * 0.95)?.name ?? offered().at(-1)?.name;
   const at = (aspect: string, tier?: string) => {
     const o = own();
-    if (o && tier === usualTier() && aspect === aspectOf(o.w, o.h))
-      return `${o.w}x${o.h}`;
+    if (o && tier === usualTier() && aspect === aspectOf(o.w, o.h)) return `${o.w}x${o.h}`;
     const pixels = offered().find((t) => t.name === tier)?.pixels ?? usual();
     const d = dimensions(aspect, pixels, caps());
     return `${d.w}x${d.h}`;
@@ -75,9 +70,7 @@ function useSizes() {
     /** The tier whose aspects include the size, the usual one where none is set; none for a custom size. */
     tier: () =>
       size()
-        ? offered().find((t) =>
-            ASPECTS[kind()].some((a) => at(a, t.name) === size()),
-          )?.name
+        ? offered().find((t) => ASPECTS[kind()].some((a) => at(a, t.name) === size()))?.name
         : usualTier(),
   };
 }
@@ -86,20 +79,17 @@ function useSizes() {
 export function SizeChip() {
   const sizes = useSizes();
   // A cloud model with its own resolutions takes one instead of a size; unset, it picks its own.
-  const choices = () =>
-    sizes.current()?.cloud ? resolutions(sizes.current()!, draft()) : [];
+  const choices = () => (sizes.current()?.cloud ? resolutions(sizes.current()!, draft()) : []);
   const resolution = () =>
-    draft().resolution && choices().includes(draft().resolution!)
-      ? draft().resolution
-      : undefined;
+    draft().resolution && choices().includes(draft().resolution!) ? draft().resolution : undefined;
   // The chip reads the size's aspect, then its tier where the model offers one, else its long side;
   // unset, the model's own size's.
   const summary = () => {
     const { w, h } = parse(sizes.size());
     const tier = sizes.current()?.cloud
       ? (resolution() ??
-        [`${Math.round(Math.max(w, h) / 1024)}k`, `${Math.min(w, h)}p`].find(
-          (t) => choices().includes(t),
+        [`${Math.round(Math.max(w, h) / 1024)}k`, `${Math.min(w, h)}p`].find((t) =>
+          choices().includes(t),
         ))
       : w && sizes.tiers().length
         ? sizes.tier()
@@ -110,9 +100,7 @@ export function SizeChip() {
   return (
     <PickerChip
       label="Size & Aspect"
-      icon={
-        <Shape aspect={sizes.size().replace("x", ":") || "1:1"} size={14} />
-      }
+      icon={<Shape aspect={sizes.size().replace("x", ":") || "1:1"} size={14} />}
       text={summary()}
       useDefault={{
         differs: sizes.size() !== sizes.standard() || !!resolution(),
@@ -120,12 +108,7 @@ export function SizeChip() {
       }}
     >
       {(close) => (
-        <SizePicker
-          sizes={sizes}
-          resolutions={choices()}
-          resolution={resolution()}
-          close={close}
-        />
+        <SizePicker sizes={sizes} resolutions={choices()} resolution={resolution()} close={close} />
       )}
     </PickerChip>
   );
@@ -153,8 +136,7 @@ function SizePicker(props: {
   } = untrack(() => props.sizes);
   const [custom, setCustom] = createSignal(false);
   // A size no tier makes is custom.
-  const tier = () =>
-    custom() || !tiers().length ? CUSTOM : (sizeTier() ?? CUSTOM);
+  const tier = () => (custom() || !tiers().length ? CUSTOM : (sizeTier() ?? CUSTOM));
   const aspect = () => {
     const { w, h } = parse(size());
     const near = w ? aspectOf(w, h) : "";
@@ -187,15 +169,10 @@ function SizePicker(props: {
           label="Resolution"
           class="w-full"
           value={props.resolution ?? AUTO}
-          onChange={(r) =>
-            updateDraft({ resolution: r === AUTO ? undefined : r })
-          }
+          onChange={(r) => updateDraft({ resolution: r === AUTO ? undefined : r })}
           options={[
             { value: AUTO, label: AUTO },
-            ...props.resolutions.map((value) => ({
-              value,
-              label: resolutionLabel(value),
-            })),
+            ...props.resolutions.map((value) => ({ value, label: resolutionLabel(value) })),
           ]}
         />
       </Show>
@@ -210,19 +187,13 @@ function SizePicker(props: {
               return (
                 <Choice
                   // A cloud model draws an aspect at its own resolution, so only the shape is matched.
-                  on={
-                    current()?.cloud
-                      ? !!size() && aspect() === a
-                      : size() === own()
-                  }
+                  on={current()?.cloud ? !!size() && aspect() === a : size() === own()}
                   lead={
                     <span class="grid size-5 shrink-0 place-items-center text-muted">
                       <Shape aspect={a} />
                     </span>
                   }
-                  hint={
-                    current()?.cloud ? undefined : own().replace("x", " × ")
-                  }
+                  hint={current()?.cloud ? undefined : own().replace("x", " × ")}
                   onClick={() => {
                     pick(a, current()?.cloud ? undefined : tier());
                     props.close();
@@ -245,10 +216,7 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
   const [typed, setTyped] = createSignal<{ w?: string; h?: string }>({});
   const now = () => {
     const { w, h } = parse(props.size);
-    return {
-      w: typed().w ?? (w ? String(w) : ""),
-      h: typed().h ?? (h ? String(h) : ""),
-    };
+    return { w: typed().w ?? (w ? String(w) : ""), h: typed().h ?? (h ? String(h) : "") };
   };
   const type = (next: { w?: string; h?: string }) => {
     const both = { ...now(), ...next };
