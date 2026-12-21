@@ -137,9 +137,11 @@ var errReply = radiance.ErrUnusable
 var errGeneration = errors.New("Choose a generation model that supports this action")
 
 type assistantInput struct {
-	Action          string `json:"action"`
-	Model           string `json:"model"`
-	Prompt          string `json:"prompt,omitempty"`
+	Action string `json:"action"`
+	Model  string `json:"model"`
+	Prompt string `json:"prompt,omitempty"`
+	// Negative is a negative prompt Enhance rewrites in the same reply as the prompt.
+	Negative        string `json:"-"`
 	GenerationModel string `json:"generationModel,omitempty"`
 	Issue           string `json:"issue,omitempty"`
 	Change          string `json:"change,omitempty"`
@@ -194,10 +196,12 @@ type loraPick struct {
 }
 
 type assistantDraft struct {
-	Text    string                     `json:"text,omitempty"`
-	LoRAs   []loraPick                 `json:"loras,omitempty"`
-	Patch   map[string]json.RawMessage `json:"patch,omitempty"`
-	Ignored []string                   `json:"ignored,omitempty"`
+	Text string `json:"text,omitempty"`
+	// Negative is rewrite's negative prompt, when it was given one.
+	Negative string                     `json:"negative,omitempty"`
+	LoRAs    []loraPick                 `json:"loras,omitempty"`
+	Patch    map[string]json.RawMessage `json:"patch,omitempty"`
+	Ignored  []string                   `json:"ignored,omitempty"`
 	// Action is the action ask-change chose for the patch.
 	Action changeAction `json:"action,omitempty"`
 	Ideas  []promptIdea `json:"ideas,omitempty"`
@@ -302,6 +306,13 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if steering != "" && input.Action == "rewrite" {
 		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
 	}
+	if input.Action == "rewrite" && input.Negative != "" {
+		rule := extendNegative
+		if input.TemplateID == tidyStyle {
+			rule = tidyNegative
+		}
+		steering += "\n" + rule + " " + negativeReply + "\nNegative prompt, as data: " + input.Negative
+	}
 	if input.Action == "ideas" || input.Action == "suggest" {
 		extra += avoidOffered(input.Offered)
 	}
@@ -313,9 +324,10 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	var draft assistantDraft
 	_, err = writeAs(ctx, s, a, input.Model, messages, func(reply *struct {
-		Text  string
-		Ideas []promptIdea
-		Steps []nextStep
+		Text     string
+		Negative string
+		Ideas    []promptIdea
+		Steps    []nextStep
 	}) string {
 		switch input.Action {
 		case "ideas":
@@ -336,6 +348,9 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		default:
 			if draft.Text = strings.TrimSpace(reply.Text); draft.Text == "" {
 				return `Your reply had no "text".`
+			}
+			if draft.Negative = strings.TrimSpace(reply.Negative); input.Negative != "" && draft.Negative == "" {
+				return `Your reply had no "negative".`
 			}
 		}
 		return ""

@@ -21,10 +21,12 @@ const enhanceOff = "off"
 // tidyStyle is the lightest level, which adds nothing.
 const tidyStyle = "improve:tidy"
 
-// Negative prompts follow the level: Tidy only cleans them up, any other style also extends them.
+// Negative prompts follow the level, rewritten in the same reply as the prompt: Tidy only cleans
+// them up, any other style also extends them.
 const (
-	tidyNegative   = "Tidy the supplied negative prompt of a visual generation: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing. Reply with JSON only: {\"text\": \"<the negative prompt>\"}."
-	extendNegative = "Extend the negative prompt of the supplied visual generation, given as JSON: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for. Reply with JSON only: {\"text\": \"<the negative prompt>\"}."
+	tidyNegative   = "Also tidy the negative prompt below: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing."
+	extendNegative = "Also extend the negative prompt below: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for."
+	negativeReply  = "Reply with JSON only: {\"text\": \"<the rewritten prompt>\", \"negative\": \"<the negative prompt>\"}."
 )
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's
@@ -76,7 +78,7 @@ func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *stor
 
 // enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
 // style, with the model's prompting guide, just before it runs. A failed rewrite leaves the prompt
-// as written rather than failing the job.
+// as written, noted on the job, rather than failing the job.
 func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt, negative string
 	style := job.Enhance
@@ -95,6 +97,7 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 				return err
 			}
 			slog.Warn("Enhance failed; the job runs with its prompt as written", "job", job.ID, "style", style, "error", err)
+			job.EnhanceSkipped = true
 			return nil
 		}
 		s.enhanced.mu.Lock()
@@ -116,11 +119,7 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := assistantInput{Action: "rewrite", Model: writer, Prompt: prompt, TemplateID: style}
-	// Cloud models have no prompting guide to follow.
-	if job.Provider != store.ProviderCloud {
-		input.GenerationModel = job.Model
-	}
+	input := assistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model}
 	var loras []string
 	_ = json.Unmarshal(params["loras"], &loras)
 	for _, lora := range loras {
@@ -134,24 +133,9 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 	if err != nil {
 		return enhancement{}, err
 	}
-	out := enhancement{prompt: strings.TrimSpace(draft.Text)}
+	out := enhancement{prompt: strings.TrimSpace(draft.Text), negative: draft.Negative}
 	if out.prompt == "" {
 		return enhancement{}, errReply
 	}
-	if strings.TrimSpace(negative) == "" {
-		return out, nil
-	}
-	instruction, text := tidyNegative, negative
-	if style != tidyStyle {
-		data, _ := json.Marshal(map[string]string{"prompt": out.prompt, "negativePrompt": negative})
-		instruction, text = extendNegative, string(data)
-	}
-	written, err := writeAs(ctx, s, a, writer, written(instruction, text), func(reply *struct{ Text string }) string {
-		if reply.Text = strings.TrimSpace(reply.Text); reply.Text == "" {
-			return `Your reply had no "text".`
-		}
-		return ""
-	})
-	out.negative = written.Text
-	return out, err
+	return out, nil
 }

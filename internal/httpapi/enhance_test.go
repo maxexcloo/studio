@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -76,10 +77,10 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	events := stream(t, f, "")
 	// sent runs a job and returns its result, the job and the prompt Radiance received. The fake
 	// writer replies with its system message, so the sent prompt shows the instruction.
-	sent := func(enhance string) (store.Media, store.Job, string) {
+	sent := func(prompt, enhance string) (store.Media, store.Job, string) {
 		t.Helper()
 		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
-			`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:system"`+enhance+`}}`, nil, 202))
+			`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202))
 		eventOf(t, events, "job.done")
 		done, err := f.db.Job(t.Context(), 1, job.ID)
 		if err != nil {
@@ -94,15 +95,15 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 		received, _ := rec.sent("/v1/images/generations")
-		var prompt string
-		_ = json.Unmarshal(received["prompt"], &prompt)
-		return item, stored, prompt
+		var ran string
+		_ = json.Unmarshal(received["prompt"], &ran)
+		return item, stored, ran
 	}
 
-	if _, _, prompt := sent(`,"enhance":"off"`); prompt != "fixture:system" {
+	if _, _, prompt := sent("fixture:system", `,"enhance":"off"`); prompt != "fixture:system" {
 		t.Fatalf("off should send the prompt as written: %q", prompt)
 	}
-	item, done, prompt := sent(`,"enhance":"improve:tidy"`)
+	item, done, prompt := sent("fixture:system", `,"enhance":"improve:tidy"`)
 	if !strings.Contains(prompt, "Clean up spelling, grammar") || item.Prompt != "fixture:system" || done.Enhance != "improve:tidy" ||
 		requestOf(t, f, done.ID)["enhance"] != nil {
 		t.Fatalf("tidy should send the rewrite and keep the typed prompt and its style: %q %q %q", prompt, item.Prompt, done.Enhance)
@@ -110,24 +111,24 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	if !strings.Contains(item.Settings.Sent, "Clean up spelling, grammar") {
 		t.Fatalf("the result should keep the prompt it was sent: %q", item.Settings.Sent)
 	}
-	item, _, _ = sent(`,"enhance":"improve:tidy","negative":"fixture:reply blurry, watermark"`)
-	if item.Settings.SentNegative != "blurry, watermark" {
-		t.Fatalf("a negative prompt should be enhanced at the same level: %q", item.Settings.SentNegative)
+	item, _, _ = sent(`fixture:reply {"text":"a gum tree","negative":"blurry, watermark"}`, `,"enhance":"improve:tidy","negative":"blurry,, watermark"`)
+	if item.Settings.Sent != "a gum tree" || item.Settings.SentNegative != "blurry, watermark" {
+		t.Fatalf("a negative prompt should be enhanced with the prompt: %q %q", item.Settings.Sent, item.Settings.SentNegative)
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
 	// A rewrite that fails leaves the prompt as written rather than failing the job.
 	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy"}}`, nil, 202))
-	if done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data); done.ID != job.ID {
-		t.Fatalf("a failed rewrite should still run the job: %+v", done)
+	if done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data); done.ID != job.ID || !done.EnhanceSkipped {
+		t.Fatalf("a failed rewrite should still run the job, noting the skip: %+v", done)
 	}
 	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) != `"fixture:cut a gum tree"` {
 		t.Fatalf("a failed rewrite should send the prompt as written: %s", received["prompt"])
 	}
 
 	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
-	if _, _, prompt := sent(""); !strings.Contains(prompt, "Keep the requested subject, action, and any named style") {
+	if _, _, prompt := sent("fixture:system", ""); !strings.Contains(prompt, "Keep the requested subject, action, and any named style") {
 		t.Fatalf("a run without its own choice should follow the account's default: %q", prompt)
 	}
 }
