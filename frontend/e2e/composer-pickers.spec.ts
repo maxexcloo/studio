@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, type Seeded, test } from "./fixtures";
+import { closeFilters, pickFilter } from "./helpers";
 
 const names = ["Ink Wash", "Film Grain", "Soft Light", "Hidden Helper", "Turbo Steps"];
 
@@ -108,6 +109,30 @@ test("Compare's LoRA axis picks a LoRA, starts from its suggested strengths and 
   await expect(page).toHaveURL(/\/compare\/\d+$/);
   await expect(page.getByRole("region", { name: "Without", exact: true })).toBeAttached();
   await expect(page.getByRole("region", { name: "Ink Wash · 1.5", exact: true })).toBeAttached();
+});
+
+test("The LoRA picker's Filters open over it, and closing them leaves it open", async ({
+  page,
+  seeded,
+}) => {
+  await withLoras(page, seeded);
+  await open(page, "/create");
+  await chip(page, "LoRAs").click();
+  const picker = page.getByRole("dialog", { name: "LoRAs", exact: true });
+  const choices = picker.getByRole("list", { name: "LoRA Choices", exact: true });
+  await expect(choices.getByRole("listitem")).toHaveCount(3);
+  const filters = picker.getByRole("button", { name: "Filters", exact: true });
+  await filters.click();
+  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
+  await pickFilter(panel, "Family", "Flux");
+  await closeFilters(panel);
+  await expect(picker).toBeVisible();
+  await expect(filters).toContainText("1");
+  await expect(choices.getByRole("listitem")).toHaveCount(1);
+  await filters.click();
+  await panel.getByRole("button", { name: "Use Default", exact: true }).click();
+  await closeFilters(panel);
+  await expect(choices.getByRole("listitem")).toHaveCount(3);
 });
 
 test("A size applies from its tier's list, and Use Default applies only while one is set", async ({

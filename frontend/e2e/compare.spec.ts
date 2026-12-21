@@ -1,7 +1,16 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique, upload } from "./fixtures";
-import { action, chooseView, pick, searchGallery, viewerReady } from "./helpers";
+import {
+  action,
+  chooseView,
+  closeFilters,
+  openFilters,
+  pick,
+  pickFilter,
+  searchGallery,
+  viewerReady,
+} from "./helpers";
 
 type Comparison = { id: number };
 
@@ -26,12 +35,12 @@ async function listComparisons(page: Page, text: string) {
 
 const card = (page: Page, title: string) =>
   page.getByRole("link", { name: new RegExp(`^${title}`) });
-/** Picks a row of the toolbar's Filters menu. */
+/** Picks a choice of the toolbar's Filters panel, or Use Default, and closes it. */
 const filter = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
-  await page
-    .getByRole(name === "Use Default" ? "menuitem" : "menuitemradio", { name, exact: true })
-    .click();
+  const panel = await openFilters(page);
+  if (name === "Use Default") await panel.getByRole("button", { name, exact: true }).click();
+  else await pickFilter(panel, "Show", name);
+  await closeFilters(panel);
 };
 const heading = (page: Page, title: string) => page.getByRole("heading", { name: title, level: 1 });
 

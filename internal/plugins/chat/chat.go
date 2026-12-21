@@ -250,11 +250,15 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	if !respond(w, err) {
 		return
 	}
+	names, err := library.ModelNames(r.Context(), s.Store)
+	if !respond(w, err) {
+		return
+	}
 	// A pool's member is the pool to a person: it takes the pool's name, and the picker leaves it out.
-	poolOf := map[string]string{}
+	poolOf := map[string]radiance.Model{}
 	for _, m := range models {
 		for _, member := range m.Pool {
-			poolOf[member] = m.ID
+			poolOf[member] = m
 		}
 	}
 	list := []any{}
@@ -267,7 +271,11 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			plugin.Internal(w, err)
 			return
 		}
-		card["name"] = radiance.ModelName(cmp.Or(poolOf[m.ID], m.ID))
+		named := m
+		if pool, ok := poolOf[m.ID]; ok {
+			named = pool
+		}
+		card["name"] = modelName(named, names)
 		card["member"] = m.Member
 		list = append(list, card)
 	}

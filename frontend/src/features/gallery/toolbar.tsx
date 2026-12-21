@@ -6,7 +6,7 @@ import { desktop } from "../../lib/viewport";
 import { usePageCounts } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { FilterMenu, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar as ToolbarShell } from "../../ui/toolbar";
@@ -139,15 +139,13 @@ export function Toolbar(props: {
             </FilterPopup>
           }
         >
-          <FilterMenu
-            active={+!!params.show}
-            onReset={() => setShow("")}
-            items={SHOWS.map((o) => ({
-              label: o.label,
-              checked: params.show === o.value,
-              onSelect: () => setShow(o.value),
-            }))}
-          />
+          <FilterPopup active={+!!params.show} onReset={() => setShow("")}>
+            <FilterFacets
+              facets={[
+                { title: "Show", value: params.show ?? "", options: SHOWS, onChange: setShow },
+              ]}
+            />
+          </FilterPopup>
         </Show>
       }
       imports={

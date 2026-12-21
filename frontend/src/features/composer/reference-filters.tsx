@@ -3,9 +3,8 @@ import { Show } from "solid-js";
 
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
-import { FilterMenu, RATING_OPTIONS } from "../../ui/filter-popup";
+import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { Controls } from "../../ui/toolbar";
@@ -63,38 +62,37 @@ export function PickerBar(props: {
     Number(props.filters.source !== fresh.source) +
     Number(typed() && props.filters.kind !== fresh.kind) +
     Number(props.filters.verdict !== fresh.verdict);
-  const options = (
-    section: string,
-    list: { value: string; label: string }[],
-    key: "source" | "kind" | "verdict",
-  ): MenuItem[] =>
-    list.map((o, i) => ({
-      label: o.label,
-      section: i ? undefined : section,
-      checked: o.value === props.filters[key],
-      keepOpen: true,
-      onSelect: () => set({ [key]: o.value }),
-    }));
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
-  const items = (): MenuItem[] => [
-    ...options("Rating", [{ value: "", label: "Any" }, ...RATING_OPTIONS], "verdict"),
-    ...options(
-      "Source",
-      [
+  const facets = (): FilterFacet[] => [
+    {
+      title: "Rating",
+      value: props.filters.verdict,
+      options: RATING_OPTIONS,
+      onChange: (verdict) => set({ verdict }),
+    },
+    {
+      title: "Source",
+      value: props.filters.source,
+      options: [
         { value: "gallery", label: "Gallery" },
         { value: "uploads", label: "Uploads" },
       ],
-      "source",
-    ),
+      onChange: (source) => set({ source: source as PickerFilter["source"] }),
+      required: true,
+    },
     ...(typed()
-      ? options(
-          "Type",
-          [
-            { value: "image", label: "Images" },
-            { value: "video", label: "Videos" },
-          ],
-          "kind",
-        )
+      ? [
+          {
+            title: "Type",
+            value: props.filters.kind,
+            options: [
+              { value: "image", label: "Images" },
+              { value: "video", label: "Videos" },
+            ],
+            onChange: (kind: string) => set({ kind }),
+            required: true,
+          },
+        ]
       : []),
   ];
   return (
@@ -114,7 +112,11 @@ export function PickerBar(props: {
             onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
           />
         }
-        filters={<FilterMenu active={active()} items={items()} onReset={reset} />}
+        filters={
+          <FilterPopup active={active()} onReset={reset}>
+            <FilterFacets facets={facets()} />
+          </FilterPopup>
+        }
         imports={
           <Button
             variant="ghost"

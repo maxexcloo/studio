@@ -9,6 +9,7 @@ import { useDeleteFile, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -20,10 +21,25 @@ import { AddFile, DownloadRow, FOLDERS } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 
 const DIRS = Object.keys(FOLDERS);
+/** A file's type, as its Library record or card names it. */
+const TYPES: Record<string, string> = {
+  audio: "Audio",
+  chat: "Text",
+  embedding: "Embedding",
+  image: "Image",
+  lora: "LoRA",
+  mask: "Mask",
+  other: "Other",
+  upscale: "Upscale",
+  video: "Video",
+};
+const NO_FILTERS = { family: "", status: "", type: "" };
+type FileFilters = typeof NO_FILTERS;
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
   const [q, setQ] = createSignal("");
+  const [filters, setFilters] = createSignal<FileFilters>(NO_FILTERS);
   const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();
   const remove = useDeleteFile();
@@ -45,10 +61,49 @@ export function Files() {
     f.directory === "models"
       ? fleet()?.models?.find((e) => e.model === f.path || e.model?.endsWith(`/${f.name}`))
       : undefined;
+  const statusOf = (f: LibraryListedFile) =>
+    f.orphaned ? "orphaned" : f.directory === "models" && fleet() ? "radiance" : "";
   const shown = (dir: string) =>
     (files.data?.files ?? []).filter(
-      (f) => f.directory === dir && f.name.toLowerCase().includes(q().trim().toLowerCase()),
+      (f) =>
+        f.directory === dir &&
+        f.name.toLowerCase().includes(q().trim().toLowerCase()) &&
+        (!filters().family || f.family === filters().family) &&
+        (!filters().status || statusOf(f) === filters().status) &&
+        (!filters().type || f.type === filters().type),
     );
+  // Each filter's choices among the files, A–Z, offered once there are two to tell apart.
+  const choices = (value: (f: LibraryListedFile) => string | undefined, label = (v: string) => v) =>
+    [...new Set((files.data?.files ?? []).map(value).filter((v) => !!v))]
+      .map((v) => ({ value: v!, label: label(v!) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  const facets = (): FilterFacet[] =>
+    (
+      [
+        { key: "family", title: "Family", options: choices((f) => f.family) },
+        {
+          key: "status",
+          title: "Status",
+          options: choices(statusOf, (v) => (v === "orphaned" ? "Orphaned" : "In Radiance")),
+        },
+        {
+          key: "type",
+          title: "Type",
+          options: choices(
+            (f) => f.type,
+            (v) => TYPES[v] ?? v,
+          ),
+        },
+      ] as const
+    )
+      .filter((f) => f.options.length > 1 || filters()[f.key])
+      .map((f) => ({
+        title: f.title,
+        value: filters()[f.key],
+        options: f.options,
+        onChange: (v: string) => setFilters({ ...filters(), [f.key]: v }),
+      }));
+  const active = () => Object.values(filters()).filter(Boolean).length;
   // A long list mounts a screenful a frame, so opening Files is no long task.
   const revealed = useRevealed(() => DIRS.filter((dir) => shown(dir).length), shown);
   return (
@@ -57,6 +112,11 @@ export function Files() {
         q={q()}
         onQ={setQ}
         noun="Files"
+        filters={
+          <FilterPopup active={active()} onReset={() => setFilters(NO_FILTERS)}>
+            <FilterFacets facets={facets()} />
+          </FilterPopup>
+        }
         primary={
           <Button
             variant="secondary"
@@ -93,7 +153,7 @@ export function Files() {
         </Group>
       </Show>
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
-        <Empty>{q().trim() ? "No files match." : "No files yet."}</Empty>
+        <Empty>{q().trim() || active() ? "No files match." : "No files yet."}</Empty>
       </Show>
       <For each={revealed.groups()}>
         {(dir) => (

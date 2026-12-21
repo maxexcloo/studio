@@ -8,9 +8,8 @@ import { createSearch } from "../../lib/search";
 import { chatItems, useChatFamily, useChatModels, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { FilterMenu } from "../../ui/filter-popup";
+import { FilterFacets, FilterPopup, ModelChoices } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { byFamily } from "../../ui/menu-items";
 import { SelectionBar } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
@@ -52,6 +51,8 @@ export function ChatList() {
   const all = () => chatItems(chats.data);
   const models = useChatModels(),
     family = useChatFamily();
+  const chatModels = () =>
+    (models.data ?? []).filter((m) => !m.member).map((m) => ({ ...m, family: family(m) }));
   const filters = () => +shown.media + +shown.pinned + +!!shown.model;
   onCleanup(exitSelecting);
   return (
@@ -75,46 +76,35 @@ export function ChatList() {
         />
       }
       filters={
-        <FilterMenu
-          active={filters()}
-          onReset={() => setShown(NO_FILTERS)}
-          items={[
-            {
-              label: "Has Media",
-              checked: shown.media,
-              toggle: true,
-              onSelect: () => setShown({ media: !shown.media }),
-            },
-            {
-              label: "Pinned",
-              checked: shown.pinned,
-              toggle: true,
-              onSelect: () => setShown({ pinned: !shown.pinned }),
-            },
-            {
-              label: "Model",
-              divider: true,
-              hint: models.data?.find((m) => m.id === shown.model)?.name,
-              items: [
-                {
-                  label: "Any Model",
-                  checked: !shown.model,
-                  onSelect: () => setShown({ model: "" }),
-                },
-                ...byFamily(
-                  (models.data ?? [])
-                    .filter((m) => !m.member)
-                    .map((m) => ({ ...m, family: family(m) })),
-                  (m) => ({
-                    label: m.name,
-                    checked: shown.model === m.id,
-                    onSelect: () => setShown({ model: m.id }),
-                  }),
-                ),
-              ],
-            },
-          ]}
-        />
+        <FilterPopup active={filters()} onReset={() => setShown(NO_FILTERS)}>
+          <FilterFacets
+            facets={[
+              {
+                title: "Media",
+                value: shown.media ? "yes" : "",
+                options: [{ value: "yes", label: "Has Media" }],
+                onChange: (v) => setShown({ media: !!v }),
+              },
+            ]}
+          />
+          <Show when={chatModels().length || shown.model}>
+            <ModelChoices
+              value={shown.model}
+              models={chatModels()}
+              onChange={(model) => setShown({ model })}
+            />
+          </Show>
+          <FilterFacets
+            facets={[
+              {
+                title: "Pinned",
+                value: shown.pinned ? "yes" : "",
+                options: [{ value: "yes", label: "Pinned" }],
+                onChange: (v) => setShown({ pinned: !!v }),
+              },
+            ]}
+          />
+        </FilterPopup>
       }
       primary={<NewChat />}
       footer={
