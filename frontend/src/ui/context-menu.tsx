@@ -2,7 +2,7 @@ import { ContextMenu as KContextMenu } from "@kobalte/core/context-menu";
 import type { JSX } from "@solidjs/web";
 import { createSignal } from "solid-js";
 
-import { useBack } from "../lib/back";
+import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
 import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList } from "./menu";
 import { closeFocus } from "./overlay";
@@ -21,7 +21,7 @@ export function ContextMenu(props: {
   // Kobalte's context menu isn't controlled, so Back, or another menu opening, dismisses it as Escape does.
   const close = () =>
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  useBack(open, close);
+  useDismiss(open, close);
   let hold = 0,
     holding = false,
     held = false,

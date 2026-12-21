@@ -2,7 +2,7 @@ import { Trash2 } from "lucide";
 import { Loading, onCleanup, Show } from "solid-js";
 
 import type { ChatView } from "../../data/plugins/chat/queries";
-import { useBack } from "../../lib/back";
+import { useDismiss } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { createSearch } from "../../lib/search";
 import { chatItems, useChatFamily, useChatModels, useChats } from "../../queries/chat";
@@ -39,7 +39,7 @@ const [shown, setShown] = persisted("chat-list", { sort: "", ...NO_FILTERS });
 
 /** Conversations with messages, latest change first, searchable over titles and messages. */
 export function ChatList() {
-  useBack(selecting, exitSelecting);
+  useDismiss(selecting, exitSelecting);
   const [typed, q, search] = createSearch();
   const view = (): ChatView => ({
     q: q() || undefined,

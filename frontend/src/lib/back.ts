@@ -1,7 +1,7 @@
 import type { LocationChange } from "@solidjs/router";
 import { createEffect, createSignal } from "solid-js";
 
-import { installedIos } from "./viewport";
+import { desktop, installedIos } from "./viewport";
 
 /**
  * History's one rule: an entry Studio opened closes by going back to where it was opened from; one
@@ -14,9 +14,15 @@ import { installedIos } from "./viewport";
  * The router never sees these entries: their pops stop here and return to the address it shows.
  * A route push made from one takes it over rather than stacking above it; a replace keeps it.
  * Route-backed overlays already close on Back and take none, and neither does the installed iOS app.
+ *
+ * On desktop, menus, dialogs and modes (`useDismiss`) take no entry, so opening one leaves Forward
+ * alone; Back closes them as it moves the page beneath. A step forward onto the entry of a layer
+ * since closed steps straight back, so it never leaves a Back that does nothing.
  */
 /** Each open layer's close, by id. */
 const open = new Map<number, () => void>();
+/** Closes of open layers that took no entry. */
+const loose = new Set<() => void>();
 /** The address of each open layer that has its own, such as Browse's, by id. */
 const addresses = new Map<number, string>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
@@ -77,8 +83,15 @@ addEventListener(
       resume();
       return;
     }
+    for (const close of loose) close();
     const at = entries.at(-1);
     if (at === undefined) {
+      if (desktop() && history.state?.layer !== undefined) {
+        e.stopImmediatePropagation();
+        popping++;
+        history.go(-1);
+        return;
+      }
       clearStray();
       here = address();
       return;
@@ -148,6 +161,19 @@ export function useBack(on: () => boolean, close: () => void, at?: () => string 
       if (history.state?.layer === layer) history.replaceState(history.state, "", to);
     },
   );
+}
+
+/** As `useBack`, for menus, dialogs and modes: on desktop they take no entry. */
+export function useDismiss(on: () => boolean, close: () => void) {
+  createEffect(
+    () => on() && desktop(),
+    (shown) => {
+      if (!shown) return;
+      loose.add(close);
+      return () => loose.delete(close);
+    },
+  );
+  useBack(() => on() && !desktop(), close);
 }
 
 /**
