@@ -19,7 +19,7 @@ const style = [
 export function Markdown(props: { text: string }) {
   const lex = tailLexer();
   return (
-    <div class={style}>
+    <div class={`select-text ${style}`}>
       <Blocks tokens={lex(props.text)} />
     </div>
   );

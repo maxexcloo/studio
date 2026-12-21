@@ -34,6 +34,14 @@
   line-height: var(--text-xl--line-height);
 }
 
+/* UI text is not selectable; fields and content worth copying (`select-text`) are. */
+body {
+  user-select: none;
+}
+:is(input, textarea, [contenteditable]) {
+  user-select: text;
+}
+
 html,
 body,
 #root {
