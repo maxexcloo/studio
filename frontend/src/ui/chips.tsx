@@ -38,9 +38,10 @@ export function Chip(props: {
   disabled?: boolean;
 }) {
   const cls = () => [
-    "inline-flex w-fit shrink-0 items-center gap-1 rounded-field bg-default text-xs leading-5 font-medium",
+    "inline-flex w-fit shrink-0 items-center gap-1 rounded-field bg-default px-2 text-xs leading-5 font-medium",
     TONES[props.tone ?? "default"],
-    props.size === "sm" ? "px-1" : "px-2 py-0.5",
+    // A small chip sits inline in a line of text, so it adds no height.
+    props.size !== "sm" && "py-0.5",
     { "pointer-coarse:min-h-11": !!props.onClick || !!props.onRemove },
   ];
   const action = (cls?: JSX.ClassValue) => (
