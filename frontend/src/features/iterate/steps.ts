@@ -192,7 +192,8 @@ export function useSteps() {
         aspect: jobs[0].requestSummary?.aspectRatio?.replace(":", "/") ?? "1",
       };
     });
-    const item = from.data;
+    // Read only once loaded, as reading a query still loading suspends the trail.
+    const item = from.isSuccess ? from.data : undefined;
     const start: Step[] =
       item && item.id === seedOf(open)
         ? [
