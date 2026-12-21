@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
@@ -34,6 +35,8 @@ type Setting struct {
 type PluginType struct {
 	Settings any
 	On       bool
+	// Description says what the plugin does, as its enabled setting's.
+	Description string
 }
 
 // Settings lists every key: Config's, then each plugin's Plugin fields and the fields of its
@@ -45,6 +48,7 @@ func Settings(plugins map[string]PluginType) []Setting {
 		for _, s := range leaves(prefix, reflect.TypeFor[Plugin]()) {
 			if s.Key == prefix+"enabled" {
 				s.Default = plugins[id].On
+				s.Description = cmp.Or(plugins[id].Description, s.Description)
 			}
 			settings = append(settings, s)
 		}

@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"maps"
 	"reflect"
@@ -37,7 +38,7 @@ func Example(plugins map[string]PluginType) []byte {
 	for _, id := range slices.Sorted(maps.Keys(plugins)) {
 		fmt.Fprintf(&b, "#   %s:\n", id)
 		enabled := documented(reflect.TypeFor[Plugin]())[0]
-		comment(&b, 2, enabled.StructField)
+		wrap(&b, 2, cmp.Or(plugins[id].Description, enabled.Tag.Get("doc"))+" (app)")
 		fmt.Fprintf(&b, "#     enabled: %t\n", plugins[id].On)
 		if t := reflect.TypeOf(plugins[id].Settings); t != nil {
 			for _, f := range documented(t.Elem()) {
@@ -86,6 +87,11 @@ func comment(b *bytes.Buffer, depth int, f reflect.StructField) {
 	if f.Tag.Get("app") == "true" {
 		doc += " (app)"
 	}
+	wrap(b, depth, doc)
+}
+
+// wrap writes doc as comment lines of at most 100 characters.
+func wrap(b *bytes.Buffer, depth int, doc string) {
 	prefix := "# " + strings.Repeat("  ", depth) + "# "
 	line := prefix
 	for word := range strings.FieldsSeq(doc) {

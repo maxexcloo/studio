@@ -21,6 +21,10 @@ var errQuota = errors.New("Dream daily quota reached")
 
 type Plugin struct{}
 
+func (Plugin) Description() string {
+	return "Make new images and videos while Radiance is idle, guided by Taste."
+}
+
 type settings struct {
 	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" doc:"Cloud image models Dream may use (requires the Cloud plugin)." example:"[cloud-image-model]" app:"true"`
 	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" doc:"Cloud video models Dream may use (requires the Cloud plugin)." example:"[cloud-video-model]" app:"true"`

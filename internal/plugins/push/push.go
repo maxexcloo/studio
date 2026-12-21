@@ -52,6 +52,8 @@ var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) er
 // Plugin is Push, on unless studio.yaml turns it off.
 type Plugin struct{}
 
+func (Plugin) Description() string { return "Notify browsers and phones when work finishes." }
+
 func (Plugin) On() bool { return true }
 
 func (Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {

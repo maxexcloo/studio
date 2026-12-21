@@ -23,6 +23,9 @@ import (
 var contents embed.FS
 
 type Plugin struct{}
+
+func (Plugin) Description() string { return "Browse Civitai and import its models, LoRAs and media." }
+
 type service struct {
 	plugin.Services
 	client   *remote.Client

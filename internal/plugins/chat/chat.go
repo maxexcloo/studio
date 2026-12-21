@@ -29,6 +29,10 @@ var embedded embed.FS
 
 type Plugin struct{}
 
+func (Plugin) Description() string {
+	return "Talk with local or cloud models that can make and edit media."
+}
+
 // On runs the plugin unless the configuration turns it off.
 func (Plugin) On() bool { return true }
 
