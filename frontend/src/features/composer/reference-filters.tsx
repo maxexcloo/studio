@@ -1,13 +1,11 @@
-import { SlidersHorizontal, Upload } from "lucide";
+import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import { Button } from "../../ui/button";
-import { CountBadge } from "../../ui/count-badge";
 import { Spinner } from "../../ui/empty";
-import { RATING_OPTIONS } from "../../ui/filter-popup";
+import { FilterMenu, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { defaultRow } from "../../ui/menu-items";
+import type { MenuItem } from "../../ui/menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { SORTS, type Sort } from "../gallery/state";
@@ -78,7 +76,6 @@ export function PickerBar(props: {
     }));
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
   const items = (): MenuItem[] => [
-    defaultRow(!!active(), reset),
     ...options(
       "Source",
       [
@@ -113,23 +110,7 @@ export function PickerBar(props: {
         fallback={fresh.sort}
         onChange={(sort) => set({ sort, seed: String(Math.floor(Math.random() * 2 ** 31)) })}
       />
-      <Menu
-        label="Filters"
-        items={items}
-        trigger={(p) => (
-          <Button
-            {...p}
-            variant={active() ? "secondary" : "ghost"}
-            label="Filters"
-            class="relative"
-          >
-            <Icon of={SlidersHorizontal} />
-            <Show when={active()}>
-              <CountBadge count={active()} />
-            </Show>
-          </Button>
-        )}
-      />
+      <FilterMenu active={active()} items={items()} onReset={reset} />
       <Button
         variant="ghost"
         label="Upload"
