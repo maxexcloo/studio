@@ -43,7 +43,7 @@ export default function Configuration() {
         match={(s) =>
           `${names(s.key).group} ${names(s.key).label} ${s.description}`
             .toLowerCase()
-            .includes(q().toLowerCase())
+            .includes(q().trim().toLowerCase())
         }
       />
     </>
