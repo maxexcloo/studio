@@ -88,6 +88,15 @@ test("a change above the view moves the tiles after it only as one", () => {
   expect(layout(cells, 1000, 5, 40, new Map(), false, before).tops).toEqual(
     layout(cells, 1000, 5, 40).tops,
   );
+  // Repeated arrivals above the view fill every column instead of stacking single-column in lane 0.
+  let stacked = layout(cells.slice(4), 1000, 4, 40);
+  for (let start = 3; start >= 0; start--) {
+    stacked = layout(cells.slice(start), 1000, 4, 40, new Map(), false, stacked, undefined, 2000);
+  }
+  const arrivals = stacked.rows
+    .flatMap((r) => r.tiles)
+    .filter((t) => cells.slice(0, 4).some((c) => c.item.id === t.cell.item.id));
+  expect(new Set(arrivals.map((t) => t.box.left)).size).toBe(4);
 });
 
 test("the gap and a line's height follow the metrics given", () => {
