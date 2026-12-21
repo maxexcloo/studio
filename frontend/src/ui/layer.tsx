@@ -40,6 +40,20 @@ export function Layer(props: LayerProps) {
     closing = true;
     fadeOut([frame, overlay], props.onClose);
   };
+  // A close that leaves it mounted, as a step back onto another of its places, shows it again
+  // rather than leaving it faded out over the hidden app.
+  createEffect(
+    () => props.place?.(),
+    () => {
+      if (!closing) return;
+      closing = false;
+      for (const el of [frame, overlay]) {
+        if (!el) continue;
+        el.inert = false;
+        el.style.opacity = "";
+      }
+    },
+  );
   // Its route opens and closes it, so Back already does.
   const backdrop = useOverlay(() => false, close);
   // A phone scrolls the layer with the window, so iOS's status-bar tap reaches it; each place its own.
