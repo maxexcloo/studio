@@ -3,7 +3,7 @@ import { FileText, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
-import { fileUrl } from "../../api/media";
+import { fileUrl, shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
@@ -22,7 +22,7 @@ export function save(url: string, name: string) {
   a.click();
 }
 /** An item's download is its upscale when it has one. */
-const fileOf = (m: StoreMedia) => fileUrl({ id: m.upscaleId || m.id });
+const fileOf = (m: StoreMedia) => fileUrl(shown(m));
 // A list's copy of an item lacks the name its original came with until the item's own read lands.
 export const download = async (m: StoreMedia) =>
   save(

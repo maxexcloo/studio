@@ -5,23 +5,20 @@ import { viewerReady } from "./helpers";
 
 const upscaleMenu = (page: Page) => page.locator('[data-menu="upscale"]');
 
-/** Opens the Upscale menu's `row` submenu and picks the upscale named by `name`. */
-async function pickUpscale(page: Page, row: string, name: RegExp) {
+/** Picks `name` in the Upscale menu, a version (ticked) or an action. A mouse moving into the menu can read to Kobalte as leaving it, so phones tap. */
+async function pickInMenu(page: Page, name: string | RegExp, version = false) {
   await upscaleMenu(page).click();
-  const entry = page.getByRole("menuitem", { name });
-  await expect(async () => {
-    if (!(await entry.isVisible()))
-      await page.getByRole("menuitem", { name: row, exact: true }).click();
-    await expect(entry).toBeVisible({ timeout: 1_000 });
-  }).toPass();
-  await expect(page.getByRole("menuitem", { name: /^Fixture (ImageSR|SeedVR2) · / })).toHaveCount(
-    2,
-  );
-  // A mouse moving into the submenu reads to Kobalte as leaving the menu, so phones tap.
+  const entry = page
+    .getByRole("menu")
+    .getByRole(version ? "menuitemradio" : "menuitem", { name, exact: typeof name === "string" });
   await (isPhone(page) ? entry.tap() : entry.click());
 }
 
-test("Each of an item's upscales opens from the Upscale menu and the compare view", async ({
+/** The file the open item's slide shows. */
+const shownFile = (page: Page) =>
+  page.locator(".pswp__item:not([aria-hidden='true']) .pswp__img:not(.pswp__img--placeholder)");
+
+test("An item shows its chosen upscale, compares it and recreates it from the Upscale menu", async ({
   page,
   request,
 }) => {
@@ -30,26 +27,55 @@ test("Each of an item's upscales opens from the Upscale menu and the compare vie
     generate(request, { scale: 2 }, "done", { kind: "upscale", model, parentId: image! });
   await upscale("fixture-imagesr");
   await upscale("fixture-seedvr2");
-  const listed = await (await request.get(`/api/media/${image}/upscales`)).json();
-  const [seedvr, imagesr] = listed as { id: number; model: string }[];
+  const upscales = async () =>
+    (await (await request.get(`/api/media/${image}/upscales`)).json()) as {
+      id: number;
+      model: string;
+    }[];
+  const [seedvr, imagesr] = await upscales();
   expect([seedvr!.model, imagesr!.model]).toEqual(["fixture-seedvr2", "fixture-imagesr"]);
 
+  // The latest upscale shows by default and is ticked.
   await open(page, `/images/${image}`);
   await viewerReady(page);
-  await pickUpscale(page, "View Upscale", /^Fixture ImageSR · \d+×\d+$/);
-  await expect(page).toHaveURL(new RegExp(`/images/${imagesr!.id}$`));
+  await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${seedvr!.id}/file`));
+  await upscaleMenu(page).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: /^Fixture SeedVR2 · /, checked: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Original", exact: true, checked: false }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
 
+  // Picking another shows it in place and survives a reload.
+  await pickInMenu(page, /^Fixture ImageSR · /, true);
+  await expect(shownFile(page)).toHaveAttribute(
+    "src",
+    new RegExp(`/api/media/${imagesr!.id}/file`),
+  );
   await open(page, `/images/${image}`);
   await viewerReady(page);
-  await pickUpscale(page, "Compare", /^Fixture ImageSR · \d+×\d+$/);
+  await expect(shownFile(page)).toHaveAttribute(
+    "src",
+    new RegExp(`/api/media/${imagesr!.id}/file`),
+  );
+
+  await pickInMenu(page, "Compare");
   const compare = page.getByRole("dialog", { name: "Compare Upscale", exact: true });
   await expect(compare.getByText(/^Fixture ImageSR · /)).toBeVisible();
-  await compare.getByRole("button", { name: "Choose Upscale", exact: true }).click();
-  const other = page.getByRole("menuitemradio", { name: /^Fixture SeedVR2 · / });
-  await (isPhone(page) ? other.tap() : other.click());
-  await expect(compare.getByText(/^Fixture SeedVR2 · /)).toBeVisible();
-  await compare.getByRole("button", { name: "View Upscale", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/images/${seedvr!.id}$`));
+  await compare.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(compare).toHaveCount(0);
+
+  // Recreate Upscale runs the shown one again, and its result shows.
+  await pickInMenu(page, "Recreate Upscale");
+  await expect.poll(async () => (await upscales()).length).toBe(3);
+  const [again] = await upscales();
+  expect(again!.model).toBe("fixture-imagesr");
+  await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${again!.id}/file`));
+
+  await pickInMenu(page, "Original", true);
+  await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${image}/file`));
 });
 
 test("A clip's Upscale menu offers only the sizes and upscalers that fit it", async ({

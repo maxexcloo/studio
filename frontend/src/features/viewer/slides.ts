@@ -2,7 +2,7 @@ import type PhotoSwipe from "photoswipe";
 import type { PhotoSwipeOptions, SlideData } from "photoswipe";
 import { createSignal } from "solid-js";
 
-import { displayUrl, fileUrl, placeholderUrl, posterUrl, thumbUrl } from "../../api/media";
+import { displayUrl, fileUrl, placeholderUrl, posterUrl, shown, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
@@ -27,19 +27,26 @@ export const zoomName = () =>
         ? "Actual Size"
         : "Zoom";
 
-// Audio plays in a video element too, hidden behind the clip's words (`AudioPanel`).
+// Audio plays in a video element too, hidden behind the clip's words (`AudioPanel`). An upscaled
+// item shows its chosen upscale at the item's own size, starting from the item's thumbnail.
 export const slide = (m: StoreMedia): SlideData =>
   m.kind !== "image"
     ? {
         type: "video",
         audio: m.kind === "audio",
-        src: fileUrl(m),
+        src: fileUrl(shown(m)),
         msrc: posterUrl(m),
         width: m.width,
         height: m.height,
         alt: m.title,
       }
-    : { src: displayUrl(m), msrc: thumbUrl(m), width: m.width, height: m.height, alt: m.title };
+    : {
+        src: displayUrl(shown(m)),
+        msrc: thumbUrl(m),
+        width: m.width,
+        height: m.height,
+        alt: m.title,
+      };
 
 /** What the item's tile shows, decoded already (its thumbnail or display copy), else the ThumbHash. */
 const preview = (m: StoreMedia) => {
@@ -107,7 +114,7 @@ export function slideContent(
     // Zooming in swaps the display copy for the original, which stays in place until it loads.
     const img = slide.content.element;
     if (slide.currZoomLevel > slide.zoomLevels.initial && img instanceof HTMLImageElement) {
-      const original = fileUrl({ id: items()[slide.index].id });
+      const original = fileUrl(shown(items()[slide.index]));
       if (!img.src.endsWith(original)) img.src = original;
     }
   });

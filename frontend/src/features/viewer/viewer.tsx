@@ -244,6 +244,18 @@ export default function Viewer() {
     },
   );
   onDeleted(item, () => pswp && stepAway(pswp, items.length));
+  // Picking another upscale, or the original, redraws the item in place. The list's items may
+  // already hold the change, so the slide is what's compared.
+  createEffect(item, (m) => {
+    const i = m && pswp ? items.findIndex((x) => x.id === m.id) : -1;
+    const data = pswp?.options.dataSource as SlideData[] | undefined;
+    const next = m && slide(m);
+    if (i < 0 || data![i].src === next!.src) return;
+    items[i] = m!;
+    data![i] = next!;
+    setList([...items]);
+    pswp!.refreshSlideContent(i);
+  });
   // Marked viewed after 800 ms on an item.
   createEffect(item, (m) => {
     if (!m || m.viewedAt) return;
@@ -255,7 +267,8 @@ export default function Viewer() {
     const f = untrack(following);
     if (!m || !f || m.parentId !== f.job.parentId) return;
     setFollowing();
-    if (f.on === untrack(id)) place(m);
+    // An upscale shows in its item's place instead.
+    if (f.on === untrack(id) && m.action !== "upscale") place(m);
   });
 
   const k = SHORTCUTS.Viewer;
@@ -268,15 +281,7 @@ export default function Viewer() {
     { ...k.like, run: () => item() && star(item()!) },
     { ...k.dislike, run: () => item() && actions.hide(item()!) },
     { ...k.edit, run: () => openMenu("edit") },
-    {
-      ...k.upscale,
-      run: () => {
-        const it = item(),
-          to = it?.upscaleId ?? (it?.action === "upscale" ? it.parentId : undefined);
-        if (to) navigate(viewerPath({ ...it!, id: to }, scope()), { replace: true, scroll: false });
-        else openMenu("upscale");
-      },
-    },
+    { ...k.upscale, run: () => openMenu("upscale") },
     { ...k.again, run: () => item()?.prompt && actions.again(item()!) },
     { ...k.composer, run: () => item() && openInComposer(item()!) },
     {

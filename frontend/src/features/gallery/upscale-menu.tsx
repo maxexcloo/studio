@@ -1,13 +1,12 @@
-import { Columns2, Eye } from "lucide";
+import { Columns2, RefreshCw } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
-import { useCachedUpscales } from "../../queries/media";
+import { useCachedUpscales, useShowUpscale } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { useOpenViewer } from "../viewer/link";
 import { openUpscaleCompare, useUpscaleNames } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { resultSize, videoFits } from "./upscale-sizes";
@@ -16,15 +15,16 @@ import { resultSize, videoFits } from "./upscale-sizes";
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
 /**
- * An item's Upscale menu: a scale or size, then a model that upscales at once; then its results,
- * beside the original or alone, each upscale picked from a submenu once there are several.
+ * An item's Upscale menu: a scale or size, then a model that upscales at once; then the original
+ * and each upscale, ticking the one shown in the item's place; then Compare and Recreate Upscale on
+ * the upscale shown, else the latest.
  */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const choices = useItemChoices(),
     upscalers = useUpscalers(),
     upscalesOf = useCachedUpscales(),
     upscaleNames = useUpscaleNames(),
-    openViewer = useOpenViewer();
+    show = useShowUpscale();
   const dims = (d: { width: number; height: number }) => `${d.width}×${d.height}`;
   const sizeItems = (section: string, sizes: [string, string, string?][]): MenuItem[] =>
     sizes.map(([key, label, hint], i) => ({
@@ -83,16 +83,40 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       }))
       .sort(byName);
   };
-  // An action on the latest upscale, or a submenu of every upscale once the item has several.
-  const result = (
-    m: StoreMedia,
-    row: Omit<MenuItem, "onSelect">,
-    run: (upscale: number) => void,
-  ): MenuItem => {
-    const all = m.upscaleId ? (upscalesOf(m.id) ?? []) : [];
-    return all.length > 1
-      ? { ...row, items: upscaleNames.rows(all, run) }
-      : { ...row, disabled: !m.upscaleId, onSelect: () => run(m.upscaleId!) };
+  // The original and each upscale, the one shown ticked, once the item has any.
+  const versions = (m: StoreMedia): MenuItem[] => {
+    const all = upscalesOf(m.id) ?? [];
+    if (!all.length) return [];
+    const pick = (upscaleId?: number) => show.mutate({ id: m.id, upscaleId });
+    return [
+      { section: "Show", label: "Original", checked: !m.upscaleId, onSelect: () => pick() },
+      ...upscaleNames.rows(all, pick, m.upscaleId ?? 0),
+    ];
+  };
+  // The upscale shown, else the latest, run again with its model and size.
+  const results = (m: StoreMedia): MenuItem[] => {
+    const all = upscalesOf(m.id) ?? [];
+    const u = all.find((x) => x.id === m.upscaleId) ?? all[0];
+    return [
+      {
+        divider: true,
+        label: "Compare",
+        icon: <Icon of={Columns2} />,
+        disabled: !u,
+        onSelect: () => openUpscaleCompare(m, u!.id),
+      },
+      {
+        label: "Recreate Upscale",
+        icon: <Icon of={RefreshCw} />,
+        disabled: !u,
+        onSelect: () => {
+          const size = u!.target
+            ? { target: u!.target }
+            : { scale: u!.scale || Math.round(u!.width / Math.max(1, m.width)) };
+          jobs.upscale(m, size, u!.model || undefined);
+        },
+      },
+    ];
   };
   const menu = (m: StoreMedia): MenuItem[] => [
     ...(m.kind === "video" ? videoSizes(m) : imageSizes(m)),
@@ -104,12 +128,8 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
         jobs.upscale(m, choices.sizeRequest(), e.id);
       },
     })),
-    result(m, { divider: true, label: "Compare", icon: <Icon of={Columns2} /> }, (id) =>
-      openUpscaleCompare(m, id),
-    ),
-    result(m, { label: "View Upscale", icon: <Icon of={Eye} /> }, (id) =>
-      openViewer({ id, kind: m.kind }),
-    ),
+    ...versions(m),
+    ...results(m),
   ];
   /** Whether the item can grow: a clip only while an upscaler makes a larger copy of it. */
   const available = (m: StoreMedia) =>
