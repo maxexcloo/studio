@@ -1,5 +1,15 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, RotateCcw, Trophy, Volume2, VolumeX } from "lucide";
+import {
+  Ellipsis,
+  ExternalLink,
+  Info,
+  IterationCw,
+  Repeat2,
+  RotateCcw,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -211,11 +221,29 @@ export function SideBar(props: {
             label="Side"
             items={[
               ...(m().kind === "image"
-                ? [{ label: "Continue in Iterate", onSelect: () => continueIn("iterate", m()) }]
+                ? [
+                    {
+                      label: "Continue in Iterate",
+                      icon: <Icon of={IterationCw} />,
+                      onSelect: () => continueIn("iterate", m()),
+                    },
+                  ]
                 : []),
-              { label: "Details", onSelect: () => setDetails(true) },
-              { label: "Open", onSelect: () => openViewer(m(), props.ids) },
-              { label: "Recreate in Composer", onSelect: () => continueIn("create", m()) },
+              {
+                label: "Details",
+                icon: <Icon of={Info} />,
+                onSelect: () => setDetails(true),
+              },
+              {
+                label: "Open",
+                icon: <Icon of={ExternalLink} />,
+                onSelect: () => openViewer(m(), props.ids),
+              },
+              {
+                label: "Recreate in Composer",
+                icon: <Icon of={Repeat2} />,
+                onSelect: () => continueIn("create", m()),
+              },
             ]}
             trigger={(p) => (
               <ActionButton {...p} label="More">

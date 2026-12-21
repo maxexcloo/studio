@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide";
+import { Ellipsis, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import {
@@ -220,21 +220,25 @@ export function Actions() {
         items={[
           {
             label: state.data?.paused ? "Resume Queue" : "Pause Queue",
+            icon: <Icon of={state.data?.paused ? Play : Pause} />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },
           {
             label: "Clear Failed",
+            icon: <Icon of={X} />,
             divider: true,
             disabled: !failed().length,
             onSelect: () => clear.mutate(undefined),
           },
           {
             label: "Retry Failed",
+            icon: <Icon of={RotateCw} />,
             disabled: !failed().some((j) => j.retryable),
             onSelect: () => retry.mutate(undefined),
           },
           {
             label: "Stop All",
+            icon: <Icon of={Square} />,
             danger: true,
             divider: true,
             disabled: !stoppable(),
