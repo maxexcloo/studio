@@ -1,44 +1,45 @@
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels, type Model } from "../../queries/models";
+import { TIERS } from "../composer/profile";
 
-/** The shapes Likes and Dislikes offer; Taste stores a shape as its width-over-height ratio. */
-const SHAPES: [number, number][] = [
-  [1, 1],
-  [4, 5],
-  [3, 4],
-  [2, 3],
-  [9, 16],
-  [5, 4],
-  [4, 3],
-  [3, 2],
-  [16, 9],
-  [21, 9],
+/** The shapes Likes and Dislikes offer, stored by ID, with an aspect to outline each. */
+export const SHAPES = [
+  { id: "square", name: "Square", aspect: "1:1" },
+  { id: "landscape", name: "Landscape", aspect: "3:2" },
+  { id: "portrait", name: "Portrait", aspect: "2:3" },
 ];
-const shapeRatio = ([w, h]: [number, number]) => String(Math.round((w / h) * 100) / 100);
-export const SHAPE_REFS = SHAPES.map((s) => ({ ratio: shapeRatio(s), label: `${s[0]}:${s[1]}` }));
 
-/** A stored ratio as its name; trained buckets round common shapes, such as 1344 × 768 for 16:9. */
-function shapeName(shape: string) {
-  const ratio = Number(shape);
-  const [near] = SHAPES.filter(([w, h]) => Math.abs(w / h - ratio) < 0.04).sort(
-    ([a, b], [c, d]) => Math.abs(a / b - ratio) - Math.abs(c / d - ratio),
-  );
-  const orientation = ratio > 1.02 ? "Landscape" : ratio < 0.98 ? "Portrait" : "Square";
-  return `${orientation} ${near ? `${near[0]}:${near[1]}` : `${shape}:1`}`;
-}
+/** The resolutions Likes and Dislikes offer, the composer's tiers, stored by their lowercased names. */
+export const RESOLUTIONS = (["image", "video"] as const).flatMap((kind) =>
+  TIERS[kind].map((t) => ({ id: t.name.toLowerCase(), name: t.name, kind })),
+);
+
+/** The broad traits Likes and Dislikes offer, in pairs of opposites, stored by ID. */
+export const TRAITS = [
+  { id: "loras", name: "With LoRAs", opposite: "no-loras" },
+  { id: "no-loras", name: "Without LoRAs", opposite: "loras" },
+  { id: "local", name: "Local", opposite: "cloud" },
+  { id: "cloud", name: "Cloud", opposite: "local" },
+];
 
 export const KIND: Record<string, string> = {
   loras: "LoRA",
   models: "Model",
+  resolutions: "Resolution",
   shapes: "Shape",
   tags: "Tag",
+  traits: "Trait",
   words: "Word",
 };
 
 /** A reference or learnt value as a person reads it. */
 export const refName = (kind: string, id: string, models?: Model[]) =>
-  kind === "models" ? modelName(models, id) : kind === "shapes" ? shapeName(id) : id;
+  kind === "models"
+    ? modelName(models, id)
+    : kind === "shapes" || kind === "resolutions" || kind === "traits"
+      ? ([...SHAPES, ...RESOLUTIONS, ...TRAITS].find((s) => s.id === id)?.name ?? id)
+      : id;
 /** A reference's name as a person reads it, LoRAs by their Library names. */
 export function useRefName() {
   const models = useModels();

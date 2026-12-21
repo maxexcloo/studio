@@ -28,14 +28,14 @@ func TestMentionsMatchesWholeWords(t *testing.T) {
 
 func TestMarksSteerFromScores(t *testing.T) {
 	samples := []sample{
-		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
-		{model: "alpha", loras: []string{"ink"}, shape: "0.67", weight: 1},
-		{model: "beta", loras: []string{"oil"}, shape: "1.5", weight: 1},
+		{model: "alpha", loras: []string{"ink"}, shape: "portrait", weight: 1},
+		{model: "alpha", loras: []string{"ink"}, shape: "portrait", weight: 1},
+		{model: "beta", loras: []string{"oil"}, shape: "landscape", weight: 1},
 		{model: "gamma", weight: -1},
 	}
 	p := defaultPreferences()
 	p.Likes.Refs = []Ref{{Kind: "loras", ID: "oil"}, {Kind: "loras", ID: "chalk"}, {Kind: "models", ID: "gamma"}}
-	p.Dislikes.Refs = []Ref{{Kind: "shapes", ID: "0.67"}}
+	p.Dislikes.Refs = []Ref{{Kind: "shapes", ID: "portrait"}}
 	liked, _ := traits(samples, p)
 	score := map[string]float64{}
 	for _, t := range liked {
@@ -43,7 +43,7 @@ func TestMarksSteerFromScores(t *testing.T) {
 	}
 	// A liked value scores its own (never below 0) plus its family's best; one never seen scores
 	// that best; a disliked one keeps a quarter.
-	want := map[string]float64{"loras:oil": 3, "loras:chalk": 2, "loras:ink": 2, "models:gamma": 2, "models:alpha": 2, "shapes:0.67": 0.5, "shapes:1.5": 1}
+	want := map[string]float64{"loras:oil": 3, "loras:chalk": 2, "loras:ink": 2, "models:gamma": 2, "models:alpha": 2, "shapes:portrait": 0.5, "shapes:landscape": 1}
 	for name, w := range want {
 		if score[name] != w {
 			t.Errorf("%s scored %v, want %v (%v)", name, score[name], w, score)

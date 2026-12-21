@@ -19,7 +19,7 @@ import {
 import { useCurrent } from "./submit";
 
 /** A small outline of an aspect ratio. */
-function Shape(props: { aspect: string; size?: number }) {
+export function Shape(props: { aspect: string; size?: number }) {
   const box = () => {
     const [w, h] = props.aspect.split(":").map(Number),
       s = props.size ?? 16;

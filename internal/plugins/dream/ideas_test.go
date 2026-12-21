@@ -68,7 +68,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 	t.Parallel()
 	b := builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1024, height: 1024}},
-		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "1.5", Never: true}}}}}
+		steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape", Never: true}}}}}
 	shapeOf := func() any {
 		params := map[string]any{}
 		b.aspect("m", params)
@@ -86,9 +86,9 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 		t.Fatalf("cloud ideas keep their own shape: %v", got)
 	}
 
-	// A clip leans to the shapes Taste learnt the person likes, as an aspect ratio Radiance sizes.
+	// A clip leans to the orientations Taste learnt the person likes, drawn among their aspects.
 	b = builder{kind: "video", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1344, height: 768}},
-		steering: taste.Steering{On: true, Shapes: map[string]float64{"0.67": 8.75, "0.56": 5, "0.75": 1, "1.75": 1}}}
+		steering: taste.Steering{On: true, Shapes: map[string]float64{"portrait": 8.75, "landscape": 1}}}
 	counts := map[string]int{}
 	for range 1000 {
 		params := map[string]any{}
@@ -96,8 +96,71 @@ func TestNewIdeasVaryTheirShapeWithinTaste(t *testing.T) {
 		target, _ := params["target"].(map[string]string)
 		counts[cmp.Or(target["aspect_ratio"], "own")]++
 	}
-	if counts["2:3"]+counts["9:16"] < 650 || counts["2:3"] < counts["9:16"] || counts["own"] > 200 || counts["3:2"] > 100 || len(counts) != 5 {
-		t.Fatalf("clips should be mostly 2:3 and 9:16: %v", counts)
+	if counts["4:5"]+counts["2:3"]+counts["3:4"]+counts["9:16"] < 750 || counts["9:16"] == 0 || counts["1:1"] > 0 {
+		t.Fatalf("clips should be mostly portrait, of each portrait aspect, and never square: %v", counts)
+	}
+
+	// A liked orientation draws among its aspects; one never wanted is left out.
+	b = builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": {width: 1024, height: 1024}},
+		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape"}}},
+			Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "portrait", Never: true}}}}}
+	seen = map[any]bool{}
+	for range 200 {
+		seen[shapeOf()] = true
+	}
+	if !seen["1360x768"] || !seen["1248x832"] || !seen["1168x880"] || len(seen) != 4 {
+		t.Fatalf("a liked landscape should draw 16:9, 3:2 and 4:3 beside the model's own square, never portrait: %v", seen)
+	}
+}
+
+func TestNewIdeasTakeTheResolutionTasteLeansTo(t *testing.T) {
+	t.Parallel()
+	steered := func(kind string, own shape, limit int, refs ...taste.Ref) map[int]int {
+		likes, never := taste.Side{}, taste.Side{}
+		for _, r := range refs {
+			if r.Never {
+				never.Refs = append(never.Refs, r)
+			} else {
+				likes.Refs = append(likes.Refs, r)
+			}
+		}
+		b := builder{kind: kind, rng: seeded(), shapes: map[string]shape{"m": own},
+			cards:    map[string]queue.Capabilities{"m": {MaxPixels: limit}},
+			steering: taste.Steering{On: true, Likes: likes, Never: never}}
+		out := map[int]int{}
+		for range 100 {
+			out[b.resolution("m")]++
+		}
+		return out
+	}
+	square := shape{width: 1024, height: 1024}
+	if got := steered("image", square, 0); len(got) != 1 || got[1024*1024] != 100 {
+		t.Fatalf("without a leaning an idea keeps the model's own pixels: %v", got)
+	}
+	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "2k"}); len(got) != 1 || got[4.2e6] != 100 {
+		t.Fatalf("a liked 2K should be taken where the model offers it: %v", got)
+	}
+	if got := steered("image", square, 2.2e6, taste.Ref{Kind: "resolutions", ID: "2k"}); len(got) != 1 || got[1024*1024] != 100 {
+		t.Fatalf("a liked tier past the model's limit isn't offered: %v", got)
+	}
+	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "0.5k"}); len(got) != 1 || got[1024*1024] != 100 {
+		t.Fatalf("an image model never goes below its own size: %v", got)
+	}
+	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "1k", Never: true}); got[2.1e6] == 0 || got[4.2e6] == 0 || got[1024*1024] > 0 {
+		t.Fatalf("a model's own tier never wanted should give way to the others it offers: %v", got)
+	}
+	if got := steered("video", shape{width: 1280, height: 720}, 0, taste.Ref{Kind: "resolutions", ID: "480p"}); len(got) != 1 || got[0.41e6] != 100 {
+		t.Fatalf("a liked 480p should be taken by a 720p video model: %v", got)
+	}
+
+	// The tier sets an image's size at the drawn aspect.
+	b := builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": square},
+		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "resolutions", ID: "2k"}}},
+			Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape", Never: true}, {Kind: "shapes", ID: "portrait", Never: true}}}}}
+	params := map[string]any{}
+	b.aspect("m", params)
+	if params["size"] != "2048x2048" {
+		t.Fatalf("a liked 2K square should size the idea at 2048x2048: %v", params)
 	}
 }
 
@@ -117,13 +180,14 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	var steering taste.Steering
 	idea := func(count int) (card, inputs, writing) {
 		t.Helper()
 		var c card
 		var draft writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
-				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: seeded(),
+				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: seeded(), steering: steering,
 				cards: map[string]queue.Capabilities{"editor": {Edit: true, References: 2}}}
 			var err error
 			c, err = b.idea()
@@ -142,6 +206,20 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	}
 	if c, in, _ := idea(0); c.Provider != store.ProviderRadiance || in.Model == "grok-imagine-image" {
 		t.Fatalf("other ideas stay on Radiance: %+v %+v", c, in)
+	}
+	steering = taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "local"}}}}
+	if c, _, _ := idea(9); c.Provider == store.ProviderCloud {
+		t.Fatalf("Taste leaning to local results should keep ideas on Radiance: %+v", c)
+	}
+	steering = taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "cloud"}}}}
+	cloud := 0
+	for count := range 10 {
+		if c, _, _ := idea(count); c.Provider == store.ProviderCloud {
+			cloud++
+		}
+	}
+	if cloud != 3 {
+		t.Fatalf("Taste leaning to cloud results should take three turns in ten on a cloud model, took %d", cloud)
 	}
 }
 

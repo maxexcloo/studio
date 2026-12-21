@@ -532,8 +532,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if provider == store.ProviderRadiance && cloudLeft > 0 {
 		cloudModels = slices.DeleteFunc(slices.Clone(s.models(kind, store.ProviderCloud)), func(m string) bool { return !lean.allows("model:" + m) })
 	}
+	// Taste leaning to cloud results adds them even while the limit is half used.
 	extra := cloudModels
-	if !cloudSpare {
+	if !cloudSpare && lean.steering.TraitLean("cloud") <= 1 {
 		extra = nil
 	}
 	// A model takes LoRAs, of its family, only where its capabilities say so, as in the composer.

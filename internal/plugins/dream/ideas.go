@@ -495,13 +495,19 @@ func (b builder) idea() (card, error) {
 		}
 	}
 	in := inputs{Model: b.mix.model(b.models, b.learnt.scores, b.rng)}
-	// A turn on a cloud model keeps its model while exploring.
-	onCloud := len(b.cloud) > 0 && turn(b.count, cloudShare)
+	// A turn on a cloud model keeps its model while exploring; Taste leaning to cloud results takes
+	// more turns, and leaning away none.
+	cloudTurns, cloudLean := cloudShare, b.steering.TraitLean("cloud")
+	if cloudLean > 1 {
+		cloudTurns = cloudPreferredShare
+	}
+	onCloud := len(b.cloud) > 0 && cloudLean >= 1 && turn(b.count, cloudTurns)
 	if onCloud {
 		in.Model = b.mix.model(b.cloud, b.learnt.scores, b.rng)
 	}
 	fixedModel := onCloud
 	params := map[string]any{}
+	loraLean := b.steering.TraitLean("loras")
 	var c card
 	var aim string
 	var basis string
@@ -520,7 +526,7 @@ func (b builder) idea() (card, error) {
 			open = append(open, "model")
 		}
 		var fresh string
-		if !onCloud {
+		if !onCloud && loraLean >= 1 {
 			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
 				return b.learnt.loras.Conflict(nil, name, "") != ""
 			})
@@ -551,6 +557,13 @@ func (b builder) idea() (card, error) {
 			delete(params, "loras")
 		}
 	}
+	// Taste leaning away from LoRAs loads none; leaning to them offers some of the model's.
+	if loraLean < 1 {
+		offered = nil
+		delete(params, "loras")
+	} else if catalogue := b.catalogue[in.Model]; loraLean > 1 && !onCloud && len(offered) == 0 && params["loras"] == nil && len(catalogue) > 0 {
+		offered = b.offer(in.Model, []lora{recorded(b.learnt.loras, catalogue[b.rng.IntN(len(catalogue))])})
+	}
 	if !onCloud {
 		b.aspect(in.Model, params)
 	}
@@ -562,7 +575,7 @@ func (b builder) idea() (card, error) {
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
 		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
-		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud}
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, withLoRAs: loraLean > 1}
 	return withInputs(c, in), nil
 }
 
@@ -619,11 +632,18 @@ func (b builder) offer(model string, learnt []lora) []lora {
 // has room to spare.
 const cloudShare = .1
 
-// aspect sets a new idea's shape, drawn from the model's own, landscape, portrait and the shapes
-// the person likes or Taste learnt they like, each weighted by its learnt score and how they mark
-// it, leaving out those they never want: an image's size at about the model's own pixels, or a
-// clip's target aspect ratio, from which Radiance makes the model's canvas. The model's own shape
-// sets nothing.
+// cloudPreferredShare is cloudShare while Taste leans to cloud results.
+const cloudPreferredShare = .3
+
+// ideaAspects are the aspect ratios an idea may take beside its model's own, as the composer offers them.
+var ideaAspects = []float64{1, 4. / 5, 2. / 3, 3. / 4, 9. / 16, 3. / 2, 4. / 3, 16. / 9}
+
+// aspect sets a new idea's shape, drawn from the model's own, landscape 3:2, portrait 2:3 and the
+// aspects of each orientation the person likes or Taste learnt they like, each weighted by its
+// orientation's learnt score and how they mark it, leaving out those they never want: an image's
+// size at about the model's own pixels, or a clip's target aspect ratio, from which Radiance makes
+// the model's canvas. Its pixels are the resolution tier Taste leans to most of those the model
+// offers, the model's own while that leans no less. The model's own shape and pixels set nothing.
 func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
 	if b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
@@ -631,13 +651,14 @@ func (b builder) aspect(model string, params map[string]any) {
 	}
 	name := func(ratio float64) string { return strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64) }
 	ratios := []float64{float64(own.width) / float64(own.height), 3. / 2, 2. / 3}
+	liked := slices.Collect(maps.Keys(b.steering.Shapes))
 	for _, ref := range b.steering.Likes.Refs {
-		if ratio, err := strconv.ParseFloat(ref.ID, 64); ref.Kind == "shapes" && err == nil {
-			ratios = append(ratios, ratio)
+		if ref.Kind == "shapes" {
+			liked = append(liked, ref.ID)
 		}
 	}
-	for _, learnt := range slices.Sorted(maps.Keys(b.steering.Shapes)) {
-		if ratio, err := strconv.ParseFloat(learnt, 64); err == nil {
+	for _, ratio := range ideaAspects {
+		if slices.Contains(liked, taste.Orientation(ratio, 1)) {
 			ratios = append(ratios, ratio)
 		}
 	}
@@ -645,8 +666,8 @@ func (b builder) aspect(model string, params map[string]any) {
 	seen := map[string]bool{}
 	total := 0.0
 	for _, ratio := range ratios {
-		key := name(ratio)
-		weight := (1 + b.steering.Shapes[key]) * b.steering.Lean("shapes", key)
+		key, orientation := name(ratio), taste.Orientation(ratio, 1)
+		weight := (1 + b.steering.Shapes[orientation]) * b.steering.Lean("shapes", orientation)
 		if ratio < .25 || ratio > 4 || seen[key] || weight <= 0 {
 			continue
 		}
@@ -663,16 +684,41 @@ func (b builder) aspect(model string, params map[string]any) {
 		}
 		draw -= weight
 	}
-	if name(ratio) == name(float64(own.width)/float64(own.height)) {
+	area := b.resolution(model)
+	if name(ratio) == name(float64(own.width)/float64(own.height)) && area == own.width*own.height {
 		return
 	}
-	if b.kind == "video" {
+	if b.kind == "video" && area == own.width*own.height {
 		params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
 		return
 	}
-	if size := b.cards[model].Fit(ratio, own.width*own.height); size != fmt.Sprintf("%dx%d", own.width, own.height) {
+	if size := b.cards[model].Fit(ratio, area); size != fmt.Sprintf("%dx%d", own.width, own.height) {
 		params["size"] = size
 	}
+}
+
+// resolution is the pixels of the tier Taste leans to most of those the model offers, as the
+// composer offers them: an image model's own and larger, a video model's own and smaller, within
+// its card's limit; the model's own while that leans no less, a draw among the rest otherwise.
+func (b builder) resolution(model string) int {
+	own := b.shapes[model]
+	area := own.width * own.height
+	ownTier := taste.Resolution(b.kind, float64(own.width), float64(own.height))
+	best, picks := b.steering.Lean("resolutions", ownTier), []int{area}
+	for _, t := range taste.Tiers[b.kind] {
+		limit := b.cards[model].MaxPixels
+		larger := t.Pixels >= float64(area)*.95
+		if t.ID == ownTier || limit > 0 && t.Pixels > float64(limit)*1.02 || larger != (b.kind == "image") {
+			continue
+		}
+		switch lean := b.steering.Lean("resolutions", t.ID); {
+		case lean > best:
+			best, picks = lean, []int{int(t.Pixels)}
+		case lean == best && best != b.steering.Lean("resolutions", ownTier):
+			picks = append(picks, int(t.Pixels))
+		}
+	}
+	return picks[b.rng.IntN(len(picks))]
 }
 
 // aspectRatio writes a shape as Radiance's w:h, the nearest with a height of at most 16.

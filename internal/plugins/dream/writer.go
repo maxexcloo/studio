@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"math"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -83,8 +82,11 @@ type writing struct {
 	// offered are LoRAs the writer may load up to two of where they suit the idea, about what the
 	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
 	offered []lora
-	about   map[string]string
-	known   library.LoRAs
+	// withLoRAs is Taste leaning to results with LoRAs: an idea loads the first offered where the
+	// writer loads none.
+	withLoRAs bool
+	about     map[string]string
+	known     library.LoRAs
 	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
 	// may use uncensored models.
 	explicit bool
@@ -485,15 +487,17 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	in.look = w.look
 	if !w.onCloud && w.shape.width > 0 && w.shape.height > 0 {
 		if ratio, ok := parseAspect(written.Aspect); ok {
-			key := strconv.FormatFloat(math.Round(ratio*100)/100, 'f', -1, 64)
-			if w.lean.Lean("shapes", key) > 0 {
+			if w.lean.Lean("shapes", taste.Orientation(ratio, 1)) > 0 {
 				if in.Params == nil {
 					in.Params = map[string]any{}
 				}
-				if w.kind == "video" {
+				// A size aspect set keeps its resolution tier.
+				size, _ := in.Params["size"].(string)
+				if width, height := radiance.Size(size); w.kind == "video" && size == "" {
 					in.Params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
-				} else if size := w.card.Fit(ratio, w.shape.width*w.shape.height); size != "" {
+				} else if size := w.card.Fit(ratio, cmp.Or(width*height, w.shape.width*w.shape.height)); size != "" {
 					in.Params["size"] = size
+					delete(in.Params, "target")
 				}
 			}
 		}
@@ -504,6 +508,9 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		if i >= 0 && len(stack) < 2 && w.known.Conflict(names(stack), w.offered[i].Name, written.Prompt) == "" {
 			stack = append(stack, w.offered[i])
 		}
+	}
+	if len(stack) == 0 && w.withLoRAs && len(w.offered) > 0 {
+		stack = w.offered[:1]
 	}
 	if len(stack) > 0 {
 		if in.Params == nil {

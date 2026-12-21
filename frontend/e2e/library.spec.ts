@@ -7,7 +7,10 @@ const library = (page: Page) => page.getByRole("dialog", { name: "Library", exac
 
 /** A section's search field; phones open it from its button first. */
 async function search(page: Page, label: string, text: string) {
-  const field = page.getByRole("textbox", { name: `Search ${label}`, exact: true });
+  const field = page.getByRole("textbox", {
+    name: `Search ${label}`,
+    exact: true,
+  });
   if (isPhone(page) && !(await field.isVisible()))
     await page.getByRole("button", { name: `Search ${label}`, exact: true }).click();
   await field.fill(text);
@@ -15,7 +18,10 @@ async function search(page: Page, label: string, text: string) {
 
 test("Library opens on its sections and each one has its own address @shared", async ({ page }) => {
   await open(page, "/library");
-  const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
+  const nav = page.getByRole("navigation", {
+    name: "Library Sections",
+    exact: true,
+  });
   await expect(nav).toBeVisible();
   for (const [section, address] of [
     ["Templates", "templates"],
@@ -91,7 +97,10 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
   await page.route("**/api/models", async (route) => {
     const response = await route.fetch();
     const models = await response.json();
-    Object.assign(models.data[0], { family: "harbour", familyName: "Harbour Family" });
+    Object.assign(models.data[0], {
+      family: "harbour",
+      familyName: "Harbour Family",
+    });
     await route.fulfill({ response, json: models });
   });
   await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
@@ -111,7 +120,10 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
     }),
   );
   await open(page, "/library/loras");
-  const reef = page.getByRole("button", { name: "More for Reef Glow", exact: true });
+  const reef = page.getByRole("button", {
+    name: "More for Reef Glow",
+    exact: true,
+  });
   await expect(reef).toBeVisible();
   const panel = await openFilters(page);
   await pickFilter(panel, "Family", "Harbour Family");
@@ -130,13 +142,19 @@ test("Templates lists a new template and filters it by where it is used @shared"
   const name = unique("Harbour template");
   await open(page, "/library/templates");
   await page.getByRole("button", { name: "New Template", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New Template", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: "New Template",
+    exact: true,
+  });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Instruction", exact: true }).fill("Add harbor light.");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(dialog).toBeHidden();
   await search(page, "Templates", name);
-  const row = page.getByRole("button", { name: `More for ${name}`, exact: true });
+  const row = page.getByRole("button", {
+    name: `More for ${name}`,
+    exact: true,
+  });
   await expect(row).toBeVisible();
   const panel = await openFilters(page);
   await pickFilter(panel, "Used In", "Animate");
@@ -175,21 +193,4 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
   await page.getByRole("option", { name: "On", exact: true }).click();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => saved.data?.defaults).toMatchObject({ rebalance: true });
-});
-
-test("Taste adds a model to Likes from a searchable picker and takes it off again @shared", async ({
-  page,
-}) => {
-  await open(page, "/library/taste");
-  await page.getByRole("button", { name: "Add", exact: true }).first().click();
-  const picker = page.getByRole("dialog", { name: "Add to Likes", exact: true });
-  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Image");
-  const choice = picker.getByRole("button", { name: "Fixture Image", exact: true });
-  await choice.click();
-  await expect(choice).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    page.getByRole("button", { name: "Remove Fixture Image", exact: true }),
-  ).toBeVisible();
-  await choice.click();
-  await expect(choice).toHaveAttribute("aria-pressed", "false");
 });

@@ -7,9 +7,9 @@ import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { AddRefs } from "./add-refs";
-import { KIND, sameRef, useRefName } from "./names";
+import { KIND, sameRef, TRAITS, useRefName } from "./names";
 
-/** One side's free text, saved as you type, and the models, LoRAs and shapes added to it. A tapped Dislike is marked Never. */
+/** One side's free text, saved as you type, and the LoRAs, models, shapes, resolutions and traits added to it. A tapped Dislike is marked Never. */
 export function Side(props: {
   title: string;
   side: TasteSide;
@@ -37,44 +37,56 @@ export function Side(props: {
           placeholder={props.placeholder}
           rows={2}
         />
-        <div class="flex flex-wrap items-center gap-2">
-          <For each={refs()}>
-            {(r) => {
-              const name = () => refName(r.kind, r.id);
-              return (
-                <Chip
-                  disabled={props.title !== "Dislikes"}
-                  title={
-                    props.title === "Dislikes"
-                      ? r.never
-                        ? "Never: Studio avoids it entirely"
-                        : "Tap to mark Never"
-                      : undefined
-                  }
-                  pressed={!!r.never}
-                  onClick={() => save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))}
-                  removeLabel={`Remove ${name()}`}
-                  onRemove={() => save(refs().filter((x) => x !== r))}
-                >
-                  <Show when={r.never}>
-                    <Icon of={Ban} class="size-3.5 text-danger" />
-                  </Show>
-                  <span class="text-muted">{KIND[r.kind]}</span>
-                  {name()}
-                </Chip>
-              );
-            }}
-          </For>
-          <AddRefs
-            title={props.title}
-            refs={refs()}
-            onToggle={(ref) =>
+        <Show when={refs().length}>
+          <div class="flex flex-wrap items-center gap-2">
+            <For each={refs()}>
+              {(r) => {
+                const name = () => refName(r.kind, r.id);
+                return (
+                  <Chip
+                    disabled={props.title !== "Dislikes"}
+                    title={
+                      props.title === "Dislikes"
+                        ? r.never
+                          ? "Never: Studio avoids it entirely"
+                          : "Tap to mark Never"
+                        : undefined
+                    }
+                    pressed={!!r.never}
+                    onClick={() =>
+                      save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))
+                    }
+                    removeLabel={`Remove ${name()}`}
+                    onRemove={() => save(refs().filter((x) => x !== r))}
+                  >
+                    <Show when={r.never}>
+                      <Icon of={Ban} class="size-3.5 text-danger" />
+                    </Show>
+                    <span class="text-muted">{KIND[r.kind]}</span>
+                    {name()}
+                  </Chip>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+        <AddRefs
+          title={props.title}
+          refs={refs()}
+          onToggle={(ref) => {
+            // A trait takes the place of its opposite.
+            const opposite =
+              ref.kind === "traits" ? TRAITS.find((t) => t.id === ref.id)?.opposite : undefined;
+            save(
               refs().some((r) => sameRef(r, ref))
-                ? save(refs().filter((r) => !sameRef(r, ref)))
-                : save([...refs(), ref])
-            }
-          />
-        </div>
+                ? refs().filter((r) => !sameRef(r, ref))
+                : [
+                    ...refs().filter((r) => !sameRef(r, { kind: "traits", id: opposite ?? "" })),
+                    ref,
+                  ],
+            );
+          }}
+        />
       </div>
     </Group>
   );
