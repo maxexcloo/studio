@@ -49,6 +49,7 @@ export const keys = {
   signIn: ["sign-in"],
   versions: (id: number) => ["item", id, "versions"],
   views: ["views"],
+  waveform: (id: number) => ["waveform", id],
 } as const;
 
 /** The job statuses the queue lists. */
@@ -256,5 +257,11 @@ export const queries = {
     queryOptions({
       queryFn: () => api.request("GET /api/gallery/views"),
       queryKey: keys.views,
+    }),
+  /** A clip's loudness across its length, which never changes. */
+  waveform: (id: number) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/media/{id}/waveform", { params: { id: String(id) } }),
+      queryKey: keys.waveform(id),
     }),
 };

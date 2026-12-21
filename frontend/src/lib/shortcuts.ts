@@ -52,6 +52,8 @@ export const SHORTCUTS = {
     again: { keys: "r", label: "Run Again" },
     composer: { keys: "p", label: "Open in Composer" },
     play: { keys: "k or  ", label: "Play or Pause" },
+    back: { keys: "Shift+ArrowLeft", label: "Back 5 Seconds" }, // gitleaks:allow (not a secret)
+    forward: { keys: "Shift+ArrowRight", label: "Forward 5 Seconds" },
     alone: { keys: "c", label: "Full Screen" },
     strip: { keys: "t", label: "Thumbnails" },
     details: { keys: RATING_KEYS.details, label: "Details" },

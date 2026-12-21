@@ -23,7 +23,7 @@ import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
-import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
+import { bars, trackBar } from "./layout";
 import { zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { ZoomControls } from "./zoom";
@@ -66,7 +66,7 @@ export function ViewerChrome(props: {
   onCleanup(() => cancelAnimationFrame(frame));
   return (
     <Portal>
-      {/* A clip's words stay between the bars' places in Full Screen too. */}
+      {/* A clip's stage stays between the bars' places in Full Screen too. */}
       <Show when={it().kind === "audio"}>
         <div
           data-theme="dark"
@@ -74,11 +74,11 @@ export function ViewerChrome(props: {
           class="pointer-events-none fixed left-0 z-(--layer-screen) text-on-media"
           style={{
             top: `${bars().top}px`,
-            bottom: `${bars().bottom + VIDEO_CONTROLS}px`,
+            bottom: `${bars().bottom}px`,
             right: props.wide ? `${PANEL}px` : 0,
           }}
         >
-          <AudioPanel item={it()} models={props.models} />
+          <AudioPanel item={it()} models={props.models} video={props.video} />
         </div>
       </Show>
       {/* Dark, as the viewer is in either scheme. */}
@@ -165,21 +165,17 @@ export function ViewerChrome(props: {
           class="pointer-events-auto absolute inset-x-0 bottom-0 border-t border-border bg-background"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          <Show when={props.video} keyed>
+          {/* A clip plays from its own stage. */}
+          <Show when={it().kind !== "audio" && props.video} keyed>
             {(v) => (
               <VideoControls
                 video={v}
                 muted={sound.muted}
-                // A clip is all sound, so it has no Mute.
-                onMute={
-                  it().kind === "audio"
-                    ? undefined
-                    : (muted) => {
-                        saveSound({ muted });
-                        // Sound on also plays a video autoplay held back.
-                        if (!muted) void v.play().catch(() => {});
-                      }
-                }
+                onMute={(muted) => {
+                  saveSound({ muted });
+                  // Sound on also plays a video autoplay held back.
+                  if (!muted) void v.play().catch(() => {});
+                }}
                 seek
                 class="mx-auto h-[48px] w-full max-w-xl px-1"
               />

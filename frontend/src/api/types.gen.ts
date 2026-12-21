@@ -620,6 +620,14 @@ export interface StudioRoutes {
     response: Array<StoreMedia> | null;
     transport: "json";
   };
+  "GET /api/media/{id}/waveform": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: MediaWaveform;
+    transport: "json";
+  };
   "GET /api/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2867,6 +2875,8 @@ export type McpToken = { "createdAt": number; "id": string; "label": string; };
 export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
 
 export type MediaAIMetadataInput = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
+
+export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 

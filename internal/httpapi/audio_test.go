@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -50,5 +51,13 @@ func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	m := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", result.Results[0].ID), "", nil, 200))
 	if m.Kind != "audio" || m.Prompt != "la la la" || m.Settings.Instructions != "folk" || m.Settings.Seconds == nil || *m.Settings.Seconds != 30 || m.Duration != 1 {
 		t.Fatalf("unexpected song: %+v", m)
+	}
+	res := request(t, f, "GET", fmt.Sprintf("/api/media/%d/waveform", m.ID), "", nil, 200)
+	if cache := res.Header.Get("Cache-Control"); cache != "private, max-age=31536000, immutable" {
+		t.Fatalf("the waveform's cache: %q", cache)
+	}
+	wave := readJSON[media.Waveform](t, res)
+	if len(wave.Peaks) != 400 || wave.Cover || slices.Max(wave.Peaks) != 100 {
+		t.Fatalf("unexpected waveform: %+v", wave)
 	}
 }

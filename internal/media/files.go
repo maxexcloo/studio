@@ -317,7 +317,7 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if inUse {
 		return f.db.ClearPendingBlob(ctx, path)
 	}
-	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix), filepath.Join(f.root, path)}
+	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix), f.derivedPath(path, peaksSuffix), filepath.Join(f.root, path)}
 	var failures []error
 	for _, name := range names {
 		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {

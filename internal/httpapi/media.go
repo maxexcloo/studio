@@ -90,6 +90,26 @@ func (a API) thumb(w http.ResponseWriter, r *http.Request, session auth.Session)
 	}
 }
 
+// waveform answers a clip's loudness across its length, which never changes.
+func (a API) waveform(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	item, ok := a.ownMedia(w, r, session)
+	if !ok {
+		return
+	}
+	if item.Kind != "audio" {
+		plugin.Problem(w, http.StatusBadRequest, "Only a clip has a waveform")
+		return
+	}
+	wave, err := a.Media.Waveform(r.Context(), item)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Vary", "Cookie")
+	plugin.JSON(w, http.StatusOK, wave)
+}
+
 func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Session) (store.Media, bool) {
 	n, ok := plugin.PathID(w, r, "id", "media")
 	if !ok {
