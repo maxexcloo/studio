@@ -9,14 +9,17 @@ import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
-import { stageRecreation } from "./draft";
+import { composer, stageRecreation } from "./draft";
 
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
 
 /** The item's recreation for the model, once its answer or, while Studio writes it, its event. */
 async function recreation(id: number, model: string) {
   const options = chatQueries.recreation(id, model);
-  queryClient.removeQueries({ exact: true, queryKey: options.queryKey });
+  // A written recreation is kept; one that failed, or never came, is asked for again.
+  const kept = queryClient.getQueryData<Recreation>(options.queryKey);
+  if (!done(kept) || kept.error)
+    queryClient.removeQueries({ exact: true, queryKey: options.queryKey });
   const observer = new QueryObserver(queryClient, { ...options, retry: false });
   const written = await new Promise<ChatRecreation>((resolve, reject) => {
     const stop = observer.subscribe(({ data, error }) => {
@@ -30,21 +33,35 @@ async function recreation(id: number, model: string) {
   return written;
 }
 
-/** Writes an image's recreation for Studio's default image model and opens the composer on it, with the image as a reference when `image`. */
+/**
+ * Writes an image's recreation for the composer's image model, else Studio's default, and opens the
+ * composer on it, with the image as a reference when `image`. Cancel stops waiting for it.
+ */
 export function useRecreateWithAI() {
   const navigate = useNavigate();
   const work = useWorkDefaults();
+  const model = () => composer.image.model || work.data?.imageModel;
   return {
-    available: () => !!work.data?.imageModel,
+    available: () => !!model(),
     run: (m: StoreMedia, image: boolean) => {
-      const toastId = toast.loading("Writing a prompt…");
-      recreation(m.id, work.data!.imageModel!).then(
+      let cancelled = false;
+      const toastId = toast.loading("Writing a prompt…", {
+        action: {
+          label: "Cancel",
+          onClick: () => {
+            cancelled = true;
+            toast.dismiss(toastId);
+          },
+        },
+      });
+      recreation(m.id, model()!).then(
         (written) => {
+          if (cancelled) return;
           stageRecreation(m.id, written, image);
           toast.dismiss(toastId);
           navigate("/create");
         },
-        (e: Error) => toast.error(e.message, { id: toastId }),
+        (e: Error) => !cancelled && toast.error(e.message, { id: toastId }),
       );
     },
   };
