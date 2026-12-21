@@ -16,7 +16,6 @@ import {
 } from "../../queries/chat";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
@@ -71,11 +70,9 @@ export function Composer(props: {
     readsImages,
     readsDocuments,
   );
-  // Images already attached when the model changes to one that can't read them stop the send.
-  // So do PDFs when it changes to one that can't read them.
-  const blind = () =>
-    (!readsImages() && attachments().some((a) => a.url)) ||
-    (!readsDocuments() && attachments().some((a) => a.pdf));
+  // Images or PDFs the model can't read stay attached, hidden and unsent, for a model that can.
+  const readable = () =>
+    attachments().filter((a) => (readsImages() || !a.url) && (readsDocuments() || !a.pdf));
   let timer = 0;
   const replying = () => props.conversation?.status === "running";
 
@@ -99,8 +96,8 @@ export function Composer(props: {
 
   const send = async (steer = false) => {
     const content = text().trim(),
-      items = attachments();
-    if ((!content && !items.length) || !model() || uploading() || blind()) return;
+      items = readable();
+    if ((!content && !items.length) || !model() || uploading()) return;
     const body =
       content +
       items
@@ -109,7 +106,7 @@ export function Composer(props: {
         .join("");
     clearTimeout(timer);
     setText("");
-    setAttachments([]);
+    setAttachments((l) => l.filter((a) => !items.includes(a)));
     saveDraft(props.id, "");
     // Sending clears a chat's saved message; a new chat's is the account's to clear.
     if (fresh()) savePrefs.mutate({ chatDraft: "" });
@@ -200,16 +197,9 @@ export function Composer(props: {
           {(c) => <StandingInstructions conversation={c()} />}
         </Show>
         <Attachments
-          items={attachments()}
+          items={readable()}
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
         />
-        <Show when={blind()}>
-          <ErrorMessage class="px-2.5 py-1">
-            This chat model can't read{" "}
-            {!readsImages() && attachments().some((a) => a.url) ? "images" : "PDFs"}. Remove them or
-            choose another model.
-          </ErrorMessage>
-        </Show>
         <TextArea
           label="Message"
           value={text()}
@@ -222,7 +212,7 @@ export function Composer(props: {
         />
         <div class="flex items-center gap-1.5 p-1">
           <AttachChip
-            items={attachments()}
+            items={readable()}
             onAdd={add}
             onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
             onFiles={attach}
@@ -257,9 +247,7 @@ export function Composer(props: {
             type="submit"
             label="Send"
             class="rounded-full!"
-            disabled={
-              (!text().trim() && !attachments().length) || !model() || uploading() || blind()
-            }
+            disabled={(!text().trim() && !readable().length) || !model() || uploading()}
             onPointerDown={(e: PointerEvent) => e.preventDefault()}
           >
             <Icon of={ArrowUp} />

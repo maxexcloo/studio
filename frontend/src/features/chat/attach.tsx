@@ -63,18 +63,7 @@ export function AttachChip(props: {
       wide={props.images}
     >
       {() => (
-        <Show
-          when={props.images}
-          fallback={
-            <div class="space-y-3">
-              <p class="text-sm text-muted">
-                This chat model can't read images, so only{" "}
-                {props.documents ? "PDFs and text files" : "text files"} can be attached.
-              </p>
-              <div class="grid w-24">{upload()}</div>
-            </div>
-          }
-        >
+        <Show when={props.images} fallback={<div class="grid w-24">{upload()}</div>}>
           <div class="flex flex-col gap-3 md:min-h-0 md:flex-1">
             <PickerBar
               tab={tab()}
