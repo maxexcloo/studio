@@ -146,6 +146,15 @@ export function useItemActions(options: Options = {}) {
         },
       },
       {
+        id: "collection",
+        group: "share",
+        label: "Add to Collection",
+        icon: icon(FolderPlus),
+        get items() {
+          return collections({ ids: [m.id] });
+        },
+      },
+      {
         id: "copy",
         group: "share",
         label: "Copy",
@@ -180,15 +189,6 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
-      {
-        id: "collection",
-        group: "record",
-        label: "Add to Collection",
-        icon: icon(FolderPlus),
-        get items() {
-          return collections({ ids: [m.id] });
-        },
-      },
       {
         id: "report",
         group: "record",
