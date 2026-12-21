@@ -9,7 +9,7 @@ import { modelName, useModels } from "../../queries/models";
 import { useRenameRun, useRuns } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
-import { Empty, LoadingState } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { TABS } from "../shell/pages";
 import { Card } from "./card";
@@ -63,7 +63,7 @@ function Heading(props: { run: StoreGallerySet; count: number }) {
         </span>
       </h2>
       <span class="flex shrink-0 items-center gap-3 text-sm text-muted">
-        <a href={href()} class="underline">
+        <a href={href()} class="rounded-sm underline outline-none focus-visible:status-focused">
           Open
         </a>
         {count(props.count, "Run")}
@@ -180,13 +180,14 @@ export function Runs(props: { kind: Kind; atTop: boolean }) {
         </For>
         <Show when={list.hasNextPage}>
           <div class="flex justify-center pb-4">
-            <Button variant="secondary" onClick={() => void list.fetchNextPage()}>
+            <Button
+              variant="secondary"
+              disabled={list.isFetchingNextPage}
+              onClick={() => void list.fetchNextPage()}
+            >
               Load More Runs
             </Button>
           </div>
-        </Show>
-        <Show when={list.isFetchingNextPage}>
-          <LoadingState label="Loading More" />
         </Show>
       </div>
     </Show>

@@ -16,7 +16,11 @@ export const comparisonMedia = (c: CompareComparison): StoreMedia[] =>
 export function ComparisonCard(props: { c: CompareComparison; href: string; menu?: JSX.Element }) {
   return (
     <div class="group relative space-y-2">
-      <a href={props.href} draggable="false" class="block w-full space-y-2 text-left">
+      <a
+        href={props.href}
+        draggable="false"
+        class="block w-full space-y-2 rounded-md text-left outline-none focus-visible:status-focused"
+      >
         <div class="grid aspect-4/3 grid-flow-col gap-0.5 overflow-hidden rounded-md bg-default">
           <For each={comparisonMedia(props.c).slice(0, 3)}>
             {(m) => <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />}

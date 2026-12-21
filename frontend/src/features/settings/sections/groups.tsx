@@ -168,7 +168,9 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             )}
           </For>
         </div>
-        <div class="space-y-3 rounded-lg bg-(--card-surface) px-4">
+        <div
+          class={["space-y-3 rounded-lg bg-(--card-surface) px-4", { "pb-4": !group.allModels }]}
+        >
           <SwitchRow
             label="All Local Models"
             checked={group.allModels}
