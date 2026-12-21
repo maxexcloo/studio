@@ -105,7 +105,7 @@ export function Runs(props: { kind: Kind; atTop: boolean }) {
       when={runs().length}
       fallback={
         <Empty>
-          {c().q ? "No runs match." : "No runs yet. Each groups one generation's results."}
+          {c().q.trim() ? "No runs match." : "No runs yet. Each groups one generation's results."}
         </Empty>
       }
     >

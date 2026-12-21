@@ -55,7 +55,6 @@ export default function Reddit() {
     () => !onSaved(),
   );
   const [collection, setCollection] = createSignal("");
-  const [savedSort, setSavedSort] = createSignal<SavedSort>("saved");
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
   const [reading, setReading] = createSignal<RedditPost>();
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
@@ -91,8 +90,9 @@ export default function Reddit() {
       new: (a, b) => b.post.created - a.post.created || byTitle(a, b),
       top: (a, b) => (b.post.score ?? 0) - (a.post.score ?? 0) || byTitle(a, b),
       title: byTitle,
+      titleReverse: (a, b) => byTitle(b, a),
     };
-    return found.toSorted(order[savedSort()]).map((s) => s.post);
+    return found.toSorted(order[prefs.savedSort]).map((s) => s.post);
   });
   const all = createMemo(() =>
     onSaved()
@@ -208,7 +208,13 @@ export default function Reddit() {
           onCollection={setCollection}
         />
       }
-      tools={<Tools reddit={reddit} savedSort={savedSort()} onSavedSort={setSavedSort} />}
+      tools={
+        <Tools
+          reddit={reddit}
+          savedSort={prefs.savedSort}
+          onSavedSort={(savedSort: SavedSort) => savePrefs({ savedSort })}
+        />
+      }
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}

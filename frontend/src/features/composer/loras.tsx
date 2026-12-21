@@ -7,26 +7,33 @@ import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLibraryItems, useLoras, type Lora as LibraryLora } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
-import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
+import { FilterMenu } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { pickerKeys } from "../../ui/picker-keys";
-import { Segmented } from "../../ui/segmented";
 import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { LoraRating } from "../library/lora-rating";
+import { loraLine } from "../library/parts";
 import { draft, updateDraft } from "./draft";
 import { LoraStack, MAX } from "./lora-stack";
 import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { editing, useCurrent } from "./submit";
 
 const sort = (value: string): SortChoice<string> => ({ value, label: value });
-const SORTS = [[sort("Most Used"), sort("Least Used")], [sort("Liked First")], [sort("Name")]];
+const SORTS = [
+  [sort("Most Used"), sort("Least Used")],
+  [sort("Liked First")],
+  [
+    { value: "Name", label: "Name A–Z" },
+    { value: "Name Z–A", label: "Name Z–A" },
+  ],
+];
 const sorters = (
   titleOf: (name: string) => string,
 ): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
@@ -38,6 +45,7 @@ const sorters = (
     "Most Used": (a, b) => b.uses - a.uses || byTitle(a, b),
     "Least Used": (a, b) => a.uses - b.uses || byTitle(a, b),
     Name: byTitle,
+    "Name Z–A": (a, b) => byTitle(b, a),
   };
 };
 /** The picker's choices, kept between openings. */
@@ -141,11 +149,7 @@ function Picker(props: {
   const entries = useLibraryItems(() => "loras");
   const titles = createMemo(() => new Map((entries.data ?? []).map((e) => [e.id, e.name || e.id])));
   const titleOf = (name: string) => titles().get(name) ?? name;
-  const models = useModels();
-  const familyNames = createMemo(
-    () => new Map((models.data ?? []).map((m) => [m.family, m.familyName ?? m.family])),
-  );
-  const familyOf = (family: string) => familyNames().get(family) ?? family;
+  const familyOf = useFamilyName();
   const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
@@ -228,29 +232,27 @@ function Picker(props: {
           <div class="flex items-center gap-1">
             <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
             <SortMenu groups={SORTS} value={browse.sort} onChange={(sort) => setBrowse({ sort })} />
-            <FilterPopup active={Number(browse.scope === "all") + Number(!!family())}>
-              <FilterSection title="Show">
-                <Segmented
-                  label="Show"
-                  value={browse.scope}
-                  onChange={(scope) => setBrowse({ scope })}
-                  options={[
-                    { value: "fits", label: "This Model" },
-                    { value: "all", label: "All" },
-                  ]}
-                />
-              </FilterSection>
-              <Show when={families().length > 1}>
-                <FilterSection title="Family">
-                  <FacetChoices
-                    title="Family"
-                    value={family()}
-                    options={families()}
-                    onChange={(family) => setBrowse({ family })}
-                  />
-                </FilterSection>
-              </Show>
-            </FilterPopup>
+            <FilterMenu
+              active={Number(browse.scope === "all") + Number(!!family())}
+              items={[
+                ...(["fits", "all"] as const).map((scope, i) => ({
+                  section: i ? undefined : "Show",
+                  label: scope === "fits" ? "Fits This Model" : "All LoRAs",
+                  checked: browse.scope === scope,
+                  keepOpen: true,
+                  onSelect: () => setBrowse({ scope }),
+                })),
+                ...(families().length > 1
+                  ? [{ value: "", label: "Any Family" }, ...families()].map((f, i) => ({
+                      section: i ? undefined : "Family",
+                      label: f.label,
+                      checked: family() === f.value,
+                      keepOpen: true,
+                      onSelect: () => setBrowse({ family: f.value }),
+                    }))
+                  : []),
+              ]}
+            />
             <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
               <Button
                 variant="ghost"
@@ -304,14 +306,16 @@ function Picker(props: {
                       <Show
                         when={[
                           l().family && familyOf(l().family),
-                          l().triggers.join(", "),
+                          loraLine(l()),
                           l().kept !== null && `Kept ${l().kept}%`,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                       >
                         {(detail) => (
-                          <span class="block truncate text-xs text-muted">{detail()}</span>
+                          <span title={detail()} class="block truncate text-xs text-muted">
+                            {detail()}
+                          </span>
                         )}
                       </Show>
                     </Choice>

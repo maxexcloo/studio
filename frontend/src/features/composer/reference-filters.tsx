@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 
 import { FacetChoices, FilterPopup, FilterSection, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Segmented } from "../../ui/segmented";
+import { SortMenu } from "../../ui/sort-menu";
 import { TabList } from "../../ui/tabs";
 import { SearchField } from "../../ui/text-field";
 
@@ -10,8 +11,8 @@ export type PickerFilter = { kind: string; sort: string; verdict: string };
 export const fresh: PickerFilter = { kind: "image", sort: "newest", verdict: "" };
 
 /**
- * A picker's one line: Gallery or Uploads, the search and, over the gallery, Filters: pictures or
- * videos (a frame is taken), their rating and their order. `filters` is left out where only one
+ * A picker's one line: Gallery or Uploads, the search and, over the gallery, Sort and Filters:
+ * pictures or videos (a frame is taken) and their rating. `filters` is left out where only one
  * kind of item fits.
  */
 export function PickerBar(props: {
@@ -44,42 +45,42 @@ export function PickerBar(props: {
         {(filters) => {
           const set = (patch: Partial<PickerFilter>) => props.onFilters({ ...filters(), ...patch });
           const active = () =>
-            (Object.keys(fresh) as (keyof PickerFilter)[]).filter((k) => filters()[k] !== fresh[k])
-              .length;
+            Number(filters().kind !== fresh.kind) + Number(filters().verdict !== fresh.verdict);
           return (
-            <FilterPopup active={active()}>
-              <FilterSection title="Type">
-                <Segmented
-                  label="Type"
-                  value={filters().kind}
-                  onChange={(kind) => set({ kind })}
-                  options={[
-                    { value: "image", label: "Images" },
-                    { value: "video", label: "Videos" },
-                  ]}
-                />
-              </FilterSection>
-              <FilterSection title="Rating">
-                <FacetChoices
-                  title="Rating"
-                  value={filters().verdict}
-                  onChange={(verdict) => set({ verdict })}
-                  options={RATING_OPTIONS}
-                />
-              </FilterSection>
-              <FilterSection title="Sort">
-                <Segmented
-                  label="Sort"
-                  value={filters().sort}
-                  onChange={(sort) => set({ sort })}
-                  options={[
+            <>
+              <SortMenu
+                groups={[
+                  [
                     { value: "newest", label: "Newest First" },
                     { value: "oldest", label: "Oldest First" },
-                    { value: "starred", label: "Liked First" },
-                  ]}
-                />
-              </FilterSection>
-            </FilterPopup>
+                  ],
+                  [{ value: "starred", label: "Liked First" }],
+                ]}
+                value={filters().sort}
+                onChange={(sort) => set({ sort })}
+              />
+              <FilterPopup active={active()}>
+                <FilterSection title="Rating">
+                  <FacetChoices
+                    title="Rating"
+                    value={filters().verdict}
+                    onChange={(verdict) => set({ verdict })}
+                    options={RATING_OPTIONS}
+                  />
+                </FilterSection>
+                <FilterSection title="Type">
+                  <Segmented
+                    label="Type"
+                    value={filters().kind}
+                    onChange={(kind) => set({ kind })}
+                    options={[
+                      { value: "image", label: "Images" },
+                      { value: "video", label: "Videos" },
+                    ]}
+                  />
+                </FilterSection>
+              </FilterPopup>
+            </>
           );
         }}
       </Show>

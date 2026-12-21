@@ -45,7 +45,8 @@ const grouped = <T extends string>(of: Record<T, string>, groups: T[][]) =>
 export const SAVED_SORTS = {
   saved: "Last Saved",
   new: "Newest",
-  title: "Title",
+  title: "Title A–Z",
+  titleReverse: "Title Z–A",
   top: "Top",
 } as const;
 export type SavedSort = keyof typeof SAVED_SORTS;
@@ -61,7 +62,9 @@ function SortControls(props: Sorting) {
       : grouped(SORTS, [["hot", "rising"], ["new"], ["top", "controversial"]]).filter(
           (s) => !user() || s.value !== "rising",
         );
-  const sort = () => (searching() ? prefs.searchSort : prefs.sort);
+  // A user's posts have no Rising, so they load Hot instead.
+  const sort = () =>
+    searching() ? prefs.searchSort : user() && prefs.sort === "rising" ? "hot" : prefs.sort;
   const setSort = (v: string) =>
     savePrefs(searching() ? { searchSort: v as SearchSort } : { sort: v as Sort });
   const period = () => (searching() ? prefs.searchPeriod : prefs.period);
@@ -86,7 +89,7 @@ function SortControls(props: Sorting) {
     ...(ranged() ? periods().map((p, i) => ({ ...p, section: i === 0 ? "Time" : undefined })) : []),
   ];
   const saves = (): MenuItem[] =>
-    grouped(SAVED_SORTS, [["saved", "new"], ["title"], ["top"]]).map((s) => ({
+    grouped(SAVED_SORTS, [["saved", "new"], ["title", "titleReverse"], ["top"]]).map((s) => ({
       label: s.label,
       divider: s.divider,
       checked: s.value === props.savedSort,

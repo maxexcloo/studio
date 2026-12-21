@@ -1,6 +1,7 @@
 import { History, Pin, X } from "lucide";
-import { createSignal, For, Loading, Show, untrack } from "solid-js";
+import { For, Loading, Show, untrack } from "solid-js";
 
+import { createSearch } from "../../lib/search";
 import { ready } from "../../queries/client";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { modelName, useModels } from "../../queries/models";
@@ -62,7 +63,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
 
 /** The popup's search and prompts; its search starts empty each time it opens. */
 function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
-  const [q, setQ] = createSignal("");
+  const [typed, q, setQ] = createSearch();
   // A popup lists one field for as long as it is open.
   const recent = useRecent(
     untrack(() => props.field),
@@ -77,13 +78,11 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
   const models = useModels();
   const earlier = () =>
     props.field === "prompt"
-      ? shelf[composer.kind].filter((d) =>
-          d.prompt.toLowerCase().includes(q().trim().toLowerCase()),
-        )
+      ? shelf[composer.kind].filter((d) => d.prompt.toLowerCase().includes(q().toLowerCase()))
       : [];
   return (
     <div class="space-y-2" {...pickerKeys}>
-      <SearchField label="Search Recent Prompts" value={q()} onChange={setQ} />
+      <SearchField label="Search Recent Prompts" value={typed()} onChange={setQ} />
       <Show when={earlier().length}>
         <h3 class="text-xs text-muted">Earlier Drafts</h3>
         <ul class="-mx-3" aria-label="Earlier Drafts">
@@ -115,9 +114,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
             each={recent.data ?? []}
             fallback={
               <li>
-                <Empty compact>
-                  {q().trim() ? "No recent prompts match." : "No recent prompts yet."}
-                </Empty>
+                <Empty compact>{q() ? "No recent prompts match." : "No recent prompts yet."}</Empty>
               </li>
             }
           >

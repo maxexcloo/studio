@@ -4,7 +4,7 @@ import type { StoreFacetValue } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useFacets } from "../../queries/media";
-import { modelName, useCloudModels, useModels } from "../../queries/models";
+import { modelName, useCloudModels, useFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
@@ -74,7 +74,8 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
  */
 export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
   const models = useModels(),
-    cloud = useCloudModels();
+    cloud = useCloudModels(),
+    familyName = useFamilyName();
   const c = () => choices(props.kind);
   const [all, setAll] = createSignal(false);
   const [q, setQ] = createSignal("");
@@ -116,7 +117,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
         : ready(models)?.find((m) => m.id === v)?.familyName;
     const family = (ready(loras)?.find((e) => e.id === v)?.data as { family?: string } | undefined)
       ?.family;
-    return family && (ready(models)?.find((m) => m.family === family)?.familyName ?? family);
+    return family && familyName(family);
   };
   const groups = createMemo(() => {
     if (long()) return [{ family: "", values: shown() }];

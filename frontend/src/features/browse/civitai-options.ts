@@ -81,7 +81,7 @@ export type View = {
   display: Layout;
   columns: Columns;
   savedKind: "" | "models" | "images" | "videos";
-  savedSort: "newest" | "oldest" | "name" | "popular";
+  savedSort: "newest" | "oldest" | "name" | "nameReverse" | "popular";
   // The rest last until the page reloads.
   q: string;
   savedQ: string;

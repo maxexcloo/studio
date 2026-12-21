@@ -8,7 +8,7 @@ import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
 import { byName } from "../../lib/sort";
 import { useCheckUpdates, useLibraryItems } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
@@ -24,7 +24,7 @@ import { ROLES } from "./fields";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport } from "./parts";
+import { dataOf, ImportExport, loraLine } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
@@ -59,23 +59,16 @@ export function Loras() {
   const menu = useRecordMenu();
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
-  const models = useModels();
   const ratingItems = useLoraRatingItems();
-  const familyMap = createMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of models.data ?? []) {
-      if (m.family && !map.has(m.family)) map.set(m.family, m.familyName ?? m.family);
-    }
-    return map;
-  });
+  const familyName = useFamilyName();
   const familyOf = (l: LibraryEntry) => {
     const family = dataOf(l).family;
-    return family && (familyMap().get(family) ?? family);
+    return family && familyName(family);
   };
   const families = createMemo(() =>
     [...new Set((loras.data ?? []).map((l) => dataOf(l).family))]
       .filter((f): f is string => !!f)
-      .map((value) => ({ value, label: familyMap().get(value) ?? value }))
+      .map((value) => ({ value, label: familyName(value) }))
       .sort((a, b) => a.label.localeCompare(b.label)),
   );
   // A family no LoRA is for any longer filters nothing.
@@ -153,7 +146,7 @@ export function Loras() {
     return [
       familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
-      d.triggers?.[0] && `“${d.triggers[0]}”`,
+      loraLine({ description: l.description, triggers: d.triggers }),
     ]
       .filter(Boolean)
       .join(" · ");
@@ -259,12 +252,7 @@ export function Loras() {
           {(s) => <FilterChip label={STATUSES[s() as Status]} onRemove={() => setStatus("")} />}
         </Show>
         <Show when={family()}>
-          {(f) => (
-            <FilterChip
-              label={familyMap().get(f()) ?? f()}
-              onRemove={() => setFilter({ family: "" })}
-            />
-          )}
+          {(f) => <FilterChip label={familyName(f())} onRemove={() => setFilter({ family: "" })} />}
         </Show>
         <Show when={role()}>
           {(r) => (

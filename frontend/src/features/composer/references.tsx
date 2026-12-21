@@ -3,6 +3,7 @@ import { createMemo, createSignal, flush, For, Loading, Show, untrack } from "so
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { createSearch } from "../../lib/search";
 import { undoable } from "../../lib/undo";
 import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
@@ -118,7 +119,7 @@ function Picker(props: {
   const { current } = useCurrent();
   const upload = useUploadReferences();
   const [tab, setTab] = createSignal<PickerTab>("gallery");
-  const [q, setQ] = createSignal("");
+  const [typed, q, setQ] = createSearch();
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<{ id: number; kind: "image" | "video" | "audio" }>();
@@ -203,7 +204,7 @@ function Picker(props: {
             <PickerBar
               tab={tab()}
               onTab={setTab}
-              q={q()}
+              q={typed()}
               onSearch={setQ}
               filters={clip() ? undefined : filters()}
               onFilters={setFilters}

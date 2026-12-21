@@ -123,7 +123,9 @@ export type Transient = {
 };
 const transients = perKind(() => createSignal<Transient>({}));
 export const transient = (kind: Kind) => transients[kind][0]();
-export const setTransient = (kind: Kind, t: Transient) => transients[kind][1](t);
+/** Sets the narrowing; a key set to undefined, as a removed chip leaves, drops out so none counts as narrowing. */
+export const setTransient = (kind: Kind, t: Transient) =>
+  transients[kind][1](Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient);
 /** Shows the items that look most like `m`, closest first, until the chip is removed. */
 export function showSimilar(m: StoreMedia) {
   const kind = m.kind as Kind;

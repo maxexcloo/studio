@@ -6,6 +6,7 @@ import { Button } from "./button";
 import { ToggleChip } from "./chips";
 import { CountBadge } from "./count-badge";
 import { Icon } from "./icon";
+import { Menu, type MenuItem } from "./menu";
 import { Popup } from "./popup";
 
 /** A single-choice filter: Any (the empty value), then each option. */
@@ -60,6 +61,27 @@ export const FilterFacets = (props: { facets: FilterFacet[] }) => (
   </For>
 );
 
+/** The Filters button, its badge counting the filters in use. */
+const trigger = (p: object, props: { active: number; disabled?: boolean }): JSX.Element => (
+  <Button
+    {...p}
+    variant={props.active ? "secondary" : "ghost"}
+    label="Filters"
+    class="relative"
+    disabled={props.disabled}
+  >
+    <Icon of={SlidersHorizontal} />
+    <Show when={props.active}>
+      <CountBadge count={props.active} />
+    </Show>
+  </Button>
+);
+
+/** Filters as a menu of single choices, each group under its section, for a picker with few. */
+export const FilterMenu = (props: { active: number; items: MenuItem[] }) => (
+  <Menu label="Filters" items={props.items} trigger={(p) => trigger(p, props)} />
+);
+
 /** The Filters button and its panel: every choice in view, applied as made, with no footer. */
 export function FilterPopup(props: {
   active: number;
@@ -73,20 +95,7 @@ export function FilterPopup(props: {
       tall
       class={props.class ?? "w-96"}
       placement="bottom-end"
-      trigger={(p) => (
-        <Button
-          {...p}
-          variant={props.active ? "secondary" : "ghost"}
-          label="Filters"
-          class="relative"
-          disabled={props.disabled}
-        >
-          <Icon of={SlidersHorizontal} />
-          <Show when={props.active}>
-            <CountBadge count={props.active} />
-          </Show>
-        </Button>
-      )}
+      trigger={(p) => trigger(p, props)}
     >
       {() => <div class="space-y-4">{props.children}</div>}
     </Popup>

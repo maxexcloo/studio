@@ -3,6 +3,7 @@ import { createSignal, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { createSearch } from "../../lib/search";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
@@ -25,7 +26,7 @@ export function AttachChip(props: {
   documents: boolean;
 }) {
   const [tab, setTab] = createSignal<PickerTab>("gallery");
-  const [q, setQ] = createSignal("");
+  const [typed, q, setQ] = createSearch();
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const ids = () => props.items.flatMap((a) => (a.id ? [a.id] : []));
   const pick = async (m: StoreMedia) => {
@@ -68,7 +69,7 @@ export function AttachChip(props: {
             <PickerBar
               tab={tab()}
               onTab={setTab}
-              q={q()}
+              q={typed()}
               onSearch={setQ}
               filters={filters()}
               onFilters={setFilters}
