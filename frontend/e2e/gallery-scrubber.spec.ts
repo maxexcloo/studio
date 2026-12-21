@@ -94,3 +94,13 @@ test("Dragging the date scrubber lands on the day under the thumb and scrolls on
   await page.mouse.wheel(0, -600);
   await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThan(landed + 300);
 });
+
+test("End scrolls the gallery before anything in it is clicked @shared", async ({ page }) => {
+  await serve(page);
+  await open(page, "/images");
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const first = gallery.getByRole("heading").first();
+  await expect(first).toBeInViewport();
+  await page.keyboard.press("End");
+  await expect(first).not.toBeInViewport();
+});
