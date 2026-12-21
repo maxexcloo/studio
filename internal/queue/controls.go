@@ -34,13 +34,15 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 // starts, so providers receive queue order. A model busy as the pass begins keeps its jobs
 // waiting for the whole pass: freeing it starts another pass, so a later job can't take it first.
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
-	q.refreshFleet()
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
 	busy := q.busyModels()
 	jobs, err := list(ctx)
 	if err != nil {
 		return err
+	}
+	if slices.ContainsFunc(jobs, paced) {
+		q.ensureFleet(ctx)
 	}
 	q.pruneDeferred(jobs, account)
 	jobs = q.byAffinity(jobs)

@@ -14,7 +14,6 @@ import {
 } from "../../lib/document-scroll";
 import { desktop, wide } from "../../lib/viewport";
 import { cachedMedia } from "../../queries/media";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion, viewEnter } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
@@ -40,7 +39,6 @@ import {
   writer,
 } from "./trail";
 import { NewTrail, TrailList, useTrailMenu } from "./trail-list";
-import { WriterChip } from "./writer";
 
 /** The composer's height over the page while Iterate shows, so the last step scrolls clear of it. */
 function useDockRoom() {
@@ -104,7 +102,6 @@ export default function Iterate() {
   const actions = useItemActions({ trail, context: trailContext });
   const room = useDockRoom();
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
-  const me = useMe();
   // A change rewrites the newest step's prompt, or that of the one before steps that were varied,
   // so varying again starts from the same prompt rather than from one of its variations.
   createEffect(() => {
@@ -346,9 +343,6 @@ export default function Iterate() {
             </Button>
           }
         >
-          <Show when={hasPlugin(me, "chat")}>
-            <WriterChip />
-          </Show>
           <Show when={steps().length}>
             <NewTrail class="lg:hidden" />
           </Show>

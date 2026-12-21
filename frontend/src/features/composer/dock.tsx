@@ -18,6 +18,7 @@ import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
@@ -26,17 +27,19 @@ import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { selecting } from "../gallery/selection-state";
 import { choices, kindAt } from "../gallery/state";
-import { editingPrompt, iterating, listing, varyingPrompt } from "../iterate/trail";
+import { iterating, listing } from "../iterate/trail";
+import { WriterChip } from "../iterate/writer";
 import { page } from "../shell/pages";
 import { ahead } from "../shell/warm";
 import { viewerPath } from "../viewer/link";
 import { addReference, draft, droppedId, droppedReference, recreate, switchKind } from "./draft";
 import { ComposerDrawer } from "./drawer";
+import { ModelChip } from "./model-chip";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { undoProposal } from "./proposal";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
-import { usePromptText } from "./submit";
+import { CurrentModel, readCurrent, usePromptText } from "./submit";
 
 const Panel = lazy(() => import("./panel"));
 const preloadPanel = () => void Panel.preload();
@@ -54,6 +57,7 @@ export function Dock() {
   const location = useLocation();
   const navigate = useNavigate();
   const upload = useUploadReferences();
+  const me = useMe();
   const text = usePromptText();
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
@@ -235,11 +239,15 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border bg-(--overlay-translucent) shadow-raised backdrop-blur-(--blur-surface) backdrop-saturate-150 nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
-            expanded() || (iterating() && (editingPrompt() || varyingPrompt()))
-              ? "[--nest-radius:var(--radius-xl)]"
-              : // A pill at one line's height, near enough the open radius to ease between them.
-                "[--nest-radius:2rem] has-data-failed:[--nest-radius:var(--radius-xl)]",
+            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-[820px] flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
+            iterating()
+              ? "bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
+              : "bg-(--overlay-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150",
+            !iterating() &&
+              (expanded()
+                ? "[--nest-radius:var(--radius-xl)]"
+                : // A pill at one line's height, near enough the open radius to ease between them.
+                  "[--nest-radius:2rem] has-data-failed:[--nest-radius:var(--radius-xl)]"),
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
@@ -290,17 +298,7 @@ export function Dock() {
                 <Icon of={ChevronDown} />
               </Button>
             </Show>
-            <Show when={!expanded()}>
-              <Show when={!desktop() && iterating()}>
-                <Button
-                  variant="ghost"
-                  label="Composer Options"
-                  onClick={() => navigate("/create")}
-                  class="shrink-0"
-                >
-                  <Icon of={SlidersHorizontal} />
-                </Button>
-              </Show>
+            <Show when={!expanded() && !(!desktop() && iterating())}>
               <Loading
                 fallback={
                   <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
@@ -315,6 +313,41 @@ export function Dock() {
               </Loading>
             </Show>
           </div>
+          <Show when={!expanded() && !desktop() && iterating()}>
+            <div class="flex items-center gap-1.5 p-1">
+              <Show when={hasPlugin(me, "chat")}>
+                <WriterChip />
+              </Show>
+              <Loading fallback={null}>
+                <Guard compact what="models">
+                  <CurrentModel value={readCurrent()}>
+                    <ModelChip shrink />
+                  </CurrentModel>
+                </Guard>
+              </Loading>
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Composer Options"
+                onClick={() => navigate("/create")}
+                class="shrink-0"
+              >
+                <Icon of={SlidersHorizontal} />
+              </Button>
+              <span class="ml-auto" />
+              <Loading
+                fallback={
+                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center">
+                    <Spinner />
+                  </span>
+                }
+              >
+                <Guard compact what="models">
+                  <Send expand={() => navigate("/create")} />
+                </Guard>
+              </Loading>
+            </div>
+          </Show>
           <Show when={kept()}>
             <div class={expanded() ? "contents" : "hidden"}>
               <Loading

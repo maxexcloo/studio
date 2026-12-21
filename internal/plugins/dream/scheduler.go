@@ -20,6 +20,21 @@ func newScheduler() scheduler {
 
 func (s *scheduler) signal(id int64) { s.schedule(id, time.Time{}) }
 
+func (s *scheduler) signalWaiting() {
+	s.mu.Lock()
+	for id := range s.waiting {
+		s.waiting[id] = time.Time{}
+	}
+	n := len(s.waiting)
+	s.mu.Unlock()
+	if n > 0 {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (s *scheduler) schedule(id int64, at time.Time) {
 	s.mu.Lock()
 	if existing, ok := s.waiting[id]; !ok || at.Before(existing) {

@@ -148,6 +148,38 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	}
 }
 
+func TestMultiModelBatchDrainsResidentModelBeforeColdModels(t *testing.T) {
+	f := newAffinityFixture(t)
+	batch := []store.Job{
+		{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c1"}`)},
+		{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w1"}`)},
+		{Kind: "image", Model: "cold", Request: []byte(`{"prompt":"c2"}`)},
+		{Kind: "image", Model: "warm", Request: []byte(`{"prompt":"w2"}`)},
+	}
+	if err := f.q.AdmitBatch(t.Context(), f.account, batch, nil); err != nil {
+		t.Fatal(err)
+	}
+	// All warm jobs finish back-to-back before cold starts, then all cold jobs run together.
+	if got := f.next(); got != batch[1].ID {
+		t.Fatalf("job %d started first, want resident model job %d", got, batch[1].ID)
+	}
+	f.idle()
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != batch[3].ID {
+		t.Fatalf("job %d started second, want resident model job %d", got, batch[3].ID)
+	}
+	f.idle()
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != batch[0].ID {
+		t.Fatalf("job %d started third, want cold model job %d", got, batch[0].ID)
+	}
+	f.idle()
+	f.provider.finish <- struct{}{}
+	if got := f.next(); got != batch[2].ID {
+		t.Fatalf("job %d started fourth, want cold model job %d", got, batch[2].ID)
+	}
+}
+
 func TestOwnWorkLoadsWithoutWaitingForDream(t *testing.T) {
 	f := newAffinityFixture(t)
 	if dream := f.admit("warm", "dream"); f.next() != dream.ID {

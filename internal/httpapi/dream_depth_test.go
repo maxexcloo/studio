@@ -276,26 +276,45 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		request(t, f, "PUT", dreamAPI+"/settings", body, nil, 400).Body.Close()
 	}
 	imagesOnly := `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`
-	ownJob := func(f fixture, status string) {
+	ownJob := func(f fixture, account int64, origin, status string) {
 		t.Helper()
 		if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
 			now := time.Now().UnixMilli()
-			_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture-image-a','{}',?,?,?)`, status, now, now)
+			_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,origin,status,created_at,updated_at) VALUES (?,'image','fixture-image-a','{}',?,?,?,?)`, account, origin, status, now, now)
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ownJob(f, "done")
+	other, err := f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Another account's non-Dream request holds Dream's idle delay too.
+	ownJob(f, other.ID, "composer", "done")
 	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitState(t, f, "waiting", "most recent generation request")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 0 {
-		t.Fatalf("the idle delay should hold Dream: %+v", cards)
+		t.Fatalf("the idle delay should hold Dream after another account's work: %+v", cards)
+	}
+
+	// Another account's Dream job does not hold Dream's idle delay.
+	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "image-idle-minutes": 120})
+	other, err = f.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownJob(f, other.ID, "dream", "done")
+	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitState(t, f, "waiting", "1 images are unseen")
+	if cards := depthCards(t, f, "/cards"); len(cards) != 1 || cards[0].Status != "ready" {
+		t.Fatalf("another account's Dream job should not hold Dream: %+v", cards)
 	}
 
 	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1})
-	ownJob(f, "queued")
+	ownJob(f, 1, "composer", "queued")
 	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {

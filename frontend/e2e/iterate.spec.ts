@@ -204,7 +204,7 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
   await expect(pictures(page, "Vary outfits")).toHaveCount(4, { timeout: 15_000 });
 });
 
-test("A trail's changes are written by the chat model picked in its header", async ({ page }) => {
+test("A trail's changes are written by the chat model picked in its composer", async ({ page }) => {
   // The fake Radiance serves one chat model, so a second is added here, and answers as that one.
   await page.route("**/api/plugins/chat/models", async (route) => {
     const models = await (await route.fetch()).json();

@@ -112,7 +112,7 @@ export function ModelList(props: {
 }
 
 /** The Model chip: the draft's model. */
-export function ModelChip() {
+export function ModelChip(props: { shrink?: boolean } = {}) {
   const models = useModels();
   const { list, current } = useCurrent();
   const name = (p: MediaModel) =>
@@ -121,8 +121,9 @@ export function ModelChip() {
     <PickerChip
       label="Model"
       tall
+      shrink={props.shrink}
       text={
-        <span class="flex items-center gap-1.5">
+        <span class="flex min-w-0 items-center gap-1.5">
           <Dot state={current()?.state ?? ""} />
           <span class="truncate">{current() ? name(current()!) : "Model"}</span>
         </span>
