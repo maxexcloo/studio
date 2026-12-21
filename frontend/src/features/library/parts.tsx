@@ -2,6 +2,7 @@ import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { recordLine } from "../../lib/record-line";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -52,4 +53,4 @@ export const ImportExport = (props: { items: MenuItem[] }) => (
 
 /** What a LoRA row says of it: its description, else its trigger words. */
 export const loraLine = (l: { description?: string; triggers?: string[] }) =>
-  l.description?.trim() || (l.triggers?.length ? `Trigger: ${l.triggers.join(", ")}` : "");
+  recordLine(l.description, l.triggers?.length ? `Trigger: ${l.triggers.join(", ")}` : "");

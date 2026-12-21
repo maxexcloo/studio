@@ -1,15 +1,17 @@
 import { For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
+import { modelLine } from "../../lib/record-line";
 import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
-import { useCloudModels } from "../../queries/models";
+import { useCloudModels, useFamilyName } from "../../queries/models";
 import { Group, RecordRow } from "../../ui/group";
 import { openGuide } from "./guide";
 
 /** The cloud models, which take a guide like Radiance's; Models' search applies, its filters hide them. */
 export function CloudModels(props: { q: string; filtered: boolean }) {
-  const cloud = useCloudModels();
+  const cloud = useCloudModels(),
+    familyName = useFamilyName();
   const guides = useLibraryItems(() => "guides");
   const guideOf = (family: string) => guides.data?.find((g) => g.id === family)?.name;
   const guide = (m: { family: string; name: string }) => openGuide(guides.data, m.family, m.name);
@@ -32,7 +34,16 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
           {(m) => (
             <RecordRow
               name={m().name}
-              meta={["Cloud", ...m().kinds.toSorted(), guideOf(m().family)]
+              meta={[
+                modelLine({
+                  // A family no model names is left out rather than shown as its stored ID.
+                  family:
+                    familyName(m().family) === m().family ? undefined : familyName(m().family),
+                  kind: m().kinds.toSorted().join(" & "),
+                  cloud: true,
+                }),
+                guideOf(m().family),
+              ]
                 .filter(Boolean)
                 .join(" · ")}
               onOpen={() => guide(m())}

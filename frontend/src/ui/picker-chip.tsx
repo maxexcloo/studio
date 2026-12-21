@@ -97,6 +97,8 @@ export function Choice(props: {
   disabled?: boolean;
   onClick: () => void;
   children: JSX.Element;
+  /** One muted line under the text, as a menu row's description. */
+  description?: string;
   hint?: JSX.Element;
   /** A shape or picture before the text. */
   lead?: JSX.Element;
@@ -113,7 +115,12 @@ export function Choice(props: {
       class="flex min-h-9 w-full min-w-0 items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
     >
       {props.lead}
-      <span class="min-w-0 flex-1">{props.children}</span>
+      <span class="min-w-0 flex-1">
+        {props.children}
+        <Show when={props.description}>
+          <span class="block truncate text-xs text-muted">{props.description}</span>
+        </Show>
+      </span>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-muted tabular-nums">{props.hint}</span>
       </Show>

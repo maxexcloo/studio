@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
+import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
@@ -86,7 +87,7 @@ export function Templates() {
         .map((m) => m.label)
         .join(" & "),
       dataOf(e).modifier && "Modifier",
-      e.description,
+      recordLine(e.description, firstLine(dataOf(e).instruction)),
     ]
       .filter(Boolean)
       .join(" · ");
