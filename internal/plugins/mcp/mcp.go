@@ -36,7 +36,7 @@ type service struct {
 }
 
 type settings struct {
-	SigningEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign MCP tokens." example:"STUDIO_MCP_SIGNING_KEY"`
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign MCP tokens." example:"STUDIO_MCP_SIGNING_KEY"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -46,7 +46,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
 	}
-	key, err := plugin.Env("signing-key-env", cfg.SigningEnv)
+	key, err := plugin.Env("signing-key-env", cfg.SigningKeyEnv)
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
