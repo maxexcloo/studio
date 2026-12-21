@@ -103,7 +103,7 @@ var errStopping = errors.New("Studio is stopping")
 var errUnavailable = errors.New("Not available yet: no chat model can write suggestions without holding up other work")
 
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
-	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]bool{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
+	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]uint64{}, latest: map[savedKey]uint64{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
 	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")
 	return plugin.Contribution{

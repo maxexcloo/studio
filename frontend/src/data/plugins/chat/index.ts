@@ -121,7 +121,10 @@ export default {
       stream(client, conversationId, turn, "thinking", text),
     // Next steps written in the background fill the viewer's menus, or say why they can't.
     "chat.next-steps": (written, client) =>
-      client.setQueryData<NextSteps>(chatKeys.nextSteps(written.mediaId, written.mode), written),
+      client.setQueryData<NextSteps>(
+        chatKeys.nextSteps(written.mediaId, written.mode, written.context ?? ""),
+        written,
+      ),
     // A prompt written in the background to recreate an item, or why it couldn't be.
     "chat.recreation": (written, client) =>
       client.setQueryData<Recreation>(chatKeys.recreation(written.mediaId, written.model), written),

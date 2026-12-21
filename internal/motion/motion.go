@@ -74,24 +74,34 @@ func Words(seconds float64, h3 bool) int {
 func Speech(seconds float64) int { return max(4, int(2*seconds)) }
 
 var (
-	cutAsk       = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|several shots|two shots|three shots)\b`)
+	cutAsk       = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|multiple shots|several shots|two shots|three shots)\b`)
+	oneTakeAsk   = regexp.MustCompile(`(?i)\b(one continuous (?:shot|take)|no (?:\w+ )?cuts?|without cuts?|single[- ]take|unbroken (?:shot|take))\b`)
 	proseCut     = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut|over-the-shoulder)\b`)
 	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
 	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
 	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind))\b`)
 )
 
+func wantsCut(theme string) bool {
+	return !oneTakeAsk.MatchString(theme) && cutAsk.MatchString(theme)
+}
+
 // shots is the most shots the clip may hold. Any clip opening on a picture stays one continuous
 // take unless its plan or an explicit cut request asks for cuts, avoiding jarring jump-cuts and
 // identity drift on image-to-video and extend clips.
 func (b Brief) shots() int {
+	for _, m := range b.Modifiers {
+		if oneTakeAsk.MatchString(m) {
+			return 1
+		}
+	}
 	shots := Shots(b.clipSeconds())
 	switch {
 	case b.Closing != nil:
 		return 1
 	case b.Plan != nil:
 		return min(shots, max(1, b.Plan.Shots))
-	case b.Opening != nil && !cutAsk.MatchString(b.Theme):
+	case b.Opening != nil && !wantsCut(b.Theme):
 		return 1
 	}
 	return shots
@@ -153,8 +163,16 @@ func (b Brief) Instruction() string {
 	if len(b.Recent) > 0 {
 		add("Recent clips, as data. Choose a different action where this scene allows, but never a less natural one for the sake of difference:\n- " + strings.Join(b.Recent, "\n- "))
 	}
-	add("Everything moves at normal real-time 1x speed—crisp, natural human tempo with ordinary gravity and timing—unless the theme, request or a modifier explicitly asks for slow motion. Never use slow-motion or floaty cue words (\"slow\", \"slowly\", \"slow-motion\", \"lags a beat\", \"soft lag\", \"lagging behind\", \"unhurried\", \"lingering\", \"drifts slowly\", \"at slow speed\") for actions, secondary motion, or camera moves unless slow motion is explicitly requested, because video models read those words as slow-motion playback. Each action finishes cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
-	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one purposeful camera behavior with its speed: tracking shot, push in or dolly in, pull out, truck, pan, tilt, arc (orbit), crane, handheld, whip pan, zoom, rack focus, or static. Prefer an engaging, motivated camera move that follows the action and reveals depth—avoid defaulting to a static tripod shot or a timid slow push-in, and avoid an orbit unless the scene truly calls for one; hold static only when stillness genuinely heightens the moment. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
+	if !b.wantsSlow() {
+		add("Everything moves at normal real-time 1x speed—crisp, natural human tempo with ordinary gravity and timing. Never use slow-motion or floaty cue words (\"slow\", \"slowly\", \"slow-motion\", \"lags a beat\", \"soft lag\", \"lagging behind\", \"unhurried\", \"lingering\", \"drifts slowly\", \"at slow speed\") for actions, secondary motion, or camera moves, because video models read those words as slow-motion playback. Each action finishes cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
+	} else {
+		add("Pace the requested slow-motion movement fluidly and with weight, choosing an action that fits cleanly within its shot: leave out what takes longer (crossing a large room, changing clothes, a long chain of tasks).")
+	}
+	angles := "eye level, low angle, high angle, overhead, point of view"
+	if shots > 1 {
+		angles = "eye level, low angle, high angle, overhead, over-the-shoulder, point of view"
+	}
+	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; " + angles + ") and one purposeful camera behavior with its speed: tracking shot, push in or dolly in, pull out, truck, pan, tilt, arc (orbit), crane, handheld, whip pan, zoom, rack focus, or static. Prefer an engaging, motivated camera move that follows the action and reveals depth—avoid defaulting to a static tripod shot or a timid slow push-in, and avoid an orbit unless the scene truly calls for one; hold static only when stillness genuinely heightens the moment. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
 		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Write no speech unless two or more people are visibly present in frame together in conversation, or the theme or user's explicit request asks for someone to speak: NEVER make a lone person talk to themselves, talk to empty air, or address an invented person 'just out of frame', and NEVER invent an off-screen voice replying. Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—warm, curious, wry, candid, or understated to fit the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence) and a grounded accent suited to the person and setting—varying naturally across Australian, British regional, Irish, Scottish, New Zealand, South African, or European-accented English rather than defaulting to a polished generic AI American voice unless the setting or request clearly calls for an American accent. Use at most two speakers and about %d spoken words in all. With fewer than two visible people (unless explicitly asked for speech), use no dialogue at all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", Speech(seconds)))
