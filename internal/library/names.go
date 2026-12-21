@@ -18,7 +18,8 @@ var naming sync.Mutex
 
 // refreshNames rebuilds every spelling media may hold of a model or LoRA: each record's ID and
 // aliases, from Radiance's cards each model and each pool's members, which name the pool, and the
-// old spellings media hold of them. A record's name wins, else the card's, else the ID read as words.
+// cloud models media hold. A record's name wins, else the card's, else the ID read as words; what
+// none of them names stays as stored (normalise maps old spellings to what they name now).
 func (l library) refreshNames(ctx context.Context) {
 	naming.Lock()
 	defer naming.Unlock()
@@ -102,105 +103,18 @@ func (l library) refreshNames(ctx context.Context) {
 		}
 	}
 	add("model", radiance.CloudFamily, radiance.CloudFamily, radiance.CloudModelName(radiance.CloudFamily))
-	// The old app called the cloud models Grok.
-	add("model", "grok", radiance.CloudFamily, radiance.CloudModelName(radiance.CloudFamily))
 	stored, err := l.Store.MediaSpellings(ctx)
 	if err != nil {
 		slog.Error("Studio could not read the models and LoRAs media name", "error", err)
 		return
 	}
-	names = append(names, spellings(names, stored)...)
-	names = append(names, readable(names, stored)...)
+	// Cloud models are the gateway's, which Studio names by their ID.
+	for _, s := range stored {
+		if s.Kind == "model" && strings.HasPrefix(s.Alias, radiance.CloudFamily+"-") && !strings.Contains(s.Alias, ",") {
+			add("model", s.Alias, s.Alias, radiance.CloudModelName(s.Alias))
+		}
+	}
 	if err := l.Store.ReplaceLibraryNames(ctx, names); err != nil {
 		slog.Error("Studio could not save the Library's names", "error", err)
 	}
-}
-
-// readable names each spelling nothing else names by its ID read as words; a comma list stays as
-// stored.
-func readable(names []store.LibraryName, stored []store.LibraryName) []store.LibraryName {
-	named := map[[2]string]bool{}
-	for _, n := range names {
-		named[[2]string{n.Kind, n.Alias}] = true
-	}
-	var out []store.LibraryName
-	for _, s := range stored {
-		if !named[[2]string{s.Kind, s.Alias}] && !strings.Contains(s.Alias, ",") {
-			bare := strings.TrimSuffix(strings.TrimPrefix(s.Alias, "custom:"), ".safetensors")
-			out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: s.Alias, Name: radiance.ModelName(bare)})
-		}
-	}
-	return out
-}
-
-// spellings resolves the models and LoRAs media name that no record names as written: in any case,
-// as a file name, as an old app's "custom:" profile ID, or as a name; a comma list of the models an
-// old item used takes its first known one, and an unknown cloud model is the cloud's, also when an
-// old app named it kind first (video-grok-imagine-1.5). Last, a model's precision (-bf16, -iq8r,
-// -i8, -fast) is set aside on both sides, since Radiance serves one model at several.
-func spellings(names []store.LibraryName, stored []store.LibraryName) []store.LibraryName {
-	exact, folded, precise := map[[2]string]bool{}, map[[2]string]store.LibraryName{}, map[string]store.LibraryName{}
-	for _, n := range names {
-		exact[[2]string{n.Kind, n.Alias}] = true
-		for _, key := range []string{n.Alias, n.Name} {
-			if _, ok := folded[[2]string{n.Kind, strings.ToLower(key)}]; !ok && key != "" {
-				folded[[2]string{n.Kind, strings.ToLower(key)}] = n
-			}
-		}
-		if _, ok := precise[imprecise(n.Alias)]; !ok && n.Kind == "model" {
-			precise[imprecise(n.Alias)] = n
-		}
-	}
-	var out []store.LibraryName
-	for _, s := range stored {
-		if exact[[2]string{s.Kind, s.Alias}] {
-			continue
-		}
-		parts := []string{s.Alias}
-		if s.Kind == "model" {
-			parts = strings.Split(s.Alias, ",")
-		}
-	find:
-		for _, part := range parts {
-			part = strings.ToLower(strings.TrimSpace(part))
-			bare := strings.TrimPrefix(part, "custom:")
-			forms := []string{part, bare, strings.TrimSuffix(part, ".safetensors")}
-			for _, kind := range []string{"image", "video"} {
-				if rest, ok := strings.CutPrefix(bare, kind+"-"+radiance.CloudFamily+"-"); ok {
-					forms = append(forms, radiance.CloudFamily+"-"+kind+"-"+rest)
-				}
-			}
-			for _, form := range forms {
-				if n, ok := folded[[2]string{s.Kind, form}]; ok {
-					out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: n.ID, Name: n.Name})
-					break find
-				}
-				if s.Kind == "model" && strings.HasPrefix(form, radiance.CloudFamily+"-") {
-					out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: form, Name: radiance.CloudModelName(form)})
-					break find
-				}
-			}
-		}
-		if s.Kind != "model" || len(out) > 0 && out[len(out)-1].Alias == s.Alias {
-			continue
-		}
-		for _, part := range parts {
-			if n, ok := precise[imprecise(strings.TrimPrefix(strings.TrimSpace(part), "custom:"))]; ok {
-				out = append(out, store.LibraryName{Kind: s.Kind, Alias: s.Alias, ID: n.ID, Name: n.Name})
-				break
-			}
-		}
-	}
-	return out
-}
-
-// imprecise is a model's spelling in lower case without the precision Radiance serves it at.
-func imprecise(model string) string {
-	model = strings.ToLower(model)
-	for _, precision := range []string{"-bf16", "-iq8r", "-i8", "-fast"} {
-		if base, ok := strings.CutSuffix(model, precision); ok {
-			return base
-		}
-	}
-	return model
 }

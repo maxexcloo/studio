@@ -1,6 +1,5 @@
 import { createMemo, type Accessor } from "solid-js";
 
-import { modelName as readable } from "../../data/models";
 import { count } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
@@ -37,7 +36,10 @@ export function useModelList(
   const guideMap = createMemo(() => new Map((guides.data ?? []).map((g) => [g.id, g.name])));
   const recordMap = createMemo(() => new Map((records.data ?? []).map((r) => [r.id, r])));
   const named = (id: string) => namedMap().get(id);
-  const nameOf = (id: string) => named(id)?.name || readable(id);
+  const cardNames = createMemo(
+    () => new Map((models.data ?? []).map((row) => [(row.model as unknown as Card).id, row.name])),
+  );
+  const nameOf = (id: string) => named(id)?.name || cardNames().get(id) || id;
   const savedOf = (id: string) => recordMap().get(id);
   // A model's guide is filed under its family, or its own ID without one.
   const keyOf = (id: string) => named(id)?.family || id;

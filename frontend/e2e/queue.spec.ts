@@ -134,7 +134,7 @@ test.describe(() => {
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
     await queue.getByRole("button", { name: /^Image 1/ }).click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
-    await expect(queue.getByText(/Ink Wash \(0\.8\)/)).toBeVisible();
+    await expect(queue.getByText(/ink-wash \(0\.8\)/)).toBeVisible();
     await expect(queue.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
   });
 

@@ -1,30 +1,34 @@
+import { Show } from "solid-js";
+
 import { mediaLabel } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
 import { modelName } from "../../queries/models";
+import { NameOrId } from "../../ui/stored-id";
 import { originName } from "../gallery/origins";
 import { useRunPosition } from "./strip";
 
 // Audio's size is its picture's, which says nothing about it.
-const meta = (m: StoreMedia, models: Parameters<typeof modelName>[0]) => {
-  const model = m.model ? modelName(models, m.model) : "";
-  return [
-    model,
+const meta = (m: StoreMedia, model: string) =>
+  [
     stepsLabel(m.settings.steps, model),
     m.kind === "audio" ? "" : `${m.width}×${m.height}`,
     m.duration ? duration(m.duration) : "",
   ]
     .filter(Boolean)
     .join(" · ");
-};
 
 /** The header's two lines, each truncating: the item's title (else its time), then its origin, model and size. */
 export function Heading(props: { item: StoreMedia; models: Parameters<typeof modelName>[0] }) {
   const it = () => props.item;
-  const facts = () =>
-    [it().origin === "composer" ? "" : originName(it().origin), meta(it(), props.models)]
-      .filter(Boolean)
-      .join(" · ");
+  const model = () => {
+    const id = it().model;
+    const listed = props.models?.find((m) => m.id === id);
+    return { id, name: listed ? listed.name : named(id, it().modelName) };
+  };
+  const before = () => (it().origin === "composer" ? "" : originName(it().origin));
+  const after = () => meta(it(), model().name ?? model().id);
   return (
     <p class="min-w-0 flex-1 px-3 text-sm">
       <span class="block truncate font-medium">
@@ -33,7 +37,14 @@ export function Heading(props: { item: StoreMedia; models: Parameters<typeof mod
             ? mediaLabel(it())
             : `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`)}
       </span>
-      <span class="block truncate text-xs opacity-60 tabular-nums">{facts()}</span>
+      <span class="block truncate text-xs opacity-60 tabular-nums">
+        {before()}
+        <Show when={model().id} fallback={before() && after() ? ` · ${after()}` : after()}>
+          {before() ? " · " : ""}
+          <NameOrId name={model().name} id={model().id} />
+          {after() ? ` · ${after()}` : ""}
+        </Show>
+      </span>
     </p>
   );
 }

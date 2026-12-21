@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -134,6 +135,8 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	type summary struct {
 		Model json.RawMessage `json:"model"`
+		// Name is the card's display name, else its record's, else its ID read as words.
+		Name string `json:"name"`
 		// Member marks a card a pool lists, which Models shows only to administrators.
 		Member bool `json:"member"`
 	}
@@ -142,7 +145,7 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 		if records[m.ID].Uncensored && !a.Access.Features["uncensoredModels"] {
 			continue
 		}
-		out = append(out, summary{Model: m.Card, Member: m.Member})
+		out = append(out, summary{Model: m.Card, Name: cmp.Or(m.Metadata.Name, records[m.ID].Name, radiance.ModelName(m.ID)), Member: m.Member})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": out})
 }

@@ -10,10 +10,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// TestFiltersListEachLibraryRecordOnce checks that the Library names each old spelling by its record
-// (a pool member, a former profile ID behind "custom:", a comma list, a LoRA's file name in any case,
-// a former ID and another precision) and a cloud model by its name, also as the old app spelt it, so
-// Filters list each once, and that LoRAs sharing a name are told apart by their base.
+// TestFiltersListEachLibraryRecordOnce checks that saving Library records maps each old spelling to
+// its record (a former profile ID behind "custom:", a LoRA's file name in any case, a former ID and
+// another precision) and a cloud model as the old app spelt it, that a pool member is named by its
+// pool, so Filters list each once, that what doesn't map to one thing stays as stored, and that
+// LoRAs sharing a name are told apart by their base.
 func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
@@ -35,13 +36,15 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	var facets store.GalleryFacets
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200))
-		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label == "Film Grain (Qwen)" && len(facets.Models) == 5 && facets.Models[0].Count == 5 {
+		if len(facets.LoRAs) == 2 && facets.LoRAs[1].Label == "Film Grain (Qwen)" && len(facets.Models) == 7 && facets.Models[0].Count == 4 {
 			break
 		}
 	}
 	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain (Flux)"}, {Value: "film-grain-qwen", Count: 1, Label: "Film Grain (Qwen)"}}) || !slices.Equal(facets.Models, []store.FacetValue{
-		{Value: radiancefake.PoolModel, Count: 5, Label: "Pool"}, {Value: "grok-imagine", Count: 2, Label: "Grok Imagine"},
-		{Value: "custom:old-profile", Count: 1, Label: "Old Profile"}, {Value: "grok-imagine-video-1.5", Count: 1, Label: "Grok Imagine Video 1.5"},
+		{Value: radiancefake.PoolModel, Count: 4, Label: "Pool"}, {Value: "Grok, chat-attachment", Count: 1, Label: "Grok, chat-attachment"},
+		{Value: "Unknown, " + radiancefake.PoolModel, Count: 1, Label: "Unknown, " + radiancefake.PoolModel},
+		{Value: "custom:old-profile", Count: 1, Label: "custom:old-profile"}, {Value: "grok-imagine", Count: 1, Label: "Grok Imagine"},
+		{Value: "grok-imagine-video-1.5, grok-imagine-image-quality", Count: 1, Label: "grok-imagine-video-1.5, grok-imagine-image-quality"},
 		{Value: "grok-imagine-video-1.5-lite", Count: 1, Label: "Grok Imagine Video 1.5 Lite"},
 	}) {
 		t.Fatalf("facets: %+v %+v", facets.Models, facets.LoRAs)

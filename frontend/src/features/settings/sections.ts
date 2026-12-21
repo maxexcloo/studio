@@ -12,6 +12,7 @@ import {
   Plug,
   ShieldCheck,
   SlidersHorizontal,
+  Tags,
   TriangleAlert,
   User,
   Users,
@@ -123,6 +124,13 @@ export const SECTIONS: Section[] = [
     group: "Admin",
     icon: Wrench,
     view: of(upkeep, (m) => m.default),
+  },
+  {
+    id: "metadata",
+    title: "Metadata",
+    group: "Admin",
+    icon: Tags,
+    view: lazy(() => import("./sections/metadata")),
   },
   {
     id: "model-policy",

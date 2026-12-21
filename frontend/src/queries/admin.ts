@@ -35,6 +35,20 @@ export const useCatchUp = () =>
     mutationFn: () => api.request("POST /api/admin/gallery/descriptions"),
     onSuccess: (status) => queryClient.setQueryData(settingsKeys.descriptions, status),
   }));
+/**
+ * Normalise Metadata: previews, or applies, mapping the models, LoRAs, guides and templates stored
+ * data names that no longer exist; applied, every cached item reads its names again.
+ */
+export const useNormalise = () =>
+  useMutation(() => ({
+    mutationFn: (apply: boolean) =>
+      apply
+        ? api.request("POST /api/plugins/library/normalise")
+        : api.request("GET /api/plugins/library/normalise"),
+    onSuccess: (result) => {
+      if (result.applied && result.mapped?.length) void queryClient.invalidateQueries();
+    },
+  }));
 /** A person's Defaults, Taste and Dream, which an administrator reads and sets from People. */
 export function useAccountPreferences(
   id: () => number,

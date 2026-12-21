@@ -40,7 +40,7 @@ type library struct {
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
 	shared := &plugin.Library{List: l.list, Item: l.item}
-	tasks := []func(context.Context){l.refreshNames}
+	tasks := []func(context.Context){l.normaliseOnStart}
 	if l.Agent != nil {
 		shared.Download = l.download
 		tasks = append(tasks, l.followRunning, l.syncModels)
@@ -78,6 +78,8 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "GET", Path: "/export/{kind}", Handler: l.export},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: l.duplicates},
 			{Method: "POST", Path: "/merge/{kind}", Handler: l.merge},
+			{Method: "GET", Path: "/normalise", Handler: l.normaliseRoute},
+			{Method: "POST", Path: "/normalise", Handler: l.normaliseRoute},
 		},
 	}, nil
 }
@@ -181,7 +183,7 @@ func (l library) holdSteps(ctx context.Context, account store.Account, model, ro
 
 func (l library) changed(ctx context.Context, event string, e Entry) {
 	if e.Owner == 0 && (e.Kind == modelKind || e.Kind == "loras") {
-		go l.refreshNames(context.WithoutCancel(ctx))
+		go l.tidy(context.WithoutCancel(ctx))
 	}
 	payload := map[string]any{"id": e.ID, "kind": e.Kind, "version": e.Version}
 	if e.Owner != 0 {

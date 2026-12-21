@@ -1,15 +1,17 @@
+import type { JSX } from "@solidjs/web";
 import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { modelName as readable } from "../../data/core";
+import { named } from "../../data/core";
 import { dayLabel, duration, timeLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { NameOrId } from "../../ui/stored-id";
 import { CORNER, HoverClip } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
@@ -34,10 +36,11 @@ const hovers = matchMedia("(hover: hover)").matches;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
 /** A tile caption's second line: a clip's kind and length, else its model's name; none until the models load. */
-export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>) {
+export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
   if (!models) return "";
   const model = models.get(m.model);
-  if (m.kind !== "audio") return model?.name || readable(m.model);
+  if (m.kind !== "audio")
+    return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
   const kind = { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""];
   return [kind, m.duration ? duration(m.duration) : ""].filter(Boolean).join(" · ");
 }
@@ -58,7 +61,7 @@ export function Tile(props: {
   box: Box;
   captions: boolean;
   /** The caption's second line, such as the model's name. */
-  detail: string;
+  detail: JSX.Element;
   /** Under a day's heading a tile shows only its time. */
   byDay: boolean;
   selecting: boolean;
