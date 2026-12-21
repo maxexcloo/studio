@@ -79,7 +79,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
           )
         : (chatModels.data ?? []).flatMap((m) =>
             m.cloud && (kind === "chat" || m.capabilities?.image)
-              ? [cloud(m.id, m.name ?? "", { kind: "chat" })]
+              ? [cloud(m.id, m.name ?? "", { kind: "chat", vision: m.capabilities?.image })]
               : [],
           )
       ).toSorted(byName);
