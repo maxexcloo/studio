@@ -1,4 +1,4 @@
-import { Search, SlidersHorizontal } from "lucide";
+import { Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -111,13 +111,18 @@ function ListMenu(props: { saved: Saved }) {
       checked: l.id === view.list,
       onSelect: () => setView({ list: l.id }),
     })),
-    { divider: true, label: "New List…", onSelect: () => name() },
+    { divider: true, label: "New List…", icon: <Icon of={Plus} />, onSelect: () => name() },
     ...(current()
       ? [
-          { label: "Rename List…", onSelect: () => name(current()) },
+          {
+            label: "Rename List…",
+            icon: <Icon of={Pencil} />,
+            onSelect: () => name(current()),
+          },
           {
             divider: true,
             label: "Delete List",
+            icon: <Icon of={Trash2} />,
             danger: true,
             onSelect: () => setDeleting(true),
           },

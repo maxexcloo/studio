@@ -1,3 +1,4 @@
+import { BookOpen } from "lucide";
 import { For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
@@ -6,6 +7,7 @@ import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { useCloudModels, useFamilyName } from "../../queries/models";
 import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import { openGuide } from "./guide";
 
 /** The cloud models, which take a guide like Radiance's; Models' search applies, its filters hide them. */
@@ -47,7 +49,7 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
                 .filter(Boolean)
                 .join(" · ")}
               onOpen={() => guide(m())}
-              menu={[{ label: "Guide…", onSelect: () => guide(m()) }]}
+              menu={[{ label: "Guide…", icon: <Icon of={BookOpen} />, onSelect: () => guide(m()) }]}
             />
           )}
         </For>

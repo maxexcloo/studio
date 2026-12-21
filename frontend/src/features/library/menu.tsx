@@ -1,6 +1,16 @@
 import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
-import { FileUp } from "lucide";
+import {
+  Copy,
+  CopyPlus,
+  Download,
+  Eye,
+  FileUp,
+  History,
+  Pencil,
+  Trash2,
+  WandSparkles,
+} from "lucide";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
@@ -78,16 +88,21 @@ export function useRecordMenu() {
     const edit = isAdmin(me);
     const own: MenuItem[] = [...extra];
     own.push(
-      { label: "Copy ID", onSelect: () => void copy(e.id) },
-      { label: "Download", onSelect: () => exportEntry(e) },
+      { label: "Copy ID", icon: <Icon of={Copy} />, onSelect: () => void copy(e.id) },
+      { label: "Download", icon: <Icon of={Download} />, onSelect: () => exportEntry(e) },
     );
     if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",
+        icon: <Icon of={CopyPlus} />,
         onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }),
       });
     if (edit && e.version > 1)
-      own.push({ label: "Versions…", onSelect: () => openEditor({ entry: e, versions: true }) });
+      own.push({
+        label: "Versions…",
+        icon: <Icon of={History} />,
+        onSelect: () => openEditor({ entry: e, versions: true }),
+      });
     const compose = usable(e)
       ? () => {
           useInComposer(e);
@@ -98,10 +113,13 @@ export function useRecordMenu() {
       ...settings,
       {
         label: edit ? "Edit" : "Show",
+        icon: <Icon of={edit ? Pencil : Eye} />,
         divider: !!settings.length,
         onSelect: () => openEditor({ entry: e }),
       },
-      ...(compose ? [{ label: "Use in Composer", onSelect: compose }] : []),
+      ...(compose
+        ? [{ label: "Use in Composer", icon: <Icon of={WandSparkles} />, onSelect: compose }]
+        : []),
       ...own
         .sort((a, b) => a.label.localeCompare(b.label))
         .map((item, i) => (i ? item : { ...item, divider: true })),
@@ -115,6 +133,7 @@ export function useRecordMenu() {
           ? [
               {
                 label: "Delete",
+                icon: <Icon of={Trash2} />,
                 danger: true,
                 onSelect: () => {
                   void remove

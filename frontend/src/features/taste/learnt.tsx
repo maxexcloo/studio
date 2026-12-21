@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide";
+import { Ban, Ellipsis } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
 import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
@@ -7,7 +7,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { KIND, useRefName } from "./names";
@@ -39,6 +39,17 @@ export function Learnt(props: {
                 items={[
                   {
                     label: props.action,
+                    icon: (
+                      <Icon
+                        of={
+                          props.action.includes("Never")
+                            ? Ban
+                            : props.action.includes("Dislike")
+                              ? DISLIKE
+                              : LIKE
+                        }
+                      />
+                    ),
                     onSelect: () =>
                       props.onAdd({
                         kind: t.kind,

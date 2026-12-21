@@ -1,3 +1,4 @@
+import { BookmarkPlus, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
 import { sortedBy } from "../../lib/sort";
@@ -15,6 +16,7 @@ import {
 import { Button } from "../../ui/button";
 import { askText, confirmAction } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
+import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
@@ -116,6 +118,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           {
             divider: true,
             label: "Rename Collection…",
+            icon: <Icon of={Pencil} />,
             onSelect: () =>
               askText({
                 title: "Rename Collection",
@@ -132,6 +135,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           {
             divider: !collection(),
             label: "Rename View…",
+            icon: <Icon of={Pencil} />,
             onSelect: () =>
               askText({
                 title: "Rename View",
@@ -151,6 +155,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     {
       divider: !collection() && !saved(),
       label: "Save View…",
+      icon: <Icon of={BookmarkPlus} />,
       disabled: !activeCount(c()) && !c().q,
       onSelect: () =>
         askText({
@@ -169,6 +174,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ? [
           {
             label: "Update View",
+            icon: <Icon of={Save} />,
             onSelect: () =>
               void saveView.mutate({
                 id: saved()!.id,
@@ -183,6 +189,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           {
             divider: true,
             label: "Delete Collection",
+            icon: <Icon of={Trash2} />,
             danger: true,
             onSelect: () => {
               const { id, name } = collection()!;
@@ -205,6 +212,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           {
             divider: !collection(),
             label: "Delete View",
+            icon: <Icon of={Trash2} />,
             danger: true,
             onSelect: () => {
               const { id, name } = saved()!;

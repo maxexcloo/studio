@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { X } from "lucide";
+import { Eye, Trash2, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -111,8 +111,18 @@ export function ReferenceStrip() {
                               placement="top-start"
                               trigger={thumb}
                               items={[
-                                { label: "View", onSelect: () => view(e().id) },
-                                { label: "Remove", danger: true, divider: true, onSelect: remove },
+                                {
+                                  label: "View",
+                                  icon: <Icon of={Eye} />,
+                                  onSelect: () => view(e().id),
+                                },
+                                {
+                                  label: "Remove",
+                                  icon: <Icon of={Trash2} />,
+                                  danger: true,
+                                  divider: true,
+                                  onSelect: remove,
+                                },
                               ]}
                             />
                           }

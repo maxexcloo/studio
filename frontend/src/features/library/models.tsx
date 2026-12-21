@@ -1,5 +1,19 @@
 import { useNavigate } from "@solidjs/router";
-import { Download } from "lucide";
+import {
+  BookOpen,
+  Download,
+  ExternalLink,
+  FileCode,
+  Pause,
+  Pencil,
+  Pin,
+  PinOff,
+  Play,
+  PowerOff,
+  SlidersHorizontal,
+  Trash2,
+  WandSparkles,
+} from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
@@ -83,14 +97,18 @@ export function Models() {
   const extras = (m: Card): MenuItem[] => [
     {
       label: "Guide…",
+      icon: <Icon of={BookOpen} />,
       onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
     {
       label: "Open Source Page",
+      icon: <Icon of={ExternalLink} />,
       disabled: !named(m.id)?.civitai,
       onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
     },
-    ...(admin() ? [{ label: "Radiance Card…", onSelect: () => setCard(m) }] : []),
+    ...(admin()
+      ? [{ label: "Radiance Card…", icon: <Icon of={FileCode} />, onSelect: () => setCard(m) }]
+      : []),
   ];
   // Loading and the fleet file are file detail, an administrator's.
   const radiance = (m: Card): MenuItem[] =>
@@ -102,26 +120,31 @@ export function Models() {
               ? [
                   {
                     label: "Edit Radiance…",
+                    icon: <Icon of={SlidersHorizontal} />,
                     onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                   },
                 ]
               : []),
             {
               label: "Load",
+              icon: <Icon of={Play} />,
               disabled: m.state === "resident",
               onSelect: () => act.mutate({ name: m.id, action: "load" }),
             },
             {
               label: "Park",
+              icon: <Icon of={Pause} />,
               disabled: m.state !== "resident",
               onSelect: () => act.mutate({ name: m.id, action: "park" }),
             },
             {
               label: m.pinned ? "Unpin" : "Pin",
+              icon: <Icon of={m.pinned ? PinOff : Pin} />,
               onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
             },
             {
               label: "Unload",
+              icon: <Icon of={PowerOff} />,
               disabled: m.state !== "resident" && m.state !== "parked",
               onSelect: () => act.mutate({ name: m.id, action: "unload" }),
             },
@@ -130,6 +153,7 @@ export function Models() {
             ? [
                 {
                   label: "Remove from Radiance",
+                  icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,
                   onSelect: () => setRemoving(m.id),
@@ -163,8 +187,10 @@ export function Models() {
     const saved = savedOf(m.id);
     if (saved) return recordMenu(saved, extras(m), radiance(m), [], use);
     return [
-      { label: "Edit", onSelect: () => editModel(m) },
-      ...(use ? [{ label: "Use in Composer", onSelect: use }] : []),
+      { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => editModel(m) },
+      ...(use
+        ? [{ label: "Use in Composer", icon: <Icon of={WandSparkles} />, onSelect: use }]
+        : []),
       ...[extras(m), radiance(m)].flatMap((items) =>
         items.map((item, i) => (i ? item : { ...item, divider: true })),
       ),

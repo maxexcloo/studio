@@ -1,4 +1,4 @@
-import { Ellipsis, X } from "lucide";
+import { Ellipsis, Eye, RefreshCw, Trash2, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -144,10 +144,19 @@ export function Slots(props: {
                       </button>
                     )}
                     items={[
-                      { label: "Preview", onSelect: () => props.onPreview(id()) },
-                      { label: "Replace", onSelect: () => props.onReplace(i()) },
+                      {
+                        label: "Preview",
+                        icon: <Icon of={Eye} />,
+                        onSelect: () => props.onPreview(id()),
+                      },
+                      {
+                        label: "Replace",
+                        icon: <Icon of={RefreshCw} />,
+                        onSelect: () => props.onReplace(i()),
+                      },
                       {
                         label: "Remove",
+                        icon: <Icon of={Trash2} />,
                         danger: true,
                         divider: true,
                         onSelect: () => remove(i()),

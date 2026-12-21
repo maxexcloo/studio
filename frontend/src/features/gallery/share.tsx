@@ -1,5 +1,5 @@
 // Copy ▾, Download and Share: copies, links to a public page, files and the native share sheet.
-import { Share } from "lucide";
+import { FileText, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
@@ -174,6 +174,7 @@ export function copyActions() {
     return [
       {
         label: "Details",
+        icon: <Icon of={FileText} />,
         // The item's own read adds its file size and timing, which a list's copy lacks.
         onSelect: () =>
           copied(
@@ -183,13 +184,27 @@ export function copyActions() {
               .then((d) => details({ ...m, ...d }, ready(models), isAdmin(me))),
           ),
       },
-      ...(shares ? [{ label: "Link", onSelect: () => copied("Link", shareLink(m.id)) }] : []),
-      { label: "Prompt", disabled: !m.prompt, onSelect: () => copied("Prompt", m.prompt) },
+      ...(shares
+        ? [
+            {
+              label: "Link",
+              icon: <Icon of={Link} />,
+              onSelect: () => copied("Link", shareLink(m.id)),
+            },
+          ]
+        : []),
+      {
+        label: "Prompt",
+        icon: <Icon of={TextQuote} />,
+        disabled: !m.prompt,
+        onSelect: () => copied("Prompt", m.prompt),
+      },
       ...(shares && hasLinks(m.id)
         ? [
             {
               divider: true,
               label: "Revoke Links",
+              icon: <Icon of={Link2Off} />,
               danger: true,
               onSelect: () =>
                 void revokeShares(m.id).then(
