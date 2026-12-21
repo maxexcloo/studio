@@ -157,7 +157,7 @@ test("Configuration holds Dream's policy, which applies once Studio restarts, an
   await saved;
   await expect(ceiling).toBeChecked();
   // Settings with a section of their own show there, and search still finds them here.
-  const retries = page.getByText("Retry Attempts", { exact: true });
+  const retries = page.getByText("Retry Attempts", { exact: true }).first();
   await expect(retries).toHaveCount(0);
   await page.getByRole("textbox", { name: "Search Settings", exact: true }).fill("retry attempts");
   await expect(retries).toBeVisible();
