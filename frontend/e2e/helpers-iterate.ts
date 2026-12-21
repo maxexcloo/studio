@@ -17,16 +17,16 @@ export async function freshTrail(page: Page) {
 
 /** The list of trails: a sidebar on desktop, opened from the trail's header on phones. */
 export const trailList = (page: Page) =>
-  page.getByRole("complementary", { name: "Trails", exact: true });
+  page.getByRole("complementary", { name: "Iterate", exact: true });
 export const row = (page: Page, name: string) =>
   trailList(page).locator("[data-trail]").filter({ hasText: name });
 export const backToTrails = (page: Page) =>
-  page.getByRole("button", { name: "Trails", exact: true }).click();
+  page.getByRole("button", { name: "Iterate", exact: true }).click();
 
-/** Starts a new trail; on a phone an empty one, which may still follow another spec's, has New Trail only in its list. */
+/** Starts a new trail; on a phone an empty one, which may still follow another spec's, has New Iterate only in its list. */
 export async function newTrail(page: Page) {
-  const button = page.getByRole("button", { name: "New Trail", exact: true });
-  const empty = page.getByText("Start a Trail");
+  const button = page.getByRole("button", { name: "New Iterate", exact: true });
+  const empty = page.getByText("Start Iterating");
   await expect(button.or(empty).first()).toBeVisible();
   if (!(await button.isVisible())) await backToTrails(page);
   await button.click();

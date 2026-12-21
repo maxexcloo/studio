@@ -83,14 +83,14 @@ test("a search keeps a renamed conversation in place and drops a deleted one", (
   const emit = (type: string, payload: unknown) =>
     registry.handle(client, { payload, type } as Parameters<typeof registry.handle>[1]);
   const other = { ...conversation, id: "c2", title: "Other Fox" };
-  client.setQueryData(chatKeys.search("fox"), {
+  client.setQueryData(chatKeys.search({ q: "fox" }), {
     pageParams: [undefined],
     pages: [{ items: [other, conversation], nextAfter: "" }],
   });
   emit("chat.conversation.changed", { ...conversation, title: "Fox Renamed" });
   emit("chat.conversation.deleted", { id: "c2" });
   const search = client.getQueryData<{ pages: { items: (typeof conversation)[] }[] }>(
-    chatKeys.search("fox"),
+    chatKeys.search({ q: "fox" }),
   );
   expect(search?.pages[0]?.items.map(({ title }) => title)).toEqual(["Fox Renamed"]);
 });

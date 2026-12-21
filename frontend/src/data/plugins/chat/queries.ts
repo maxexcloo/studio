@@ -7,6 +7,7 @@ import type {
   ChatRecreation,
   ChatTrailStepWritten,
   StudioResponse,
+  StudioRoutes,
 } from "../../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
 
@@ -19,6 +20,8 @@ export type NextSteps =
   | ChatNextStepsWritten;
 /** A prompt recreating an item on a model: written, still being written (202), or why it wasn't. */
 export type Recreation = StudioResponse<"GET /api/plugins/chat/recreate/{id}"> | ChatRecreation;
+/** What the conversation list shows: a search, filters, and a sort other than latest change first. */
+export type ChatView = Omit<StudioRoutes["GET /api/plugins/chat/conversations"]["query"], "after">;
 /** Assistant text, and the reasoning before it, streaming in for a running turn, by conversation ID. */
 export type Drafts = Record<string, { text: string; thinking: string; turn: string }>;
 
@@ -37,9 +40,9 @@ export const chatKeys = {
   nextSteps: (id: number, mode: string, context = "") =>
     ["plugin", "chat", "next-steps", id, mode, context] as const,
   recreation: (id: number, model: string) => ["plugin", "chat", "recreation", id, model],
-  /** Conversations whose title or messages contain a query; every search without one. */
-  search: (query?: string) =>
-    query === undefined ? ["plugin", "chat", "search"] : ["plugin", "chat", "search", query],
+  /** Conversations a search, sort or filter lists; every such list without one. */
+  search: (view?: ChatView) =>
+    view === undefined ? ["plugin", "chat", "search"] : ["plugin", "chat", "search", view],
   tools: ["plugin", "chat", "tools"],
   trailStep: (trail: string, key: string) => ["plugin", "chat", "trail-step", trail, key],
 } as const;
@@ -67,16 +70,19 @@ export const chatQueries = {
       },
       queryKey: chatKeys.conversation(id),
     }),
-  /** Every conversation, newest change first, or with a query those whose title or messages contain it. */
-  conversations: (query = "") =>
+  /**
+   * Every conversation, latest change first, or those a view's search (over titles and messages)
+   * and filters keep, in its sort.
+   */
+  conversations: (view: ChatView = {}) =>
     infiniteQueryOptions({
       getNextPageParam: (page: ConversationPage) => page.nextAfter || undefined,
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/chat/conversations", {
-          query: { after: pageParam, q: query || undefined },
+          query: { ...view, after: pageParam },
         }),
-      queryKey: query ? chatKeys.search(query) : chatKeys.conversations,
+      queryKey: Object.values(view).some(Boolean) ? chatKeys.search(view) : chatKeys.conversations,
     }),
   /** Streaming text arrives only as events, so this never fetches. */
   drafts: () =>
@@ -142,9 +148,7 @@ export const chatQueries = {
     queryOptions<ChatTrailStepWritten | null>({
       initialData: null,
       queryFn: () => {
-        throw new Error(
-          "Studio lost touch with this step. Check the trail before sending it again.",
-        );
+        throw new Error("Studio lost touch with this step. Check Iterate before sending it again.");
       },
       queryKey: chatKeys.trailStep(trail, key),
       retry: false,

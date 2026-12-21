@@ -288,7 +288,7 @@ export default function Iterate() {
     <div class="flex h-full touch-pan-y">
       <Show when={wide() || listing()}>
         <aside
-          aria-label="Trails"
+          aria-label="Iterate"
           inert={!wide() && !listing()}
           class="flex min-w-0 flex-1 flex-col px-3 pt-2 max-lg:animate-view-enter pb-(--safe-bottom) lg:w-80 lg:flex-none lg:border-r lg:border-separator lg:py-3"
         >
@@ -301,7 +301,7 @@ export default function Iterate() {
         class="relative flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <DetailHeader
-          title={shown()?.name ?? "New Trail"}
+          title={shown()?.name ?? "New Iterate"}
           back={
             <Button
               variant="ghost"
@@ -309,7 +309,7 @@ export default function Iterate() {
               onClick={() => setBrowsing(true)}
             >
               <Icon of={ArrowLeft} />
-              Trails
+              Iterate
             </Button>
           }
         >
@@ -319,9 +319,9 @@ export default function Iterate() {
           <Show when={shown()}>
             {(t) => (
               <Menu
-                label="Trail Actions"
+                label="Iterate Actions"
                 trigger={(p) => (
-                  <Button {...p} variant="ghost" label="Trail Menu" class="-mr-2">
+                  <Button {...p} variant="ghost" label="Iterate Menu" class="-mr-2">
                     <Icon of={Ellipsis} />
                   </Button>
                 )}
@@ -342,9 +342,9 @@ export default function Iterate() {
               when={steps().length}
               fallback={
                 list.isPending ? (
-                  <LoadingState label="Loading Trail" />
+                  <LoadingState label="Loading Iterate" />
                 ) : (
-                  <Empty title="Start a Trail">
+                  <Empty title="Start Iterating">
                     Describe a picture, then type a change such as "Add wings" to make the next
                     step.
                   </Empty>

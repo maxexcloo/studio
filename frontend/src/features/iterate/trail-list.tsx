@@ -5,16 +5,20 @@ import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import { useBack } from "../../lib/back";
 import { ago, count } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
+import { modelName, useModels } from "../../queries/models";
 import { usePinRun, useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
+import { FilterMenu } from "../../ui/filter-popup";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
+import { SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
 import { TABS } from "../shell/pages";
 import { useDiscard } from "./discard";
@@ -31,6 +35,31 @@ import { newTrail, openTrail, pending, trail } from "./trail";
 
 /** How many trails show at first, and how many more each Load More adds. */
 const SCREENFUL = 50;
+
+const SORTS = [
+  [{ value: "", label: "Recently Active" }],
+  [
+    { value: "newest", label: "Newest First" },
+    { value: "oldest", label: "Oldest First" },
+  ],
+  [{ value: "steps", label: "Most Steps" }],
+  [
+    { value: "name", label: "Name A–Z" },
+    { value: "nameReverse", label: "Name Z–A" },
+  ],
+];
+/** When a trail started, by its first step's set; one still making its first step is newest. */
+const started = (t: Trail) => t.first ?? Number.MAX_SAFE_INTEGER;
+/** Each sort's order, after the list's own latest change first. */
+const ORDERS: Record<string, (a: Trail, b: Trail) => number> = {
+  newest: (a, b) => started(b) - started(a),
+  oldest: (a, b) => started(a) - started(b),
+  steps: (a, b) => b.steps - a.steps,
+  name: (a, b) => a.name.localeCompare(b.name),
+  nameReverse: (a, b) => b.name.localeCompare(a.name),
+};
+const NO_FILTERS = { videos: false, pinned: false, model: "" };
+const [shown, setShown] = persisted("iterate-list", { sort: "", ...NO_FILTERS });
 
 /**
  * A trail's menu, shared by its row (which adds Select at the top and Pin) and the open trail's
@@ -69,7 +98,7 @@ export function useTrailMenu() {
       disabled: !t.first,
       onSelect: () =>
         askText({
-          title: "Rename Trail",
+          title: "Rename Iterate",
           label: "Title",
           action: "Rename",
           initial: t.name,
@@ -97,18 +126,18 @@ export function useTrailMenu() {
 /** Whether a trail has a step still being written, which has no job to stop yet. */
 const writing = (ref: string) => pending().some((p) => p.trail === ref && !p.jobs.length);
 
-/** New Trail, beside the list's search and, on phones, in the open trail's header. */
+/** New Iterate, beside the list's search and, on phones, in the open trail's header. */
 export function NewTrail(props: { class?: string }) {
   return (
-    <Button variant="ghost" label="New Trail" class={props.class} onClick={() => newTrail()}>
+    <Button variant="ghost" label="New Iterate" class={props.class} onClick={() => newTrail()}>
       <Icon of={Plus} />
     </Button>
   );
 }
 
 /**
- * The account's trails by their pictures, pinned ones first and then newest first, searchable over
- * every step's prompt.
+ * The account's trails by their pictures, pinned ones first and then in the chosen sort, searchable
+ * over every step's prompt and filtered by what their steps hold.
  */
 export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   useBack(selecting, exitSelecting);
@@ -118,11 +147,25 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   const [q, setQ] = createSignal("");
   const [limit, setLimit] = createSignal(SCREENFUL);
   const [menuFor, setMenuFor] = createSignal<string>();
+  const models = useModels();
+  const filters = () => +shown.videos + +shown.pinned + +!!shown.model;
   const matches = createMemo(() => {
     const words = q().trim().toLowerCase();
-    const found = words ? props.trails.filter((t) => t.text.includes(words)) : props.trails;
+    const found = props.trails.filter(
+      (t) =>
+        (!words || t.text.includes(words)) &&
+        (!shown.videos || t.videos) &&
+        (!shown.pinned || t.pinned) &&
+        (!shown.model || t.models.includes(shown.model)),
+    );
+    const order = ORDERS[shown.sort];
+    if (order) found.sort(order);
     return [...found.filter((t) => t.pinned), ...found.filter((t) => !t.pinned)];
   });
+  const modelChoices = () =>
+    [...new Set(props.trails.flatMap((t) => t.models))]
+      .map((id) => ({ id, name: modelName(models.data, id) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   const groups = createMemo(() => {
     const shown = matches().slice(0, limit());
     return [
@@ -134,17 +177,60 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   const chosen = () => props.trails.filter((t) => selected().has(t.ref));
   return (
     <SidebarList
-      label="Trails"
+      label="Iterate"
       search={
-        <SearchField
-          class="min-w-0 flex-1"
-          label="Search Trails"
-          value={q()}
-          onChange={(v) => {
-            setQ(v);
-            setLimit(SCREENFUL);
-          }}
-        />
+        <>
+          <SearchField
+            class="min-w-0 flex-1"
+            label="Search Iterate"
+            value={q()}
+            onChange={(v) => {
+              setQ(v);
+              setLimit(SCREENFUL);
+            }}
+          />
+          <SortMenu
+            groups={SORTS}
+            value={shown.sort}
+            fallback=""
+            onChange={(sort) => setShown({ sort })}
+          />
+          <FilterMenu
+            active={filters()}
+            onReset={() => setShown(NO_FILTERS)}
+            items={[
+              {
+                label: "Has Videos",
+                checked: shown.videos,
+                toggle: true,
+                onSelect: () => setShown({ videos: !shown.videos }),
+              },
+              {
+                label: "Pinned",
+                checked: shown.pinned,
+                toggle: true,
+                onSelect: () => setShown({ pinned: !shown.pinned }),
+              },
+              {
+                label: "Model",
+                divider: true,
+                hint: modelChoices().find((m) => m.id === shown.model)?.name,
+                items: [
+                  {
+                    label: "Any Model",
+                    checked: !shown.model,
+                    onSelect: () => setShown({ model: "" }),
+                  },
+                  ...modelChoices().map((m) => ({
+                    label: m.name,
+                    checked: shown.model === m.id,
+                    onSelect: () => setShown({ model: m.id }),
+                  })),
+                ],
+              },
+            ]}
+          />
+        </>
       }
       action={<NewTrail />}
       footer={
@@ -184,9 +270,20 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
         when={matches().length}
         fallback={
           props.loading ? (
-            <LoadingState label="Loading Trails" />
+            <LoadingState label="Loading Iterate" />
+          ) : q().trim() || filters() ? (
+            <Empty
+              title="No Matching Iterates"
+              action={
+                filters() ? (
+                  <Button variant="secondary" onClick={() => setShown(NO_FILTERS)}>
+                    Use Default
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
-            <Empty>{q().trim() ? "No trails match." : "No trails."}</Empty>
+            <Empty>No iterates.</Empty>
           )
         }
       >
