@@ -125,6 +125,8 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if len(sent) != 1 || sent[0].URL != "/images/90" || sent[0].ThumbnailURL != "/api/media/90/thumb" {
 		t.Fatalf("bad job notification: %+v", sent)
 	}
+	publish("job.failed", store.Job{ID: 22, Kind: "image", RetryAt: 1})
+	empty()
 	publish("job.failed", job)
 	flush()
 	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation failed" || sent[1].URL != "/images" {

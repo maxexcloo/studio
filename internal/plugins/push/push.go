@@ -135,8 +135,9 @@ func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender 
 
 func (s *Service) job(account int64, kind string, value any) {
 	job, ok := value.(store.Job)
-	// Dream's background work reports through its own notices.
-	if !ok || job.Background() {
+	// Dream's background work reports through its own notices, and a failure Studio retries by
+	// itself reports only if the retry fails too.
+	if !ok || job.Background() || job.RetryAt != 0 {
 		return
 	}
 	gallery := "/images"
