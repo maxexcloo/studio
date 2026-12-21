@@ -118,9 +118,11 @@ func (s *service) validSettings(p personal, state accountState, patch map[string
 type accountState struct {
 	// Paused is whether Dream is stopped for the account: by its pause, or by the administrator's
 	// override turning Dream off for everyone.
-	Paused    bool     `json:"paused"`
-	Status    string   `json:"status"`
-	Error     string   `json:"error,omitempty"`
+	Paused bool   `json:"paused"`
+	Status string `json:"status"`
+	Error  string `json:"error"`
+	// ResumesAt is when a waiting Dream resumes, in Unix milliseconds, or 0 when unknown.
+	ResumesAt int64    `json:"resumesAt"`
 	Settings  personal `json:"settings"`
 	Effective personal `json:"effective"`
 	Version   int64    `json:"-"`
@@ -143,8 +145,8 @@ func (a accountState) provider(kind string) store.Provider {
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
 	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
 	var saved []byte
-	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
-		Scan(&a.Paused, &a.Status, &a.Error, &a.Version, &saved)
+	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,resumes_at,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
+		Scan(&a.Paused, &a.Status, &a.Error, &a.ResumesAt, &a.Version, &saved)
 	fresh := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !fresh {
 		return a, err
@@ -218,7 +220,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 			locked = append(locked, "paused")
 		}
 		_, tomorrow := localDay(now)
-		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error,
+		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error, "resumesAt": state.ResumesAt,
 			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(state),
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
@@ -359,7 +361,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 			return err
 		}
 		state.follow(s.settings)
-		state.Status, state.Error = learning, ""
+		state.Status, state.Error, state.ResumesAt = learning, "", 0
 		if state.off {
 			state.Status = off
 		} else if state.Paused {
@@ -371,7 +373,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,settings) VALUES (?,?,?,?)
 			ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused,status=excluded.status,settings=excluded.settings,
-			error='',version=version+1`, a.ID, state.own, state.Status, string(settings))
+			error='',resumes_at=0,version=version+1`, a.ID, state.own, state.Status, string(settings))
 		return err
 	})
 	if refused, ok := errors.AsType[invalid](err); ok {

@@ -39,3 +39,25 @@ test("A paused, empty Dream offers Resume @shared", async ({ page }) => {
   await resume.click();
   await resumed;
 });
+
+test("An empty Dream says why it waits and when it resumes @shared", async ({ page }) => {
+  await page.route("**/api/plugins/dream/cards?*", (route) =>
+    route.fulfill({ json: { cards: [] } }),
+  );
+  await page.route("**/api/plugins/dream/state", async (route) => {
+    const json = await (await route.fetch()).json();
+    const resumesAt = Date.now() + 3_600_000;
+    await route.fulfill({
+      json: {
+        ...json,
+        paused: false,
+        status: "quota_reached",
+        error: "Cloud Limit Reached",
+        resumesAt,
+      },
+    });
+  });
+  await open(page, "/dream");
+  await expect(page.getByText("No More Images")).toBeVisible();
+  await expect(page.getByText(/Cloud Limit Reached · Resumes \d\d:\d\d/)).toBeVisible();
+});

@@ -1,5 +1,7 @@
 import { For, Show } from "solid-js";
 
+import type { DreamState } from "../../data/plugins/dream/queries";
+import { dateTime, timeLabel } from "../../lib/format";
 import { useDreamState, useResetLimit, type DreamKind } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Progress } from "../../ui/progress";
@@ -13,11 +15,23 @@ const KINDS = [
 
 const STATUS: Record<string, string> = {
   exploring: "Exploring",
-  learning: "Making something",
-  offline: "Waiting for models",
-  quota_reached: "Limit reached",
-  waiting: "Waiting for the queue",
+  learning: "Making Something",
+  offline: "Waiting for Models",
+  quota_reached: "Limit Reached",
+  waiting: "Waiting for the Queue",
 };
+
+const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateString();
+
+/** What Dream is doing or why it waits, with when it resumes where known, such as "Cloud Limit Reached · Resumes 11:00". */
+export function statusOf(state: DreamState) {
+  if (state.paused) return "Paused";
+  const reason = state.error || STATUS[state.status] || STATUS.waiting;
+  const at = state.resumesAt;
+  return at > Date.now()
+    ? `${reason} · Resumes ${sameDay(at) ? timeLabel(at) : dateTime(at)}`
+    : reason;
+}
 
 /** Lifts today's limit for one kind. */
 export function ResetLimit(props: { kind: DreamKind }) {
@@ -37,8 +51,6 @@ export function ResetLimit(props: { kind: DreamKind }) {
 /** What Dream is doing and how much of each kind's daily limit is used, with Reset Limit unless the administrator's ceiling is reached; the kind switch counts the cards ready. */
 export function DreamStatus() {
   const state = useDreamState();
-  const status = () =>
-    state.data.paused ? "Paused" : state.data.error || STATUS[state.data.status] || STATUS.waiting;
   const kinds = () =>
     KINDS.filter(
       (k) =>
@@ -56,7 +68,7 @@ export function DreamStatus() {
   return (
     <Sheet open={statusOpen()} onOpenChange={setStatusOpen} title="Dream Status" placement="right">
       <div class="space-y-5">
-        <p class="text-sm text-muted">{status()}</p>
+        <p class="text-sm text-muted">{statusOf(state.data)}</p>
         <For each={kinds()}>
           {(k) => (
             <div class="space-y-2">

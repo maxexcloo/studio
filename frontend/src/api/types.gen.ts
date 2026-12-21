@@ -921,7 +921,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "hardCeiling": boolean; "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+    response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "hardCeiling": boolean; "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
     transport: "json";
   };
   "GET /api/plugins/library/duplicates/{kind}": {
@@ -2468,7 +2468,7 @@ export interface StudioEventMap {
   "dream.project": { "action": string; "id": number; } | { "action": string; "project": DreamProject | null; } | { "action": string; "project": DreamProject; };
   "dream.proposal": DreamProposal | { "cleared": number; };
   "dream.quota": { "allocation": DreamAllocation; } | { "kind": string; "quota": DreamQuota; };
-  "dream.state": DreamAccountState | { "error": string; "status": string; };
+  "dream.state": DreamAccountState | { "error": string; "resumesAt": number; "status": string; };
   "gallery.collection.deleted": { "id": string; };
   "gallery.collection.saved": StoreCollection;
   "gallery.purged": { "ids": Array<number> | null; };
@@ -2736,7 +2736,7 @@ export type CompareVariation = { "axis": string; "base": CompareVariantInput; "l
 
 export type CompareVariationInput = { "axis": string; "base": CompareVariantInputInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
-export type DreamAccountState = { "effective": DreamPersonal; "error"?: string; "paused": boolean; "settings": DreamPersonal; "status": string; };
+export type DreamAccountState = { "effective": DreamPersonal; "error": string; "paused": boolean; "resumesAt": number; "settings": DreamPersonal; "status": string; };
 
 export type DreamAllocation = { "imageLimit": number | null; "videoLimit": number | null; };
 
