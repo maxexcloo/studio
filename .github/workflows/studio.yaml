@@ -33,21 +33,29 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      pull-requests: read
     outputs:
+      image: ${{ steps.compare.outputs.image }}
       new: ${{ steps.compare.outputs.new }}
       run: ${{ steps.compare.outputs.run }}
     steps:
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           released="$(gh release view --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2> /dev/null || true)"
           new=true
           [[ "$released" != "$GITHUB_SHA" ]] || new=false
           run=true
           [[ "$GITHUB_EVENT_NAME" != schedule || "$new" == true ]] || run=false
-          echo "new=$new" >> "$GITHUB_OUTPUT"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
+          # A pull request builds the images only when it changes what they're built from, such as a base image.
+          image=true
+          if [[ -n "$PR" ]]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
+            grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
+          fi
+          printf '%s\n' "image=$image" "new=$new" "run=$run" >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
@@ -105,7 +113,7 @@ jobs:
   image:
     name: Image
     needs: due
-    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
+    if: needs.due.outputs.image == 'true' && needs.due.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -239,9 +247,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          jq -e --arg event "$GITHUB_EVENT_NAME" '[.browser, .check] + if $event == "pull_request" then [] else [.image, .race] end
-            | all(.result == "success")' <<< "$RESULTS" > /dev/null
+        # Each job's own condition decides whether it runs; Release still needs Image to succeed.
+        run: jq -e 'all(.result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
 
   release:
     name: Release
