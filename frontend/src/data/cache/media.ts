@@ -42,7 +42,7 @@ const chronological = (filter: MediaFilter) =>
   !filter.sort || filter.sort === "newest" || filter.sort === "oldest";
 
 /** Whether the item belongs in a list with this filter, or undefined when only the server knows. */
-export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
+function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
   const from = instant(filter.from);
   const until = instant(filter.until);
   const models = [filter.model ?? []].flat();
@@ -81,7 +81,7 @@ export function matches(filter: MediaFilter, item: StoreMedia): boolean | undefi
 }
 
 /** Whether a sorts before b in a list with this filter. */
-export function before(filter: MediaFilter) {
+function before(filter: MediaFilter) {
   const direction = filter.sort === "oldest" ? -1 : 1;
   return (a: StoreMedia, b: StoreMedia) =>
     direction * (a.createdAt - b.createdAt || a.id - b.id) > 0;

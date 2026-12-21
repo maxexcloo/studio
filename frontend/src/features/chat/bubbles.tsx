@@ -19,7 +19,7 @@ import { Tool } from "./tool";
 import { VersionSteps } from "./versions";
 
 /** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
-export const Fold = (props: { label: string; text: string; busy?: boolean }) => {
+const Fold = (props: { label: string; text: string; busy?: boolean }) => {
   let details!: HTMLDetailsElement;
   return (
     <details ref={details} class="group below-bars text-sm text-muted">

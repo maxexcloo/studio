@@ -209,7 +209,7 @@ export type CivitaiBookmarkChange = {
 const key = (b: { kind: string; id: number }) => `${b.kind}:${b.id}`;
 type Bookmarks = StudioResponse<"GET /api/plugins/civitai/bookmarks">;
 /** The bookmarks as a change leaves them, shown before Studio answers. */
-export function changed(now: Bookmarks, change: CivitaiBookmarkChange, at: number): Bookmarks {
+function changed(now: Bookmarks, change: CivitaiBookmarkChange, at: number): Bookmarks {
   const edits = new Map(change.items.map((i) => [key(i), i]));
   const have = now.items ?? [];
   if (change.remove) return { ...now, items: have.filter((b) => !edits.has(key(b))) };

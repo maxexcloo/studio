@@ -46,7 +46,7 @@ export const bandSpeed = (x: number, width: number) =>
   (GIVE * width * width) / (width + GIVE * Math.abs(x)) ** 2;
 
 /** The space between two pages in px, as a paged UIScrollView's gutter. */
-export const GAP = 16;
+const GAP = 16;
 /** Release speed in px/s that counts as a flick. */
 const FLICK = 240;
 /** The least a flick travels, in px. */

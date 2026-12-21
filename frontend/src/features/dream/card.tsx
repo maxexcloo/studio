@@ -101,7 +101,7 @@ type FaceProps = {
 const FILL_CROP = 0.15;
 
 /** Whether media of this shape fills a box of that shape (width over height), within FILL_CROP. */
-export const fills = (media: Pick<StoreMedia, "width" | "height">, box: number) => {
+const fills = (media: Pick<StoreMedia, "width" | "height">, box: number) => {
   const ratio = media.width / media.height;
   return box > 0 && ratio > 0 && 1 - Math.min(ratio / box, box / ratio) <= FILL_CROP;
 };

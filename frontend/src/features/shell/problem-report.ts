@@ -8,7 +8,7 @@ export type ProblemContext = {
   target?: string;
 };
 
-export type MarkedProblem = ProblemContext & {
+type MarkedProblem = ProblemContext & {
   id: number;
   note: string;
   markedAt: number;

@@ -105,7 +105,7 @@ export const tileGap = () => ({ theme: 6, compact: 4, standard: 6, comfortable: 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);
 systemDark.addEventListener("change", () => setPrefersDark(systemDark.matches));
-export const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode === "dark");
+const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode === "dark");
 
 /** Keeps the root's theme attributes in step; index.html sets them before first paint. */
 createRoot(() => {

@@ -42,7 +42,7 @@ const grouped = <T extends string>(of: Record<T, string>, groups: T[][]) =>
     g.map((value, i) => ({ value, label: of[value], divider: gi > 0 && i === 0 })),
   );
 
-export const SAVED_SORTS = {
+const SAVED_SORTS = {
   saved: "Last Saved",
   new: "Newest",
   title: "Title A–Z",

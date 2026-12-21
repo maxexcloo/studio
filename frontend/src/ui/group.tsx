@@ -9,7 +9,7 @@ import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
 /** A list's heading: its title or count, with any note or action at the right. */
-export const Heading = (props: { children?: JSX.Element; action?: JSX.Element }) => (
+const Heading = (props: { children?: JSX.Element; action?: JSX.Element }) => (
   <div class="flex min-h-8 items-end justify-between gap-3 px-4 pt-3 pb-2">
     <h3 class="text-xs text-muted">{props.children}</h3>
     {props.action}

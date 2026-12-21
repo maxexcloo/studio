@@ -44,7 +44,7 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
   const kind = { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""];
   return [kind, m.duration ? duration(m.duration) : ""].filter(Boolean).join(" · ");
 }
-export const place = (box: Box) => ({
+const place = (box: Box) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
   width: `${box.width}px`,

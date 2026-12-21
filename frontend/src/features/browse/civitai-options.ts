@@ -56,10 +56,10 @@ export const LAYOUTS = [
   { value: "grid", label: "Grid" },
   { value: "masonry", label: "Masonry" },
 ] as const;
-export type Layout = (typeof LAYOUTS)[number]["value"];
+type Layout = (typeof LAYOUTS)[number]["value"];
 
 /** A filter by something of Civitai's own, shown by its name. */
-export type Named = { id: number; name: string };
+type Named = { id: number; name: string };
 export type View = {
   tab: Tab;
   modelSort: string;
