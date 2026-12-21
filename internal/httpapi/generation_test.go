@@ -93,8 +93,11 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 	if err := json.Unmarshal(done.data, &complete); err != nil || complete.ID != job.ID || len(complete.Results) != 1 {
 		t.Fatalf("unexpected result: %s", done.data)
 	}
+	// A resumed stream replays what was saved after the queued event, not passing previews.
 	tracker := stream(t, f, queued.id)
-	eventOf(t, tracker, "job.partial")
+	if ev := until(t, tracker, func(ev event) bool { return ev.kind == "job.partial" || ev.kind == "media.created" }); ev.kind != "media.created" {
+		t.Fatalf("a preview was replayed: %s", ev.data)
+	}
 
 	second := submit(t, f, "image")
 	eventOf(t, tracker, "job.done") // Replays the first completion.

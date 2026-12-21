@@ -8,6 +8,10 @@ import (
 
 const replayCount = 128
 
+// liveOnly are frequent progress events that later saved events supersede, so they reach open
+// streams without crowding the replay a reconnecting stream resumes from.
+var liveOnly = map[string]bool{"job.step": true, "job.partial": true}
+
 type Event struct {
 	ID   string
 	Type string
@@ -91,10 +95,15 @@ func (h *Hub) Publish(account int64, kind string, value any) error {
 	ev := Event{ID: rand.Text(), Type: kind, Data: data}
 	h.mu.Lock()
 	f := h.account(account)
-	f.cursor = ev.ID
-	if len(f.replay) < replayCount {
+	switch {
+	case liveOnly[kind]:
+		// It carries the last replayable ID, so a stream resumes from there.
+		ev.ID = f.cursor
+	case len(f.replay) < replayCount:
+		f.cursor = ev.ID
 		f.replay = append(f.replay, ev)
-	} else {
+	default:
+		f.cursor = ev.ID
 		f.start = f.replay[f.next].ID
 		f.replay[f.next] = ev
 		f.next = (f.next + 1) % replayCount
