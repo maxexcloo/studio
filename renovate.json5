@@ -3,7 +3,7 @@
   extends: ["github>maxexcloo/dotfiles//renovate/default.json5"],
   // npm 12 fails lockfile generation for Tailwind's bundled oxide-wasm32-wasi
   // with EALLOWREMOTE (https://github.com/npm/cli/issues/9800).
-  constraints: { npm: "<12" },
+  constraints: { npm: "<13" },
   // Refresh lockfiles weekly rather than on every Renovate run.
   lockFileMaintenance: { schedule: ["* 0-5 * * 1"] },
 }
