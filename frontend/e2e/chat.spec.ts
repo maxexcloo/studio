@@ -140,7 +140,7 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   const id = await chatRuns(request, title, [unique("A green kite")]);
   await openChat(page, { id, title });
   // A result's actions show with its message's, on hover or once it's tapped.
-  await withActions(page, "1 Image");
+  await withActions(page, "Generated 1 Image");
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
   for (const name of ["More Like This", "Run Again", "Edit", "Animate", "Upscale"])
     await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();

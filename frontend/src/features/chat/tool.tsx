@@ -1,31 +1,43 @@
 import { useNavigate } from "@solidjs/router";
-import { ChevronDown, CircleAlert, Sparkles } from "lucide";
+import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Sparkles, SquarePen } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
+import { thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
-import { useChatTools } from "../../queries/chat";
-import { useMediaList } from "../../queries/media";
+import { useChatTools, useRunCall } from "../../queries/chat";
+import { fetchItem, useMediaList } from "../../queries/media";
 import { modelName, useModels } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
+import { composeDraft, recreate, updateDraft } from "../composer/draft";
 import type { useItemActions } from "../gallery/actions";
+import { type CallInputs, callInputs, callVerbs } from "./call";
+import { CallEditor } from "./call-editor";
 import { Results, useJobs } from "./results";
-import { toolArguments, toolOutcome, toolTitle } from "./tools";
+import { toolArguments, toolOutcome, toolSummary, toolTitle } from "./tools";
 
 type SharedActions = ReturnType<typeof useItemActions>;
 
 /**
- * One tool call in a reply: a generation as one card of what it makes, a lookup as one quiet line
- * naming it, and any other call as a card whose arguments, and the media a call such as Search
- * Gallery found, fold away under its name with how many it found. `chat` names the chat whose
- * media stands in for a result the call no longer has; `actions` shows the results' actions.
+ * One tool call in a reply: a call that makes something as one card of what it made with and
+ * makes, which can run again; a lookup as one quiet line that unfolds what it read; and any other
+ * call as a card whose arguments, and the media a call such as Search Gallery found, fold away
+ * under its name with how many it found. `chat` names the chat whose media stands in for a result
+ * the call no longer has; `actions` shows the results' actions.
  */
 export function Tool(props: {
   name: string;
   arguments?: string;
   result?: string;
+  /** The conversation and the call's ID, for running it again; `busy` while a reply runs. */
+  conversation: string;
+  callId: string;
+  busy: boolean;
   chat?: string;
   actions: boolean;
   itemActions?: SharedActions;
@@ -34,8 +46,8 @@ export function Tool(props: {
   const tools = useChatTools();
   const outcome = createMemo(() => toolOutcome(props.result));
   const [open, setOpen] = createSignal(false);
-  const title = () =>
-    (tools.isSuccess ? tools.data?.[props.name]?.title : undefined) ?? toolTitle(props.name);
+  const listed = () => (tools.isSuccess ? tools.data?.[props.name] : undefined);
+  const title = () => listed()?.title ?? toolTitle(props.name);
   const state = () => {
     if (props.result === undefined) return "busy";
     if (outcome().error) return "failed";
@@ -49,18 +61,26 @@ export function Tool(props: {
     return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
   };
   const args = createMemo(() => (open() ? toolArguments(props.arguments) : []));
+  const read = createMemo(() => (open() && lookup() ? toolSummary(props.result) : []));
   const failed = () => state() === "failed";
   // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
   const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
   return (
     <Show
-      when={!outcome().jobs.length}
+      when={!outcome().jobs.length && !listed()?.rerun}
       fallback={
         <Errored fallback={null}>
           <Loading fallback={null}>
             <Generation
-              media={outcome().media}
-              jobs={outcome().jobs}
+              name={props.name}
+              title={title()}
+              arguments={props.arguments}
+              pending={props.result === undefined}
+              outcome={outcome()}
+              rerun={!!listed()?.rerun}
+              conversation={props.conversation}
+              callId={props.callId}
+              busy={props.busy}
               actions={props.actions}
               itemActions={props.itemActions}
               followUps={props.followUps}
@@ -69,123 +89,158 @@ export function Tool(props: {
         </Errored>
       }
     >
-      <Show
-        when={!lookup()}
-        fallback={
-          <p class="flex min-h-6 min-w-0 items-center gap-2 text-sm text-muted">
-            <Show when={state() !== "busy"} fallback={<Spinner />}>
-              <Icon of={Sparkles} class="size-4 shrink-0" />
-            </Show>
-            <span class="min-w-0 truncate">{title()}</span>
-          </p>
+      <div
+        class={
+          lookup()
+            ? "min-w-0"
+            : "max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3"
         }
       >
-        <div class="max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
-          <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
-            <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm font-medium">
-              <Show when={state() !== "busy"} fallback={<Spinner />}>
-                <Icon
-                  of={failed() ? CircleAlert : Sparkles}
-                  class={["size-4 shrink-0", failed() ? "text-danger" : "text-muted"]}
-                />
-              </Show>
-              <span class="shrink-0">{title()}</span>
-              <Show when={detail()}>
-                <span
-                  class={[
-                    "min-w-0 truncate font-normal",
-                    outcome().error ? "text-danger" : "text-muted",
-                  ]}
-                  title={detail()}
-                >
-                  {detail()}
-                </span>
-              </Show>
-              <Show when={foundLabel()}>
-                <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
-              </Show>
-              <span class="flex-1" />
+        <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary
+            class={[
+              "flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm",
+              lookup() ? "text-muted hover:text-foreground" : "font-medium",
+            ]}
+          >
+            <Show when={state() !== "busy"} fallback={<Spinner />}>
               <Icon
-                of={ChevronDown}
-                class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+                of={failed() ? CircleAlert : Sparkles}
+                class={["size-4 shrink-0", failed() ? "text-danger" : "text-muted"]}
               />
-            </summary>
-            <Show when={open()}>
-              <div class="space-y-2 pt-2 pl-6">
-                <Show when={args().length}>
-                  <dl class="space-y-0.5 text-xs">
-                    <For each={args()}>
-                      {([key, value]) => (
-                        <div class="flex gap-3">
-                          <dt class="w-24 shrink-0 text-muted">{key}</dt>
-                          <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
-                        </div>
-                      )}
-                    </For>
-                  </dl>
-                </Show>
-                <Show when={found().length}>
-                  <Errored fallback={null}>
-                    <Loading fallback={null}>
-                      <Results
-                        media={found()}
-                        jobs={[]}
-                        itemActions={props.itemActions}
-                        followUps={props.followUps}
-                        small
-                      />
-                    </Loading>
-                  </Errored>
-                </Show>
-              </div>
             </Show>
-          </details>
-          <Show when={props.chat}>
-            {(chat) => (
-              <Errored fallback={null}>
-                <Loading fallback={null}>
-                  <ChatMedia
-                    chat={chat()}
-                    itemActions={props.itemActions}
-                    followUps={props.followUps}
-                  />
-                </Loading>
-              </Errored>
-            )}
+            <span class={lookup() ? "min-w-0 truncate" : "shrink-0"}>{title()}</span>
+            <Show when={detail()}>
+              <span
+                class={[
+                  "min-w-0 truncate font-normal",
+                  outcome().error ? "text-danger" : "text-muted",
+                ]}
+                title={detail()}
+              >
+                {detail()}
+              </span>
+            </Show>
+            <Show when={foundLabel()}>
+              <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
+            </Show>
+            <span class={lookup() ? "" : "flex-1"} />
+            <Icon
+              of={ChevronDown}
+              class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <Show when={open()}>
+            <div class="space-y-2 pt-2 pl-6">
+              <Lines lines={args()} />
+              <Show when={read().length}>
+                <div class="space-y-0.5">
+                  <p class="text-xs font-medium text-muted">Found</p>
+                  <Lines lines={read()} />
+                </div>
+              </Show>
+              <Show when={found().length}>
+                <Errored fallback={null}>
+                  <Loading fallback={null}>
+                    <Results
+                      media={found()}
+                      jobs={[]}
+                      itemActions={props.itemActions}
+                      followUps={props.followUps}
+                      small
+                    />
+                  </Loading>
+                </Errored>
+              </Show>
+            </div>
           </Show>
-        </div>
-      </Show>
+        </details>
+        <Show when={props.chat}>
+          {(chat) => (
+            <Errored fallback={null}>
+              <Loading fallback={null}>
+                <ChatMedia
+                  chat={chat()}
+                  itemActions={props.itemActions}
+                  followUps={props.followUps}
+                />
+              </Loading>
+            </Errored>
+          )}
+        </Show>
+      </div>
     </Show>
   );
 }
 
+/** Named lines, as a call's arguments or what it read. */
+const Lines = (props: { lines: [string, string][] }) => (
+  <Show when={props.lines.length}>
+    <dl class="space-y-0.5 text-xs">
+      <For each={props.lines}>
+        {([key, value]) => (
+          <div class="flex gap-3">
+            <dt class="w-24 shrink-0 text-muted">{key}</dt>
+            <dd class="min-w-0 break-words whitespace-pre-wrap">{value}</dd>
+          </div>
+        )}
+      </For>
+    </dl>
+  </Show>
+);
+
 /**
- * A generation as one card: what it makes, its model and shape, and Open for the gallery narrowed
- * to what it made, then its results, which open the viewer.
+ * A call that makes something as one card: what it is making or made, with its model and shape,
+ * and Open for the gallery narrowed to what it made; then its prompts, LoRAs and the items it
+ * starts from, why it failed, and its results, which open the viewer. Its menu runs it again,
+ * changes it first or opens it in the Composer; admins can unfold its arguments.
  */
 function Generation(props: {
-  media: StoreMedia[];
-  jobs: number[];
+  name: string;
+  title: string;
+  arguments?: string;
+  pending: boolean;
+  outcome: ReturnType<typeof toolOutcome>;
+  rerun: boolean;
+  conversation: string;
+  callId: string;
+  busy: boolean;
   actions: boolean;
   itemActions?: SharedActions;
   followUps?: () => StoreJob[];
 }) {
   const models = useModels();
+  const me = useMe();
   const navigate = useNavigate();
-  const jobs = useJobs(() => props.jobs);
+  const run = useRunCall();
+  const [editing, setEditing] = createSignal(false);
+  const inputs = createMemo(() => callInputs(props.name, props.arguments));
+  const jobs = useJobs(() => props.outcome.jobs);
   const known = createMemo(() => jobs.list().filter((j): j is StoreJob => !!j));
-  const running = () => jobs.loading() || known().some((j) => busy.has(j.status));
+  const running = () => props.pending || jobs.loading() || known().some((j) => busy.has(j.status));
   const failed = () =>
-    !running() && known().length > 0 && known().every((j) => j.status === "failed");
+    !!props.outcome.error ||
+    (!running() && known().length > 0 && known().every((j) => j.status === "failed"));
   const made = () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : []));
+  const name = (id: string) => modelName(models.isSuccess ? models.data : undefined, id);
+  const label = () => {
+    const [doing, done] = callVerbs(props.name);
+    const what = madeLabel(known());
+    if (!known().length) return running() ? doing : props.title;
+    if (running()) return `${doing} ${what}`;
+    return failed() ? `${what} Failed` : `${done} ${what}`;
+  };
   const shape = () => {
     const s = known()[0]?.requestSummary;
-    return s?.aspectRatio ?? s?.size?.replace("x", "×");
+    return s?.aspectRatio ?? s?.size?.replace("x", "×") ?? inputs()?.aspect;
   };
   const detail = () =>
     [
+      props.outcome.person && "Run by You",
       ...new Set(
-        known().map((j) => modelName(models.isSuccess ? models.data : undefined, j.model)),
+        known().length
+          ? known().map((j) => name(j.model))
+          : [inputs()?.model && name(inputs()!.model)],
       ),
       shape(),
     ]
@@ -197,6 +252,46 @@ function Generation(props: {
         .map((r) => r.id)
         .join(",")}`,
     );
+  const toComposer = async (i: CallInputs) => {
+    if (props.name === "reuse" || props.name === "more_like_this") {
+      recreate(await fetchItem(i.items[0]!));
+      if (i.prompts[0]) updateDraft({ prompt: i.prompts[0] });
+    } else
+      composeDraft(i.kind, {
+        prompt: i.prompts[0] ?? "",
+        ...(i.model && { model: i.model }),
+        ...(i.aspect && { aspect: i.aspect }),
+        ...(i.count && { count: i.count }),
+        loras: i.loras.map((l) => ({
+          name: l.name,
+          strength: l.strength ?? 1,
+          enabled: true,
+        })),
+        references: props.name === "animate" ? i.items.slice(0, 1) : i.items,
+      });
+    navigate("/create");
+  };
+  const menu = (i: CallInputs): MenuItem[] => [
+    {
+      label: "Edit & Run…",
+      icon: <Icon of={Pencil} />,
+      disabled: props.busy,
+      onSelect: () => setEditing(true),
+    },
+    {
+      label: "Run Again",
+      icon: <Icon of={RefreshCw} />,
+      disabled: props.busy || run.isPending,
+      onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
+    },
+    {
+      label: "Open in Composer",
+      divider: true,
+      icon: <Icon of={SquarePen} />,
+      disabled: !i.items.length && !i.prompts.length,
+      onSelect: () => void toComposer(i),
+    },
+  ];
   return (
     <div class="max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
       <div class="flex min-h-8 min-w-0 items-center gap-2 text-sm">
@@ -206,22 +301,123 @@ function Generation(props: {
         <Show when={failed()}>
           <Icon of={CircleAlert} class="size-4 shrink-0 text-danger" />
         </Show>
-        <span class="shrink-0 font-medium">{madeLabel(known())}</span>
+        <span class="shrink-0 font-medium">{label()}</span>
         <span class="min-w-0 flex-1 truncate text-muted">{detail()}</span>
         <Show when={made().length}>
-          <Button variant="ghost" size="sm" class="-my-1 -mr-1 shrink-0" onClick={open}>
+          <Button variant="ghost" size="sm" class="-my-1 shrink-0" onClick={open}>
             Open
           </Button>
         </Show>
+        <Show when={props.rerun && inputs()}>
+          {(i) => (
+            <Menu
+              label="Call Actions"
+              placement="bottom-end"
+              items={() => menu(i())}
+              trigger={(t) => (
+                <Button
+                  {...t}
+                  variant="ghost"
+                  size="sm"
+                  label="Call Actions"
+                  class="-my-1 -mr-1 shrink-0 text-muted"
+                >
+                  <Icon of={Ellipsis} />
+                </Button>
+              )}
+            />
+          )}
+        </Show>
       </div>
-      <Results
-        media={props.media}
-        jobs={props.jobs}
-        resolvedJobs={jobs.list}
-        actions={props.actions}
-        itemActions={props.itemActions}
-        followUps={props.followUps}
-      />
+      <Show when={inputs()}>{(i) => <Inputs inputs={i()} />}</Show>
+      <Show when={props.outcome.error}>
+        {(error) => <p class="text-sm text-danger">{error()}</p>}
+      </Show>
+      <Show when={props.outcome.jobs.length}>
+        <Results
+          media={props.outcome.media}
+          jobs={props.outcome.jobs}
+          resolvedJobs={jobs.list}
+          actions={props.actions}
+          itemActions={props.itemActions}
+          followUps={props.followUps}
+        />
+      </Show>
+      <Show when={isAdmin(me) && props.arguments}>
+        {(raw) => (
+          <details class="group text-xs text-muted">
+            <summary class="flex min-h-6 cursor-pointer list-none items-center gap-1 hover:text-foreground">
+              Details
+              <Icon
+                of={ChevronDown}
+                class="size-4 shrink-0 transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <pre class="mt-1 overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {pretty(raw())}
+            </pre>
+          </details>
+        )}
+      </Show>
+      <Show when={editing() && inputs()}>
+        {(i) => (
+          <CallEditor
+            chat={props.conversation}
+            call={{ id: props.callId, name: props.name, arguments: props.arguments }}
+            inputs={i()}
+            onClose={() => setEditing(false)}
+          />
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** A call's arguments laid out for reading. */
+const pretty = (json: string) => {
+  try {
+    return JSON.stringify(JSON.parse(json), null, 2);
+  } catch {
+    return json;
+  }
+};
+
+/** What a call makes with: its prompts (three, then Show More), LoRAs and the items it starts from. */
+function Inputs(props: { inputs: CallInputs }) {
+  const [all, setAll] = createSignal(false);
+  const prompts = () => (all() ? props.inputs.prompts : props.inputs.prompts.slice(0, 3));
+  const more = () => props.inputs.prompts.length - 3;
+  return (
+    <div class="space-y-1.5">
+      <For each={prompts()}>
+        {(p) => <p class="line-clamp-3 text-sm break-words text-muted">{p}</p>}
+      </For>
+      <Show when={more() > 0}>
+        <Button variant="ghost" size="sm" class="-ml-2" onClick={() => setAll(!all())}>
+          {all() ? "Show Less" : `Show More (${more()})`}
+        </Button>
+      </Show>
+      <Show when={props.inputs.loras.length || props.inputs.items.length}>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <For each={props.inputs.items}>
+            {(id) => (
+              <img
+                src={thumbUrl({ id })}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+                class="size-8 rounded-tile object-cover"
+              />
+            )}
+          </For>
+          <For each={props.inputs.loras}>
+            {(l) => (
+              <Chip size="sm">{l.strength === undefined ? l.name : `${l.name} ${l.strength}`}</Chip>
+            )}
+          </For>
+        </div>
+      </Show>
     </div>
   );
 }

@@ -360,6 +360,10 @@ export const animate = (m: StoreMedia, prompt = "") =>
     parentId: m.id,
   });
 
+/** Open in Composer for a chat's call: a fresh draft of a kind with the call's settings. */
+export const composeDraft = (kind: Kind, patch: Partial<Draft>) =>
+  replaceDraft(kind, { ...fresh(kind), ...patch });
+
 /** Prefills the draft from a failed or past job (Edit in Composer). */
 export function fromJob(job: {
   kind: string;
