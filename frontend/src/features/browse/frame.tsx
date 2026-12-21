@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowDownUp, RefreshCw, Search, SquareCheck, X } from "lucide";
+import { ArrowDownUp, RefreshCw, SquareCheck, X } from "lucide";
 import { createEffect, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
@@ -34,7 +34,7 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`). The controls (`tools`, then Select and Refresh) end the second
+ * Studio, then where it is (`strip`). The controls (`tools`, Refresh, then Select last) end the second
  * line on desktop; phones float them over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
@@ -49,7 +49,7 @@ export function Frame(props: {
   selection?: JSX.Element;
   children: JSX.Element;
 }) {
-  let pane: HTMLDivElement | undefined, field: HTMLDivElement | undefined;
+  let pane: HTMLDivElement | undefined;
   const scroller = () => (desktop() ? pane : documentScroller());
   onSettled(() => scrollsOnStatusTap(scroller));
   // A page or layer beneath may take the window as it loads, so Browse takes it back while it shows.
@@ -89,7 +89,7 @@ export function Frame(props: {
         {/* As tall and inset as Studio's top bar, so the mark keeps its place switching between them. */}
         <div data-line class="flex h-[3.75rem] items-center gap-2 px-3 md:px-4">
           <Wordmark />
-          <div ref={field} class="flex min-w-0 flex-1 items-center">
+          <div class="flex min-w-0 flex-1 items-center">
             <NoticeSlot class="flex-1">{props.search}</NoticeSlot>
           </div>
           <Button
@@ -108,8 +108,8 @@ export function Frame(props: {
           <Show when={desktop() && props.onRefresh}>
             <div class="flex shrink-0 items-center gap-1">
               {props.tools}
-              {select()}
               {refresh()}
+              {select()}
             </div>
           </Show>
         </div>
@@ -130,15 +130,8 @@ export function Frame(props: {
             <Floating>
               <ActionBar page>
                 {props.tools}
-                {select()}
-                <Button
-                  variant="ghost"
-                  label="Search"
-                  onClick={() => field?.querySelector("input")?.focus({ preventScroll: true })}
-                >
-                  <Icon of={Search} />
-                </Button>
                 {refresh()}
+                {select()}
               </ActionBar>
             </Floating>
           </Show>
