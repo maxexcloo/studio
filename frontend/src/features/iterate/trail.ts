@@ -42,7 +42,12 @@ export const seedOf = (ref: string) => Number(ref.split(":")[2]) || undefined;
 /** Every trail's steps: sets of pictures, newest first, so the newest names the account's latest trail. */
 export const trails = { "origin-ref-prefix": "trail:", kind: "image" };
 /** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
-export const trailSteps = (ref: string) => ({ "origin-ref": ref, verdict: "any", limit: "12" });
+export const trailSteps = (ref: string) => ({
+  "origin-ref": ref,
+  verdict: "any",
+  review: "any",
+  limit: "12",
+});
 // The latest trail as Studio lists it; one picked or started in this page; one for an account with none.
 export const [latestTrail, setLatestTrail] = createSignal<string>();
 const [chosen, setChosen] = createSignal<string>();

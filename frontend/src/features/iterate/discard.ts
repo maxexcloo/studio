@@ -77,7 +77,7 @@ export function useDiscard(steps: () => Step[] = () => []) {
     const found = await Promise.all(
       refs.map(async (ref) => {
         const list = await api.request("GET /api/media", {
-          query: { "origin-ref": ref, verdict: "any", ids: "true" },
+          query: { "origin-ref": ref, verdict: "any", review: "any", ids: "true" },
         });
         return { ref, ids: list.ids ?? [] };
       }),

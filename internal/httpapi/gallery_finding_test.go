@@ -517,6 +517,17 @@ func TestGalleryListsChosenItemsInOrder(t *testing.T) {
 	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any"); !slices.Equal(got, []int64{items[2]}) {
 		t.Fatalf("any verdict: %v", got)
 	}
+	exec(t, f, "UPDATE media SET review = 'archived' WHERE id = ?", items[2])
+	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any"); len(got) != 0 {
+		t.Fatalf("an archived item listed without asking: %v", got)
+	}
+	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any&review=any"); !slices.Equal(got, []int64{items[2]}) {
+		t.Fatalf("any review: %v", got)
+	}
+	exec(t, f, "UPDATE media SET deleted_at = 1 WHERE id = ?", items[2])
+	if got := ids(t, f, "/api/media?origin-ref=talk&verdict=any&review=any"); len(got) != 0 {
+		t.Fatalf("a deleted item listed: %v", got)
+	}
 	request(t, f, "GET", "/api/media?id=x", "", nil, 400).Body.Close()
 }
 
