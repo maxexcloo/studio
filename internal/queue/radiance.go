@@ -498,6 +498,9 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				}
 			case "queued":
 				reporter.Waiting()
+				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
+					return cmp.Or(yerr, context.Canceled)
+				}
 				if err := reporter.checkHold(ctx, reason); err != nil {
 					return err
 				}
