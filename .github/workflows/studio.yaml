@@ -32,12 +32,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       image: ${{ steps.compare.outputs.image }}
       new: ${{ steps.compare.outputs.new }}
       run: ${{ steps.compare.outputs.run }}
+      tested: ${{ steps.compare.outputs.tested }}
     steps:
       - id: compare
         env:
@@ -55,12 +57,18 @@ jobs:
             files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
             grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
           fi
-          printf '%s\n' "image=$image" "new=$new" "run=$run" >> "$GITHUB_OUTPUT"
+          # A release of a commit whose push run passed needs only its build, not the tests again.
+          tested=false
+          if [[ "$GITHUB_EVENT_NAME" != push && "$GITHUB_EVENT_NAME" != pull_request && "$new" == true ]]; then
+            passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow studio.yaml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)"
+            [[ "$passed" == 0 ]] || tested=true
+          fi
+          printf '%s\n' "image=$image" "new=$new" "run=$run" "tested=$tested" >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
     needs: due
-    if: needs.due.outputs.run == 'true'
+    if: needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -86,7 +94,7 @@ jobs:
   race:
     name: Race (${{ matrix.packages }})
     needs: due
-    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true'
+    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -199,7 +207,7 @@ jobs:
   browser:
     name: Browser (${{ matrix.project }})
     needs: due
-    if: needs.due.outputs.run == 'true'
+    if: needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
