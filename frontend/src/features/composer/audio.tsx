@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 
 import { queries } from "../../data/core";
 import { gated } from "../../queries/gate";
-import { Choice, PickerChip } from "../../ui/picker-chip";
+import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea, TextField } from "../../ui/text-field";
 import { draft, updateDraft } from "./draft";
 import { FieldClear } from "./field-clear";
@@ -48,7 +48,7 @@ export function DurationChip() {
         narrow
       >
         {(close) => (
-          <div class="-mx-3">
+          <div class={CHOICES}>
             <Choice
               on={!draft().seconds}
               onClick={() => {
@@ -91,7 +91,7 @@ export function VoiceChip() {
     <Show when={caps()?.voice || caps()?.voiceLibrary}>
       <PickerChip label="Voice" text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}>
         {(close) => (
-          <div class="-mx-3">
+          <div class={CHOICES}>
             <Choice
               on={!draft().voice}
               onClick={() => {

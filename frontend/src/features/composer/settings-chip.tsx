@@ -5,7 +5,7 @@ import { MAX_IMAGE_COUNT } from "../../api/types.gen";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
+import { CHOICES, Choice, PickerChip, UseDefault } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { Stepper } from "../../ui/stepper";
@@ -32,23 +32,21 @@ export function CountChip() {
   return (
     <PickerChip label="Count" text={name(count())} narrow>
       {(close) => (
-        <>
-          <div class="-mx-3">
-            <For each={taps()}>
-              {(n) => (
-                <Choice
-                  on={count() === n}
-                  onClick={() => {
-                    updateDraft({ count: n });
-                    close();
-                  }}
-                >
-                  {name(n)}
-                </Choice>
-              )}
-            </For>
-          </div>
-          <div class="mt-2 border-t border-separator pt-3 *:justify-between">
+        <div class={CHOICES}>
+          <For each={taps()}>
+            {(n) => (
+              <Choice
+                on={count() === n}
+                onClick={() => {
+                  updateDraft({ count: n });
+                  close();
+                }}
+              >
+                {name(n)}
+              </Choice>
+            )}
+          </For>
+          <div class="mt-1 border-t border-separator px-3 pt-3 *:justify-between in-data-popover:pb-3">
             <Stepper
               label="Custom"
               value={count()}
@@ -57,7 +55,7 @@ export function CountChip() {
               onChange={(count) => updateDraft({ count })}
             />
           </div>
-        </>
+        </div>
       )}
     </PickerChip>
   );
@@ -92,7 +90,7 @@ export function LengthChip() {
     <Show when={choices().length}>
       <PickerChip label="Length" text={`${seconds()} s`} narrow>
         {(close) => (
-          <div class="-mx-3">
+          <div class={CHOICES}>
             <For each={choices()} keyed={false}>
               {(s) => (
                 <Choice

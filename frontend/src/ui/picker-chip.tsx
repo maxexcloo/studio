@@ -37,6 +37,12 @@ type ChipProps = {
 /** True while the chip row has outgrown its line, so chips with an icon drop their names. */
 export const CompactChips = createContext<() => boolean>(() => false);
 
+/**
+ * A popup's list of choices, its rows reaching 4px from the popup's edges on every side; on a
+ * phone's sheet only the sides, under the sheet's header.
+ */
+export const CHOICES = "-mx-3 in-data-popover:-my-3";
+
 /** A picker chip, as the composer's: a button that opens its picker, anchored on desktop and a sheet on phones. */
 export function PickerChip(props: ChipProps) {
   const compact = useContext(CompactChips);

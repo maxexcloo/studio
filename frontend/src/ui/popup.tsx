@@ -101,6 +101,7 @@ export function Popup(props: PopupProps) {
                 </div>
               </Show>
               <div
+                data-popover
                 class={[
                   "min-h-0 flex-1 px-4 pb-4",
                   props.untitled ? "pt-4" : "pt-2",

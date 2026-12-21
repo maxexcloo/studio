@@ -8,7 +8,7 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { Choice, PickerChip } from "../../ui/picker-chip";
+import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, Ideas, Suggested, Templates } from "./assistant-parts";
@@ -94,7 +94,7 @@ function Tools() {
         }
       >
         {(close) => (
-          <div class="-mx-3">
+          <div class={CHOICES}>
             <Choice on={review.first()} onClick={review.toggle}>
               Review Prompt
             </Choice>
