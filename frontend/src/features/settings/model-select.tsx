@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import type { MediaModel } from "../../queries/models";
-import { PickerChip, UseDefault } from "../../ui/picker-chip";
+import { PickerChip } from "../../ui/picker-chip";
 import { Dot, ModelList } from "../composer/model-list";
 import { modelLabel } from "../composer/profile";
 
@@ -22,10 +22,9 @@ export function ModelSelect(props: {
     <PickerChip
       label={props.label}
       tall
-      titled
       shrink
       disabled={props.disabled}
-      actions={<UseDefault disabled={!props.value} onClick={() => props.onChange(undefined)} />}
+      useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
       text={
         <span class="flex min-w-0 items-center gap-1.5">
           <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
