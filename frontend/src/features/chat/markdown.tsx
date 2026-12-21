@@ -109,34 +109,36 @@ function List(props: { list: Tokens.List }) {
 
 function Table(props: { table: Tokens.Table }) {
   return (
-    <table>
-      <thead>
-        <tr>
-          <For each={props.table.header} keyed={false}>
-            {(c) => (
-              <th style={{ "text-align": c().align ?? undefined }}>
-                <Inline tokens={c().tokens} />
-              </th>
+    <div class="overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            <For each={props.table.header} keyed={false}>
+              {(c) => (
+                <th style={{ "text-align": c().align ?? undefined }}>
+                  <Inline tokens={c().tokens} />
+                </th>
+              )}
+            </For>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={props.table.rows} keyed={false}>
+            {(row) => (
+              <tr>
+                <For each={row()} keyed={false}>
+                  {(c) => (
+                    <td style={{ "text-align": c().align ?? undefined }}>
+                      <Inline tokens={c().tokens} />
+                    </td>
+                  )}
+                </For>
+              </tr>
             )}
           </For>
-        </tr>
-      </thead>
-      <tbody>
-        <For each={props.table.rows} keyed={false}>
-          {(row) => (
-            <tr>
-              <For each={row()} keyed={false}>
-                {(c) => (
-                  <td style={{ "text-align": c().align ?? undefined }}>
-                    <Inline tokens={c().tokens} />
-                  </td>
-                )}
-              </For>
-            </tr>
-          )}
-        </For>
-      </tbody>
-    </table>
+        </tbody>
+      </table>
+    </div>
   );
 }
 

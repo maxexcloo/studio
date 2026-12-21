@@ -45,7 +45,8 @@ export function DownloadRow(props: { download: AgentDownload }) {
           <Progress value={pct()} label={`Downloading ${d().name}`} />
         </Show>
         <p class="truncate text-xs text-muted">
-          {d().error ?? `${bytes(d().received)} of ${bytes(d().total ?? 0)} · ${d().directory}`}
+          {d().error ??
+            `${bytes(d().received)} of ${bytes(d().total ?? 0)} · ${FOLDERS[d().directory] ?? d().directory}`}
         </p>
       </div>
       <Show

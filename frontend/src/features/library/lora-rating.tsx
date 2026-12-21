@@ -29,7 +29,9 @@ export function LoraRating(props: { name: string }) {
           aria-pressed={String(pick(1).checked)}
           onClick={pick(1).onSelect}
         >
-          <Icon of={DISLIKE} class={pick(1).checked ? "text-foreground" : "text-muted"} />
+          <Show when={pick(1).checked} fallback={<Icon of={DISLIKE} />}>
+            <Icon of={DISLIKE} class="pop fill-danger text-danger" />
+          </Show>
         </Button>
       </div>
     </Show>

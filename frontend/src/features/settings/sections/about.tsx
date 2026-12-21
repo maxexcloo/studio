@@ -66,8 +66,8 @@ export default function About() {
                 {d().singleUser
                   ? "Single User"
                   : d().signIn === "oidc"
-                    ? "Single sign-on"
-                    : "Studio passwords"}
+                    ? "Single Sign-On"
+                    : "Studio Passwords"}
               </span>
             </Row>
             <Row label="Plugins" stack>

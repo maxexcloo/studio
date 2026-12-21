@@ -24,10 +24,10 @@ export default function SignIn() {
   const banner = () => BANNERS[search["sign-in"] ?? ""];
   return (
     <main class="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4 pt-[env(safe-area-inset-top)] pb-(--safe-bottom)">
-      <div class="flex items-center gap-2.5 text-2xl font-semibold tracking-[-0.055em]">
+      <div class="flex items-center gap-2.5">
         <Mark class="h-7" />
-        <span>
-          Studio<span class="text-brand">.</span>
+        <span class="text-2xl leading-none font-[750] tracking-[-0.03em] whitespace-nowrap font-stretch-[112%]">
+          Studio.
         </span>
       </div>
       <Show when={banner()}>
