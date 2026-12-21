@@ -273,6 +273,19 @@ body {
       transition-duration: var(--duration-base);
     }
   }
+  /* What Show More reveals grows open the same way as it mounts. */
+  :root:not([data-motion="off"]) .expand {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    overflow-clip-margin: 0.25rem;
+    transition:
+      block-size var(--duration-base) var(--ease-out),
+      opacity var(--duration-base) var(--ease-out);
+    @starting-style {
+      block-size: 0;
+      opacity: 0;
+    }
+  }
 }
 
 /* An icon is 16px, 20px on touch screens; a size class on the icon overrides it. */

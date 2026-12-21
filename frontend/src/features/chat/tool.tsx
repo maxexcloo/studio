@@ -382,16 +382,20 @@ const pretty = (json: string) => {
   }
 };
 
+const prompt = (p: string) => <p class="line-clamp-3 text-sm break-words text-muted">{p}</p>;
+
 /** What a call makes with: its prompts (three, then Show More), LoRAs and the items it starts from. */
 function Inputs(props: { inputs: CallInputs }) {
   const [all, setAll] = createSignal(false);
-  const prompts = () => (all() ? props.inputs.prompts : props.inputs.prompts.slice(0, 3));
   const more = () => props.inputs.prompts.length - 3;
   return (
     <div class="space-y-1.5">
-      <For each={prompts()}>
-        {(p) => <p class="line-clamp-3 text-sm break-words text-muted">{p}</p>}
-      </For>
+      <For each={props.inputs.prompts.slice(0, 3)}>{prompt}</For>
+      <Show when={all()}>
+        <div class="expand space-y-1.5">
+          <For each={props.inputs.prompts.slice(3)}>{prompt}</For>
+        </div>
+      </Show>
       <Show when={more() > 0}>
         <Button variant="ghost" size="sm" class="-ml-2" onClick={() => setAll(!all())}>
           {all() ? "Show Less" : `Show More (${more()})`}

@@ -127,9 +127,14 @@ export function Preview<T>(props: {
   const limit = () => props.limit ?? 3;
   return (
     <>
-      <For each={all() ? props.items : props.items.slice(0, limit())} fallback={props.fallback}>
+      <For each={props.items.slice(0, limit())} fallback={props.fallback}>
         {(item) => props.children(item)}
       </For>
+      <Show when={all() && props.items.length > limit()}>
+        <div class="expand divide-y divide-separator">
+          <For each={props.items.slice(limit())}>{(item) => props.children(item)}</For>
+        </div>
+      </Show>
       <Show when={props.items.length > limit()}>
         <div class="py-1.5">
           <Button

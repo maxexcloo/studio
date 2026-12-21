@@ -140,11 +140,14 @@ export function StepView(props: {
         </Show>
         <div class="flex items-start gap-2">
           <h2 class="min-w-0 flex-1 text-sm font-medium">
-            {/* A long prompt shows two lines; a tap shows the rest. */}
+            {/* A long prompt shows two lines; a tap grows it open to show the rest. */}
             <button
               type="button"
               aria-expanded={open() ? "true" : "false"}
-              class={["text-left", { "line-clamp-2": !open() }]}
+              class={[
+                "overflow-clip text-left motion-safe:transition-[max-height] motion-safe:[interpolate-size:allow-keywords] duration-(--duration-base) ease-(--ease-out)",
+                open() ? "max-h-max" : "line-clamp-2 max-h-[2lh]",
+              ]}
               onClick={() => setOpen(!open())}
             >
               {heading(props.step)}
