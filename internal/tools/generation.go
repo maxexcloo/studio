@@ -291,7 +291,25 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 	}
 	var problems []string
 	if len(missing) > 0 {
-		problems = append(problems, model+" has no LoRA named "+strings.Join(missing, ", "))
+		var models struct{ Data []struct{ ID string } }
+		if raw, err := s.Radiance.Models(ctx); err == nil {
+			_ = json.Unmarshal(raw, &models)
+		}
+		loraIDs := make([]string, len(list.Data))
+		for i, l := range list.Data {
+			loraIDs[i] = l.ID
+		}
+		for _, name := range missing {
+			if slices.ContainsFunc(models.Data, func(m struct{ ID string }) bool { return m.ID == name }) {
+				problems = append(problems, name+" is a model, not a LoRA; name it in models")
+				continue
+			}
+			problem := model + " has no LoRA named " + name
+			if near := resembling(name, loraIDs); len(near) > 0 {
+				problem += "; did you mean " + strings.Join(near, " or ") + "?"
+			}
+			problems = append(problems, problem)
+		}
 	}
 	if len(misfits) > 0 {
 		problems = append(problems, strings.Join(misfits, ", ")+" doesn't fit "+model)
@@ -478,16 +496,15 @@ func unknownModels(err error, entries []modelEntry, kind string, models []string
 			continue
 		}
 		var near []string
-		want := strings.ToLower(model)
 		for _, e := range entries {
-			id, name := strings.ToLower(e.ID), strings.ToLower(e.name)
-			if strings.Contains(id, want) || strings.Contains(name, want) || strings.Contains(want, id) {
+			if len(resembling(model, []string{e.ID, e.name})) > 0 {
 				near = append(near, e.ID)
 			}
 		}
+		near = near[:min(len(near), 5)]
 		problem := fmt.Sprintf("there is no %s model %q", kind, model)
 		if len(near) > 0 {
-			problem += "; did you mean " + strings.Join(near[:min(len(near), 3)], " or ") + "?"
+			problem += "; did you mean " + strings.Join(near, " or ") + "?"
 		}
 		problems = append(problems, problem)
 	}
@@ -495,6 +512,18 @@ func unknownModels(err error, entries []modelEntry, kind string, models []string
 		return err
 	}
 	return invalid(strings.Join(problems, "; ") + "; use an id from the models tool")
+}
+
+// resembling are up to five of candidates that contain want or that want contains, ignoring case.
+func resembling(want string, candidates []string) []string {
+	var near []string
+	want = strings.ToLower(want)
+	for _, c := range candidates {
+		if lower := strings.ToLower(c); c != "" && (strings.Contains(lower, want) || strings.Contains(want, lower)) {
+			near = append(near, c)
+		}
+	}
+	return near[:min(len(near), 5)]
 }
 
 func (s services) catalogue(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
