@@ -83,6 +83,8 @@ type wireRoute struct {
 	input, output  map[string]bool
 	visited        map[*types.Func]bool
 	queryKeys      map[types.Object][]string
+	// requestQuery holds the url.Values that hold the request's query, not one Studio builds.
+	requestQuery map[types.Object]bool
 }
 
 var routeParameters = regexp.MustCompile(`\{([^{}]+)\}`)
@@ -90,7 +92,8 @@ var routeParameters = regexp.MustCompile(`\{([^{}]+)\}`)
 func (g *generator) writeRoute(out *bytes.Buffer, r route) error {
 	method, path, _ := strings.Cut(r.pattern, " ")
 	w := &wireRoute{method: method, media: "json", query: map[string]string{}, headers: map[string]string{},
-		input: map[string]bool{}, output: map[string]bool{}, visited: map[*types.Func]bool{}, queryKeys: map[types.Object][]string{}}
+		input: map[string]bool{}, output: map[string]bool{}, visited: map[*types.Func]bool{}, queryKeys: map[types.Object][]string{},
+		requestQuery: map[types.Object]bool{}}
 	g.handler(w, r.source, r.handler)
 	switch {
 	case path == "/api/events":
@@ -190,6 +193,14 @@ func (g *generator) inspect(w *wireRoute, pkg *packages.Package, body *ast.Block
 			g.call(w, pkg, n)
 		}
 		switch n := node.(type) {
+		case *ast.AssignStmt:
+			if len(n.Lhs) == len(n.Rhs) {
+				for i, rhs := range n.Rhs {
+					if id, ok := n.Lhs[i].(*ast.Ident); ok && w.fromRequest(pkg, rhs) {
+						w.requestQuery[pkg.TypesInfo.ObjectOf(id)] = true
+					}
+				}
+			}
 		case *ast.BlockStmt:
 			for _, stmt := range n.List {
 				if a, ok := stmt.(*ast.AssignStmt); ok && len(a.Lhs) == 1 && len(a.Rhs) == 1 {
@@ -218,6 +229,17 @@ func (g *generator) inspect(w *wireRoute, pkg *packages.Package, body *ast.Block
 			}
 			return false
 		case *ast.RangeStmt:
+			// for _, name := range []string{"sort", "tag"} { q.Get(name) }
+			if id, ok := n.Value.(*ast.Ident); ok {
+				if lit, ok := n.X.(*ast.CompositeLit); ok {
+					for _, elt := range lit.Elts {
+						if key := literal(pkg, elt); key != "" {
+							obj := pkg.TypesInfo.ObjectOf(id)
+							w.queryKeys[obj] = append(w.queryKeys[obj], key)
+						}
+					}
+				}
+			}
 			if id, ok := n.Key.(*ast.Ident); ok {
 				if lit, ok := n.X.(*ast.CompositeLit); ok {
 					for _, elt := range lit.Elts {
@@ -231,7 +253,7 @@ func (g *generator) inspect(w *wireRoute, pkg *packages.Package, body *ast.Block
 				}
 			}
 		case *ast.IndexExpr:
-			if t := pkg.TypesInfo.TypeOf(n.X); t != nil && t.String() == "net/url.Values" {
+			if w.fromRequest(pkg, n.X) {
 				if key := literal(pkg, n.Index); key != "" {
 					w.query[key] = "string | string[]"
 				}
@@ -336,10 +358,10 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 			keys = w.queryKeys[pkg.TypesInfo.ObjectOf(id)]
 		}
 		for _, key := range keys {
-			switch pkg.TypesInfo.TypeOf(s.X).String() {
-			case "net/url.Values":
+			switch {
+			case w.fromRequest(pkg, s.X):
 				w.query[key] = "string"
-			case "net/http.Header":
+			case requestHeader(pkg, s.X):
 				w.headers[key] = "string"
 			}
 		}
@@ -366,11 +388,37 @@ func (g *generator) call(w *wireRoute, pkg *packages.Package, n *ast.CallExpr) {
 	if f == nil || f.Pkg() == nil || f.Pkg().Path() != pkg.PkgPath {
 		return
 	}
+	params := f.Signature().Params()
 	for _, arg := range n.Args {
 		t := pkg.TypesInfo.TypeOf(arg)
-		if t != nil && (t.String() == "*net/http.Request" || t.String() == "net/url.Values" || t.String() == "net/http.ResponseWriter") {
+		if t != nil && (t.String() == "*net/http.Request" || w.fromRequest(pkg, arg) || t.String() == "net/http.ResponseWriter") {
+			for j, arg := range n.Args {
+				if j < params.Len() && w.fromRequest(pkg, arg) {
+					w.requestQuery[params.At(j)] = true
+				}
+			}
 			g.method(w, f)
 			break
 		}
 	}
+}
+
+// fromRequest reports whether e is the request's query: r.URL.Query() or a value holding it.
+func (w *wireRoute) fromRequest(pkg *packages.Package, e ast.Expr) bool {
+	switch n := e.(type) {
+	case *ast.ParenExpr:
+		return w.fromRequest(pkg, n.X)
+	case *ast.Ident:
+		return w.requestQuery[pkg.TypesInfo.ObjectOf(n)]
+	case *ast.CallExpr:
+		s, ok := n.Fun.(*ast.SelectorExpr)
+		return ok && s.Sel.Name == "Query" && pkg.TypesInfo.TypeOf(s.X).String() == "*net/url.URL"
+	}
+	return false
+}
+
+// requestHeader reports whether e is the request's own headers, not an upstream response's.
+func requestHeader(pkg *packages.Package, e ast.Expr) bool {
+	s, ok := e.(*ast.SelectorExpr)
+	return ok && s.Sel.Name == "Header" && pkg.TypesInfo.TypeOf(s.X).String() == "*net/http.Request"
 }

@@ -127,7 +127,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient}
+	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
@@ -310,7 +310,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			}
 		}
 	}
-	s.Media.WarmRemoteThumbs(s.Context, covers, fetchRendition)
+	s.Media.WarmRemoteThumbs(s.Context, covers, s.fetchRendition)
 	plugin.JSON(w, 200, map[string]any{"items": items, "hasNext": hasNext, "nextCursor": nextCursor})
 }
 

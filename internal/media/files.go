@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -43,6 +45,8 @@ type Files struct {
 	queued   []string
 	requests int
 	remote   remoteThumbs
+	// Public fetches URL imports.
+	Public *http.Client
 	// hashing bounds the ThumbHashes made while thumbnails are served.
 	hashing chan struct{}
 }
@@ -64,7 +68,7 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 	}
 	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
 		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1),
-		remote: remoteThumbs{warming: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2)}
+		remote: remoteThumbs{warming: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2), Public: remote.PublicMediaClient()}
 	return f, nil
 }
 

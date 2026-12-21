@@ -30,7 +30,7 @@ func (f *Files) ImportURL(ctx context.Context, account int64, raw string) (store
 	if err != nil {
 		return store.Media{}, ImportError{400, "Invalid media URL"}
 	}
-	res, err := remote.PublicMediaClient.Do(req)
+	res, err := f.Public.Do(req)
 	if err != nil {
 		return store.Media{}, ImportError{502, "Could not fetch the media URL"}
 	}
