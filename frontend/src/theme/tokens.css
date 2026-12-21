@@ -236,6 +236,8 @@
   --dock-floor: var(--page-inset);
   --dock-bottom: max(var(--dock-floor), max(0px, calc(env(safe-area-inset-bottom) - var(--kb))));
   --dock-clear: calc(4.5rem + var(--dock-bottom));
+  /* Chat's and Create's composers alike, as wide as Chat's reading column. */
+  --composer-width: 46rem;
   --card-surface: var(--surface);
   --tooltip-delay: 600ms;
 

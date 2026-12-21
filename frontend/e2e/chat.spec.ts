@@ -296,3 +296,13 @@ test("On a phone, a long reply's actions stay in reach once it is tapped", async
   await reply.getByRole("button", { name: "Copy", exact: true }).tap();
   await expect(reply.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
 });
+
+test("Chat's and Create's composers share one width @shared", async ({ page, request }) => {
+  await open(page, "/create");
+  const create = (await page.getByRole("form", { name: "Composer", exact: true }).boundingBox())!;
+  await openChat(page, await createChat(request, "Composer width"));
+  const chat = await messageBox(page).evaluate(
+    (e) => e.closest("form > div")!.getBoundingClientRect().width,
+  );
+  expect(Math.round(chat)).toBe(Math.round(create.width));
+});
