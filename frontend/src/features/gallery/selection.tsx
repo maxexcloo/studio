@@ -123,14 +123,14 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last.
   const overflow = (): MenuItem[] => [
     selectNone,
-    ...sections(["create", "share", "record", "delete"]),
+    ...sections(["create", "record", "share", "delete"]),
   ];
   // Right-click while selecting offers everything the bar does.
   setSelectionMenu(() => () => [
     { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
     { label: "Select All", icon: icon(SquareCheckBig), onSelect: () => void selectAll(props.kind) },
     selectNone,
-    ...sections(["create", "rate", "share", "record", "delete"]),
+    ...sections(["create", "rate", "record", "share", "delete"]),
   ]);
   onCleanup(() => setSelectionMenu(undefined));
 
@@ -186,7 +186,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           }
         >
           <For
-            each={[...groups().share, ...groups().record, ...groups().delete]}
+            each={[...groups().record, ...groups().share, ...groups().delete]}
             keyed={(i) => i.label}
           >
             {(i) => <BarAction item={i()} />}

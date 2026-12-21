@@ -59,26 +59,34 @@ export const editItems = (sel: Applied): MenuItem[] =>
     sel,
     (m) => sel.actions.menus.edit(m, false),
     (i) => i.checked !== undefined || !!i.section?.includes("Model"),
-  ).filter((i) => !i.label.includes("Composer") && i.label !== "Custom…");
+  ).filter(
+    (i) => !i.label.includes("Composer") && i.label !== "Custom…" && i.label !== "Paint Mask…",
+  );
 
 export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
   { label: "2×", onSelect: each((m) => actions.upscale(m, { scale: 2 })) },
   { label: "4×", onSelect: each((m) => actions.upscale(m, { scale: 4 })) },
 ];
 
-export const recreateItems = (sel: Applied, each: Each): MenuItem[] => [
-  ...applied(sel, sel.actions.menus.recreate, () => false).filter((i) => i.label === "Recreate On"),
-  {
-    label: "Run Again",
-    disabled: !sel.picked.some((m) => m.prompt),
-    onSelect: each((m) => m.prompt && sel.actions.again(m)),
-  },
-  {
-    label: "Run Again, Same Seed",
-    disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
-    onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
-  },
-];
+export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
+  const base = applied(sel, sel.actions.menus.recreate, () => false);
+  const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
+  return [
+    ...base.filter((i) => i.label === "Recreate On"),
+    {
+      label: "Run Again",
+      icon: iconOf("Run Again"),
+      disabled: !sel.picked.some((m) => m.prompt),
+      onSelect: each((m) => m.prompt && sel.actions.again(m)),
+    },
+    {
+      label: "Run Again, Same Seed",
+      icon: iconOf("Run Again, Same Seed"),
+      disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
+      onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
+    },
+  ];
+};
 
 /** Compare, for 2 to 26 selected images, opening the comparison it makes. */
 export function useCompareSelected() {
