@@ -17,11 +17,10 @@ const action = (page: Page, name: string) =>
   page.locator("[data-chrome]").getByRole("toolbar").getByRole("button", { name, exact: true });
 const viewer = (page: Page) => page.getByRole("dialog", { name: "Viewer", exact: true });
 
-/** Reddit's places: beside the posts on desktop, in a sheet on phones. */
+/** Reddit's places, opened from Places in its bar. */
 async function places(page: Page) {
-  if (!isPhone(page)) return browser(page).getByRole("navigation", { name: "Places" });
   await browser(page).getByRole("button", { name: "Places", exact: true }).click();
-  return page.getByRole("dialog", { name: "Places", exact: true });
+  return page.getByRole("navigation", { name: "Places" });
 }
 
 /** Opens a subreddit whose posts are this run's alone, so what it saves or imports is new. */

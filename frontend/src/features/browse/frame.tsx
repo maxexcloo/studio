@@ -41,8 +41,6 @@ export function Frame(props: {
   search?: JSX.Element;
   strip?: JSX.Element;
   tools?: JSX.Element;
-  /** A column beside the content on desktop, scrolling on its own. */
-  rail?: JSX.Element;
   selecting?: boolean;
   onSelecting?: () => void;
   onRefresh?: () => void;
@@ -116,11 +114,6 @@ export function Frame(props: {
         </div>
       </header>
       <div class="flex min-h-0 flex-1">
-        <Show when={desktop() && props.rail}>
-          <aside class="w-60 shrink-0 overflow-y-auto overscroll-contain px-2 pb-6">
-            {props.rail}
-          </aside>
-        </Show>
         <div
           ref={pane}
           data-browse-scroller

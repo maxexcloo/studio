@@ -1,13 +1,4 @@
-import {
-  ArrowLeft,
-  Ellipsis,
-  ExternalLink,
-  House,
-  ListPlus,
-  PanelLeft,
-  Pencil,
-  Star,
-} from "lucide";
+import { ArrowLeft, Ellipsis, ExternalLink, House, ListPlus, Compass, Pencil, Star } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
@@ -19,8 +10,8 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
+import { Popup } from "../../ui/popup";
 import { Segmented } from "../../ui/segmented";
-import { Sheet } from "../../ui/sheet";
 import { SortButton } from "./frame";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { compact } from "./reddit-cards";
@@ -395,19 +386,23 @@ export function Strip(props: {
   );
 }
 
-/** Reddit's controls: a phone's Places, which desktop keeps beside the posts, then Sort and View. */
+/** Reddit's controls: Places, then Sort and View. */
 export function Tools(props: Sorting & { reddit: Reddit }) {
-  const [picking, setPicking] = createSignal(false);
   return (
     <>
-      <Show when={!desktop()}>
-        <Button variant="ghost" label="Places" onClick={() => setPicking(true)}>
-          <Icon of={PanelLeft} />
-        </Button>
-        <Sheet open={picking()} onOpenChange={setPicking} title="Places" tall>
-          <Places reddit={props.reddit} onPick={() => setPicking(false)} />
-        </Sheet>
-      </Show>
+      <Popup
+        title="Places"
+        placement="bottom-end"
+        class="w-72"
+        tall
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label="Places">
+            <Icon of={Compass} />
+          </Button>
+        )}
+      >
+        {(close) => <Places reddit={props.reddit} onPick={close} />}
+      </Popup>
       <SortControls savedSort={props.savedSort} onSavedSort={props.onSavedSort} />
       <ViewPopup />
     </>
