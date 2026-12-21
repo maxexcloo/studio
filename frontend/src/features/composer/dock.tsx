@@ -20,7 +20,6 @@ import { useUploadReferences } from "../../queries/composer";
 import { fetchItem } from "../../queries/media";
 import { rereadModels, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { fadeIn } from "../../theme/motion";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { LoadingState, Spinner } from "../../ui/empty";
@@ -161,10 +160,6 @@ export function Dock() {
       shown = text;
     },
   );
-  // Collapsing fades the compact dock in, as expanding brings the panel in.
-  createEffect(expanded, (on, was) => {
-    if (!on && was) fadeIn(form);
-  });
   // Desktops type straight away, caret at the end; phones focus only on a tap, so the keyboard stays down.
   createEffect(open, (o) => {
     if (o && desktop())
