@@ -1,30 +1,91 @@
-import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { useFirstFrame } from "../../lib/reveal";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
+import { Ring, Tick } from "../../ui/selection-bar";
 import { SCROLLS } from "./picker";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */
 const OPENING = 24;
+const KEYS: Record<string, number | "row"> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: "row",
+  ArrowDown: "row",
+};
 
-/** The items to pick from, named by what they are, with an upload tile first when given; picked ones show their slot number. */
+/**
+ * The items to pick from, named by what they are, as gallery tiles: a tap picks or takes back one,
+ * Shift picks the run from the last one tapped, and a mouse dragged across tiles picks the run
+ * swept once let go. Arrow keys move between tiles and Space previews one.
+ */
 export function Grid(props: {
   label: string;
-  filter: { kind?: string; origin?: string; q?: string; sort?: string; verdict?: string };
+  filter: {
+    kind?: string;
+    origin?: string;
+    q?: string;
+    sort?: string;
+    verdict?: string;
+    seed?: string;
+  };
   picked: number[];
-  onPick: (m: StoreMedia) => void;
-  /** Space previews a tile. */
-  onPreview: (id: number) => void;
-  upload?: JSX.Element;
+  /** Numbers the ticks, where the order of what is picked matters. */
+  numbered?: boolean;
+  /** Every slot is filled, so an item not yet picked can't be. */
+  full?: boolean;
+  /** Picks the items, or takes them back. */
+  onPick: (items: StoreMedia[], add: boolean) => void;
+  onPreview: (m: StoreMedia) => void;
 }) {
   const list = useMediaList(() => props.filter);
   const framed = useFirstFrame();
   const items = createMemo(() => (framed() ? list.items() : list.items().slice(0, OPENING)));
   const slotOf = createMemo(() => new Map(props.picked.map((id, i) => [id, i])));
+  const picked = (m: StoreMedia) => slotOf().has(m.id);
+  // The run a mouse is sweeping, shown as it would end; it is picked once let go.
+  const [sweep, setSweep] = createSignal<{ from: number; to: number; add: boolean } | null>(null);
+  let anchor = -1;
+  const run = (a: number, b: number) => items().slice(Math.min(a, b), Math.max(a, b) + 1);
+  const swept = (i: number) => {
+    const s = sweep();
+    return !!s && s.from !== s.to && i >= Math.min(s.from, s.to) && i <= Math.max(s.from, s.to);
+  };
+  const indexOf = (e: Event) =>
+    Number((e.target as Element).closest<HTMLElement>("[data-index]")?.dataset.index ?? -1);
+  const release = () => {
+    const s = sweep();
+    if (!s) return;
+    setSweep(null);
+    if (s.from === s.to) return;
+    anchor = s.to;
+    props.onPick(run(s.from, s.to), s.add);
+  };
+  window.addEventListener("pointerup", release);
+  window.addEventListener("pointercancel", release);
+  onCleanup(() => {
+    window.removeEventListener("pointerup", release);
+    window.removeEventListener("pointercancel", release);
+  });
+  const tap = (e: MouseEvent, i: number) => {
+    const m = items()[i];
+    const add = !picked(m);
+    if (add && props.full) return;
+    if (e.shiftKey && anchor >= 0 && anchor !== i) props.onPick(run(anchor, i), add);
+    else props.onPick([m], add);
+    anchor = i;
+  };
+  const move = (e: KeyboardEvent, i: number) => {
+    const by = KEYS[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+    const to = i + (by === "row" ? (e.key === "ArrowUp" ? -columns : columns) : by);
+    grid.querySelector<HTMLElement>(`[data-index="${to}"]`)?.focus();
+  };
   // A signal, as a cached list can have a next page before the sentinel mounts.
   const [more, setMore] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
   let grid!: HTMLDivElement;
@@ -48,13 +109,22 @@ export function Grid(props: {
       ref={grid}
       role="group"
       aria-label={props.label}
+      onPointerDown={(e) => {
+        const i = indexOf(e);
+        if (e.pointerType === "touch" || e.button || e.shiftKey || i < 0) return;
+        setSweep({ from: i, to: i, add: !picked(items()[i]) });
+      }}
+      onPointerOver={(e) => {
+        const s = sweep(),
+          i = indexOf(e);
+        if (s && i >= 0 && i !== s.to) setSweep({ ...s, to: i });
+      }}
       // Rows as tall as their tiles: WebKit would squeeze auto rows of clipped tiles into the max height.
       class={[
-        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5",
+        "grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-1.5 select-none",
         SCROLLS,
       ]}
     >
-      {props.upload}
       <For
         each={items()}
         keyed={(m) => m.id}
@@ -64,28 +134,40 @@ export function Grid(props: {
           </Empty>
         }
       >
-        {(m) => {
+        {(m, i) => {
           const at = () => slotOf().get(m().id) ?? -1;
+          const on = () => (swept(i()) ? sweep()!.add : at() >= 0);
+          const blocked = () => at() < 0 && !!props.full;
           return (
             <button
               type="button"
+              data-index={i()}
               aria-label={m().title || `Picture ${m().id}`}
               aria-pressed={at() >= 0 ? "true" : "false"}
-              onClick={() => props.onPick(m())}
+              aria-disabled={blocked() ? "true" : undefined}
+              onClick={(e) => tap(e, i())}
               onKeyDown={(e) => {
-                if (e.key !== " ") return;
+                if (e.key !== " ") return move(e, i());
                 e.preventDefault();
-                props.onPreview(m().id);
+                props.onPreview(m());
               }}
               onKeyUp={(e) => e.key === " " && e.preventDefault()}
               style={{ background: placeholderOf(m()) }}
-              class="relative aspect-square overflow-hidden rounded-md bg-media no-callout outline-offset-2 aria-pressed:outline-2 aria-pressed:outline-foreground"
+              class="relative aspect-square overflow-hidden rounded-tile bg-media no-callout outline-none transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
             >
-              <img src={thumbUrl(m())} alt="" decoding="async" class="size-full object-cover" />
-              <Show when={at() >= 0}>
-                <span class="tick absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-foreground text-xs text-background tabular-nums">
-                  {at() + 1}
-                </span>
+              <img
+                src={thumbUrl(m())}
+                alt=""
+                decoding="async"
+                draggable="false"
+                class="size-full object-cover"
+              />
+              <Tick
+                on={on()}
+                n={props.numbered && at() >= 0 && !swept(i()) ? at() + 1 : undefined}
+              />
+              <Show when={on()}>
+                <Ring />
               </Show>
             </button>
           );

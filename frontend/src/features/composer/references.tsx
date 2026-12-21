@@ -1,16 +1,16 @@
-import { ImagePlus, Upload } from "lucide";
+import { ImagePlus } from "lucide";
 import { createMemo, createSignal, flush, For, Loading, Show, untrack } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
 import { undoable } from "../../lib/undo";
-import { desktop } from "../../lib/viewport";
 import { useUploadReferences } from "../../queries/composer";
-import { LoadingState, Spinner } from "../../ui/empty";
+import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
+import { TabList } from "../../ui/tabs";
 import {
   addItemReference,
   composer,
@@ -21,7 +21,7 @@ import {
 } from "./draft";
 import { ChosenHeading, PickerColumns, PickerSwitch, SCROLLS } from "./picker";
 import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
-import { fresh, type PickerFilter, type PickerTab, PickerBar } from "./reference-filters";
+import { fresh, listOf, type PickerFilter, PickerBar } from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { ReferencePreview } from "./reference-preview";
 import { Slots, withoutAt } from "./reference-slots";
@@ -40,7 +40,8 @@ type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: stri
 
 /**
  * The References chip: the gallery and uploads to choose from beside the model's numbered slots by
- * role. Shown only where the model takes references; ones it can't use wait in the draft, unsent.
+ * role. Shown only where the model takes references; others stay in the draft, unused, for a model
+ * that does.
  */
 export function ReferencesChip() {
   const { current } = useCurrent();
@@ -79,7 +80,7 @@ export function ReferencesChip() {
           </Show>
         }
         text={refs().length ? `References · ${refs().length}` : "References"}
-        wide={takes()}
+        wide
         actions={
           <PickerSwitch
             adding={adding()}
@@ -108,6 +109,19 @@ export function ReferencesChip() {
   );
 }
 
+/** What each kind of reference is called, its slots' note and what it takes. */
+export const FIELDS = {
+  references: { label: "Pictures", want: "image", note: "" },
+  pictures: { label: "References", want: "image", note: "" },
+  clips: { label: "Clips", want: "video", note: "A clip sends its sound too, when it has any." },
+  sounds: { label: "Sounds", want: "video", note: "A sound is a video's soundtrack." },
+  song: {
+    label: "Songs",
+    want: "audio",
+    note: "The song plays as the video's soundtrack, from its start.",
+  },
+} as const;
+
 function Picker(props: {
   roles: string[];
   media: Media;
@@ -118,7 +132,6 @@ function Picker(props: {
 }) {
   const { current } = useCurrent();
   const upload = useUploadReferences();
-  const [tab, setTab] = createSignal<PickerTab>("gallery");
   const [typed, q, setQ] = createSearch();
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const [replacing, setReplacing] = createSignal<number | null>(null);
@@ -127,30 +140,21 @@ function Picker(props: {
   // Frames/image references, video reference pictures, clips, sounds, or song.
   const rolesOf = (f: ReferenceField) => (f === "references" ? props.roles : props.media[f]);
   const video = () => (current()?.caps.kind ?? composer.kind) === "video";
+  const labelOf = (f: ReferenceField) =>
+    f === "references" && video() ? "Frames" : f === "song" ? "Song" : FIELDS[f].label;
   const kinds = () =>
-    (
-      [
-        { value: "references", label: video() ? "Frames" : "Pictures" },
-        { value: "pictures", label: "References" },
-        { value: "clips", label: "Clips" },
-        { value: "sounds", label: "Sounds" },
-        { value: "song", label: "Song" },
-      ] as const
-    ).filter((k) => rolesOf(k.value).length);
+    (Object.keys(FIELDS) as ReferenceField[])
+      .filter((f) => rolesOf(f).length)
+      .map((f) => ({
+        value: f,
+        label: labelOf(f),
+        count: `${draft()[f].filter(Boolean).length} / ${rolesOf(f).length}`,
+      }));
   const field = (): ReferenceField =>
     kinds().some((k) => k.value === target()) ? target() : (kinds()[0]?.value ?? "references");
   const clip = () => field() !== "references" && field() !== "pictures";
-  const label = () =>
-    ({
-      references: video() ? "Frames" : "Pictures",
-      pictures: "References",
-      clips: "Clips",
-      sounds: "Sounds",
-      song: "Songs",
-    })[field()];
-  const wants = (f: ReferenceField) =>
-    f === "song" ? "audio" : f === "references" || f === "pictures" ? "image" : "video";
-  const want = () => wants(field());
+  const want = () => FIELDS[field()].want;
+  const label = () => (field() === "references" && video() ? "Frames" : FIELDS[field()].label);
   const roles = () => rolesOf(field());
   const refs = () => draft()[field()];
   const set = (list: number[]) => updateDraft({ [field()]: list });
@@ -162,38 +166,42 @@ function Picker(props: {
     if (roles().length === 1 && kinds().length === 1) props.close();
     else props.onAdding(false);
   };
-  const pick = async (m: StoreMedia) => {
-    if (clip() && m.kind !== want()) return;
+  const pick = async (items: StoreMedia[], add: boolean) => {
     const at = replacing();
     if (at !== null) {
+      const m = items[0]!;
+      if (clip() && m.kind !== want()) return;
       const id = clip() ? m.id : await referenceOf(m);
       set(refs().map((r, i) => (i === at ? id : r)));
       setReplacing(null);
       return props.onAdding(false);
     }
-    if (refs().includes(m.id)) return set(withoutAt(refs(), roles(), refs().indexOf(m.id)));
-    if (full()) return;
-    if (clip()) set([...refs(), m.id]);
-    else if (field() === "pictures") set([...refs(), await referenceOf(m)]);
-    else await addItemReference(m);
-    flush();
+    if (!add) {
+      for (const m of items)
+        if (refs().includes(m.id)) set(withoutAt(refs(), roles(), refs().indexOf(m.id)));
+      return;
+    }
+    for (const m of items) {
+      if (full()) break;
+      if (refs().includes(m.id) || (clip() && m.kind !== want())) continue;
+      if (clip()) set([...refs(), m.id]);
+      else if (field() === "pictures") set([...refs(), await referenceOf(m)]);
+      else await addItemReference(m);
+      flush();
+    }
     settle();
   };
-  const files = async (list: FileList | null) => {
-    const wanted = [...(list ?? [])].filter((f) => f.type.startsWith(`${want()}/`));
+  const files = async (list: FileList) => {
+    const wanted = [...list].filter((f) => f.type.startsWith(`${want()}/`));
     if (!wanted.length) return;
     const items = (await upload.mutate(wanted)) ?? [];
     set([...refs(), ...items.map((m) => m.id)].slice(0, Math.max(roles().length, refs().length)));
   };
-  const gridFilter = createMemo(() =>
-    tab() === "uploads"
-      ? { origin: "upload", kind: clip() ? want() : undefined, q: q() || undefined }
-      : {
-          ...filters(),
-          kind: clip() ? want() : filters().kind,
-          verdict: filters().verdict || undefined,
-          q: q() || undefined,
-        },
+  // Each list stays built once shown, hidden while another is, so switching back is instant; a
+  // hidden one keeps the query it was last shown with.
+  const shown = () => `${clip() ? want() : "picture"}:${filters().source}`;
+  const built = createMemo<string[]>((was) =>
+    was?.includes(shown()) ? was : [...(was ?? []), shown()],
   );
   return (
     <>
@@ -201,61 +209,58 @@ function Picker(props: {
         adding={props.adding}
         choices={
           <>
-            <PickerBar
-              tab={tab()}
-              onTab={setTab}
-              q={typed()}
-              onSearch={setQ}
-              filters={clip() ? undefined : filters()}
-              onFilters={setFilters}
-            />
             <Show when={kinds().length > 1}>
-              <Segmented<ReferenceField>
+              <TabList<ReferenceField>
                 label="Reference Type"
-                class="w-full"
+                class="shrink-0 select-none"
                 value={field()}
                 onChange={(t) => (setTarget(t), setReplacing(null))}
                 options={kinds()}
               />
             </Show>
-            <Show when={full() || replacing() !== null}>
+            <PickerBar
+              q={typed()}
+              onSearch={setQ}
+              filters={filters()}
+              onFilters={setFilters}
+              types={!clip()}
+              accept={`${want()}/*`}
+              uploading={upload.isPending}
+              onFiles={(list) => void files(list)}
+            />
+            <Show when={replacing() !== null}>
               <p class="text-xs text-muted">
-                {full()
-                  ? "All slots are filled. Tap an item to remove it, or use a slot's Replace."
-                  : `Pick the ${want() === "image" ? "picture" : want()} for slot ${replacing()! + 1}.`}
+                Pick the {want() === "image" ? "picture" : want()} for slot {replacing()! + 1}.
               </p>
             </Show>
-            <Loading fallback={<LoadingState label={`Loading ${label()}`} />}>
-              <Grid
-                label={label()}
-                filter={gridFilter()}
-                picked={refs()}
-                onPick={pick}
-                onPreview={(id) => setPreview({ id, kind: want() })}
-                upload={
-                  tab() === "uploads" && (
-                    <label class="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-border text-center text-xs text-muted hover:bg-default">
-                      <span class="flex flex-col items-center gap-1 px-1">
-                        <Show
-                          when={upload.isPending}
-                          fallback={<Icon of={Upload} class="size-5" />}
-                        >
-                          <Spinner />
-                        </Show>
-                        Upload
-                      </span>
-                      <input
-                        type="file"
-                        accept={`${want()}/*`}
-                        multiple
-                        class="sr-only"
-                        onChange={(e) => files(e.currentTarget.files)}
+            <For each={built()} keyed={(k) => k}>
+              {(key) => {
+                const on = () => key() === shown();
+                const filter = createMemo<ReturnType<typeof listOf>>((was) => {
+                  const [kind] = key().split(":");
+                  return on() || !was
+                    ? listOf(filters(), q(), kind === "picture" ? undefined : kind)
+                    : was;
+                });
+                return (
+                  <div class={["min-h-0 flex-col md:flex-1", on() ? "flex" : "hidden"]}>
+                    <Loading fallback={<LoadingState label={`Loading ${label()}`} />}>
+                      <Grid
+                        label={on() ? label() : key()}
+                        filter={filter()}
+                        picked={on() ? refs() : []}
+                        numbered={roles().length > 1}
+                        full={on() && full()}
+                        onPick={(items, add) => void pick(items, add)}
+                        onPreview={(m) =>
+                          setPreview({ id: m.id, kind: m.kind as "image" | "video" | "audio" })
+                        }
                       />
-                    </label>
-                  )
-                }
-              />
-            </Loading>
+                    </Loading>
+                  </div>
+                );
+              }}
+            </For>
           </>
         }
         chosen={
@@ -292,27 +297,15 @@ function Picker(props: {
                         setReplacing(at);
                         props.onAdding(true);
                       }}
-                      onAdd={
-                        desktop()
-                          ? undefined
-                          : () => {
-                              setTarget(k().value);
-                              setReplacing(null);
-                              props.onAdding(true);
-                            }
-                      }
-                      onPreview={(id) => setPreview({ id, kind: wants(k().value) })}
+                      onAdd={() => {
+                        setTarget(k().value);
+                        setReplacing(null);
+                        props.onAdding(true);
+                      }}
+                      onPreview={(id) => setPreview({ id, kind: FIELDS[k().value].want })}
                     />
-                    <Show when={k().value !== "references" && k().value !== "pictures"}>
-                      <p class="text-xs text-muted">
-                        {
-                          {
-                            clips: "A clip sends its sound too, when it has any.",
-                            sounds: "A sound is a video's soundtrack.",
-                            song: "The song plays as the video's soundtrack, from its start.",
-                          }[k().value as Exclude<keyof Media, "pictures">]
-                        }
-                      </p>
+                    <Show when={FIELDS[k().value].note}>
+                      {(note) => <p class="text-xs text-muted">{note()}</p>}
                     </Show>
                   </section>
                 )}

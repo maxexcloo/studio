@@ -19,27 +19,41 @@ test("The reference picker numbers a pick @shared", async ({ page }) => {
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
 });
 
-test("The reference picker keeps its search and filters on one line @shared", async ({ page }) => {
+test("The reference picker keeps its search, sort and filters on one line @shared", async ({
+  page,
+}) => {
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "References", exact: true });
   const search = picker.getByRole("textbox", { name: "Search", exact: true });
+  const sort = picker.getByRole("button", { name: "Sort", exact: true });
   const filters = picker.getByRole("button", { name: "Filters", exact: true });
   const middle = async (l: Locator) => {
     const box = (await l.boundingBox())!;
     return box.y + box.height / 2;
   };
-  const tab = picker.getByRole("tab", { name: "Gallery", exact: true });
+  expect(Math.abs((await middle(search)) - (await middle(sort)))).toBeLessThan(2);
   expect(Math.abs((await middle(search)) - (await middle(filters)))).toBeLessThan(2);
-  expect(Math.abs((await middle(search)) - (await middle(tab)))).toBeLessThan(2);
   await filters.click();
-  const panel = page.getByRole("dialog", { name: "Filters", exact: true });
-  await panel.getByRole("radio", { name: "Videos", exact: true }).check({ force: true });
+  const reset = page.getByRole("menuitem", { name: "Use Default", exact: true });
+  await expect(reset).toHaveAttribute("aria-disabled", "true");
+  // Rows stay open to pick more; the open menu hides the picker from assistive tech.
+  await page.getByRole("menuitemradio", { name: "Videos", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Liked", exact: true }).click();
   await page.keyboard.press("Escape");
-  await expect(panel).toBeHidden();
-  await expect(filters).toContainText("1");
-  await page.getByRole("tab", { name: "Uploads", exact: true }).click();
-  await expect(filters).toBeHidden();
+  await expect(filters).toContainText("2");
+  await filters.click();
+  await page.getByRole("menuitemradio", { name: "Uploads", exact: true }).click();
+  // Type applies to the gallery alone.
+  await expect(page.getByRole("menuitemradio", { name: "Videos", exact: true })).toBeHidden();
+  await reset.click();
+  await expect(filters).not.toContainText(/\d/);
+  await sort.click();
+  await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
+  await expect(sort).toHaveClass(/button--secondary/);
+  await sort.click();
+  await page.getByRole("menuitem", { name: "Use Default", exact: true }).click();
+  await expect(sort).toHaveClass(/button--ghost/);
 });
 
 test("The reference picker opens over a gallery with more pages to load @shared", async ({
@@ -137,8 +151,7 @@ test("Generate waits for a reference upload to finish @shared", async ({ page })
   await open(page, "/create");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(unique("A paper boat"));
   await page.getByRole("button", { name: "References", exact: true }).click();
-  await page.getByRole("tab", { name: "Uploads", exact: true }).click();
-  await page.locator("input[type=file]").setInputFiles({
+  await page.getByLabel("Upload Files", { exact: true }).setInputFiles({
     name: "dot.png",
     mimeType: "image/png",
     buffer: Buffer.from(
