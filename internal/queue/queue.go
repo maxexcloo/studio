@@ -950,10 +950,3 @@ func wait(ctx context.Context, delay time.Duration) error {
 		return nil
 	}
 }
-
-func boolOrder(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
