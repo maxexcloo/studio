@@ -3,6 +3,8 @@ package taste
 import (
 	"math"
 	"slices"
+
+	"github.com/maxexcloo/studio/internal/radiance"
 )
 
 // Orientations are the shapes Likes and Dislikes name, as their stored IDs.
@@ -61,4 +63,22 @@ func tierNamed(id string) (Tier, bool) {
 		}
 	}
 	return Tier{}, false
+}
+
+// TraitPairs are the broad traits Likes and Dislikes name, by stored ID, each with its opposite:
+// whether a result loaded LoRAs and whether it was made on a cloud model.
+var TraitPairs = map[string]string{"loras": "no-loras", "no-loras": "loras", "cloud": "local", "local": "cloud"}
+
+var traitNames = map[string]string{"loras": "With LoRAs", "no-loras": "Without LoRAs", "cloud": "Cloud", "local": "Local"}
+
+// Traits are the broad traits of a result made on model with loras.
+func Traits(model string, loras []string) []string {
+	out := []string{"no-loras", "local"}
+	if len(loras) > 0 {
+		out[0] = "loras"
+	}
+	if radiance.CloudModel(model) {
+		out[1] = "cloud"
+	}
+	return out
 }

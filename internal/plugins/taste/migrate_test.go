@@ -165,3 +165,31 @@ func TestResolutionIsTheNearestTier(t *testing.T) {
 		}
 	}
 }
+
+func TestTraitsAreDetectedAndExclusive(t *testing.T) {
+	if got := Traits("cloud/grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud"}) {
+		t.Errorf("a cloud result without LoRAs read as %v", got)
+	}
+	if got := Traits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
+		t.Errorf("a local result with LoRAs read as %v", got)
+	}
+	side, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "no-loras"}, {Kind: "traits", ID: "cloud"}, {Kind: "traits", ID: "loras"}}})
+	if !ok || fmt.Sprint(side.Refs) != "[{traits cloud false} {traits loras false}]" {
+		t.Errorf("liking With LoRAs should take Without LoRAs off: %v %v", side.Refs, ok)
+	}
+	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "upscaled"}}}); ok {
+		t.Error("an unknown trait was kept")
+	}
+	s := Steering{On: true, Likes: Side{Refs: []Ref{{Kind: "traits", ID: "local"}}}, Never: Side{Refs: []Ref{{Kind: "traits", ID: "no-loras", Never: true}}}}
+	if s.TraitLean("cloud") >= 1 || s.TraitLean("local") <= 1 || s.TraitLean("no-loras") != 0 || s.TraitLean("loras") <= 1 {
+		t.Errorf("trait leanings wrong: cloud %v local %v no-loras %v loras %v", s.TraitLean("cloud"), s.TraitLean("local"), s.TraitLean("no-loras"), s.TraitLean("loras"))
+	}
+	// A liked trait steers the samples that have it.
+	samples := []sample{{model: "flux", loras: []string{"ink"}, weight: 1}, {model: "flux", weight: 1}}
+	p := defaultPreferences()
+	p.Likes.Refs = []Ref{{Kind: "traits", ID: "loras"}}
+	steer(samples, p)
+	if samples[0].weight != 2 || samples[1].weight != 1 {
+		t.Errorf("a liked trait didn't steer its samples: %+v", samples)
+	}
+}

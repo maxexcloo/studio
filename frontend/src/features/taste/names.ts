@@ -15,12 +15,21 @@ export const RESOLUTIONS = (["image", "video"] as const).flatMap((kind) =>
   TIERS[kind].map((t) => ({ id: t.name.toLowerCase(), name: t.name, kind })),
 );
 
+/** The broad traits Likes and Dislikes offer, in pairs of opposites, stored by ID. */
+export const TRAITS = [
+  { id: "loras", name: "With LoRAs", opposite: "no-loras" },
+  { id: "no-loras", name: "Without LoRAs", opposite: "loras" },
+  { id: "local", name: "Local", opposite: "cloud" },
+  { id: "cloud", name: "Cloud", opposite: "local" },
+];
+
 export const KIND: Record<string, string> = {
   loras: "LoRA",
   models: "Model",
   resolutions: "Resolution",
   shapes: "Shape",
   tags: "Tag",
+  traits: "Trait",
   words: "Word",
 };
 
@@ -28,8 +37,9 @@ export const KIND: Record<string, string> = {
 export const refName = (kind: string, id: string, models?: Model[]) =>
   kind === "models"
     ? modelName(models, id)
-    : kind === "shapes" || kind === "resolutions"
-      ? ([...SHAPES, ...RESOLUTIONS].find((s) => s.id === id)?.name ?? id)
+    : kind === "shapes" || kind === "resolutions" || kind === "traits"
+      ? ([...SHAPES, ...RESOLUTIONS, ...TRAITS].find((s) => s.id === id)
+          ?.name ?? id)
       : id;
 /** A reference's name as a person reads it, LoRAs by their Library names. */
 export function useRefName() {

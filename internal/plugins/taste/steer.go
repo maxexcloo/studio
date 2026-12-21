@@ -35,7 +35,7 @@ func (s sample) excluded(p Preferences) bool {
 	})
 }
 
-// values lists what a sample had of each trait kind but words: its model, LoRAs, shape, resolution and tags.
+// values lists what a sample had of each trait kind but words: its model, LoRAs, shape, resolution, traits and tags.
 func (s sample) values() map[string][]string {
 	out := map[string][]string{"loras": s.loras, "tags": s.tagList}
 	if s.model != "" {
@@ -46,6 +46,9 @@ func (s sample) values() map[string][]string {
 	}
 	if s.resolution != "" {
 		out["resolutions"] = []string{s.resolution}
+	}
+	if s.model != "" {
+		out["traits"] = Traits(s.model, s.loras)
 	}
 	return out
 }
@@ -104,7 +107,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	for _, item := range samples {
 		names := map[[2]string]bool{}
 		for kind, values := range item.values() {
-			// Resolutions steer samples but aren't learnt.
+			// Resolutions and traits steer samples but aren't learnt.
 			if traitLimits[kind] == 0 {
 				continue
 			}

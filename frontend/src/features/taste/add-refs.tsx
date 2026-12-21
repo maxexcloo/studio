@@ -11,7 +11,7 @@ import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
 import { Shape } from "../composer/size-chip";
 import { dataOf } from "../library/parts";
-import { refName, RESOLUTIONS, sameRef, SHAPES } from "./names";
+import { refName, RESOLUTIONS, sameRef, SHAPES, TRAITS } from "./names";
 
 type Props = {
   title: string;
@@ -34,7 +34,10 @@ const AddButton = (props: { name: string }) => (p: object) => (
   </Button>
 );
 
-/** A side's add buttons, one per kind, each tap of a listed value adding or removing it. */
+/**
+ * A side's add buttons, one per kind, each tap of a listed value adding or removing it; on a narrow
+ * screen the row scrolls rather than wraps.
+ */
 export function AddRefs(props: Props) {
   const on = (ref: TasteRef) => props.refs.some((x) => sameRef(x, ref));
   const menu = (
@@ -80,6 +83,20 @@ export function AddRefs(props: Props) {
                   : r.kind === "image"
                     ? "Images"
                     : "Videos",
+            })),
+          )
+        }
+      />
+      <Menu
+        label={`Add Trait to ${props.title}`}
+        placement="bottom-start"
+        trigger={AddButton({ name: "Trait" })}
+        items={() =>
+          menu(
+            TRAITS.map((t, i) => ({
+              ref: { kind: "traits", id: t.id },
+              label: t.name,
+              divider: i > 0 && i % 2 === 0,
             })),
           )
         }

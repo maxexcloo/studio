@@ -82,8 +82,11 @@ type writing struct {
 	// offered are LoRAs the writer may load up to two of where they suit the idea, about what the
 	// Library says of each, and known what it knows of LoRAs, so two doing one job never stack.
 	offered []lora
-	about   map[string]string
-	known   library.LoRAs
+	// withLoRAs is Taste leaning to results with LoRAs: an idea loads the first offered where the
+	// writer loads none.
+	withLoRAs bool
+	about     map[string]string
+	known     library.LoRAs
 	// explicit lets the idea be as sensual or explicit as their taste or brief, for an account that
 	// may use uncensored models.
 	explicit bool
@@ -505,6 +508,9 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		if i >= 0 && len(stack) < 2 && w.known.Conflict(names(stack), w.offered[i].Name, written.Prompt) == "" {
 			stack = append(stack, w.offered[i])
 		}
+	}
+	if len(stack) == 0 && w.withLoRAs && len(w.offered) > 0 {
+		stack = w.offered[:1]
 	}
 	if len(stack) > 0 {
 		if in.Params == nil {

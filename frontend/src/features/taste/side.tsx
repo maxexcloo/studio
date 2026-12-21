@@ -7,9 +7,9 @@ import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { AddRefs } from "./add-refs";
-import { KIND, sameRef, useRefName } from "./names";
+import { KIND, sameRef, TRAITS, useRefName } from "./names";
 
-/** One side's free text, saved as you type, and the models, LoRAs and shapes added to it. A tapped Dislike is marked Never. */
+/** One side's free text, saved as you type, and the LoRAs, models, shapes, resolutions and traits added to it. A tapped Dislike is marked Never. */
 export function Side(props: {
   title: string;
   side: TasteSide;
@@ -81,11 +81,24 @@ export function Side(props: {
         <AddRefs
           title={props.title}
           refs={refs()}
-          onToggle={(ref) =>
-            refs().some((r) => sameRef(r, ref))
-              ? save(refs().filter((r) => !sameRef(r, ref)))
-              : save([...refs(), ref])
-          }
+          onToggle={(ref) => {
+            // A trait takes the place of its opposite.
+            const opposite =
+              ref.kind === "traits"
+                ? TRAITS.find((t) => t.id === ref.id)?.opposite
+                : undefined;
+            save(
+              refs().some((r) => sameRef(r, ref))
+                ? refs().filter((r) => !sameRef(r, ref))
+                : [
+                    ...refs().filter(
+                      (r) =>
+                        !sameRef(r, { kind: "traits", id: opposite ?? "" }),
+                    ),
+                    ref,
+                  ],
+            );
+          }}
         />
       </div>
     </Group>

@@ -339,3 +339,40 @@ test("Taste adds a resolution to Likes from its own menu @shared", async ({
   await chip.click();
   await expect(chip).toBeHidden();
 });
+
+test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
+  await open(page, "/library/taste");
+  await page
+    .getByRole("button", { name: "Add Trait", exact: true })
+    .first()
+    .click();
+  const menu = page.getByRole("menu", {
+    name: "Add Trait to Likes",
+    exact: true,
+  });
+  await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
+    "With LoRAs",
+    "Without LoRAs",
+    "Local",
+    "Cloud",
+  ]);
+  await menu
+    .getByRole("menuitemcheckbox", { name: "With LoRAs", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove With LoRAs", exact: true }),
+  ).toBeVisible();
+  await menu
+    .getByRole("menuitemcheckbox", { name: "Without LoRAs", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove Without LoRAs", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove With LoRAs", exact: true }),
+  ).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Remove Without LoRAs", exact: true })
+    .click();
+});

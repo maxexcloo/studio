@@ -495,13 +495,19 @@ func (b builder) idea() (card, error) {
 		}
 	}
 	in := inputs{Model: b.mix.model(b.models, b.learnt.scores, b.rng)}
-	// A turn on a cloud model keeps its model while exploring.
-	onCloud := len(b.cloud) > 0 && turn(b.count, cloudShare)
+	// A turn on a cloud model keeps its model while exploring; Taste leaning to cloud results takes
+	// more turns, and leaning away none.
+	cloudTurns, cloudLean := cloudShare, b.steering.TraitLean("cloud")
+	if cloudLean > 1 {
+		cloudTurns = cloudPreferredShare
+	}
+	onCloud := len(b.cloud) > 0 && cloudLean >= 1 && turn(b.count, cloudTurns)
 	if onCloud {
 		in.Model = b.mix.model(b.cloud, b.learnt.scores, b.rng)
 	}
 	fixedModel := onCloud
 	params := map[string]any{}
+	loraLean := b.steering.TraitLean("loras")
 	var c card
 	var aim string
 	var basis string
@@ -520,7 +526,7 @@ func (b builder) idea() (card, error) {
 			open = append(open, "model")
 		}
 		var fresh string
-		if !onCloud {
+		if !onCloud && loraLean >= 1 {
 			fitting := slices.DeleteFunc(slices.Clone(b.catalogue[in.Model]), func(name string) bool {
 				return b.learnt.loras.Conflict(nil, name, "") != ""
 			})
@@ -551,6 +557,13 @@ func (b builder) idea() (card, error) {
 			delete(params, "loras")
 		}
 	}
+	// Taste leaning away from LoRAs loads none; leaning to them offers some of the model's.
+	if loraLean < 1 {
+		offered = nil
+		delete(params, "loras")
+	} else if catalogue := b.catalogue[in.Model]; loraLean > 1 && !onCloud && len(offered) == 0 && params["loras"] == nil && len(catalogue) > 0 {
+		offered = b.offer(in.Model, []lora{recorded(b.learnt.loras, catalogue[b.rng.IntN(len(catalogue))])})
+	}
 	if !onCloud {
 		b.aspect(in.Model, params)
 	}
@@ -562,7 +575,7 @@ func (b builder) idea() (card, error) {
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
 		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
-		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud}
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, withLoRAs: loraLean > 1}
 	return withInputs(c, in), nil
 }
 
@@ -618,6 +631,9 @@ func (b builder) offer(model string, learnt []lora) []lora {
 // cloudShare is how often a Radiance kind's new idea runs on a cloud model while the Cloud limit
 // has room to spare.
 const cloudShare = .1
+
+// cloudPreferredShare is cloudShare while Taste leans to cloud results.
+const cloudPreferredShare = .3
 
 // ideaAspects are the aspect ratios an idea may take beside its model's own, as the composer offers them.
 var ideaAspects = []float64{1, 4. / 5, 2. / 3, 3. / 4, 9. / 16, 3. / 2, 4. / 3, 16. / 9}

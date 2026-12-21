@@ -180,13 +180,14 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
+	var steering taste.Steering
 	idea := func(count int) (card, inputs, writing) {
 		t.Helper()
 		var c card
 		var draft writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
 			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
-				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: seeded(),
+				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: seeded(), steering: steering,
 				cards: map[string]queue.Capabilities{"editor": {Edit: true, References: 2}}}
 			var err error
 			c, err = b.idea()
@@ -205,6 +206,20 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	}
 	if c, in, _ := idea(0); c.Provider != store.ProviderRadiance || in.Model == "grok-imagine-image" {
 		t.Fatalf("other ideas stay on Radiance: %+v %+v", c, in)
+	}
+	steering = taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "local"}}}}
+	if c, _, _ := idea(9); c.Provider == store.ProviderCloud {
+		t.Fatalf("Taste leaning to local results should keep ideas on Radiance: %+v", c)
+	}
+	steering = taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "cloud"}}}}
+	cloud := 0
+	for count := range 10 {
+		if c, _, _ := idea(count); c.Provider == store.ProviderCloud {
+			cloud++
+		}
+	}
+	if cloud != 3 {
+		t.Fatalf("Taste leaning to cloud results should take three turns in ten on a cloud model, took %d", cloud)
 	}
 }
 
