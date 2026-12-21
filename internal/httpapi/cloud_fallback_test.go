@@ -7,6 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -168,5 +171,83 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	}
 	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
 		t.Fatalf("held work should not use the daily limit: %+v", usage)
+	}
+}
+
+// A cloud edit falls back with its picture only to a local model that edits; otherwise it fails
+// with the cloud's reason, whether refused while running or past the limit at admission.
+func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		model string
+		edits bool
+	}{{radiancefake.ImageModel, true}, {radiancefake.ColdModel, false}} {
+		gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"error":"usage limit reached"}`)
+		}))
+		defer gateway.Close()
+		fake := radiancefake.New()
+		var edits atomic.Int32
+		local := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v1/images/edits" {
+				edits.Add(1)
+			}
+			fake.ServeHTTP(w, r)
+		}))
+		defer local.Close()
+		f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "mcp": mcp.Plugin{}}, map[string]config.Plugin{
+			"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
+				"fallback": map[string]any{"image": tc.model}}},
+			"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
+		})
+		ev := stream(t, f, "")
+		picture := madeImage(t, f, ev)
+		token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+		headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+			"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+		edit := func(prompt string) toolReply {
+			t.Helper()
+			return readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp",
+				fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":%q,"models":["grok-imagine-image-2.0"],"references":[%d],"count":1}}}`, prompt, picture),
+				headers, 200)).Result
+		}
+		if reply := edit("make it autumn"); reply.IsError {
+			t.Fatalf("edit was not queued: %+v", reply)
+		}
+		if tc.edits {
+			var done store.Job
+			if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.Model != tc.model ||
+				!slices.Equal(referencesOf(t, f, done.ID), []store.Reference{{ID: picture, Role: "reference"}}) || edits.Load() != 1 {
+				t.Fatalf("a refused edit should rerun locally with its picture: %+v %v", done, err)
+			}
+		} else {
+			var failed store.Job
+			if err := json.Unmarshal(eventOf(t, ev, "job.failed").data, &failed); err != nil || failed.Model != "grok-imagine-image-2.0" ||
+				failed.Fallback != "" || failed.Error != "The provider refused this: usage limit reached" {
+				t.Fatalf("a refused edit should fail with the cloud's reason when the fallback doesn't edit: %+v %v", failed, err)
+			}
+		}
+		if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), "UPDATE cloud_usage SET count=1")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		reply := edit("make it winter")
+		if !tc.edits {
+			if !reply.IsError || len(reply.Content) == 0 || !strings.Contains(reply.Content[0].Text, "daily cloud generation limit") {
+				t.Fatalf("an edit past the limit should not queue on a model that doesn't edit: %+v", reply)
+			}
+			continue
+		}
+		var out struct{ Jobs []struct{ ID int64 } }
+		if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &out) != nil || len(out.Jobs) != 1 {
+			t.Fatalf("edit past the limit was not queued: %+v", reply)
+		}
+		admitted, err := f.db.Job(t.Context(), 1, out.Jobs[0].ID)
+		if err != nil || admitted.Model != tc.model || len(referencesOf(t, f, admitted.ID)) != 1 {
+			t.Fatalf("an edit past the limit should queue locally with its picture: %+v %v", admitted, err)
+		}
 	}
 }
