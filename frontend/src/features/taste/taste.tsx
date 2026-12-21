@@ -18,11 +18,15 @@ export default function Taste() {
   const action = useTasteAction();
   const [confirm, setConfirm] = createSignal<"reset" | "clear">();
   const prefs = () => taste.data!.preferences;
-  const asks = (kind: string) => (taste.data!.asks ?? []).filter((a) => a.kind === kind);
+  const asks = (kind: string) =>
+    (taste.data!.asks ?? []).filter((a) => a.kind === kind);
   // Such as "12 Ratings & 40 Creations".
   const learntFrom = () => {
     const { samples, creations } = taste.data!.learnt;
-    return [samples && count(samples, "Rating"), creations && count(creations, "Creation")]
+    return [
+      samples && count(samples, "Rating"),
+      creations && count(creations, "Creation"),
+    ]
       .filter(Boolean)
       .join(" & ");
   };
@@ -34,7 +38,10 @@ export default function Taste() {
   return (
     <Show when={taste.data}>
       <div class="space-y-6 pb-8">
-        <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
+        <TastePreferences
+          prefs={prefs()}
+          onSave={(patch) => save.mutate(patch)}
+        />
         <Asks
           title="Often Asked For"
           hint="Things you often ask for. Studio leans towards them."
@@ -48,7 +55,11 @@ export default function Taste() {
         <Learnt
           traits={taste.data!.learnt.liked ?? []}
           title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
-          hint={learntFrom() ? undefined : "Make, like and dislike a few results, then Refresh."}
+          hint={
+            learntFrom()
+              ? undefined
+              : "Make, like and dislike a few results, then Refresh."
+          }
           action="Add to Likes"
           onAdd={(ref) => addRef("likes", ref)}
         />
@@ -78,7 +89,9 @@ export default function Taste() {
         <Confirm
           open={!!confirm()}
           onOpenChange={() => setConfirm(undefined)}
-          title={confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"}
+          title={
+            confirm() === "clear" ? "Clear Taste Profile" : "Reset Learnt Taste"
+          }
           action={confirm() === "clear" ? "Clear" : "Reset"}
           danger
           onConfirm={() => action.mutate(confirm()!)}

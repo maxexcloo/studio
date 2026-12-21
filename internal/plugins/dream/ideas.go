@@ -626,7 +626,8 @@ var ideaAspects = []float64{1, 4. / 5, 2. / 3, 3. / 4, 9. / 16, 3. / 2, 4. / 3, 
 // aspects of each orientation the person likes or Taste learnt they like, each weighted by its
 // orientation's learnt score and how they mark it, leaving out those they never want: an image's
 // size at about the model's own pixels, or a clip's target aspect ratio, from which Radiance makes
-// the model's canvas. The model's own shape sets nothing.
+// the model's canvas. Its pixels are the resolution tier Taste leans to most of those the model
+// offers, the model's own while that leans no less. The model's own shape and pixels set nothing.
 func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
 	if b.provider != store.ProviderRadiance || own.width <= 0 || own.height <= 0 {
@@ -667,16 +668,41 @@ func (b builder) aspect(model string, params map[string]any) {
 		}
 		draw -= weight
 	}
-	if name(ratio) == name(float64(own.width)/float64(own.height)) {
+	area := b.resolution(model)
+	if name(ratio) == name(float64(own.width)/float64(own.height)) && area == own.width*own.height {
 		return
 	}
-	if b.kind == "video" {
+	if b.kind == "video" && area == own.width*own.height {
 		params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
 		return
 	}
-	if size := b.cards[model].Fit(ratio, own.width*own.height); size != fmt.Sprintf("%dx%d", own.width, own.height) {
+	if size := b.cards[model].Fit(ratio, area); size != fmt.Sprintf("%dx%d", own.width, own.height) {
 		params["size"] = size
 	}
+}
+
+// resolution is the pixels of the tier Taste leans to most of those the model offers, as the
+// composer offers them: an image model's own and larger, a video model's own and smaller, within
+// its card's limit; the model's own while that leans no less, a draw among the rest otherwise.
+func (b builder) resolution(model string) int {
+	own := b.shapes[model]
+	area := own.width * own.height
+	ownTier := taste.Resolution(b.kind, float64(own.width), float64(own.height))
+	best, picks := b.steering.Lean("resolutions", ownTier), []int{area}
+	for _, t := range taste.Tiers[b.kind] {
+		limit := b.cards[model].MaxPixels
+		larger := t.Pixels >= float64(area)*.95
+		if t.ID == ownTier || limit > 0 && t.Pixels > float64(limit)*1.02 || larger != (b.kind == "image") {
+			continue
+		}
+		switch lean := b.steering.Lean("resolutions", t.ID); {
+		case lean > best:
+			best, picks = lean, []int{int(t.Pixels)}
+		case lean == best && best != b.steering.Lean("resolutions", ownTier):
+			picks = append(picks, int(t.Pixels))
+		}
+	}
+	return picks[b.rng.IntN(len(picks))]
 }
 
 // aspectRatio writes a shape as Radiance's w:h, the nearest with a height of at most 16.

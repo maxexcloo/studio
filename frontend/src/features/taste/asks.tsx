@@ -15,7 +15,10 @@ export function Asks(props: { title: string; hint: string; asks: TasteAsk[] }) {
     <Group title={props.title} hint={props.hint}>
       <For each={props.asks} fallback={<Empty>Nothing yet.</Empty>}>
         {(ask) => (
-          <Row label={ask.phrase} hint={`Learnt from ${count(ask.count, "request")}`}>
+          <Row
+            label={ask.phrase}
+            hint={`Learnt from ${count(ask.count, "request")}`}
+          >
             <Button
               variant="tertiary"
               aria-label={`Remove ${ask.phrase}`}

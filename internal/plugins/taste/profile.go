@@ -16,9 +16,10 @@ import (
 )
 
 // A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
-// "models" (an ID), "loras" (a name), "shapes" (an orientation: square, landscape or portrait) or "tags".
+// "models" (an ID), "loras" (a name), "shapes" (an orientation: square, landscape or portrait),
+// "resolutions" (a tier's ID, such as "1k" or "720p") or "tags".
 // A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
-// and a model, LoRA or shape never used.
+// and a model, LoRA, shape or resolution never used.
 type Ref struct {
 	Kind  string `json:"kind"`
 	ID    string `json:"id"`
@@ -113,10 +114,11 @@ type preferenceEdit struct {
 	Areas    *[]string `json:"areas,omitempty"`
 }
 
-var refKinds = []string{"words", "models", "loras", "shapes", "tags"}
+var refKinds = []string{"words", "models", "loras", "shapes", "resolutions", "tags"}
 
 // cleanSide trims the text and references, lowercases tags and drops blank and repeated
-// references; it fails on an unknown kind, a shape that isn't an orientation,
+// references; it fails on an unknown kind, a shape that isn't an orientation, a resolution that
+// isn't a tier,
 // a word or tag over 80 characters or past a limit.
 func cleanSide(s Side) (Side, bool) {
 	out := Side{Text: strings.TrimSpace(s.Text), Refs: []Ref{}}
@@ -127,6 +129,10 @@ func cleanSide(s Side) (Side, bool) {
 			r.ID = strings.ToLower(r.ID)
 		case "shapes":
 			if !slices.Contains(Orientations, r.ID) {
+				return out, false
+			}
+		case "resolutions":
+			if _, ok := tierNamed(r.ID); !ok {
 				return out, false
 			}
 		}
@@ -350,7 +356,7 @@ var variety = []string{"adventurous", "different", "diverse", "eclectic", "exper
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.phrases() }
 
-// Lean is how much to favour a model, LoRA or shape (kind as a Ref's): none for one marked never,
+// Lean is how much to favour a model, LoRA, shape or resolution (kind as a Ref's): none for one marked never,
 // double for a liked one and lessWeight for a disliked one while the area's taste is on, else 1.
 func (s Steering) Lean(kind, id string) float64 {
 	switch {
@@ -394,21 +400,32 @@ func (s Steering) Lines() []string {
 		}
 		return out
 	}
+	resolutions := func(side Side) []string {
+		var out []string
+		for _, id := range side.ids("resolutions") {
+			t, _ := tierNamed(id)
+			out = append(out, t.Name)
+		}
+		return out
+	}
 	add("What they like: ", s.Likes.Text)
 	add("More of: ", append(s.Likes.ids("words"), s.Likes.ids("tags")...)...)
 	add("Favorite models: ", s.Likes.ids("models")...)
 	add("Favorite LoRAs: ", s.Likes.ids("loras")...)
 	add("Favorite shapes: ", shapes(s.Likes)...)
+	add("Favorite resolutions: ", resolutions(s.Likes)...)
 	add("What they dislike: ", s.Dislikes.Text)
 	add("Less of: ", append(s.Dislikes.ids("words"), s.Dislikes.ids("tags")...)...)
 	add("Use these models less: ", s.Dislikes.ids("models")...)
 	add("Use these LoRAs less: ", s.Dislikes.ids("loras")...)
 	add("Use these shapes less: ", shapes(s.Dislikes)...)
+	add("Use these resolutions less: ", resolutions(s.Dislikes)...)
 	add("Their taste, as Studio learned it: ", s.Learnt)
 	add(prompts.NeverLead, s.Phrases()...)
 	add("Never use these models: ", s.Never.ids("models")...)
 	add("Never use these LoRAs: ", s.Never.ids("loras")...)
 	add("Never use these shapes: ", shapes(s.Never)...)
+	add("Never use these resolutions: ", resolutions(s.Never)...)
 	return lines
 }
 

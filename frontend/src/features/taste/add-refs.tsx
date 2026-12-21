@@ -11,7 +11,7 @@ import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
 import { Shape } from "../composer/size-chip";
 import { dataOf } from "../library/parts";
-import { refName, sameRef, SHAPES } from "./names";
+import { refName, RESOLUTIONS, sameRef, SHAPES } from "./names";
 
 type Props = {
   title: string;
@@ -61,6 +61,25 @@ export function AddRefs(props: Props) {
               ref: { kind: "shapes", id: s.id },
               label: s.name,
               icon: <Shape aspect={s.aspect} />,
+            })),
+          )
+        }
+      />
+      <Menu
+        label={`Add Resolution to ${props.title}`}
+        placement="bottom-start"
+        trigger={AddButton({ name: "Resolution" })}
+        items={() =>
+          menu(
+            RESOLUTIONS.map((r, i, all) => ({
+              ref: { kind: "resolutions", id: r.id },
+              label: r.name,
+              section:
+                all[i - 1]?.kind === r.kind
+                  ? undefined
+                  : r.kind === "image"
+                    ? "Images"
+                    : "Videos",
             })),
           )
         }

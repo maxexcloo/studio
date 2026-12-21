@@ -488,10 +488,13 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 				if in.Params == nil {
 					in.Params = map[string]any{}
 				}
-				if w.kind == "video" {
+				// A size aspect set keeps its resolution tier.
+				size, _ := in.Params["size"].(string)
+				if width, height := radiance.Size(size); w.kind == "video" && size == "" {
 					in.Params["target"] = map[string]string{"aspect_ratio": aspectRatio(ratio)}
-				} else if size := w.card.Fit(ratio, w.shape.width*w.shape.height); size != "" {
+				} else if size := w.card.Fit(ratio, cmp.Or(width*height, w.shape.width*w.shape.height)); size != "" {
 					in.Params["size"] = size
+					delete(in.Params, "target")
 				}
 			}
 		}

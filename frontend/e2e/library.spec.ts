@@ -308,3 +308,34 @@ test("Taste adds a shape to Dislikes from its own menu and takes it off again @s
   await chip.click();
   await expect(chip).toBeHidden();
 });
+
+test("Taste adds a resolution to Likes from its own menu @shared", async ({
+  page,
+}) => {
+  await open(page, "/library/taste");
+  await page
+    .getByRole("button", { name: "Add Resolution", exact: true })
+    .first()
+    .click();
+  const menu = page.getByRole("menu", {
+    name: "Add Resolution to Likes",
+    exact: true,
+  });
+  await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
+    "0.5K",
+    "1K",
+    "1.5K",
+    "2K",
+    "480p",
+    "720p",
+    "1080p",
+  ]);
+  await menu
+    .getByRole("menuitemcheckbox", { name: "1.5K", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  const chip = page.getByRole("button", { name: "Remove 1.5K", exact: true });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toBeHidden();
+});

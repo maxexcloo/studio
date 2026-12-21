@@ -1,4 +1,5 @@
 import type { TasteRef } from "../../api/types.gen";
+import { TIERS } from "../composer/profile";
 import { useLibraryItems } from "../../queries/library";
 import { modelName, useModels, type Model } from "../../queries/models";
 
@@ -9,9 +10,15 @@ export const SHAPES = [
   { id: "portrait", name: "Portrait", aspect: "2:3" },
 ];
 
+/** The resolutions Likes and Dislikes offer, the composer's tiers, stored by their lowercased names. */
+export const RESOLUTIONS = (["image", "video"] as const).flatMap((kind) =>
+  TIERS[kind].map((t) => ({ id: t.name.toLowerCase(), name: t.name, kind })),
+);
+
 export const KIND: Record<string, string> = {
   loras: "LoRA",
   models: "Model",
+  resolutions: "Resolution",
   shapes: "Shape",
   tags: "Tag",
   words: "Word",
@@ -19,7 +26,11 @@ export const KIND: Record<string, string> = {
 
 /** A reference or learnt value as a person reads it. */
 export const refName = (kind: string, id: string, models?: Model[]) =>
-  kind === "models" ? modelName(models, id) : kind === "shapes" ? (SHAPES.find((s) => s.id === id)?.name ?? id) : id;
+  kind === "models"
+    ? modelName(models, id)
+    : kind === "shapes" || kind === "resolutions"
+      ? ([...SHAPES, ...RESOLUTIONS].find((s) => s.id === id)?.name ?? id)
+      : id;
 /** A reference's name as a person reads it, LoRAs by their Library names. */
 export function useRefName() {
   const models = useModels();
@@ -29,4 +40,5 @@ export function useRefName() {
       ? loras.data?.find((l) => l.id === id)?.name || id
       : refName(kind, id, models.data);
 }
-export const sameRef = (a: TasteRef, b: TasteRef) => a.kind === b.kind && a.id === b.id;
+export const sameRef = (a: TasteRef, b: TasteRef) =>
+  a.kind === b.kind && a.id === b.id;

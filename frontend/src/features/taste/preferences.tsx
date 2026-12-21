@@ -1,4 +1,7 @@
-import type { TastePreferenceEditInput, TasteProfile } from "../../api/types.gen";
+import type {
+  TastePreferenceEditInput,
+  TasteProfile,
+} from "../../api/types.gen";
 import { Chips } from "../../ui/chips";
 import { Group } from "../../ui/group";
 import { Side } from "./side";
@@ -34,9 +37,15 @@ export function TastePreferences(props: {
           <Chips
             label="Use Taste In"
             options={AREAS.map(([, l]) => l)}
-            value={AREAS.filter(([a]) => props.prefs.areas?.includes(a)).map(([, l]) => l)}
+            value={AREAS.filter(([a]) => props.prefs.areas?.includes(a)).map(
+              ([, l]) => l,
+            )}
             onChange={(labels) =>
-              props.onSave({ areas: AREAS.filter(([, l]) => labels.includes(l)).map(([a]) => a) })
+              props.onSave({
+                areas: AREAS.filter(([, l]) => labels.includes(l)).map(
+                  ([a]) => a,
+                ),
+              })
             }
           />
         </div>

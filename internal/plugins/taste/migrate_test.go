@@ -151,3 +151,17 @@ func TestOrientationSquaresWithinATenth(t *testing.T) {
 		}
 	}
 }
+
+func TestResolutionIsTheNearestTier(t *testing.T) {
+	for _, c := range []struct {
+		kind          string
+		width, height float64
+		want          string
+	}{{"image", 1024, 1024, "1k"}, {"image", 1344, 768, "1k"}, {"image", 1536, 1536, "1.5k"}, {"image", 2048, 2048, "2k"},
+		{"image", 4096, 4096, "2k"}, {"image", 640, 640, "0.5k"}, {"video", 1280, 720, "720p"}, {"video", 832, 480, "480p"},
+		{"video", 1920, 1080, "1080p"}, {"audio", 1024, 1024, ""}, {"image", 0, 1024, ""}} {
+		if got := Resolution(c.kind, c.width, c.height); got != c.want {
+			t.Errorf("Resolution(%s, %v, %v) = %q, want %q", c.kind, c.width, c.height, got, c.want)
+		}
+	}
+}

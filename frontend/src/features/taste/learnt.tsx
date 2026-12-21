@@ -32,7 +32,11 @@ export function Learnt(props: {
               <Menu
                 label={`${name(t.kind, t.name)} Actions`}
                 trigger={(p) => (
-                  <Button {...p} variant="ghost" label={`More for ${name(t.kind, t.name)}`}>
+                  <Button
+                    {...p}
+                    variant="ghost"
+                    label={`More for ${name(t.kind, t.name)}`}
+                  >
                     <Icon of={Ellipsis} />
                   </Button>
                 )}
@@ -72,7 +76,9 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
   // A–Z by the names shown, not the IDs behind them.
   const sorted = createMemo(() => {
     const kind = props.kind;
-    return props.rates.toSorted((a, b) => name(kind, a.name).localeCompare(name(kind, b.name)));
+    return props.rates.toSorted((a, b) =>
+      name(kind, a.name).localeCompare(name(kind, b.name)),
+    );
   });
   return (
     <Show when={props.rates.length}>
@@ -102,7 +108,11 @@ export function KeepRates() {
       {(r) => (
         <>
           <Rates title="Dream LoRAs" kind="loras" rates={r().loras ?? []} />
-          <Rates title="Dream Models" kind="models" rates={r().profiles ?? []} />
+          <Rates
+            title="Dream Models"
+            kind="models"
+            rates={r().profiles ?? []}
+          />
         </>
       )}
     </Show>
