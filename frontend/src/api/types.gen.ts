@@ -2682,7 +2682,7 @@ export type CivitaiMediaTag = { "id": number; "name": string; };
 
 export type CivitaiModel = { "allowCommercialUse"?: JSONValue; "allowDerivatives"?: boolean; "allowDifferentLicense"?: boolean; "allowNoCredit"?: boolean; "creator"?: CivitaiCreator; "description"?: string; "id": number; "imported": boolean; "licence"?: string; "modelVersions": Array<CivitaiModelVersion> | null; "name": string; "nsfw": boolean; "source"?: string; "stats"?: CivitaiModelStats; "tags": Array<string> | null; "type": string; };
 
-export type CivitaiModelFile = { "downloadUrl"?: string; "hashes": { "SHA256"?: string; }; "id": number; "metadata": { "format"?: string; }; "name": string; "pickleScanResult"?: string; "primary"?: boolean; "sizeKB": number; "type": string; "virusScanResult"?: string; };
+export type CivitaiModelFile = { "downloadUrl"?: string; "hashes": { "SHA256"?: string; }; "id": number; "install"?: boolean; "metadata": { "format"?: string; }; "name": string; "pickleScanResult"?: string; "primary"?: boolean; "sizeKB": number; "type": string; "virusScanResult"?: string; };
 
 export type CivitaiModelStats = { "downloadCount": number; "thumbsUpCount": number; };
 

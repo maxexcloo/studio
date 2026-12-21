@@ -28,6 +28,10 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 404, "Civitai lists no file for this version")
 		return
 	}
+	if file.PickleScan == "Danger" || file.VirusScan == "Danger" {
+		plugin.Problem(w, 422, "Civitai's scan flagged this file, so Studio won't install it")
+		return
+	}
 	metadata, _ := json.Marshal(s.loraMetadata(r.Context(), v, file))
 	d, err := s.Library.Download(r.Context(), agent.Request{URL: file.DownloadURL, Directory: "loras",
 		Name: loraFile(v.Model.Name, v.modelVersion), SHA256: file.Hashes.SHA256, Metadata: metadata})

@@ -96,10 +96,13 @@ type modelFile struct {
 	SizeKB      float64 `json:"sizeKB"`
 	Primary     bool    `json:"primary,omitempty"`
 	DownloadURL string  `json:"downloadUrl,omitempty"`
-	// PickleScan and VirusScan are Civitai's scans, "Success" once each passed.
+	// PickleScan and VirusScan are Civitai's scans, "Success" once each passed and "Danger" when
+	// one found something.
 	PickleScan string `json:"pickleScanResult,omitempty"`
 	VirusScan  string `json:"virusScanResult,omitempty"`
-	Metadata   struct {
+	// Install marks the file Install downloads.
+	Install  bool `json:"install,omitempty"`
+	Metadata struct {
 		Format string `json:"format,omitempty"`
 	} `json:"metadata"`
 	Hashes struct {
