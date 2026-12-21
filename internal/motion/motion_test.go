@@ -17,7 +17,7 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		"Additional context and direction", "Keep the coastal mood.",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
-		"Write no speech unless the theme or request asks", "never invent a line for anyone alone", "non_diegetic_music: N/A, unless", "Australian"} {
+		"Write no speech unless two or more people", "NEVER make a lone person talk to themselves", "non_diegetic_music: N/A, unless", "Australian"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
@@ -31,8 +31,12 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
 	brief.Plan = nil
-	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, unless the theme") || !strings.Contains(themed, "up to 3 shots") || strings.Contains(themed, "at least two") {
-		t.Errorf("a themed clip should cut only where its theme asks:\n%s", themed)
+	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, its action") || strings.Contains(themed, "[Shot 2]") {
+		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
+	}
+	brief.Theme = "Cut once to his face."
+	if withCut := brief.Instruction(); !strings.Contains(withCut, "one continuous take, unless the theme") || !strings.Contains(withCut, "up to 3 shots") {
+		t.Errorf("an explicit cut theme should allow cuts:\n%s", withCut)
 	}
 	brief.Theme = ""
 	if plain := brief.Instruction(); !strings.Contains(plain, "one continuous take, its action") || strings.Contains(plain, "[Shot 2]") {
@@ -105,6 +109,13 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+	grok := Brief{Family: "grok", Seconds: 8, Opening: image, Theme: "Move naturally."}
+	if got := grok.Check(&Written{Prompt: "She turns and the camera cuts to a close-up of her face."}); !strings.Contains(got, "one continuous take") {
+		t.Errorf("prose cut on a single-take clip should be rejected: %q", got)
+	}
+	if got := grok.Check(&Written{Prompt: "She turns as a low voice from off frame answers quietly."}); !strings.Contains(got, "off-screen voice") {
+		t.Errorf("invented off-screen voice should be rejected: %q", got)
 	}
 	bridge := Brief{Family: H3Family, Seconds: 8, Opening: image, Closing: image}
 	if got := bridge.Instruction(); !strings.Contains(got, "end it on the composition <Picture 2> shows") {

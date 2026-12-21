@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -70,8 +71,15 @@ func Words(seconds float64, h3 bool) int {
 // Speech is the most words a clip of seconds can speak and still leave room for action.
 func Speech(seconds float64) int { return max(4, int(2*seconds)) }
 
-// shots is the most shots the clip may hold. One that opens on a picture is a single take unless its
-// plan or theme may ask for cuts, as a cut can leave the picture's scene.
+var (
+	cutAsk       = regexp.MustCompile(`(?i)\b(cuts?|multi-shot|several shots|two shots|three shots)\b`)
+	proseCut     = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut|over-the-shoulder)\b`)
+	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
+)
+
+// shots is the most shots the clip may hold. Any clip opening on a picture stays one continuous
+// take unless its plan or an explicit cut request asks for cuts, avoiding jarring jump-cuts and
+// identity drift on image-to-video and extend clips.
 func (b Brief) shots() int {
 	shots := Shots(b.clipSeconds())
 	switch {
@@ -79,7 +87,7 @@ func (b Brief) shots() int {
 		return 1
 	case b.Plan != nil:
 		return min(shots, max(1, b.Plan.Shots))
-	case b.Opening != nil && b.Theme == "" && len(b.Modifiers) == 0:
+	case b.Opening != nil && !cutAsk.MatchString(b.Theme):
 		return 1
 	}
 	return shots
@@ -145,7 +153,7 @@ func (b Brief) Instruction() string {
 	add("Direct the camera like a film. Give every shot a size and angle (extreme wide, wide, medium, close-up, extreme close-up, insert; eye level, low angle, high angle, overhead, over-the-shoulder, point of view) and one camera behavior with its speed: static, push in or dolly in, pull out, truck, pan, tilt, tracking shot, arc (orbit), crane, handheld, whip pan, zoom or rack focus. Choose a purposeful, motivated camera move that heightens the action and depth; vary moves naturally instead of defaulting to an orbit unless the scene or theme truly calls for one, and hold steady only when stillness serves the beat. The light changes only when something in the scene changes it: a lamp switched on, a door opening, lightning, a passing cloud, headlights.")
 	add("Keep physics, anatomy and scale believable unless the style is stylized and the theme or request wants it: no transformations, objects appearing from nowhere or impossible stunts. Keep hand actions simple and readable, and add no on-screen text the scene lacks.")
 	if b.Audio {
-		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Write no speech unless the theme or request asks for someone to speak, or two people in the scene are plainly in conversation: never invent a line for anyone alone, and never a voice-over, muttering, humming or singing. Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply, that this person would genuinely say in this moment—warm, curious, wry, candid, or understated to fit the scene, never bossy, commanding, lecturing, or theatrical unless the theme or request asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence) and a grounded accent suited to the person and setting—varying naturally across Australian, British regional, Irish, Scottish, New Zealand, South African, or European-accented English rather than defaulting to a polished generic AI American voice unless the setting or request clearly calls for an American accent. Use at most two speakers and about %d spoken words in all. With no person in frame, use no dialogue. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", Speech(seconds)))
+		add(fmt.Sprintf("This model makes sound and lip-synced speech with the picture. Write no speech unless two or more people are visibly present in frame together in conversation, or the theme or user's explicit request asks for someone to speak: NEVER make a lone person talk to themselves, talk to empty air, or address an invented person 'just out of frame', and NEVER invent an off-screen voice replying. Where someone does speak, write one short, unforced line of 3 to 10 words, or a line and its reply between visible people, that they would genuinely say in this moment—warm, curious, wry, candid, or understated to fit the scene, never bossy, scolding, teasing/taunting, commanding, lecturing, or theatrical unless the theme or request explicitly asks for it. It starts after the first second and ends before the last, and is not said to the camera. Attribute each line to a visible speaker named by their look, with a specific, natural human voice (age, timbre, cadence, breath or slight roughness, and room presence) and a grounded accent suited to the person and setting—varying naturally across Australian, British regional, Irish, Scottish, New Zealand, South African, or European-accented English rather than defaulting to a polished generic AI American voice unless the setting or request clearly calls for an American accent. Use at most two speakers and about %d spoken words in all. With fewer than two visible people (unless explicitly asked for speech), use no dialogue at all. Then give the place's ambience and the real physical sounds each action makes as it happens: rich, natural sound carries a clip without speech. Leave out music unless the theme or request asks for it.", Speech(seconds)))
 	} else {
 		add("This model makes no sound: describe only what is seen, with no quoted dialogue, sound or music, and show anyone talking by their lips and gestures.")
 	}
@@ -261,6 +269,12 @@ func (b Brief) Check(w *Written) string {
 		if b.Opening != nil && b.shots() == 1 && strings.Contains(description, "[Shot 2]") {
 			return "Your prompt cuts to [Shot 2], but the clip is one continuous take; write it all as [Shot 1], without cuts."
 		}
+	}
+	if b.Opening != nil && b.shots() == 1 && proseCut.MatchString(text) {
+		return "Your prompt introduces a camera cut or over-the-shoulder angle, but this clip is one continuous take; rewrite it as one unbroken shot with no cuts."
+	}
+	if !offscreenRef.MatchString(b.Theme) && offscreenRef.MatchString(text) {
+		return "Your prompt invents an off-screen voice; keep speech only between people visibly in frame, or use natural sound with no dialogue."
 	}
 	if w.Prompt = b.Finish(text); w.Prompt == "" {
 		return "Your reply had no prompt."
