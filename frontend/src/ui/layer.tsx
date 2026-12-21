@@ -119,10 +119,11 @@ export const NavItem = (props: {
 }) => (
   <Dynamic
     component={props.href ? "a" : "button"}
+    type={props.href ? undefined : "button"}
     href={props.href}
     onClick={(e: MouseEvent) => follow(e, props.onClick, !props.href)}
     aria-current={props.current ? "page" : undefined}
-    class="flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base transition-colors hover:bg-default md:text-sm md:pointer-fine:min-h-8 md:pointer-coarse:min-h-11 aria-[current]:bg-default aria-[current]:font-medium [&_svg]:text-muted"
+    class="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-md px-3 text-left text-base outline-none transition-colors motion-reduce:transition-none hover:bg-default focus-visible:status-focused md:text-sm md:pointer-fine:min-h-8 md:pointer-coarse:min-h-11 aria-[current]:bg-default aria-[current]:font-medium [&_svg]:text-muted"
   >
     {props.icon}
     <span class="min-w-0 flex-1 truncate">{props.label}</span>

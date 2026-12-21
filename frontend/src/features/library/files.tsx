@@ -1,4 +1,4 @@
-import { Plus } from "lucide";
+import { Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
@@ -113,6 +113,7 @@ export function Files() {
                         ? [
                             {
                               label: "Add to Radiance…",
+                              icon: <Icon of={Plus} />,
                               onSelect: () =>
                                 setFleetEdit({
                                   version: fleet()!.version,
@@ -125,15 +126,25 @@ export function Files() {
                         ? [
                             {
                               label: "Edit Radiance…",
+                              icon: <Icon of={SlidersHorizontal} />,
                               onSelect: () =>
                                 setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
                             },
                           ]
                         : []),
-                      { label: "Rename…", onSelect: () => setRenaming(f) },
-                      { label: "Verify", onSelect: () => check(f) },
+                      {
+                        label: "Rename…",
+                        icon: <Icon of={Pencil} />,
+                        onSelect: () => setRenaming(f),
+                      },
+                      {
+                        label: "Verify",
+                        icon: <Icon of={ShieldCheck} />,
+                        onSelect: () => check(f),
+                      },
                       {
                         label: "Delete",
+                        icon: <Icon of={Trash2} />,
                         danger: true,
                         divider: true,
                         onSelect: () => setDeleting(f),

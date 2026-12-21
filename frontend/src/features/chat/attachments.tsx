@@ -154,7 +154,7 @@ export function Sent(props: { message: ChatMessage; small?: boolean }) {
               }
               draggable="false"
               aria-label="Open Image"
-              class="overflow-hidden rounded-md"
+              class="overflow-hidden rounded-md outline-none focus-visible:status-focused"
             >
               <img src={thumbUrl({ id })} alt="" class={props.small ? "size-16" : "size-24"} />
             </a>
@@ -166,7 +166,7 @@ export function Sent(props: { message: ChatMessage; small?: boolean }) {
               href={`/api/plugins/chat/files/${f.id}`}
               target="_blank"
               rel="noopener"
-              class="flex h-11 items-center gap-2 rounded-md bg-default px-2 text-xs hover:bg-default-hover"
+              class="flex h-11 items-center gap-2 rounded-md bg-default px-2 text-xs outline-none hover:bg-default-hover focus-visible:status-focused"
             >
               <Icon of={FileText} />
               <span class="max-w-40 truncate">{f.name}</span>
