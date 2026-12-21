@@ -15,6 +15,7 @@ export async function importEach<T>(
   const total = queue.length;
   const failed: T[] = [];
   const items: StoreMedia[] = [];
+  if (!total) return { failed, items };
   const id = toast.loading(`Importing ${count(total, noun)}…`);
   let finished = 0;
   const work = async () => {

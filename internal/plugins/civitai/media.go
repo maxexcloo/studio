@@ -217,6 +217,10 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Problem(w, refused.Status, refused.Message)
 		return
 	}
+	if err != nil {
+		plugin.Problem(w, 502, "Could not fetch the media")
+		return
+	}
 	input, err := media.Upload(body, a.ID, "", store.Origin{Kind: "civitai", Ref: record.Source, Detail: record.Username})
 	if err == nil && input.Record.Kind != record.Kind {
 		input.Body.Close()

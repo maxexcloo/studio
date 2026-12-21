@@ -154,6 +154,7 @@ export function useReddit() {
   /** Imports several posts and returns those that failed. */
   const importPosts = async (posts: RedditPost[]) => {
     const chosen = posts.filter((p) => p.media?.length);
+    if (!chosen.length) return [];
     const { failed: left, items } = await importEach(chosen, "post", takeAll);
     if (!left.length) done(count(chosen.length, "post"), items);
     return left;

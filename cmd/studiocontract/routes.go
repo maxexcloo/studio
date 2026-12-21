@@ -412,7 +412,16 @@ func (w *wireRoute) fromRequest(pkg *packages.Package, e ast.Expr) bool {
 		return w.requestQuery[pkg.TypesInfo.ObjectOf(n)]
 	case *ast.CallExpr:
 		s, ok := n.Fun.(*ast.SelectorExpr)
-		return ok && s.Sel.Name == "Query" && pkg.TypesInfo.TypeOf(s.X).String() == "*net/url.URL"
+		if !ok || s.Sel.Name != "Query" {
+			return false
+		}
+		u, ok := s.X.(*ast.SelectorExpr)
+		t := pkg.TypesInfo.TypeOf(u)
+		if !ok || u.Sel.Name != "URL" || t == nil || t.String() != "*net/url.URL" {
+			return false
+		}
+		rt := pkg.TypesInfo.TypeOf(u.X)
+		return rt != nil && rt.String() == "*net/http.Request"
 	}
 	return false
 }
@@ -420,5 +429,9 @@ func (w *wireRoute) fromRequest(pkg *packages.Package, e ast.Expr) bool {
 // requestHeader reports whether e is the request's own headers, not an upstream response's.
 func requestHeader(pkg *packages.Package, e ast.Expr) bool {
 	s, ok := e.(*ast.SelectorExpr)
-	return ok && s.Sel.Name == "Header" && pkg.TypesInfo.TypeOf(s.X).String() == "*net/http.Request"
+	if !ok || s.Sel.Name != "Header" {
+		return false
+	}
+	t := pkg.TypesInfo.TypeOf(s.X)
+	return t != nil && t.String() == "*net/http.Request"
 }
