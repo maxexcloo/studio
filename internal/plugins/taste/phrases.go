@@ -36,6 +36,8 @@ var (
 	// noise are generic photography and format words that say nothing of taste on their own.
 	noise = set(`shot shots photograph photographs photography photo photos image images picture pictures full early late long short single
 		look looks looking style styles input output resolution frame framed format view scene subject composition camera lens`)
+	// limits are abstract bounds rather than anything a picture shows: "no taboos" asks for none.
+	limits  = set("taboo taboos limit limits limitation limitations restriction restrictions rule rules filter filters boundaries censorship")
 	actions = set(`add adding include including use using put putting show showing draw drawing give giving make making generate generating
 		keep have having want like render rendering place placing need`)
 	fillers = set("ever me him her them it to in there see seeing be")
@@ -90,7 +92,7 @@ func phrase(list []string, at int) (string, int) {
 		i++
 	}
 	words := list[start:i]
-	if !slices.ContainsFunc(words, func(w string) bool { return !noise[w] }) {
+	if !slices.ContainsFunc(words, func(w string) bool { return !noise[w] && !limits[w] }) {
 		return "", i
 	}
 	if len(words) == 0 || len(words) > maxWords || slices.ContainsFunc(words, func(w string) bool { return meta[w] }) {
@@ -228,7 +230,10 @@ func generic(text string) bool {
 
 // stems are text's words in lower case with a plural's s dropped, so "hats" and "hat" match.
 func stems(text string) []string {
-	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	return stemmed(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }))
+}
+
+func stemmed(words []string) []string {
 	for i, w := range words {
 		if len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
 			words[i] = w[:len(w)-1]
@@ -239,17 +244,37 @@ func stems(text string) []string {
 
 func keyOf(phrase string) string { return strings.Join(stems(phrase), " ") }
 
-// Mentions reports whether text names phrase as whole words, ignoring case and plurals: "cat"
-// matches "two black cats" but not "category".
+// part splits text into words, as stems does, and the punctuation between them.
+var part = regexp.MustCompile(`[\p{L}\p{N}]+|[,.!?;:()"\n]`)
+
+var negations = set("no not without never avoid avoiding")
+
+// Mentions reports whether text names phrase as whole words, ignoring case, plurals and mentions
+// that say to leave it out: "cat" matches "two black cats" but not "category" or "no cats".
 func Mentions(text, phrase string) bool {
 	want := stems(phrase)
 	if len(want) == 0 {
 		return false
 	}
-	have := stems(text)
+	have := stemmed(part.FindAllString(strings.ToLower(text), -1))
 	for i := 0; i+len(want) <= len(have); i++ {
-		if slices.Equal(have[i:i+len(want)], want) {
+		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) {
 			return true
+		}
+	}
+	return false
+}
+
+// negated reports whether the few words before a mention, within its clause, leave it out, as in
+// "without shiny buttons" or "free of denim" but not "no hats, buttons" or "no hats with buttons".
+func negated(before []string) bool {
+	for i := len(before) - 1; i >= max(0, len(before)-3); i-- {
+		w := before[i]
+		if negations[w] || w == "of" && i > 0 && before[i-1] == "free" {
+			return true
+		}
+		if !isWord(w) || w == "and" || w == "but" || w == "with" {
+			return false
 		}
 	}
 	return false

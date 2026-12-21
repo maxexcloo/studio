@@ -1404,6 +1404,14 @@ export interface StudioRoutes {
     response: TasteProfile;
     transport: "json";
   };
+  "PATCH /api/plugins/taste/notes/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: TasteNoteEditInput;
+    response: TasteNote;
+    transport: "json";
+  };
   "PATCH /api/plugins/taste/profile": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2058,6 +2066,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: void;
+    transport: "json";
+  };
+  "POST /api/plugins/taste/notes": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: TasteNoteEditInput;
+    response: TasteNote;
     transport: "json";
   };
   "POST /api/plugins/taste/prompts": {
@@ -3103,6 +3119,8 @@ export type TasteAsk = { "count": number; "id": number; "kind": string; "phrase"
 export type TasteLearnt = { "creations": number; "disliked": Array<TasteTrait> | null; "liked": Array<TasteTrait> | null; "samples": number; };
 
 export type TasteNote = { "createdAt": number; "id": number; "text": string; };
+
+export type TasteNoteEditInput = { "text": string; };
 
 export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 

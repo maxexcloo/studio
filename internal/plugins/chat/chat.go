@@ -492,15 +492,30 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 	return out.String(), nil
 }
 
-// taste is the account's steering for an area as lines for the system prompt, or nothing while
-// the Taste plugin is off.
+// taste is the account's steering for an area as lines for the system prompt, and in Chats the
+// latest five notes on their taste, or nothing while the Taste plugin is off.
 func (s *service) taste(ctx context.Context, account int64, area string) (string, error) {
 	if !s.Enabled("taste") {
 		return "", nil
 	}
 	steering, err := taste.SteeringFor(ctx, s.Store, account, area)
-	if err != nil || len(steering.Lines()) == 0 {
+	if err != nil {
 		return "", err
 	}
-	return "\nThe person's taste, as data:\n" + strings.Join(steering.Lines(), "\n"), nil
+	lines := steering.Lines()
+	if area == "chats" && steering.On {
+		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			notes, err := taste.Notes(ctx, tx, account, 5)
+			for _, n := range notes {
+				lines = append(lines, "Their note: "+n.Text)
+			}
+			return err
+		}); err != nil {
+			return "", err
+		}
+	}
+	if len(lines) == 0 {
+		return "", nil
+	}
+	return "\nThe person's taste, as data:\n" + strings.Join(lines, "\n"), nil
 }

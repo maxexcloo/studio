@@ -73,3 +73,39 @@ func TestChatLearnsRepeatedCorrections(t *testing.T) {
 		t.Error("Taste's screen should hear once, when the avoidance is learnt")
 	}
 }
+
+// With Taste on in Chats, a chat is given the person's notes on their taste; otherwise not.
+func TestChatTasteCarriesNotesWhereOn(t *testing.T) {
+	ctx := t.Context()
+	s, a := testChat(t, nil, func(string, any) {})
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Radiance: &radiance.Client{}, Models: config.Models{Embedding: "e"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.MigratePlugin(ctx, "taste", tastes.Migrations); err != nil {
+		t.Fatal(err)
+	}
+	s.Enabled = func(id string) bool { return id == "taste" }
+	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO taste_notes(account_id,text,created_at) VALUES (?,'Prefers denim in a quiet laundromat',0)", a.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for areas, want := range map[string]bool{`["dream"]`: false, `["chats","dream"]`: true} {
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec(`INSERT INTO taste_profiles VALUES (?,json_object('likes',json_object('text','','refs',json('[]')),
+				'dislikes',json_object('text','','refs',json('[]')),'areas',json(?))) ON CONFLICT DO UPDATE SET value=excluded.value`, a.ID, areas)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.taste(ctx, a.ID, "chats")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(got, "Their note: Prefers denim in a quiet laundromat") != want {
+			t.Errorf("areas %s gave %q", areas, got)
+		}
+	}
+}
