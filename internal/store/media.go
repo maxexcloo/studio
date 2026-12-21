@@ -67,6 +67,9 @@ type Media struct {
 	// UpscaleID is the upscaled copy shown in this item's place: the latest its upscale jobs made
 	// unless another was picked, and none when the original was.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`
+	// UpscaleWidth and UpscaleHeight are the size of that copy.
+	UpscaleWidth  int `json:"upscaleWidth,omitempty"`
+	UpscaleHeight int `json:"upscaleHeight,omitempty"`
 	// FileName and FileSize describe the original, set only on a single item.
 	FileName string `json:"fileName,omitempty"`
 	FileSize int64  `json:"fileSize,omitempty"`
@@ -100,6 +103,7 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.verdict, media.hidden, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
 	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''),
+	coalesce((SELECT width FROM media u WHERE u.id = media.upscale_id), 0), coalesce((SELECT height FROM media u WHERE u.id = media.upscale_id), 0),
 	` + comparisonID + ", " + mediaNames
 
 // compared says a comparison includes the item or the job that made it.
@@ -117,7 +121,7 @@ func scanMedia(row scanner) (Media, error) {
 	var settings, metadata, tags, loras string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.ComparisonID, &m.ModelName, &loras)
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.UpscaleWidth, &m.UpscaleHeight, &m.ComparisonID, &m.ModelName, &loras)
 	if err != nil {
 		return m, err
 	}
