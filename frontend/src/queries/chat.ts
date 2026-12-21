@@ -15,6 +15,7 @@ import {
 } from "../data/plugins/chat/queries";
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
+import { useModels } from "./models";
 
 /** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
@@ -67,6 +68,12 @@ export const useChatModels = () =>
           : [];
       }) as ChatModel[],
   }));
+/** A chat model's family as model menus head it: Cloud, its Radiance family, else Other. */
+export function useChatFamily() {
+  const models = useModels();
+  return (m: ChatModel) =>
+    m.cloud ? "Cloud" : (models.data?.find((x) => x.id === m.id)?.familyName ?? "Other");
+}
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
 export const useTextModel = () =>
   useQuery(() => ({ ...chatQueries.models(), select: (r) => r.default }));

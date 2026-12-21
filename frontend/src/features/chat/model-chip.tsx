@@ -1,30 +1,32 @@
 import { Show } from "solid-js";
 
-import { type ChatModel, useChatModels } from "../../queries/chat";
+import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
 import { GroupedPicker } from "../../ui/grouped-picker";
+import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
 
-/** Chat models to pick from: a search, the current and recent ones, then Local and
+/** Chat models to pick from: a search, the current and recent ones, then families A–Z, Other and
  * Cloud, each by name. */
 export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
-  const models = useChatModels();
+  const models = useChatModels(),
+    family = useChatFamily();
   const groups = (q: string) => {
     const all = models.data ?? [];
     const find = q.trim().toLowerCase();
-    const out = { Recent: [], Local: [], Cloud: [] } as Record<string, ChatModel[]>;
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);
-    // Recent repeats its models in Local or Cloud, so each list stays whole.
-    for (const id of recent) {
-      const m = byId.get(id);
-      if (m && !m.member) out.Recent!.push(m);
-    }
+    // Recent repeats its models under their families, so each family stays whole.
+    const recentList = [...recent].flatMap((id) => byId.get(id) ?? []).filter((m) => !m.member);
+    const families = new Map<string, ChatModel[]>();
     for (const m of all.toSorted((a, b) => a.name.localeCompare(b.name)))
-      if (!m.member && m.name.toLowerCase().includes(find))
-        out[m.cloud ? "Cloud" : "Local"]!.push(m);
-    return Object.entries(out).filter(([, list]) => list.length);
+      if (!m.member && `${m.name} ${family(m)}`.toLowerCase().includes(find))
+        families.set(family(m), [...(families.get(family(m)) ?? []), m]);
+    return [
+      ["Recent", recentList] as const,
+      ...[...families].sort(([a], [b]) => familyOrder(a, b)),
+    ].filter(([, list]) => list.length);
   };
   return (
     <GroupedPicker

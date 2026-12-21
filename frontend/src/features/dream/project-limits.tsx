@@ -9,6 +9,7 @@ import { Chip, Chips } from "../../ui/chips";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { byFamily } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
@@ -103,6 +104,19 @@ export function ProjectLimits(props: {
     Object.fromEntries(
       (models.data ?? []).filter((m) => m.capabilities.kind === "image").map((m) => [m.id, m.name]),
     );
+  // The image models' IDs under their families, as model menus list them.
+  const families = () => {
+    const out: [string, string[]][] = [];
+    for (const m of byFamily(
+      (models.data ?? [])
+        .filter((m) => m.capabilities.kind === "image")
+        .map((m) => ({ ...m, family: m.familyName ?? "Other" })),
+      (m) => m,
+    ))
+      if (m.section) out.push([m.section, [m.id]]);
+      else out.at(-1)![1].push(m.id);
+    return out;
+  };
   const range = (key: string, bound: keyof DreamSpan, text: string) => {
     const next: DreamSpan = { ...c().ranges?.[key] };
     if (text.trim() === "" || Number.isNaN(Number(text))) delete next[bound];
@@ -126,12 +140,28 @@ export function ProjectLimits(props: {
       </Labelled>
       <Show when={Object.keys(names()).length}>
         <Labelled label="Models">
-          <Chips
-            label="Models"
-            options={Object.values(names()).sort((a, b) => a.localeCompare(b))}
-            value={(c().models ?? []).map((id) => names()[id] ?? id)}
-            onChange={(labels) => set({ models: pick(names(), labels) })}
-          />
+          <For each={families()}>
+            {([family, ids]) => (
+              <>
+                <p class="text-xs text-muted">{family}</p>
+                <Chips
+                  label={family}
+                  options={ids.map((id) => names()[id]!)}
+                  value={(c().models ?? [])
+                    .filter((id) => ids.includes(id))
+                    .map((id) => names()[id]!)}
+                  onChange={(labels) =>
+                    set({
+                      models: [
+                        ...(c().models ?? []).filter((id) => !ids.includes(id)),
+                        ...ids.filter((id) => labels.includes(names()[id]!)),
+                      ],
+                    })
+                  }
+                />
+              </>
+            )}
+          </For>
         </Labelled>
       </Show>
       <For each={KINDS}>

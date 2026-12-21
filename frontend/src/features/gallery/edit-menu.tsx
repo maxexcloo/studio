@@ -19,7 +19,7 @@ import { modelName, useMediaModels, useModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byLabel, choice } from "../../ui/menu-items";
+import { byFamily, choice } from "../../ui/menu-items";
 import type { ChangeAsk } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
 import { noop, useItemChoices, type Options } from "./item-jobs";
@@ -93,11 +93,9 @@ export function useEditMenu(ctx: {
             choice(
               "Model",
               icon(FileCog),
-              byLabel(
-                editors.map((x) => ({
-                  label: x.name || modelName(ready(models), x.id),
-                  value: x.id,
-                })),
+              byFamily(
+                editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
+                (x) => ({ label: x.name, value: x.id }),
               ),
               choices.editModel(),
               (id) => id && choices.setEditModel(id),

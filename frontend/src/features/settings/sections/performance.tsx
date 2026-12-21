@@ -18,6 +18,7 @@ import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { byFamily } from "../../../ui/menu-items";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
@@ -230,7 +231,10 @@ function RunBenchmark() {
                 <Select
                   label="Model"
                   value={model()}
-                  options={chat().map((m) => ({ value: m.id, label: m.name }))}
+                  options={byFamily(
+                    chat().map((m) => ({ ...m, family: m.familyName ?? "Other" })),
+                    (m) => ({ value: m.id, label: m.name }),
+                  )}
                   onChange={setPicked}
                 />
               </Row>

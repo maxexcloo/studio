@@ -6,7 +6,7 @@ import type { MenuItem } from "./menu";
 export const choice = <T>(
   label: string,
   icon: JSX.Element,
-  options: { label: string; value: T; disabled?: boolean }[],
+  options: { label: string; value: T; disabled?: boolean; section?: string }[],
   current: T,
   set: (value: T) => void,
 ): MenuItem => ({
@@ -14,6 +14,7 @@ export const choice = <T>(
   icon,
   hint: options.find((o) => o.value === current)?.label,
   items: options.map((o) => ({
+    section: o.section,
     label: o.label,
     checked: o.value === current,
     disabled: o.disabled,
@@ -56,17 +57,16 @@ const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
 /** Model families A–Z, then Other and Cloud, as every model picker lists them. */
 export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b);
 
-/** Models under their families' headings when there are several: families A–Z, then Other and Cloud, as every model picker lists them. */
-export const byFamily = <T extends { name: string; family: string }>(
+/** Models under their families' headings, even a lone family: families A–Z, then Other and Cloud, as every model picker lists them. */
+export const byFamily = <T extends { name: string; family: string }, R extends object>(
   list: T[],
-  item: (x: T) => MenuItem,
-): MenuItem[] => {
+  item: (x: T) => R,
+): (R & { section?: string })[] => {
   const sorted = [...list].sort(
     (a, b) => familyOrder(a.family, b.family) || a.name.localeCompare(b.name),
   );
-  const several = new Set(sorted.map((x) => x.family)).size > 1;
   return sorted.map((x, i) => ({
     ...item(x),
-    section: several && x.family !== sorted[i - 1]?.family ? x.family : undefined,
+    section: x.family !== sorted[i - 1]?.family ? x.family : undefined,
   }));
 };

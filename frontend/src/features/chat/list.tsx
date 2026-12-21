@@ -5,11 +5,12 @@ import type { ChatView } from "../../data/plugins/chat/queries";
 import { useBack } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
 import { createSearch } from "../../lib/search";
-import { chatItems, useChatModels, useChats } from "../../queries/chat";
+import { chatItems, useChatFamily, useChatModels, useChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { FilterMenu } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
+import { byFamily } from "../../ui/menu-items";
 import { SelectionBar } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
@@ -49,7 +50,8 @@ export function ChatList() {
   });
   const chats = useChats(view);
   const all = () => chatItems(chats.data);
-  const models = useChatModels();
+  const models = useChatModels(),
+    family = useChatFamily();
   const filters = () => +shown.media + +shown.pinned + +!!shown.model;
   onCleanup(exitSelecting);
   return (
@@ -96,13 +98,16 @@ export function ChatList() {
                     checked: !shown.model,
                     onSelect: () => setShown({ model: "" }),
                   },
-                  ...(models.data ?? [])
-                    .filter((m) => !m.member)
-                    .map((m) => ({
+                  ...byFamily(
+                    (models.data ?? [])
+                      .filter((m) => !m.member)
+                      .map((m) => ({ ...m, family: family(m) })),
+                    (m) => ({
                       label: m.name,
                       checked: shown.model === m.id,
                       onSelect: () => setShown({ model: m.id }),
-                    })),
+                    }),
+                  ),
                 ],
               },
             ]}

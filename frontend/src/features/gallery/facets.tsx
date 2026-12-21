@@ -149,7 +149,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
       <For each={groups()} keyed={(g) => g.family}>
         {(g) => (
           <>
-            <Show when={g().family && groups().length > 1}>
+            <Show when={g().family}>
               <p class="text-xs text-muted">{g().family}</p>
             </Show>
             <Values
@@ -160,9 +160,7 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
                 // Under its family's heading a name needn't repeat it.
                 const name = label(v),
                   suffix = ` (${g().family})`;
-                return groups().length > 1 && name.endsWith(suffix)
-                  ? name.slice(0, -suffix.length)
-                  : name;
+                return g().family && name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
               }}
               onChange={(v) => choose(props.kind, { [props.facet]: v })}
             />

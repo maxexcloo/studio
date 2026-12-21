@@ -16,6 +16,7 @@ import { FilterMenu } from "../../ui/filter-popup";
 import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { byFamily } from "../../ui/menu-items";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SidebarList } from "../../ui/sidebar";
 import { SortMenu } from "../../ui/sort-menu";
@@ -163,9 +164,13 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
     return [...found.filter((t) => t.pinned), ...found.filter((t) => !t.pinned)];
   });
   const modelChoices = () =>
-    [...new Set(props.trails.flatMap((t) => t.models))]
-      .map((id) => ({ id, name: modelName(models.data, id) }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    [...new Set(props.trails.flatMap((t) => t.models))].map((id) => ({
+      id,
+      name: modelName(models.data, id),
+      family: id.startsWith("cloud/")
+        ? "Cloud"
+        : (models.data?.find((m) => m.id === id)?.familyName ?? "Other"),
+    }));
   const groups = createMemo(() => {
     const shown = matches().slice(0, limit());
     return [
@@ -221,7 +226,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                     checked: !shown.model,
                     onSelect: () => setShown({ model: "" }),
                   },
-                  ...modelChoices().map((m) => ({
+                  ...byFamily(modelChoices(), (m) => ({
                     label: m.name,
                     checked: shown.model === m.id,
                     onSelect: () => setShown({ model: m.id }),
