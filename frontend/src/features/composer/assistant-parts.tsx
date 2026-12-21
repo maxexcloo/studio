@@ -13,16 +13,12 @@ import { draft, updateDraft, type Draft } from "./draft";
 import { propose } from "./proposal";
 import { useCurrent } from "./submit";
 
-/** What an asked-for change sets on the draft, from Radiance's setting names. */
+/** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
 export function applyPatch(patch: Record<string, JSONValue>) {
   const set: Partial<Draft> = {};
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
-  if (typeof patch.num_inference_steps === "number") set.steps = patch.num_inference_steps;
-  if (typeof patch.guidance_scale === "number") set.guidance = patch.guidance_scale;
   if (typeof patch.seed === "number") set.seed = String(patch.seed);
-  if (typeof patch.size === "string") set.size = patch.size;
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
-  if (typeof patch.n === "number") set.count = patch.n;
   updateDraft(set);
   if (typeof patch.prompt === "string") propose(patch.prompt);
 }
