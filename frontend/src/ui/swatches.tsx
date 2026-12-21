@@ -21,9 +21,10 @@ export function Swatches<T extends string>(props: {
         {(o) => (
           <RadioGroup.Item value={o.value} class="flex flex-col items-center gap-1.5">
             <RadioGroup.ItemInput class="peer" />
+            {/* An outline's gap shows whatever the swatches sit on, so the ring reads on any card. */}
             <RadioGroup.ItemControl
               class={[
-                "cursor-pointer border border-border transition-shadow peer-focus-visible:status-focused data-checked:border-foreground data-checked:ring-2 data-checked:ring-foreground data-checked:ring-offset-2 data-checked:ring-offset-surface",
+                "cursor-pointer border border-border outline-2 outline-offset-2 outline-transparent transition-[outline-color] peer-focus-visible:status-focused data-checked:outline-foreground",
                 props.round ? "size-7 rounded-full" : "aspect-3/2 w-full rounded-md",
               ]}
               style={{ background: o.swatch }}
