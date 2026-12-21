@@ -11,16 +11,17 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { setDeletingMessage } from "./current";
 import { useOpenChat } from "./rows";
 
-/** "42 tok/s · 812 tokens · 0.4 s to first token", leaving out what wasn't measured. */
+/** "812 tokens · 42 tok/s · 0.4 s to first token · 19.7 s total", leaving out what wasn't measured. */
 export function statsLine(stats: ChatStats) {
   const writing = (stats.durationMs - (stats.firstTokenMs ?? 0)) / 1000;
   const speed = stats.outputTokens / writing;
   return [
+    count(stats.outputTokens, "token"),
     writing > 0 &&
       stats.outputTokens > 1 &&
       `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} tok/s`,
-    count(stats.outputTokens, "token"),
     stats.firstTokenMs && `${(stats.firstTokenMs / 1000).toFixed(1)} s to first token`,
+    stats.durationMs > 0 && `${(stats.durationMs / 1000).toFixed(1)} s total`,
   ]
     .filter(Boolean)
     .join(" · ");

@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
 import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
 import { modelName, useModels } from "../../queries/models";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
@@ -101,6 +102,7 @@ export function Reply(props: {
   const tap = useTapToShow();
   const chatModels = useChatModels();
   const models = useModels();
+  const me = useMe();
   const name = () => {
     const model = props.message.stats?.model;
     return (
@@ -139,8 +141,9 @@ export function Reply(props: {
       <Show when={props.ends && tap.shows()}>
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={name()}>
-            <p class="text-xs text-muted" title={statsLine(props.message.stats!)}>
-              {name()}
+            {/* How fast the model wrote is fleet detail, for administrators only. */}
+            <p class="text-xs text-muted">
+              {isAdmin(me) ? `${name()} · ${statsLine(props.message.stats!)}` : name()}
             </p>
           </Show>
           <Actions
