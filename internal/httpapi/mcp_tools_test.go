@@ -86,9 +86,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if n := string(requestOf(t, f, plain.Jobs[0].ID)["n"]); n != "1" {
 		t.Fatalf("a generate without a count should ask Radiance for one image, not its default: n=%q", n)
 	}
-	// Without a size an image runs at the standard canvas; high detail leaves the model's default.
-	if size := string(requestOf(t, f, plain.Jobs[0].ID)["size"]); size != `"1024x1024"` {
-		t.Fatalf("a generate without a size should run at the standard canvas: size=%s", size)
+	// Without a size or aspect an image runs at the model's default size.
+	if size, sized := requestOf(t, f, plain.Jobs[0].ID)["size"]; sized {
+		t.Fatalf("a generate without a size should keep the model's default size: size=%s", size)
 	}
 	var detailed struct {
 		Jobs []struct {
@@ -97,12 +97,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		}
 	}
 	// A named model, here by the name people see, wins over a tier.
-	ok("generate", `{"prompt":"a gum tree","models":["Fixture Image"],"tier":"fast","detail":"high"}`, &detailed)
+	ok("generate", `{"prompt":"a gum tree","models":["Fixture Image"],"tier":"fast"}`, &detailed)
 	if detailed.Jobs[0].Model != radiancefake.ImageModel {
 		t.Fatalf("a named model with a tier ran on %s", detailed.Jobs[0].Model)
-	}
-	if size, sized := requestOf(t, f, detailed.Jobs[0].ID)["size"]; sized {
-		t.Fatalf("high detail should keep the model's default size: size=%s", size)
 	}
 
 	var upscaled struct{ Jobs []struct{ ID int64 } }

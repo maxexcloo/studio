@@ -322,10 +322,10 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	return out, nil
 }
 
-// recreateSize is an image's shape at the standard canvas, within the model's card.
+// recreateSize is an image's shape at the model's canvas (Area), within its card.
 func recreateSize(width, height int, c queue.Capabilities) string {
 	if width < 1 || height < 1 {
 		return ""
 	}
-	return c.Fit(float64(width)/float64(height), queue.StandardPixels)
+	return c.Fit(float64(width)/float64(height), c.Area())
 }

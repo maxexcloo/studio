@@ -53,6 +53,24 @@ func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageReco
 	})
 }
 
+// Proven is the models of a kind any account's job finished on in the last 30 days.
+func (s *Store) Proven(ctx context.Context, kind string) (map[string]bool, error) {
+	since := time.Now().AddDate(0, 0, -30).UnixMilli()
+	rows, err := s.read.QueryContext(ctx, `SELECT DISTINCT model FROM jobs WHERE status='done' AND kind=? AND updated_at>=?`, kind, since)
+	if err != nil {
+		return nil, err
+	}
+	models, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+		var model string
+		return model, rows.Scan(&model)
+	})
+	proven := map[string]bool{}
+	for _, m := range models {
+		proven[m] = true
+	}
+	return proven, err
+}
+
 // RecentTimings returns how long the account's last 20 finished jobs for a model ran, from the
 // provider taking each job to its results.
 func (s *Store) RecentTimings(ctx context.Context, account int64, kind string, provider Provider, model string) ([]JobTiming, error) {

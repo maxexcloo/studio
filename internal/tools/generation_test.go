@@ -23,17 +23,15 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 		{generateArgs{Kind: "video", Aspect: "16:9", Resolution: "720p"}, queue.Capabilities{}, "1280x720"},
 		// A card's pixel limit caps a video's named resolution, and its multiple divides each side.
 		{generateArgs{Kind: "video", Resolution: "1080p"}, queue.Capabilities{MaxPixels: 1280 * 720, SizeMultiple: 64}, "1280x704"},
-		// An image keeps its default size's shape at about a megapixel unless asked for detail.
-		{generateArgs{Kind: "image"}, queue.Capabilities{DefaultSize: "1408x1408"}, "1024x1024"},
-		{generateArgs{Kind: "image"}, queue.Capabilities{DefaultSize: "1152x1728"}, "832x1248"},
-		{generateArgs{Kind: "image"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1248x832"},
-		{generateArgs{Kind: "image", Detail: "high"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1728x1152"},
-		{generateArgs{Kind: "image", Aspect: "16:9"}, queue.Capabilities{DefaultSize: "1408x1408"}, "1360x768"},
+		// An aspect takes the card's default canvas, as a model made for 2048x2048 breaks well
+		// below it, else about a megapixel.
+		{generateArgs{Kind: "image", Aspect: "1:1"}, queue.Capabilities{DefaultSize: "2048x2048"}, "2048x2048"},
+		{generateArgs{Kind: "image", Aspect: "16:9"}, queue.Capabilities{DefaultSize: "1408x1408"}, "1872x1056"},
 		// Assistants also write an aspect as a word or a fraction.
 		{generateArgs{Kind: "image", Aspect: "16/9"}, queue.Capabilities{}, "1360x768"},
 		{generateArgs{Kind: "image", Aspect: "Portrait"}, queue.Capabilities{}, "832x1248"},
 		{generateArgs{Kind: "image", Aspect: "wide"}, queue.Capabilities{}, "1248x832"},
-		{generateArgs{Kind: "image", Aspect: "square"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1024x1024"},
+		{generateArgs{Kind: "image", Aspect: "square"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1408x1408"},
 	} {
 		got, err := sizeFor(c.args, c.card)
 		if err != nil || got != c.want {
@@ -121,5 +119,27 @@ func TestCloudAllowanceSpeaksUpWhenLowOrFallenBack(t *testing.T) {
 	}
 	if note := cloudAllowance(3, 0, true); strings.Contains(note, "of today's") || !strings.Contains(note, "run locally") {
 		t.Errorf("fallen back without a limit, got %q", note)
+	}
+}
+
+// A model no job has finished on yet, like one just added, comes after any that one has.
+func TestFirstFitPrefersAProvenModel(t *testing.T) {
+	fresh, proven, loaded := modelEntry{ID: "fresh"}, modelEntry{ID: "proven"}, modelEntry{ID: "loaded", state: "resident"}
+	for _, c := range []struct {
+		models []modelEntry
+		proven map[string]bool
+		want   string
+	}{
+		{[]modelEntry{fresh, proven}, map[string]bool{"proven": true}, "proven"},
+		{[]modelEntry{fresh, proven, loaded}, map[string]bool{"proven": true, "loaded": true}, "loaded"},
+		{[]modelEntry{fresh, loaded}, nil, "loaded"},
+		{[]modelEntry{fresh, proven}, nil, "fresh"},
+	} {
+		if got, _ := firstFit(c.models, c.proven); got != c.want {
+			t.Errorf("firstFit(%v, %v) = %q, want %q", c.models, c.proven, got, c.want)
+		}
+	}
+	if _, ok := firstFit(nil, nil); ok {
+		t.Error("no model fits nothing")
 	}
 }

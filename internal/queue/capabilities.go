@@ -112,8 +112,18 @@ func videoLength(m radiance.Model) *VideoLength {
 		FPS: float64(c.VideoFPSNum) / float64(c.VideoFPSDen)}
 }
 
-// StandardPixels is the canvas Chat and MCP make when nobody asks for a size or for quality.
+// StandardPixels is the canvas Chat, MCP and Recreate make in a shape they choose, where the card
+// names no default size.
 const StandardPixels = 1024 * 1024
+
+// Area is the canvas a shape Studio chooses is made at: the card's default size's, since some
+// models make broken pictures well below it, else StandardPixels.
+func (c Capabilities) Area() int {
+	if width, height := radiance.Size(c.DefaultSize); width > 0 && height > 0 {
+		return width * height
+	}
+	return StandardPixels
+}
 
 // Fit is a width:height ratio at about area pixels, within the pixels the card allows, each side
 // a multiple of its size multiple, else 16.
