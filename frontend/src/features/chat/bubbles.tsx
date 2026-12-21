@@ -28,7 +28,7 @@ const Fold = (props: { label: string; text: string; busy?: boolean }) => {
         <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
       </summary>
       <p
-        class="mt-1 cursor-pointer border-l-2 border-border pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]"
+        class="mt-1 cursor-pointer border-l-2 select-text border-border pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]"
         onClick={(e) => {
           if (window.getSelection()?.toString()) return;
           e.stopPropagation();
@@ -188,7 +188,7 @@ export function Reply(props: {
 /** What you said, in its bubble. */
 export const Said = (props: { message: ChatMessage }) => (
   <Show when={props.message.content}>
-    <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap [overflow-wrap:anywhere] md:text-sm">
+    <p class="max-w-17/20 rounded-xl rounded-br-xs bg-default px-4 py-2 text-base whitespace-pre-wrap select-text [overflow-wrap:anywhere] md:text-sm">
       {props.message.content}
     </p>
   </Show>

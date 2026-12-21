@@ -127,7 +127,7 @@ function Body(props: { item: StoreMedia }) {
     ),
   ];
   return (
-    <div class="divide-y divide-separator">
+    <div class="divide-y divide-separator select-text">
       <Show when={titled()}>
         <div class="flex h-11 items-center justify-between gap-2">
           <p class="h-lh truncate text-base font-medium" title={props.item.title}>
