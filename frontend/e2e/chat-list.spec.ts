@@ -32,17 +32,18 @@ test("A pinned chat heads the list under Pinned until it's unpinned @shared", as
   expect(page.url()).toBe(address);
 });
 
-test("A chat's Instructions… reach the model with every reply @shared", async ({
+test("A chat's Standing Instructions… reach the model with every reply @shared", async ({
   page,
   request,
 }) => {
   const chat = await createChat(request, "Instructed");
   await openChat(page, chat);
   await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
-  await pick(page, "Instructions…");
-  const dialog = page.getByRole("dialog", { name: "Chat Instructions", exact: true });
+  await pick(page, "Standing Instructions…");
+  const dialog = page.getByRole("dialog", { name: "Standing Instructions", exact: true });
   await dialog.getByRole("textbox", { name: "Instructions" }).fill("Answer like a pirate.");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Clear Standing Instructions" })).toBeVisible();
   await say(page, "fixture:system");
   await expect(log(page).getByText(/Answer like a pirate\./)).toBeVisible();
 });

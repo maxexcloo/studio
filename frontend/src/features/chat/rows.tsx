@@ -32,6 +32,19 @@ import { setHandover } from "./links";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { useIsUnread } from "./unread";
 
+/** Edits what every reply in a chat follows, which the assistant also saves as the person sets it. */
+export const editInstructions = (c: ChatConversation) =>
+  askText({
+    title: "Standing Instructions",
+    label: "Instructions",
+    action: "Save",
+    initial: c.instructions,
+    long: true,
+    optional: true,
+    hint: "Every reply in this chat follows them. Studio adds what you ask to keep for the whole chat.",
+    run: (instructions) => void updateChat(c.id, { instructions }),
+  });
+
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
  * thread header (which counts the chat's results): Select, organising, links/export/gallery, then
@@ -57,20 +70,10 @@ export function chatMenu(
         ]
       : []),
     {
-      label: "Instructions…",
+      label: "Standing Instructions…",
       divider: row,
       icon: <Icon of={ScrollText} />,
-      onSelect: () =>
-        askText({
-          title: "Chat Instructions",
-          label: "Instructions",
-          action: "Save",
-          initial: c.instructions,
-          long: true,
-          optional: true,
-          hint: "Every reply in this chat follows them.",
-          run: (instructions) => void updateChat(c.id, { instructions }),
-        }),
+      onSelect: () => editInstructions(c),
     },
     ...(row
       ? [

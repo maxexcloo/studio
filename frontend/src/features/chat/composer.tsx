@@ -26,6 +26,7 @@ import { messagesOf } from "./keys";
 import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
+import { StandingInstructions } from "./standing";
 
 export type Failure = { message: string; retry: () => void };
 const touch = matchMedia("(pointer: coarse)");
@@ -195,6 +196,9 @@ export function Composer(props: {
       }}
     >
       <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
+        <Show when={props.conversation?.instructions ? props.conversation : undefined}>
+          {(c) => <StandingInstructions conversation={c()} />}
+        </Show>
         <Attachments
           items={attachments()}
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
