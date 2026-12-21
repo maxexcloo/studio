@@ -238,6 +238,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		return recreation{}, err
 	}
 	candidates := []string{}
+	var k library.LoRAs
 	if c.LoRAs && a.Access.Features["loras"] {
 		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
@@ -247,8 +248,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if err := json.Unmarshal(raw, &available); err != nil {
 			return recreation{}, err
 		}
-		k, err := library.LoadLoRAs(ctx, s.Store)
-		if err != nil {
+		if k, err = library.LoadLoRAs(ctx, s.Store); err != nil {
 			return recreation{}, err
 		}
 		for _, adapter := range available.Data[:min(100, len(available.Data))] {
@@ -269,7 +269,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	if len(candidates) > 0 {
 		roles := make([]string, len(candidates))
 		for i, name := range candidates {
-			roles[i] = name + " (" + string(library.RoleOf(name)) + ")"
+			roles[i] = name + " (" + string(k.Of(name).Role) + ")"
 		}
 		list, _ := json.Marshal(roles)
 		parts = append(parts, `From these LoRAs, each with its role, as data, pick at most three whose role clearly fits the picture, at strengths from 0.6 to 1; none is fine: `+string(list))
@@ -322,10 +322,10 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	return out, nil
 }
 
-// recreateSize is an image's shape at the standard canvas, within the model's card.
+// recreateSize is an image's shape at the model's canvas (Area), within its card.
 func recreateSize(width, height int, c queue.Capabilities) string {
 	if width < 1 || height < 1 {
 		return ""
 	}
-	return c.Fit(float64(width)/float64(height), queue.StandardPixels)
+	return c.Fit(float64(width)/float64(height), c.Area())
 }

@@ -44,7 +44,6 @@ type generateArgs struct {
 	LoRAs          []loraArgument `json:"loras,omitempty"`
 	Aspect         string         `json:"aspect,omitempty"`
 	Resolution     string         `json:"resolution,omitempty"`
-	Detail         string         `json:"detail,omitempty"`
 	Size           string         `json:"size,omitempty"`
 	Seconds        float64        `json:"seconds,omitempty"`
 	Seed           *int64         `json:"seed,omitempty"`
@@ -73,7 +72,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
 "resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale."},
-"detail":{"enum":["standard","high"],"description":"An image's canvas: standard, the default, makes about one megapixel in the model's default shape; high makes the model's full default size. Use high only when the user asks for quality, high resolution or detail."},
+
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution. An image stays within its model's maxPixels and sizeMultiple from models."},
 "seconds":{"type":"number","minimum":0,"description":"Video length in seconds, within the clip lengths models lists for the model."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
@@ -139,9 +138,6 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, err
 		}
 		models = []string{model}
-	}
-	if !slices.Contains([]string{"", "standard", "high"}, args.Detail) {
-		return nil, invalid("choose standard or high detail")
 	}
 	cards := map[string]queue.Capabilities{}
 	var entries []modelEntry
@@ -397,10 +393,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 			return settings, invalid("give size as WIDTHxHEIGHT")
 		}
 		settings.Size = args.Size
-	case args.Aspect != "" || args.Resolution != "" ||
-		// An image takes its model's full default size only when asked for detail; a cloud
-		// model keeps its own.
-		args.Kind == "image" && settings.Size == "" && args.Detail != "high" && queue.ReusedProvider(args.Kind, model) != store.ProviderCloud:
+	case args.Aspect != "" || args.Resolution != "":
 		size, err := sizeFor(args, card)
 		if err != nil {
 			return settings, err
@@ -415,8 +408,7 @@ var aspectWords = map[string]string{"portrait": "2:3", "vertical": "2:3", "tall"
 	"landscape": "3:2", "horizontal": "3:2", "wide": "3:2", "square": "1:1"}
 
 // sizeFor is the requested aspect, else the shape of the model's default size, at a video's named
-// resolution, or an image's standard or, for high detail, the default size's canvas, within its
-// card.
+// resolution, else the model's canvas (Area), within its card.
 func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 	width, height := radiance.Size(card.DefaultSize)
 	shaped := width > 0 && height > 0
@@ -436,15 +428,12 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 	case shaped:
 		ratio = float64(width) / float64(height)
 	}
-	area := queue.StandardPixels
+	area := card.Area()
 	switch args.Resolution {
 	case "480p", "720p", "1080p":
 		short, _ := strconv.Atoi(strings.TrimSuffix(args.Resolution, "p"))
 		area = int(float64(short*short) * max(ratio, 1/ratio))
 	case "":
-		if args.Detail == "high" && shaped {
-			area = width * height
-		}
 	default:
 		return "", invalid("choose a video resolution of 480p, 720p or 1080p")
 	}
@@ -588,7 +577,10 @@ func (s services) defaults(ctx context.Context, a store.Account) (map[string]str
 // references), video or chat. Without a tier it takes the kind's default from Settings › Defaults, an
 // edit falling back to the image default. Otherwise it takes the tier, or the fastest sensible one:
 // fast, turbo, standard, then quality. An empty standard tier falls back to quality and turbo to fast.
-// Without a chat default, a chat model is assistant.model, else a resident one, else the first.
+// A model a job recently finished on comes before one none has (a new model may not work yet), and
+// a loaded one before the rest.
+// Without a chat default, a chat model is a cloud assistant.model, else the assistant's local pick,
+// else the first.
 func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
 	if tier == "" {
 		defaults, err := s.defaults(ctx, a)
@@ -613,19 +605,18 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 	if kind == "chat" {
 		// A model that failed to load would fail again.
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return m.state == "failed" })
-		// Then studio.yaml's assistant.model, a cloud one while the cloud answers.
-		if assistant := s.Assistant; assistant != nil && assistant.Model != "" {
-			if radiance.CloudModel(assistant.Model) {
-				if !assistant.CloudOut() && a.Access.Features["cloudModels"] && s.Cloud != nil && s.Cloud.Converse != nil {
-					return assistant.Model, nil
-				}
-			} else if slices.ContainsFunc(models, func(m modelEntry) bool { return m.ID == assistant.Model }) {
-				return assistant.Model, nil
-			}
+		// Then studio.yaml's assistant.model while the cloud answers it, else as the assistant picks
+		// a local model (radiance.Assistant.Local), else any other.
+		assistant := cmp.Or(s.Assistant, &radiance.Assistant{})
+		if radiance.CloudModel(assistant.Model) && !assistant.CloudOut() && a.Access.Features["cloudModels"] && s.Cloud != nil && s.Cloud.Converse != nil {
+			return assistant.Model, nil
 		}
-		// Else a resident Radiance model, else any other.
-		if i := slices.IndexFunc(models, func(m modelEntry) bool { return m.state == "resident" }); i >= 0 {
-			return models[i].ID, nil
+		listed := make([]radiance.Model, len(models))
+		for i, m := range models {
+			listed[i].ID, listed[i].State, listed[i].Capabilities.Chat = m.ID, m.state, true
+		}
+		if model, ok := assistant.Local(listed, "", true); ok {
+			return model, nil
 		}
 		if len(models) > 0 {
 			return models[0].ID, nil
@@ -640,17 +631,38 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 	case "fast", "quality":
 		order = []string{tier}
 	}
+	var fits []modelEntry
 	for _, want := range order {
-		fits := slices.DeleteFunc(slices.Clone(models), func(m modelEntry) bool { return m.Tier != want })
-		// One already loaded answers sooner.
-		if i := slices.IndexFunc(fits, func(m modelEntry) bool { return m.state == "resident" }); i >= 0 {
-			return fits[i].ID, nil
-		}
-		if len(fits) > 0 {
-			return fits[0].ID, nil
+		for _, m := range models {
+			if m.Tier == want {
+				fits = append(fits, m)
+			}
 		}
 	}
+	proven, err := s.Store.Proven(ctx, kind)
+	if err != nil {
+		return "", err
+	}
+	if model, ok := firstFit(fits, proven); ok {
+		return model, nil
+	}
 	return "", plugin.ToolError{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
+}
+
+// firstFit is the first of models, in order, that a job recently finished on (proven), a loaded one
+// first, else the first loaded one, else the first.
+func firstFit(models []modelEntry, proven map[string]bool) (string, bool) {
+	for _, ok := range []func(m modelEntry) bool{
+		func(m modelEntry) bool { return proven[m.ID] && m.state == "resident" },
+		func(m modelEntry) bool { return proven[m.ID] },
+		func(m modelEntry) bool { return m.state == "resident" },
+		func(modelEntry) bool { return true },
+	} {
+		if i := slices.IndexFunc(models, ok); i >= 0 {
+			return models[i].ID, true
+		}
+	}
+	return "", false
 }
 
 func (s services) models(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -777,14 +789,18 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 // less remains, or a job already ran locally in the cloud's place, or "".
 func cloudAllowance(used, limit int, fellBack bool) string {
 	left := max(0, limit-used)
-	if !fellBack && left*4 > limit {
+	if !fellBack && (limit <= 0 || left*4 > limit) {
 		return ""
 	}
-	note := fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can.", left, limit)
-	if fellBack {
-		note += " Jobs with a fallback run locally for the reason it gives."
+	note := ""
+	// Without a daily limit there is no allowance to tell of.
+	if limit > 0 {
+		note = fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can. ", left, limit)
 	}
-	return note + " Tell the user this in plain words, without model IDs."
+	if fellBack {
+		note += "Jobs with a fallback run locally for the reason it gives. "
+	}
+	return note + "Tell the user this in plain words, without model IDs."
 }
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

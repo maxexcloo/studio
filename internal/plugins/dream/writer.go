@@ -941,7 +941,13 @@ func (s *service) writerReply(ctx context.Context, a store.Account, models []rad
 		}
 		slog.Warn("Dream's writer model failed; the assistant model writes instead", "model", model, "error", err)
 	}
-	if reply, ok, err := s.Assistant.AskCloud(ctx, messages); err != nil || ok {
+	return s.assistantReply(ctx, models, messages)
+}
+
+// assistantReply answers with the cloud assistant model, else a resident Radiance chat model;
+// errNoWriter without either.
+func (s *service) assistantReply(ctx context.Context, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	if reply, ok, err := s.Assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: s.Assistant.Model}), messages); err != nil || ok {
 		return reply, err
 	}
 	model, ok := s.Assistant.Local(models, "", false)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -56,6 +57,22 @@ type FleetCard struct {
 type Fleet struct {
 	Models []FleetModel `json:"models"`
 	Cards  []FleetCard  `json:"cards"`
+}
+
+// Fits reports whether model id would load into free memory, evicting nothing: Radiance knows
+// what it holds on each card, and enough cards have that free.
+func (f Fleet) Fits(id string) bool {
+	i := slices.IndexFunc(f.Models, func(m FleetModel) bool { return m.ID == id })
+	if i < 0 || f.Models[i].Charge == 0 {
+		return false
+	}
+	free := 0
+	for _, c := range f.Cards {
+		if c.FreeBytes >= f.Models[i].Charge {
+			free++
+		}
+	}
+	return free >= max(f.Models[i].TP, 1)
 }
 
 // FleetLoad reads what every model in Radiance's fleet is doing, for every client, from

@@ -695,7 +695,7 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		clouds++
-		return "", &remote.Error{Status: 503}
+		return "", &remote.Error{Status: 500}
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat",

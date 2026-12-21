@@ -628,7 +628,7 @@ func TestNextStepsWriteWithACloudAssistantModelAndFallBackWhileItIsOut(t *testin
 		tokens              int
 	}
 	var calls []asked
-	statuses := []int{200, 200, 400, 503}
+	statuses := []int{200, 200, 400, 500}
 	c := cloudNextSteps(t, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model     string

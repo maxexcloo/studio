@@ -50,9 +50,12 @@ type Service struct {
 	Version string
 	// wakes holds the caption and vector passes' wake channels.
 	wakes [2]chan struct{}
-	// finished holds jobs whose results wait to be outlined.
-	finished chan store.Job
-	vectors  *vectorCache
+	// finished holds jobs whose results wait to be outlined, oldest first, up to maxFinished; ready
+	// wakes the outline pass.
+	finishedMu sync.Mutex
+	finished   []store.Job
+	ready      chan struct{}
+	vectors    *vectorCache
 	// reported is when a pass last told administrators what is left; unreported marks work since.
 	mu         sync.Mutex
 	reported   time.Time
@@ -89,7 +92,7 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 	}
 	sum := sha256.Sum256([]byte(vision + "\x00" + instruction))
 	s := &Service{db: db, files: files, radiance: client, background: background, hub: hub, vision: vision, embedding: embedding, hasModels: hasModels, titles: switches.Titles, assistant: assistant,
-		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, finished: make(chan store.Job, 64), vectors: newVectorCache(4)}
+		Version: hex.EncodeToString(sum[:6]), wakes: [2]chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1)}, ready: make(chan struct{}, 1), vectors: newVectorCache(4)}
 	if vision != "" || embedding != "" {
 		// New media wakes the passes, and so does a job ending, since captions wait for an idle queue.
 		for _, event := range []string{"media.created", "dream.card", "job.done", "job.failed", "job.cancelled"} {
@@ -97,17 +100,42 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 		}
 	}
 	if switches.Titles && assistant != nil {
-		// A full queue leaves the rest to the vision pass.
 		hub.Observe("job.done", func(_ int64, value any) {
 			if job, ok := value.(store.Job); ok {
-				select {
-				case s.finished <- job:
-				default:
-				}
+				s.queueOutline(job)
 			}
 		})
 	}
 	return s
+}
+
+// maxFinished bounds the jobs waiting to be outlined; past it the vision pass describes the rest.
+const maxFinished = 10000
+
+// queueOutline keeps a finished job's results for the outline pass.
+func (s *Service) queueOutline(job store.Job) {
+	s.finishedMu.Lock()
+	if len(s.finished) < maxFinished {
+		s.finished = append(s.finished, store.Job{AccountID: job.AccountID, ResultIDs: job.ResultIDs})
+	} else {
+		slog.Warn("Gallery outlines are behind; the vision pass describes this job's results", "job", job.ID)
+	}
+	s.finishedMu.Unlock()
+	select {
+	case s.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) nextOutline() (store.Job, bool) {
+	s.finishedMu.Lock()
+	defer s.finishedMu.Unlock()
+	if len(s.finished) == 0 {
+		return store.Job{}, false
+	}
+	job := s.finished[0]
+	s.finished = s.finished[1:]
+	return job, true
 }
 
 // Configured reports whether a vision or embedding model is configured for gallery descriptions.
@@ -131,9 +159,11 @@ func (s *Service) Run(ctx context.Context) {
 				select {
 				case <-ctx.Done():
 					return
-				case job := <-s.finished:
-					if err := s.outline(ctx, job); err != nil && ctx.Err() == nil {
-						slog.Warn("Gallery outline", "error", err)
+				case <-s.ready:
+					for job, ok := s.nextOutline(); ok && ctx.Err() == nil; job, ok = s.nextOutline() {
+						if err := s.outline(ctx, job); err != nil && ctx.Err() == nil {
+							slog.Warn("Gallery outline", "error", err)
+						}
 					}
 				}
 			}
@@ -320,56 +350,71 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 
 // write asks the assistant model for a title, caption and tags from prompt, or a resident Radiance
 // model as Background paces it while that is out; ok is false when none was ready, Radiance was
-// busy or the reply was unusable.
+// busy or the reply was unusable twice.
 func (s *Service) write(ctx context.Context, account int64, prompt string) (d store.Description, ok bool, err error) {
 	messages := []radiance.ChatMessage{{Role: "system", Content: outlineInstruction}, {Role: "user", Content: radiance.Truncate(prompt, 1000)}}
-	reply, ok, err := s.assistant.AskCloud(ctx, messages)
-	if !ok && err == nil {
-		reply, ok, err = s.resident(ctx, account, messages)
-	}
-	if radiance.Busy(err) || ctx.Err() != nil {
+	_, err = radiance.Write(ctx, messages, func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
+		reply, ok, err := s.assistant.AskCloud(radiance.Fit(ctx, radiance.Model{ID: s.assistant.Model}), messages)
+		if !ok && err == nil {
+			reply, err = s.resident(ctx, account, messages)
+		}
+		return reply, err
+	}, func(raw *outlineReply) string {
+		if d, ok = raw.description(); !ok {
+			return `Your reply had no "caption".`
+		}
+		return ""
+	})
+	if errors.Is(err, errNoWriter) || errors.Is(err, radiance.ErrUnusable) || radiance.Busy(err) || ctx.Err() != nil {
 		return d, false, nil
 	}
-	if err != nil || !ok {
-		return d, false, err
-	}
-	d, ok = parse(reply)
-	return d, ok, nil
+	return d, err == nil, err
 }
 
-// resident answers messages with a chat model already open on Radiance; ok is false without one.
-func (s *Service) resident(ctx context.Context, account int64, messages []radiance.ChatMessage) (reply string, ok bool, err error) {
+// errNoWriter is no chat model open on Radiance to outline with.
+var errNoWriter = errors.New("no chat model is open")
+
+// resident answers messages with a chat model already open on Radiance, fitted to its card;
+// errNoWriter without one.
+func (s *Service) resident(ctx context.Context, account int64, messages []radiance.ChatMessage) (reply string, err error) {
 	a, err := s.db.EnabledAccount(ctx, account)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	models, err := s.radiance.Catalogue(ctx, s.db, a)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	model, ok := s.assistant.Local(slices.DeleteFunc(models, func(m radiance.Model) bool { return m.ID == s.vision }), "", false)
 	if !ok {
-		return "", false, nil
+		return "", errNoWriter
 	}
 	err = s.background.Do(ctx, radiance.Text, model, func(ctx context.Context) error {
-		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		ctx, cancel := context.WithTimeout(radiance.FitTo(ctx, models, model), time.Minute)
 		defer cancel()
 		message, err := s.radiance.Chat(ctx, model, messages, nil, nil)
 		reply = message.Content
 		return err
 	})
-	return reply, err == nil, err
+	return reply, err
+}
+
+// outlineReply is a writer's title, caption and tags for an item.
+type outlineReply struct {
+	Title   string
+	Caption string
+	Tags    []string
 }
 
 func parse(reply string) (store.Description, bool) {
-	var raw struct {
-		Title   string
-		Caption string
-		Tags    []string
-	}
+	var raw outlineReply
 	if radiance.ReplyJSON(reply, &raw) != nil {
 		return store.Description{}, false
 	}
+	return raw.description()
+}
+
+func (raw outlineReply) description() (store.Description, bool) {
 	d := store.Description{Title: radiance.Truncate(strings.TrimSpace(raw.Title), 80), Caption: radiance.Truncate(strings.TrimSpace(raw.Caption), 600), Tags: []string{}}
 	seen := map[string]bool{}
 	for _, tag := range raw.Tags {

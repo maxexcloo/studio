@@ -198,7 +198,7 @@ export function useGenerate() {
   const blocks = () => blockers(draft(), current(), list());
   const reasons = () => blocks().map((b) => b.why);
   const review = useReviewFirst(),
-    enhanceFirst = useEnhanceReview(() => (current()?.cloud ? undefined : current()?.id));
+    enhanceFirst = useEnhanceReview(() => current()?.id);
   // An Enhance preview, or a step's prompt edited or varied in Iterate, is sent as written.
   const asWritten = () => previewed() || (iterating() && (editingPrompt() || !!varyingPrompt()));
   // LoRAs the model can't use stay in the draft, unsent, for a model that can.

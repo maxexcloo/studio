@@ -34,7 +34,17 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	}
 	local.RetryAttempts = job.RetryAttempts
 	local, err := q.prepare(ctx, a, local)
-	return local, err == nil
+	if err != nil {
+		return job, false
+	}
+	// An image model that doesn't edit would make a picture from the prompt alone.
+	if local.Kind == "image" && len(local.References) > 0 {
+		card, _, err := q.knownCard(ctx, local.Model)
+		if err != nil || !card.Capabilities.ImageEdit {
+			return job, false
+		}
+	}
+	return local, true
 }
 
 // errFellBack stands for the cloud's refusal in its performance sample.
@@ -66,6 +76,9 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	}
 	r.run.mu.Unlock()
 	if err != nil {
+		return true, err
+	}
+	if updated, err = q.withReferences(ctx, updated); err != nil {
 		return true, err
 	}
 	return true, q.providers[updated.Route()].Run(ctx, updated, r)

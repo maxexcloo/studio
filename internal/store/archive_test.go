@@ -36,6 +36,10 @@ func TestArchiveUnratedTakesOnlyUntouchedResultsAndARatingBringsThemBack(t *test
 	if _, err := db.SaveCollection(ctx, owner.ID, Collection{ID: "c", Name: "Kept"}, &[]int64{collected}); err != nil {
 		t.Fatal(err)
 	}
+	pinned := add(Media{})
+	if _, err := db.AddReference(ctx, owner.ID, pinned); err != nil {
+		t.Fatal(err)
+	}
 	parent := add(Media{})
 	add(Media{ParentID: &parent, Origin: "dream"})
 	add(Media{Origin: "dream"})

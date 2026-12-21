@@ -669,6 +669,13 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			} else {
 				job, err = q.expanded(ctx, job)
 			}
+			if err == nil && job.EnhanceSkipped {
+				active.mu.Lock()
+				skipped := active.job
+				skipped.EnhanceSkipped = true
+				err = q.update(active, skipped, "job.progress")
+				active.mu.Unlock()
+			}
 			if err == nil {
 				job, err = q.withReferences(ctx, job)
 			}

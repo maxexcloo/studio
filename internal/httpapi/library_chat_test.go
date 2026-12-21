@@ -174,7 +174,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/models":
-			io.WriteString(w, `{"data":[{"id":"chat-fixture","capabilities":{"chat":true,"tools":true}},{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}},{"id":"krea-2-turbo-iq8r","capabilities":{"image_generation":true}}]}`)
+			io.WriteString(w, `{"data":[{"id":"chat-fixture","state":"resident","capabilities":{"chat":true,"tools":true}},{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}},{"id":"krea-2-turbo-iq8r","capabilities":{"image_generation":true}}]}`)
 		case "/v1/chat/completions":
 			var body struct {
 				Messages []radiance.ChatMessage
@@ -193,7 +193,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 				writeChunk(`{"choices":[{"delta":{"content":"Queued the image."},"finish_reason":null}]}`)
 				writeChunk(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)
 			case strings.HasPrefix(last.Content, "User: hello\n"):
-				writeChunk(`{"choices":[{"delta":{"content":"\"Friendly Greeting\""},"finish_reason":"stop"}]}`)
+				writeChunk(`{"choices":[{"delta":{"content":"{\"title\": \"Friendly Greeting\"}"},"finish_reason":"stop"}]}`)
 			case last.Content == "rewrite this":
 				writeChunk(`{"choices":[{"delta":{"content":"A clear prompt."},"finish_reason":"stop"}]}`)
 			case last.Content == "make an image":

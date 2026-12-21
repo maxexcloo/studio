@@ -62,8 +62,9 @@ func (c *Client) Caption(ctx context.Context, model, imageURL string) (string, e
 	return c.Vision(ctx, model, "Describe the image subject, composition, lighting, and visual style in one short sentence.", []string{imageURL})
 }
 
+// Vision reads images with a vision chat model, with room for a short JSON reply.
 func (c *Client) Vision(ctx context.Context, model, instruction string, images []string) (string, error) {
-	return c.VisionReply(ctx, model, instruction, images, 128)
+	return c.VisionReply(ctx, model, instruction, images, 400)
 }
 
 // VisionReply reads images with a vision chat model, replying in at most tokens.

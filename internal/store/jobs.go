@@ -62,11 +62,13 @@ type Job struct {
 	// UpscaleAfter queues an upscale of each image the job makes.
 	UpscaleAfter bool `json:"-"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with just before it runs.
-	Enhance  string `json:"-"`
-	ParentID *int64 `json:"parentId,omitempty"`
-	Status   string `json:"status"`
-	Progress int    `json:"progress"`
-	Error    string `json:"error,omitempty"`
+	Enhance string `json:"-"`
+	// EnhanceSkipped says the rewrite failed, so the prompt ran as written.
+	EnhanceSkipped bool   `json:"enhanceSkipped,omitempty"`
+	ParentID       *int64 `json:"parentId,omitempty"`
+	Status         string `json:"status"`
+	Progress       int    `json:"progress"`
+	Error          string `json:"error,omitempty"`
 	// ErrorDetail is the failure as reported, before Error made it plain, for administrators only.
 	ErrorDetail string `json:"-"`
 	// Waiting is why Radiance holds the unfinished job before starting it, such as "Loading Krea 2".
@@ -127,7 +129,7 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
-	temporary, retry_at, retry_attempts, waiting, error_detail`
+	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, enhance"
 const jobSummaryColumns = jobFields + ", 'null', '{}', 0, ''"
 
@@ -138,7 +140,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &request, &triggers, &j.UpscaleAfter, &j.Enhance)
 	if err != nil {
 		return j, err
 	}
@@ -406,9 +408,9 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Waiting = ""
 	}
 	updated, err := scanJob(s.write.QueryRowContext(ctx, `
-		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, updated_at = ?
+		UPDATE jobs SET status = ?, progress = ?, error = ?, error_detail = ?, radiance_id = ?, temporary = ?, waiting = ?, enhance_skipped = max(enhance_skipped, ?), updated_at = ?
 		WHERE id = ? AND account_id = ? RETURNING `+jobSummaryColumns,
-		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, time.Now().UnixMilli(), j.ID, j.AccountID))
+		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
 	return updated, err
 }

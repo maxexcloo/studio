@@ -20,7 +20,7 @@ import (
 var ideas atomic.Int64
 
 // writerKey finds the key a writer asks its text or prompt under.
-var writerKey = regexp.MustCompile(`Reply with JSON only: \{"(text|prompt)"`)
+var writerKey = regexp.MustCompile(`Reply with JSON only: \{"(text|prompt|title)"`)
 
 type adapterCatalogue struct {
 	mu sync.Mutex

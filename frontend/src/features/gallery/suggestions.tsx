@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { PenLine, RefreshCw } from "lucide";
 import { createSignal } from "solid-js";
 
+import { StudioError } from "../../api/client";
 import type { ChatNextStep, StoreMedia } from "../../api/types.gen";
 import { chatKeys, chatQueries, type NextSteps } from "../../data/plugins/chat/queries";
 import { persisted } from "../../lib/persisted";
@@ -29,6 +30,9 @@ export const setItemContext = (id: number, text: string) => {
   const kept = Object.entries(rest).slice(clean ? 1 - MAX_GUIDED : -MAX_GUIDED);
   saveGuidance({ items: { ...Object.fromEntries(kept), ...(clean && { [id]: clean }) } });
 };
+
+/** How long a cloud model rests after a blip, after which suggestions are asked for again. */
+const retryAfter = 30_000;
 
 /** Steps that were written, rather than still being written or failed. */
 const written = (data?: NextSteps): data is Written =>
@@ -75,7 +79,14 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       staleTime: written(queryClient.getQueryData<NextSteps>(options.queryKey))
         ? 10 * 60 * 1000
         : 0,
-      retry: false,
+      // While no model can write them yet, they are asked for again once the cloud model has rested.
+      retry: (count: number, error: Error) =>
+        count < 10 && error instanceof StudioError && error.status === 503,
+      retryDelay: retryAfter,
+      refetchInterval: (q: { state: { data?: NextSteps } }) => {
+        const data = q.state.data;
+        return data && "retry" in data && data.retry ? retryAfter : false;
+      },
     };
   });
   const want = (mode: Mode, m: StoreMedia) => {

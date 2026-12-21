@@ -17,7 +17,8 @@ import (
 
 // Fallback offers the kind's local model for a limited cloud job, when the settings name one the
 // account may use, so Dream, chats and MCP keep running past the daily limit, a refusal or Grok's
-// weekly credits. A person may also ask for any failed cloud job again locally, with its pictures.
+// weekly credits. A person may also ask for any failed cloud job again locally. The job keeps its
+// references; the queue declines a model that can't take them.
 func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
 	asked := reason == queue.FallbackAsked
@@ -28,11 +29,7 @@ func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, re
 	if err != nil {
 		return j, false
 	}
-	var references []store.Reference
-	if asked {
-		references = j.References
-	}
-	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, References: references, Enhance: j.Enhance,
+	return store.Job{Kind: p.kind, Provider: store.ProviderRadiance, Model: model, Request: request, References: j.References, Enhance: j.Enhance,
 		Fallback: fallbackMessage(reason), ParentID: j.ParentID, SetID: j.SetID, SetTitle: j.SetTitle, GroupID: j.GroupID,
 		Run: j.Run, Origin: j.Origin, OriginRef: j.OriginRef, OriginDetail: j.OriginDetail, Action: j.Action,
 		UpscaleAfter: j.UpscaleAfter, AccountID: j.AccountID}, true
