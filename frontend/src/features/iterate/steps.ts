@@ -4,8 +4,9 @@ import { createEffect, createMemo } from "solid-js";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { useQueueJobs } from "../../queries/jobs";
+import { useItem } from "../../queries/media";
 import { page } from "../shell/pages";
-import { pending, setLatestTrail, startedFrom, trailAfter, trails, trailSteps } from "./trail";
+import { pending, seedOf, setLatestTrail, trailAfter, trails, trailSteps } from "./trail";
 
 /** A result still to come: the job making it, once sent, and which of that job's results it is. */
 export type Slot = { job?: StoreJob; index: number };
@@ -24,6 +25,8 @@ export type Step = {
   /** Results still to come, and their shape. */
   waiting: Slot[];
   aspect: string;
+  /** The trail its picture came from, for the picture a trail started from. */
+  source?: string;
 };
 
 const aspectOf = (m: StoreMedia) => `${m.width || 1}/${m.height || 1}`;
@@ -103,6 +106,8 @@ export function useSteps() {
     (list) => list.filter((j) => !j.action && underWay(j) && j.originRef?.startsWith("trail:")),
     () => page() === "iterate",
   );
+  const seed = () => seedOf(trailAfter(latest())) ?? 0;
+  const from = useItem(seed, () => !!seed());
   const jobs = useQueries(() => ({
     queries: pending().flatMap((p) => p.jobs.map((id) => queries.job(id))),
   }));
@@ -187,18 +192,19 @@ export function useSteps() {
         aspect: jobs[0].requestSummary?.aspectRatio?.replace(":", "/") ?? "1",
       };
     });
-    const from = startedFrom();
+    const item = from.data;
     const start: Step[] =
-      from?.trail === open
+      item && item.id === seedOf(open)
         ? [
             {
-              key: `from:${from.item.id}`,
-              prompt: from.item.prompt,
-              items: [from.item],
+              key: `from:${item.id}`,
+              prompt: item.prompt,
+              items: [item],
               jobs: [],
               varied: false,
               waiting: [],
-              aspect: aspectOf(from.item),
+              aspect: aspectOf(item),
+              source: item.originRef?.startsWith("trail:") ? item.originRef : undefined,
             },
           ]
         : [];

@@ -128,7 +128,7 @@ function Row(props: { m: StoreMedia; actions: Actions }) {
             label: "Continue in Iterate",
             icon: <Icon of={IterationCw} />,
             onSelect: () => {
-              newTrail(props.m);
+              newTrail(props.m.id);
               navigate("/iterate");
             },
           },

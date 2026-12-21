@@ -2,12 +2,7 @@
 import { QueryObserver } from "@tanstack/solid-query";
 import { createSignal, untrack } from "solid-js";
 
-import type {
-  ChatTrailStepWritten,
-  StoreJob,
-  StoreMedia,
-  StudioRequest,
-} from "../../api/types.gen";
+import type { ChatTrailStepWritten, StoreJob, StudioRequest } from "../../api/types.gen";
 import { cachedJob, finished } from "../../data/core";
 import { chatQueries } from "../../data/plugins/chat/queries";
 import { undoable } from "../../lib/undo";
@@ -40,7 +35,10 @@ export type Pending = {
   varied?: boolean;
 };
 
-const fresh = () => `trail:${crypto.randomUUID()}`;
+// A trail started from a picture names it after its UUID, so the picture heads it wherever it opens.
+const fresh = (from?: number) => `trail:${crypto.randomUUID()}${from ? `:${from}` : ""}`;
+/** The picture a trail started from, which heads it as its first step. */
+export const seedOf = (ref: string) => Number(ref.split(":")[2]) || undefined;
 /** Every trail's steps: sets of pictures, newest first, so the newest names the account's latest trail. */
 export const trails = { "origin-ref-prefix": "trail:", kind: "image" };
 /** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
@@ -48,8 +46,6 @@ export const trailSteps = (ref: string) => ({ "origin-ref": ref, limit: "12" });
 // The latest trail as Studio lists it; one picked or started in this page; one for an account with none.
 export const [latestTrail, setLatestTrail] = createSignal<string>();
 const [chosen, setChosen] = createSignal<string>();
-/** The picture New Trail started from, which heads that trail as its first step. */
-export const [startedFrom, setStartedFrom] = createSignal<{ trail: string; item: StoreMedia }>();
 const first = fresh();
 
 /** The trail the page shows and adds to given the latest: that, until another is picked or started. */
@@ -149,12 +145,11 @@ export function openTrail(ref: string) {
   setBrowsing(false);
 }
 
-/** Starts a fresh trail, from a picture when given, so the next change builds on that picture's prompt. */
-export function newTrail(from?: StoreMedia) {
-  const id = fresh();
-  openTrail(id);
-  setStartedFrom(from && { trail: id, item: from });
-}
+/**
+ * Starts a fresh trail, from a picture when given, so the next change builds on that picture's
+ * prompt; a step's picture branches its trail this way, leaving the trail it came from as it was.
+ */
+export const newTrail = (from?: number) => openTrail(fresh(from));
 
 /** Keeps the open trail open, as deleting its newest step can make another the account's latest. */
 export const keepTrail = () => setChosen(trail());
