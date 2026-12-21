@@ -39,7 +39,7 @@ type ChipProps = {
   children: (close: () => void) => JSX.Element;
 };
 
-/** True while the chip row has outgrown its line, so chips with an icon drop their names. */
+/** True while panel chips with an icon drop their names to stay icon-only with tooltips. */
 export const CompactChips = createContext<() => boolean>(() => false);
 
 /**
@@ -51,7 +51,7 @@ export const CHOICES = "-mx-3 in-data-popover:-my-3";
 /** A picker chip, as the composer's: a button that opens its picker, anchored on desktop and a sheet on phones. */
 export function PickerChip(props: ChipProps) {
   const compact = useContext(CompactChips);
-  const named = () => !!props.text && !(props.icon && compact());
+  const named = () => !!props.text && !(props.panel && props.icon && compact());
   return (
     <Popup
       title={props.label}

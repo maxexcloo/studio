@@ -75,23 +75,46 @@ const samplerName = (id: string) =>
     )
     .join(" ");
 
-/** Video Length: the seconds the model's card allows, its default marked. */
+const AUDIO_LENGTHS = [5, 10, 15, 30, 60, 90, 120, 180, 240, 300];
+
+/** Video or audio length: the seconds the model's card allows, its default (or Auto for audio) marked. */
 export function LengthChip() {
   const { current } = useCurrent();
   const own = useStandardLength(current);
+  const audio = () => composer.kind === "audio";
+  const most = () => Math.floor(current()?.caps.maxSeconds ?? 0);
   const range = () => lengths(current()?.caps ?? { kind: "video" });
-  // The model's own length, rounded to whole seconds, is one of the choices, marked Default.
-  const standard = () => Math.round(own() || range().fallback);
-  const choices = () =>
-    range().choices.length
+  // A video model's own length, rounded to whole seconds, is one of the choices, marked Default;
+  // audio defaults to Auto (0), where the model ends the clip itself.
+  const standard = () => (audio() ? 0 : Math.round(own() || range().fallback));
+  const choices = () => {
+    if (audio()) return most() > 0 ? [...AUDIO_LENGTHS.filter((s) => s < most()), most()] : [];
+    return range().choices.length
       ? [...new Set([...range().choices, standard()])].filter(Boolean).sort((a, b) => a - b)
       : [];
+  };
   const seconds = () => draft().seconds || standard();
   return (
     <Show when={choices().length}>
-      <PickerChip label="Length" text={`${seconds()} s`} narrow>
+      <PickerChip
+        label="Length"
+        text={seconds() ? `${seconds()} s` : "Auto Length"}
+        narrow
+      >
         {(close) => (
           <div class={CHOICES}>
+            <Show when={audio()}>
+              <Choice
+                on={!draft().seconds}
+                onClick={() => {
+                  updateDraft({ seconds: 0 });
+                  close();
+                }}
+                hint="Default"
+              >
+                Auto
+              </Choice>
+            </Show>
             <For each={choices()} keyed={false}>
               {(s) => (
                 <Choice
@@ -214,7 +237,7 @@ export function SettingsChip() {
                   format={(v) => (draft().guidance === undefined ? `${v} · Default` : String(v))}
                 />
               </Show>
-              <Show when={!caps().fixedSteps && open(caps().stepRange)}>
+              <Show when={caps().kind !== "audio" && !caps().fixedSteps && open(caps().stepRange)}>
                 <Slider
                   label="Steps"
                   value={draft().steps ?? steps()}

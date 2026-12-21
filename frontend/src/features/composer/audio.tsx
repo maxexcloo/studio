@@ -10,8 +10,6 @@ import { draft, updateDraft } from "./draft";
 import { FieldClear } from "./field-clear";
 import { useCurrent } from "./submit";
 
-const STEPS = [5, 10, 15, 30, 60, 90, 120, 180, 240, 300];
-
 /** Instructions: how speech is spoken or, for music, its style; required where the card says. */
 export function Instructions() {
   const { current } = useCurrent();
@@ -35,49 +33,6 @@ export function Instructions() {
   );
 }
 
-/** Duration: up to the card's longest, or Auto, where the model ends the clip itself. */
-export function DurationChip() {
-  const { current } = useCurrent();
-  const most = () => current()?.caps.maxSeconds ?? 0;
-  const choices = () => [...STEPS.filter((s) => s < most()), Math.floor(most())];
-  return (
-    <Show when={most() > 0}>
-      <PickerChip
-        label="Duration"
-        text={draft().seconds ? `${draft().seconds} s` : "Auto Duration"}
-        narrow
-      >
-        {(close) => (
-          <div class={CHOICES}>
-            <Choice
-              on={!draft().seconds}
-              onClick={() => {
-                updateDraft({ seconds: 0 });
-                close();
-              }}
-            >
-              Auto Duration
-            </Choice>
-            <For each={choices()}>
-              {(s) => (
-                <Choice
-                  on={draft().seconds === s}
-                  onClick={() => {
-                    updateDraft({ seconds: s });
-                    close();
-                  }}
-                >
-                  {s} Seconds
-                </Choice>
-              )}
-            </For>
-          </div>
-        )}
-      </PickerChip>
-    </Show>
-  );
-}
-
 /** Voice: the library's voices where the card lists them, and a name of the model's own where it takes one. */
 export function VoiceChip() {
   const { current } = useCurrent();
@@ -89,7 +44,11 @@ export function VoiceChip() {
   }));
   return (
     <Show when={caps()?.voice || caps()?.voiceLibrary}>
-      <PickerChip label="Voice" text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}>
+      <PickerChip
+        label="Voice"
+        text={draft().voice ? `Voice · ${draft().voice}` : "Default Voice"}
+        narrow
+      >
         {(close) => (
           <div class={CHOICES}>
             <Choice

@@ -79,6 +79,7 @@ export function LorasChip() {
   return (
     <PickerChip
       label="LoRAs"
+      panel
       icon={<Icon of={Layers} />}
       active={!!on()}
       text={shown().length ? `LoRAs · ${on()}` : "LoRAs"}

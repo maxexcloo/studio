@@ -13,7 +13,7 @@ import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, Ideas, Suggested, Templates } from "./assistant-parts";
-import { composer, draft, updateDraft } from "./draft";
+import { draft, updateDraft } from "./draft";
 import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
@@ -134,8 +134,6 @@ function Tools() {
       >
         {(close) => (
           <div class={CHOICES}>
-            {/* Writing is what audio and video turn to first; images keep it last. */}
-            <Show when={composer.kind !== "image"}>{writing(close)}</Show>
             <Choice on={review.first()} onClick={review.toggle}>
               Review Prompt
             </Choice>
@@ -178,7 +176,7 @@ function Tools() {
                 Custom…
               </Choice>
               <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
-              <Show when={composer.kind === "image"}>{writing(close)}</Show>
+              {writing(close)}
             </Show>
           </div>
         )}
