@@ -5,7 +5,7 @@ import { createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
-import { useVersions } from "../../queries/media";
+import { useDetail, useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -48,6 +48,9 @@ export function Details(props: { item: StoreMedia }) {
   const refs = () => referencesOf(props.item).filter((r) => !brokenRefs().includes(r.id));
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
+  // A list's copy of the item lacks its file size and timing, which only its own read carries.
+  const detail = useDetail(() => props.item.id);
+  const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
   const searchTag = (tag: string) => {
     const kind = props.item.kind as Kind;
     setTransient(kind, {});
@@ -80,7 +83,7 @@ export function Details(props: { item: StoreMedia }) {
   );
   const output = () =>
     outputRows(
-      props.item,
+      full(),
       props.item.action === "upscale"
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
@@ -236,12 +239,12 @@ export function Details(props: { item: StoreMedia }) {
       <Section title="Output" copy={{ text: text(output()), label: "Copy Output" }}>
         {rows(output())}
       </Section>
-      <Show when={props.item.timing}>
+      <Show when={full().timing}>
         <Section
           title="Timing"
-          copy={{ text: text(timingRows(props.item), true), label: "Copy Timing" }}
+          copy={{ text: text(timingRows(full()), true), label: "Copy Timing" }}
         >
-          {rows(timingRows(props.item), true)}
+          {rows(timingRows(full()), true)}
         </Section>
       </Show>
     </div>
