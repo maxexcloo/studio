@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { chunkFailed, mayReload, mustReset } from "./register.ts";
-import { strategy } from "./routing.ts";
+import { isShellClient, strategy } from "./routing.ts";
 
 const origin = "https://studio.example";
 const request = (path: string, mode: RequestMode = "cors", method = "GET") => ({
@@ -52,4 +52,13 @@ test("an update that lands on the bundle it left clears the worker once, never i
   expect(mustReset(null, a, null, false)).toBe(false);
   // Studio still serves this bundle, or can't be reached: nothing newer to reach.
   expect(mustReset(a, a, null, true)).toBe(false);
+});
+
+test("notification routing picks only open Studio shell windows", () => {
+  expect(isShellClient(`${origin}/images`, origin)).toBe(true);
+  expect(isShellClient(`${origin}/chat/abc`, origin)).toBe(true);
+  expect(isShellClient(`${origin}/sign-in`, origin)).toBe(false);
+  expect(isShellClient(`${origin}/share/tok`, origin)).toBe(false);
+  expect(isShellClient(`${origin}/mcp/upload`, origin)).toBe(false);
+  expect(isShellClient("https://other.example/images", origin)).toBe(false);
 });

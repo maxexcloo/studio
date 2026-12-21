@@ -137,6 +137,7 @@ function Shell(props: { children: JSX.Element }) {
   const opened = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
     const url = new URL(e.data.open);
+    setBrowsing(undefined);
     navigate(url.pathname + url.search + url.hash);
   };
   navigator.serviceWorker?.addEventListener("message", opened);

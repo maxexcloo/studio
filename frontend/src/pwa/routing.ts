@@ -17,3 +17,12 @@ export function strategy(
   // Hashed build files never change, so a cached copy is always right.
   return url.pathname.startsWith(HASHED) ? "asset" : undefined;
 }
+
+/** Whether a window at `raw` mounts Studio's shell and can handle in-app notification routing. */
+export function isShellClient(raw: string, origin: string) {
+  const url = new URL(raw);
+  if (url.origin !== origin) return false;
+  return (
+    url.pathname !== "/sign-in" && !NETWORK_ONLY.some((prefix) => url.pathname.startsWith(prefix))
+  );
+}
