@@ -66,8 +66,8 @@ func (s *service) samples(ctx context.Context, account int64) ([]sample, Prefere
 	return s.rated(ctx, account, profileRatings)
 }
 
-// rated reads the account's latest rated media as rated and what it made as creations weigh it, with
-// its effective preferences.
+// rated reads the account's latest rated media (Dream's deleted discards too) as rated and what it made
+// as creations weigh it, with its effective preferences.
 func (s *service) rated(ctx context.Context, account int64, limit int) ([]sample, Preferences, error) {
 	var samples []sample
 	var p Preferences
@@ -75,7 +75,7 @@ func (s *service) rated(ctx context.Context, account int64, limit int) ([]sample
 		rows, err := tx.QueryContext(ctx, `
 			WITH owned AS (SELECT id,prompt,title,model,verdict,created_at,kind,path,width,height,
 			    (SELECT json_group_array(name) FROM media_loras WHERE media_id=media.id) AS loras,caption,tags FROM media
-			    WHERE account_id=?1 AND deleted_at IS NULL),
+			    WHERE account_id=?1),
 			state AS (SELECT verdict_cursor FROM taste_resets WHERE account_id=?1)
 			SELECT m.id,m.prompt,m.title,m.model,coalesce(nullif(
 			       (SELECT created_at FROM media_verdicts WHERE media_id=m.id ORDER BY id DESC LIMIT 1),0),m.created_at),

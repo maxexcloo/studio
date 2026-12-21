@@ -391,3 +391,20 @@ func deleteAccount(ctx context.Context, tx *sql.Tx, account int64) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id=?", account)
 	return err
 }
+
+func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	var id int64
+	write(t, s, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,verdict,hidden)
+			VALUES (?,'image','x',1,1,0,'image/png','passed swamp','m',0,'dream','hide',1) RETURNING id`, a.ID).Scan(&id)
+	})
+	if _, err := s.Store.RetireMedia(ctx, a.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	samples, _, err := s.samples(ctx, a.ID)
+	if err != nil || len(samples) != 1 || samples[0].prompt != "passed swamp" || samples[0].weight != -1 {
+		t.Errorf("a deleted discard should still count against its traits: %+v %v", samples, err)
+	}
+}

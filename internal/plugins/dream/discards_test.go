@@ -1,0 +1,58 @@
+package dream
+
+import (
+	"database/sql"
+	"errors"
+	"io/fs"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/events"
+	"github.com/maxexcloo/studio/internal/media"
+)
+
+func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	root := t.TempDir()
+	files, err := media.New(root, db, events.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "x"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &service{Store: db, Media: files, Publish: func(int64, string, any) error { return nil }}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})
+		if _, err := tx.Exec("UPDATE dream_cards SET format='single',members=1,source='explore' WHERE id=?", card); err != nil {
+			return err
+		}
+		_, err := s.decide(ctx, tx, a.ID, card, feedback{Action: "dislike", Reason: "taste"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.deleteDiscards(w, httptest.NewRequestWithContext(ctx, "POST", "/discards/delete", nil), a)
+	if w.Code != 200 || w.Body.String() != "{\"deleted\":1}\n" {
+		t.Fatalf("Delete Discards: %d %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "x")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the discard's file should be gone: %v", err)
+	}
+	var judged tally
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		m, err := readMix(ctx, tx, a.ID, "image")
+		judged = m.judged["model:a"]
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if judged != (tally{0, 1}) {
+		t.Errorf("Dream should still count the pass: %+v", judged)
+	}
+}
