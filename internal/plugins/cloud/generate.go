@@ -51,7 +51,7 @@ type picture struct {
 func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error {
 	err := p.generate(ctx, j, r)
 	var done refunded
-	if err != nil && !errors.As(err, &done) && p.studio.Err() == nil {
+	if err != nil && !errors.As(err, &done) && (p.studio == nil || p.studio.Err() == nil) {
 		if err := p.refund(context.WithoutCancel(ctx), j); err != nil {
 			slog.Warn("Refund a failed cloud job", "job", j.ID, "error", err)
 		}
