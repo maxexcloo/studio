@@ -116,4 +116,10 @@ func TestCloudAllowanceSpeaksUpWhenLowOrFallenBack(t *testing.T) {
 	if note := cloudAllowance(10, 10, true); !strings.Contains(note, "0 of today's 10") || !strings.Contains(note, "run locally") {
 		t.Errorf("fallen back, got %q", note)
 	}
+	if note := cloudAllowance(3, 0, false); note != "" {
+		t.Errorf("no limit, got %q", note)
+	}
+	if note := cloudAllowance(3, 0, true); strings.Contains(note, "of today's") || !strings.Contains(note, "run locally") {
+		t.Errorf("fallen back without a limit, got %q", note)
+	}
 }

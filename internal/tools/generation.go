@@ -777,14 +777,18 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 // less remains, or a job already ran locally in the cloud's place, or "".
 func cloudAllowance(used, limit int, fellBack bool) string {
 	left := max(0, limit-used)
-	if !fellBack && left*4 > limit {
+	if !fellBack && (limit <= 0 || left*4 > limit) {
 		return ""
 	}
-	note := fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can.", left, limit)
-	if fellBack {
-		note += " Jobs with a fallback run locally for the reason it gives."
+	note := ""
+	// Without a daily limit there is no allowance to tell of.
+	if limit > 0 {
+		note = fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can. ", left, limit)
 	}
-	return note + " Tell the user this in plain words, without model IDs."
+	if fellBack {
+		note += "Jobs with a fallback run locally for the reason it gives. "
+	}
+	return note + "Tell the user this in plain words, without model IDs."
 }
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
