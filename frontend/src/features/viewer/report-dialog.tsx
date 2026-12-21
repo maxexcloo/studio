@@ -75,10 +75,13 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
       title="Report"
       size="lg"
       footer={
-        <DialogFooter>
-          <Button variant="secondary" disabled={!issue()} onClick={() => send(false)}>
-            Report Only
-          </Button>
+        <DialogFooter
+          leading={
+            <Button variant="secondary" disabled={!issue()} onClick={() => send(false)}>
+              Report Only
+            </Button>
+          }
+        >
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>

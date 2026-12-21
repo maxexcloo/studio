@@ -167,7 +167,7 @@ export function Modal(props: {
   );
 }
 
-/** A dialog's one row of actions, right-aligned: secondaries, Cancel, then the primary; `leading` sits at the left edge. */
+/** A dialog's one row of actions: Cancel then the primary on the right, any other action in `leading` on the left. */
 export const DialogFooter = (props: { children: JSX.Element; leading?: JSX.Element }) => (
   <div class="flex w-full flex-wrap items-center justify-end gap-2">
     <Show when={props.leading}>

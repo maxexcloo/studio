@@ -63,12 +63,15 @@ export function MaskChip() {
         class="w-[min(44rem,calc(100vw-1rem))]"
         footer={
           editing() && (
-            <DialogFooter>
-              <Show when={draft().mask}>
-                <Button variant="secondary" onClick={() => done("")}>
-                  Remove Mask
-                </Button>
-              </Show>
+            <DialogFooter
+              leading={
+                <Show when={draft().mask}>
+                  <Button variant="secondary" onClick={() => done("")}>
+                    Remove Mask
+                  </Button>
+                </Show>
+              }
+            >
               <Button variant="tertiary" onClick={shut}>
                 Cancel
               </Button>

@@ -52,16 +52,21 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
       title={`Test ${props.lora.name}`}
       size="lg"
       footer={
-        <DialogFooter>
-          <Show when={info.data?.managed}>
-            <Button
-              variant="secondary"
-              disabled={activation.isPending}
-              onClick={() => activation.mutate({ id: props.lora.id, load: !info.data?.available })}
-            >
-              {info.data?.available ? "Unload" : "Load"}
-            </Button>
-          </Show>
+        <DialogFooter
+          leading={
+            <Show when={info.data?.managed}>
+              <Button
+                variant="secondary"
+                disabled={activation.isPending}
+                onClick={() =>
+                  activation.mutate({ id: props.lora.id, load: !info.data?.available })
+                }
+              >
+                {info.data?.available ? "Unload" : "Load"}
+              </Button>
+            </Show>
+          }
+        >
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
