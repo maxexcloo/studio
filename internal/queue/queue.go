@@ -80,6 +80,7 @@ type run struct {
 	dream      bool
 	own        bool
 	model      string
+	route      string
 	cancel     context.CancelFunc
 	done       chan struct{}
 	submitOnce sync.Once
@@ -345,8 +346,12 @@ func (q *Queue) launch(job store.Job) *run {
 		}
 		delete(q.expansions, job.ID)
 	}
+	if job.Status == "queued" && job.RadianceID == "" && q.routeFull(job) {
+		q.mu.Unlock()
+		return nil
+	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, job: job, expansion: expanded,
+	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, route: job.Route(), job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	if active.paced {
 		q.lastModel = active.model
@@ -459,6 +464,27 @@ func (q *Queue) yieldDream() {
 		}
 		active.mu.Unlock()
 	}
+}
+
+// routeFull reports whether a job's route has as many runs in flight as it takes, so the job waits
+// in Studio's queue, where its order holds, rather than in Radiance's or the cloud's, where its
+// time counts against its request's; q.mu is held. Paced routes run one per model instead.
+func (q *Queue) routeFull(job store.Job) bool {
+	limit := 0
+	switch {
+	case job.Provider == store.ProviderCloud:
+		limit = 4
+	case job.Route() == "upscale" || job.Route() == "audio":
+		limit = 1
+	default:
+		return false
+	}
+	for _, other := range q.active {
+		if other.route == job.Route() {
+			limit--
+		}
+	}
+	return limit <= 0
 }
 
 // paced reports whether a job is a Radiance image or video request, which runs one per model.
