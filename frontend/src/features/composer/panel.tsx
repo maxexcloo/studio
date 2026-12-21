@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ArrowUp, AudioLines, Check, Ellipsis, Film, Image, Undo2, X } from "lucide";
+import { ArrowUp, AudioLines, Check, Film, Image, Undo2, X } from "lucide";
 import { createEffect, createMemo, createSignal, flush, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
@@ -11,7 +11,7 @@ import { animate, reducedMotion, SLIDE } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";
-import { CompactChips, PickerChip } from "../../ui/picker-chip";
+import { CompactChips } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextArea } from "../../ui/text-field";
 import { GALLERIES, kindAt } from "../gallery/state";
@@ -93,7 +93,6 @@ function Expanded(props: PanelProps) {
   let el!: HTMLDivElement, chips!: HTMLDivElement;
   const step = useChipFit(() => chips);
   const compact = () => desktop() && step() > 0;
-  const more = () => compact() && step() > 1;
   // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
   // drawer (`flush`), the sheet itself supplies the slide-up motion.
   createEffect(
@@ -251,15 +250,7 @@ function Expanded(props: PanelProps) {
                   >
                     <SettingsChip />
                   </Show>
-                  <Show when={more()} fallback={lesser()}>
-                    <PickerChip label="More" icon={<Icon of={Ellipsis} />}>
-                      {() => (
-                        <CompactChips value={() => false}>
-                          <div class="flex flex-wrap gap-1.5">{lesser()}</div>
-                        </CompactChips>
-                      )}
-                    </PickerChip>
-                  </Show>
+                  {lesser()}
                 </NextFrame>
               </NextFrame>
             </Show>
