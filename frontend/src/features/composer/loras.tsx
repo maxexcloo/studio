@@ -27,8 +27,8 @@ import { editing, useCurrent } from "./submit";
 
 const sort = (value: string): SortChoice<string> => ({ value, label: value });
 const SORTS = [
-  [sort("Most Used"), sort("Least Used")],
   [sort("Liked First")],
+  [sort("Most Used"), sort("Least Used")],
   [
     { value: "Name", label: "Name A–Z" },
     { value: "Name Z–A", label: "Name Z–A" },
