@@ -7,6 +7,7 @@ import { ToggleChip } from "./chips";
 import { CountBadge } from "./count-badge";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
+import { defaultRow, group } from "./menu-items";
 import { Popup } from "./popup";
 
 /** A single-choice filter: Any (the empty value), then each option. */
@@ -77,9 +78,25 @@ const trigger = (p: object, props: { active: number; disabled?: boolean }): JSX.
   </Button>
 );
 
-/** Filters as a menu of single choices, each group under its section, for a picker with few. */
-export const FilterMenu = (props: { active: number; items: MenuItem[] }) => (
-  <Menu label="Filters" items={props.items} trigger={(p) => trigger(p, props)} />
+/**
+ * Filters as a menu of checked choices; given `onReset`, Use Default heads them, greyed out while
+ * none is in use.
+ */
+export const FilterMenu = (props: {
+  active: number;
+  items: MenuItem[];
+  onReset?: () => void;
+  disabled?: boolean;
+}) => (
+  <Menu
+    label="Filters"
+    items={() =>
+      props.onReset
+        ? [defaultRow(!!props.active, props.onReset), ...group(props.items)]
+        : props.items
+    }
+    trigger={(p) => trigger(p, props)}
+  />
 );
 
 /** The Filters button and its panel: every choice in view, applied as made, with no footer. */
