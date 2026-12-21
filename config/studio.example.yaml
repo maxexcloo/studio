@@ -97,6 +97,15 @@
 #   retry-attempts: 1
 #   # How long Studio waits before running a failed generation again. (app)
 #   retry-delay-seconds: 30
+#   # How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order.
+#   # (app)
+#   upscale-runs: 1
+#   # How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in
+#   # order. (app)
+#   audio-runs: 1
+#   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
+#   # Studio's queue, in order. (app)
+#   cloud-runs: 4
 
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
 # # and Dream reviews and proposals), which yields to people and runs only while its model is

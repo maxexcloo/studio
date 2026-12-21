@@ -120,7 +120,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 			turns <- value.(map[string]string)
 		}
 	})
-	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, Generates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
+	s.Tools = map[string]plugin.Tool{"generate": {Mutates: true, InputSchema: json.RawMessage(`{"type":"object"}`),
 		Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
 			return map[string]any{"jobs": []map[string]any{{"id": 1, "status": "queued"}}, "note": "Queued, not made yet"}, nil
 		}}}

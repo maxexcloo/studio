@@ -59,6 +59,7 @@ sw.addEventListener("push", (event) => {
     body: note.body,
     data: note.url,
     ...(icon ? { icon } : {}),
+    ...(note.tag ? { tag: note.tag } : {}),
   });
   event.waitUntil(shown.then(updateBadge));
 });

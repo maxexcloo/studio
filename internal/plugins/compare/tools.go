@@ -28,7 +28,7 @@ func (s *service) tools() map[string]plugin.Tool {
 `+id+`,
 "query":{"type":"string","description":"list: words from titles and prompts."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
-		"variants": {Title: "Offer Variants", Generates: true, Mutates: true, Call: s.toolCall("run", "again"), InputSchema: plugin.Schema(`
+		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again"), InputSchema: plugin.Schema(`
 "action":{"enum":["run","again"],"description":"run a new comparison, or run one again."},
 "title":{"type":"string","description":"run: a title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},

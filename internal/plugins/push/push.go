@@ -23,6 +23,8 @@ type Notification struct {
 	ThumbnailURL string `json:"thumbnailUrl,omitempty"`
 	// Badge is the account's unseen finished-job notifications, set on job notifications.
 	Badge int `json:"badge,omitempty"`
+	// Tag collapses notifications of one run, such as a batch's jobs or a chat's replies, into one.
+	Tag string `json:"tag,omitempty"`
 }
 
 type PublicKey struct {
@@ -138,7 +140,7 @@ func (s *Service) job(account int64, kind string, value any) {
 	if job.Kind == "video" {
 		gallery = "/videos"
 	}
-	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: gallery}
+	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {
 		msg.Title, msg.Body = "Generation finished", "Your generation is ready in Studio."
 		if len(job.ResultIDs) > 0 {
@@ -184,7 +186,7 @@ func (s *Service) chat(account int64, value any) {
 		return
 	}
 	body := cmp.Or(turn.Title, "Your chat has a new reply.")
-	s.enqueue(pending{account, "chat.reply", Notification{Title: "Reply ready", Body: body, URL: "/chat/" + turn.ConversationID}})
+	s.enqueue(pending{account, "chat.reply", Notification{Title: "Reply ready", Body: body, URL: "/chat/" + turn.ConversationID, Tag: "chat-" + turn.ConversationID}})
 }
 
 // enqueue skips accounts with an open event stream: an open app shows the event itself.

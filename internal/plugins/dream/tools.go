@@ -56,7 +56,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "notes":{"type":"string","description":"notes: the card's notes."},
 "proposal":{"type":"integer","description":"accept or dismiss: the Inbox suggestion."}`, `"action"`),
 			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss or clear Inbox suggestions, and change the user's Dream settings."},
-		"dream_variations": {Title: "Dream Variations", Generates: true, Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
+		"dream_variations": {Title: "Dream Variations", Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
 "count":{"type":"integer","minimum":1,"maximum":8,"description":"How many new seeds to queue."}`, `"card","count"`),
 			Description: "Keep a Dream card's result and queue new seeds of it, which join the user's gallery as they finish."},

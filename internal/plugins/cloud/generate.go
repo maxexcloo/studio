@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -45,7 +46,25 @@ type picture struct {
 	URL  string `json:"url"`
 }
 
+// Run makes a job's result. A job that fails without one gets its cloud generations back, so a
+// retry, which is charged again, isn't charged twice; one Studio's stop cut resumes as it was.
 func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error {
+	err := p.generate(ctx, j, r)
+	var done refunded
+	if err != nil && !errors.As(err, &done) && p.studio.Err() == nil {
+		if err := p.refund(context.WithoutCancel(ctx), j); err != nil {
+			slog.Warn("Refund a failed cloud job", "job", j.ID, "error", err)
+		}
+	}
+	return err
+}
+
+// refunded marks a failure whose cloud generations were already returned.
+type refunded struct{ error }
+
+func (e refunded) Unwrap() error { return e.error }
+
+func (p provider) generate(ctx context.Context, j store.Job, r *queue.Reporter) error {
 	// The queue sends references as Radiance takes them: an edit's images and a video's first and
 	// last frames, as PNG data URLs.
 	var in struct {
@@ -67,7 +86,10 @@ func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error
 	// picks Grok for.
 	if j.RadianceID == "" && p.grok.held(ctx) {
 		if moved, err := r.Fallback(ctx, j, "credits"); moved || err != nil {
-			return errors.Join(err, p.refund(ctx, j))
+			if err = errors.Join(err, p.refund(ctx, j)); err != nil {
+				return refunded{err}
+			}
+			return nil
 		}
 	}
 	args.Model = j.Model
@@ -196,7 +218,6 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 		if err != nil {
 			var upstream *remote.Error
 			if errors.As(err, &upstream) && upstream.Status < 500 && upstream.Status != 429 {
-				p.markTerminated(id)
 				return p.rerun(ctx, j, r, err)
 			}
 		} else {
@@ -218,7 +239,6 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				m.MIME = "video/mp4"
 				return r.Save(dlCtx, media.Input{Record: m, Body: content})
 			case "failed", "error", "expired", "cancelled", "canceled":
-				p.markTerminated(id)
 				detail := strings.ToLower(string(response.Error))
 				reason := "failed"
 				switch {
@@ -245,7 +265,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 }
 
 func (p provider) Cancel(ctx context.Context, j store.Job) error {
-	if p.kind != "video" || j.RadianceID == "" || p.consumeTerminated(j.RadianceID) {
+	if p.kind != "video" || j.RadianceID == "" {
 		return nil
 	}
 	err := p.client.JSON(ctx, "DELETE", "/v1/videos/"+url.PathEscape(j.RadianceID), nil, nil)

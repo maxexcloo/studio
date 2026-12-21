@@ -333,9 +333,6 @@ func (s *service) finish(ctx context.Context, a store.Account, c Conversation, l
 		status = "stopped"
 	}
 	s.Publish(a.ID, "turn", map[string]string{"conversationId": c.ID, "turn": c.Turn, "status": status, "error": message, "title": c.Title})
-	if (failure == nil || stopped) && last != nil {
-		s.title(ctx, a.ID, c, last.Content)
-	}
 }
 
 // failed says why a reply failed: one plain sentence for the thread to show beside Retry, then on
@@ -471,10 +468,6 @@ func (s *service) generationModels(ctx context.Context, account int64) (string, 
 	var models []radiance.Model
 	for _, picked := range []struct{ kind, id string }{{"Images", work.ImageModel}, {"Videos", work.VideoModel}} {
 		if picked.id == "" {
-			continue
-		}
-		if radiance.CloudModel(picked.id) {
-			out.WriteString("\n" + picked.kind + " run on " + radiance.CloudModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")
 			continue
 		}
 		out.WriteString("\n" + picked.kind + " run on " + radiance.ModelName(picked.id) + " (model ID " + picked.id + ") unless you name another model.")

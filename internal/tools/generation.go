@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -84,9 +85,9 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":16,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
-		"generate": {Title: "Generate", Generates: true, Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
+		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
-		"reuse": {Title: "Reuse Result", Generates: true, Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
+		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
@@ -94,11 +95,11 @@ func (s services) generationTools() map[string]plugin.Tool {
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item."},
 "settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, `"ids"`),
 			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
-		"upscale": {Title: "Upscale", Generates: true, Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
+		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
 		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
-			Description: "List the Radiance models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
+			Description: "List the Radiance and cloud models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
 	}
 }
 
@@ -175,9 +176,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				return nil, err
 			}
 		}
-		// An image job makes up to store.MaxImageCount results; a video job makes one.
+		// A local image job makes up to store.MaxImageCount results; a cloud or video job makes one.
 		perJob := 1
-		if kind == "image" {
+		if kind == "image" && provider != store.ProviderCloud {
 			perJob = store.MaxImageCount
 		}
 		for _, prompt := range prompts {
@@ -599,6 +600,11 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
+	cloud, err := s.cloudModels(ctx, a, args.Kind)
+	if err != nil {
+		return nil, err
+	}
+	models = append(models, cloud...)
 	first := map[string]string{}
 	for i, m := range models {
 		guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)
@@ -614,6 +620,38 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 		models[i].Guides = guides
 	}
 	return models, nil
+}
+
+// cloudModels are the cloud generation models of kind, or every kind when empty, that the account
+// may use.
+func (s services) cloudModels(ctx context.Context, a store.Account, kind string) ([]modelEntry, error) {
+	if !a.Access.Features["cloudModels"] || s.Cloud == nil || s.Cloud.GenerationModels == nil {
+		return nil, nil
+	}
+	ids, err := s.Cloud.GenerationModels(ctx)
+	if err != nil {
+		slog.Warn("List cloud generation models", "error", err)
+		return nil, nil
+	}
+	chosen, err := s.defaults(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := []modelEntry{}
+	for _, id := range ids {
+		card, _ := s.Cloud.Generation(id)
+		if kind != "" && card.Kind != kind {
+			continue
+		}
+		entry := modelEntry{ID: id, Capabilities: card, Edits: card.Edit, kin: radiance.Kin(nil, id), name: radiance.CloudModelName(id)}
+		for _, k := range []string{"image", "edit", "video"} {
+			if chosen[k] == id {
+				entry.DefaultFor = append(entry.DefaultFor, k)
+			}
+		}
+		out = append(out, entry)
+	}
+	return out, nil
 }
 
 type queuedJob struct {

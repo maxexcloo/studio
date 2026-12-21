@@ -87,9 +87,12 @@ func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporte
 	}
 	moved, fallback := r.Fallback(ctx, j, reason)
 	if !moved {
-		return errors.Join(clean, fallback)
+		return refunded{errors.Join(clean, fallback)}
 	}
-	return fallback
+	if fallback != nil {
+		return refunded{fallback}
+	}
+	return nil
 }
 
 // refund returns a refused job's cloud generations to the day it was charged to.

@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -27,6 +26,8 @@ var migration embed.FS
 
 type Plugin struct{}
 type cloud struct {
+	// studio ends as Studio stops.
+	studio   context.Context
 	db       *store.Store
 	client   *remote.Client
 	download *remote.Client
@@ -35,9 +36,6 @@ type cloud struct {
 	fallback map[string]string
 	grok     *grokUsage
 	listed   *gatewayModels
-
-	terminatedMu sync.Mutex
-	terminated   map[string]time.Time
 }
 
 func (c *cloud) downloadClient() *remote.Client {
@@ -45,44 +43,6 @@ func (c *cloud) downloadClient() *remote.Client {
 		return c.download
 	}
 	return c.client
-}
-
-// markTerminated records a remote video ID whose upstream job already ended (e.g. after a 400
-// rejection or failed status), so a follow-up Cancel skips a noisy 404 DELETE.
-func (c *cloud) markTerminated(id string) {
-	if id == "" {
-		return
-	}
-	now := time.Now()
-	c.terminatedMu.Lock()
-	defer c.terminatedMu.Unlock()
-	if c.terminated == nil {
-		c.terminated = map[string]time.Time{}
-	}
-	if len(c.terminated) >= 256 {
-		for k, at := range c.terminated {
-			if now.Sub(at) > 10*time.Minute {
-				delete(c.terminated, k)
-			}
-		}
-		if len(c.terminated) >= 256 {
-			clear(c.terminated)
-		}
-	}
-	c.terminated[id] = now
-}
-
-func (c *cloud) consumeTerminated(id string) bool {
-	if id == "" {
-		return false
-	}
-	c.terminatedMu.Lock()
-	defer c.terminatedMu.Unlock()
-	_, ok := c.terminated[id]
-	if ok {
-		delete(c.terminated, id)
-	}
-	return ok
 }
 
 type provider struct {
@@ -153,7 +113,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
+	c := &cloud{studio: deps.Context, db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
 		fallback: fallback, grok: grok, listed: &gatewayModels{client: client}}
 	shared.Generation = func(id string) (queue.Capabilities, bool) {
 		for _, kind := range []string{"image", "video"} {
@@ -162,6 +122,16 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			}
 		}
 		return queue.Capabilities{}, false
+	}
+	shared.GenerationModels = func(ctx context.Context) ([]string, error) {
+		listed, err := c.listed.list(ctx)
+		ids := []string{}
+		for _, m := range listed {
+			if matches("image", m.ID) || matches("video", m.ID) {
+				ids = append(ids, m.ID)
+			}
+		}
+		return ids, err
 	}
 	shared.Usage = func(ctx context.Context, account int64) (int, int, error) {
 		q, err := c.quota(ctx, account, time.Now().UTC())
@@ -354,7 +324,7 @@ type quotaStatus struct {
 }
 
 func (c *cloud) quota(ctx context.Context, id int64, now time.Time) (quotaStatus, error) {
-	q := quotaStatus{ResetsAt: now.Truncate(24 * time.Hour).Add(24 * time.Hour)}
+	q := quotaStatus{ResetsAt: queue.CloudResetsAt(now)}
 	err := c.db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Unix()/86400, c.limit).
 			Scan(&q.Used, &q.Limit)

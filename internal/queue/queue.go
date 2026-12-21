@@ -51,6 +51,10 @@ type Queue struct {
 	expandHook  Prepare
 	providers   map[string]Provider
 
+	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
+	// guards it.
+	runLimits RunLimits
+
 	// retryMu guards the automatic retry settings (delay and maximum).
 	retryMu sync.Mutex
 	delay   time.Duration
@@ -80,6 +84,7 @@ type run struct {
 	dream      bool
 	own        bool
 	model      string
+	route      string
 	cancel     context.CancelFunc
 	done       chan struct{}
 	submitOnce sync.Once
@@ -93,7 +98,10 @@ type run struct {
 	finishing bool
 	// requeue stops a Dream request Radiance hasn't started, which a person's work needs the GPUs
 	// for, and puts it back to wait.
-	requeue  bool
+	requeue bool
+	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
+	// but hasn't started.
+	held     bool
 	previews map[int]Preview
 	// stepped is when the run's progress was last sent between saves, and shown when each tile's
 	// preview was, so screens hear at most one of each every stepEvery.
@@ -342,8 +350,12 @@ func (q *Queue) launch(job store.Job) *run {
 		}
 		delete(q.expansions, job.ID)
 	}
+	if job.Status == "queued" && job.RadianceID == "" && q.routeFull(job) {
+		q.mu.Unlock()
+		return nil
+	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, job: job, expansion: expanded,
+	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, route: job.Route(), job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	if active.paced {
 		q.lastModel = active.model
@@ -450,12 +462,46 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		if active.job.Status == "queued" && !active.finishing {
+		if (active.job.Status == "queued" || active.held) && !active.finishing {
 			active.requeue = true
 			active.cancel()
 		}
 		active.mu.Unlock()
 	}
+}
+
+// routeFull reports whether a job's route has as many runs in flight as it takes, so the job waits
+// in Studio's queue, where its order holds, rather than in Radiance's or the cloud's, where its
+// time counts against its request's; q.mu is held. Paced routes run one per model instead.
+func (q *Queue) routeFull(job store.Job) bool {
+	limit := 0
+	switch {
+	case job.Provider == store.ProviderCloud:
+		limit = q.runLimits.Cloud
+	case job.Route() == "upscale":
+		limit = q.runLimits.Upscale
+	case job.Route() == "audio":
+		limit = q.runLimits.Audio
+	}
+	if limit <= 0 {
+		return false
+	}
+	for _, other := range q.active {
+		if other.route == job.Route() {
+			limit--
+		}
+	}
+	return limit <= 0
+}
+
+// RunLimits are how many upscale, audio and each kind of cloud runs may be in flight at once.
+type RunLimits struct{ Upscale, Audio, Cloud int }
+
+// LimitRuns sets how many upscale, audio and cloud runs may be in flight at once.
+func (q *Queue) LimitRuns(limits RunLimits) {
+	q.mu.Lock()
+	q.runLimits = limits
+	q.mu.Unlock()
 }
 
 // paced reports whether a job is a Radiance image or video request, which runs one per model.
@@ -659,20 +705,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				slog.Warn("stop a timed-out job", "id", job.ID, "error", err)
 				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed.", deadlines[job.Route()].Minutes())
 			}
-			if err := q.update(active, job, ""); err != nil {
-				active.mu.Unlock()
-				return err
-			}
-			failed := active.job
-			active.mu.Unlock()
-			failed.RetryAt = q.scheduleRetry(failed)
-			if failed.RetryAt != 0 {
-				active.mu.Lock()
-				active.job.RetryAt = failed.RetryAt
-				active.mu.Unlock()
-			}
-			q.hub.Publish(failed.AccountID, "job.failed", failed)
-			return nil
+			return q.fail(active, job)
 		}
 		defer active.mu.Unlock()
 		if err != nil {
@@ -717,14 +750,19 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
 	job.Status, job.Error, job.Temporary = "failed", userJobError(err), radiance.Temporary(err)
-	if err := q.update(active, job, ""); err != nil {
-		active.finishing = false
-		active.mu.Unlock()
-		return err
-	}
+	return q.fail(active, job)
+}
+
+// fail saves a run's failed job, schedules its automatic retry and tells the account's screens.
+// The caller holds active.mu, which fail releases.
+func (q *Queue) fail(active *run, job store.Job) error {
+	err := q.update(active, job, "")
 	failed := active.job
 	active.finishing = false
 	active.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	failed.RetryAt = q.scheduleRetry(failed)
 	if failed.RetryAt != 0 {
 		active.mu.Lock()

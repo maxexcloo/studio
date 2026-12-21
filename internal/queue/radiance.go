@@ -478,6 +478,7 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 			case "failed":
 				return fmt.Errorf("Radiance video failed: %s", video.Error.Message)
 			case "completed":
+				reporter.setHeld(false)
 				saved, err := record(video)
 				if err != nil {
 					return err
