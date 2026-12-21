@@ -135,9 +135,8 @@ const sideFor = (trigger: HTMLElement, parent: Side): Side => {
   return room[parent] >= SUB_WIDTH || room[parent] >= room[other] ? parent : other;
 };
 
-/** A menu's rows (dropdown or context); iconless rows keep an icon's room where others have one. */
+/** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
 export function Items(props: { items: MenuItem[]; side?: Side }) {
-  const indent = () => props.items.some((x) => x.icon);
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
@@ -179,7 +178,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   onPointerUp={swallowClick}
                   class={[row, { "text-danger": item().danger }]}
                 >
-                  {item().icon ?? (indent() && <span class="icon shrink-0" />)}
+                  {item().icon}
                   <span class="min-w-0 flex-1">
                     {/* Kobalte names the row by its label alone, describing it by the line below. */}
                     <DropdownMenu.ItemLabel class="block truncate">
@@ -224,7 +223,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     onClick={() => !desktop() && subOpen() && queueMicrotask(closeSub)}
                     class={[row, { "text-danger": item().danger }]}
                   >
-                    {item().icon ?? (indent() && <span class="icon shrink-0" />)}
+                    {item().icon}
                     <span class="min-w-0 flex-1 truncate">{item().label}</span>
                     <Show when={item().hint}>
                       <span class="truncate text-xs text-muted">{item().hint}</span>

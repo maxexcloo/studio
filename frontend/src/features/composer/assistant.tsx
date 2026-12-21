@@ -1,4 +1,4 @@
-import { CircleMinus, Music, PenLine, WandSparkles } from "lucide";
+import { CircleMinus, Music, WandSparkles } from "lucide";
 import { createSignal, flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
@@ -12,7 +12,7 @@ import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, Ideas, Suggested, Templates } from "./assistant-parts";
-import { draft, updateDraft } from "./draft";
+import { composer, draft, updateDraft } from "./draft";
 import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
@@ -80,6 +80,44 @@ function Tools() {
         }
       },
     );
+  // Write Soundtrack and Write Negative, a group of their own.
+  const writing = (close: () => void) => (
+    <Show when={current()?.caps.audio || current()?.caps.negative}>
+      <hr class="my-1 border-separator first:hidden" />
+      <Show when={current()?.caps.audio}>
+        <Choice
+          lead={<Icon of={Music} />}
+          onClick={() =>
+            run(
+              "Writing Soundtrack…",
+              input("song"),
+              close,
+              (out) =>
+                out.text && updateDraft({ prompt: `${draft().prompt.trim()} ${out.text.trim()}` }),
+            )
+          }
+        >
+          Write Soundtrack
+        </Choice>
+      </Show>
+      <Show when={current()?.caps.negative}>
+        <Choice
+          lead={<Icon of={CircleMinus} />}
+          onClick={() =>
+            run(
+              "Writing Negative…",
+              input("negative"),
+              close,
+              (out) => out.text && updateDraft({ negative: out.text.trim() }),
+            )
+          }
+        >
+          Write Negative
+        </Choice>
+      </Show>
+      <hr class="my-1 border-separator last:hidden" />
+    </Show>
+  );
   return (
     <>
       <PickerChip
@@ -95,11 +133,14 @@ function Tools() {
       >
         {(close) => (
           <div class={CHOICES}>
+            {/* Writing is what audio and video turn to first; images keep it last. */}
+            <Show when={composer.kind !== "image"}>{writing(close)}</Show>
             <Choice on={review.first()} onClick={review.toggle}>
               Review Prompt
             </Choice>
+            <hr class="my-1 border-separator" />
             <Show when={me.data?.access.features?.promptAssistant}>
-              <p class="px-3 pt-2 pb-1 text-xs text-muted">Enhance</p>
+              <p class="px-3 pt-1 pb-1 text-xs text-muted">Enhance</p>
               <For each={[...LEVELS, ...enhance.others()]}>
                 {(l) => (
                   <Choice
@@ -111,7 +152,6 @@ function Tools() {
                   </Choice>
                 )}
               </For>
-              <hr class="my-1 border-separator last:hidden" />
             </Show>
             <Show
               when={draft().prompt.trim()}
@@ -125,54 +165,17 @@ function Tools() {
                 />
               }
             >
-              <div>
-                <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
-                <Choice
-                  lead={<Icon of={PenLine} />}
-                  onClick={() => {
-                    close();
-                    setCustom(true);
-                  }}
-                >
-                  Custom…
-                </Choice>
-                <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
-                <Show when={current()?.caps.audio || current()?.caps.negative}>
-                  <hr class="my-1 border-separator" />
-                </Show>
-                <Show when={current()?.caps.audio}>
-                  <Choice
-                    lead={<Icon of={Music} />}
-                    onClick={() =>
-                      run(
-                        "Writing Soundtrack…",
-                        input("song"),
-                        close,
-                        (out) =>
-                          out.text &&
-                          updateDraft({ prompt: `${draft().prompt.trim()} ${out.text.trim()}` }),
-                      )
-                    }
-                  >
-                    Write Soundtrack
-                  </Choice>
-                </Show>
-                <Show when={current()?.caps.negative}>
-                  <Choice
-                    lead={<Icon of={CircleMinus} />}
-                    onClick={() =>
-                      run(
-                        "Writing Negative…",
-                        input("negative"),
-                        close,
-                        (out) => out.text && updateDraft({ negative: out.text.trim() }),
-                      )
-                    }
-                  >
-                    Write Negative
-                  </Choice>
-                </Show>
-              </div>
+              <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
+              <Choice
+                onClick={() => {
+                  close();
+                  setCustom(true);
+                }}
+              >
+                Custom…
+              </Choice>
+              <Suggested model={model()} pick={(change) => askChange({ change }, close)} />
+              <Show when={composer.kind === "image"}>{writing(close)}</Show>
             </Show>
           </div>
         )}
