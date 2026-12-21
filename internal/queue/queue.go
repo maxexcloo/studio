@@ -688,20 +688,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				slog.Warn("stop a timed-out job", "id", job.ID, "error", err)
 				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed.", deadlines[job.Route()].Minutes())
 			}
-			if err := q.update(active, job, ""); err != nil {
-				active.mu.Unlock()
-				return err
-			}
-			failed := active.job
-			active.mu.Unlock()
-			failed.RetryAt = q.scheduleRetry(failed)
-			if failed.RetryAt != 0 {
-				active.mu.Lock()
-				active.job.RetryAt = failed.RetryAt
-				active.mu.Unlock()
-			}
-			q.hub.Publish(failed.AccountID, "job.failed", failed)
-			return nil
+			return q.fail(active, job)
 		}
 		defer active.mu.Unlock()
 		if err != nil {
@@ -746,14 +733,19 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
 	job.Status, job.Error, job.Temporary = "failed", userJobError(err), radiance.Temporary(err)
-	if err := q.update(active, job, ""); err != nil {
-		active.finishing = false
-		active.mu.Unlock()
-		return err
-	}
+	return q.fail(active, job)
+}
+
+// fail saves a run's failed job, schedules its automatic retry and tells the account's screens.
+// The caller holds active.mu, which fail releases.
+func (q *Queue) fail(active *run, job store.Job) error {
+	err := q.update(active, job, "")
 	failed := active.job
 	active.finishing = false
 	active.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	failed.RetryAt = q.scheduleRetry(failed)
 	if failed.RetryAt != 0 {
 		active.mu.Lock()
