@@ -1,5 +1,6 @@
 // Gallery data on the data layer's options and optimistic mutations: its sync patches every cached
 // list, item and family in place as media events arrive.
+import { hashKey } from "@tanstack/query-core";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createSignal } from "solid-js";
 
@@ -19,7 +20,29 @@ import { onEvent } from "./events";
 import { useVisionModel } from "./models";
 
 export function useMediaList(filter: () => MediaFilter) {
-  const list = useInfiniteQuery(() => queries.media(filter()));
+  const list = useInfiniteQuery(
+    () => queries.media(filter()),
+    () => queryClient,
+  );
+  let seen: unknown;
+  const [writes, setWrites] = createSignal(0, { ownedWrite: true });
+  // Track cache data changes directly rather than `dataUpdatedAt`, whose millisecond resolution
+  // drops a second write landing in the same millisecond (such as replayed events on reconnect).
+  createEffect(
+    () => hashKey(queries.media(filter()).queryKey),
+    (hash) => {
+      const sync = (next: unknown) => {
+        if (next === seen) return;
+        seen = next;
+        setWrites((n) => n + 1);
+      };
+      sync(queryClient.getQueryCache().get(hash)?.state.data);
+      return queryClient.getQueryCache().subscribe((event) => {
+        if (event.query.queryHash === hash)
+          sync(event.type === "removed" ? undefined : event.query.state.data);
+      });
+    },
+  );
   /**
    * The loaded items straight from the cache. Reading `data` reconciles every loaded page into a
    * store as each new page lands, which grows with the list; it is read only until the first page,
@@ -27,8 +50,9 @@ export function useMediaList(filter: () => MediaFilter) {
    */
   const items = (): StoreMedia[] => {
     if (!list.isSuccess) return list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-    void list.dataUpdatedAt;
+    writes();
     const data = queryClient.getQueryData(queries.media(filter()).queryKey);
+    seen = data;
     return data?.pages.flatMap((p) => p.items ?? []) ?? [];
   };
   return Object.assign(list, { items });
