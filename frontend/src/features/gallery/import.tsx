@@ -1,16 +1,13 @@
 import type { JSX } from "@solidjs/web";
-import { ClipboardPaste, Download, FileUp, FolderUp, Link } from "lucide";
+import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
-import { api } from "../../api/client";
 import { useImportUrl, useUpload } from "../../queries/media";
-import { askText, confirmAction } from "../../ui/dialogs";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { useBrowseItems } from "../browse/entries";
 import { noop } from "./actions";
-import { listFilter } from "./filters";
-import { save } from "./share";
 import { choose, setTransient, type Kind } from "./state";
 
 /** Uploads files and folders; only failures are reported, and the gallery moves to Uploads. */
@@ -53,7 +50,7 @@ export async function droppedFiles(data: DataTransfer) {
   return out;
 }
 
-/** Import & Export: the outside browsers, the clipboard, a URL, files and folders, and a ZIP of every match. */
+/** Import: the outside browsers, the clipboard, a URL, files and folders. */
 export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Element }) {
   const imports = useImport(() => props.kind);
   const browse = useBrowseItems();
@@ -88,22 +85,9 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       toast.error("Studio can't read the clipboard here.");
     }
   };
-  const exportAll = () =>
-    confirmAction({
-      title: "Export Gallery",
-      action: "Export",
-      body: "Download a ZIP of every item matching the current view and filters.",
-      run: () =>
-        save(
-          api.url("GET /api/gallery/export", {
-            query: listFilter(props.kind),
-          }),
-          "studio-export.zip",
-        ),
-    });
   return (
     <Menu
-      label="Import & Export"
+      label="Import"
       trigger={props.trigger}
       items={[
         ...browse(),
@@ -132,12 +116,6 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
           onSelect: () => pick(false),
         },
         { label: "Upload Folder…", icon: <Icon of={FolderUp} />, onSelect: () => pick(true) },
-        {
-          section: "Export",
-          label: "Export Gallery",
-          icon: <Icon of={Download} />,
-          onSelect: exportAll,
-        },
       ]}
     />
   );

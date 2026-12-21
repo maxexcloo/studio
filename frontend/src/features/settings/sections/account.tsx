@@ -1,5 +1,6 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
+import { api } from "../../../api/client";
 import {
   changePassword,
   hasPlugin,
@@ -20,7 +21,7 @@ import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 
-/** Account: what Studio offers this person, who is signed in and where. */
+/** Account: what Studio offers this person, their gallery's export, and who is signed in and where. */
 export default function Account() {
   const me = useMe();
   const preferences = usePreferences();
@@ -63,6 +64,19 @@ export default function Account() {
           checked={!!me.data?.access.features?.uncensoredModels}
           onChange={(on) => uncensored.mutate(on)}
         />
+      </Group>
+      <Group title="Gallery">
+        <Row label="Export Gallery" hint="Download a ZIP of everything you haven't disliked.">
+          <Button
+            as="a"
+            size="sm"
+            variant="secondary"
+            href={api.url("GET /api/gallery/export")}
+            download
+          >
+            Export
+          </Button>
+        </Row>
       </Group>
       <Group title="Sign-In">
         <Row
