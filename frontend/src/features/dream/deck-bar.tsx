@@ -44,9 +44,10 @@ const ROUND = { "--field-radius": "9999px" };
 /**
  * A deck's bar, one row at every width: the create menus and Upscale as quiet tools, then past a
  * separator Undo and the verdicts as circles: Like in green, Pass in red (which dislikes; Review
- * calls it Dislike) and the filled orange answer, Accept or Review's Skip. Undo stays in place,
- * disabled, with nothing to undo. Upscale runs at once; holding or right-clicking it offers its settings and
- * results, as Pass offers its reasons. Each create trigger carries `data-menu`, so keys can find it.
+ * calls it Dislike) with filled thumbs icons, and the filled orange answer, Accept or Review's
+ * Skip. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or
+ * right-clicking it offers its settings and results, as Pass offers its reasons. Each create
+ * trigger carries `data-menu`, so keys can find it.
  */
 export function DeckBar(props: {
   undo?: { can: boolean; run: () => void };
@@ -131,7 +132,7 @@ export function DeckBar(props: {
               <ActionButton
                 label="Undo"
                 disabled={!u().can}
-                class={[CIRCLE, "border-border bg-default text-muted"]}
+                class="text-muted"
                 onClick={() => u().run()}
               >
                 <Icon of={Undo2} />
@@ -146,7 +147,7 @@ export function DeckBar(props: {
             onClick={props.like}
           >
             <Light to="up" class="inset-0 bg-success/25" />
-            <Icon of={LIKE} class={["relative", { "fill-current": props.liked }]} />
+            <Icon of={LIKE} class="relative fill-current" />
           </ActionButton>
           <ContextMenu
             items={() => [
@@ -170,7 +171,7 @@ export function DeckBar(props: {
               onClick={() => props.dislike()}
             >
               <Light to="left" class="inset-0 bg-danger/25" />
-              <Icon of={DISLIKE} class="relative" />
+              <Icon of={DISLIKE} class="relative fill-current" />
             </ActionButton>
           </ContextMenu>
           {/* The light rings the button from behind it. */}
