@@ -103,7 +103,6 @@ export function ViewerChrome(props: {
           data-chrome
           ref={trackBar("top")}
           class="pointer-events-auto absolute inset-x-0 top-0 flex items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
-          style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
           <NoticeSlot class="min-w-0 flex-1 px-3">
             <Heading item={it()} models={props.models} />
@@ -249,8 +248,9 @@ export function ViewerChrome(props: {
         <Show when={props.wide}>
           <aside
             aria-label="Details"
-            class="pointer-events-auto absolute inset-y-0 right-0 animate-view-enter overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
-            style={{ width: `${PANEL}px` }}
+            class="pointer-events-auto absolute right-0 bottom-0 animate-view-enter overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+            // Below the header, which spans the whole screen.
+            style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
           >
             <Show when={props.opened}>
               <div class="-mt-2 -mr-2 flex justify-end">
