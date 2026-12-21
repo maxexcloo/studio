@@ -84,10 +84,13 @@ function ReviewDialog(props: { review: Review; open: boolean; onClose: () => voi
       placement="right"
       tall
       footer={
-        <DialogFooter>
-          <Button variant="secondary" disabled={writer.isPending} onClick={write}>
-            Write Again
-          </Button>
+        <DialogFooter
+          leading={
+            <Button variant="secondary" disabled={writer.isPending} onClick={write}>
+              Write Again
+            </Button>
+          }
+        >
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
