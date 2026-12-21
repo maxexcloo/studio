@@ -108,13 +108,16 @@ test("facet filters and unordered sorts refetch rather than insert", () => {
 });
 
 test("a delete removes the item everywhere and refreshes sets only when it had one", () => {
+  vi.useFakeTimers();
   const client = seed([{}], pages([[media(9), media(5, { setId: 3 })]]));
   client.setQueryData(keys.item(5), media(5, { setId: 3 }));
   client.setQueryData(keys.versions(9), [media(9), media(5)]);
   client.setQueryData(keys.sets, pages([[]]));
   send(client, { payload: { id: 9 }, type: "media.deleted" });
+  vi.advanceTimersByTime(500);
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(false);
   send(client, { payload: { id: 5 }, type: "media.deleted" });
+  vi.advanceTimersByTime(500).useRealTimers();
   expect(ids(client, keys.media({}))).toEqual([[]]);
   expect(client.getQueryData(keys.item(5))).toBeUndefined();
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);

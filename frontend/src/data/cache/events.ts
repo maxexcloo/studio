@@ -77,7 +77,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "media.created":
       upsertMedia(client, event.payload);
       if (!event.payload.hidden) refreshSummaries(client);
-      if (event.payload.setId) void client.invalidateQueries({ queryKey: keys.sets });
+      if (event.payload.setId) refreshSoon(client, keys.sets);
       break;
     case "media.marked": {
       // A viewed mark stays in the item's own record (see marksMutation); a list filtered on it
@@ -100,7 +100,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       const setId = before?.setId;
       purgeMedia(client, event.payload.id);
       if (!before?.hidden) refreshSummaries(client);
-      if (setId !== undefined) void client.invalidateQueries({ queryKey: keys.sets });
+      if (setId !== undefined) refreshSoon(client, keys.sets);
       break;
     }
     case "media.embedded":
