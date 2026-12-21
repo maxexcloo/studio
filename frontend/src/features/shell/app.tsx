@@ -11,9 +11,11 @@ import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { AccountGate } from "../auth/gate";
 import { setBrowsing } from "../browse/open";
+import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
+import { skipAway, useAwayNotice } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { problemUILoaded } from "./problem-report";
@@ -133,13 +135,18 @@ function Shell(props: { children: JSX.Element }) {
       if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
     },
   );
-  // A tapped notification's address, from the service worker (`pwa/sw.ts`).
+  // A tapped notification's address, from the service worker (`pwa/sw.ts`); an item it opens is
+  // picked out in its gallery as the viewer closes.
   const opened = (e: MessageEvent<{ open?: string }>) => {
     if (!e.data?.open) return;
     const url = new URL(e.data.open);
     setBrowsing(undefined);
+    const [, gallery, id] = url.pathname.split("/");
+    if (kindAt(`/${gallery}`) && Number(id)) highlightOnReveal(Number(id));
+    skipAway();
     navigate(url.pathname + url.search + url.hash);
   };
+  useAwayNotice();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
   useShortcuts("Studio", () => [

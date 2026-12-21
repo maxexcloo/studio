@@ -12,6 +12,7 @@ import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { CORNER, HoverClip } from "./clip";
 import type { Box } from "./layout";
+import { highlighted } from "./reveal";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -126,9 +127,14 @@ export function Tile(props: {
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
       }
-      class={`group absolute cursor-pointer overflow-hidden rounded-tile outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus ${
-        audio() ? "bg-surface after:ring-border" : "after:ring-on-media/10"
-      }`}
+      class={[
+        "group absolute cursor-pointer overflow-hidden rounded-tile outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-inset [@media(hover:hover)]:focus-visible:ring-2 [@media(hover:hover)]:focus-visible:ring-focus",
+        // Just arrived (`reveal.ts`), it stands out for a moment.
+        highlighted(props.item.id)
+          ? "after:ring-2 after:ring-focus"
+          : ["after:ring-1", audio() ? "after:ring-border" : "after:ring-on-media/10"],
+        { "bg-surface": audio() },
+      ]}
       style={{
         ...place(props.box),
         background: audio() ? undefined : warmedPlaceholderOf(props.item),
