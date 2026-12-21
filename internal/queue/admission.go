@@ -103,6 +103,10 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 	if err != nil {
 		return err
 	}
+	refs := make([][]store.Reference, len(jobs))
+	for i, job := range jobs {
+		refs[i] = job.References
+	}
 	copy(jobs, saved)
 	if slices.ContainsFunc(saved, ownWork) {
 		q.yieldDream()
@@ -116,17 +120,17 @@ func (q *Queue) admit(ctx context.Context, a store.Account, jobs []store.Job, li
 		}
 		q.publishPrompt(ctx, job)
 	}
-	q.likeAnimated(ctx, saved)
+	q.likeAnimated(ctx, saved, refs)
 	return nil
 }
 
 // likeAnimated stars the source image when a user animates it, unless it is already liked.
 // Dream's own background video jobs are excluded so Dream never manufactures user verdicts.
-func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job) {
+func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job, refs [][]store.Reference) {
 	type key struct{ account, media int64 }
 	seen := map[key]bool{}
 	star := "star"
-	for _, job := range jobs {
+	for i, job := range jobs {
 		if job.Kind != "video" || job.Origin == "dream" {
 			continue
 		}
@@ -134,14 +138,9 @@ func (q *Queue) likeAnimated(ctx context.Context, jobs []store.Job) {
 		if job.Action == "animate" && job.ParentID != nil && *job.ParentID > 0 {
 			ids = append(ids, *job.ParentID)
 		}
-		var req struct {
-			References []store.Reference `json:"references"`
-		}
-		if json.Unmarshal(job.Request, &req) == nil {
-			for _, ref := range req.References {
-				if ref.ID > 0 && (ref.Role == "" || ref.Role == "start") {
-					ids = append(ids, ref.ID)
-				}
+		for _, ref := range refs[i] {
+			if ref.ID > 0 && (ref.Role == "" || ref.Role == "start" || ref.Role == "reference") {
+				ids = append(ids, ref.ID)
 			}
 		}
 		for _, id := range ids {

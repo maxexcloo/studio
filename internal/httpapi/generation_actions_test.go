@@ -149,6 +149,11 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 	if animated := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", item.ID), "", nil, 200)); animated.Verdict != "star" {
 		t.Fatalf("animating an image should like it, got verdict %q", animated.Verdict)
 	}
+	// Animating via Composer (start-frame reference without parentId/action) should also like it.
+	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"the leaves stir","references":[{"id":%d,"role":"start"}]}}`, radiancefake.VideoModel, upload), nil, 202).Body.Close()
+	if animated := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", upload), "", nil, 200)); animated.Verdict != "star" {
+		t.Fatalf("animating via composer reference should like the image, got verdict %q", animated.Verdict)
+	}
 
 	themes := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/change", "", nil, 200))
 	if len(themes.Items) != 10 {
