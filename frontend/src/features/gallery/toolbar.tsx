@@ -48,8 +48,8 @@ const RUN_GROUPS: (keyof typeof RUN_SORTS)[][] = [
   ["newest", "oldest"],
 ];
 /**
- * The View menu, then Search, Zoom, Review Unrated, Sort, Filters, Select and Import; a phone's
- * Search expands over the row.
+ * The View menu and Import, then Search, Zoom, Review Unrated, Sort, Filters and Select last; a
+ * phone's Search expands over the row.
  */
 export function Toolbar(props: {
   kind: Kind;
@@ -140,6 +140,14 @@ export function Toolbar(props: {
       >
         <div class="flex min-w-0 items-center gap-1 md:flex-1 md:gap-3">
           <ViewMenu kind={props.kind} count={props.count} />
+          <ImportMenu
+            kind={props.kind}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="Import">
+                <Icon of={Upload} />
+              </Button>
+            )}
+          />
           <div class="hidden min-w-0 flex-1 md:flex md:max-w-72">{field(false)}</div>
           <Show when={desktop()}>
             <FilterChips kind={props.kind} inline />
@@ -236,14 +244,6 @@ export function Toolbar(props: {
           >
             <Icon of={SquareCheck} />
           </Button>
-          <ImportMenu
-            kind={props.kind}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label="Import">
-                <Icon of={Upload} />
-              </Button>
-            )}
-          />
         </div>
       </Show>
     </div>
