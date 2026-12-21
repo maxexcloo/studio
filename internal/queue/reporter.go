@@ -210,7 +210,7 @@ const (
 )
 
 // WaitingForMemory is a request held while its model waits for room to load.
-const WaitingForMemory = "Waiting for memory"
+const WaitingForMemory = "Waiting for Memory"
 
 // HeldError is a run Studio stopped once Radiance had held it HoldLimit for why.
 type HeldError struct{ Why string }

@@ -157,6 +157,9 @@ func TestAdminActsOnAnyAccountsJobs(t *testing.T) {
 	if len(jobs) != 1 || jobs[0].Account != "Other" || jobs[0].Status != "queued" {
 		t.Fatalf("open jobs: %+v", jobs)
 	}
+	if job := readJSON[store.Job](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", jobs[0].ID), "", nil, 200)); job.ID != jobs[0].ID {
+		t.Fatalf("admin read of another account's job: %+v", job)
+	}
 	stopped := act("stop", jobs)
 	if len(stopped) != 1 || stopped[0].Status != "cancelled" {
 		t.Fatalf("stop: %+v", stopped)

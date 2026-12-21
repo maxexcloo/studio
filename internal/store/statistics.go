@@ -10,13 +10,16 @@ import (
 )
 
 type UsageRecord struct {
-	Day       string   `json:"day"`
-	Model     string   `json:"model"`
-	Kind      string   `json:"kind"`
-	Provider  Provider `json:"provider"`
-	Completed int64    `json:"completed"`
-	Failed    int64    `json:"failed"`
-	Outputs   int64    `json:"outputs"`
+	Day      string   `json:"day"`
+	Model    string   `json:"model"`
+	Kind     string   `json:"kind"`
+	Provider Provider `json:"provider"`
+	// Origin is what asked for the runs, as on Job, with Iterate's steps apart from the composer's
+	// as "iterate".
+	Origin    string `json:"origin"`
+	Completed int64  `json:"completed"`
+	Failed    int64  `json:"failed"`
+	Outputs   int64  `json:"outputs"`
 	// Milliseconds is the time providers spent on the finished jobs.
 	Milliseconds int64 `json:"milliseconds"`
 	// Starred and Marked count the outputs starred and those starred or hidden.
@@ -33,18 +36,19 @@ type JobTiming struct {
 func (s *Store) Usage(ctx context.Context, account int64, days int) ([]UsageRecord, error) {
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1-days).UnixMilli()
 	rows, err := s.read.QueryContext(ctx, `SELECT date(created_at/1000,'unixepoch'),model,kind,provider,
+	  CASE WHEN origin='composer' AND origin_ref<>'' THEN 'iterate' ELSE origin END,
 	  sum(status='done'),sum(status='failed'),sum((SELECT count(*) FROM media WHERE job_id = jobs.id)),
 	  sum(CASE WHEN status='done' AND updated_at>started_at THEN updated_at-started_at ELSE 0 END),
 	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict='star')),
 	  sum((SELECT count(*) FROM media WHERE job_id = jobs.id AND verdict<>'neutral'))
 	  FROM jobs WHERE (?=0 OR account_id=?) AND created_at>=?
-	  GROUP BY 1,2,3,4 ORDER BY 1 DESC,3,4,2 LIMIT 5000`, account, account, start)
+	  GROUP BY 1,2,3,4,5 ORDER BY 1 DESC,3,4,2,5 LIMIT 5000`, account, account, start)
 	if err != nil {
 		return nil, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (UsageRecord, error) {
 		var row UsageRecord
-		err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Provider, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Starred, &row.Marked)
+		err := rows.Scan(&row.Day, &row.Model, &row.Kind, &row.Provider, &row.Origin, &row.Completed, &row.Failed, &row.Outputs, &row.Milliseconds, &row.Starred, &row.Marked)
 		return row, err
 	})
 }

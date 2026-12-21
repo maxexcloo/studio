@@ -2,13 +2,15 @@ import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
-import { ago, count } from "../../../lib/format";
+import { ago, count, timeLabel } from "../../../lib/format";
 import {
   useAdminJobAction,
   useAdminJobs,
   useHoldQueue,
   useMaintenance,
   useModelAction,
+  usePausedModels,
+  useResumeModel,
   useServiceAction,
 } from "../../../queries/admin";
 import { useQueueState } from "../../../queries/jobs";
@@ -35,6 +37,8 @@ export default function Workers() {
   const act = useServiceAction();
   const models = useModels();
   const model = useModelAction();
+  const paused = usePausedModels();
+  const resume = useResumeModel();
   const runningOn = (kind: string) =>
     jobs.data?.some((j) => j.status === "running" && j.provider === "radiance" && j.kind === kind);
   const inUse = (service: string) =>
@@ -56,6 +60,18 @@ export default function Workers() {
           checked={!!queue.data?.held}
           onChange={(on) => hold.mutate(on)}
         />
+        <For each={paused.data} keyed={(m) => m.model}>
+          {(m) => (
+            <Row
+              label={modelName(models.data, m().model)}
+              hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}`}
+            >
+              <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
+                Resume
+              </Button>
+            </Row>
+          )}
+        </For>
       </Group>
       <Group
         title="Services"
@@ -228,6 +244,11 @@ export function Unfinished() {
                               : j.error}{" "}
                         · {ago(j.createdAt)}
                       </p>
+                      <Show when={j.detail}>
+                        <p class="truncate text-xs text-muted" title={j.detail}>
+                          {j.detail}
+                        </p>
+                      </Show>
                     </div>
                     <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
                       {button("Retry", "retry", [j.id])}

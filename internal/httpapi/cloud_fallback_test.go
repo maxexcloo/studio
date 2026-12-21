@@ -59,6 +59,8 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	if used := usage(); used != 0 {
 		t.Fatalf("a person's cloud jobs should not count against the daily limit: %d", used)
 	}
+	// Only a failed cloud video may be made again locally.
+	request(t, f, "POST", fmt.Sprintf("/api/jobs/%d/local", own.ID), "", nil, 409).Body.Close()
 
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",

@@ -44,6 +44,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/admin/paused-models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "model": string; };
+    response: Array<QueuePausedModel> | null;
+    transport: "json";
+  };
   "DELETE /api/admin/problems": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -394,6 +402,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StoreAccountJob> | null;
+    transport: "json";
+  };
+  "GET /api/admin/paused-models": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<QueuePausedModel> | null;
     transport: "json";
   };
   "GET /api/admin/performance": {
@@ -1548,6 +1564,14 @@ export interface StudioRoutes {
     response: { "problems": Array<HttpapiSubmitProblem> | null; };
     transport: "json";
   };
+  "POST /api/jobs/{id}/local": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StoreJob;
+    transport: "json";
+  };
   "POST /api/jobs/{id}/retry": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2518,6 +2542,7 @@ export interface StudioEventMap {
   "media.verdict": StoreMedia;
   "model.loading": { "model": string; };
   "model.policy.changed": { "accountId": number; "groupId": string; };
+  "models.paused": QueuePausedModels;
   "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
   "prompt.removed": { "id"?: string; };
@@ -2594,6 +2619,7 @@ export const STUDIO_EVENT_NAMES = [
   "media.verdict",
   "model.loading",
   "model.policy.changed",
+  "models.paused",
   "preferences.changed",
   "prompt.changed",
   "prompt.removed",
@@ -2892,6 +2918,10 @@ export type PushSubscribeRequestInput = { "deviceId": string; "label": string; "
 
 export type QueueCapabilities = { "audio"?: boolean; "audioKind"?: string; "batch"?: number; "defaultSize"?: string; "defaultSteps"?: number; "edit"?: boolean; "endFrame"?: boolean; "fixedSteps"?: number; "guidance"?: number; "guidanceRange"?: Array<number>; "inpaint"?: boolean; "instructions"?: boolean; "instructionsRequired"?: boolean; "keyframesWithRefs"?: boolean; "kind": string; "latentUpscale"?: number; "length"?: QueueVideoLength; "loraRank"?: number; "loras"?: boolean; "maxPixels"?: number; "maxSeconds"?: number; "maxSteps"?: number; "negative"?: boolean; "promptTokens"?: number; "rebalance"?: Array<JSONValue>; "references"?: number; "refineSteps"?: number; "samplers"?: Array<string>; "sizeMultiple"?: number; "song"?: boolean; "startFrame"?: boolean; "stepRange"?: Array<number>; "transparent"?: boolean; "videoClips"?: number; "videoReferences"?: number; "videoSounds"?: number; "vision"?: boolean; "voice"?: boolean; "voiceLibrary"?: boolean; };
 
+export type QueuePausedModel = { "failures": number; "model": string; "until": number; };
+
+export type QueuePausedModels = { "models": Array<QueuePausedModel> | null; "tripped"?: string; };
+
 export type QueueRetryOutcome = { "error"?: string; "id": number; "job"?: StoreJob; };
 
 export type QueueUpscaleEngine = { "id": string; "name": string; "scales": Array<number> | null; "targets": Array<number> | null; "videos": boolean; };
@@ -2934,7 +2964,7 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
 
@@ -3050,7 +3080,7 @@ export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
-export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "outputs": number; "provider": StoreProvider; "starred": number; };
+export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 

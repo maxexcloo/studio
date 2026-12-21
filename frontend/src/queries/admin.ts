@@ -152,6 +152,15 @@ export const useAdminJobAction = () =>
       api.request("POST /api/admin/jobs", { body: p }),
     onSuccess: (jobs) => queryClient.setQueryData(settingsKeys.jobs, jobs),
   }));
+export const usePausedModels = () =>
+  useQuery(() => ({ ...settingsQueries.pausedModels(), select: (models) => models ?? [] }));
+/** Resumes a model paused after repeated failures. */
+export const useResumeModel = () =>
+  useMutation(() => ({
+    mutationFn: (model: string) =>
+      api.request("DELETE /api/admin/paused-models", { body: { model } }),
+    onSuccess: (models) => queryClient.setQueryData(settingsKeys.pausedModels, models),
+  }));
 /** Holds every account's queue; the queue cache keeps its counts and takes the new hold. */
 export const useHoldQueue = () => {
   const hold = useMutation(() => ({

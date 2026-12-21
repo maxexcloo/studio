@@ -35,7 +35,8 @@ var (
 )
 
 // unconfirmed are the model families and models, as Radiance's cards name them, that the Radiance
-// lead hasn't confirmed for Dream, which stay out of its mix.
+// lead hasn't confirmed for Dream, which stay out of its mix; the image-models and video-models
+// settings say so.
 var unconfirmed = []string{"fasth3-8-step-v2-i8", "minimax_h3_image"}
 
 func (s *service) worker(ctx context.Context) {
@@ -958,8 +959,9 @@ const (
 // holds (radiance.Crowded), doubling with each such failure in a row, so its jobs don't keep failing.
 const crowdedRest = 30 * time.Minute
 
-// resting is when each of the kind's models that Dream sets aside may run again. A load the machine
-// had no room or time for says nothing of the model, so isn't counted towards restAfter.
+// resting is when each of the kind's models that Dream sets aside may run again, those Studio pauses
+// for everyone after repeated failures included. A load the machine had no room or time for says
+// nothing of the model, so isn't counted towards restAfter.
 func (s *service) resting(ctx context.Context, account int64, kind string, now time.Time) (map[string]time.Time, error) {
 	type outcome struct {
 		Model   string
@@ -1007,6 +1009,13 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 		due := time.UnixMilli(last[0].End).Add(min(restFor, crowdedRest<<min(len(last)-1, 4)))
 		if due.After(now) && due.After(out[model]) {
 			out[model] = due
+		}
+	}
+	if s.Queue != nil {
+		for _, paused := range s.Queue.Paused() {
+			if due := time.UnixMilli(paused.Until); due.After(out[paused.Model]) {
+				out[paused.Model] = due
+			}
 		}
 	}
 	return out, err

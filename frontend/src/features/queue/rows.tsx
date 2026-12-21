@@ -4,8 +4,8 @@ import { For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
 import { duration } from "../../lib/format";
-import { useCancel, usePauseGroup, usePreviews, useRetry } from "../../queries/jobs";
-import { modelName, useModels } from "../../queries/models";
+import { useCancel, usePauseGroup, usePreviews, useRetry, useRunLocally } from "../../queries/jobs";
+import { modelName, useCloudFallbacks, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
@@ -83,7 +83,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const previews = usePreviews(() => props.job.id);
   const cancel = useCancel(),
     retry = useRetry(),
-    pause = usePauseGroup();
+    pause = usePauseGroup(),
+    runLocally = useRunLocally();
+  const fallbacks = useCloudFallbacks();
   const navigate = useNavigate();
   const job = () => props.job;
   const held = () => props.ctx.held.includes(job().groupId);
@@ -91,6 +93,13 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const live = () => job().status === "running" || job().status === "cancelling";
   const failed = () => job().status === "failed";
   const open = () => props.ctx.open(job().id);
+  // A failed cloud video may be made again on the local video model.
+  const localVideo = () =>
+    failed() &&
+    job().retryable &&
+    job().provider === "cloud" &&
+    job().kind === "video" &&
+    fallbacks.data?.find((f) => f.kind === "video")?.model;
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
   const name = () => modelName(models.data, job().model);
@@ -133,7 +142,12 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             label: held() ? "Resume Run" : "Pause Run",
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },
-          { label: "Cancel", danger: true, divider: true, onSelect: () => cancel.mutate(job().id) },
+          {
+            label: "Cancel",
+            danger: true,
+            divider: true,
+            onSelect: () => cancel.mutate(job().id),
+          },
         ]
       : failed()
         ? [
@@ -186,7 +200,10 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     <div
       data-queue-job={props.job.id}
       // Rows out of view skip style and layout, so a long queue closes, and fills in, as lightly as a short one.
-      style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 4.5rem" }}
+      style={{
+        "content-visibility": "auto",
+        "contain-intrinsic-size": "auto 4.5rem",
+      }}
       data-order={props.drag?.at()}
     >
       <RecordRow
@@ -233,7 +250,21 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           </Show>
         </Show>
         <Show when={failed()}>
-          <p class="text-xs text-danger">{failure(job())}</p>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p class="text-xs text-danger">{failure(job())}</p>
+            <Show when={localVideo()}>
+              {(local) => (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  title={`Make it again with ${modelName(models.data, local())}`}
+                  onClick={() => runLocally.mutate(job().id)}
+                >
+                  Make With Local Video
+                </Button>
+              )}
+            </Show>
+          </div>
         </Show>
         <Show when={job().fallback}>
           <p class="text-xs text-muted">{job().fallback}</p>

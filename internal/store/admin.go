@@ -265,6 +265,15 @@ func (s *Store) AccessRecipients(ctx context.Context, account int64, group strin
 	})
 }
 
+// Administrators are the enabled administrators' accounts.
+func (s *Store) Administrators(ctx context.Context) ([]int64, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT id FROM accounts WHERE deleted=0 AND disabled=0 AND role='administrator'")
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+}
+
 func (s *Store) RestrictedModel(ctx context.Context, model string) (bool, error) {
 	var restricted bool
 	err := s.read.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM restricted_models WHERE model=?)", model).Scan(&restricted)

@@ -55,6 +55,12 @@ type Queue struct {
 	// guards it.
 	runLimits RunLimits
 
+	// breaker pauses a model after repeated failures: streaks are each model's failures in a row
+	// and paused when each paused model resumes. q.mu guards them.
+	breaker Breaker
+	streaks map[string]int
+	paused  map[string]time.Time
+
 	// retryMu guards the automatic retry settings (delay and maximum).
 	retryMu sync.Mutex
 	delay   time.Duration
@@ -132,7 +138,8 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{}}
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{},
+		streaks: map[string]int{}, paused: map[string]time.Time{}}
 }
 
 func (q *Queue) Resume() error {
@@ -324,6 +331,11 @@ func (q *Queue) launch(job store.Job) *run {
 		ownWaits = q.ownWorkWaitsDB()
 	}
 	q.mu.Lock()
+	if _, paused := q.paused[job.Model]; paused && job.Status == "queued" && job.RadianceID == "" {
+		q.mu.Unlock()
+		q.showWait(job, PausedAfterFailures)
+		return nil
+	}
 	var expanded *expansion
 	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
 		if expanded = q.expansions[job.ID]; expanded == nil && q.expandHook != nil {
@@ -705,7 +717,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				slog.Warn("stop a timed-out job", "id", job.ID, "error", err)
 				job.Error = fmt.Sprintf("Radiance reported nothing on this run for %.0f minutes, and stopping it failed.", deadlines[job.Route()].Minutes())
 			}
-			return q.fail(active, job)
+			return q.fail(active, job, nil)
 		}
 		defer active.mu.Unlock()
 		if err != nil {
@@ -737,6 +749,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		active.finishing = false
 		active.mu.Unlock()
 		q.hub.Publish(job.AccountID, "job.done", job)
+		q.succeeded(job.Model)
 		q.settled(job)
 		if upscale {
 			q.wg.Go(func() { q.upscaleAfter(job) })
@@ -749,13 +762,13 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
-	job.Status, job.Error, job.Temporary = "failed", userJobError(err), radiance.Temporary(err)
-	return q.fail(active, job)
+	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), radiance.Temporary(err) || memoryWait(err)
+	return q.fail(active, job, err)
 }
 
-// fail saves a run's failed job, schedules its automatic retry and tells the account's screens.
-// The caller holds active.mu, which fail releases.
-func (q *Queue) fail(active *run, job store.Job) error {
+// fail saves a run's failed job, counts cause against its model, schedules its automatic retry and
+// tells the account's screens. The caller holds active.mu, which fail releases.
+func (q *Queue) fail(active *run, job store.Job, cause error) error {
 	err := q.update(active, job, "")
 	failed := active.job
 	active.finishing = false
@@ -763,6 +776,7 @@ func (q *Queue) fail(active *run, job store.Job) error {
 	if err != nil {
 		return err
 	}
+	q.failed(failed, cause)
 	failed.RetryAt = q.scheduleRetry(failed)
 	if failed.RetryAt != 0 {
 		active.mu.Lock()

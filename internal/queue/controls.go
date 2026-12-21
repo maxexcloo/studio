@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -165,12 +166,42 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 }
 
 func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int) (store.Job, error) {
+	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
+		if old.Status != "failed" && old.Status != "cancelled" {
+			return old, ErrJobState
+		}
+		return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+			LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
+			SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
+			RetryAttempts: retryAttempts}, nil
+	})
+}
+
+// RunLocally makes a failed cloud video again on the local video model the Cloud plugin falls
+// back to, and archives the original.
+func (q *Queue) RunLocally(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
+		if old.Status != "failed" || old.Provider != store.ProviderCloud || old.Kind != "video" {
+			return old, ErrJobState
+		}
+		local, ok := q.fallback(ctx, a, old, FallbackAsked)
+		if !ok {
+			return old, fmt.Errorf("%w: no local video model can make this", ErrJobState)
+		}
+		return local, nil
+	})
+}
+
+// rerun submits next's job in place of a finished one, which it claims and archives first so two
+// reruns never both run.
+func (q *Queue) rerun(ctx context.Context, a store.Account, id int64, next func(store.Job) (store.Job, error)) (store.Job, error) {
 	old, err := q.db.JobRequest(ctx, a.ID, id)
 	if err != nil {
 		return old, err
 	}
-	if old.Status != "failed" && old.Status != "cancelled" {
-		return old, ErrJobState
+	fresh, err := next(old)
+	if err != nil {
+		return old, err
 	}
 	if !old.Retryable {
 		return old, ErrLinkedJob
@@ -186,10 +217,7 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttem
 	if !claimed {
 		return old, ErrJobState
 	}
-	job, err := q.Admit(ctx, a, store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
-		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
-		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
-		RetryAttempts: retryAttempts})
+	job, err := q.Admit(ctx, a, fresh)
 	if err != nil {
 		if undo := q.db.Unarchive(context.WithoutCancel(ctx), a.ID, id); undo != nil {
 			slog.Error("return a job to the failed list after its retry was refused", "job", id, "error", undo)

@@ -12,6 +12,7 @@ export const settingsKeys = {
   jobs: ["settings", "jobs"],
   maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
+  pausedModels: ["settings", "pausedModels"],
   performance: ["settings", "performance"],
   problems: ["settings", "problems"],
   sessions: ["settings", "sessions"],
@@ -60,6 +61,12 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/gallery/owners"),
       queryKey: settingsKeys.owners,
+    }),
+  /** The models whose work waits after repeated failures. */
+  pausedModels: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/paused-models"),
+      queryKey: settingsKeys.pausedModels,
     }),
   /** How fast each model ran over the last `days` days; every request changes it, so each visit rereads it. */
   performance: (days: number) =>

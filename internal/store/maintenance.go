@@ -49,10 +49,12 @@ type AccountJob struct {
 	Job
 	AccountID int64  `json:"accountId"`
 	Account   string `json:"account"`
+	// Detail is the failure as reported, when it says more than the job's plain error.
+	Detail string `json:"detail,omitempty"`
 }
 
 // OpenJobs lists every account's unfinished jobs, then the failed and cancelled ones still in the
-// queue, at most 500.
+// queue, at most 500. Dream's cancelled jobs are its own to clear, as a discarded card's.
 func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error) {
 	names := map[int64]string{}
 	err := s.Read(ctx, func(tx *sql.Tx) error {
@@ -78,10 +80,14 @@ func (s *Store) OpenJobs(ctx context.Context, actor int64) ([]AccountJob, error)
 		return nil, err
 	}
 	jobs, err := s.jobs(ctx, jobSummaryColumns, `WHERE archived_at IS NULL AND status IN ('queued','running','cancelling','failed','cancelled')
-		ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
+		AND NOT (origin='dream' AND status='cancelled') ORDER BY status IN ('failed','cancelled'), id LIMIT 500`)
 	out := make([]AccountJob, 0, len(jobs))
 	for _, job := range jobs {
-		out = append(out, AccountJob{Job: job, AccountID: job.AccountID, Account: names[job.AccountID]})
+		detail := job.ErrorDetail
+		if detail == job.Error {
+			detail = ""
+		}
+		out = append(out, AccountJob{Job: job, AccountID: job.AccountID, Account: names[job.AccountID], Detail: detail})
 	}
 	return out, err
 }

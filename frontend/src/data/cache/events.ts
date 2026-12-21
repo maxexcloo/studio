@@ -59,6 +59,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       ])
         void client.invalidateQueries({ queryKey });
       break;
+    case "models.paused":
+      client.setQueryData(settingsKeys.pausedModels, event.payload.models);
+      break;
     case "job.partial":
       addPreview(client, event.payload);
       break;

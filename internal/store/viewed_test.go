@@ -27,6 +27,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"DELETE FROM schema_migrations WHERE scope = '' AND name >= '074_viewed_before_tracking.sql'",
 		"ALTER TABLE sets DROP COLUMN pinned",
 		"DROP INDEX jobs_account_started",
+		"ALTER TABLE jobs DROP COLUMN error_detail",
 		`INSERT INTO media(id,account_id,kind,path,width,height,duration,mime,prompt,model,created_at,hidden,viewed_at) VALUES
 			(1,1,'image','old.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,NULL),
 			(2,1,'image','seen.png',1,1,0,'image/png','a lighthouse','fixture-model',500,0,700),

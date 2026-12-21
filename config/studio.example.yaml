@@ -106,6 +106,12 @@
 #   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
 #   # Studio's queue, in order. (app)
 #   cloud-runs: 4
+#   # How many failures in a row pause a model's work for everyone, not counting cancels, refused
+#   # requests or waits for memory; 0 never pauses. (app)
+#   pause-after-failures: 5
+#   # How long a model stays paused after repeated failures before Studio tries it again; an
+#   # administrator may resume it sooner. (app)
+#   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
 # gallery:
@@ -235,11 +241,13 @@
 #     # Cloud video models Dream may use (requires the Cloud plugin). (app)
 #     cloud-video-models: [cloud-video-model]
 #     # Radiance image models Dream may use; with none, Dream uses every image model Radiance offers
-#     # that a Library model record names once image-daily-limit is set. Dream needs Taste. (app)
+#     # that a Library model record names once image-daily-limit is set. MiniMax H3 Image stays out
+#     # even when listed, as Radiance hasn't confirmed it for Dream. Dream needs Taste. (app)
 #     image-models: [image-model]
 #     # Radiance video models Dream may use, best first; the first remasters kept videos. With none,
 #     # Dream uses every video model Radiance offers that a Library model record names once
-#     # video-daily-limit is set. (app)
+#     # video-daily-limit is set. FastH3 8-Step stays out even when listed, until Radiance confirms
+#     # its file. (app)
 #     video-models: [video-model]
 #     # Dream's daily images for each account; 0 makes none. (app)
 #     image-daily-limit: 12
