@@ -16,7 +16,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import type { useItemActions } from "../gallery/actions";
 import { animateItems } from "../gallery/selection-menus";
@@ -134,8 +134,14 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
       .map(cachedMedia)
       .filter((m): m is StoreMedia => m?.kind === "image");
     const liked = images.filter((m) => m.verdict === "star");
-    const batch = (label: string, picked: StoreMedia[], divider?: boolean): MenuItem => ({
+    const batch = (
+      label: string,
+      icon: JSX.Element,
+      picked: StoreMedia[],
+      divider?: boolean,
+    ): MenuItem => ({
       label,
+      icon,
       divider,
       hint: picked.length ? String(picked.length) : undefined,
       disabled: !picked.length,
@@ -144,7 +150,10 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
     return [
       ...menus().animate(props.m),
       ...(images.length > 1
-        ? [batch("Animate All", images, true), batch("Animate Liked", liked)]
+        ? [
+            batch("Animate All", <Icon of={Clapperboard} />, images, true),
+            batch("Animate Liked", <Icon of={LIKE} />, liked),
+          ]
         : []),
     ];
   };
