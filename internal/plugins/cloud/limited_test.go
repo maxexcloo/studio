@@ -48,10 +48,6 @@ func TestCloudBillingErrorSanitisedAndCancelSuppressed(t *testing.T) {
 	}
 	c := &cloud{client: rc}
 	p := provider{cloud: c, kind: "video"}
-	c.markTerminated("vid-rejected")
-	if err := p.Cancel(t.Context(), store.Job{RadianceID: "vid-rejected"}); err != nil || deletes.Load() != 0 {
-		t.Fatalf("terminated video should skip DELETE: err=%v deletes=%d", err, deletes.Load())
-	}
 	if err := p.Cancel(t.Context(), store.Job{RadianceID: "vid-other"}); err != nil || deletes.Load() != 1 {
 		t.Fatalf("404 DELETE should be suppressed: err=%v deletes=%d", err, deletes.Load())
 	}

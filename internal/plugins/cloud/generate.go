@@ -218,7 +218,6 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 		if err != nil {
 			var upstream *remote.Error
 			if errors.As(err, &upstream) && upstream.Status < 500 && upstream.Status != 429 {
-				p.markTerminated(id)
 				return p.rerun(ctx, j, r, err)
 			}
 		} else {
@@ -240,7 +239,6 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				m.MIME = "video/mp4"
 				return r.Save(dlCtx, media.Input{Record: m, Body: content})
 			case "failed", "error", "expired", "cancelled", "canceled":
-				p.markTerminated(id)
 				detail := strings.ToLower(string(response.Error))
 				reason := "failed"
 				switch {
@@ -267,7 +265,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 }
 
 func (p provider) Cancel(ctx context.Context, j store.Job) error {
-	if p.kind != "video" || j.RadianceID == "" || p.consumeTerminated(j.RadianceID) {
+	if p.kind != "video" || j.RadianceID == "" {
 		return nil
 	}
 	err := p.client.JSON(ctx, "DELETE", "/v1/videos/"+url.PathEscape(j.RadianceID), nil, nil)

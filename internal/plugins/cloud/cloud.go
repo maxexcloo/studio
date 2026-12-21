@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -37,9 +36,6 @@ type cloud struct {
 	fallback map[string]string
 	grok     *grokUsage
 	listed   *gatewayModels
-
-	terminatedMu sync.Mutex
-	terminated   map[string]time.Time
 }
 
 func (c *cloud) downloadClient() *remote.Client {
@@ -47,44 +43,6 @@ func (c *cloud) downloadClient() *remote.Client {
 		return c.download
 	}
 	return c.client
-}
-
-// markTerminated records a remote video ID whose upstream job already ended (e.g. after a 400
-// rejection or failed status), so a follow-up Cancel skips a noisy 404 DELETE.
-func (c *cloud) markTerminated(id string) {
-	if id == "" {
-		return
-	}
-	now := time.Now()
-	c.terminatedMu.Lock()
-	defer c.terminatedMu.Unlock()
-	if c.terminated == nil {
-		c.terminated = map[string]time.Time{}
-	}
-	if len(c.terminated) >= 256 {
-		for k, at := range c.terminated {
-			if now.Sub(at) > 10*time.Minute {
-				delete(c.terminated, k)
-			}
-		}
-		if len(c.terminated) >= 256 {
-			clear(c.terminated)
-		}
-	}
-	c.terminated[id] = now
-}
-
-func (c *cloud) consumeTerminated(id string) bool {
-	if id == "" {
-		return false
-	}
-	c.terminatedMu.Lock()
-	defer c.terminatedMu.Unlock()
-	_, ok := c.terminated[id]
-	if ok {
-		delete(c.terminated, id)
-	}
-	return ok
 }
 
 type provider struct {
