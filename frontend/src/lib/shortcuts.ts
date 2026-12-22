@@ -148,14 +148,16 @@ export function useShortcuts(name: string, keys: Shortcut[] | (() => Shortcut[])
   };
   setScopes((s) => [...s, scope]);
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing || layerOpen()) return;
+    if (e.defaultPrevented || e.isComposing) return;
     const hit = scope.list.find((s) => answers(e, s));
+    // The document is searched only for a key this surface answers, never for each key typed.
+    if (!hit || layerOpen()) return;
     const front = scopes().at(-1)!;
     const owner =
       front.list.some((s) => answers(e, s)) || fullScreen()
         ? front
         : scopes().find((s) => s.name === "Studio");
-    if (!hit || owner !== scope) return;
+    if (owner !== scope) return;
     e.preventDefault();
     hit.run!(e);
   };
