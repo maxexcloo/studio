@@ -36,6 +36,8 @@ const LABELS: Record<string, string> = {
   "assistant.away-model": "While You're Away",
   "auth.password-sign-in": "Password Sign-In",
 };
+/** The model settings Studio fills by itself while unset; the rest do nothing unset. */
+const AUTOMATIC = new Set(["assistant.model", "assistant.away-model"]);
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
@@ -56,7 +58,7 @@ const effective = (s: HttpapiAppSetting, agent: boolean) => {
   const set = Array.isArray(s.value) ? s.value.length > 0 : s.value != null && s.value !== "";
   if (set) return text(s.value);
   if (s.default != null && s.default !== "" && !(Array.isArray(s.default) && !s.default.length))
-    return `Default: ${text(s.default)}`;
+    return `Default · ${text(s.default)}`;
   // studio-agent beside Radiance keeps its own folders.
   if (agent && s.key.startsWith("agent.")) return "From studio-agent";
   return "None";
@@ -319,8 +321,10 @@ function Setting(props: {
                         value={typeof s().value === "string" ? (s().value as string) : undefined}
                         unset={
                           typeof s().default === "string" && s().default
-                            ? `Default: ${models().find((m) => m.id === s().default)?.name ?? s().default}`
-                            : "Automatic"
+                            ? `Default · ${models().find((m) => m.id === s().default)?.name ?? s().default}`
+                            : AUTOMATIC.has(s().key)
+                              ? "Automatic"
+                              : "None"
                         }
                         disabled={locked()}
                         onChange={(id) => set(id ?? null)}

@@ -259,7 +259,7 @@ function RunBenchmark() {
             onChange={setQuick}
           />
         </Show>
-        <Row label="Benchmark" stack>
+        <Row label="Benchmark" hint="Pick the models to test; each runs in turn." stack>
           <For each={installed()}>
             {(suite) => (
               <Button size="sm" variant="secondary" onClick={() => choose(suite)}>
@@ -275,6 +275,7 @@ function RunBenchmark() {
               <Button
                 size="sm"
                 variant="secondary"
+                title="Stops the benchmark runs still waiting or running."
                 disabled={stop.isPending}
                 onClick={() => stop.mutate()}
               >

@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
+import { firstReady } from "../../../data/models";
 import { localModel, modelName, useMediaModels, useModels } from "../../../queries/models";
 import { useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
@@ -18,8 +19,7 @@ const withCurrent = (list: number[], value?: number) =>
 
 /**
  * The counts and lengths new work starts with, under the same names for Studio and for one account.
- * An account's unset value follows Studio's; Studio's means the default count and the model's own
- * length.
+ * An account's unset value follows Studio's; Studio's means one image and the model's own length.
  */
 export function DefaultRows(props: {
   value: StoreWorkOverrides;
@@ -27,31 +27,34 @@ export function DefaultRows(props: {
   account?: boolean;
 }) {
   const studio = useStudioDefaults();
-  // 0 is unset: an account follows Studio's value, and Studio's own falls back to the default or model's own.
+  // 0 is unset, shown with what it comes to: an account follows Studio's value, and Studio's own
+  // falls back to `studioUnset`.
   const unsetNumber = (
     studioValue: number | undefined,
     name: (n: number) => string,
-    studioFallback: string,
-  ) =>
-    !props.account
-      ? studioFallback
-      : studioValue
-        ? `Studio Default (${name(studioValue)})`
-        : "Studio Default";
+    studioUnset: string,
+    studioLabel: string,
+  ) => (props.account ? `Default · ${studioValue ? name(studioValue) : studioUnset}` : studioLabel);
   return (
     <>
-      <Row label="Image Count" hint={props.account ? undefined : "Images a run makes."} stack>
+      <Row label="Image Count" hint="Images a run makes unless the composer sets a count." stack>
         <Select
           label="Image Count"
           value={String(props.value.imageCount ?? 0)}
           options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
             value: String(n),
-            label: n ? String(n) : unsetNumber(studio.data?.imageCount, String, "Automatic"),
+            label: n
+              ? String(n)
+              : unsetNumber(studio.data?.imageCount, String, "1", "Automatic · 1"),
           }))}
           onChange={(v) => props.onChange({ imageCount: Number(v) })}
         />
       </Row>
-      <Row label="Video Length" stack>
+      <Row
+        label="Video Length"
+        hint="How long a video runs unless the composer sets a length."
+        stack
+      >
         <Select
           label="Video Length"
           value={String(props.value.videoSeconds ?? 0)}
@@ -59,7 +62,7 @@ export function DefaultRows(props: {
             value: String(n),
             label: n
               ? seconds(n)
-              : unsetNumber(studio.data?.videoSeconds, seconds, "Model Default"),
+              : unsetNumber(studio.data?.videoSeconds, seconds, "Model's Own", "Model's Own"),
           }))}
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />
@@ -102,7 +105,14 @@ export function ModelRows(props: {
           label={label}
           models={list()}
           value={props.value[key] || undefined}
-          unset={studioModel() ? `Default: ${name(studioModel()!)}` : "Automatic"}
+          unset={
+            studioModel()
+              ? `Default · ${name(studioModel()!)}`
+              : // An image or a video starts on the first ready model; an edit's or a chat's depends on the work.
+                ["Automatic", !edit && kind !== "chat" && firstReady(list())?.name]
+                  .filter(Boolean)
+                  .join(" · ")
+          }
           onChange={(id) => props.onChange({ [key]: id ?? "" })}
         />
       </Row>
@@ -111,9 +121,9 @@ export function ModelRows(props: {
   return (
     <>
       {model("editModel", "Edit Model", "image", "Used for Edit, Recreate and masks.", true)}
-      {model("imageModel", "Image Model", "image")}
+      {model("imageModel", "Image Model", "image", "New images start on this model.")}
       {model("textModel", "Text Model", "chat", "Chats, prompt writing and captions.")}
-      {model("videoModel", "Video Model", "video")}
+      {model("videoModel", "Video Model", "video", "New videos and Animate start on this model.")}
     </>
   );
 }

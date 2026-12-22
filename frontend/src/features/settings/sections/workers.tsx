@@ -132,6 +132,7 @@ export default function Workers() {
                           size="sm"
                           variant="secondary"
                           aria-label={`Stop ${KINDS[s().id]}`}
+                          title="Cancels every job running on this service."
                           onClick={() => act.mutate({ service: s().id, action: "stop" })}
                         >
                           Stop
@@ -141,6 +142,11 @@ export default function Workers() {
                         size="sm"
                         variant="secondary"
                         aria-label={`${s().paused ? "Resume" : "Pause"} ${KINDS[s().id]}`}
+                        title={
+                          s().paused
+                            ? "Starts the waiting jobs again, in order."
+                            : "Holds new jobs back while running ones finish."
+                        }
                         onClick={() =>
                           act.mutate({
                             service: s().id,
@@ -167,18 +173,25 @@ export default function Workers() {
                         <Button
                           size="sm"
                           variant="secondary"
+                          title="Stops loading this model."
                           onClick={() => unload(m().id, "unload")}
                         >
                           Cancel Load
                         </Button>
                       }
                     >
-                      <Button size="sm" variant="secondary" onClick={() => unload(m().id, "park")}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        title="Frees its GPU memory but keeps it ready to return quickly."
+                        onClick={() => unload(m().id, "park")}
+                      >
                         Park
                       </Button>
                       <Button
                         size="sm"
                         variant="secondary"
+                        title="Frees all its memory; its next run loads it again."
                         onClick={() => unload(m().id, "unload")}
                       >
                         Unload
@@ -223,8 +236,18 @@ function Unfinished() {
     for (const j of shown()) by.set(j.account, [...(by.get(j.account) ?? []), j]);
     return [...by].sort(([a], [b]) => a.localeCompare(b));
   };
+  const TIPS = {
+    clear: "Removes it from this list.",
+    retry: "Queues it again.",
+    stop: "Cancels it; a result already saving is kept.",
+  };
   const button = (label: string, action: "stop" | "retry" | "clear", ids: number[]) => (
-    <Button size="sm" variant="secondary" onClick={() => act.mutate({ action, ids })}>
+    <Button
+      size="sm"
+      variant="secondary"
+      title={TIPS[action]}
+      onClick={() => act.mutate({ action, ids })}
+    >
       {label}
     </Button>
   );
@@ -233,6 +256,7 @@ function Unfinished() {
     <Button
       size="sm"
       variant="secondary"
+      title="Cancels this account's waiting and running work."
       onClick={() =>
         confirmAction({
           title: "Stop All Generations",

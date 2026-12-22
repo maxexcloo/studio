@@ -72,11 +72,17 @@ export default function Mcp() {
               name={t.label}
               meta={`Created ${dateTime(t.createdAt)}`}
               menu={[
-                { label: "Rotate", icon: <Icon of={RefreshCw} />, onSelect: () => setRotating(t) },
+                {
+                  label: "Rotate",
+                  description: "Replaces the secret; clients need the new one.",
+                  icon: <Icon of={RefreshCw} />,
+                  onSelect: () => setRotating(t),
+                },
                 ...(t.kept
                   ? [
                       {
                         label: "Show…",
+                        description: "Reveals the token's secret.",
                         icon: <Icon of={Eye} />,
                         onSelect: () => {
                           setViewing(t.label);
@@ -87,6 +93,7 @@ export default function Mcp() {
                   : []),
                 {
                   label: "Revoke",
+                  description: "Deletes the token; clients lose access.",
                   icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,

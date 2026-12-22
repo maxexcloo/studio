@@ -3134,7 +3134,7 @@ export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
 export type StoreFacetValue = { "count": number; "label"?: string; "value": string; };
 
-export type StoreFeature = { "key": string; "label": string; };
+export type StoreFeature = { "description": string; "key": string; "label": string; };
 
 export type StoreGalleryCounts = { "all": number; "archived": number; "compared": number; "dream": number; "review": number; "runs": number; "uploads": number; };
 

@@ -128,7 +128,12 @@ export default function Account() {
         >
           <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
         </Row>
-        <Row label={me.data?.password ? "Username" : "Name"}>
+        <Row
+          label={me.data?.password ? "Username" : "Name"}
+          hint={
+            me.data?.password ? "The name you sign in with." : "The name your sign-in gives Studio."
+          }
+        >
           <span class="text-sm text-muted">{me.data?.name}</span>
           <Show when={me.data?.password}>
             <Button
@@ -144,7 +149,7 @@ export default function Account() {
           </Show>
         </Row>
         <Show when={me.data?.password}>
-          <Row label="Password">
+          <Row label="Password" hint="Changing it signs your other devices out.">
             <Button
               size="sm"
               variant="secondary"
@@ -160,7 +165,10 @@ export default function Account() {
       </Group>
       <Sessions />
       <Group title="Danger Zone">
-        <Row label="Reset All Settings">
+        <Row
+          label="Reset All Settings"
+          hint="Returns every setting of yours to Studio's defaults. Your gallery, chats and library stay."
+        >
           <Button
             size="sm"
             variant="secondary"
@@ -253,7 +261,7 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
           value={confirm()}
           onChange={setConfirm}
         />
-        <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
+        <p class="text-xs text-muted">At least 8 characters. Your other devices are signed out.</p>
       </form>
     </Modal>
   );
