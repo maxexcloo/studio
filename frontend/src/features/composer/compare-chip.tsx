@@ -4,14 +4,14 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { useLoras } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { byFamily } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { TextArea } from "../../ui/text-field";
-import { strengthSweep, variantCount } from "./compare";
+import { maxVariants, strengthSweep, variantCount } from "./compare";
 import { LoraAxis } from "./compare-lora";
 import { draft, updateDraft, type Compare } from "./draft";
+import { ModelList } from "./model-list";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
@@ -75,20 +75,7 @@ export function CompareChip() {
             />
           </div>
           <Show when={c()?.axis === "model"}>
-            <div class="-mx-3">
-              <For each={byFamily(list(), (p) => p)} keyed={(p) => p.id}>
-                {(p) => (
-                  <>
-                    <Show when={p().section}>
-                      <p class="px-3 pt-2 pb-1 text-xs text-muted">{p().section}</p>
-                    </Show>
-                    <Choice on={c()!.values.includes(p().id)} onClick={() => toggle(p().id)}>
-                      {p().name}
-                    </Choice>
-                  </>
-                )}
-              </For>
-            </div>
+            <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
           </Show>
           <Show when={c()?.axis === "seed"}>
             <div class="flex items-center justify-between gap-2">
@@ -97,7 +84,7 @@ export function CompareChip() {
                 value={c()!.values.length}
                 onChange={(n) => set({ values: seeds(n) })}
                 min={2}
-                max={8}
+                max={maxVariants}
               />
               <Button
                 variant="ghost"
