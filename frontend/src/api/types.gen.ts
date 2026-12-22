@@ -548,14 +548,6 @@ export interface StudioRoutes {
     response: { "mask"?: string; "settings": StoreSettings; };
     transport: "json";
   };
-  "GET /api/maintenance": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "schema": StoreSchemaVersions; "unfinished": number; };
-    transport: "json";
-  };
   "GET /api/me": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3165,8 +3157,6 @@ export type StoreReference = { "id": number; "role": string; };
 export type StoreReferenceInput = { "id": number; "role": string; };
 
 export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
-
-export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
 export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; "userAgent": string; };
 

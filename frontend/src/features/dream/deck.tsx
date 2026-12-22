@@ -92,7 +92,7 @@ export function Deck(props: {
   const [original, setOriginal] = createSignal(false);
   const parent = () => card()?.parent;
 
-  // Media Alone lasts from card to card until it is left.
+  // Full Screen lasts from card to card until it is left.
   useDismiss(
     () => bare() && !!card(),
     () => setBare(false),
@@ -272,7 +272,7 @@ export function Deck(props: {
   return (
     // Dream's card sits on the media gutter; the gallery's own page already gives Review its inset and width.
     <div class={["mx-auto flex min-h-0 w-full flex-1 flex-col", { "max-w-5xl": !props.review }]}>
-      {/* Media Alone takes the whole screen, over Studio's own bars. */}
+      {/* Full Screen takes the whole screen, over Studio's own bars. */}
       <div
         ref={pinch}
         class={[

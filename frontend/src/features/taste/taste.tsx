@@ -55,24 +55,23 @@ export default function Taste() {
           traits={taste.data!.learnt.liked ?? []}
           title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
           hint={learntFrom() ? undefined : "Make, like and dislike a few results, then Refresh."}
-          onAdd={addRef}
-        />
-        <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
-        <Notes notes={taste.data!.notes ?? []} />
-        <LikeRates />
-        <Group title="Learnt Taste">
-          <Row label="Refresh" hint="Learns again from everything you've made and rated.">
+          action={
             <Button
               size="sm"
               variant="secondary"
               aria-label="Refresh Learnt Taste"
+              title="Learns again from everything you've made and rated."
               disabled={action.isPending}
               onClick={() => action.mutate("refresh")}
             >
               Refresh
             </Button>
-          </Row>
-        </Group>
+          }
+          onAdd={addRef}
+        />
+        <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
+        <Notes notes={taste.data!.notes ?? []} />
+        <LikeRates />
         <Group title="Danger Zone">
           <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
             <Button

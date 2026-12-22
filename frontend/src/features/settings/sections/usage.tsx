@@ -1,18 +1,15 @@
-import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { dayLabel, long, resets } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
-import { desktop } from "../../../lib/viewport";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
 import { useCloudUsage } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Group, PageControls } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
@@ -126,21 +123,11 @@ export default function Usage() {
   return (
     <>
       <PageControls
-        end={
-          <Button
-            size="sm"
-            variant="secondary"
-            label={desktop() ? undefined : "Refresh"}
-            onClick={() => {
-              void usage.refetch();
-              for (const q of [cloudQueries.credits(), cloudQueries.usage()])
-                void queryClient.refetchQueries({ queryKey: q.queryKey });
-            }}
-          >
-            <Icon of={RefreshCw} />
-            {desktop() && "Refresh"}
-          </Button>
-        }
+        onRefresh={() => {
+          void usage.refetch();
+          for (const q of [cloudQueries.credits(), cloudQueries.usage()])
+            void queryClient.refetchQueries({ queryKey: q.queryKey });
+        }}
       >
         <Segmented
           label="Period"

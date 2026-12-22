@@ -11,7 +11,7 @@ type Keys = {
   upscale?: () => void;
   /** Review: S skips in place of A accepting, and D dislikes rather than passing. */
   review?: boolean;
-  /** Escape shows the chrome again after Media Alone. */
+  /** Escape shows the chrome again after Full Screen. */
   back: () => void;
   chrome: () => void;
   /** Left out where cards have no details to show. */

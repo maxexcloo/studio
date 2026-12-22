@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Ban, Ellipsis } from "lucide";
 import { createMemo, Show } from "solid-js";
 
@@ -5,6 +6,7 @@ import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -52,11 +54,23 @@ function RefMenu(props: { kind: string; id: string; onAdd: Add }) {
 }
 
 /** What Taste learnt from ratings, each value with its menu. */
-export function Learnt(props: { title: string; traits: TasteTrait[]; hint?: string; onAdd: Add }) {
+export function Learnt(props: {
+  title: string;
+  traits: TasteTrait[];
+  hint?: string;
+  /** An action on the whole list; the list then keeps its card while empty, as Notes does. */
+  action?: JSX.Element;
+  onAdd: Add;
+}) {
   const name = useRefName();
+  const action = createMemo(() => props.action);
   return (
-    <Group title={props.title} hint={props.hint} empty={!props.traits.length && "Nothing yet."}>
-      <Preview items={props.traits}>
+    <Group
+      title={props.title}
+      hint={props.hint}
+      empty={!props.traits.length && !action() && "Nothing yet."}
+    >
+      <Preview items={props.traits} fallback={<Empty>Nothing yet.</Empty>} action={action()}>
         {(t) => (
           <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
             <RefMenu kind={t.kind} id={t.name} onAdd={props.onAdd} />

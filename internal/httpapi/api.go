@@ -115,7 +115,6 @@ func (a API) Handler() http.Handler {
 	}
 	mux.HandleFunc("PUT /api/me/features", a.authenticated(a.personalFeatures))
 	mux.HandleFunc("GET /api/events", a.authenticated(a.stream))
-	mux.HandleFunc("GET /api/maintenance", a.authenticated(a.maintenance))
 	mux.HandleFunc("GET /api/ready", a.ready)
 	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
 	mux.HandleFunc("GET /api/services/status", a.authenticated(a.servicesStatus))

@@ -1,11 +1,12 @@
-import { Match, onCleanup, Show, Switch } from "solid-js";
+import { createSignal, Match, Show, Switch } from "solid-js";
 
 import { fileUrl } from "../../api/media";
+import { saveSound, sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { useDelete, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { playWhileSeen } from "../../ui/video-controls";
+import { play, VideoControls } from "../../ui/video-controls";
 import { confirmDelete } from "../gallery/dialogs";
 
 /** A reference shown at full size: a picture, a clip or a song. An upload can be deleted from here. */
@@ -21,6 +22,7 @@ export function ReferencePreview(props: {
   );
   // A song may be a video, so the item says what it is once it is read.
   const kind = () => ready(item)?.kind ?? props.kind;
+  const [video, setVideo] = createSignal<HTMLVideoElement>();
   const del = useDelete();
   const remove = (id: number) =>
     // oxlint-disable-next-line solid/reactivity -- runs from the confirmation's button
@@ -63,13 +65,32 @@ export function ReferencePreview(props: {
                 />
               </Match>
               <Match when={kind() === "video"}>
-                <video
-                  ref={(v) => onCleanup(playWhileSeen(v))}
-                  src={fileUrl({ id: id() })}
-                  controls
-                  aria-label="Reference Preview"
-                  class="max-h-160 w-full rounded-md object-contain"
-                />
+                <div class="relative overflow-hidden rounded-md">
+                  <video
+                    ref={setVideo}
+                    src={fileUrl({ id: id() })}
+                    muted={sound.muted}
+                    loop
+                    playsinline
+                    aria-label="Reference Preview"
+                    class="block max-h-160 w-full object-contain"
+                    onClick={(e) => {
+                      const v = e.currentTarget;
+                      if (v.paused) play(v);
+                      else v.pause();
+                    }}
+                  />
+                  <Show when={video()} keyed>
+                    {(v) => (
+                      <VideoControls
+                        video={v}
+                        muted={sound.muted}
+                        onMute={(muted) => saveSound({ muted })}
+                        class="right-3 bottom-6"
+                      />
+                    )}
+                  </Show>
+                </div>
               </Match>
               <Match when={kind() === "audio"}>
                 <audio

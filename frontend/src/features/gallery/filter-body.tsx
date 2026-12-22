@@ -88,7 +88,7 @@ export function FilterBody(props: { kind: Kind }) {
       <FilterFacets facets={singles()} />
       <SwitchRow
         label="Originals Only"
-        hint="Leave out edits, upscales and versions."
+        hint="Leaves out edits, upscales and versions."
         checked={c().originals}
         onChange={(originals) => set({ originals })}
       />

@@ -32,21 +32,17 @@ export default function UpscaleCompareScreen(props: {
     const u = all().find((u) => u.id === id);
     return u ? names.name(u, all()) : `${id ? "Upscale" : "Original"} · ${m.width}×${m.height}`;
   };
-  /** Every choice for one side, leaving out the other's. */
+  /** Every choice for one side, named as its side is below, leaving out the other's. */
   const options = (other: number) =>
     [
-      {
-        value: "0",
-        label: "Original",
-        description: `${props.original.width}×${props.original.height}`,
-      },
-      ...all().map((u) => ({ value: String(u.id), ...names.row(u) })),
+      { value: "0", label: label(0, props.original) },
+      ...all().map((u) => ({ value: String(u.id), label: names.name(u, all()) })),
     ].filter((o) => o.value !== String(other));
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
-    { ...SHORTCUTS.Compare.zoomIn, run: () => zoomSplit(1.5) },
-    { ...SHORTCUTS.Compare.zoomOut, run: () => zoomSplit(1 / 1.5) },
-    { ...SHORTCUTS.Compare.fit, run: () => zoomSplit(0) },
+    { ...SHORTCUTS["Compare Upscale"].zoomIn, run: () => zoomSplit(1.5) },
+    { ...SHORTCUTS["Compare Upscale"].zoomOut, run: () => zoomSplit(1 / 1.5) },
+    { ...SHORTCUTS["Compare Upscale"].fit, run: () => zoomSplit(0) },
   ]);
   return (
     <Screen

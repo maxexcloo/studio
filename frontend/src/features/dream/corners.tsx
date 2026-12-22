@@ -25,7 +25,7 @@ export type Sides = {
 /**
  * A card's corners, shown with the media's other controls: at the bottom left what is showing, when
  * there is a choice (a comparison's side, or Current and Original), and at the top right Full Screen,
- * which opens and leaves Media Alone.
+ * which opens and leaves Full Screen.
  */
 export function Corners(props: {
   sides?: Sides;

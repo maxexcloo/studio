@@ -74,16 +74,20 @@ func (s services) accountTools() map[string]plugin.Tool {
 			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":`+string(properties)+`}`, `"changes"`),
 			Description: "Change the user's Studio preferences when the user asks."},
 		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Call: s.accounts, InputSchema: plugin.Schema(`
-"action":{"enum":["list","save_group","set_default","delete_group","set_user","delete_user"],"description":"list reads users, groups and the default group; save_group creates or replaces a group; set_default names the group new accounts join; delete_group removes an empty group that isn't the default; set_user moves an account to a group, changes its role or disables it; delete_user removes an account and signs it out, keeping its gallery."},
+"action":{"enum":["list","save_group","set_default","set_user"],"description":"list reads users, groups and the default group; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
 "allModels":{"type":"boolean","description":"Every model, instead of models."},
 "features":{"type":"object","propertyNames":{"enum":["cloudModels","dream","loras","promptAssistant","uncensoredModels"]},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
-"group_id":{"type":"string","description":"set_default, delete_group and set_user: the group."},
-"account":{"type":"integer","description":"set_user and delete_user: the account, from list."},
+"group_id":{"type":"string","description":"set_default and set_user: the group."},
+"account":{"type":"integer","description":"set_user: the account, from list."},
 "role":{"enum":["administrator","user"],"description":"set_user: the account's role."},
 "disabled":{"type":"boolean","description":"set_user: true stops the account signing in."}`, ""),
-			Description: "Read users, groups, feature grants and the default group, or, only when asked, save or delete a group, set the default group, move a user to a group or role, or disable or delete a user. Never changes the caller's own account."},
+			Description: "Read users, groups, feature grants and the default group, or, only when asked, save a group, set the default group, move a user to a group or role, or disable a user. Never changes the caller's own account."},
+		"delete_account": {Title: "Delete Account", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteAccount, InputSchema: plugin.Schema(`
+"account":{"type":"integer","description":"The user to remove and sign out, from accounts list. Their gallery is kept."},
+"group_id":{"type":"string","description":"The group to remove. It must be empty and not the default."}`, ""),
+			Description: "Delete one user or one group when the user asks. Never deletes the caller's own account."},
 	}
 }
 
@@ -134,18 +138,44 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 	return map[string]any{"preferences": shown}, err
 }
 
+type accountArgs struct {
+	Action   string       `json:"action"`
+	Group    *store.Group `json:"group"`
+	GroupID  *string      `json:"group_id"`
+	Account  int64        `json:"account"`
+	Role     *string      `json:"role"`
+	Disabled *bool        `json:"disabled"`
+}
+
 func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args accountArgs
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.Action == "delete_group" || args.Action == "delete_user" {
+		return nil, invalid("choose list, save_group, set_default or set_user")
+	}
+	return s.changeAccounts(ctx, a, args)
+}
+
+func (s services) deleteAccount(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Action   string       `json:"action"`
-		Group    *store.Group `json:"group"`
-		GroupID  *string      `json:"group_id"`
-		Account  int64        `json:"account"`
-		Role     *string      `json:"role"`
-		Disabled *bool        `json:"disabled"`
+		Account int64   `json:"account"`
+		GroupID *string `json:"group_id"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	if (args.Account > 0) == (args.GroupID != nil) {
+		return nil, invalid("name one account or one group_id")
+	}
+	if args.GroupID != nil {
+		return s.changeAccounts(ctx, a, accountArgs{Action: "delete_group", GroupID: args.GroupID})
+	}
+	return s.changeAccounts(ctx, a, accountArgs{Action: "delete_user", Account: args.Account})
+}
+
+func (s services) changeAccounts(ctx context.Context, a store.Account, args accountArgs) (any, error) {
 	var account int64
 	var group, event string
 	switch args.Action {
@@ -172,9 +202,6 @@ func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		group, event = *args.GroupID, "group.default"
 	case "delete_group":
-		if args.GroupID == nil || *args.GroupID == "" {
-			return nil, invalid("delete_group needs group_id")
-		}
 		err := s.Store.DeleteGroup(ctx, a.ID, *args.GroupID)
 		if errors.Is(err, store.ErrAccountConflict) {
 			return nil, plugin.ToolError{Message: "Move the group's users and the default group elsewhere first"}
@@ -186,7 +213,7 @@ func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 	case "set_user", "delete_user":
 		remove := args.Action == "delete_user"
 		if args.Account <= 0 || !remove && args.GroupID == nil && args.Role == nil && args.Disabled == nil {
-			return nil, invalid(args.Action + " needs an account and, for set_user, group_id, role or disabled")
+			return nil, invalid("set_user needs an account and group_id, role or disabled")
 		}
 		var saved store.AdminAccount
 		var err error
@@ -205,7 +232,7 @@ func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMes
 		// The change ends the account's sessions, so its open pages go too, as from Settings.
 		defer s.Disconnect(saved.ID, remove)
 	default:
-		return nil, invalid("choose list, save_group, set_default, delete_group, set_user or delete_user")
+		return nil, invalid("choose list, save_group, set_default or set_user")
 	}
 	// Whoever the change reaches reads their access again, as after the same change in Settings.
 	recipients, err := s.Store.AccessRecipients(ctx, account, group)

@@ -11,6 +11,7 @@ import { follow } from "../../lib/link";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion } from "../../theme/motion";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -37,8 +38,16 @@ const [strip, saveStrip] = persisted("viewer-strip", {
   source: "results" as Source,
 });
 
+/** Whether an item's comparison is on offer: it has one and the Compare plugin is on. */
+export function useCompared() {
+  const me = useMe();
+  return (m?: StoreMedia) => !!m?.comparisonId && hasPlugin(me, "compare");
+}
 /** Whether the viewer shows the item's comparison instead of its media. */
-export const comparing = (m: StoreMedia) => !!m.comparisonId && strip.source === "compare";
+export function useComparing() {
+  const compared = useCompared();
+  return (m: StoreMedia) => compared(m) && strip.source === "compare";
+}
 export const showResults = () => saveStrip({ source: "results" });
 export const showSides = () => saveStrip({ source: "compare" });
 export const showVersions = () => saveStrip({ source: "versions" });
@@ -99,6 +108,7 @@ export function Strip(props: {
   onRun: (j: StoreJob) => void;
 }) {
   const openViewer = useOpenViewer();
+  const compared = useCompared();
   let el!: HTMLDivElement,
     frame = 0;
   // Only an end with more past it fades; read once a frame while the strip scrolls.
@@ -131,9 +141,9 @@ export function Strip(props: {
   const available = createMemo(() =>
     (Object.keys(LABELS) as Source[]).filter((k) =>
       k === "compare"
-        ? !!props.item.comparisonId
+        ? compared(props.item)
         : k === "results"
-          ? props.list.length > 1 || !!props.item.comparisonId
+          ? props.list.length > 1 || compared(props.item)
           : lists()[k].length + (k === "versions" ? runs().length : 0) > 1,
     ),
   );

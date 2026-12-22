@@ -24,7 +24,7 @@ import { Heading, Position } from "./heading";
 import { bars, trackBar } from "./layout";
 import { MediaBox } from "./media-box";
 import { loadState, zoomed, type zoomShortcuts } from "./slides";
-import { comparing, Strip, STRIP_HEIGHT } from "./strip";
+import { Strip, STRIP_HEIGHT, useComparing } from "./strip";
 import { Upscales } from "./upscales";
 import { ZoomControls } from "./zoom";
 
@@ -59,6 +59,7 @@ export function ViewerChrome(props: {
   retry?: () => void;
 }) {
   const it = () => props.item;
+  const comparing = useComparing();
   // The bars mount hidden and fade in from the next frame, with the opening zoom, rather than
   // painting over the gallery before PhotoSwipe's own transitions start.
   const [shown, setShown] = createSignal(false, { ownedWrite: true });

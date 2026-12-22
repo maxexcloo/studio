@@ -41,7 +41,7 @@ import {
   viewerOptions,
   zoomShortcuts,
 } from "./slides";
-import { comparing } from "./strip";
+import { useCompared, useComparing } from "./strip";
 import { useUpscaleVersions } from "./upscales";
 import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
 
@@ -79,8 +79,10 @@ export default function Viewer() {
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope());
   const item = useLiveItem(id, list);
+  const compared = useCompared();
+  const comparing = useComparing();
   const together = () => !!item() && comparing(item()!);
-  const offered = () => !!item()?.comparisonId;
+  const offered = () => compared(item());
   const follow = (job: StoreJob, on = untrack(id)) => setFollowing({ job, on });
   const actions = useItemActions({
     onJob: (j) => follow(j, j.parentId),

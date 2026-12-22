@@ -177,7 +177,7 @@ function CollectionMenu(props: {
               askText({
                 title: "Rename Collection",
                 label: "Name",
-                action: "Save",
+                action: "Rename",
                 initial: from,
                 run: (name) => void rename.mutate({ from, name }),
               });

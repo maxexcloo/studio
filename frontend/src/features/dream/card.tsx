@@ -88,7 +88,7 @@ type FaceProps = {
   bare?: boolean;
   /** What lies over the media shows. */
   controls?: boolean;
-  /** Media Alone: the media fills the screen with no header. */
+  /** Full Screen: the media fills the screen with no header. */
   alone?: boolean;
   /** Its media runs to a phone's edges, so it keeps no corners there. */
   edge?: boolean;

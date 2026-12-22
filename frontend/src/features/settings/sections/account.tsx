@@ -43,7 +43,7 @@ export default function Account() {
         <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
           <Row
             label="Enhance Prompts"
-            hint="Rewrite each prompt to suit its model before it runs. AI Tools in the composer can change it for one prompt."
+            hint="Rewrites each prompt to suit its model before it runs. AI Tools in the composer can change it for one prompt."
             stack
           >
             <Select
@@ -63,7 +63,7 @@ export default function Account() {
         </Show>
         <SwitchRow
           label="Recent Prompts"
-          hint="Keep your prompts for the composer's Recent, where Clear All forgets them."
+          hint="Keeps your prompts for the composer's Recent, where Clear All forgets them."
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
         />
@@ -77,13 +77,13 @@ export default function Account() {
         </Show>
         <SwitchRow
           label="Uncensored"
-          hint="Offer uncensored models and allow explicit prompt ideas and Dream themes."
+          hint="Offers uncensored models and allows explicit prompt ideas and Dream themes."
           checked={!!me.data?.access.features?.uncensoredModels}
           onChange={(on) => uncensored.mutate(on)}
         />
       </Group>
       <Group title="Gallery">
-        <Row label="Export Gallery" hint="Download a ZIP of everything you haven't disliked.">
+        <Row label="Export Gallery" hint="Downloads a ZIP of everything you haven't disliked.">
           <Button
             as="a"
             size="sm"
