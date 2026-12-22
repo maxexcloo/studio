@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { follow } from "../../lib/link";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { originName } from "../gallery/origins";
 import { GALLERIES, narrow, type Kind } from "../gallery/state";
@@ -50,40 +51,45 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={props.item.setId}>
         {(id) => (
           <Row dense label="Run">
-            <a
+            <Button
+              as="a"
               href={GALLERIES[kind()]}
-              onClick={(e) =>
+              size="sm"
+              variant="secondary"
+              onClick={(e: MouseEvent) =>
+                // oxlint-disable-next-line solid/reactivity -- a click calls it
                 follow(e, () =>
                   inGallery({
                     set: { id: id(), title: props.item.setTitle || props.item.prompt || "Run" },
                   }),
                 )
               }
-              class={link}
             >
               {props.item.origin === "chat" ? "Results From This Turn" : "Show Run"}
-            </a>
+            </Button>
           </Row>
         )}
       </Show>
       <Show when={hasPlugin(me, "chat") && props.item.origin === "chat" && props.item.originRef}>
         {(ref) => (
           <Row dense label="Chat">
-            <a
+            <Button
+              as="a"
               href={`${GALLERIES[kind()]}?origin=chat&origin-ref=${ref()}&title=${encodeURIComponent(props.item.originDetail ?? "")}`}
-              class={link}
+              size="sm"
+              variant="secondary"
             >
               Results From This Chat
-            </a>
+            </Button>
           </Row>
         )}
       </Show>
       <Show when={hasPlugin(me, "compare") && props.item.comparisonId}>
         {(id) => (
           <Row dense label="Comparison">
-            <a href={`/compare/${id()}`} class={link}>
+            <Button as="a" href={`/compare/${id()}`} size="sm" variant="secondary">
               Open Comparison
-            </a>
+            </Button>
           </Row>
         )}
       </Show>
