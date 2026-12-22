@@ -116,7 +116,7 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 	cold := f.admit("cold", "")
 	warm := f.admit("warm", "")
 	f.idle()
-	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "Waiting for warm to finish" {
+	if job, _ := f.q.db.Job(t.Context(), f.account.ID, cold.ID); job.Waiting != "Waiting for Warm to finish" {
 		t.Errorf("a deferred load shows %q", job.Waiting)
 	}
 	f.provider.finish <- struct{}{}
@@ -136,7 +136,7 @@ func TestResidentModelsGoFirstUntilALoadHasWaitedItsTurn(t *testing.T) {
 		t.Fatalf("job %d started, want the load %d that waited its turn", got, cold.ID)
 	}
 	f.idle()
-	if job, _ := f.q.db.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for cold to load" {
+	if job, _ := f.q.db.Job(t.Context(), f.account.ID, later.ID); job.Waiting != "Waiting for Cold to load" {
 		t.Errorf("work behind an overdue load shows %q", job.Waiting)
 	}
 	f.provider.finish <- struct{}{}
