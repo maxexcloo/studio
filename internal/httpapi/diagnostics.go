@@ -187,7 +187,7 @@ func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, _, ok := jobInput(w, r)
+	job, repeat, ok := jobInput(w, r)
 	if !ok {
 		return
 	}
@@ -203,7 +203,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		Seconds *float64 `json:"seconds,omitempty"`
 		Samples int      `json:"samples"`
 		Credits int      `json:"credits,omitempty"`
-	}{Samples: len(history), Credits: a.Queue.Credits(job)}
+	}{Samples: len(history), Credits: a.Queue.Credits(job) * repeat}
 	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}

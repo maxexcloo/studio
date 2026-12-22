@@ -191,6 +191,12 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	if estimate.Samples != 3 || estimate.Credits != 1 {
 		t.Fatalf("unexpected cloud estimate: %+v", estimate)
 	}
+	// Several images on a cloud model are each charged.
+	estimate = readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
+		`{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","count":3}}`, nil, 200))
+	if estimate.Credits != 3 {
+		t.Fatalf("unexpected cloud estimate for three images: %+v", estimate)
+	}
 	// A person's cloud jobs are uncounted, so the day's limit never refuses them.
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 202).Body.Close()
 }
