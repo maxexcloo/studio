@@ -15,6 +15,7 @@ func (s *service) refresh(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return err
 	})
 	if respond(w, err) {
+		s.stale(a.ID)
 		s.signal()
 		s.Publish(a.ID, "refreshing", nil)
 		w.WriteHeader(202)
