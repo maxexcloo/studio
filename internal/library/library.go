@@ -39,7 +39,7 @@ type library struct {
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
-	shared := &plugin.Library{List: l.list, Item: l.item}
+	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export}
 	tasks := []func(context.Context){l.normaliseOnStart}
 	if l.Agent != nil {
 		shared.Download = l.download

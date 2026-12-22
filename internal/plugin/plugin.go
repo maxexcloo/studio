@@ -150,8 +150,8 @@ type Library struct {
 	// Download starts a file download and tells administrators how it goes.
 	Download func(ctx context.Context, request agent.Request) (agent.Download, error)
 	// List and Item are Library's routes for a collection (path value kind) and one record in it
-	// (kind and id), for Invoke.
-	List, Item func(http.ResponseWriter, *http.Request, store.Account)
+	// (kind and id), for Invoke; Export serves a collection's records as a file.
+	List, Item, Export func(http.ResponseWriter, *http.Request, store.Account)
 }
 
 type Contribution struct {

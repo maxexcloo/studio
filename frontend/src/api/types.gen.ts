@@ -1388,6 +1388,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /mcp/library": {
+    params: Record<string, never>;
+    query: { "expires"?: string; "object"?: string; "sig"?: string; "token"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /mcp/media/{id}/{kind}": {
     params: { "id": string; "kind": string; };
     query: { "expires"?: string; "sig"?: string; "token"?: string; };

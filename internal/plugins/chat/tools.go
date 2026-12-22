@@ -24,6 +24,9 @@ func (s *service) tools() map[string]plugin.Tool {
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve)."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
 		"fix_prompt": {Title: "Fix Prompt", Description: "Rewrite a generation prompt so its result avoids a reported problem, such as one inspect_image found. Returns the text; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt that went wrong."},"issue":{"type":"string","description":"What was wrong with the result."}`, `"prompt","issue"`), Call: s.assistantTool("fix")},
+		"draft_guide": {Title: "Draft Guide", Admin: true, Call: s.draftGuideTool, InputSchema: plugin.Schema(
+			writerProperty+`,"generation_model":{"type":"string","description":"The model that has no prompting guide."},"notes":{"type":"string","description":"What its source page says about prompting it."}`, `"generation_model"`),
+			Description: "Draft a prompting guide for a generation model that has none, such as one just installed. Returns the draft as a Library guides record; saves nothing."},
 		"inspect_image": {Title: "Inspect Image", Call: s.inspectTool, InputSchema: plugin.Schema(
 			`"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
