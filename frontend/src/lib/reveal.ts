@@ -14,6 +14,18 @@ export function useFirstFrame() {
 }
 
 /**
+ * Sections that mount on first visit and stay: `seen` says whether one has shown, and `visit`
+ * records a move to another before the address changes.
+ */
+export function useVisited(current: () => string | undefined) {
+  const [visited, setVisited] = createSignal<string[]>([]);
+  return {
+    seen: (id: string) => visited().includes(id) || current() === id,
+    visit: (id: string) => setVisited((v) => [...new Set([...v, current() ?? id, id])]),
+  };
+}
+
+/**
  * A long grouped list of controls, mounted a screenful at first and a screenful more each frame,
  * so opening a page of a hundred rows paints its top without one long task. `groups` lists the
  * groups with a row shown, and `rows` a group's rows shown so far.

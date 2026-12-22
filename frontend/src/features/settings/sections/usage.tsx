@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { count, dayLabel, resets } from "../../../lib/format";
+import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
@@ -40,12 +41,15 @@ function long(ms: number) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+const [sorting, setSorting] = persisted("settings-usage-sort", {
+  by: "results" as Sort,
+  descending: false,
+});
+
 /** Usage: results by model and kind, then by origin, over a period, then cloud quota and credit while Cloud runs. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
-  const [sort, setSort] = createSignal<Sort>("results");
-  const [reversed, setReversed] = createSignal(false);
   const me = useMe();
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
@@ -94,8 +98,8 @@ export default function Usage() {
       name: () => [...by.values()].sort(names),
       results: () => most((r) => r.outputs),
       time: () => most((r) => r.ms),
-    }[sort()]();
-    return reversed() ? sorted.reverse() : sorted;
+    }[sorting.by]();
+    return sorting.descending ? sorted.reverse() : sorted;
   });
   const most = () => Math.max(1, ...rows().map((r) => r.outputs));
   const origins = createMemo(() => {
@@ -115,39 +119,40 @@ export default function Usage() {
   });
   return (
     <>
+      <div class="flex items-center justify-between gap-2">
+        <SortMenu
+          groups={SORTS}
+          value={sorting.by}
+          onChange={(by) => setSorting({ by })}
+          descending={sorting.descending}
+          onDescending={(descending) => setSorting({ descending })}
+          fallback="results"
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            void usage.refetch();
+            for (const q of [cloudQueries.credits(), cloudQueries.usage()])
+              void queryClient.refetchQueries({ queryKey: q.queryKey });
+          }}
+        >
+          <Icon of={RefreshCw} />
+          Refresh
+        </Button>
+      </div>
       <Group
         title="By Model"
         action={
-          <>
-            <SortMenu
-              groups={SORTS}
-              value={sort()}
-              onChange={setSort}
-              descending={reversed()}
-              onDescending={setReversed}
-              fallback="results"
-            />
-            <Button
-              variant="ghost"
-              label="Refresh"
-              onClick={() => {
-                void usage.refetch();
-                for (const q of [cloudQueries.credits(), cloudQueries.usage()])
-                  void queryClient.refetchQueries({ queryKey: q.queryKey });
-              }}
-            >
-              <Icon of={RefreshCw} />
-            </Button>
-            <Segmented
-              label="Period"
-              value={days()}
-              onChange={setDays}
-              options={["7", "30", "90"].map((value) => ({
-                value,
-                label: <span class="whitespace-nowrap">{value} Days</span>,
-              }))}
-            />
-          </>
+          <Segmented
+            label="Period"
+            value={days()}
+            onChange={setDays}
+            options={["7", "30", "90"].map((value) => ({
+              value,
+              label: <span class="whitespace-nowrap">{value} Days</span>,
+            }))}
+          />
         }
       >
         <Row label="Account" stack>

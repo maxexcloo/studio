@@ -14,6 +14,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
 import { bytes, count } from "../../../lib/format";
+import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { hasPlugin, useMe, useSignInInfo } from "../../../queries/settings";
@@ -54,6 +55,10 @@ const SORTS: SortChoice<Sort>[][] = [
     { value: "storage", label: "Storage", order: ["Largest First", "Smallest First"] },
   ],
 ];
+const [sorting, setSorting] = persisted("settings-users-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
 
 /** The account actions that ask first. */
 const confirmations = (
@@ -112,15 +117,13 @@ export default function Users() {
     onSelect: () => setDialog({ kind: "settings", account: a }),
   });
   const [q, setQ] = createSignal("");
-  const [sort, setSort] = createSignal<Sort>("name");
-  const [descending, setDescending] = createSignal(false);
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
   const access = (a: StoreAdminAccount) =>
     a.role === "administrator" ? "Administrator" : groupName(a.groupId);
   const accounts = createMemo(() => {
     const words = q().trim().toLowerCase();
-    const by = sort();
+    const by = sorting.by;
     const amount = (a: StoreAdminAccount) => {
       const o = stats(a.id);
       return by === "storage" ? (o?.bytes ?? 0) : (o?.recent.images ?? 0) + (o?.recent.videos ?? 0);
@@ -134,7 +137,7 @@ export default function Users() {
             ? access(a).localeCompare(access(b))
             : amount(b) - amount(a),
       );
-    return descending() ? list.reverse() : list;
+    return sorting.descending ? list.reverse() : list;
   });
   const close = () => setDialog(undefined);
   // Kept while its dialog closes.
@@ -148,10 +151,10 @@ export default function Users() {
         <SearchField class="min-w-0 flex-1" label="Search Users" value={q()} onChange={setQ} />
         <SortMenu
           groups={SORTS}
-          value={sort()}
-          onChange={setSort}
-          descending={descending()}
-          onDescending={setDescending}
+          value={sorting.by}
+          onChange={(by) => setSorting({ by })}
+          descending={sorting.descending}
+          onDescending={(descending) => setSorting({ descending })}
           fallback="name"
         />
       </div>

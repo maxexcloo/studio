@@ -10,11 +10,11 @@ import {
   Sparkles,
   type IconNode,
 } from "lucide";
-import { createMemo, createSignal, For, lazy, Loading, Show, type Component } from "solid-js";
+import { createMemo, For, lazy, Loading, Show, type Component } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
-import { useFirstFrame } from "../../lib/reveal";
+import { useFirstFrame, useVisited } from "../../lib/reveal";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
@@ -123,10 +123,9 @@ export default function Library() {
   );
   // The section mounts a frame after the layer, in a task of its own.
   const framed = useFirstFrame();
-  const [visited, setVisited] = createSignal<string[]>([]);
-  const seen = (id: string) => visited().includes(id) || current().id === id;
+  const { seen, visit } = useVisited(() => current().id);
   const open = (id: string) => {
-    setVisited((v) => [...new Set([...v, current().id, id])]);
+    visit(id);
     saveLast({ section: id });
     navigate(`/library/${id}`, { replace: true });
   };
