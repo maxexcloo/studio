@@ -50,7 +50,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
-			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns items with signed links, nextCursor when more match, and the saved view names."},
+			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns items with signed links, the total that match, nextCursor when more match, and the saved view names."},
 		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: plugin.Schema(
 			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
 			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
@@ -210,6 +210,9 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	items, err := s.Store.Gallery(ctx, a.ID, filter, cursor, args.Limit+1)
 	if err != nil {
+		return nil, err
+	}
+	if result["total"], err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
 		return nil, err
 	}
 	if len(items) > args.Limit {

@@ -1300,6 +1300,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/shares/{token}/{part}/{media}": {
+    params: { "media": string; "part": string; "token": string; };
+    query: Record<string, never>;
+    headers: { "Range"?: string; };
+    request: void;
+    response: Blob;
+    transport: "binary";
+  };
   "GET /api/sign-in": {
     params: Record<string, never>;
     query: Record<string, never>;

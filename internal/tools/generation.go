@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -86,7 +88,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
-			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs; results arrive in the background."},
+			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
@@ -114,6 +116,12 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	if len(prompts) == 0 || len(prompts) > maxToolJobs {
 		return nil, invalid(fmt.Sprintf("give one to %d prompts per call; queue the rest in further calls", maxToolJobs))
+	}
+	mcp := queue.From(ctx).Kind == "mcp"
+	if mcp {
+		if problem := promptProblem(prompts); problem != "" {
+			return nil, invalid(problem)
+		}
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
@@ -164,11 +172,13 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	jobs := []store.Job{}
 	results := 0
+	var dropped []string
 	for _, model := range models {
-		settings, err := s.requestSettings(ctx, args, model, cards[model])
+		settings, left, err := s.requestSettings(ctx, args, model, cards[model])
 		if err != nil {
 			return nil, err
 		}
+		dropped = append(dropped, left...)
 		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
 		if provider != store.ProviderCloud {
 			if err := s.fitLoRAs(ctx, model, settings.LoRAs); err != nil {
@@ -222,10 +232,98 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	out, err := s.queued(ctx, a, jobs)
-	if err == nil {
-		recentGenerates.put(key, out)
+	if err != nil {
+		return nil, err
 	}
-	return out, err
+	if len(dropped) > 0 {
+		out["dropped"] = dropped
+	}
+	if mcp {
+		if out["guides"], err = s.newGuides(ctx, a, entries, args.Kind, models); err != nil {
+			return nil, err
+		}
+		if len(out["guides"].(map[string]string)) == 0 {
+			delete(out, "guides")
+		}
+	}
+	recentGenerates.put(key, out)
+	return out, nil
+}
+
+// guidesSent is when each conversation's generate replies last carried each prompting guide.
+var guidesSent = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
+
+// newGuides are the prompting guides of the models an MCP conversation hasn't had in the last
+// half hour, by model, so a guide comes with its model's first use and again once a client has
+// likely summarised it away.
+func (s services) newGuides(ctx context.Context, a store.Account, entries []modelEntry, kind string, models []string) (map[string]string, error) {
+	if entries == nil && slices.ContainsFunc(models, func(m string) bool { return queue.ReusedProvider(kind, m) != store.ProviderCloud }) {
+		var err error
+		if entries, err = s.catalogue(ctx, a, kind); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]string{}
+	for _, model := range models {
+		kin := radiance.Kin(nil, model)
+		if i := slices.IndexFunc(entries, func(e modelEntry) bool { return e.ID == model }); i >= 0 {
+			kin = entries[i].kin
+		}
+		guides, err := library.GuideTexts(ctx, s.Store, a, kin)
+		if err != nil {
+			return nil, err
+		}
+		if len(guides) == 0 {
+			continue
+		}
+		key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.From(ctx).Ref, strings.Join(guides, "\x00"))
+		guidesSent.Lock()
+		for k, at := range guidesSent.at {
+			if time.Since(at) > 30*time.Minute {
+				delete(guidesSent.at, k)
+			}
+		}
+		_, sent := guidesSent.at[key]
+		guidesSent.at[key] = cmp.Or(guidesSent.at[key], time.Now())
+		guidesSent.Unlock()
+		if !sent {
+			out[model] = strings.Join(guides, "\n")
+		}
+	}
+	return out, nil
+}
+
+// countWord is a number an instruction asks for, in digits or words.
+const countWord = `(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a dozen|a few|some)`
+
+// promptInstructions match a request to Studio sent as a prompt, such as "make five images of
+// this scene: …"; a finished prompt such as "Create two cats on a sofa" matches none.
+var promptInstructions = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\b(?:generate|make|create)\s+(?:me\s+)?` + countWord + `\s+(?:[\w-]+\s+){0,3}?(?:images?|pictures?|photos?|versions?|variations?)\b`),
+	regexp.MustCompile(`(?i)\b` + countWord + `\s+(?:[\w-]+\s+){0,3}?variations\s*(?:[:;,]|please\b|of\s+(?:this|the same)\s+scene\b|$)`),
+	regexp.MustCompile(`(?i)\bvariations\s+(?:please\b|of\s+(?:this|the same)\s+scene\b)`),
+}
+
+// jsonList matches a list of prompts sent as one string.
+var jsonList = regexp.MustCompile(`^\s*\[\s*"`)
+
+// promptProblem is why an MCP caller's prompts wouldn't run as meant, or "": prompts run as
+// written, so Studio refuses these and never rewrites them.
+func promptProblem(prompts []string) string {
+	for _, prompt := range prompts {
+		if jsonList.MatchString(prompt) {
+			return "a prompt reads as a list in one string; pass prompts as an array of strings"
+		}
+		for _, pattern := range promptInstructions {
+			if found := pattern.FindString(prompt); found != "" {
+				return fmt.Sprintf("a prompt holds an instruction (%q) and prompts run as written; pass the number as count and only what the picture shows as the prompt", strings.Join(strings.Fields(found), " "))
+			}
+		}
+	}
+	return ""
 }
 
 // recentGenerates answers a generate call repeated within two minutes in the same run, as a client
@@ -325,8 +423,9 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 	return nil
 }
 
-// requestSettings turns the tool's named controls, over its other settings, into one model's.
-func (s services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (store.Settings, error) {
+// requestSettings turns the tool's named controls, over its other settings, into one model's,
+// leaving out and naming those its card says it doesn't take.
+func (s services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (store.Settings, []string, error) {
 	settings := args.Settings
 	if args.NegativePrompt != "" {
 		settings.Negative = args.NegativePrompt
@@ -346,7 +445,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	}
 	for _, lora := range args.LoRAs {
 		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
-			return settings, invalid("name each LoRA as the loras tool lists it")
+			return settings, nil, invalid("name each LoRA as the loras tool lists it")
 		}
 		// Radiance applies a LoRA at full strength unless told otherwise.
 		strength := 1.0
@@ -354,7 +453,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 			strength = *lora.Strength
 		}
 		if strength < -2 || strength > 2 {
-			return settings, invalid("give each LoRA a strength from -2 to 2, or leave it out")
+			return settings, nil, invalid("give each LoRA a strength from -2 to 2, or leave it out")
 		}
 		if strength == 0 {
 			continue
@@ -362,7 +461,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 		settings.LoRAs = append(settings.LoRAs, store.LoRA{Name: lora.Name, Strength: strength})
 	}
 	if args.Seconds < 0 {
-		return settings, invalid("choose a positive video length")
+		return settings, nil, invalid("choose a positive video length")
 	}
 	if args.Seconds > 0 {
 		settings.Seconds = &args.Seconds
@@ -390,17 +489,33 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	switch {
 	case args.Size != "":
 		if w, h := radiance.Size(args.Size); w <= 0 || h <= 0 {
-			return settings, invalid("give size as WIDTHxHEIGHT")
+			return settings, nil, invalid("give size as WIDTHxHEIGHT")
 		}
 		settings.Size = args.Size
 	case args.Aspect != "" || args.Resolution != "":
 		size, err := sizeFor(args, card)
 		if err != nil {
-			return settings, err
+			return settings, nil, err
 		}
 		settings.Size = size
 	}
-	return settings, nil
+	// A card Studio hasn't read says nothing, so its model keeps every control.
+	var dropped []string
+	if card.Kind != "" {
+		if settings.Negative != "" && !card.Negative {
+			settings.Negative = ""
+			dropped = append(dropped, "negative_prompt: "+model+" takes none")
+		}
+		if settings.Steps != nil && card.FixedSteps > 0 && int(*settings.Steps) != card.FixedSteps {
+			settings.Steps = nil
+			dropped = append(dropped, fmt.Sprintf("steps: %s always runs %d", model, card.FixedSteps))
+		}
+		if settings.Sampler != "" && len(card.Samplers) > 0 && !slices.Contains(card.Samplers, settings.Sampler) {
+			settings.Sampler = ""
+			dropped = append(dropped, "sampler: "+model+" takes "+strings.Join(card.Samplers, ", "))
+		}
+	}
+	return settings, dropped, nil
 }
 
 // aspectWords are the shapes assistants name in words.
@@ -736,38 +851,90 @@ type queuedJob struct {
 	Model  string `json:"model"`
 	Status string `json:"status"`
 	Prompt string `json:"prompt,omitempty"`
-	// EstimatedSeconds is how long the job should run once it starts, from the account's recent
-	// runs of its model.
-	EstimatedSeconds *float64 `json:"estimatedSeconds,omitempty"`
 	// Fallback says why a job asked of the cloud runs on a local model instead.
 	Fallback string `json:"fallback,omitempty"`
 }
 
-// queued reports jobs a tool queued with their estimates and the gallery their results join.
+// queued reports jobs a tool queued: how long until the last is ready, counting the account's
+// work ahead of them, and where their results show, which for an MCP client is a page that needs
+// no sign-in and reloads until they finish.
 func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job) (map[string]any, error) {
 	out := make([]queuedJob, 0, len(jobs))
-	history := map[[3]string][]store.JobTiming{}
 	gallery := "/images"
+	ours := map[int64]bool{}
 	for _, job := range jobs {
+		ours[job.ID] = true
+		if job.Kind == "video" {
+			gallery = "/videos"
+		}
+		out = append(out, queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt, Fallback: job.Fallback})
+	}
+	result := map[string]any{"jobs": out}
+	ahead, err := s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, "running")
+	if err != nil {
+		return nil, err
+	}
+	waiting, err := s.Store.Waiting(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	// Waiting work runs in order, so what follows the last of these doesn't hold them up.
+	last := -1
+	for i, job := range waiting {
+		if ours[job.ID] {
+			last = i
+		}
+	}
+	ahead = slices.DeleteFunc(append(ahead, waiting[:last+1]...), func(j store.Job) bool { return ours[j.ID] })
+	result["ahead"] = len(ahead)
+	history := map[[3]string][]store.JobTiming{}
+	expected := func(job store.Job) (float64, bool, error) {
 		key := [3]string{job.Kind, string(job.Provider), job.Model}
 		if _, ok := history[key]; !ok {
 			timings, err := s.Store.RecentTimings(ctx, a.ID, job.Kind, job.Provider, job.Model)
 			if err != nil {
-				return nil, err
+				return 0, false, err
 			}
 			history[key] = timings
 		}
-		entry := queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt, Fallback: job.Fallback}
-		if seconds, ok := store.ExpectedSeconds(job.Request, history[key]); ok {
-			entry.EstimatedSeconds = &seconds
-		}
-		if job.Kind == "video" {
-			gallery = "/videos"
-		}
-		out = append(out, entry)
+		seconds, ok := store.ExpectedSeconds(job.Request, history[key])
+		return seconds, ok, nil
 	}
-	result := map[string]any{"jobs": out, "gallery": gallery,
-		"note": "Queued, not made yet: each job still has to run. Tell the user what you queued, never that it is made. Results arrive in the user's Studio gallery, which gallery links to. Don't poll; read a job with queue only when asked."}
+	// The wait counts the work ahead whose time is known; the estimate needs each of these jobs'.
+	ready, known := 0.0, true
+	for i, job := range append(ahead, jobs...) {
+		seconds, ok, err := expected(job)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			ready += seconds
+		}
+		known = known && (ok || i < len(ahead))
+	}
+	if known {
+		result["readySeconds"] = math.Round(ready)
+	}
+	state, err := s.Store.QueueState(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	stopped := s.Queue.Paused()
+	if state.Paused || state.Held || slices.ContainsFunc(jobs, func(j store.Job) bool {
+		return slices.Contains(state.HeldGroups, j.GroupID) || slices.ContainsFunc(stopped, func(p queue.PausedModel) bool { return p.Model == j.Model })
+	}) {
+		result["paused"] = "Work is paused, so these wait until it resumes."
+	}
+	where := "gallery"
+	if queue.From(ctx).Kind == "mcp" && s.Shares != nil && s.Shares.Run != nil {
+		where = "link"
+		if result[where], err = s.Shares.Run(ctx, a.ID, cmp.Or(jobs[0].GroupID, jobs[0].ID)); err != nil {
+			return nil, err
+		}
+	} else {
+		result[where] = gallery
+	}
+	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked."
 	// Work a tool queues counts toward the daily cloud limit, so the assistant hears when it is
 	// running low or already sent work to a local model.
 	cloud := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Provider == store.ProviderCloud || j.Fallback != "" })

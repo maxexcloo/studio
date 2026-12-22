@@ -46,12 +46,12 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 func TestALoRAAtZeroStrengthIsLeftOut(t *testing.T) {
 	zero, half, over := 0.0, 0.5, 3.0
 	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", nil}}}
-	settings, err := services{}.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
+	settings, _, err := services{}.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
 	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
 	}
 	args.LoRAs = []loraArgument{{"soft", &over}}
-	if _, err := (services{}).requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil {
+	if _, _, err := (services{}).requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil {
 		t.Fatal("a strength past 2 was accepted")
 	}
 }
@@ -141,5 +141,32 @@ func TestFirstFitPrefersAProvenModel(t *testing.T) {
 	}
 	if _, ok := firstFit(nil, nil); ok {
 		t.Error("no model fits nothing")
+	}
+}
+
+func TestPromptProblemSpotsInstructionsAndLists(t *testing.T) {
+	for prompt, bad := range map[string]bool{
+		"Create two cats on a sofa, warm evening light": false,
+		"A gallery wall with three photos of the sea":   false,
+		"generate 5 images of a red fox in snow":        true,
+		"Make me three more pictures like this":         true,
+		"four variations of this scene: a red fox":      true,
+		`["a red fox", "a grey owl"]`:                   true,
+	} {
+		if problem := promptProblem([]string{prompt}); (problem != "") != bad {
+			t.Errorf("promptProblem(%q) = %q", prompt, problem)
+		}
+	}
+}
+
+func TestRequestSettingsDropsWhatTheCardDoesNotTake(t *testing.T) {
+	args := generateArgs{Kind: "image", NegativePrompt: "fog", Steps: 30}
+	settings, dropped, err := services{}.requestSettings(t.Context(), args, "turbo", queue.Capabilities{Kind: "image", FixedSteps: 8})
+	if err != nil || settings.Negative != "" || settings.Steps != nil || len(dropped) != 2 || !strings.Contains(dropped[1], "always runs 8") {
+		t.Fatalf("settings %+v, dropped %v, %v", settings, dropped, err)
+	}
+	// A card Studio hasn't read drops nothing.
+	if settings, dropped, _ := (services{}).requestSettings(t.Context(), args, "new", queue.Capabilities{}); settings.Negative != "fog" || len(dropped) != 0 {
+		t.Fatalf("settings %+v, dropped %v", settings, dropped)
 	}
 }
