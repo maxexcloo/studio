@@ -195,14 +195,19 @@ export function FacetValues(props: {
  */
 export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
   const facets = useFacets(() => listFilter(kind()), wanted);
-  const values = (f: Facet) => facets.data?.[KEYS[f]] ?? [];
+  // Only counts that have landed are read, so the filters that need none show without them.
+  const data = () => (facets.isSuccess ? facets.data : undefined);
+  const values = (f: Facet) => data()?.[KEYS[f]] ?? [];
   return {
-    shown: () =>
-      (Object.keys(TITLES) as Facet[]).filter(
+    /** Throws counts that failed to load, for the Guard around what lists them. */
+    shown: () => {
+      if (facets.isError) throw facets.error;
+      return (Object.keys(TITLES) as Facet[]).filter(
         (f) => values(f).length > 1 || choices(kind())[f].length,
-      ),
+      );
+    },
     values,
     /** Whether the gallery holds more tags than the counts list. */
-    moreTags: () => !!facets.data?.moreTags,
+    moreTags: () => !!data()?.moreTags,
   };
 }
