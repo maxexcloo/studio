@@ -117,15 +117,20 @@ export function useRecreateMenu(ctx: {
         (model) => again(m, {}, model),
         true,
       ),
-      rerun(
-        m,
-        {
-          label: "Run Again, Same Seed",
-          icon: icon(Repeat),
-          disabled: !m.prompt || !m.settings.seed,
-        },
-        (model) => again(m, { seed: m.settings.seed }, model),
-      ),
+      // A clip records no seed to run again with.
+      ...(m.kind === "audio"
+        ? []
+        : [
+            rerun(
+              m,
+              {
+                label: "Run Again, Same Seed",
+                icon: icon(Repeat),
+                disabled: !m.prompt || !m.settings.seed,
+              },
+              (model) => again(m, { seed: m.settings.seed }, model),
+            ),
+          ]),
     ];
     const composer: MenuItem[] = [
       ...(hasPlugin(me, "compare") && m.kind !== "audio"

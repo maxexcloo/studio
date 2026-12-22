@@ -17,7 +17,7 @@ const SETTINGS = ["aspect", "guidance", "steps"] as const;
 const FILLER = new Set(["a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "the", "to"]);
 const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 
-/** The words a prompt gained, or the whole prompt when most of it is new, as an animation's motion is. */
+/** The words a prompt gained, or the whole prompt when most of it is new. */
 function promptChange(now: string, was: string) {
   if (!now || now === was) return "";
   const old = new Set(words(was)),
@@ -65,7 +65,8 @@ export function change(m: StoreMedia, parent: StoreMedia) {
   // An upscale, a frame and a cut clip carry no settings of their own to compare.
   const copy = m.action === "upscale" || m.action === "frame" || m.action === "video-edit";
   const model = m.model !== parent.model ? plainModelName(m.modelName) : "";
-  const prompt = copy ? "" : promptChange(m.prompt, parent.prompt);
+  // A clip's prompt describes motion, not a change to the picture's.
+  const prompt = copy || m.kind !== parent.kind ? "" : promptChange(m.prompt, parent.prompt);
   const verb = m.action ? (DONE[m.action] ?? "Remade") : model ? "Remade" : prompt && "Reworded";
   const changed = SETTINGS.filter(
     (k) => m.settings[k] !== undefined && m.settings[k] !== parent.settings[k],
