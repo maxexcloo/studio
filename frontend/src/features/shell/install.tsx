@@ -1,6 +1,3 @@
-import { Share, SquarePlus } from "lucide";
-
-import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { installOpen, setInstallOpen } from "./sheets";
 
@@ -14,12 +11,12 @@ export function InstallSheet() {
       </p>
       <ol>
         <li class={step}>
-          <span class="grid size-8 place-items-center rounded-full bg-default">1</span>Tap{" "}
-          <Icon of={Share} class="size-5" /> Share in Safari's toolbar.
+          <span class="grid size-8 place-items-center rounded-full bg-default">1</span>Open the
+          browser's Share or More menu.
         </li>
         <li class={step}>
-          <span class="grid size-8 place-items-center rounded-full bg-default">2</span>Choose{" "}
-          <Icon of={SquarePlus} class="size-5" /> Add to Home Screen.
+          <span class="grid size-8 place-items-center rounded-full bg-default">2</span>Choose Add to
+          Home Screen or Install.
         </li>
         <li class={step}>
           <span class="grid size-8 place-items-center rounded-full bg-default">3</span>Open Studio

@@ -12,7 +12,7 @@ import { notice, toast } from "./toast";
 const [slots, setSlots] = createSignal<symbol[]>([]);
 
 /**
- * A header's title, which a notification replaces for a moment (held while pointed at), its action
+ * A header's title, which a notification replaces for a moment (held while pointed at or the tab is hidden), its action
  * and Dismiss beside it. The slot is also the live region that announces it.
  */
 export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
@@ -27,11 +27,16 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
   const run = () => {
     hold();
     const n = shown();
-    if (n && Number.isFinite(n.duration))
+    // A hidden tab holds it, so what arrived while away is still there to read.
+    if (n && Number.isFinite(n.duration) && !document.hidden)
       timer = window.setTimeout(() => toast.dismiss(n.id), n.duration);
   };
   createEffect(shown, run);
-  onCleanup(hold);
+  document.addEventListener("visibilitychange", run);
+  onCleanup(() => {
+    hold();
+    document.removeEventListener("visibilitychange", run);
+  });
   return (
     <>
       {/* Shown again, the title fades back in: its animation restarts as it leaves `display: none`. */}

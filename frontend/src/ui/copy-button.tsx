@@ -29,9 +29,12 @@ export function CopyButton(props: {
       label={props.children ? undefined : name()}
       aria-label={name()}
       onClick={() => {
-        void copy(props.text);
-        setDone(props.text);
-        setTimeout(() => setDone(), 1500);
+        const text = props.text;
+        void copy(text).then((ok) => {
+          if (!ok) return;
+          setDone(text);
+          setTimeout(() => setDone(), 1500);
+        });
       }}
     >
       {props.children}

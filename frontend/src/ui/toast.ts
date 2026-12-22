@@ -4,7 +4,7 @@ type Kind = "message" | "success" | "error" | "loading";
 type Options = {
   /** Replaces the notification with this id in place, as a loading one becomes its outcome. */
   id?: string | number;
-  /** How long it shows, in ms; loading ones stay until replaced or dismissed. */
+  /** How long it shows, in ms: a little longer for an error; loading ones stay until replaced or dismissed. */
   duration?: number;
   action?: { label: string; onClick: () => void };
 };
@@ -19,7 +19,7 @@ function show(kind: Kind, message: string, options: Options = {}) {
   const id = options.id ?? ++last;
   setNotice({
     id,
-    duration: options.duration ?? (kind === "loading" ? Infinity : 4000),
+    duration: options.duration ?? (kind === "loading" ? Infinity : kind === "error" ? 5000 : 4000),
     action: options.action,
     kind,
     message,

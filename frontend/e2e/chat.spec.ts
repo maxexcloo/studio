@@ -292,6 +292,10 @@ test("On a phone, a long reply's actions stay in reach once it is tapped", async
   request,
 }) => {
   test.skip(!isPhone(page), "Phones type with the keyboard over the thread.");
+  // Browsers under test refuse the clipboard without a grant, which WebKit can't be given.
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }),
+  );
   const { id, title } = await createChat(request, "Long Reply");
   await openChat(page, { id, title });
   const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of a long answer.`);
