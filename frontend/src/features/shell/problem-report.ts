@@ -1,7 +1,5 @@
 import { createSignal } from "solid-js";
 
-import { desktop, standalone, touchOnly } from "../../lib/viewport";
-
 export type ProblemContext = {
   screen: string;
   route: string;
@@ -24,15 +22,6 @@ export type ViewportInfo = {
   height: number;
   dpr: number;
 };
-
-export const currentViewport = (): ViewportInfo => ({
-  desktop: desktop(),
-  dpr: window.devicePixelRatio,
-  height: window.innerHeight,
-  standalone,
-  touchOnly,
-  width: window.innerWidth,
-});
 
 // Session-only signals: never persisted across reloads or accounts.
 const [problemUILoaded, setProblemUILoaded] = createSignal(false);

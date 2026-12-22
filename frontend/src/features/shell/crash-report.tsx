@@ -1,7 +1,8 @@
 import { ready } from "../../queries/client";
 import { useMe, useSubmitProblems } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { captureContext, currentViewport } from "./problem-report";
+import { captureContext } from "./problem-report";
+import { currentViewport } from "./problem-viewport";
 
 /** Reports a crash from the crash screen, where the account menu's Report Problem is out of reach. */
 export function CrashReport(props: { error: unknown }) {
