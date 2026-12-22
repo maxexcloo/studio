@@ -15,6 +15,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
 import { bytes, count, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
+import { matches } from "../../../lib/search";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
@@ -128,7 +129,7 @@ export default function Users() {
       return by === "storage" ? (o?.bytes ?? 0) : (o?.recent.images ?? 0) + (o?.recent.videos ?? 0);
     };
     const list = sortedBy(admin.data?.accounts, (a) => a.name)
-      .filter((a) => `${a.name} ${a.identity} ${access(a)}`.toLowerCase().includes(words))
+      .filter((a) => matches(`${a.name} ${a.identity} ${access(a)}`, words))
       .sort((a, b) =>
         by === "name"
           ? 0

@@ -54,7 +54,7 @@ const STATE: Record<string, string> = {
   cancelled: "Stopped",
   done: "Done",
   failed: "Failed",
-  queued: "Queued",
+  queued: "Waiting",
 };
 
 export function DownloadRow(props: { download: AgentDownload }) {

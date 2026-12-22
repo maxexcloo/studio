@@ -29,8 +29,8 @@ export default function UpscaleCompareScreen(props: {
   const current = () => all().find((u) => u.id === picked());
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
-    { ...SHORTCUTS.Viewer.zoomIn, run: () => zoomSplit(1.5) },
-    { ...SHORTCUTS.Viewer.zoomOut, run: () => zoomSplit(1 / 1.5) },
+    { ...SHORTCUTS.Compare.zoomIn, run: () => zoomSplit(1.5) },
+    { ...SHORTCUTS.Compare.zoomOut, run: () => zoomSplit(1 / 1.5) },
     { ...SHORTCUTS.Compare.fit, run: () => zoomSplit(0) },
   ]);
   return (
@@ -52,7 +52,7 @@ export default function UpscaleCompareScreen(props: {
             label="Upscales"
             placement="bottom-end"
             trigger={(trigger) => (
-              <ActionButton label="Choose Upscale" {...trigger}>
+              <ActionButton label="Upscales" {...trigger}>
                 <Icon of={Layers} />
               </ActionButton>
             )}

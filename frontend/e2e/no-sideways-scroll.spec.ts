@@ -7,7 +7,6 @@ const routes = [
   "/create",
   "/dream",
   "/iterate",
-  "/queue",
   "/library/loras",
   "/library/models",
   "/library/prompts",

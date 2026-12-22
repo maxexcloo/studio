@@ -131,7 +131,7 @@ export function Details(props: {
                 "Source",
                 <>
                   {sourceLabel(props.card)}
-                  <Show when={taste()}> · {link("/library/taste", "View Taste")}</Show>
+                  <Show when={taste()}> · {link("/library/taste", "Open Taste")}</Show>
                 </>,
               ],
               [

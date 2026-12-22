@@ -210,7 +210,7 @@ function Benchmarks() {
 
 const STATUSES: Record<string, string> = {
   failed: "Failed",
-  queued: "Queued",
+  queued: "Waiting",
   running: "Running",
   stopped: "Stopped",
 };

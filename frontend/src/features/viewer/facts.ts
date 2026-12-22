@@ -18,7 +18,7 @@ export function settingRows(m: StoreMedia, music = false): Row[] {
   const p = m.settings;
   const audio = m.kind === "audio";
   return [
-    ["Duration", audio && p.seconds ? `${p.seconds} s` : undefined],
+    ["Length", audio && p.seconds ? `${p.seconds} s` : undefined],
     [music ? "Style" : "Instructions", p.instructions],
     ["Voice", p.voice],
     ["Guidance", p.guidance?.toString()],

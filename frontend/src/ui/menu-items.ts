@@ -1,5 +1,6 @@
 import type { JSX } from "@solidjs/web";
 
+import { collate } from "../lib/sort";
 import type { MenuItem } from "./menu";
 
 /** A setting's submenu of choices, which stays open as one is picked, its row hinting the choice. */
@@ -63,7 +64,7 @@ export const byFamily = <T extends { name: string; family: string }, R extends o
     (a, b) =>
       Number(b.family === first) - Number(a.family === first) ||
       familyOrder(a.family, b.family) ||
-      a.name.localeCompare(b.name),
+      collate(a.name, b.name),
   );
   return sorted.map((x, i) => ({
     ...item(x),
