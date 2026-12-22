@@ -32,7 +32,12 @@ func Arguments(raw json.RawMessage, target any) error {
 		if name, ok := strings.CutPrefix(err.Error(), `json: unknown field "`); ok {
 			return fmt.Errorf("%w: %s", ErrToolArguments, unknownField(strings.TrimSuffix(name, `"`), reflect.TypeOf(target)))
 		}
-		return fmt.Errorf("%w: %s", ErrToolArguments, err.Error())
+		// The decoder's own text is not for a Chat card: name the argument and what it takes, else say only that they don't parse.
+		var typed *json.UnmarshalTypeError
+		if errors.As(err, &typed) && typed.Field != "" {
+			return fmt.Errorf("%w: %s takes a %s", ErrToolArguments, typed.Field, typed.Type.Kind())
+		}
+		return fmt.Errorf("%w: the arguments are not valid JSON", ErrToolArguments)
 	}
 	return nil
 }

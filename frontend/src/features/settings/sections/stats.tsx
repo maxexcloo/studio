@@ -31,7 +31,7 @@ export default function Stats() {
               ]}
             />
           </Group>
-          <Group title="Activity">
+          <Group title="Days">
             <Facts
               rows={[
                 ["Active Days", number(s().activeDays)],
