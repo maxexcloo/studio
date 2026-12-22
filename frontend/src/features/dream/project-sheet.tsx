@@ -23,6 +23,7 @@ import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
+import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
 
 /** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */
@@ -66,6 +67,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const openViewer = useOpenViewer();
   const save = useSaveProject();
   const names = useLimitNames();
+  const animate = useAnimateChoices(() => props.project.animationTheme ?? "");
   const proposals = useProposals();
   const results = useProjectResults(() => props.project.id);
   const p = () => props.project;
@@ -77,7 +79,8 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       ["Brief", p().brief.description],
       ["Styles", p().brief.styles],
       ["Avoid", p().brief.avoid],
-      ["Animate Template", p().animationTheme],
+      ["Preferred LoRAs", (p().brief.loras ?? []).map(names.lora).join(", ")],
+      ["Animate Template", p().animationTheme && animate.label()],
     ].filter(([, v]) => v);
   const limits = () => limitBadges(p().constraints, names);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
@@ -97,8 +100,8 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       <p class="text-sm text-muted tabular-nums">
         Kept {stats().kept} · Liked {stats().liked} · Discarded {stats().discarded} · Missed Brief{" "}
         {stats().missed}
-        {stats().review === null ? "" : ` · Brief Score ${stats().review!.toFixed(1)}/10`} ·{" "}
-        {Math.round(stats().share * 100)}% of turns
+        {stats().review === null ? "" : ` · Brief Score ${stats().review!.toFixed(1)}/10`}
+        {p().enabled && stats().share < 1 ? ` · ${Math.round(stats().share * 100)}% of turns` : ""}
       </p>
       <section class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
@@ -134,7 +137,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
         </div>
       </section>
       <Show when={waiting()}>
-        <Button variant="secondary" onClick={() => navigate("/library/suggestions")}>
+        <Button variant="secondary" onClick={() => navigate(`/library/suggestions?for=${p().id}`)}>
           {waiting()} Suggestion{waiting() === 1 ? "" : "s"} Waiting
         </Button>
       </Show>

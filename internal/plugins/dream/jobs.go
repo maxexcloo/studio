@@ -421,7 +421,8 @@ func applyLimits(params map[string]any, p project, kind string, loraAccess bool,
 		if width == 0 || height == 0 {
 			width, height = 1024, 1024
 		}
-		params["size"] = card.Fit(aspectRatios[c.Aspects[index%len(c.Aspects)]], width*height)
+		ratio, _ := parseAspect(c.Aspects[index%len(c.Aspects)])
+		params["size"] = card.Fit(ratio, width*height)
 	}
 	if c.Transparent != nil && kind == "image" {
 		params["background"] = map[bool]string{true: "transparent", false: "opaque"}[*c.Transparent]
@@ -455,5 +456,6 @@ func countWithin(count int, c constraints) int {
 	return max(1, min(8, count))
 }
 
-// aspectRatios are a project's orientations as width:height.
-var aspectRatios = map[string]float64{"landscape": 3.0 / 2, "portrait": 2.0 / 3, "square": 1}
+// projectAspects are the shapes a project may keep to: an orientation, or one of the composer's
+// ratios.
+var projectAspects = []string{"landscape", "portrait", "square", "2:3", "3:2", "3:4", "4:3", "4:5", "9:16", "16:9"}

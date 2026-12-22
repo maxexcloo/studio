@@ -1,13 +1,19 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { Ellipsis, ExternalLink, Pencil, Plus, Trash2 } from "lucide";
+import { Ellipsis, ExternalLink, Lightbulb, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
-import { useDeleteProject, useProjects, useSaveProject } from "../../queries/dream-projects";
+import {
+  useDeleteProject,
+  useProjects,
+  useProposals,
+  useSaveProject,
+} from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
+import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -21,6 +27,8 @@ import { ProjectSheet } from "./project-sheet";
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
+  const proposals = useProposals();
+  const navigate = useNavigate();
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
@@ -36,6 +44,21 @@ export function Projects() {
         q={q()}
         onQ={setQ}
         noun="Projects"
+        tools={
+          <Show when={(proposals.data ?? []).length}>
+            {(n) => (
+              <Button
+                variant="ghost"
+                label="Suggestions"
+                class="relative"
+                onClick={() => navigate("/library/suggestions")}
+              >
+                <Icon of={Lightbulb} />
+                <CountBadge count={n()} />
+              </Button>
+            )}
+          </Show>
+        }
         primary={
           <Button variant="secondary" onClick={() => setEditing("new")}>
             <Icon of={Plus} />
@@ -76,8 +99,8 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
   const p = () => props.project;
   const open = () => navigate(`/library/projects?project=${p().id}`);
   const names = useLimitNames();
-  const toggle = (enabled: boolean) =>
-    save.mutate({ id: p().id, input: { ...p(), enabled, constraints: p().constraints } });
+  const set = (patch: Partial<DreamProject>) =>
+    save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
   return (
     <article
       class={["space-y-3 rounded-lg bg-(--card-surface) p-4", { "opacity-70": !p().enabled }]}
@@ -117,7 +140,13 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
             </Button>
           )}
           items={[
-            { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
+            {
+              label: "Higher Priority",
+              checked: p().favoured,
+              toggle: true,
+              onSelect: () => set({ favoured: !p().favoured }),
+            },
+            { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
             { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: open },
             {
               label: "Delete",
@@ -131,14 +160,15 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
       </div>
       <p class="line-clamp-2 text-sm text-muted">{p().brief.description}</p>
       <Thumbs ids={p().coverIds ?? []} />
-      <p class="text-xs text-muted tabular-nums">
-        Kept {p().stats.kept} · Liked {p().stats.liked}
-        {p().stats.review === null
-          ? ""
-          : ` · Brief Score ${p().stats.review!.toFixed(1)}/10`} ·{" "}
-        {Math.round(p().stats.share * 100)}% of turns
+      <p class="truncate text-xs text-muted tabular-nums">
+        Kept {p().stats.kept} · Liked {p().stats.liked} · Missed Brief {p().stats.missed}
+        {p().stats.review === null ? "" : ` · Brief Score ${p().stats.review!.toFixed(1)}/10`}
+        {/* A share says nothing of a project that takes every turn or none. */}
+        {p().enabled && p().stats.share < 1
+          ? ` · ${Math.round(p().stats.share * 100)}% of turns`
+          : ""}
       </p>
-      <SwitchRow label="Enabled" checked={p().enabled} onChange={toggle} />
+      <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
       <Confirm
         open={confirming()}
         onOpenChange={setConfirming}

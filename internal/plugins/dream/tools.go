@@ -18,6 +18,7 @@ import (
 func (s *service) tools() map[string]plugin.Tool {
 	card := `"card":{"type":"integer","description":"The card to judge, undo or annotate."}`
 	project := `"id":{"type":"integer","description":"The project."}`
+	aspects, _ := json.Marshal(projectAspects)
 	fields := `"version":{"type":"integer","minimum":1,"description":"update: the version you read."},
 "name":{"type":"string","description":"The project's name."},
 "brief":{"type":"object","additionalProperties":false,"description":"What the project makes.","properties":{
@@ -27,7 +28,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "loras":{"type":"array","items":{"type":"string"},"description":"Favourite LoRAs, best first."}},"required":["description"]},
 "constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
 "models":{"type":"array","items":{"type":"string"},"description":"Allowed model IDs."},
-"aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Allowed orientations."},
+"aspects":{"type":"array","items":{"enum":` + string(aspects) + `},"description":"Allowed shapes."},
 "resolutions":{"type":"object","additionalProperties":false,"description":"Allowed sizes as WIDTHxHEIGHT for each kind.","properties":{
 "image":{"type":"array","items":{"type":"string"},"description":"Allowed image sizes."},
 "video":{"type":"array","items":{"type":"string"},"description":"Allowed video sizes."}}},

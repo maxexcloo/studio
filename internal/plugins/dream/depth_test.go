@@ -103,6 +103,13 @@ func TestDeckMixAndTurns(t *testing.T) {
 	if params["size"] != "1248x832" {
 		t.Fatalf("landscape size on a 32 grid: %v", params["size"])
 	}
+	// A ratio shape fits the same way, and passes as a project limit.
+	params = map[string]any{"size": "1024x1024"}
+	applyLimits(params, project{Constraints: constraints{Aspects: []string{"16:9"}}}, "image", true, 0, queue.Capabilities{SizeMultiple: 32})
+	wide := projectInput{Name: "Wide", Brief: brief{Description: "A coast"}, Constraints: constraints{Aspects: []string{"16:9"}}}
+	if params["size"] != "1344x768" || !wide.valid() {
+		t.Fatalf("16:9 size on a 32 grid: %v, valid %v", params["size"], wide.valid())
+	}
 	// A request naming no size keeps the model's own canvas, not a megapixel.
 	params = map[string]any{}
 	applyLimits(params, project{Constraints: constraints{Aspects: []string{"square"}}}, "image", true, 0, queue.Capabilities{DefaultSize: "1536x1536"})

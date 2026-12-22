@@ -54,7 +54,8 @@ export const useSuggest = () =>
   }));
 export const useClearInbox = () =>
   useMutation(() => ({
-    mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
+    mutationFn: (reason?: string) =>
+      api.request("POST /api/plugins/dream/inbox/clear", { body: { reason } }),
   }));
 /** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
 export const useDecide = (onSuccess: (p: DreamProposal) => void) =>

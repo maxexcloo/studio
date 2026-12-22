@@ -57,6 +57,14 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   await expect(page.getByText("No suggestions match.")).toBeVisible();
   await search.fill("fog");
   await expect(card).toBeVisible();
+  // Decline acts at once, asking no reason, and offers Undo.
+  await page.route("**/api/plugins/dream/inbox/9302/decision", (route) =>
+    route.fulfill({ json: { id: 9302, status: "dismissed", title: "Avoid fog" } }),
+  );
+  const declined = page.waitForRequest((r) => r.url().endsWith("/inbox/9302/decision"));
+  await card.getByRole("button", { name: "Decline", exact: true }).click();
+  expect((await declined).postDataJSON()).toEqual({ action: "dismiss" });
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await card.getByRole("link", { name: "Open Result" }).click();
   await expect(page).toHaveURL(new RegExp(`/images/${id}`));
 });
