@@ -1,6 +1,7 @@
 import { Columns2, Dices } from "lucide";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
+import { persisted } from "../../lib/persisted";
 import { useLoras } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -26,13 +27,43 @@ const AXES: Record<string, Compare["axis"] | ""> = {
 };
 const seeds = (n: number) =>
   Array.from({ length: n }, () => String(Math.floor(Math.random() * 4e9)));
+// The choices last made on each axis, which start the next comparison; prompts stay in the draft.
+const [last, saveLast] = persisted("compare-setup", {
+  models: [] as string[],
+  sizes: [] as string[],
+  seeds: 4,
+  loras: [] as NonNullable<Compare["loras"]>,
+  without: false,
+  mix: false,
+});
 
 /** The Compare chip (images): one setting varies across a set of runs that open side by side. */
 export function CompareChip() {
   const { list, current } = useCurrent();
   const loras = useLoras(() => current()?.id);
   const c = () => draft().compare;
-  const set = (patch: Partial<Compare>) => updateDraft({ compare: { ...c()!, ...patch } });
+  // Compare runs images only. Sizes are remembered by name, since their pixels follow the aspect.
+  const sizes = () =>
+    tiers("image", current()?.caps).map((t) => {
+      const d = dimensions(draft().aspect, t.pixels, current()?.caps);
+      return { name: t.name, label: d.label, value: `${d.w}x${d.h}` };
+    });
+  const set = (patch: Partial<Compare>) => {
+    const next = { ...c()!, ...patch };
+    updateDraft({ compare: next });
+    const remember: Partial<Record<Compare["axis"], () => void>> = {
+      model: () => saveLast({ models: next.values }),
+      seed: () => saveLast({ seeds: next.values.length }),
+      lora: () => saveLast({ loras: next.loras ?? [], without: !!next.without, mix: !!next.mix }),
+      size: () =>
+        saveLast({
+          sizes: sizes()
+            .filter((t) => next.values.includes(t.value))
+            .map((t) => t.name),
+        }),
+    };
+    remember[next.axis]?.();
+  };
   const toggle = (v: string) =>
     set({
       values: c()!.values.includes(v) ? c()!.values.filter((x) => x !== v) : [...c()!.values, v],
@@ -40,22 +71,36 @@ export function CompareChip() {
   const start = (name: string) => {
     const axis = AXES[name];
     if (!axis) return updateDraft({ compare: null });
+    // What was last chosen, as far as the model still offers it.
+    const models = last.models.filter((id) => list().some((p) => p.id === id));
+    const compared = last.loras
+      .filter((l) => !loras.data || loras.data.some((x) => x.name === l.name))
+      .map((l) => ({ name: l.name, values: [...l.values] }));
     const first: Record<Compare["axis"], () => Compare> = {
-      model: () => ({ axis, values: [current()!.id] }),
-      seed: () => ({ axis, values: seeds(4) }),
-      lora: () => {
-        const enabled = draft().loras.filter((l) => l.enabled);
-        return {
-          axis,
-          values: [],
-          loras: enabled.map((l) => ({
-            name: l.name,
-            values: strengthSweep(loras.data?.find((x) => x.name === l.name)?.range),
-          })),
-        };
-      },
+      model: () => ({ axis, values: models.length ? models : [current()!.id] }),
+      seed: () => ({ axis, values: seeds(last.seeds) }),
+      // The LoRAs last compared, else the enabled stack.
+      lora: () => ({
+        axis,
+        values: [],
+        loras: compared.length
+          ? compared
+          : draft()
+              .loras.filter((l) => l.enabled)
+              .map((l) => ({
+                name: l.name,
+                values: strengthSweep(loras.data?.find((x) => x.name === l.name)?.range),
+              })),
+        without: last.without,
+        mix: last.mix,
+      }),
       prompt: () => ({ axis, values: draft().prompt ? [draft().prompt] : [] }),
-      size: () => ({ axis, values: [] }),
+      size: () => ({
+        axis,
+        values: sizes()
+          .filter((t) => last.sizes.includes(t.name))
+          .map((t) => t.value),
+      }),
     };
     updateDraft({ compare: first[axis]() });
   };
@@ -110,21 +155,16 @@ export function CompareChip() {
           </Show>
           <Show when={c()?.axis === "size"}>
             <div class="-mx-3">
-              {/* Compare runs images only. */}
-              <For each={tiers("image", current()?.caps)}>
-                {(t) => {
-                  const d = () => dimensions(draft().aspect, t.pixels, current()?.caps);
-                  const v = () => `${d().w}x${d().h}`;
-                  return (
-                    <Choice
-                      on={c()!.values.includes(v())}
-                      onClick={() => toggle(v())}
-                      hint={d().label}
-                    >
-                      {t.name}
-                    </Choice>
-                  );
-                }}
+              <For each={sizes()} keyed={(t) => t.name}>
+                {(t) => (
+                  <Choice
+                    on={c()!.values.includes(t().value)}
+                    onClick={() => toggle(t().value)}
+                    hint={t().label}
+                  >
+                    {t().name}
+                  </Choice>
+                )}
               </For>
             </div>
           </Show>
