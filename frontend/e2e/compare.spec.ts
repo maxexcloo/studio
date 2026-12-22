@@ -117,6 +117,8 @@ test("Pick Winner likes one side in place of an earlier pick and offers Iterate 
       liked: sides.filter((m) => m.verdict === "star").map((m) => m.id),
     };
   };
+  // The same images make the same comparison, which would open on the last run's winner.
+  await request.put(`/api/plugins/compare/comparisons/${id}/winner`, { data: { mediaId: null } });
   await open(page, `/compare/${id}`);
   const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
   const pickWinner = comparison.getByRole("button", { name: "Pick Winner", exact: true });
