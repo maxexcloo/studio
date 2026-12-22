@@ -1,5 +1,4 @@
 import { useNavigate } from "@solidjs/router";
-import { RefreshCw } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
@@ -19,7 +18,6 @@ import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
 import { Group, PageControls, Preview } from "../../../ui/group";
-import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
@@ -33,7 +31,7 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
 type Status = "waiting" | "failed";
 
-/** Workers: everyone's unfinished work under its switch, the queue-wide hold, each Radiance service's health and load with its controls, then Radiance, studio-agent and generation settings. */
+/** Workers: everyone's unfinished work under its switch, the queue-wide hold, each Radiance service's health and load with its controls, then Radiance and studio-agent. */
 export default function Workers() {
   const navigate = useNavigate();
   const services = useServices();
@@ -62,20 +60,11 @@ export default function Workers() {
   return (
     <>
       <PageControls
-        end={
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              void jobs.refetch();
-              void services.refetch();
-              void cards.refetch();
-            }}
-          >
-            <Icon of={RefreshCw} />
-            Refresh
-          </Button>
-        }
+        onRefresh={() => {
+          void jobs.refetch();
+          void services.refetch();
+          void cards.refetch();
+        }}
       >
         <Segmented
           label="Show"

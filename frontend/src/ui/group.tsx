@@ -1,8 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { Ellipsis } from "lucide";
+import { Ellipsis, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
+import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Chip } from "./chips";
 import { Empty } from "./empty";
@@ -13,11 +14,21 @@ import { Menu, type MenuItem } from "./menu";
  * A data page's one row of controls above its groups: its period, account and other filters, then
  * Sort, with Refresh at the end. It wraps where a phone has no room.
  */
-export const PageControls = (props: { children?: JSX.Element; end?: JSX.Element }) => (
+export const PageControls = (props: { children?: JSX.Element; onRefresh?: () => void }) => (
   <div class="flex flex-wrap items-center gap-2 [&>[data-slot=select]]:w-44">
     {props.children}
-    <Show when={props.end}>
-      <div class="ml-auto flex items-center gap-2">{props.end}</div>
+    <Show when={props.onRefresh}>
+      {/* An icon alone on phones, where the row has no room for its name. */}
+      <Button
+        size="sm"
+        variant="secondary"
+        class="ml-auto"
+        label={desktop() ? undefined : "Refresh"}
+        onClick={() => props.onRefresh!()}
+      >
+        <Icon of={RefreshCw} />
+        {desktop() && "Refresh"}
+      </Button>
     </Show>
   </div>
 );
