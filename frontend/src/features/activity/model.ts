@@ -37,6 +37,11 @@ const tier = (job: StoreJob) =>
       : isDream(job)
         ? 3
         : 0;
+/** Where the server places a waiting job whatever its line position: by origin, images before videos. */
+const lane = (job: StoreJob) => tier(job) * 2 + Number(job.kind === "video");
+/** Whether waiting jobs in this order stay in the server's lanes, so a move within them holds. */
+export const inLanes = (order: StoreJob[]) =>
+  order.every((j, i) => !i || lane(order[i - 1]) <= lane(j));
 const inLine = (a: StoreJob, b: StoreJob) => a.queuePosition - b.queuePosition || a.id - b.id;
 /** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
 export const stale = (j: StoreJob) =>
@@ -51,7 +56,7 @@ const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   (a.status === "failed"
     ? b.updatedAt - a.updatedAt
     : a.status === "queued"
-      ? tier(a) - tier(b) || Number(a.kind === "video") - Number(b.kind === "video") || inLine(a, b)
+      ? lane(a) - lane(b) || inLine(a, b)
       : inLine(a, b));
 
 /**
@@ -141,11 +146,11 @@ export const newPositions = (order: StoreJob[]) =>
     .filter((j) => j.position !== j.current)
     .map(({ id, position }) => ({ id, position }));
 
-/** The positions that move one waiting job a place earlier (-1) or later (1) in your line. */
+/** The positions that move one waiting job a place earlier (-1) or later (1) among those the server runs beside it. */
 export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
   const line = jobs.filter((j) => j.status === "queued" && !isDream(j)).sort(byQueueOrder);
   const i = line.findIndex((j) => j.id === id);
-  if (i < 0 || !line[i + by]) return [];
+  if (i < 0 || !line[i + by] || lane(line[i]) !== lane(line[i + by])) return [];
   [line[i], line[i + by]] = [line[i + by], line[i]];
   return newPositions(line);
 }
