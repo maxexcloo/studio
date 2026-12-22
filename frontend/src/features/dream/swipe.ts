@@ -22,8 +22,8 @@ const STYLES = ["transition", "transform", "opacity", "scale", "translate"];
 /**
  * Drags the top card of `stage`. The card follows the finger freely, with the stamp of the way it
  * leans and the bar's light for it, while the next card comes forward beneath; only transforms and
- * opacity change, once a frame, with no layout read. A far drag or a flick right, left or up
- * commits; down opens the details; anything less settles back through the cards' own transition.
+ * opacity change, once a frame, with no layout read. A far drag or a flick right, left or down
+ * commits; up opens the details; anything less settles back through the cards' own transition.
  * The clip's controls keep their presses.
  */
 export function swipe(
@@ -44,25 +44,25 @@ export function swipe(
     stamps: Partial<Record<Fling, HTMLElement>> = {},
     lights: Partial<Record<Fling, HTMLElement>> = {},
     // Each verdict's stamp and light start hidden by their classes.
-    shown: Record<Fling, number> = { right: 0, left: 0, up: 0 },
+    shown: Record<Fling, number> = { right: 0, left: 0, down: 0 },
     x = 0,
     y = 0,
     speed = 0;
   const show = (dx: number, dy: number) => {
     if (!parts) return;
     const to = lean(dx, dy);
-    // Down only pulls a little: it opens the details rather than moving the card away.
-    x = to === "down" ? 0 : dx;
-    y = to === "down" ? dy / 3 : dy;
+    // Up only pulls a little: it opens the details rather than moving the card away.
+    x = to === "up" ? 0 : dx;
+    y = to === "up" ? dy / 3 : dy;
     parts.card.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${x / 24}deg)`;
     const next = parts.next;
     if (next) {
-      const p = to === "down" ? 0 : clamp(Math.hypot(x, y) / (FAR * 1.5));
+      const p = to === "up" ? 0 : clamp(Math.hypot(x, y) / (FAR * 1.5));
       next.style.scale = String(0.95 + 0.05 * p);
       next.style.translate = `0 ${10 * (1 - p)}px`;
     }
-    for (const way of ["right", "left", "up"] as const) {
-      const p = way !== to ? 0 : clamp((way === "up" ? -y : Math.abs(x)) / FAR);
+    for (const way of ["right", "left", "down"] as const) {
+      const p = way !== to ? 0 : clamp((way === "down" ? y : Math.abs(x)) / FAR);
       // Unchanged, as most are on any frame, it writes nothing, leaving only the transforms.
       if (shown[way] === p) continue;
       shown[way] = p;
@@ -84,7 +84,7 @@ export function swipe(
     parts = undefined;
     stamps = {};
     lights = {};
-    shown = { right: 0, left: 0, up: 0 };
+    shown = { right: 0, left: 0, down: 0 };
     x = y = speed = 0;
   };
   /** Takes the cards, stamps and lights from their classes once a press becomes a drag; a tap leaves them be. */
@@ -138,7 +138,7 @@ export function swipe(
         parts = undefined;
         stamps = {};
         lights = {};
-        shown = { right: 0, left: 0, up: 0 };
+        shown = { right: 0, left: 0, down: 0 };
         x = y = speed = 0;
       }
       if (!card || reducedMotion.matches) {
@@ -151,10 +151,10 @@ export function swipe(
         s.style.opacity = "1";
         s.style.scale = "1";
       }
-      const up = to === "up";
-      const ex = up ? fx : (to === "right" ? 1 : -1) * innerWidth;
-      const ey = up ? -innerHeight : fy;
-      const left = up ? Math.abs(ey - fy) : Math.abs(ex - fx);
+      const down = to === "down";
+      const ex = down ? fx : (to === "right" ? 1 : -1) * innerWidth;
+      const ey = down ? innerHeight : fy;
+      const left = down ? Math.abs(ey - fy) : Math.abs(ex - fx);
       const flight = fast ? Math.min(LEAVE.max, Math.max(LEAVE.min, left / fast)) : LEAVE.max;
       // At the speed Animations sets, as every animation is.
       const duration = flight * motionScale();
@@ -163,7 +163,7 @@ export function swipe(
         {
           transform: [
             start,
-            `translate3d(${ex}px, ${ey}px, 0) rotate(${up ? fx / 24 : ex / 24}deg)`,
+            `translate3d(${ex}px, ${ey}px, 0) rotate(${down ? fx / 24 : ex / 24}deg)`,
           ],
           opacity: [1, 0],
         },

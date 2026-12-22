@@ -1,6 +1,7 @@
 import { Columns2, Images, Lightbulb, type IconNode } from "lucide";
 
 import { Icon, LIKE } from "../../ui/icon";
+import { MEDIA_CONTROL } from "../../ui/video-controls";
 
 type Mix = { label: string; icon: IconNode };
 const GALLERY: Mix = { label: "From Your Gallery", icon: Images };
@@ -16,17 +17,23 @@ const MIXES: Record<string, Mix> = {
   series: GALLERY,
 };
 
-/** A card's mix group at its media's top left: an icon, which a comparison names too. Taps and swipes pass through. */
-export function MixBadge(props: { source: string }) {
+/** A card's mix group at its media's top left: an icon, which a comparison names too. It opens how and why the card was made. */
+export function MixBadge(props: { source: string; onOpen: () => void }) {
   const mix = () => MIXES[props.source] ?? { label: "New Ideas", icon: Lightbulb };
   return (
-    <span
-      role="img"
+    <button
+      type="button"
+      data-no-swipe
       aria-label={mix().label}
-      class="pointer-events-none absolute top-3 left-3 z-(--layer-raised) flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-full bg-scrim px-2 text-sm text-on-media"
+      title={mix().label}
+      onClick={(e) => {
+        e.stopPropagation();
+        props.onOpen();
+      }}
+      class={[MEDIA_CONTROL, "absolute top-3 left-3 z-(--layer-raised) gap-1.5 px-3 text-sm"]}
     >
-      <Icon of={mix().icon} class="size-4 shrink-0" />
+      <Icon of={mix().icon} class="size-5 shrink-0" />
       {props.source === "comparison" && <span class="pr-1">{mix().label}</span>}
-    </span>
+    </button>
   );
 }

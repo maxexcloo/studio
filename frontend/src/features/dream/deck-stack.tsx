@@ -175,8 +175,8 @@ export function Stack(props: {
                 <Stamp to="left" class="top-16 right-6 origin-bottom-right rotate-[9deg]">
                   {props.stamps.left}
                 </Stamp>
-                <Stamp to="up" class="bottom-28 left-1/2 -translate-x-1/2 -rotate-6">
-                  {props.stamps.up}
+                <Stamp to="down" class="top-28 left-1/2 -translate-x-1/2 -rotate-6">
+                  {props.stamps.down}
                 </Stamp>
               </Show>
             </div>
@@ -189,7 +189,7 @@ export function Stack(props: {
 
 /** A verdict's stamp in its own colours, the same over any media in either theme. */
 const TONE: Record<Fling, string> = {
-  up: "bg-brand text-brand-foreground",
+  down: "bg-brand text-brand-foreground",
   right: "bg-on-media text-shade",
   left: "bg-chrome text-on-media ring-1 ring-on-media/15",
 };

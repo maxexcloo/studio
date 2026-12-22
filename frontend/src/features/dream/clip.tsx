@@ -13,8 +13,8 @@ export const revealed = (on: boolean) =>
     : "pointer-events-none opacity-0 transition-opacity duration-(--duration-base) group-has-focus-visible/media:pointer-events-auto group-has-focus-visible/media:opacity-100";
 
 /**
- * The shown take's video, with Mute and Play at the media's top right, clear of the card's own
- * corners, and a progress bar along its foot to seek by. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute;
+ * The shown take's video, with Mute and Play at the media's bottom right, as the viewer has them,
+ * and a progress bar along its foot to seek by. Switching takes keeps the playhead, so takes play in step; sound follows the remembered mute;
  * the clip also pauses when another page or a viewer shows. Cards behind the top one keep theirs
  * loaded and paused, so the next one plays the moment it comes up.
  */
@@ -23,6 +23,8 @@ export function Clip(props: {
   active: boolean;
   controls: boolean;
   fill?: boolean;
+  /** Full Screen: the buttons clear the home indicator. */
+  alone?: boolean;
 }) {
   const location = useLocation();
   let video!: HTMLVideoElement;
@@ -88,7 +90,11 @@ export function Clip(props: {
             video={v()}
             muted={sound.muted}
             onMute={(muted) => saveSound({ muted })}
-            class={["top-3 right-3", revealed(props.controls)]}
+            class={[
+              "right-3 bottom-6",
+              props.alone ? "mb-(--safe-bottom)" : undefined,
+              revealed(props.controls),
+            ]}
           />
         )}
       </Show>

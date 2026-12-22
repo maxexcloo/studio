@@ -162,6 +162,7 @@ export function CardFace(props: FaceProps) {
                   active={!!props.playing}
                   controls={!!props.controls}
                   fill={fills(m(), box())}
+                  alone={props.alone}
                 />
               </Show>
             </div>

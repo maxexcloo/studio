@@ -41,7 +41,7 @@ for (const kind of ["image", "video"]) {
 for (const [way, dx, dy, action] of [
   ["right accepts", 150, 0, "keep"],
   ["left dislikes", -150, 0, "dislike"],
-  ["up likes", 0, -250, "like"],
+  ["down likes", 0, 250, "like"],
 ] as const) {
   test(`A swipe ${way} a card`, async ({ page, request }) => {
     const front = await showCard(page, request, "image");
@@ -51,7 +51,7 @@ for (const [way, dx, dy, action] of [
   });
 }
 
-test("A swipe that starts downward and turns sideways judges by where it ends", async ({
+test("A swipe that starts upward and turns sideways judges by where it ends", async ({
   page,
   request,
 }) => {
@@ -61,8 +61,8 @@ test("A swipe that starts downward and turns sideways judges by where it ends", 
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x, y + 12, { steps: 3 });
-  await page.mouse.move(x - 180, y + 24, { steps: 10 });
+  await page.mouse.move(x, y - 12, { steps: 3 });
+  await page.mouse.move(x - 180, y - 24, { steps: 10 });
   await page.mouse.up();
   expect(await sent()).toBe("dislike");
 });
@@ -81,9 +81,15 @@ test("A short drag leaves the card in place", async ({ page, request }) => {
   expect(judged).toBe(false);
 });
 
-test("A swipe down opens the card's details", async ({ page, request }) => {
+test("A swipe up opens the card's details", async ({ page, request }) => {
   const front = await showCard(page, request, "image");
-  await drag(page, front, 0, 150);
+  await drag(page, front, 0, -150);
+  await expect(page.getByRole("dialog", { name: "Details", exact: true })).toBeVisible();
+});
+
+test("The badge at a card's top left opens its details @shared", async ({ page, request }) => {
+  const front = await showCard(page, request, "image");
+  await front.getByRole("button", { name: "New Ideas", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Details", exact: true })).toBeVisible();
 });
 
@@ -103,7 +109,7 @@ test.describe("with motion", () => {
     for (const judge of [
       () => drag(page, front, -150, 0),
       button("Accept"),
-      () => drag(page, front, 0, -250),
+      () => drag(page, front, 0, 250),
     ]) {
       const sent = page.waitForRequest((each) =>
         /\/api\/plugins\/dream\/cards\/\d+\/verdict/.test(each.url()),
@@ -203,7 +209,7 @@ for (const kind of ["image", "video"]) {
       route.fulfill({ json: {} }),
     );
     const media = front.locator("img, video").last(),
-      badge = front.getByRole("img", { name: "New Ideas", exact: true }),
+      badge = front.getByRole("button", { name: "New Ideas", exact: true }),
       animate = page.getByRole("button", { name: "Animate", exact: true });
     await expect(badge).toBeVisible();
     // The deck shuffles its cards, so the spec reads which one is on top.
