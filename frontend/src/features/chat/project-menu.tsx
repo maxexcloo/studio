@@ -4,6 +4,7 @@ import { useAttachChat, useProjectChats, useProjects } from "../../queries/dream
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { choice } from "../../ui/menu-items";
 
 /**
  * A chat's Project row: the project whose brief its replies keep to, chosen from the account's
@@ -19,19 +20,14 @@ export function useProjectMenu(chat: () => string): () => MenuItem[] {
     const list = (on() && projects.data) || [];
     const current = chats.data?.find((c) => c.chatId === chat())?.projectId;
     const row: MenuItem = {
-      label: "Project",
+      ...choice(
+        "Project",
+        <Icon of={FolderKanban} />,
+        [{ label: "None", value: 0 }, ...list.map((p) => ({ label: p.name, value: p.id }))],
+        current ?? 0,
+        (project) => attach.mutate({ chat: chat(), project: project || undefined }),
+      ),
       description: "Keeps this chat to a project's brief.",
-      hint: list.find((p) => p.id === current)?.name,
-      icon: <Icon of={FolderKanban} />,
-      items: [
-        { label: "None", checked: !current, onSelect: () => attach.mutate({ chat: chat() }) },
-        ...list.map((p, i) => ({
-          label: p.name,
-          checked: p.id === current,
-          divider: i === 0,
-          onSelect: () => attach.mutate({ chat: chat(), project: p.id }),
-        })),
-      ],
     };
     // No row without a project to choose.
     return [row].slice(0, list.length);
