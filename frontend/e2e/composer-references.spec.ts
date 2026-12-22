@@ -2,6 +2,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import { expect, open, test, unique, upload } from "./fixtures";
+import { pick, viewerAction, viewerReady } from "./helpers";
 
 /** Picks the composer's model by name. */
 async function useModel(page: Page, current: RegExp, name: string) {
@@ -112,4 +113,26 @@ test("Switching kind keeps each list built @shared", async ({ page }) => {
   await page.getByRole("tab", { name: /^Frames/ }).click();
   await expect(frames).toHaveAttribute("data-kept", "");
   await expect(page.getByRole("tab", { name: /^Frames/ })).toContainText("0 / 2");
+});
+
+test("Edit in Composer drops the last draft's size for the picture's own shape @shared", async ({
+  page,
+  request,
+}) => {
+  const id = await upload(request, `${unique("Portrait")}.png`, [120, 90, 60]);
+  await open(page, "/create");
+  const size = page
+    .getByRole("group", { name: "Generation Inputs", exact: true })
+    .getByRole("button", { name: "Size & Aspect", exact: true });
+  await size.click();
+  const picker = page.getByRole("dialog", { name: "Size & Aspect", exact: true });
+  await picker.getByRole("button", { name: /^16:9/ }).click();
+  await expect(size).toContainText("16:9");
+  await open(page, `/images/${id}`);
+  await viewerReady(page);
+  await viewerAction(page, "Edit");
+  await pick(page, "Edit in Composer");
+  await expect(page).toHaveURL(/\/create$/);
+  // The upload is 384 × 512.
+  await expect(size).toContainText("Reference · 3:4");
 });

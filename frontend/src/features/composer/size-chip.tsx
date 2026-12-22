@@ -1,6 +1,8 @@
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { QueueCapabilities } from "../../api/types.gen";
+import { ready } from "../../queries/client";
+import { useItem } from "../../queries/media";
 import { Choice, PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
@@ -13,6 +15,8 @@ import {
   ownSize,
   resolutionLabel,
   resolutions,
+  roleOf,
+  slots,
   tiers,
   usualPixels,
 } from "./profile";
@@ -58,11 +62,25 @@ function useSizes() {
   };
   const standard = () => (own() ? `${own()!.w}x${own()!.h}` : "");
   const size = () => draft().size || standard();
+  // With no size, Radiance frames a video like its first frame and an edit like its last picture.
+  const framing = () => {
+    if (draft().size || current()?.cloud) return 0;
+    const roles = slots(caps(), draft().videoMode).map(roleOf);
+    const refs = draft().references.slice(0, roles.length);
+    if (kind() === "video") return (roles[0] === "start" && refs[0]) || 0;
+    return refs.findLast(Boolean) ?? 0;
+  };
+  const picture = useItem(framing, () => !!framing());
   return {
     aspects: () => ASPECTS[kind()],
     at,
     caps,
     current,
+    /** The listed aspect nearest the picture that frames a run with no size. */
+    reference: () => {
+      const m = framing() ? ready(picture) : undefined;
+      return m?.width && m.height ? aspectOf(m.width, m.height) : undefined;
+    },
     /** The size a run makes: the draft's, else the model's own where its card names one. */
     size,
     standard,
@@ -85,6 +103,7 @@ export function SizeChip() {
   // The chip reads the size's aspect, then its tier where the model offers one, else its long side;
   // unset, the model's own size's.
   const summary = () => {
+    if (sizes.reference()) return `Reference · ${sizes.reference()}`;
     const { w, h } = parse(sizes.size());
     const tier = sizes.current()?.cloud
       ? (resolution() ??
@@ -100,7 +119,9 @@ export function SizeChip() {
   return (
     <PickerChip
       label="Size & Aspect"
-      icon={<Shape aspect={sizes.size().replace("x", ":") || "1:1"} size={14} />}
+      icon={
+        <Shape aspect={sizes.reference() ?? (sizes.size().replace("x", ":") || "1:1")} size={14} />
+      }
       text={summary()}
       useDefault={{
         differs: sizes.size() !== sizes.standard() || !!resolution(),
@@ -129,6 +150,7 @@ function SizePicker(props: {
     at,
     caps,
     current,
+    reference,
     size,
     standard,
     tiers,
@@ -187,7 +209,9 @@ function SizePicker(props: {
               return (
                 <Choice
                   // A cloud model draws an aspect at its own resolution, so only the shape is matched.
-                  on={current()?.cloud ? !!size() && aspect() === a : size() === own()}
+                  on={
+                    current()?.cloud ? !!size() && aspect() === a : !reference() && size() === own()
+                  }
                   lead={
                     <span class="grid size-5 shrink-0 place-items-center text-muted">
                       <Shape aspect={a} />
