@@ -8,7 +8,6 @@ import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { burst } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
-import { useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
@@ -68,18 +67,13 @@ export default function Viewer() {
   const [sheet, setSheet] = createSignal(false);
   const [last, setLast] = createSignal(false);
   const [video, setVideo] = createSignal<HTMLVideoElement>();
-  // Run Again's job and the item it was started on: its progress shows only over that item.
+  // Run Again's job and the item it was started on.
   const [following, setFollowing] = createSignal<{ job: StoreJob; on: number }>();
-  const followed = useQueueJobs((list) => list.find((j) => j.id === following()?.job.id));
   const id = () => Number(params.id);
   const position = usePosition(kind, paged, id, () => source.hasNextPage, !!scope());
   const item = useLiveItem(id, list);
   const together = () => !!item() && comparing(item()!);
   const offered = () => !!item()?.comparisonId;
-  const job = () => {
-    const f = following();
-    return f?.on === id() ? (ready(followed) ?? f.job) : undefined;
-  };
   const follow = (job: StoreJob, on = untrack(id)) => setFollowing({ job, on });
   const actions = useItemActions({
     onJob: (j) => follow(j, j.parentId),
@@ -286,7 +280,7 @@ export default function Viewer() {
     const t = setTimeout(() => void marks.mutate({ id: m.id, marks: { viewed: true } }), 800);
     return () => clearTimeout(t);
   });
-  // Run Again follows in place: progress over its item, then its result if that item still shows.
+  // Run Again follows in place: its result shows if that item still does.
   createEffect(lastCreated, (m) => {
     const f = untrack(following);
     if (!m || !f || m.parentId !== f.job.parentId) return;
@@ -341,7 +335,6 @@ export default function Viewer() {
             position={position()}
             models={ready(models)}
             actions={actions}
-            job={job()}
             video={video()}
             ui={ui() && !closing()}
             opened={opened()}

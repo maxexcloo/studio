@@ -5,15 +5,12 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
-import { usePreviews } from "../../queries/jobs";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
-import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
@@ -31,7 +28,7 @@ import { ZoomControls } from "./zoom";
 export const PANEL = 384;
 /**
  * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, a
- * video's controls, run progress, the strip and the actions. Details sits beside them on desktop.
+ * video's controls, the strip and the actions. Details sits beside them on desktop.
  */
 export function ViewerChrome(props: {
   item: StoreMedia;
@@ -40,7 +37,6 @@ export function ViewerChrome(props: {
   position: string;
   models: Parameters<typeof modelName>[0];
   actions: ReturnType<typeof useItemActions>;
-  job?: StoreJob;
   video?: HTMLVideoElement;
   ui: boolean;
   /** The opening has ended, so Details and the strip may render. */
@@ -207,50 +203,6 @@ export function ViewerChrome(props: {
             ref={trackBar("bottom", 1)}
             class="flex flex-col items-center gap-2 pb-[env(safe-area-inset-bottom)]"
           >
-            <Show when={props.job}>
-              {(j) => {
-                const labels = () => {
-                  const job = j();
-                  if (job.kind === "upscale")
-                    return { noun: "Upscale", active: "Upscaling", failed: "Upscale Failed" };
-                  if (job.action === "animate")
-                    return { noun: "Animate", active: "Animating", failed: "Animation Failed" };
-                  if (job.action === "edit")
-                    return { noun: "Edit", active: "Editing", failed: "Edit Failed" };
-                  return { noun: "Run Again", active: "Running Again", failed: "Run Failed" };
-                };
-                // Image runs send partials as they go; videos and upscales send none.
-                const previews = usePreviews(() => j().id);
-                return (
-                  <div class="flex w-full max-w-xl items-center gap-3 px-4 pt-3 text-sm">
-                    {/* As tall as the label and bar beside it, so the bar keeps its height. */}
-                    <Show when={j().status === "running" && previews()[0]}>
-                      {(src) => (
-                        <span class="relative size-9 shrink-0 overflow-hidden rounded-sm">
-                          <GeneratingPreview src={src()} />
-                        </span>
-                      )}
-                    </Show>
-                    <div class="min-w-0 flex-1 space-y-2">
-                      <p class="font-medium">
-                        {j().status === "failed"
-                          ? labels().failed
-                          : j().status === "cancelled"
-                            ? `${labels().noun} · Stopped`
-                            : j().status === "queued"
-                              ? j().queuePosition > 0
-                                ? `${labels().noun} · Waiting, ${j().queuePosition} in Line`
-                                : `${labels().noun} · Waiting`
-                              : `${labels().active} · ${Math.round(j().progress)}%`}
-                      </p>
-                      <Show when={j().status !== "failed"}>
-                        <Progress value={Math.round(j().progress)} label={labels().noun} />
-                      </Show>
-                    </div>
-                  </div>
-                );
-              }}
-            </Show>
             <Show when={props.retry}>
               {(retry) => (
                 <Button variant="secondary" class="mt-2" onClick={() => retry()()}>
