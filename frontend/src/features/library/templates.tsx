@@ -5,6 +5,7 @@ import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { persisted } from "../../lib/persisted";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
+import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
 import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
@@ -66,7 +67,7 @@ export function Templates() {
     (items.data ?? [])
       .filter(
         (e) =>
-          `${e.name} ${e.id} ${e.description}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+          matches(`${e.name} ${e.id} ${e.description}`, q()) &&
           (!menuOf() || usedIn(e).includes(menuOf())) &&
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&

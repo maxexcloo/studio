@@ -4,6 +4,8 @@ import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "so
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
 import { useRevealed } from "../../lib/reveal";
+import { matches } from "../../lib/search";
+import { collate } from "../../lib/sort";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";
@@ -67,7 +69,7 @@ export function Files() {
     (files.data?.files ?? []).filter(
       (f) =>
         f.directory === dir &&
-        f.name.toLowerCase().includes(q().trim().toLowerCase()) &&
+        matches(f.name, q()) &&
         (!filters().family || f.family === filters().family) &&
         (!filters().status || statusOf(f) === filters().status) &&
         (!filters().type || f.type === filters().type),
@@ -76,7 +78,7 @@ export function Files() {
   const choices = (value: (f: LibraryListedFile) => string | undefined, label = (v: string) => v) =>
     [...new Set((files.data?.files ?? []).map(value).filter((v) => !!v))]
       .map((v) => ({ value: v!, label: label(v!) }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a, b) => collate(a.label, b.label));
   const facets = (): FilterFacet[] =>
     (
       [

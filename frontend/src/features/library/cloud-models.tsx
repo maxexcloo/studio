@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
 import { modelLine } from "../../lib/record-line";
+import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { useCloudModels, useFamilyName } from "../../queries/models";
@@ -19,10 +20,9 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
   const guide = (m: { family: string; name: string }) => openGuide(guides.data, m.family, m.name);
   // A model offering images and videos is listed once, with both kinds.
   const rows = () => {
-    const search = props.q.trim().toLowerCase();
     const byId = new Map<string, { id: string; name: string; family: string; kinds: string[] }>();
     for (const m of cloud.data ?? []) {
-      if (!`${m.id} ${m.name}`.toLowerCase().includes(search)) continue;
+      if (!matches(`${m.id} ${m.name}`, props.q)) continue;
       const row = byId.get(m.id) ?? { id: m.id, name: m.name, family: m.family, kinds: [] };
       row.kinds.push(m.kind === "video" ? "Video" : "Image");
       byId.set(m.id, row);

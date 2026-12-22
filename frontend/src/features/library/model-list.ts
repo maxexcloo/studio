@@ -1,7 +1,8 @@
 import { createMemo, type Accessor } from "solid-js";
 
 import { count } from "../../lib/format";
-import { byName } from "../../lib/sort";
+import { matches } from "../../lib/search";
+import { byName, collate } from "../../lib/sort";
 import { useUsage } from "../../queries/admin";
 import { useLibraryItems, useLibraryModels } from "../../queries/library";
 import { useModels } from "../../queries/models";
@@ -89,26 +90,23 @@ export function useModelList(
   const options = createMemo(
     () =>
       Object.fromEntries(
-        FACETS.map((f) => [
-          f,
-          [...new Set(listed().map((m) => facetsOf(m)[f]))].sort((a, b) => a.localeCompare(b)),
-        ]),
+        FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort(collate)]),
       ) as Record<Facet, string[]>,
   );
   const cards = createMemo(() => {
     const by = sorting.by,
       sign = sorting.descending ? -1 : 1,
-      search = q().trim().toLowerCase(),
+      search = q(),
       chosen = filters();
     // Each row's sort keys, worked out once rather than inside the comparator.
     const rows = listed()
       .map((m) => ({ m, name: nameOf(m.id), facets: facetsOf(m) }))
       .filter(
         (r) =>
-          [r.m.id, r.name, savedOf(r.m.id)?.description, ...Object.values(r.facets)]
-            .join(" ")
-            .toLowerCase()
-            .includes(search) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
+          matches(
+            [r.m.id, r.name, savedOf(r.m.id)?.description, ...Object.values(r.facets)].join(" "),
+            search,
+          ) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
       .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0 }));
     // Runs list the most first, as their menu offers that direction first; names break ties A–Z either way.
@@ -117,7 +115,7 @@ export function useModelList(
         ? b.runs - a.runs
         : by === "Name"
           ? byName(a, b)
-          : a.facets[by].localeCompare(b.facets[by]);
+          : collate(a.facets[by], b.facets[by]);
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides };
