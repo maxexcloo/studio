@@ -137,16 +137,19 @@ func turn(n int, share float64) bool {
 	return math.Floor(float64(n+1)*share) > math.Floor(float64(n)*share)
 }
 
-// exploreShare is how often new ideas explore, following how well explored ideas keep against
-// learnt ones: most ideas build on liked work, and fewer are new concepts. Familiar and
+// exploreShare is how often new ideas explore, following how well explored ideas are liked against
+// learnt ones (accepted ideas count for neither): most ideas build on liked work, and fewer are new
+// concepts. Familiar and
 // exploratory levels meet the balanced share halfway from its low and high bounds.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
 	const start, low, high = .45, .35, .70
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
-		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')) THEN 1 END),count(*)
+		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='like') THEN 1 END),count(*)
 		FROM (SELECT * FROM dream_cards WHERE account_id=? AND status='decided' AND source IN ('explore','taste','project','steer')
-		AND (pass_reason='' OR pass_reason IN ('taste','skip')) ORDER BY id DESC LIMIT 200) c GROUP BY 1`, account)
+		AND (pass_reason='' OR pass_reason IN ('taste','skip')) ORDER BY id DESC LIMIT 200) c
+		WHERE NOT EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep')
+			OR EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='like') GROUP BY 1`, account)
 	if err != nil {
 		return 0, err
 	}
@@ -403,7 +406,7 @@ func (c card) unwanted(never []string) bool {
 }
 
 // usable keeps the sources new work may build on: none naming a Taste exclusion and, while
-// Dream's taste is off, only results kept in Dream rather than liked in the gallery.
+// Dream's taste is off, only results liked in Dream rather than in the gallery.
 func (b builder) usable(bases []base) []base {
 	return slices.DeleteFunc(bases, func(x base) bool {
 		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamKept)
@@ -468,7 +471,7 @@ func (b builder) steered() (card, error) {
 // on a model drawn from the mix. Exploring takes turns over trying another model, an untried LoRA
 // and a new concept alone.
 func (b builder) idea() (card, error) {
-	// A new clip animates a liked or kept image not yet animated, so it starts from what they like;
+	// A new clip animates a liked image not yet animated, so it starts from what they like;
 	// only without one is a clip's opening scene written.
 	if b.kind == "video" {
 		if c, err := b.animate(); err != nil || c.Prompt != "" {
@@ -787,7 +790,7 @@ var (
 // likedPool is how many of the best liked prompts new ideas draw from.
 const likedPool = 200
 
-// comparison is a kept or liked image or clip made two or three ways with one seed, varying one
+// comparison is a liked image or clip made two or three ways with one seed, varying one
 // thing; its project's limits bound every side. Clips take long to make, so theirs compare only two
 // sides, with and without a LoRA or at two of its strengths.
 func (b builder) comparison() (card, error) {
@@ -820,7 +823,7 @@ func (b builder) comparison() (card, error) {
 		}
 		x, sides := drawAxis(axes, available)
 		c := card{Format: "pair", Members: len(sides), Source: "comparison", Question: x.question, Axis: x.name, Subject: x.subject, SourceID: &source.id,
-			Reason: "Comparing a result you kept", Prompt: trimPrompt(source.prompt)}
+			Reason: "Comparing a result you liked", Prompt: trimPrompt(source.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
@@ -878,7 +881,7 @@ func (b builder) project(id *int64) (*project, error) {
 	return &p, err
 }
 
-// seriesShare is the share of image turns that start a series from a liked or kept image.
+// seriesShare is the share of image turns that start a series from a liked image.
 const seriesShare = .02
 
 // outings are the series outings: a night out or a day out through its own places and times.
@@ -901,7 +904,7 @@ var outings = []struct {
 			{"Afternoon", "early afternoon"}, {"Late Afternoon", "late afternoon"}, {"Golden Hour", "golden hour"}}},
 }
 
-// series follows a liked or kept image's character through four places and times of one outing,
+// series follows a liked image's character through four places and times of one outing,
 // on its model with its LoRAs, size and references, each shot building on the ones before.
 func (b builder) series() (card, error) {
 	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, seriesShare) {
@@ -939,8 +942,8 @@ func (b builder) series() (card, error) {
 	return withInputs(c, in), nil
 }
 
-// existing revisits a liked or kept image on its model with its LoRAs and size, changes one for
-// changeShare of image turns, or animates one; continueShare of clips extends a kept or liked clip
+// existing revisits a liked image on its model with its LoRAs and size, changes one for
+// changeShare of image turns, or animates one; continueShare of clips extends a liked clip
 // instead.
 func (b builder) existing() (card, error) {
 	if b.kind == "video" {
@@ -968,7 +971,7 @@ func (b builder) existing() (card, error) {
 	if err != nil {
 		return card{}, err
 	}
-	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you kept", Prompt: trimPrompt(source.prompt)}
+	c := card{Source: "revisit", SourceID: &source.id, Reason: "Revisiting a result you liked", Prompt: trimPrompt(source.prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
 	}
@@ -976,13 +979,13 @@ func (b builder) existing() (card, error) {
 		Params: carried(source.params), References: source.references}), nil
 }
 
-// changeShare is the share of Existing Work image turns that change a kept or liked image.
+// changeShare is the share of Existing Work image turns that change a liked image.
 const changeShare = 1. / 3
 
-// continueShare is the share of Existing Work clips that extend a kept or liked clip.
+// continueShare is the share of Existing Work clips that extend a liked clip.
 const continueShare = .2
 
-// change applies a Library change template to a kept or liked image: an edit on a model whose card
+// change applies a Library change template to a liked image: an edit on a model whose card
 // edits pictures, with the image as its reference, or else, where the template allows, a
 // recreation on the image's own model with its seed and settings. The writer applies the change to
 // the image's prompt; without one, the change is named after the prompt.
@@ -1011,7 +1014,7 @@ func (b builder) change() (card, error) {
 		for _, i := range b.rng.Perm(len(templates)) {
 			template := templates[i]
 			in := inputs{SourceID: source.id, Likes: []string{source.prompt}, Change: template.Name}
-			reason := "Editing an image you kept: "
+			reason := "Editing an image you liked: "
 			switch {
 			case len(editors) > 0 && template.Allows("edit"):
 				in.Mode, in.Model, in.References = "edit", b.mix.model(editors, b.learnt.scores, b.rng), []int64{source.id}
@@ -1023,7 +1026,7 @@ func (b builder) change() (card, error) {
 				if seed, ok := source.params["seed"]; ok {
 					in.Params["seed"] = seed
 				}
-				reason = "Recreating an image you kept: "
+				reason = "Recreating an image you liked: "
 			default:
 				continue
 			}
@@ -1039,7 +1042,7 @@ func (b builder) change() (card, error) {
 	return card{}, nil
 }
 
-// bridge animates from a kept or liked image to a kept or liked edit of it, on a video model whose
+// bridge animates from a liked image to a liked edit of it, on a video model whose
 // card starts and ends on a picture; each edit once.
 func (b builder) bridge() (card, error) {
 	var keyframes []string
@@ -1056,7 +1059,7 @@ func (b builder) bridge() (card, error) {
 	var projectID *int64
 	err := b.tx.QueryRowContext(b.ctx, `SELECT m.id,c.source_id,m.prompt,c.project_id FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id
 		JOIN media m ON m.id=dm.media_id JOIN media x ON x.id=c.source_id
-		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice IN ('keep','like')
+		WHERE c.account_id=?1 AND m.account_id=?1 AND c.source='change' AND c.inputs->>'mode'='edit' AND dm.choice='like'
 		AND m.deleted_at IS NULL AND m.hidden=0 AND x.deleted_at IS NULL AND m.prompt!=''
 		AND NOT EXISTS(SELECT 1 FROM dream_cards a WHERE a.account_id=?1 AND a.source='animate' AND a.source_id=m.id)
 		ORDER BY m.id DESC LIMIT 1`, b.account.ID).Scan(&edit, &source, &prompt, &projectID)
@@ -1076,7 +1079,7 @@ func (b builder) bridge() (card, error) {
 			return card{}, nil
 		}
 	}
-	c := card{Source: "animate", SourceID: &edit, Reason: "Animating from an image you kept to your kept edit of it",
+	c := card{Source: "animate", SourceID: &edit, Reason: "Animating from an image you liked to your liked edit of it",
 		Prompt: trimPrompt(prompt)}
 	if p != nil {
 		c.ProjectID = &p.ID
@@ -1086,10 +1089,10 @@ func (b builder) bridge() (card, error) {
 		References: []int64{source, edit}, Roles: []string{"start", "end"}}), nil
 }
 
-// remasterShare is the share of video turns that remaster a kept or liked clip while one qualifies.
+// remasterShare is the share of video turns that remaster a liked clip while one qualifies.
 const remasterShare = .1
 
-// remaster remakes a kept or liked clip from its own start frame on a model of a stronger tier, or
+// remaster remakes a liked clip from its own start frame on a model of a stronger tier, or
 // one framing it at least remasterScale times larger; never a downgrade.
 func (b builder) remaster() (card, error) {
 	if b.kind != "video" || !turn(b.kindCount, remasterShare) {
@@ -1102,7 +1105,7 @@ func (b builder) remaster() (card, error) {
 		FROM media m
 		WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
-		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
+		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND (c.source_id=m.id AND c.source='remaster'
 			OR c.source='remaster' AND EXISTS(SELECT 1 FROM dream_jobs d WHERE d.card_id=c.id AND d.job_id=m.job_id)))
 		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID)
@@ -1154,7 +1157,7 @@ func (b builder) remaster() (card, error) {
 		if target == "" {
 			continue
 		}
-		c := card{Source: "remaster", SourceID: &clip.id, Reason: "Remastering a clip you kept on " + target, Prompt: trimPrompt(clip.prompt)}
+		c := card{Source: "remaster", SourceID: &clip.id, Reason: "Remastering a clip you liked on " + target, Prompt: trimPrompt(clip.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}
@@ -1172,7 +1175,7 @@ func (b builder) continuation() (card, error) {
 	return b.extend(b.settings.TargetLength)
 }
 
-// extend continues a kept or liked clip from its last frame on its own model with its LoRAs and
+// extend continues a liked clip from its last frame on its own model with its LoRAs and
 // size, once per clip and never one already extended. With a target it takes only clips kept or
 // liked in Dream this past week whose chain of extends is shorter than target seconds; with
 // autoLength, only such clips that aren't continuations themselves.
@@ -1186,7 +1189,7 @@ func (b builder) extend(target int) (card, error) {
 		FROM media m WHERE m.account_id=?1 AND m.kind='video' AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!=''
 		AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action!='video-edit'
 		AND (m.verdict='star' AND ?2=0 OR EXISTS(SELECT 1 FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id
-			WHERE dm.media_id=m.id AND dm.choice IN ('keep','like') AND coalesce(c.decided_at,0)>=?2))
+			WHERE dm.media_id=m.id AND (dm.choice='like' OR ?2>0 AND dm.choice='keep') AND coalesce(c.decided_at,0)>=?2))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
 		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
 		AND (?3=0 OR m.action!='extend')
@@ -1231,7 +1234,7 @@ func (b builder) extend(target int) (card, error) {
 		if p != nil && len(p.Constraints.Models) > 0 && !slices.Contains(p.Constraints.Models, clip.model) {
 			continue
 		}
-		reason := "Extending a clip you kept"
+		reason := "Extending a clip you liked"
 		if target > 0 {
 			reason = fmt.Sprintf("Continuing a clip you kept to %d seconds", target)
 		}
@@ -1249,7 +1252,7 @@ func (b builder) extend(target int) (card, error) {
 // had judged.
 const untriedShare = .5
 
-// animate turns a liked or kept image into a clip, with its project's animation theme, on a
+// animate turns a liked image into a clip, with its project's animation theme, on a
 // video model its project allows; an image whose project allows none is left. Without a writer the
 // clip keeps the image's prompt and the theme's video line.
 func (b builder) animate() (card, error) {

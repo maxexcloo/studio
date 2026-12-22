@@ -125,9 +125,11 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 }
 
+// keepRate is how many of a model's or LoRA's liked and passed results were liked. Accepted
+// results count for neither.
 type keepRate struct {
 	Name    string `json:"name"`
-	Kept    int    `json:"kept"`
+	Liked   int    `json:"liked"`
 	Decided int    `json:"decided"`
 }
 
@@ -141,13 +143,13 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, `WITH outcomes AS (
-			SELECT m.id,m.model,dm.choice!='pass' AS kept FROM dream_cards c
+			SELECT m.id,m.model,dm.choice='like' AS liked FROM dream_cards c
 			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
-			WHERE c.account_id=?1 AND m.account_id=?1 AND c.status='decided' AND dm.choice!=''
+			WHERE c.account_id=?1 AND m.account_id=?1 AND c.status='decided' AND dm.choice IN ('like','pass')
 			ORDER BY c.decided_at DESC LIMIT 500
 		)
-		SELECT 'model',model,sum(kept),count(*) FROM outcomes GROUP BY model
-		UNION ALL SELECT 'lora',l.name,sum(o.kept),count(*) FROM outcomes o JOIN media_loras l ON l.media_id=o.id
+		SELECT 'model',model,sum(liked),count(*) FROM outcomes GROUP BY model
+		UNION ALL SELECT 'lora',l.name,sum(o.liked),count(*) FROM outcomes o JOIN media_loras l ON l.media_id=o.id
 		 GROUP BY l.name ORDER BY 1,2 LIMIT 500`, a.ID)
 		if err != nil {
 			return err
@@ -156,7 +158,7 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		for rows.Next() {
 			var item keepRate
 			var category string
-			if err := rows.Scan(&category, &item.Name, &item.Kept, &item.Decided); err != nil {
+			if err := rows.Scan(&category, &item.Name, &item.Liked, &item.Decided); err != nil {
 				return err
 			}
 			if category == "model" {

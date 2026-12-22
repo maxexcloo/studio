@@ -131,7 +131,7 @@ func TestRuleProposals(t *testing.T) {
 		t.Fatalf("expected a pause and an Avoid edit: %+v", proposals)
 	}
 	if proposals[0].Kind != "pacing" || proposals[0].Draft.Enabled || proposals[0].Title != "Disable Reef" || len(proposals[0].Evidence) != 6 {
-		t.Errorf("a project keeping 1 of 12 should be proposed for a pause: %+v", proposals[0])
+		t.Errorf("a project liked in 1 of 12 should be proposed for a pause: %+v", proposals[0])
 	}
 	if p := proposals[1]; p.Kind != "brief" || p.Draft.Brief.Avoid != "boats, malformed hands" || len(p.Evidence) != issueLeast {
 		t.Errorf("three hand reports should propose avoiding them: %+v", p)
@@ -166,8 +166,8 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 					VALUES (?,'single','image','decided','tide','x',0,?) RETURNING id`, a.ID, project).Scan(&card); err != nil {
 					return err
 				}
-				// The earlier results were passed, so keeping alone proposes no more turns.
-				choice := "keep"
+				// The earlier results were passed, so liking alone proposes no more turns.
+				choice := "like"
 				if i < sameWindow {
 					choice = "pass"
 				}
@@ -395,7 +395,7 @@ func seedReef(ctx context.Context, tx *sql.Tx, account int64, reports int) error
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)`, card, media,
-			map[bool]string{true: "keep", false: "pass"}[i == 0]); err != nil {
+			map[bool]string{true: "like", false: "pass"}[i == 0]); err != nil {
 			return err
 		}
 	}

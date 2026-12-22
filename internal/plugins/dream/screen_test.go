@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"io/fs"
 	"log/slog"
 	"math"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -162,7 +164,7 @@ func TestVerdictFollowsDreamTasteArea(t *testing.T) {
 	}
 }
 
-func TestDreamLikesWeighAboveKeeps(t *testing.T) {
+func TestDreamAcceptsTeachNothing(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
@@ -189,7 +191,41 @@ func TestDreamLikesWeighAboveKeeps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(liked) != 2 || liked[0].Prompt != "A lighthouse at dusk" {
-		t.Errorf("a liked result should lead a kept one: %+v", liked)
+	if len(liked) != 1 || liked[0].Prompt != "A lighthouse at dusk" {
+		t.Errorf("only the liked result should teach Taste, not the accepted one: %+v", liked)
+	}
+	w := httptest.NewRecorder()
+	s.keepRates(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil), a)
+	var rates struct{ Profiles []keepRate }
+	if err := json.Unmarshal(w.Body.Bytes(), &rates); err != nil {
+		t.Fatal(err)
+	}
+	if len(rates.Profiles) != 1 || rates.Profiles[0] != (keepRate{Name: "a", Liked: 1, Decided: 1}) {
+		t.Errorf("the like should count in the model's rate and the accept for neither: %+v", rates.Profiles)
+	}
+	// A comparison's accepted side neither gains nor loses; its liked side gains.
+	var scores map[string]float64
+	err = db.Write(ctx, func(tx *sql.Tx) error {
+		for _, choices := range [][2]string{{"keep", "keep"}, {"keep", "like"}} {
+			card := comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{angled(0), angled(1)})
+			if err := otherModel(tx, card); err != nil {
+				return err
+			}
+			ids, err := resultIDs(ctx, tx, card, a.ID)
+			if err != nil {
+				return err
+			}
+			if _, err := s.decide(ctx, tx, a.ID, card, feedback{Action: "members", Members: map[int64]string{ids[0]: choices[0], ids[1]: choices[1]}}); err != nil {
+				return err
+			}
+		}
+		scores, err = axisScores(ctx, tx, a.ID, false)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scores["model:a"] != 0 || scores["model:b"] <= 0 {
+		t.Errorf("only the liked side's model should gain: %v", scores)
 	}
 }

@@ -269,7 +269,7 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 			VALUES (?,'single','image','decided','x','x',0,'change',?,'{"mode":"edit"}') RETURNING id`, a.ID, source).Scan(&card); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,'keep')", card, edit)
+		_, err = tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,'like')", card, edit)
 		return err
 	})
 	if err != nil {
@@ -296,7 +296,7 @@ func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {
 	c, in := bridge(map[string]queue.Capabilities{"keys": {StartFrame: true, EndFrame: true}})
 	if c.Source != "animate" || *c.SourceID != edit || in.Model != "keys" || !slices.Equal(in.References, []int64{source, edit}) ||
 		!slices.Equal(in.Roles, []string{"start", "end"}) {
-		t.Fatalf("a kept edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
+		t.Fatalf("a liked edit should animate from its source to itself on a keyframe model: %+v %+v", c, in)
 	}
 }
 

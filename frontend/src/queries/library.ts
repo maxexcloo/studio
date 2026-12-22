@@ -18,8 +18,8 @@ export type Lora = {
   family: string;
   strength: number;
   triggers: string[];
-  /** The share of recent Dream verdicts that kept results made with it, once enough back it. */
-  kept: number | null;
+  /** The share of Dream's recent liked and discarded results made with it that were liked. */
+  liked: number | null;
   description: string;
   source?: string;
   /** The strengths its record suggests, lowest and highest. */
@@ -89,9 +89,9 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
     select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
   const rates = useKeepRates(() => hasPlugin(me, "dream"));
-  const keptOf = (name: string) => {
+  const likedOf = (name: string) => {
     const r = ready(rates)?.loras?.find((l) => l.name === name);
-    return r && r.decided >= keepRateMinimum ? Math.round((100 * r.kept) / r.decided) : null;
+    return r && r.decided >= keepRateMinimum ? Math.round((100 * r.liked) / r.decided) : null;
   };
   return useQuery(() => {
     const chosen = model();
@@ -120,7 +120,7 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             family: data.family || data.base || "",
             strength: data.strength ?? 0.8,
             triggers: data.triggers ?? [],
-            kept: keptOf(name),
+            liked: likedOf(name),
             description: record?.description ?? "",
             source: data.source,
             range: min !== undefined && max !== undefined && min < max ? [min, max] : undefined,

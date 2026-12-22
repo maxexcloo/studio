@@ -81,7 +81,7 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
             <Row label={name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
                 {r.decided >= MIN_VERDICTS
-                  ? `${Math.round((100 * r.kept) / r.decided)}% of ${r.decided}`
+                  ? `${Math.round((100 * r.liked) / r.decided)}% of ${r.decided}`
                   : "Too few verdicts"}
               </span>
             </Row>
@@ -92,7 +92,7 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
   );
 }
 
-/** How often Dream's results with each LoRA and model are kept. */
+/** How often Dream's liked and discarded results with each LoRA and model were liked. */
 export function KeepRates() {
   const me = useMe();
   const rates = useKeepRates(() => hasPlugin(me, "dream"));

@@ -80,7 +80,7 @@ func ladder(k library.LoRAs, name string) []float64 {
 	return out
 }
 
-// base is a kept or liked image a comparison, revisit or series starts from, or a clip a comparison does.
+// base is a liked image a comparison, revisit or series starts from, or a clip a comparison does.
 type base struct {
 	id         int64
 	prompt     string
@@ -90,7 +90,7 @@ type base struct {
 	references []int64
 	// roles are the references' roles, in order.
 	roles []string
-	// dreamKept is true when Dream kept it, rather than only the gallery liking it.
+	// dreamKept is true when it was liked in Dream, rather than only in the gallery.
 	dreamKept bool
 }
 
@@ -112,8 +112,8 @@ func names(stack []lora) []string {
 	return out
 }
 
-// kept are the account's kept and liked items of a kind that can start new work, drawn from a
-// wider pool of starred and kept history (not only the single newest items): generated here with a
+// kept are the account's liked items of a kind that can start new work (an accepted result is
+// not one), drawn from a wider pool of starred and Dream-liked history (not only the single newest items): generated here with a
 // prompt, not hidden or deleted, not used by `source` within the last week (an animation, ever) or
 // by another existing-work source within the last two days, and with references only where
 // `referenced` allows them, all still there.
@@ -132,9 +132,9 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, l
 		(SELECT c.project_id FROM dream_members dm JOIN dream_cards c ON c.id=dm.card_id WHERE dm.media_id=m.id AND c.project_id IS NOT NULL),
 		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
 		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
-		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like'))
+		EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like')
 		FROM media m WHERE m.account_id=?1 AND m.kind=?6 AND m.deleted_at IS NULL AND m.hidden=0 AND m.prompt!='' AND m.origin NOT IN ('upload','share','import','civitai','reddit') AND m.action NOT IN ('frame','video-edit')
-		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice IN ('keep','like')))
+		AND (m.verdict='star' OR EXISTS(SELECT 1 FROM dream_members dm WHERE dm.media_id=m.id AND dm.choice='like'))
 		AND (?5 OR NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
@@ -549,18 +549,20 @@ func attributes(model string, params map[string]any) []string {
 const halfLife = 60 * 24 * time.Hour
 
 // axisScores learns from the account's answered comparisons, and with picks from the winners picked
-// in Compare: the things that differed between sides gain where the kept sides had them and lose
-// where the passed ones did; passing every side lowers them together, while keeping every side
-// prefers none, so what Dream shows most never gains by being shown. Dream reads the scores to
+// in Compare: the things that differed between sides gain where the liked sides had them and lose
+// where the passed ones did, while an accepted side neither gains nor loses; passing every side
+// lowers them together, while liking or accepting every side prefers none, so what Dream shows
+// most never gains by being shown. Dream reads the scores to
 // choose models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
 func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map[string]float64, error) {
 	sides := `json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))`
-	query := `SELECT c.decided_at,(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice IN ('keep','like')),
+	query := `SELECT c.decided_at,(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='like'),
+		(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep'),
 		(SELECT ` + sides + ` FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
 		FROM dream_cards c WHERE c.account_id=?1 AND c.source='comparison' AND c.status='decided' AND c.decided_by='you'`
 	if picks {
 		// A variant comparing existing media stands for the job that made it.
-		query += ` UNION ALL SELECT c.picked_at,json_array(c.winner_id),(SELECT ` + sides + ` FROM comparison_variants v
+		query += ` UNION ALL SELECT c.picked_at,json_array(c.winner_id),'[]',(SELECT ` + sides + ` FROM comparison_variants v
 		JOIN jobs j ON j.id=coalesce(v.job_id,(SELECT job_id FROM media WHERE id=v.media_id)) WHERE v.comparison_id=c.id)
 		FROM comparisons c JOIN media w ON w.id=c.winner_id WHERE c.account_id=?1 AND w.deleted_at IS NULL`
 	}
@@ -573,20 +575,20 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map
 	now := time.Now()
 	for rows.Next() {
 		var decided int64
-		var members, jobs []byte
-		if err := rows.Scan(&decided, &members, &jobs); err != nil {
+		var members, kept, jobs []byte
+		if err := rows.Scan(&decided, &members, &kept, &jobs); err != nil {
 			return nil, err
 		}
-		var chosen []int64
+		var chosen, accepted []int64
 		var sides []struct {
 			Model   string
 			Request map[string]any
 			Media   []int64
 		}
-		if json.Unmarshal(members, &chosen) != nil || json.Unmarshal(jobs, &sides) != nil {
+		if json.Unmarshal(members, &chosen) != nil || json.Unmarshal(kept, &accepted) != nil || json.Unmarshal(jobs, &sides) != nil {
 			continue
 		}
-		var keptSides, all [][]string
+		var likedSides, passedSides, all [][]string
 		for _, s := range sides {
 			if len(s.Media) == 0 {
 				continue
@@ -594,10 +596,12 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map
 			attrs := attributes(s.Model, s.Request)
 			all = append(all, attrs)
 			if slices.ContainsFunc(s.Media, func(m int64) bool { return slices.Contains(chosen, m) }) {
-				keptSides = append(keptSides, attrs)
+				likedSides = append(likedSides, attrs)
+			} else if !slices.ContainsFunc(s.Media, func(m int64) bool { return slices.Contains(accepted, m) }) {
+				passedSides = append(passedSides, attrs)
 			}
 		}
-		if len(all) < 2 || len(keptSides) == len(all) {
+		if len(all) < 2 || len(likedSides) == len(all) || len(likedSides)+len(passedSides) == 0 {
 			continue
 		}
 		decay := math.Pow(.5, float64(now.Sub(time.UnixMilli(decided)))/float64(halfLife))
@@ -611,18 +615,20 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map
 			if count == len(all) {
 				continue
 			}
-			share := 0
-			for _, attrs := range keptSides {
-				if slices.Contains(attrs, attr) {
-					share++
-				}
-			}
-			switch len(keptSides) {
-			case 0:
+			if len(passedSides) == len(all) {
 				scores[attr] -= .5 * decay
-			default:
-				scores[attr] += (float64(share)/float64(len(keptSides)) - float64(count-share)/float64(len(all)-len(keptSides))) * decay
+				continue
 			}
+			share := func(sides [][]string) float64 {
+				n := 0
+				for _, attrs := range sides {
+					if slices.Contains(attrs, attr) {
+						n++
+					}
+				}
+				return float64(n) / float64(max(len(sides), 1))
+			}
+			scores[attr] += (share(likedSides) - share(passedSides)) * decay
 		}
 	}
 	return scores, rows.Err()

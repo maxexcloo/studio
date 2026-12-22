@@ -12,13 +12,13 @@ import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
   animate: "Animates an image",
-  change: "Changes a kept image",
+  change: "Changes a liked image",
   comparison: "Comparison",
   explore: "New ground",
-  extend: "Continues a kept clip",
+  extend: "Continues a liked clip",
   love: "From a Like",
   project: "Project",
-  remaster: "Remasters a kept clip",
+  remaster: "Remasters a liked clip",
   revisit: "Revisits a liked image",
   series: "Series from a liked image",
   steer: "More like this",
