@@ -150,6 +150,7 @@ export function Files() {
           <SortMenu
             groups={SORTS}
             value={sorting.by}
+            fallback="name"
             onChange={(by) => setSorting({ by })}
             descending={sorting.descending}
             onDescending={(descending) => setSorting({ descending })}
