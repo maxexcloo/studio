@@ -14,7 +14,7 @@ export function useBrowseItems() {
       [
         hasPlugin(me, "civitai") && {
           label: "Civitai",
-          description: "Models, LoRAs & images",
+          description: "Models, LoRAs & images.",
           icon: <CivitaiMark />,
           logo: opts.logos ? <CivitaiLogo class="h-5" /> : undefined,
           onSelect: () => openCivitai(opts.civitai),
@@ -22,7 +22,7 @@ export function useBrowseItems() {
         opts.reddit !== false &&
           hasPlugin(me, "reddit") && {
             label: "Reddit",
-            description: "Posts & media",
+            description: "Posts & media.",
             icon: <RedditMark />,
             logo: opts.logos ? <RedditLogo class="h-8" /> : undefined,
             onSelect: () => setBrowsing("reddit"),

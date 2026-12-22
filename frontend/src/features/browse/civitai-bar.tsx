@@ -135,7 +135,7 @@ function Bases(props: { mine: Mine }) {
       <Show when={own().length}>
         <SwitchRow
           label="My Models"
-          hint="Only what your models can run"
+          hint="Only what your models can run."
           checked={view.mine && !view.bases.length}
           onChange={(mine) => setView({ mine, bases: [] })}
         />
@@ -178,7 +178,7 @@ export function Filters(props: { mine: Mine }) {
       <Show when={isMedia()}>
         <SwitchRow
           label="Has Prompt"
-          hint="Only those with generation details"
+          hint="Only those with generation details."
           checked={view.prompted}
           onChange={(prompted) => setView({ prompted })}
         />
