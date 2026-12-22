@@ -75,10 +75,11 @@ type Queue struct {
 	expansions map[int64]*expansion
 	expandTail map[int64]chan struct{}
 	// view is Radiance's fleet as last read, and deferred the jobs that wait for another model
-	// before their own loads; q.mu guards them alongside lastModel and fleetDirty.
+	// before their own loads; q.mu guards them alongside lastModel, turn and fleetDirty.
 	view       *fleetView
 	fleetDirty bool
 	lastModel  string
+	turn       turn
 	deferred   map[int64]deferral
 	wg         sync.WaitGroup
 }

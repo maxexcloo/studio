@@ -34,6 +34,24 @@ type fleetView struct {
 	at    time.Time
 }
 
+// turn is the model whose overdue load last ran and when: it keeps its turn for affinityLimit, so
+// the rest of its waiting work runs before the next overdue load evicts it.
+type turn struct {
+	model string
+	since time.Time
+}
+
+// hasTurn reports whether model's overdue load ran within affinityLimit; q.mu is held.
+func (q *Queue) hasTurn(model string) bool {
+	return q.turn.model == model && time.Since(q.turn.since) < affinityLimit
+}
+
+// overdue reports whether a job's load has waited affinityLimit; q.mu is held.
+func (q *Queue) overdue(id int64) bool {
+	d, ok := q.deferred[id]
+	return ok && time.Since(d.since) >= affinityLimit
+}
+
 // deferral is a job waiting for another model to finish before its own loads.
 type deferral struct {
 	since   time.Time
@@ -112,8 +130,9 @@ func (q *Queue) warm(model string) (known, warm bool) {
 
 // byAffinity orders each account's waiting jobs within one tier and kind (images or videos),
 // grouping jobs of the same model together so queued work for an active, resident, or chosen model
-// runs back-to-back before loading another model, except a load that is overdue. It only breaks
-// ties: tiers, images before videos and the turns ReleasableAll gives the accounts all stand.
+// runs back-to-back before loading another model, except a load that is overdue, whose model then
+// takes its turn. It only breaks ties: tiers, images before videos and the turns ReleasableAll
+// gives the accounts all stand.
 func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -123,14 +142,14 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 			activeModel[other.model] = true
 		}
 	}
-	type turn struct {
+	type slot struct {
 		account int64
 		tier    int
 		video   bool
 	}
-	slots := map[turn][]int{}
+	slots := map[slot][]int{}
 	for i, job := range jobs {
-		key := turn{job.AccountID, job.Tier(), job.Kind == "video"}
+		key := slot{job.AccountID, job.Tier(), job.Kind == "video"}
 		slots[key] = append(slots[key], i)
 	}
 	type rank struct {
@@ -149,7 +168,7 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 				continue
 			}
 			tier := 2
-			if d, ok := q.deferred[job.ID]; ok && time.Since(d.since) >= affinityLimit {
+			if q.overdue(job.ID) || q.hasTurn(job.Model) {
 				tier = 0
 			} else if known, warm := q.warm(job.Model); !known || warm || activeModel[job.Model] {
 				tier = 1
@@ -201,32 +220,29 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 // waitsForLoad says why a job waits, empty when it goes: it needs its model loaded while Radiance
 // runs another of Studio's models, someone's own for their own work, which the load would slow or
 // evict; or the longest overdue load is another model's, which goes once Radiance's work on other
-// models ends. Dream's work gives way to any overdue load, someone's own only to own. q.mu is held.
+// models ends, unless the job's model holds the turn its own overdue load took. Dream's work gives
+// way to any overdue load, someone's own only to own. q.mu is held.
 func (q *Queue) waitsForLoad(job store.Job) string {
 	var due *deferral
-	var ownOverdue bool
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
 		if r := q.active[id]; r != nil && !r.paced {
 			continue
 		}
-		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit {
-			if d.model == job.Model {
-				ownOverdue = true
-			}
-			if due == nil || d.since.Before(due.since) {
-				due = &d
-			}
+		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit && (due == nil || d.since.Before(due.since)) {
+			due = &d
 		}
 	}
 	known, warm := q.warm(job.Model)
-	if due != nil && due.model != job.Model && !(ownOverdue && (warm || q.lastModel == job.Model)) {
+	if due != nil && due.model != job.Model && !q.hasTurn(job.Model) {
 		return "Waiting for " + q.modelName(due.model) + " to load"
 	}
 	other := q.otherModel(job, ownWork(job))
 	if !known || warm || other == "" {
-		if d, ok := q.deferred[job.ID]; !ok || time.Since(d.since) < affinityLimit {
+		if !q.overdue(job.ID) {
 			delete(q.deferred, job.ID)
+		} else if !q.hasTurn(job.Model) {
+			q.turn = turn{job.Model, time.Now()}
 		}
 		return ""
 	}

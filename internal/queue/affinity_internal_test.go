@@ -2,8 +2,10 @@ package queue
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,7 +35,7 @@ func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter
 func (residentHeld) Cancel(context.Context, store.Job) error { return nil }
 
 func (residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
-	return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}}}, nil, nil
+	return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}, {ID: "cool", State: "cold"}}}, nil, nil
 }
 
 type affinityFixture struct {
@@ -177,6 +179,39 @@ func TestMultiModelBatchDrainsResidentModelBeforeColdModels(t *testing.T) {
 	f.provider.finish <- struct{}{}
 	if got := f.next(); got != batch[2].ID {
 		t.Fatalf("job %d started fourth, want cold model job %d", got, batch[2].ID)
+	}
+}
+
+// A mixed-model Chat run whose loads are all overdue at once still runs each model's waiting jobs
+// back to back, rather than one job a model with a load between each.
+func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
+	f := newAffinityFixture(t)
+	// Live queues rewrite each request ahead of its model, so waiting jobs start from release passes.
+	f.q.SetExpand(func(context.Context, store.Account, *store.Job, map[string]json.RawMessage) error { return nil })
+	f.admit("warm", "chat")
+	f.next()
+	for _, model := range []string{"cold", "cool", "cold", "cool", "cold", "cool"} {
+		f.admit(model, "chat")
+	}
+	f.idle()
+	f.q.mu.Lock()
+	for id, d := range f.q.deferred {
+		d.since = d.since.Add(-affinityLimit)
+		f.q.deferred[id] = d
+	}
+	f.q.mu.Unlock()
+	var got []string
+	for range 6 {
+		f.provider.finish <- struct{}{}
+		select {
+		case job := <-f.provider.started:
+			got = append(got, job.Model)
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no job started after %v", got)
+		}
+	}
+	if order := strings.Join(got, " "); order != "cold cold cold cool cool cool" {
+		t.Fatalf("models ran in the order %s, want each drained before the next loads", order)
 	}
 }
 
