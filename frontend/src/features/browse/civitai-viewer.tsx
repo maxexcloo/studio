@@ -6,8 +6,10 @@ import { importCivitaiMedia } from "../../queries/browse";
 import { Icon } from "../../ui/icon";
 import { updateDraft } from "../composer/draft";
 import type { Handoff } from "./civitai-actions";
+import { civitaiPage } from "./civitai-link";
 import { useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
+import { mature } from "./civitai-options";
 import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
@@ -92,7 +94,7 @@ export function CivitaiViewer(props: {
       {
         label: "Open on Civitai",
         icon: <Icon of={ExternalLink} />,
-        run: () => open(item.source, "_blank", "noreferrer"),
+        run: () => open(civitaiPage(item.source, mature(item.nsfwLevel)), "_blank", "noreferrer"),
       },
     ];
   };

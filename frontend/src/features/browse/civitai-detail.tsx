@@ -19,7 +19,7 @@ import { Sheet } from "../../ui/sheet";
 import { toast } from "../../ui/toast";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, useInstall } from "./civitai-install";
-import { civitaiVersion } from "./civitai-link";
+import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { openLists, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
@@ -134,7 +134,7 @@ export function CivitaiModel(props: {
           <Button
             variant="ghost"
             label="Open on Civitai"
-            onClick={() => open(data()!.source, "_blank", "noreferrer")}
+            onClick={() => open(civitaiPage(data()!.source!, data()!.nsfw), "_blank", "noreferrer")}
           >
             <Icon of={ExternalLink} />
           </Button>

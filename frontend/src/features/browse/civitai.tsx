@@ -32,13 +32,14 @@ import { Filters, ListingSort, ListingStrip, SaveSearch, ViewOptions } from "./c
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
-import { civitaiLink, type CivitaiLink } from "./civitai-link";
+import { civitaiLink, civitaiPage, type CivitaiLink } from "./civitai-link";
 import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
   listingName,
   listingPath,
+  mature,
   openPlace,
   period,
   place as address,
@@ -89,6 +90,12 @@ const refOf = (e: Entry): Ref =>
   "model" in e
     ? { kind: "model", id: e.model.id, name: e.model.name }
     : { kind: "media", id: e.item.id, name: mediaName(e.item) };
+
+/** An entry's page on Civitai, which a middle click or Open on Civitai opens. */
+const pageOf = (e: Entry) =>
+  "model" in e
+    ? civitaiPage(e.model.source ?? `https://civitai.com/models/${e.model.id}`, e.model.nsfw)
+    : civitaiPage(e.item.source, mature(e.item.nsfwLevel));
 
 export default function Civitai() {
   onSettled(() => {
@@ -284,11 +291,7 @@ export default function Civitai() {
       return !!saved.of(refOf(e()));
     },
     get href() {
-      const m = modelOf(e());
-      return (
-        (m ?? mediaOf(e())!).source ??
-        `https://civitai.com/${m ? "models" : "images"}/${(m ?? mediaOf(e())!).id}`
-      );
+      return pageOf(e());
     },
     onClick: (ev: MouseEvent) =>
       selected() || ev.shiftKey || ev.metaKey || ev.ctrlKey
@@ -304,7 +307,7 @@ export default function Civitai() {
     const e = held();
     if (!e) return [];
     const ref = refOf(e);
-    const url = "model" in e ? e.model.source : e.item.source;
+    const url = pageOf(e);
     const item = "item" in e ? e.item : undefined;
     const prompt = item?.generation?.prompt;
     return [

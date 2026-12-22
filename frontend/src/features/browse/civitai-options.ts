@@ -27,10 +27,12 @@ export const TYPES: Record<string, string> = {
 };
 /** Civitai's rating levels; accounts without uncensored models see PG and PG-13 only. */
 export const RATINGS: Record<string, string> = { 1: "PG", 2: "PG-13", 4: "R", 8: "X", 16: "XXX" };
-/** An item's rating by name: Civitai gives its level, or on older records a name of its own. */
-export const ratingName = (level: string) =>
-  RATINGS[level] ??
-  RATINGS[({ None: 1, Soft: 2, Mature: 4, X: 8 } as Record<string, number>)[level]!];
+/** An item's rating level: Civitai gives it, or on older records a name of its own. */
+const ratingLevel = (level: string) =>
+  ({ None: 1, Soft: 2, Mature: 4, X: 8 } as Record<string, number>)[level] ?? Number(level);
+export const ratingName = (level: string) => RATINGS[ratingLevel(level)];
+/** Whether an item is rated R or above. */
+export const mature = (level: string) => ratingLevel(level) >= 4;
 
 // Civitai's model types in plain words; the rest read as Civitai names them.
 const TYPE_NAMES: Record<string, string> = {
