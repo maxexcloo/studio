@@ -1,12 +1,10 @@
-import { For } from "solid-js";
-
 import type { TasteNote } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
 import { useRemoveNote, useSaveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
-import { Group } from "../../ui/group";
+import { Group, Preview } from "../../ui/group";
 import { Row } from "../../ui/row";
 
 /** Notes on your taste, written here or by Chat, which Dream draws on, each with Edit and Remove. */
@@ -32,7 +30,7 @@ export function Notes(props: { notes: TasteNote[] }) {
         </Button>
       }
     >
-      <For each={props.notes} fallback={<Empty>Nothing yet.</Empty>}>
+      <Preview items={props.notes} fallback={<Empty>Nothing yet.</Empty>}>
         {(note) => (
           <Row label={note.text} hint={dayLabel(note.createdAt)}>
             <Button
@@ -53,7 +51,7 @@ export function Notes(props: { notes: TasteNote[] }) {
             </Button>
           </Row>
         )}
-      </For>
+      </Preview>
     </Group>
   );
 }

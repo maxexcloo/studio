@@ -1,12 +1,12 @@
 import { Ban, Ellipsis } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
 import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
 import { useKeepRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { Group } from "../../ui/group";
+import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Row } from "../../ui/row";
@@ -14,55 +14,54 @@ import { KIND, useRefName } from "./names";
 
 const MIN_VERDICTS = 10;
 
-/** What Taste learnt from ratings, with each value's menu to like it, dislike it or mark it Never. */
-export function Learnt(props: {
-  title: string;
-  traits: TasteTrait[];
-  hint?: string;
-  action: string;
-  onAdd: (ref: TasteRef) => void;
-}) {
+type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
+
+/** A learnt value's menu: like it, dislike it or mark it Never, whichever way Studio read it. */
+function RefMenu(props: { kind: string; id: string; onAdd: Add }) {
+  const name = useRefName();
+  const label = () => name(props.kind, props.id);
+  const ref = () => ({ kind: props.kind, id: props.id });
+  return (
+    <Menu
+      label={`${label()} Actions`}
+      trigger={(p) => (
+        <Button {...p} variant="ghost" label={`More for ${label()}`}>
+          <Icon of={Ellipsis} />
+        </Button>
+      )}
+      items={[
+        {
+          label: "Add to Likes",
+          icon: <Icon of={LIKE} />,
+          onSelect: () => props.onAdd("likes", ref()),
+        },
+        {
+          label: "Add to Dislikes",
+          icon: <Icon of={DISLIKE} />,
+          onSelect: () => props.onAdd("dislikes", ref()),
+        },
+        {
+          label: "Add to Dislikes as Never",
+          icon: <Icon of={Ban} />,
+          onSelect: () => props.onAdd("dislikes", { ...ref(), never: true }),
+        },
+      ]}
+    />
+  );
+}
+
+/** What Taste learnt from ratings, each value with its menu. */
+export function Learnt(props: { title: string; traits: TasteTrait[]; hint?: string; onAdd: Add }) {
   const name = useRefName();
   return (
     <Group title={props.title} hint={props.hint}>
-      <For each={props.traits} fallback={<Empty>Nothing yet.</Empty>}>
-        {(t) => {
-          return (
-            <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
-              <Menu
-                label={`${name(t.kind, t.name)} Actions`}
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" label={`More for ${name(t.kind, t.name)}`}>
-                    <Icon of={Ellipsis} />
-                  </Button>
-                )}
-                items={[
-                  {
-                    label: props.action,
-                    icon: (
-                      <Icon
-                        of={
-                          props.action.includes("Never")
-                            ? Ban
-                            : props.action.includes("Dislike")
-                              ? DISLIKE
-                              : LIKE
-                        }
-                      />
-                    ),
-                    onSelect: () =>
-                      props.onAdd({
-                        kind: t.kind,
-                        id: t.name,
-                        never: props.action.includes("Never"),
-                      }),
-                  },
-                ]}
-              />
-            </Row>
-          );
-        }}
-      </For>
+      <Preview items={props.traits} fallback={<Empty>Nothing yet.</Empty>}>
+        {(t) => (
+          <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
+            <RefMenu kind={t.kind} id={t.name} onAdd={props.onAdd} />
+          </Row>
+        )}
+      </Preview>
     </Group>
   );
 }
@@ -77,7 +76,7 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
   return (
     <Show when={props.rates.length}>
       <Group title={props.title}>
-        <For each={sorted()}>
+        <Preview items={sorted()}>
           {(r) => (
             <Row label={name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
@@ -87,7 +86,7 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
               </span>
             </Row>
           )}
-        </For>
+        </Preview>
       </Group>
     </Show>
   );
