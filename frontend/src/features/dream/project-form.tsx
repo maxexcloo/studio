@@ -204,7 +204,7 @@ export function ProjectForm(props: {
         />
         <SwitchRow
           label="Higher Priority"
-          hint="Dream gives this project more turns."
+          hint="Gives the project twice its share of Dream's turns."
           checked={form().favoured}
           onChange={(favoured) => set({ favoured })}
         />

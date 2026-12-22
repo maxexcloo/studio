@@ -100,7 +100,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
         <p class="-mt-3 text-xs text-muted">Where Radiance finds its LoRAs.</p>
         <SwitchRow
           label="Pin"
-          hint="Never evict it for another model."
+          hint="Keeps it loaded; Radiance never unloads it for others."
           checked={pin()}
           onChange={setPin}
         />

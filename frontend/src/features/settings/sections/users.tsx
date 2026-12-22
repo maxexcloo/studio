@@ -206,7 +206,7 @@ export default function Users() {
                         ? [
                             {
                               label: "Set Password…",
-                              description: "Signs their other devices out.",
+                              description: "Signs them out everywhere.",
                               icon: <Icon of={KeyRound} />,
                               onSelect: () => setDialog({ kind: "password", account: a }),
                             },
