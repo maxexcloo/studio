@@ -230,7 +230,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	}
 	if free, _, _, ok := usage(s.cfg.Directories[d.Directory]); ok && total-offset > free {
 		const gb = 1 << 30
-		return fmt.Errorf("not enough space: the file needs %.1f GB, and the disk has %.1f GB free",
+		return fmt.Errorf("not enough space: needs %.1f GB, %.1f GB free",
 			float64(total-offset)/gb, float64(free)/gb)
 	}
 	s.update(d, func(x *Download) {
