@@ -17,7 +17,7 @@ import { bytes, count, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
-import { hasPlugin, useMe, useSignInInfo } from "../../../queries/settings";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
@@ -106,7 +106,6 @@ export default function Users() {
   const change = useAdminChange();
   const owners = useOwners();
   const me = useMe();
-  const signIn = useSignInInfo();
   const stats = (id: number) => owners.data?.find((o) => o.accountId === id);
   const items = (id: number) => (stats(id)?.images ?? 0) + (stats(id)?.videos ?? 0);
   const [dialog, setDialog] = createSignal<Dialog>();
@@ -197,7 +196,7 @@ export default function Users() {
                         icon: <Icon of={Pencil} />,
                         onSelect: () => setDialog({ kind: "rename", account: a }),
                       },
-                      ...(signIn.data?.mode === "local"
+                      ...(a.password
                         ? [
                             {
                               label: "Set Password…",

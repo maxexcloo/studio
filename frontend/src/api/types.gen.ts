@@ -3094,7 +3094,7 @@ export type StoreAccountJob = { "account": string; "accountId": number; "action"
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "streak": number; "upscales": number; "videos": number; };
 
-export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
+export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "password": boolean; "role": string; };
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 

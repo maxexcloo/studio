@@ -76,13 +76,27 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 			return
 		}
 		local := a.Auth.Mode() == "local"
+		if local && r.Method == http.MethodPatch && form.Name != nil {
+			// A local account's name is the username it signs in with, so a rename moves both.
+			form.Subject = *form.Name
+		}
 		if local && form.Subject != "" {
 			if form.Subject, err = auth.Username(form.Subject); err != nil {
 				plugin.Problem(w, http.StatusBadRequest, err.Error())
 				return
 			}
 		}
-		if local && (form.Password != nil || r.Method == http.MethodPost) {
+		if local && r.Method == http.MethodPatch && form.Name != nil {
+			*form.Name = form.Subject
+		}
+		// Beside single sign-on, only an account that already signs in with a password takes one.
+		passwords := local
+		if !local && r.Method == http.MethodPatch && form.Password != nil {
+			if passwords, err = a.Auth.HasPassword(r.Context(), target.ID); !adminResult(w, err) {
+				return
+			}
+		}
+		if passwords && (form.Password != nil || r.Method == http.MethodPost) {
 			if hash, err = auth.Hash(ptrValue(form.Password)); err != nil {
 				plugin.Problem(w, http.StatusBadRequest, err.Error())
 				return
@@ -124,6 +138,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 	if err == nil && hash != "" {
 		err = a.DB.SetPassword(r.Context(), session.Account.ID, saved.ID, hash)
+		saved.Password = true
 	}
 	if !adminResult(w, err) {
 		return

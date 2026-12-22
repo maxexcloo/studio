@@ -122,7 +122,7 @@ export default function Account() {
         >
           <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
         </Row>
-        <Row label="Name">
+        <Row label={me.data?.password ? "Username" : "Name"}>
           <span class="text-sm text-muted">{me.data?.name}</span>
           <Show when={me.data?.password}>
             <Button
