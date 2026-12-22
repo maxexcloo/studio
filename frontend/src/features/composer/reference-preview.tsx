@@ -65,7 +65,7 @@ export function ReferencePreview(props: {
                 />
               </Match>
               <Match when={kind() === "video"}>
-                <div class="relative mx-auto w-fit overflow-hidden rounded-md">
+                <div class="relative overflow-hidden rounded-md">
                   <video
                     ref={setVideo}
                     src={fileUrl({ id: id() })}
@@ -73,7 +73,7 @@ export function ReferencePreview(props: {
                     loop
                     playsinline
                     aria-label="Reference Preview"
-                    class="block max-h-160 max-w-full"
+                    class="block max-h-160 w-full object-contain"
                     onClick={(e) => {
                       const v = e.currentTarget;
                       if (v.paused) play(v);

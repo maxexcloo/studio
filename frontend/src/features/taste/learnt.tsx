@@ -6,6 +6,7 @@ import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -57,7 +58,7 @@ export function Learnt(props: {
   title: string;
   traits: TasteTrait[];
   hint?: string;
-  /** An action on the whole list, which then shows while the list is empty too. */
+  /** An action on the whole list; the list then keeps its card while empty, as Notes does. */
   action?: JSX.Element;
   onAdd: Add;
 }) {
@@ -69,7 +70,7 @@ export function Learnt(props: {
       hint={props.hint}
       empty={!props.traits.length && !action() && "Nothing yet."}
     >
-      <Preview items={props.traits} action={action()}>
+      <Preview items={props.traits} fallback={<Empty>Nothing yet.</Empty>} action={action()}>
         {(t) => (
           <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
             <RefMenu kind={t.kind} id={t.name} onAdd={props.onAdd} />
