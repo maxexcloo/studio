@@ -90,7 +90,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     return [
       versions.compare(m),
       {
-        label: "Recreate Upscale",
+        label: "Run Again",
         icon: <Icon of={RefreshCw} />,
         disabled: !u || !engines(m).length,
         onSelect: () => {

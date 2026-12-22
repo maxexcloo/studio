@@ -2,6 +2,7 @@ import { Ellipsis } from "lucide";
 
 import type { TasteNote } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { useRemoveNote, useSaveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
@@ -15,6 +16,21 @@ import { Row } from "../../ui/row";
 export function Notes(props: { notes: TasteNote[] }) {
   const save = useSaveNote();
   const remove = useRemoveNote();
+  const me = useMe();
+  // Names only the plugins that are on.
+  const hint = () => {
+    const chat = hasPlugin(me, "chat"),
+      dream = hasPlugin(me, "dream");
+    const readers =
+      dream && chat
+        ? "Dream reads the latest two and Chat the latest five"
+        : dream
+          ? "Dream reads the latest two"
+          : chat && "Chat reads the latest five";
+    return `What you${chat ? " or Chat" : ""} noted about your taste.${
+      readers ? ` Where Taste applies, ${readers}.` : ""
+    }`;
+  };
   const write = (note?: TasteNote) =>
     askText({
       title: note ? "Edit Note" : "New Note",
@@ -25,10 +41,7 @@ export function Notes(props: { notes: TasteNote[] }) {
       run: (text) => save.mutate({ id: note?.id, text }),
     });
   return (
-    <Group
-      title="Notes"
-      hint="What you or Chat noted about your taste. Where Taste applies, Dream reads the latest two and Chat the latest five."
-    >
+    <Group title="Notes" hint={hint()}>
       <Preview
         items={props.notes}
         fallback={<Empty>Nothing yet.</Empty>}

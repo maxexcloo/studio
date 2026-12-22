@@ -12,6 +12,7 @@ import {
   useStopBenchmark,
 } from "../../../queries/admin";
 import { useModels } from "../../../queries/models";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { chooseMany } from "../../../ui/dialogs";
@@ -51,6 +52,7 @@ const TESTS: Record<StoreSuite, string> = {
 export default function Performance() {
   const [days, setDays] = createSignal("30");
   const performance = usePerformance(() => Number(days()));
+  const me = useMe();
   const fleet = () =>
     (performance.data?.fleet ?? []).filter((f) => fleetTimes(f).some(([, value]) => value));
   return (
@@ -68,7 +70,9 @@ export default function Performance() {
       </PageControls>
       <Group
         title="Averages"
-        hint="Generation times include any wait at Radiance or the cloud. Samples are kept for 30 days."
+        hint={`Generation times include any wait at Radiance${
+          hasPlugin(me, "cloud") ? " or the cloud" : ""
+        }. Samples are kept for 30 days.`}
         empty={!performance.data?.models?.length && "No runs in this period."}
       >
         <StatTable

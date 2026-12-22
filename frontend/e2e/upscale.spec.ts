@@ -82,8 +82,8 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
     new RegExp(`/api/media/${imagesr!.id}/file`),
   );
 
-  // Recreate Upscale runs the shown one again, and its result shows.
-  await pickInMenu(page, "Recreate Upscale");
+  // Run Again runs the shown one again, and its result shows.
+  await pickInMenu(page, "Run Again");
   await expect.poll(async () => (await upscales()).length).toBe(3);
   const [again] = await upscales();
   expect(again!.model).toBe("fixture-imagesr");

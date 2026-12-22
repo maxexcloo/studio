@@ -4,13 +4,13 @@ package library
 // Each is seeded as a Library record that can be edited and restored (seedTemplates).
 var systemTemplates = []Template{
 	// Improve Prompt
-	{ID: "improve:tidy", Name: "Tidy", Description: "Clean up wording without adding details.", Kind: "improve",
+	{ID: "improve:tidy", Name: "Tidy", Description: "Cleans up wording, adds nothing.", Kind: "improve",
 		Instruction: `Clean up spelling, grammar, and phrasing, and format the prompt for the model's guide. Merge loose notes and corrections into one coherent request, letting later notes override earlier ones and describing each subject once. Keep every subject, detail, style, and quoted text exactly as given, and add nothing new.`},
-	{ID: "improve:enhance", Name: "Enhance", Description: "Make existing details concrete.", Kind: "improve",
+	{ID: "improve:enhance", Name: "Enhance", Description: "Makes what's there specific.", Kind: "improve",
 		Instruction: `Keep the exact subject, setting, action, and style, and make what is already implied concrete and renderable: sharpen materials, light direction, physical contact, and framing. Add at most three grounded visual details that belong to the existing scene, never new subjects or unrelated twists.`},
-	{ID: "improve:creative", Name: "Creative", Description: "A bold scene from a short idea.", Kind: "improve",
+	{ID: "improve:creative", Name: "Creative", Description: "Builds a vivid scene.", Kind: "improve",
 		Instruction: `Keep the requested subject, action, and any named style, then make daring art-direction choices for everything left open: an unexpected but fitting location with tactile details, a striking light source, a confident camera angle, and a distinctive palette and mood. Catch the subject in a charged, specific moment, and choose the take a person would stop scrolling for over the obvious default. Keep it one cohesive scene without competing subjects.`},
-	{ID: "improve:fix", Name: "Fix Issues", Description: "Clarify counts, hands and text.", Kind: "improve",
+	{ID: "improve:fix", Name: "Fix Issues", Description: "Clarifies counts, hands and text.", Kind: "improve",
 		Instruction: `Resolve ambiguities that image models mishandle: exact counts, which hand holds or touches what, left-and-right placement, clear spatial separation, and clean silhouettes. Quote any text meant to appear verbatim and state where and how it is rendered. Leave the subject, style, and mood unchanged.`},
 
 	// Animate

@@ -200,7 +200,12 @@ function Entry(props: {
           typed={0.01}
           initial={props.info?.strength}
         />
-        <Show when={!range() && (props.lora.strength > 1.5 || props.lora.strength < 0)}>
+        <Show
+          when={
+            !range() &&
+            (props.lora.strength > 1.5 || (props.lora.strength < 0 && !props.info?.slider))
+          }
+        >
           <p class="text-xs text-warning">Strengths outside 0–1.5 often break the picture.</p>
         </Show>
         <Show when={words().length}>

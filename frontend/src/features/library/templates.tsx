@@ -9,7 +9,7 @@ import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
 import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
-import { isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -21,7 +21,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
-import { TYPES } from "./fields";
+import { typesFor } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, savedLine } from "./parts";
 
@@ -89,11 +89,15 @@ export function Templates() {
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
+  const types = () => typesFor((id) => hasPlugin(me, id));
+  const has = (kind: string) => types().some((t) => t.value === kind);
   const groups = createMemo(() =>
-    TYPES.map((k) => ({
-      title: k.label,
-      rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
-    })).filter((g) => g.rows.length),
+    types()
+      .map((k) => ({
+        title: k.label,
+        rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
+      }))
+      .filter((g) => g.rows.length),
   );
   const revealed = useRevealed(groups, (g) => g.rows);
   const meta = (e: LibraryEntry) =>
@@ -130,7 +134,10 @@ export function Templates() {
               variant="secondary"
               onClick={() =>
                 openEditor({
-                  entry: { ...blank("styles"), data: { kind: "improve", instruction: "" } },
+                  entry: {
+                    ...blank("styles"),
+                    data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
+                  },
                   isNew: true,
                 })
               }
@@ -162,7 +169,14 @@ export function Templates() {
             <FilterFacets
               facets={[
                 { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-                { title: "Used In", value: menuOf(), options: MENUS, onChange: setMenuOf },
+                {
+                  title: "Used In",
+                  value: menuOf(),
+                  options: MENUS.filter((m) =>
+                    has(m.value === "edit" || m.value === "recreate" ? "change" : m.value),
+                  ),
+                  onChange: setMenuOf,
+                },
                 ...(anyModifier()
                   ? [
                       {

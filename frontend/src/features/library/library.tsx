@@ -39,7 +39,8 @@ type Section = {
   /** Studio-agent's files, listed only where the deployment runs it. */
   agent?: boolean;
   feature?: string;
-  plugin?: string;
+  /** Shown while any of these plugins is on. */
+  plugins?: string[];
 };
 const of = <M,>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
@@ -79,7 +80,7 @@ const SECTIONS: Section[] = [
       (m) => m.Projects,
     ),
     group: "Yours",
-    plugin: "dream",
+    plugins: ["dream"],
   },
   {
     id: "suggestions",
@@ -90,7 +91,7 @@ const SECTIONS: Section[] = [
       (m) => m.Suggestions,
     ),
     group: "Yours",
-    plugin: "dream",
+    plugins: ["dream"],
   },
   {
     id: "taste",
@@ -98,7 +99,7 @@ const SECTIONS: Section[] = [
     icon: Sparkles,
     view: lazy(() => import("../taste/taste")),
     group: "Yours",
-    plugin: "taste",
+    plugins: ["taste"],
   },
 ];
 const [last, saveLast] = persisted("library", { section: "models" });
@@ -116,7 +117,7 @@ export default function Library() {
         (!s.admin || me.data?.role === "administrator") &&
         (!s.agent || deployment.data?.agent) &&
         (!s.feature || me.data?.access.features?.[s.feature] !== false) &&
-        (!s.plugin || hasPlugin(me, s.plugin)),
+        (!s.plugins || s.plugins.some((id) => hasPlugin(me, id))),
     );
   const current = createMemo(
     () => visible().find((s) => s.id === (params.section ?? last.section)) ?? visible()[0],

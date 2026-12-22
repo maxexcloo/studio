@@ -15,7 +15,9 @@ import {
 } from "../data/plugins/chat/queries";
 import { optimistic, queryClient } from "./client";
 import { onEvent } from "./events";
+import { gated } from "./gate";
 import { useModels } from "./models";
+import { hasPlugin, useMe } from "./settings";
 
 /** A chat model; `images` says its card reads images, `documents` that it reads PDFs, `reasoning` that it thinks before replying, and `member` marks a pool's member, which a picker leaves out. */
 export type ChatModel = {
@@ -40,10 +42,17 @@ export const useChat = (id: () => string) =>
     const options = chatQueries.conversation(id());
     return { ...options, enabled: id() !== "new" };
   });
+/** Chat's models, asked for only while Chat runs: without it there are none, no default and no vision. */
+const useModelsAnswer = () => {
+  const me = useMe();
+  return () =>
+    gated(chatQueries.models(), hasPlugin(me, "chat"), { data: null, default: "", vision: false });
+};
 /** Radiance's chat models by name, then the Cloud plugin's. */
-export const useChatModels = () =>
-  useQuery(() => ({
-    ...chatQueries.models(),
+export const useChatModels = () => {
+  const models = useModelsAnswer();
+  return useQuery(() => ({
+    ...models(),
     select: (r) =>
       (r.data ?? []).flatMap((card) => {
         const c = card as {
@@ -68,6 +77,7 @@ export const useChatModels = () =>
           : [];
       }) as ChatModel[],
   }));
+};
 /** A chat model's family as model menus head it: Cloud, its Radiance family, else Other. */
 export function useChatFamily() {
   const models = useModels();
@@ -75,11 +85,15 @@ export function useChatFamily() {
     m.cloud ? "Cloud" : (models.data?.find((x) => x.id === m.id)?.familyName ?? "Other");
 }
 /** The text model writers and new chats use when nobody chose one: Studio's text default, else assistant.model, else a loaded one. */
-export const useTextModel = () =>
-  useQuery(() => ({ ...chatQueries.models(), select: (r) => r.default }));
+export const useTextModel = () => {
+  const models = useModelsAnswer();
+  return useQuery(() => ({ ...models(), select: (r) => r.default }));
+};
 /** Whether the assistant has a model that reads images, which Inspect Image needs. */
-export const useReadsImages = () =>
-  useQuery(() => ({ ...chatQueries.models(), select: (r) => r.vision }));
+export const useReadsImages = () => {
+  const models = useModelsAnswer();
+  return useQuery(() => ({ ...models(), select: (r) => r.vision }));
+};
 /** The IDs of the items a chat has made. */
 export const chatResults = (id: string) => ({
   queryKey: ["plugin", "chat", "results", id],
