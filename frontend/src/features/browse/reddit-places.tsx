@@ -69,9 +69,25 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
       props.reddit
         .feeds()
         .toSorted((a, b) => a.name.localeCompare(b.name))
-        .map((f) =>
-          row(feedPlace(f), f.name, f.user ? User : Layers, f.user ? 0 : f.subreddits?.length),
-        ),
+        .map((f) => {
+          const subs = f.user ? [] : (f.subreddits ?? []);
+          const whole = row(feedPlace(f), f.name, f.user ? User : Layers, subs.length);
+          if (subs.length < 2) return whole;
+          // A feed of several opens whole, or one subreddit at a time.
+          return {
+            label: f.name,
+            icon: whole.icon,
+            hint: whole.hint,
+            items: [
+              { ...whole, label: "Open Feed", icon: undefined, hint: undefined },
+              ...subs.map((name, i) => ({
+                ...row(`/r/${name}`, `r/${name}`, Rss),
+                icon: undefined,
+                divider: !i,
+              })),
+            ],
+          };
+        }),
     ),
     ...titled(
       "Subreddits",
