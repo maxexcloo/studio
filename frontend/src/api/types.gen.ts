@@ -300,6 +300,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/preferences": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: StorePreferences;
+    transport: "json";
+  };
   "DELETE /api/prompts": {
     params: Record<string, never>;
     query: { "field"?: string; };
@@ -1226,6 +1234,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: Array<StorePromptRecord> | null;
+    transport: "json";
+  };
+  "GET /api/prompts/count": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "count": number; };
     transport: "json";
   };
   "GET /api/queue": {

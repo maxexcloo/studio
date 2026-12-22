@@ -2,17 +2,20 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { api } from "../../../api/client";
 import { touchOnly } from "../../../lib/viewport";
+import { useForgetRecent, usePromptCount } from "../../../queries/composer";
 import {
   changePassword,
   hasPlugin,
   isAdmin,
   useMe,
   usePreferences,
+  useResetPreferences,
   useSavePreferences,
   useSetUncensored,
   useSignInInfo,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
+import { confirmAction } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
@@ -30,6 +33,9 @@ export default function Account() {
   const save = useSavePreferences();
   const enhance = useEnhance();
   const uncensored = useSetUncensored();
+  const recent = usePromptCount();
+  const forget = useForgetRecent();
+  const reset = useResetPreferences();
   const [changing, setChanging] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const admin = () => isAdmin(me);
@@ -59,6 +65,25 @@ export default function Account() {
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
         />
+        <Row label="Recent Prompts">
+          <span class="text-sm text-muted tabular-nums">{recent.data?.count}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!recent.data?.count}
+            onClick={() =>
+              confirmAction({
+                title: "Forget Recent Prompts",
+                action: "Forget",
+                body: "Your recent prompts are forgotten. Pinned ones stay.",
+                danger: true,
+                run: () => forget.mutate(),
+              })
+            }
+          >
+            Forget
+          </Button>
+        </Row>
         <Show when={!touchOnly}>
           <SwitchRow
             label="Enter to Generate"
@@ -116,6 +141,25 @@ export default function Account() {
         </Show>
       </Group>
       <Sessions />
+      <Group title="Danger Zone">
+        <Row label="Reset All Settings">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              confirmAction({
+                title: "Reset All Settings",
+                action: "Reset",
+                body: "Your Appearance, Defaults and other settings return to Studio's defaults. Your gallery, chats and library stay.",
+                danger: true,
+                run: () => reset.mutate(),
+              })
+            }
+          >
+            Reset
+          </Button>
+        </Row>
+      </Group>
       {/* Each opening starts with empty fields; it stays mounted while closing. */}
       <Show when={opened()} keyed>
         {(_run) => <ChangePassword open={changing()} onDone={() => setChanging(false)} />}

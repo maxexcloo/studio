@@ -156,6 +156,12 @@ export const useSavePreferences = () => {
     ),
   };
 };
+/** Puts the account's own settings back to their defaults. */
+export const useResetPreferences = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("DELETE /api/preferences"),
+    onSuccess: (prefs) => queryClient.setQueryData(keys.preferences, prefs),
+  }));
 export const useSaveSetting = () => {
   const save = useMutation(() => ({
     mutationFn: ({ key, value }: { key: string; value: HttpapiAppSetting["value"] }) =>

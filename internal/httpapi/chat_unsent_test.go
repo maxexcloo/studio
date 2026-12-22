@@ -35,3 +35,21 @@ func TestChatKeepsUnsentMessagesOnTheAccount(t *testing.T) {
 		t.Fatalf("new chat's draft and model saved as %+v", prefs)
 	}
 }
+
+// Reset All Settings puts the account's settings back and keeps what isn't one, such as an unsent message.
+func TestResetPreferencesKeepsTheUnsentMessage(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := libraryStudio(t, upstream.URL)
+	request(t, f, "PATCH", "/api/preferences", `{"chatDraft":"Next idea","imageCount":3,"tileCaptions":true}`, nil, 200).Body.Close()
+	request(t, f, "DELETE", "/api/preferences", "", nil, 200).Body.Close()
+	got := readJSON[struct {
+		ChatDraft    string
+		ImageCount   int
+		TileCaptions bool
+	}](t, request(t, f, "GET", "/api/preferences", "", nil, 200))
+	if got.ChatDraft != "Next idea" || got.ImageCount != 0 || got.TileCaptions {
+		t.Fatalf("reset left %+v", got)
+	}
+}

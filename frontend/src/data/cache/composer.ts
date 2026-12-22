@@ -12,6 +12,7 @@ export type PromptField = "negative" | "prompt";
 
 export const composerKeys = {
   prompts: (field: PromptField, search: string) => ["prompts", field, search],
+  promptCount: ["prompt-count"],
   promptLists: ["prompts"],
   references: ["references"],
   work: ["work"],
@@ -26,6 +27,12 @@ export const composerQueries = {
           query: search ? { field, q: search } : { field },
         }),
       queryKey: composerKeys.prompts(field, search),
+    }),
+  /** How many recent prompts and negative prompts the account keeps, pinned ones aside. */
+  promptCount: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/prompts/count"),
+      queryKey: composerKeys.promptCount,
     }),
   references: () =>
     infiniteQueryOptions({
@@ -48,6 +55,7 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
     case "prompt.changed":
     case "prompt.removed":
       void client.invalidateQueries({ queryKey: composerKeys.promptLists });
+      void client.invalidateQueries({ queryKey: composerKeys.promptCount });
       break;
     case "reference.saved":
     case "reference.deleted":
