@@ -5,6 +5,7 @@ import {
   importFeeds,
   listingPath,
   memberOf,
+  placeKind,
   placeLabel,
   redditLink,
   type Listing,
@@ -90,4 +91,11 @@ test("Feeds export as lines that import again, adding to a feed of the same name
     name: "pics & art",
     subreddits: ["pics", "art"],
   });
+});
+
+test("Each kind of place keeps a sort of its own", () => {
+  expect(placeKind("")).toBe("front");
+  expect(placeKind("/r/all")).toBe("front");
+  expect(placeKind("/r/pics+birds")).toBe("subreddit");
+  expect(placeKind("/user/robin/submitted")).toBe("user");
 });
