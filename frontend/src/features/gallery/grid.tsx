@@ -90,27 +90,39 @@ export function Grid(props: GridProps) {
   const shown = () => desktop() || props.scroller() === documentScroller();
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
-  let font = 0;
+  let font = 0,
+    made: readonly unknown[] = [];
   const built = createMemo((prev?: Layout) => {
     if (!width()) return EMPTY;
     if (prev?.rows.length && !shown()) return prev;
     // Lines measured in the fallback font are measured afresh.
     const kept = font === (font = fonts()) ? prev : undefined;
-    const args = [
+    const from = [
       cells(),
       width(),
       props.columns,
       props.days ? scaled(HEADING[desktop() ? 1 : 0]) : 0,
       lines(),
       compactDays(),
-      kept,
-      lineRows,
-      // The view's top in the grid: changes above it keep the tiles after them as they were. A
-      // jump's newer pages arrive above it even at its top.
-      Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0),
-      { gap: tileGap(), line: scaled(LINE), square: !desktop() },
+      tileGap(),
+      scaled(LINE),
+      desktop(),
     ] as const;
-    return untrack(() => layout(...args));
+    // Shown again with nothing changed, it stands: laying it out afresh would read the scroller,
+    // forcing a layout as its page arrives.
+    if (kept && from.every((value, i) => value === made[i])) return kept;
+    made = from;
+    const [all, wide, columns, heading, held, compact, gap, line, large] = from;
+    // The view's top in the grid: changes above it keep the tiles after them as they were. A
+    // jump's newer pages arrive above it even at its top.
+    const top = Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0);
+    return untrack(() =>
+      layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
+        gap,
+        line,
+        square: !large,
+      }),
+    );
   });
   const rows = () => built().rows;
   const pin = createHeldPlace(

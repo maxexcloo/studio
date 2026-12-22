@@ -12,6 +12,7 @@ import {
   type Component,
 } from "solid-js";
 
+import { touchOnly } from "../../lib/viewport";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Gallery } from "../gallery/gallery";
@@ -63,6 +64,7 @@ export function PageStack() {
     setVisited((v) => [...v, p]);
     flush();
   };
+  let swipe: ReturnType<typeof pageSwipe> | undefined;
   // The pages either side, one an idle moment.
   createEffect(
     () => {
@@ -77,7 +79,9 @@ export function PageStack() {
       const next = ([p, ...rest]: Page[]) => {
         if (!p) return;
         cancel = whenIdle(() => {
-          mount(p);
+          if (!touchOnly) mount(p);
+          // A touch screen draws it beside the shown page too; asked again while the pages move.
+          else if (!swipe!.ready(p)) return next([p, ...rest]);
           next(rest);
         });
       };
@@ -85,7 +89,6 @@ export function PageStack() {
       return () => cancel();
     },
   );
-  let swipe: ReturnType<typeof pageSwipe> | undefined;
   createEffect(page, (_, was) => swipe?.changed(was));
   return (
     <div
@@ -99,35 +102,30 @@ export function PageStack() {
       class="page-stack relative min-h-0 flex-1 touch-pan-y overflow-x-clip"
     >
       <For each={pages()}>
-        {(s, i) => {
-          const near = () => Math.abs(i() - pages().indexOf(page())) <= 1;
-          return (
-            <section
-              aria-label={TABS[s].label}
-              class={[
-                "page-view absolute inset-0 flex flex-col",
-                // Immediate neighbours keep their painted layers warm so swiping into them does not
-                // flash blank; further pages skip layout and paint until reached.
-                {
-                  "invisible [overflow-anchor:none]": s !== page(),
-                  "[content-visibility:hidden]": !near(),
-                },
-              ]}
-              inert={s !== page()}
-            >
-              <Show when={visited().includes(s) || ahead().includes(s)}>
-                <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
-                  <Guard what={TABS[s].label} class="h-full justify-center">
-                    <Dynamic component={VIEWS[s]} />
-                    <Show when={s === "chat" || s === "dream" || s === "iterate"}>
-                      <Warm />
-                    </Show>
-                  </Guard>
-                </Loading>
-              </Show>
-            </section>
-          );
-        }}
+        {(s) => (
+          <section
+            aria-hidden={`${s !== page()}`}
+            aria-label={TABS[s].label}
+            class={[
+              "page-view absolute inset-0 flex flex-col",
+              // Hidden pages skip style, layout and paint, but for those a swipe draws beside the
+              // shown one (`data-peek`).
+              { "invisible [content-visibility:hidden] [overflow-anchor:none]": s !== page() },
+            ]}
+            inert={s !== page()}
+          >
+            <Show when={visited().includes(s) || ahead().includes(s)}>
+              <Loading fallback={<LoadingState label={`Loading ${TABS[s].label}`} />}>
+                <Guard what={TABS[s].label} class="h-full justify-center">
+                  <Dynamic component={VIEWS[s]} />
+                  <Show when={s === "chat" || s === "dream" || s === "iterate"}>
+                    <Warm />
+                  </Show>
+                </Guard>
+              </Loading>
+            </Show>
+          </section>
+        )}
       </For>
     </div>
   );

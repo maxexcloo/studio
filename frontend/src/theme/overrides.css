@@ -169,6 +169,8 @@ html[data-scroll="page"] .page-view:is(:not([inert]), [data-peek]) {
   background: var(--background);
   visibility: visible;
   content-visibility: visible;
+  /* Out of view until the swipe moves it. */
+  transform: translate3d(calc(100% + 1rem), 0, 0);
 }
 html[data-scroll="page"] .page-view[data-peek] {
   position: fixed;

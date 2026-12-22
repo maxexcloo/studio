@@ -52,7 +52,7 @@ export function pageSwipe(
     step = 0,
     active = false,
     opening = false;
-  const beside = new Map<number, { el: HTMLElement; undo: () => void }>();
+  const beside = new Map<number, { el: HTMLElement; top?: number; undo: () => void }>();
   let release: (() => void) | undefined;
 
   const el = (p: Page) => stack.children[pages().indexOf(p)] as HTMLElement;
@@ -75,31 +75,40 @@ export function pageSwipe(
   const shift = (e: HTMLElement, x: number) =>
     (e.style.transform = `translate3d(${Math.round(x * 100) / 100}px, 0, 0)`);
 
-  /** Draws the page `i` along from home beside it, scrolled to `top` or where it was left. */
+  /** Scrolls the page drawn `i` along from home to `top` or where it was left, its fixed parts held in view. */
+  const seat = (i: number, top?: number) => {
+    const b = beside.get(i);
+    if (!b || desktop()) return;
+    const p = row[home + i]!;
+    const target =
+      top ?? placeOf(key(p)) ?? (p === "chat" || p === "iterate" ? b.el.scrollHeight : 0);
+    if (b.el.scrollTop !== target) b.el.scrollTop = target;
+    const actual = b.el.scrollTop;
+    if (actual === b.top) return;
+    b.undo();
+    b.top = actual;
+    b.undo = holdFixed(b.el, actual, -actual);
+  };
+  /** Draws the page `i` along from home beside it, out of view until it is moved. */
   const show = (i: number, top?: number) => {
     const p = row[home + i];
     if (!i || !p || beside.has(i)) return;
     h.mount(p);
     const e = rowEls[home + i] ?? el(p);
     e.dataset.peek = e.dataset.slide = "";
-    let undo = () => {};
-    if (!desktop()) {
-      const saved = top ?? placeOf(key(p));
-      const targetTop = saved ?? (p === "chat" || p === "iterate" ? e.scrollHeight : 0);
-      if (e.scrollTop !== targetTop) e.scrollTop = targetTop;
-      const actual = e.scrollTop;
-      undo = holdFixed(e, actual, -actual);
-    }
-    beside.set(i, { el: e, undo });
+    beside.set(i, { el: e, undo: () => {} });
+    seat(i, top);
   };
-  const hide = () => {
-    for (const { el: e, undo } of beside.values()) {
+  /** Puts the pages beside back; `park` leaves those next to home drawn out of view for the next swipe. */
+  const hide = (park: boolean) => {
+    for (const [i, { el: e, undo }] of beside) {
+      e.style.transform = "";
+      if (park && Math.abs(i) === 1) continue;
       undo();
       delete e.dataset.peek;
       delete e.dataset.slide;
-      e.style.transform = "";
+      beside.delete(i);
     }
-    beside.clear();
   };
 
   /** The indicator between the tabs of the two pages in view, stretching at either end. */
@@ -124,7 +133,7 @@ export function pageSwipe(
     place,
     rest: (i) => {
       const p = row[home + i]!;
-      if (!i) return clear();
+      if (!i) return clear(touchOnly);
       opening = true;
       if (!desktop() && leaving()?.page !== p) keepPlace(key(p), beside.get(i)!.el.scrollTop);
       h.open(path(p));
@@ -156,9 +165,9 @@ export function pageSwipe(
       e.style.transform = "";
     };
   };
-  const clear = () => {
+  const clear = (park = false) => {
     slider.stop();
-    hide();
+    hide(park);
     release?.();
     release = undefined;
     opening = false;
@@ -220,9 +229,11 @@ export function pageSwipe(
       const measuredWidth = stack.clientWidth;
       const rect = desktop() ? undefined : el(page()).getBoundingClientRect();
       arrange(pages(), 0, 0, measuredWidth);
-      lift(rect);
       const dir = dx > 0 ? -1 : 1;
       show(dir);
+      // One drawn ahead may have filled since; read before the lift writes.
+      seat(dir);
+      lift(rect);
       const b = beside.get(dir);
       if (b) shift(b.el, dir * step);
       slider.grab();
@@ -234,11 +245,26 @@ export function pageSwipe(
   });
 
   return {
+    /**
+     * Draws `p`, a page next to the shown one, beside it out of view, so a swipe finds it laid out
+     * and painted and only has to move it. False while the pages move.
+     */
+    ready(p: Page) {
+      if (active) return false;
+      arrange(pages());
+      show(row.indexOf(p) - home);
+      return true;
+    },
     /** The page has changed from `was`: by a swipe coming to rest, a tab or a link. */
     changed(was: Page | undefined) {
+      // A swipe's page leaves its place beside before the change's effects measure it, so the
+      // frame lays out once.
+      const landed = opening;
+      if (landed) clear();
       // After every effect of the change and before it is painted, so the new page takes the
       // window, its place and the swipe's in one frame.
       queueMicrotask(() => {
+        if (landed) return restoreNow();
         if (was && !opening && leaving() && stack.clientWidth) return slide(was);
         const slid = active;
         clear();
