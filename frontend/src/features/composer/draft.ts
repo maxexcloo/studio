@@ -381,11 +381,11 @@ export const stageRecreation = (id: number, r: ChatRecreation, image: boolean) =
     parentId: id,
   });
 
-/** The picture a reference takes from an item: an image as it is, a video as its last frame. */
-export async function referenceOf(m: StoreMedia) {
+/** The picture a reference takes from an item: an image as it is, a video as its frame at `at`, or its last. */
+export async function referenceOf(m: StoreMedia, at = Infinity) {
   if (m.kind !== "video") return m.id;
   const frame = await api.request("POST /api/reference-assets/from-gallery", {
-    body: { mediaId: m.id, at: Math.max(0, m.duration - 0.1) },
+    body: { mediaId: m.id, at: Math.max(0, Math.min(at, m.duration - 0.1)) },
   });
   return frame.id;
 }
@@ -406,8 +406,8 @@ export const droppedReference = async (id: number) => referenceOf(await fetchIte
 export const referenceFailed = () => void toast.error("Couldn't add the reference.");
 
 /** Adds an item (a video as a frame) as a reference to the draft. */
-export async function addItemReference(m: StoreMedia) {
-  addReference(await referenceOf(m));
+export async function addItemReference(m: StoreMedia, at?: number) {
+  addReference(await referenceOf(m, at));
 }
 
 /** Edit in Composer: the image draft, on `model` if given, edits the item's picture (a video's last frame). */

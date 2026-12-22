@@ -158,7 +158,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ).catch(referenceFailed),
         );
       },
-      referenceInComposer: (m) => compose(() => void addItemReference(m).catch(referenceFailed)),
+      // In the viewer a video gives the frame showing.
+      referenceInComposer: (m) =>
+        compose(() => void addItemReference(m, options.frameAt?.()).catch(referenceFailed)),
     }),
     recreate: useRecreateMenu({
       jobs,
