@@ -73,6 +73,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences. Only when the user asks."},
 		},
 		Migrations: migrations,
+		Taste:      &plugin.Taste{Never: s.never},
 		Events:     []string{"changed", "vectors", "refreshing"},
 		Tasks:      []func(context.Context){s.worker},
 		Routes: []plugin.Route{

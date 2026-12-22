@@ -156,7 +156,7 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   await expect(page.getByRole("button", { name: `Chat: ${title}`, exact: true })).toBeVisible();
 });
 
-test("A chat attaches to a project from its menu, and the project lists it with Detach @shared", async ({
+test("A chat attaches to a project from its menu, and the project lists it with Remove @shared", async ({
   page,
   request,
   seeded,
@@ -171,7 +171,7 @@ test("A chat attaches to a project from its menu, and the project lists it with 
   const sheet = page.getByRole("dialog", { name: "Project", exact: true });
   const row = sheet.getByRole("listitem").filter({ hasText: title });
   await expect(row.getByRole("link", { name: title, exact: true })).toBeVisible();
-  await row.getByRole("button", { name: "Detach", exact: true }).click();
+  await row.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(row).toHaveCount(0);
 });
 

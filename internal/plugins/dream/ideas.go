@@ -791,13 +791,8 @@ func aspectRatio(ratio float64) string {
 }
 
 func (b builder) projectIdea(p project) (card, error) {
-	prompt := p.Brief.Description
-	if p.Brief.Styles != "" {
-		prompt += "\nStyle: " + p.Brief.Styles
-	}
-	if p.Brief.Avoid != "" {
-		prompt += "\nAvoid: " + p.Brief.Avoid
-	}
+	// The card's prompt opens with the description itself, unlabelled.
+	prompt := strings.TrimPrefix(strings.Join(p.Brief.lines(), "\n"), "Brief: ")
 	models := b.models
 	if len(p.Constraints.Models) > 0 {
 		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool { return !slices.Contains(p.Constraints.Models, m) })

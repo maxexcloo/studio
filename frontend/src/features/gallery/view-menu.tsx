@@ -100,10 +100,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       divider: i === 0,
       label: l,
       description: ABOUT[v],
-      hint: (v === "comparisons"
-        ? ready(comparisons)
-        : ready(pages)?.[v === "runs" ? "runs" : page!]
-      )?.toString(),
+      hint: (v === "comparisons" ? ready(comparisons) : ready(pages)?.[page!])?.toString(),
       checked: c().view === v && !c().saved,
       onSelect: () => {
         go(v);

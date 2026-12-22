@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -42,6 +43,19 @@ func (s *service) chats(w http.ResponseWriter, r *http.Request, a store.Account)
 	if replyError(w, err) {
 		plugin.JSON(w, http.StatusOK, map[string][]attachedChat{"chats": list})
 	}
+}
+
+// chatDeleted detaches a deleted chat from its project, off the publisher's path.
+func (s *service) chatDeleted(account int64, payload any) {
+	deleted, _ := payload.(map[string]string)
+	go func() {
+		if err := s.Store.Write(s.Context, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(s.Context, "DELETE FROM dream_chats WHERE account_id=? AND chat_id=?", account, deleted["id"])
+			return err
+		}); err != nil {
+			slog.Error("Dream could not detach a deleted chat", "error", err)
+		}
+	}()
 }
 
 // attachChat attaches one of the account's chats to one of its projects, moving it from any other.
@@ -90,7 +104,7 @@ func (s *service) detachChat(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // ChatBrief is what a chat attached to a project keeps to, as lines for Chat's system prompt:
-// the project's brief, favourite LoRAs and limits. It is empty for a chat attached to none.
+// the project's brief, preferred LoRAs and limits. It is empty for a chat attached to none.
 func ChatBrief(ctx context.Context, db *store.Store, account int64, chat string) (string, error) {
 	var p project
 	err := db.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -104,14 +118,12 @@ func ChatBrief(ctx context.Context, db *store.Store, account int64, chat string)
 	if err != nil {
 		return "", err
 	}
-	lines := []string{"This chat belongs to the person's project " + p.Name + ". Keep every generation to its brief unless they ask otherwise:", "Brief: " + p.Brief.Description}
+	lines := append([]string{"This chat belongs to the person's project " + p.Name + ". Keep every generation to its brief unless they ask otherwise:"}, p.Brief.lines()...)
 	add := func(label, value string) {
 		if value != "" {
 			lines = append(lines, label+": "+value)
 		}
 	}
-	add("Style", p.Brief.Styles)
-	add("Avoid", p.Brief.Avoid)
 	add("Preferred LoRAs, best first", strings.Join(p.Brief.LoRAs, ", "))
 	add("Use only these models", strings.Join(p.Constraints.Models, ", "))
 	add("Use only these aspect ratios", strings.Join(p.Constraints.Aspects, ", "))

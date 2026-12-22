@@ -103,13 +103,29 @@ func (s *service) libraryExport(w http.ResponseWriter, r *http.Request) {
 	s.Library.Export(w, r, account)
 }
 
-func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
+func (s *service) uploadLink(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	p, ok := ctx.Value(authKey{}).(principal)
 	if !ok || p.account.ID != a.ID {
 		return nil, store.ErrForbidden
 	}
-	return map[string]string{"url": s.transferLink(p, "upload", rand.Text(), 15*time.Minute),
-		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body; search with origins upload finds it."}, nil
+	var args struct{ Upload string }
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if args.Upload != "" {
+		found, err := s.Store.IngestedMedia(ctx, a.ID, []string{"mcp:" + args.Upload})
+		if err != nil {
+			return nil, err
+		}
+		id, ok := found["mcp:"+args.Upload]
+		if !ok {
+			return nil, plugin.ToolError{Message: "Nothing has been uploaded to that link yet"}
+		}
+		return map[string]int64{"id": id}, nil
+	}
+	upload := rand.Text()
+	return map[string]string{"url": s.transferLink(p, "upload", upload, 15*time.Minute), "upload": upload,
+		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body; then pass upload back for the file's media ID."}, nil
 }
 
 // uploadPage answers the upload link opened in a browser, without script: a line of what happened

@@ -13,7 +13,8 @@ export const PickerGroup = (props: {
 }) => (
   <div class="-mx-3">
     <Show when={props.label}>
-      <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted">
+      {/* Clipped on touch, so the action's 44px tap target stays off the rows above and below. */}
+      <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted pointer-coarse:overflow-clip">
         <span class="min-w-0 flex-1 truncate">{props.label}</span>
         {props.action}
       </p>

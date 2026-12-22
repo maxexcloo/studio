@@ -465,9 +465,10 @@ func TestDreamProjectLimitsChangesAndReview(t *testing.T) {
 			By       string
 			Fields   []string
 			Undoable bool
+			Created  bool
 		}
 	}](t, request(t, f, "GET", project+"/changes", "", nil, 200))
-	if len(changes.Changes) != 1 || changes.Changes[0].By != "you" || !changes.Changes[0].Undoable ||
+	if len(changes.Changes) != 2 || changes.Changes[0].By != "you" || !changes.Changes[0].Undoable || !changes.Changes[1].Created ||
 		strings.Join(changes.Changes[0].Fields, ",") != "constraints,localTaste,favoured" {
 		t.Fatalf("the changes log should name what changed: %+v", changes)
 	}

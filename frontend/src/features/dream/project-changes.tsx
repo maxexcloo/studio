@@ -39,29 +39,38 @@ const Diff = (props: { label: string; before: string; after: string }) => (
   </p>
 );
 
-/** A change with the brief's words as it changed them: from its before to `after`, the brief it left. */
+/**
+ * A change with the brief's words as it changed them: from its before to `after`, the brief it left.
+ * The project's making and a change since undone show without them.
+ */
 function Change(props: {
   change: DreamProjectChange;
   project: DreamProject;
   after: DreamProject["brief"];
-  latest: boolean;
 }) {
   const undo = useUndoProjectChange();
   const brief = () =>
-    (["description", "styles", "avoid"] as const).filter(
-      (f) => (props.change.before.brief[f] ?? "") !== (props.after[f] ?? ""),
-    );
+    props.change.created || props.change.undone
+      ? []
+      : (["description", "styles", "avoid"] as const).filter(
+          (f) => (props.change.before.brief[f] ?? "") !== (props.after[f] ?? ""),
+        );
+  const what = () =>
+    props.change.created
+      ? "Created"
+      : (props.change.fields ?? []).map((f) => FIELDS[f] ?? f).join(", ") || "Changed";
   return (
     <li class="space-y-1 py-3">
       <div class="flex items-center gap-2">
         <p class="min-w-0 flex-1 text-sm">
-          {(props.change.fields ?? []).map((f) => FIELDS[f] ?? f).join(", ") || "Changed"}
+          {what()}
           <span class="text-xs text-muted">
             {" "}
-            · {BY[props.change.by] ?? props.change.by} · {ago(props.change.at)}
+            · {props.change.undone ? "Undone · " : ""}
+            {BY[props.change.by] ?? props.change.by} · {ago(props.change.at)}
           </span>
         </p>
-        <Show when={props.latest && props.change.undoable}>
+        <Show when={props.change.undoable}>
           <Button
             variant="ghost"
             size="sm"
@@ -89,7 +98,7 @@ function Change(props: {
   );
 }
 
-/** What changed in a project, newest first; Undo reverses the latest change. */
+/** What changed in a project, newest first; Undo reverses the latest change still standing. */
 export function ProjectChanges(props: { project: DreamProject }) {
   const changes = useProjectChanges(() => props.project.id);
   return (
@@ -103,7 +112,6 @@ export function ProjectChanges(props: { project: DreamProject }) {
                 change={c()}
                 project={props.project}
                 after={(changes.data?.[i() - 1]?.before ?? props.project).brief}
-                latest={i() === 0}
               />
             )}
           </For>

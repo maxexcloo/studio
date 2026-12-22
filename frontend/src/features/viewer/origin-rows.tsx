@@ -3,6 +3,7 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { follow } from "../../lib/link";
+import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
@@ -69,7 +70,7 @@ export function OriginRows(props: { item: StoreMedia }) {
                           title: props.item.originDetail,
                         },
                       }),
-                    set: { id: id(), title: props.item.setTitle || props.item.prompt || "Run" },
+                    set: { id: id(), title: runTitle(props.item) },
                   }),
                 )
               }

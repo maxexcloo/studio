@@ -68,6 +68,19 @@ var rangeParams = map[string]string{"steps": "num_inference_steps", "cfg": "guid
 
 var resolution = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
 
+// lines is the brief as a model reads it: its description, then its style and what to avoid
+// where set.
+func (b brief) lines() []string {
+	lines := []string{"Brief: " + b.Description}
+	if b.Styles != "" {
+		lines = append(lines, "Style: "+b.Styles)
+	}
+	if b.Avoid != "" {
+		lines = append(lines, "Avoid: "+b.Avoid)
+	}
+	return lines
+}
+
 // options are the project settings beyond its name and brief text.
 type options struct {
 	LoRAs       []string    `json:"loras,omitempty"`
@@ -414,7 +427,14 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 		if err != nil {
 			return project{}, err
 		}
-		return getProject(ctx, tx, account, id)
+		created, err := getProject(ctx, tx, account, id)
+		if err != nil {
+			return project{}, err
+		}
+		// Version 0 is the history's Created entry: who made the project and why.
+		first := created
+		first.Version = 0
+		return created, rememberProject(ctx, tx, first, by)
 	}
 	existing, err := getProject(ctx, tx, account, id)
 	if err != nil {
@@ -503,16 +523,29 @@ func (s *service) undoProject(w http.ResponseWriter, r *http.Request, a store.Ac
 	}
 }
 
+// revertProject undoes a project's latest change still standing. The change stays in its history
+// as undone, holding what it had changed the project to; restoring a deleted project leaves none.
 func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project, error) {
-	if _, err := getProject(ctx, tx, account, id); err != nil {
+	current, err := getProject(ctx, tx, account, id)
+	if err != nil {
 		return project{}, err
 	}
 	var p project
 	var raw []byte
-	err := tx.QueryRowContext(ctx, `DELETE FROM dream_project_versions WHERE project_id=?1 AND version=
-		(SELECT max(version) FROM dream_project_versions WHERE project_id=?1)
-		RETURNING name,description,styles,avoid,enabled,options,local_taste,favoured`, id).
-		Scan(&p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &p.Enabled, &raw, &p.LocalTaste, &p.Favoured)
+	var version int64
+	err = tx.QueryRowContext(ctx, `SELECT version,name,description,styles,avoid,enabled,options,local_taste,favoured
+		FROM dream_project_versions WHERE project_id=? AND version>0 AND NOT undone ORDER BY version DESC LIMIT 1`, id).
+		Scan(&version, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid, &p.Enabled, &raw, &p.LocalTaste, &p.Favoured)
+	if err != nil {
+		return project{}, err
+	}
+	if current.Archived {
+		_, err = tx.ExecContext(ctx, "DELETE FROM dream_project_versions WHERE project_id=? AND version=?", id, version)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE dream_project_versions SET undone=1,name=?,description=?,styles=?,avoid=?,enabled=?,options=?,
+			local_taste=?,favoured=? WHERE project_id=? AND version=?`, current.Name, current.Brief.Description, current.Brief.Styles,
+			current.Brief.Avoid, current.Enabled, current.input().options(), current.LocalTaste, current.Favoured, id, version)
+	}
 	if err != nil {
 		return project{}, err
 	}
@@ -528,6 +561,8 @@ func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project,
 }
 
 // projectChange is one entry of a project's changes log: who changed it, why, and what it was before.
+// Created is the entry for the project's making, and Undone a change since undone, whose Fields
+// are what it had changed.
 type projectChange struct {
 	Version  int64        `json:"version"`
 	By       string       `json:"by"`
@@ -535,6 +570,8 @@ type projectChange struct {
 	At       int64        `json:"at"`
 	Fields   []string     `json:"fields"`
 	Before   projectInput `json:"before"`
+	Created  bool         `json:"created,omitempty"`
+	Undone   bool         `json:"undone,omitempty"`
 	Undoable bool         `json:"undoable"`
 }
 
@@ -550,18 +587,21 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT version,changed_by,why,changed_at,name,description,styles,avoid,enabled,options,local_taste,favoured
+		rows, err := tx.QueryContext(ctx, `SELECT version,changed_by,why,changed_at,undone,name,description,styles,avoid,enabled,options,local_taste,favoured
 			FROM dream_project_versions WHERE project_id=? ORDER BY version DESC LIMIT 50`, id)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
-		after := fields(current.input(), current.Archived)
+		// The project as each entry left it, walking back from now.
+		left := current.input()
+		after := fields(left, current.Archived)
+		undoable := true
 		for rows.Next() {
 			var c projectChange
 			var p project
 			var raw []byte
-			if err := rows.Scan(&c.Version, &c.By, &c.Why, &c.At, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid,
+			if err := rows.Scan(&c.Version, &c.By, &c.Why, &c.At, &c.Undone, &p.Name, &p.Brief.Description, &p.Brief.Styles, &p.Brief.Avoid,
 				&p.Enabled, &raw, &p.LocalTaste, &p.Favoured); err != nil {
 				return err
 			}
@@ -570,17 +610,24 @@ func (s *service) projectChanges(w http.ResponseWriter, r *http.Request, a store
 				return err
 			}
 			p.Brief.LoRAs, p.Constraints, p.AnimationTheme = o.LoRAs, o.Constraints, o.AnimationTheme
-			c.Before = p.input()
+			c.Before, c.Created, c.Fields = p.input(), c.Version == 0, []string{}
 			before := fields(c.Before, false)
-			c.Fields = []string{}
-			for _, key := range []string{"name", "brief", "constraints", "animationTheme", "localTaste", "favoured", "enabled", "archived"} {
-				if string(before[key]) != string(after[key]) {
-					c.Fields = append(c.Fields, key)
+			if !c.Created {
+				for _, key := range []string{"name", "brief", "constraints", "animationTheme", "localTaste", "favoured", "enabled", "archived"} {
+					if string(before[key]) != string(after[key]) {
+						c.Fields = append(c.Fields, key)
+					}
 				}
 			}
-			c.Undoable = len(changes) == 0
+			switch {
+			case c.Undone:
+				// Its row holds what it changed the project to, and it left the project as it found it.
+				c.Before = left
+			case !c.Created:
+				c.Undoable, undoable = undoable, false
+				left, after = c.Before, before
+			}
 			changes = append(changes, c)
-			after = before
 		}
 		return rows.Err()
 	})

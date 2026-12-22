@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -25,7 +26,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "description":{"type":"string","description":"The idea, in the user's words."},
 "styles":{"type":"string","description":"Looks to favour."},
 "avoid":{"type":"string","description":"What to keep out."},
-"loras":{"type":"array","items":{"type":"string"},"description":"Favourite LoRAs, best first."}},"required":["description"]},
+"loras":{"type":"array","items":{"type":"string"},"description":"Preferred LoRAs, best first."}},"required":["description"]},
 "constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
 "models":{"type":"array","items":{"type":"string"},"description":"Allowed model IDs."},
 "aspects":{"type":"array","items":{"enum":` + string(aspects) + `},"description":"Allowed shapes."},
@@ -42,21 +43,22 @@ func (s *service) tools() map[string]plugin.Tool {
 "favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
 	return map[string]plugin.Tool{
-		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox"), InputSchema: plugin.Schema(`
-"action":{"enum":["status","cards","inbox"],"description":"Read Dream's state, the deck's cards or the Inbox."},
-"kind":{"enum":["image","video"],"description":"cards: only this kind."}`, `"action"`),
-			Description: "Read the user's Dream state, the cards in their deck and their Inbox suggestions."},
+		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
+"action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results."},
+"kind":{"enum":["image","video"],"description":"cards or discards: only this kind; discards defaults to image."}`, `"action"`),
+			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings"),
 			InputSchema: plugin.Schema(`
 "action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, decide an Inbox suggestion or clear the Inbox, or change the user's Dream settings."},
 `+card+`,
-"reason":{"enum":["taste","similar","glitch","skip"],"description":"dislike or neither: why. taste and skip teach taste; similar steers the next ideas away for two weeks; glitch only discards."},
+"reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. taste and skip teach taste; similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
+"draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},
 "settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value."},
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
 "ratings":{"type":"object","additionalProperties":{"type":"number","minimum":-1,"maximum":1},"description":"rate: media ID to a score from -1 to 1, for a set."},
 "notes":{"type":"string","description":"notes: the card's notes."},
-"proposal":{"type":"integer","description":"accept or dismiss: the Inbox suggestion."}`, `"action"`),
+"proposal":{"type":"integer","description":"accept, dismiss or undo: the Inbox suggestion."}`, `"action"`),
 			Description: "Keep, like or dislike a Dream card with a reason, pick a pair's winner or rate a set, undo, write notes, pause or resume Dream, accept, dismiss or clear Inbox suggestions, and change the user's Dream settings."},
 		"dream_variations": {Title: "Dream Variations", Mutates: true, Call: s.dreamTool("variations"), InputSchema: plugin.Schema(card+`,
 "media":{"type":"integer","description":"The kept member of a pair or set to vary."},
@@ -96,6 +98,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		Count    int               `json:"count"`
 		Reason   string            `json:"reason"`
 		Settings json.RawMessage   `json:"settings"`
+		Draft    json.RawMessage   `json:"draft"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -106,7 +109,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	if !slices.Contains(actions, args.Action) {
 		return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, ", ")}
 	}
-	card := map[string]string{"id": strconv.FormatInt(args.Card, 10)}
+	card, proposal := map[string]string{"id": strconv.FormatInt(args.Card, 10)}, map[string]string{"id": strconv.FormatInt(args.Proposal, 10)}
 	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {
 		return plugin.Invoke(ctx, s.access(handler), a, method, path, values, body)
 	}
@@ -121,7 +124,12 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		return call(s.more, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media})
 	case "variations":
 		return call(s.variations, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media, "count": int64(args.Count)})
+	case "discards":
+		return call(s.past, http.MethodGet, "/?choice=discarded&kind="+cmp.Or(args.Kind, "image"), nil, nil)
 	case "undo":
+		if args.Proposal != 0 {
+			return call(s.undoProposal, http.MethodDelete, "/", proposal, nil)
+		}
 		return call(s.undo, http.MethodDelete, "/", card, nil)
 	case "notes":
 		return call(s.notes, http.MethodPut, "/", card, map[string]string{"text": args.Notes})
@@ -130,12 +138,11 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "inbox":
 		return call(s.inbox, http.MethodGet, "/", nil, nil)
 	case "clear_inbox":
-		return call(s.clearInbox, http.MethodPost, "/", nil, map[string]string{})
+		return call(s.clearInbox, http.MethodPost, "/", nil, map[string]string{"reason": args.Reason})
 	case "settings":
 		return call(s.configure, http.MethodPut, "/", nil, args.Settings)
 	case "accept", "dismiss":
-		return call(s.decideProposal, http.MethodPut, "/", map[string]string{"id": strconv.FormatInt(args.Proposal, 10)},
-			map[string]string{"action": args.Action})
+		return call(s.decideProposal, http.MethodPut, "/", proposal, map[string]any{"action": args.Action, "reason": args.Reason, "draft": args.Draft})
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
 }

@@ -41,8 +41,6 @@ type Choices = {
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
-  /** The usual value. */
-  standard?: string;
 };
 /** A choice's options as a menu's rows. */
 export const rows = (of: Choices): MenuItem[] =>

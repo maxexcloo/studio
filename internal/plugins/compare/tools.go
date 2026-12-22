@@ -116,6 +116,18 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
 			return nil, plugin.ToolError{Message: "Give a prompt and 2 to 26 variants of image or video models, or one axis to vary"}
 		}
+		// An MCP client gets the page that shows the variants as they finish, without signing in.
+		if err == nil && len(out.JobIDs) > 0 && queue.From(ctx).Kind == "mcp" && s.Shares != nil && s.Shares.Run != nil {
+			job, err := s.Store.Job(ctx, a.ID, out.JobIDs[0])
+			if err != nil {
+				return nil, err
+			}
+			link, err := s.Shares.Run(ctx, a.ID, cmp.Or(job.GroupID, job.ID))
+			return struct {
+				submission
+				Link string `json:"link"`
+			}{out, link}, err
+		}
 		return out, err
 	case "list":
 		return plugin.Invoke(ctx, s.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), nil, nil)

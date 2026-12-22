@@ -70,6 +70,8 @@ type Services struct {
 	Posts *Posts
 	// Shares is filled in when the Shares plugin loads; its function stays nil otherwise.
 	Shares *Shares
+	// Taste is filled in when the Taste plugin loads; its function stays nil otherwise.
+	Taste *Taste
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
 	// Gallery describes and compares media; nil without gallery models.
@@ -147,6 +149,12 @@ type Shares struct {
 	Run func(ctx context.Context, account, group int64) (string, error)
 }
 
+// Taste lets core tools hold a prompt to an account's hard exclusions.
+type Taste struct {
+	// Never is the first word or tag the account never wants that text names, or "".
+	Never func(ctx context.Context, account int64, text string) (string, error)
+}
+
 // Library is what the Library plugin offers other plugins.
 type Library struct {
 	// Download starts a file download and tells administrators how it goes.
@@ -172,6 +180,7 @@ type Contribution struct {
 	Cloud      *Cloud
 	Posts      *Posts
 	Shares     *Shares
+	Taste      *Taste
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -250,6 +259,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	services.Cloud = &Cloud{}
 	services.Posts = &Posts{}
 	services.Shares = &Shares{}
+	services.Taste = &Taste{}
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	services.Tools = core(services)
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
@@ -282,6 +292,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 		if part.Shares != nil {
 			*services.Shares = *part.Shares
+		}
+		if part.Taste != nil {
+			*services.Taste = *part.Taste
 		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {

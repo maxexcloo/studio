@@ -363,6 +363,21 @@ var variety = []string{"adventurous", "different", "diverse", "eclectic", "exper
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.phrases() }
 
+// never is the first word or tag the account never wants that text names, or "".
+func (s *service) never(ctx context.Context, account int64, text string) (string, error) {
+	var p Preferences
+	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		p, _, err = effective(ctx, tx, account)
+		return err
+	})
+	for _, phrase := range p.Dislikes.phrases() {
+		if Mentions(text, phrase) {
+			return phrase, err
+		}
+	}
+	return "", err
+}
+
 // Lean is how much to favour a model, LoRA, shape or resolution (kind as a Ref's): none for one marked never,
 // double for a liked one and lessWeight for a disliked one while the area's taste is on, else 1.
 func (s Steering) Lean(kind, id string) float64 {

@@ -292,14 +292,12 @@ const kind = () => ({
   value: view.savedKind,
   options: KINDS,
   onChange: (v: string) => setView({ savedKind: v as typeof view.savedKind }),
-  standard: "",
 });
 const sort = () => ({
   label: "Sort",
   value: view.savedSort,
   options: SORTS,
   onChange: (v: string) => setView({ savedSort: v as typeof view.savedSort }),
-  standard: "newest",
 });
 
 /** Saved's line beside the tabs: the list shown and, on desktop, its kind and sort. */

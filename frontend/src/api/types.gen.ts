@@ -2912,7 +2912,7 @@ export type DreamPersonalInput = { "exploration": string; "images": boolean; "mi
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "unseen": number; "version": number; };
 
-export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "fields": Array<string> | null; "undoable": boolean; "version": number; "why"?: string; };
+export type DreamProjectChange = { "at": number; "before": DreamProjectInput; "by": string; "created"?: boolean; "fields": Array<string> | null; "undoable": boolean; "undone"?: boolean; "version": number; "why"?: string; };
 
 export type DreamProjectInput = { "animationTheme"?: string; "brief": DreamBrief; "constraints": DreamConstraints; "enabled": boolean; "favoured"?: boolean; "localTaste"?: boolean; "name": string; "version"?: number; };
 
@@ -3110,7 +3110,7 @@ export type StoreFacetValue = { "count": number; "label"?: string; "value": stri
 
 export type StoreFeature = { "description": string; "key": string; "label": string; };
 
-export type StoreGalleryCounts = { "all": number; "archived": number; "compared": number; "dream": number; "review": number; "runs": number; "uploads": number; };
+export type StoreGalleryCounts = { "all": number; "archived": number; "chats": number; "compared": number; "dream": number; "review": number; "runs": number; "uploads": number; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "moreTags": boolean; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 

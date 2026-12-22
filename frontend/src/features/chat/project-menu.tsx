@@ -7,28 +7,28 @@ import type { MenuItem } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 
 /**
- * A chat's Project row: the project whose brief its replies keep to, chosen from the account's
+ * Each chat's Project row: the project whose brief its replies keep to, chosen from the account's
  * projects. Nothing while Dream is off or there is no project.
  */
-export function useProjectMenu(chat: () => string): () => MenuItem[] {
+export function useProjectMenu(): (chat: string) => MenuItem[] {
   const me = useMe();
   const on = () => hasPlugin(me, "dream");
   const projects = useProjects(on);
   const chats = useProjectChats(on);
   const attach = useAttachChat();
-  return () => {
-    const list = (on() && projects.data) || [];
-    const current = chats.data?.find((c) => c.chatId === chat())?.projectId;
-    const row: MenuItem = {
-      ...choice(
-        "Project",
-        <Icon of={FolderKanban} />,
-        [{ label: "None", value: 0 }, ...list.map((p) => ({ label: p.name, value: p.id }))],
-        current ?? 0,
-        (project) => attach.mutate({ chat: chat(), project: project || undefined }),
-      ),
-      description: "Keeps this chat to a project's brief.",
-    };
+  return (chat) => {
+    // Read only once loaded, so a row's menu never suspends the chat list.
+    const list = on() && projects.isSuccess ? projects.data : [];
+    const current = chats.isSuccess
+      ? chats.data.find((c) => c.chatId === chat)?.projectId
+      : undefined;
+    const row = choice(
+      "Project",
+      <Icon of={FolderKanban} />,
+      [{ label: "None", value: 0 }, ...list.map((p) => ({ label: p.name, value: p.id }))],
+      current ?? 0,
+      (project) => attach.mutate({ chat, project: project || undefined }),
+    );
     // No row without a project to choose.
     return [row].slice(0, list.length);
   };
