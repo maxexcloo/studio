@@ -30,6 +30,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     return plain({
       prompt: d.prompt.trim(),
       enhance: d.enhance,
+      count: !video && count > 1 ? count : undefined,
       size: d.size || undefined,
       quality: d.quality && p.qualities?.includes(d.quality) ? d.quality : undefined,
       resolution:
