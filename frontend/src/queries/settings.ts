@@ -104,6 +104,7 @@ export const useSessions = () =>
     ...settingsQueries.sessions(),
     select: (list) => list ?? [],
   }));
+export const useStats = () => useQuery(() => settingsQueries.stats());
 export const useSignInInfo = () => useQuery(() => ({ ...queries.signIn(), retry: false }));
 
 /** Applies a patch to a cached value at once and puts it back if Studio refuses. */

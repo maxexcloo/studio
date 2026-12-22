@@ -117,6 +117,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/diagnostics", a.authenticated(a.diagnostics))
 	mux.HandleFunc("GET /api/services/status", a.authenticated(a.servicesStatus))
 	mux.HandleFunc("GET /api/usage-statistics", a.authenticated(a.usage))
+	mux.HandleFunc("GET /api/stats", a.authenticated(a.stats))
 	mux.HandleFunc("POST /api/estimate", a.authenticated(a.estimate))
 	mux.HandleFunc("GET /api/queue", a.authenticated(a.queueState))
 	mux.HandleFunc("PUT /api/queue", a.authenticated(a.pauseQueue))
