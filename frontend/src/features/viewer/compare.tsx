@@ -77,7 +77,7 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                 type="button"
                 data-side
                 disabled={!s.media}
-                aria-label={`Show ${s.label}`}
+                aria-label={`Pick ${s.label}`}
                 aria-current={s.media?.id === props.item.id ? "true" : undefined}
                 onClick={() => s.media && props.onPick(s.media)}
                 onDblClick={showResults}
