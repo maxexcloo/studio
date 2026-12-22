@@ -57,6 +57,13 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	owner := session.Account.ID
 	facets, err := a.DB.Facets(r.Context(), owner, filter)
+	// A model no record names, as one since gone, reads as words rather than as its ID or file name.
+	facets.Models = slices.Clone(facets.Models)
+	for i, v := range facets.Models {
+		if v.Label == v.Value {
+			facets.Models[i].Label = radiance.CloudModelName(strings.TrimSuffix(v.Value, ".safetensors"))
+		}
+	}
 	if lookup(w, err) {
 		plugin.JSON(w, 200, facets)
 	}
