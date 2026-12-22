@@ -1,9 +1,11 @@
 import { createSignal, lazy, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { ItemDialogs } from "../gallery/dialogs";
 import { UpscaleCompare } from "./upscale";
 
+const ItemDialogs = lazy(() =>
+  import("../gallery/item-dialogs").then((m) => ({ default: m.ItemDialogs })),
+);
 const Report = lazy(() => import("./report-dialog"));
 
 // Kept mounted with the last item, so the dialog plays its exit.
@@ -26,7 +28,9 @@ export function ReportDialog() {
           </Loading>
         )}
       </Show>
-      <ItemDialogs />
+      <Loading fallback={null}>
+        <ItemDialogs />
+      </Loading>
       <UpscaleCompare />
     </>
   );
