@@ -80,8 +80,15 @@ export const SHORTCUTS = {
     pin: { keys: "Mod+s", label: "Pin the Prompt in Recent" },
   },
   "Mask Editor": {
+    paint: { keys: "b", label: "Paint" },
+    erase: { keys: "e", label: "Erase" },
+    hand: { keys: "h", label: "Hand" },
+    smaller: { keys: "[", label: "Smaller Brush" },
+    larger: { keys: "]", label: "Larger Brush" },
+    reset: { keys: "0", label: "Reset View" },
+    clear: { keys: "Delete", label: "Clear" },
     undo: { keys: "Mod+z", label: "Undo" },
-    redo: { keys: "Mod+Shift+z", label: "Redo" },
+    redo: { keys: "Mod+Shift+z or Mod+y", label: "Redo" },
   },
   Deck: {
     accept: { keys: "a", label: "Accept" },
