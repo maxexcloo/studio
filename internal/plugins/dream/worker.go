@@ -577,7 +577,19 @@ func (s *service) step(ctx context.Context, id int64) error {
 		if provider == store.ProviderCloud {
 			available = min(available, cloudLeft)
 		}
-		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families,
+		// A comparison loads only LoRA stacks Radiance has confirmed; one it hasn't is asked about once
+		// its model is open.
+		var confirmed func(model string, stack []string) bool
+		if provider == store.ProviderRadiance {
+			confirmed = func(model string, stack []string) bool {
+				if s.Radiance.KeptLoRAFit(ctx, model, stack...) {
+					return true
+				}
+				s.unjudged.Store(model, stack)
+				return false
+			}
+		}
+		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families, confirmed,
 			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, before)
 	}
 	// While nobody is here and a Radiance model writes, Dream writes a run before making it.

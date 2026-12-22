@@ -35,8 +35,9 @@ func TestLoRAFitsAsRadianceValidates(t *testing.T) {
 	}
 }
 
-// What Radiance said of adapters outlasts the client and the model's closing, so a restarted
-// Studio asks nothing it already knows, and a model that isn't open is never asked.
+// What Radiance said of adapters outlasts the client, the model's closing and Radiance's restart,
+// after which a cold card states no capabilities, so a restarted Studio asks nothing it already
+// knows, and a model that isn't open is never asked.
 func TestLoRAFitsAreKept(t *testing.T) {
 	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -65,6 +66,7 @@ func TestLoRAFitsAreKept(t *testing.T) {
 				if card["id"] == radiancefake.ImageModel {
 					card["state"] = "cold"
 					delete(card, "created")
+					delete(card, "capabilities")
 				}
 			}
 			_ = json.NewEncoder(w).Encode(list)
@@ -77,6 +79,9 @@ func TestLoRAFitsAreKept(t *testing.T) {
 		closed.Store(i == 1)
 		client := New(upstream.URL, "fixture-key")
 		client.Fits = db
+		if _, err := client.Catalogue(t.Context(), db, store.Account{}); err != nil {
+			t.Fatal(err)
+		}
 		if fits, known := client.LoRAFits(t.Context(), radiancefake.ImageModel, radiancefake.Adapter); !fits || !known {
 			t.Fatalf("fits %v, known %v", fits, known)
 		}

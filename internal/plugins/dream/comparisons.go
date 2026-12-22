@@ -235,6 +235,9 @@ type learnt struct {
 	// own is how the account's own work loads each LoRA (ownLoRAs).
 	own      map[string]loraUse
 	families map[string]string
+	// fits reports whether Radiance has confirmed a model applies a stack of LoRAs together; nil
+	// confirms every stack.
+	fits func(model string, stack []string) bool
 	// distilled names the models run only at the guidance they were trained for (shape.distilled),
 	// and guidance is each model's default guidance, as its card states.
 	distilled map[string]bool
@@ -265,6 +268,10 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 		return nil
 	}
 	open := func(subject string) bool { return !k.subjects[subject].settled() }
+	confirmed := func(s side) bool {
+		stack := names(stackOf(s.Params["loras"]))
+		return k.fits == nil || len(stack) == 0 || k.fits(s.Model, stack)
+	}
 	// The base's LoRAs are kept only as far as they make sense together on its model.
 	stack := b.loras()
 	stack = slices.DeleteFunc(stack, func(l lora) bool { return !c.allows(l.Name) })
@@ -366,10 +373,13 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 				x.sides = []side{x.sides[0], same("With "+second.Name, b.model, map[string]any{"loras": mix(nil, second)})}
 			} else {
 				third := same("With "+second.Name, b.model, map[string]any{"loras": mix([]string{first.Name}, second)})
-				x = axis{name: "lora", question: "Which LoRA mix?", subject: x.subject, wide: true, third: &third, sides: []side{
-					same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}),
-					same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)}),
-				}}
+				both := same(first.Name+" + "+second.Name, b.model, map[string]any{"loras": mix(nil, first, second)})
+				// A mix Radiance hasn't confirmed stays a comparison with and without the first.
+				if confirmed(both) {
+					x = axis{name: "lora", question: "Which LoRA mix?", subject: x.subject, wide: true, third: &third, sides: []side{
+						same("With "+first.Name, b.model, map[string]any{"loras": mix([]string{second.Name}, first)}), both,
+					}}
+				}
 			}
 		}
 		out = append(out, x)
@@ -418,6 +428,14 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	if k.reword {
 		out = append(out, axis{name: "wording", question: "Which wording?",
 			sides: []side{same("Original Wording", b.model, nil), same(newWording, b.model, nil)}})
+	}
+	// A comparison is planned only where Radiance has confirmed the LoRAs every side loads, as
+	// makeJobs makes none whose side would lose one.
+	out = slices.DeleteFunc(out, func(x axis) bool { return slices.ContainsFunc(x.sides, func(s side) bool { return !confirmed(s) }) })
+	for i, x := range out {
+		if x.third != nil && !confirmed(*x.third) {
+			out[i].third = nil
+		}
 	}
 	for i, x := range out {
 		if len(x.sides) == 2 {
