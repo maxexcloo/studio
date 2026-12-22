@@ -317,10 +317,15 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	if input.Action == "suggest" {
 		extra += avoidOffered(input.Offered)
+		if input.GenerationModel != "" {
+			if c, err := s.generation(ctx, models, input.GenerationModel); err == nil {
+				extra += "\n" + prompts.Output(c.Kind)
+			}
+		}
 	}
 	messages := written(instruction+extra+draftContext(input)+steering, text)
 	if writer.Capabilities.ImageInput {
-		if messages[1].Images, err = s.imageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
+		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]); err != nil {
 			return assistantDraft{}, err
 		}
 	}

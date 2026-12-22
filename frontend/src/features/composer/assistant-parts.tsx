@@ -24,6 +24,14 @@ export function applyPatch(patch: Record<string, JSONValue>) {
   if (typeof patch.prompt === "string") propose(patch.prompt);
 }
 
+/** What else shapes the draft's generation, for a writer: its enabled LoRAs and its references. */
+export const draftContext = () => ({
+  loras: draft()
+    .loras.filter((l) => l.enabled)
+    .map((l) => l.name),
+  referenceIds: [...draft().references, ...draft().pictures].filter(Boolean),
+});
+
 const Section = (props: { label: string }) => (
   <p class="px-3 pt-2 pb-1 text-xs text-muted">{props.label}</p>
 );
@@ -88,7 +96,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
     },
   );
   const suggestions = useChoices(
-    () => ["suggest", current()?.id, prompt(), round()],
+    () => ["suggest", current()?.id, prompt(), draftContext(), round()],
     async () =>
       (
         (
@@ -97,6 +105,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
             model: props.model,
             generationModel: current()?.id,
             prompt: prompt(),
+            ...draftContext(),
             offered: offered(),
           })
         ).steps ?? []
@@ -144,16 +153,26 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
   );
 }
 
-/** Prompt Ideas for an empty prompt, drawn from Taste, with Refresh. */
+/** Prompt Ideas for an empty prompt, drawn from Taste and written for what the draft makes and its references, with Refresh. */
 export function Ideas(props: { model: string; pick: (prompt: string, label: string) => void }) {
   const me = useMe();
+  const { current } = useCurrent();
   const [round, setRound] = createSignal(0);
   const [offered, setOffered] = createSignal<string[]>([]);
   const on = () => hasPlugin(me, "taste") && !!props.model;
   const ideas = useChoices(
-    () => ["ideas", round()],
+    () => ["ideas", current()?.caps.kind, draftContext().referenceIds, round()],
     async () =>
-      ((await askIdeas(props.model, offered())).ideas ?? []).map((i) => ({
+      (
+        (
+          await askIdeas({
+            model: props.model,
+            generationModel: current()?.id,
+            referenceIds: draftContext().referenceIds,
+            offered: offered(),
+          })
+        ).ideas ?? []
+      ).map((i) => ({
         label: i.label,
         brief: i.brief,
         text: i.prompt,

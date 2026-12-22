@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -76,11 +78,53 @@ var promptIdeasInstruction = prompts.Lines("Propose four genuinely distinct, rea
 	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 
+// ideasInstruction is the Prompt Ideas instruction for a draft that makes kind with references
+// reference images, moving away from the labels already offered.
+func ideasInstruction(kind string, references int, offered []string) string {
+	instruction := prompts.Lines(promptIdeasInstruction, prompts.Output(kind))
+	if references > 0 {
+		instruction += fmt.Sprintf("\nThe generation also uses %d reference image(s), attached when you can see images; build every idea around them, and a prompt may refer to them as reference image 1 and so on.", references)
+	}
+	labels := make([]string, 0, min(20, len(offered)))
+	for _, label := range offered[:min(20, len(offered))] {
+		if label = radiance.Line(label, 40); label != "" {
+			labels = append(labels, label)
+		}
+	}
+	if len(labels) > 0 {
+		instruction += "\nAlready offered, so suggest genuinely different ideas instead: " + strings.Join(labels, "; ") + "."
+	}
+	return instruction
+}
+
+// draftKind is what the draft's generation model makes, image or video, or "" when it names
+// neither; reads says whether writer, when a local chat model, reads images.
+func (s *service) draftKind(ctx context.Context, a store.Account, generation, writer string) (kind string, reads bool, err error) {
+	if s.Cloud != nil && s.Cloud.Generation != nil {
+		if c, ok := s.Cloud.Generation(generation); ok {
+			kind = c.Kind
+		}
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	for _, m := range models {
+		switch m.ID {
+		case generation:
+			kind = queue.ModelCapabilities(m).Kind
+		case writer:
+			reads = m.Capabilities.ImageInput
+		}
+	}
+	return kind, reads, err
+}
+
 func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var input struct {
-		Model   string   `json:"model"`
-		Prompt  string   `json:"prompt,omitempty"`
-		Offered []string `json:"offered,omitempty"`
+		Model  string `json:"model"`
+		Prompt string `json:"prompt,omitempty"`
+		// GenerationModel and ReferenceIDs are the draft's, which the ideas are written for.
+		GenerationModel string   `json:"generationModel,omitempty"`
+		ReferenceIDs    []int64  `json:"referenceIds,omitempty"`
+		Offered         []string `json:"offered,omitempty"`
 	}
 	if !plugin.Decode(w, r, &input) {
 		return
@@ -95,6 +139,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	ctx := r.Context()
 	cloud := radiance.CloudModel(input.Model)
+	reads := false
 	if cloud {
 		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] ||
 			strings.HasSuffix(input.Model, "-uncensored") && !a.Access.Features["uncensoredModels"] {
@@ -107,13 +152,25 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 				respond(w, errProvider)
 				return
 			}
-			if !slices.ContainsFunc(listed, func(m radiance.Model) bool { return m.ID == input.Model && m.Capabilities.Chat }) {
+			i := slices.IndexFunc(listed, func(m radiance.Model) bool { return m.ID == input.Model && m.Capabilities.Chat })
+			if i < 0 {
 				plugin.Problem(w, 400, "Choose an available chat model")
 				return
 			}
+			reads = listed[i].Capabilities.ImageInput
 		}
 	} else if !respond(w, s.Store.CheckModel(ctx, a, input.Model)) {
 		return
+	}
+	references := input.ReferenceIDs[:min(queue.MaxReferences, len(input.ReferenceIDs))]
+	kind := ""
+	if input.GenerationModel != "" || len(references) > 0 && !cloud {
+		var local bool
+		var err error
+		if kind, local, err = s.draftKind(ctx, a, input.GenerationModel, input.Model); !respond(w, err) {
+			return
+		}
+		reads = reads || local
 	}
 	steering, err := s.steering(ctx, a.ID, "suggestions")
 	if !respond(w, err) {
@@ -148,23 +205,16 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	for _, i := range order[:min(5, len(order))] {
 		likedPrompts = append(likedPrompts, radiance.Truncate(examples[i].prompt, 360))
 	}
-	instruction := promptIdeasInstruction
-	if len(input.Offered) > 0 {
-		labels := make([]string, 0, min(20, len(input.Offered)))
-		for _, label := range input.Offered[:min(20, len(input.Offered))] {
-			if label = radiance.Line(label, 40); label != "" {
-				labels = append(labels, label)
-			}
-		}
-		if len(labels) > 0 {
-			instruction += "\nAlready offered, so suggest genuinely different ideas instead: " + strings.Join(labels, "; ") + "."
-		}
-	}
 	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
-		{Role: "system", Content: instruction},
+		{Role: "system", Content: ideasInstruction(kind, len(references), input.Offered)},
 		{Role: "user", Content: string(data)},
+	}
+	if reads {
+		if messages[1].Images, err = s.ImageURLs(ctx, a.ID, references); !respond(w, err) {
+			return
+		}
 	}
 	ask := func(ctx context.Context, messages []radiance.ChatMessage) (string, error) {
 		if cloud {

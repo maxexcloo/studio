@@ -125,10 +125,12 @@ export const useAssistantModel = () => {
   const text = useTextModel();
   return () => (text.isSuccess ? (text.data ?? "") : "");
 };
-export const askIdeas = (model: string, offered?: string[]) =>
-  api.request("POST /api/plugins/taste/prompts", {
-    body: { model, ...(offered?.length ? { offered } : {}) },
-  });
+export const askIdeas = (body: {
+  model: string;
+  generationModel?: string;
+  referenceIds: number[];
+  offered: string[];
+}) => api.request("POST /api/plugins/taste/prompts", { body });
 
 /** The prompts leave the key, so typing doesn't refetch; the estimate comes from the model's recent runs. */
 export const useEstimate = (job: () => Job) =>

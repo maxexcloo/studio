@@ -11,7 +11,9 @@ package plugin
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -68,6 +70,27 @@ type Services struct {
 	Assistant *radiance.Assistant
 	// Gallery describes and compares media; nil without gallery models.
 	Gallery *gallery.Service
+}
+
+// ImageURLs are the account's media items as data URLs of their thumbnails, for a model that
+// reads images, leaving out any purged since.
+func (s Services) ImageURLs(ctx context.Context, account int64, ids []int64) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		item, err := s.Store.Media(ctx, account, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		url, err := s.Media.ThumbnailURL(item, 1<<20)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, url)
+	}
+	return out, nil
 }
 
 // Cloud lets Studio write with the Cloud plugin's chat models.

@@ -620,7 +620,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	}
 	for i, m := range records {
 		if model.Capabilities.ImageInput {
-			if records[i].ChatMessage.Images, err = s.imageURLs(ctx, account, m.Images); err != nil {
+			if records[i].ChatMessage.Images, err = s.ImageURLs(ctx, account, m.Images); err != nil {
 				return nil, err
 			}
 		}
@@ -648,7 +648,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 		}
 		for _, m := range steered {
 			if model.Capabilities.ImageInput {
-				if m.ChatMessage.Images, err = s.imageURLs(ctx, account, m.Images); err != nil {
+				if m.ChatMessage.Images, err = s.ImageURLs(ctx, account, m.Images); err != nil {
 					return nil, err
 				}
 			}
@@ -931,24 +931,4 @@ func (s *service) markContext(ctx context.Context, account int64, id string, fro
 		return
 	}
 	s.changed(account, c)
-}
-
-// imageURLs are the images as data URLs of their thumbnails, leaving out any purged since.
-func (s *service) imageURLs(ctx context.Context, account int64, ids []int64) ([]string, error) {
-	var out []string
-	for _, id := range ids {
-		item, err := s.Store.Media(ctx, account, id)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		url, err := s.Media.ThumbnailURL(item, 1<<20)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, url)
-	}
-	return out, nil
 }
