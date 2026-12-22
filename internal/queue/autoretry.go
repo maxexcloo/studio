@@ -130,8 +130,8 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 // its family, and says on the job where it went.
 func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
 	if _, cloud := q.providers[job.Route()].(FallbackProvider); cloud {
-		local, ok := q.fallback(ctx, a, job, FallbackAsked)
-		return q.switched(local), ok
+		// The provider says why it ran locally.
+		return q.fallback(ctx, a, job, FallbackAsked)
 	}
 	var request map[string]json.RawMessage
 	if !paced(job) || json.Unmarshal(job.Request, &request) != nil {

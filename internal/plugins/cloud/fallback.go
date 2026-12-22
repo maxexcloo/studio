@@ -150,7 +150,7 @@ func fallbackMessage(reason string) string {
 	case "credits":
 		return "Grok's weekly credits are nearly used, so it ran locally"
 	case "failed", queue.FallbackAsked:
-		return "Cloud video failed, so it ran locally"
+		return "Cloud model failed, so it ran locally"
 	}
 	return "Cloud limit reached, so it ran locally"
 }
