@@ -76,7 +76,7 @@ export function Suggestions() {
                   title: "Clear Suggestions",
                   label: "Reason",
                   action: "Clear",
-                  placeholder: "Optional",
+                  placeholder: "Reason (Optional)",
                   optional: true,
                   run: (reason) => clear.mutate(reason || undefined),
                 })
@@ -210,10 +210,10 @@ function Proposal(props: {
               label: "Decline With Reason…",
               onSelect: () =>
                 askText({
-                  title: "Decline",
+                  title: "Decline With Reason",
                   label: "Reason",
                   action: "Decline",
-                  placeholder: "Optional",
+                  placeholder: "Reason (Optional)",
                   optional: true,
                   run: (reason) => decline(reason || undefined),
                 }),

@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { ChevronsUp, Ellipsis, ExternalLink, Lightbulb, Pencil, Plus, Trash2 } from "lucide";
+import { Ellipsis, ExternalLink, Lightbulb, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -142,11 +142,11 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
           items={[
             {
               label: "Higher Priority",
-              icon: <Icon of={ChevronsUp} />,
               checked: p().favoured,
+              toggle: true,
               onSelect: () => set({ favoured: !p().favoured }),
             },
-            { label: "Edit", icon: <Icon of={Pencil} />, onSelect: props.onEdit },
+            { label: "Edit", icon: <Icon of={Pencil} />, divider: true, onSelect: props.onEdit },
             { label: "Open", icon: <Icon of={ExternalLink} />, onSelect: open },
             {
               label: "Delete",

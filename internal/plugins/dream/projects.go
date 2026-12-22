@@ -141,7 +141,7 @@ func (f *projectInput) valid() bool {
 		len(f.Brief.Description) <= maxDescription && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
 		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validSizes(c.Resolutions.Image) && validSizes(c.Resolutions.Video) &&
-		!slices.ContainsFunc(c.Aspects, func(v string) bool { return aspectRatios[v] == 0 }) &&
+		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(projectAspects, v) }) &&
 		len(f.AnimationTheme) <= 2048
 }
 
