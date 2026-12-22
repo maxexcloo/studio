@@ -312,8 +312,11 @@ export function Dock() {
               } ${!desktop() && !expanded() && !iterating() ? "cursor-pointer" : ""}`}
             />
             <Show when={expanded()}>
-              <RecentChip />
-              <PromptTools />
+              {/* Stacked, leaving the prompt more width. */}
+              <div class="flex shrink-0 flex-col">
+                <RecentChip />
+                <PromptTools />
+              </div>
             </Show>
             <Show when={!expanded() && !(!desktop() && iterating())}>
               <Loading
