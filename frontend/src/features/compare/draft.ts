@@ -1,4 +1,5 @@
 import type { CompareRunInput, StoreJobInput } from "../../api/types.gen";
+import { variantCount } from "../composer/compare";
 import { type Compare, switchKind, updateDraft } from "../composer/draft";
 
 type Variant = NonNullable<CompareRunInput["variants"]>[number];
@@ -21,14 +22,22 @@ function axisOf(variants: Variant[]): Compare {
     return { axis: "prompt", values: distinct(variants.map(field("prompt"))) };
   if (varies(variants, field("size")))
     return { axis: "size", values: distinct(variants.map(field("size"))) };
-  // One LoRA at several strengths; a mix of several stages as seeds.
   const loras = distinct(variants.flatMap((v) => (v.settings?.loras ?? []).map((l) => l.name)));
   const varied = loras.filter((name) => varies(variants, (v) => strengthOf(v, name)));
-  if (varied.length === 1)
+  const on = (v: Variant) => varied.filter((name) => strengthOf(v, name) !== "0").length;
+  if (varied.length)
     return {
       axis: "lora",
-      lora: varied[0],
-      values: distinct(variants.map((v) => strengthOf(v, varied[0]!))),
+      values: [],
+      loras: varied.map((name) => ({
+        name,
+        strengths: distinct(variants.map((v) => strengthOf(v, name)))
+          .map(Number)
+          .filter(Boolean)
+          .sort((a, b) => a - b),
+      })),
+      without: variants.some((v) => !on(v)),
+      mix: variants.some((v) => on(v) > 1),
     };
   return { axis: "seed", values: distinct(variants.map(field("seed"))) };
 }
@@ -50,6 +59,6 @@ export function comparisonDraft(input: CompareRunInput) {
     steps: s.steps,
     guidance: s.guidance,
     sampler: s.sampler,
-    compare: axis && axis.values.length > 1 ? axis : null,
+    compare: axis && variantCount(axis) > 1 ? axis : null,
   });
 }

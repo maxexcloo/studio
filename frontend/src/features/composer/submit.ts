@@ -137,9 +137,9 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
 /** What stops a comparison, which a plain list of too many values fixes by dropping the last. */
 function compareBlocker(d: Draft, p: MediaModel, all: MediaModel[]): Blocker | undefined {
   const c = d.compare!,
-    why = compareProblem(c, d, p, all);
+    why = compareProblem(c, p, all);
   if (!why) return;
-  const trim = !c.mix && c.values.length > maxVariants;
+  const trim = c.values.length > maxVariants;
   return {
     why,
     fix: trim
@@ -157,7 +157,7 @@ export const editing = (d: Draft, p: MediaModel | undefined) =>
 
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
 export function label(d: Draft, p: MediaModel | undefined, short: boolean, count: number) {
-  if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
+  if (d.compare) return `Compare · ${variantCount(d.compare)}`;
   if (short) return editing(d, p) ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
   if (p?.caps.kind === "audio")
@@ -232,33 +232,32 @@ export function useGenerate() {
           setError(problems.map((p) => p.message).join(" "));
           return false;
         }
-        const { axis, lora, values } = d.compare;
+        const { axis, values } = d.compare;
         const base = {
           kind: body.kind,
           model: body.model,
           provider: body.provider,
           settings: { ...body.request, count: 1 },
         };
-        const mixes = d.compare.axis === "lora" && d.compare.mix ? loraMixes(d.compare, d) : null;
-        const vary = {
-          axis: axis === "lora" ? "strength" : axis,
-          lora,
-          base,
-          values: axis === "seed" || axis === "lora" ? values.map(Number) : values,
-        };
+        // LoRAs run as listed variants, which share one seed so only the LoRAs differ.
+        const seed = base.settings.seed ?? Math.floor(Math.random() * 4e9);
+        const compared = d.compare.loras?.map((l) => l.name) ?? [];
+        const others = (base.settings.loras ?? []).filter((l) => !compared.includes(l.name));
         const { id } = await compare.mutate({
           prompt: axis === "prompt" ? values[0]! : d.prompt,
-          ...(mixes
+          ...(axis === "lora"
             ? {
-                variants: mixes.map((mix) => ({
-                  ...base,
-                  label: mix.length
-                    ? mix.map((l) => `${l.name} ${l.strength}`).join(" + ")
-                    : "Without",
-                  settings: { ...base.settings, loras: mix },
-                })),
+                variants: loraMixes(d.compare).map((mix) => {
+                  const label = mix.map((l) => `${l.name} ${l.strength}`).join(" + ");
+                  return {
+                    ...base,
+                    // A name too long to store is left to what the results show differs.
+                    label: !mix.length ? "Without" : label.length > 120 ? "" : label,
+                    settings: { ...base.settings, seed, loras: [...others, ...mix] },
+                  };
+                }),
               }
-            : { vary }),
+            : { vary: { axis, base, values: axis === "seed" ? values.map(Number) : values } }),
         });
         navigate(`/compare/${id}`);
       } else if (iterating()) {

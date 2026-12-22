@@ -35,7 +35,11 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
       model: chosen(),
       prompt: prompt(),
       loras: [{ name: props.lora.id, strength: 1, enabled: true }],
-      compare: { axis: "lora", lora: props.lora.id, values: strengthSweep(d.strengthRange) },
+      compare: {
+        axis: "lora",
+        values: [],
+        loras: [{ name: props.lora.id, strengths: strengthSweep(d.strengthRange) }],
+      },
     });
     props.onClose();
     navigate("/create");

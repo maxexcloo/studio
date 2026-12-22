@@ -15,7 +15,7 @@ export function Estimate(props: {
     const e = estimate.isSuccess ? estimate.data : undefined;
     if (!e) return "";
     const c = draft().compare,
-      n = c ? variantCount(c, draft()) : 1,
+      n = c ? variantCount(c) : 1,
       s = (e.seconds ?? 0) * n;
     return [
       s && `≈ ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`,
