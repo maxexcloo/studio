@@ -41,6 +41,8 @@ type AnimateInput struct {
 	Context string `json:"context,omitempty"`
 	// Trail is the Iterate trail the clips join, kept as their origin reference.
 	Trail string `json:"trail,omitempty"`
+	// switched marks a GenerationModel picked in place of a default Radiance no longer serves.
+	switched bool
 }
 
 type motionDraft struct {
@@ -389,6 +391,9 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		in.References = []store.Reference{{ID: item.ID}}
 		job := in.Job("video", queue.ReusedProvider("video", input.GenerationModel))
 		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
+		if input.switched {
+			job = s.Queue.Switched(job)
+		}
 		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
 			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
 			continue

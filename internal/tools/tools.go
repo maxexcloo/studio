@@ -24,8 +24,9 @@ func Studio(s plugin.Services) map[string]plugin.Tool {
 
 // PickModel chooses the account's model of a kind (image, video or chat). For image and video it
 // takes the tier, or the fastest sensible one: fast, turbo, standard, then quality. An empty
-// standard tier falls back to quality and turbo to fast.
-func PickModel(ctx context.Context, s plugin.Services, a store.Account, kind, tier string) (string, error) {
+// standard tier falls back to quality and turbo to fast. It also tells whether it switched from a
+// default Radiance no longer serves, for the job to say (queue.Switched).
+func PickModel(ctx context.Context, s plugin.Services, a store.Account, kind, tier string) (string, bool, error) {
 	return services{s}.pickModel(ctx, a, kind, tier)
 }
 

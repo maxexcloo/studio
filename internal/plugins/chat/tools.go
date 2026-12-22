@@ -58,7 +58,8 @@ func (s *service) writer(ctx context.Context, a store.Account, model string) (st
 	if model != "" {
 		return model, nil
 	}
-	return tools.PickModel(ctx, s.Services, a, "chat", "")
+	model, _, err := tools.PickModel(ctx, s.Services, a, "chat", "")
+	return model, err
 }
 
 // refused turns Chat's own refusals into messages a tool caller can act on.
@@ -122,12 +123,16 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 			return refused(nil, err)
 		}
 	}
+	switched := false
 	if args.GenerationModel == "" {
-		if args.GenerationModel, err = tools.PickModel(ctx, s.Services, a, "video", ""); err != nil {
-			return refused(nil, err)
-		}
+		args.GenerationModel, switched, err = tools.PickModel(ctx, s.Services, a, "video", "")
+	} else {
+		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
 	}
-	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, Theme: args.Theme,
+	if err != nil {
+		return refused(nil, err)
+	}
+	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, switched: switched, Theme: args.Theme,
 		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt}, true))
 }
 
@@ -144,6 +149,10 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	var err error
+	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "image", args.GenerationModel); err != nil {
+		return nil, err
+	}
 	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
 		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count}))
 }
@@ -158,5 +167,8 @@ func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMes
 		return refused(nil, err)
 	}
 	args.Model = model
+	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
+		return nil, err
+	}
 	return refused(s.More(ctx, a, args))
 }
