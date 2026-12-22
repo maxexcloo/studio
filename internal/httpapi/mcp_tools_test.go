@@ -147,7 +147,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ok("generate", fmt.Sprintf(`{"prompt":"a banksia","models":[%q],"loras":[{"name":%q}],"upscale":"4x"}`, radiancefake.ImageModel, radiancefake.Adapter), &queued)
+	ok("generate", fmt.Sprintf(`{"prompt":"a banksia","models":[%q],"loras":[{"name":%q}],"upscale":4}`, radiancefake.ImageModel, radiancefake.Adapter), &queued)
 	if loras := string(requestOf(t, f, queued.Jobs[0].ID)["loras"]); loras != fmt.Sprintf(`["%s:0.7"]`, radiancefake.Adapter) {
 		t.Fatalf("a LoRA without a strength ran at %s", loras)
 	}
