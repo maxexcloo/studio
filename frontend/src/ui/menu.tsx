@@ -339,6 +339,9 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
   );
 }
 
+/** A row's label as a button takes it, without the ellipsis. */
+export const buttonLabel = (label: string) => label.replace(/…$/, "");
+
 /**
  * Actions as icon buttons named by their tooltips, which a `hint` joins; a toolbar's own, and what a
  * menu of one action shows in its place.
@@ -346,8 +349,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
 export const ItemButtons = (props: { items: MenuItem[] }) => (
   <For each={props.items} keyed={(m) => m.label}>
     {(item) => {
-      // A toolbar button has no ellipsis.
-      const label = () => item().label.replace(/…$/, "");
+      const label = () => buttonLabel(item().label);
       return (
         <Button
           variant="ghost"
@@ -364,17 +366,12 @@ export const ItemButtons = (props: { items: MenuItem[] }) => (
   </For>
 );
 
-/**
- * The action a menu of one row comes to, named as a button is, without a row's ellipsis: a row with
- * its own icon that only runs, not a choice or a place to put something.
- */
+/** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
 const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
   if (typeof items === "function" || items.length !== 1) return;
   const item = items[0]!;
   const acts = item.icon && item.onSelect && !item.items && !item.toggle;
-  return acts && item.checked === undefined
-    ? { ...item, label: item.label.replace(/…$/, "") }
-    : undefined;
+  return acts && item.checked === undefined ? item : undefined;
 };
 
 /**

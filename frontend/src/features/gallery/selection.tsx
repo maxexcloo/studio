@@ -21,7 +21,7 @@ import { useItems } from "../../queries/media";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
 import { useItemActions } from "./actions";
@@ -253,7 +253,9 @@ function BarAction(props: { item: MenuItem; named?: boolean }) {
           placement={props.named ? "top-start" : "top-end"}
           items={items()}
           trigger={button}
-          lone={(item) => <BarAction item={item} named={props.named} />}
+          lone={(item) => (
+            <BarAction item={{ ...item, label: buttonLabel(item.label) }} named={props.named} />
+          )}
         />
       )}
     </Show>
