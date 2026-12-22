@@ -25,7 +25,7 @@ import { CardLink } from "./card-link";
 import { InlineGallery } from "./inline-gallery";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Dot, Flags, Posted } from "./reddit-meta";
-import { allImported, flush, listing, prefs, spot, veil } from "./reddit-state";
+import { allImported, flush, listing, prefs, setReading, spot, veil } from "./reddit-state";
 import { memberOf } from "./redlib";
 
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
@@ -386,7 +386,12 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         </div>
       </Show>
       <div class={["flex min-h-12 items-center gap-1 pr-1 pl-4", above()]}>
-        <Counts post={props.post} />
+        <Counts
+          post={props.post}
+          onComments={
+            props.selecting ? undefined : () => setReading({ post: props.post, comments: true })
+          }
+        />
         <span class="ml-auto" />
         <Show when={!props.selecting}>
           <Show when={props.post.metadata?.prompt}>

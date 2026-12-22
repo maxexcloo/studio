@@ -1,6 +1,7 @@
 import { Pause, Play, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal } from "solid-js";
 
+import { watchSeen } from "../lib/seen";
 import { withKeys } from "../lib/shortcuts";
 import { Icon } from "./icon";
 
@@ -22,9 +23,32 @@ export const play = (v: HTMLVideoElement) => {
 };
 
 /**
- * A video or clip's playing state, time and length as it plays. It pauses while the tab is hidden and
- * plays on when it returns.
+ * Keeps a video from playing unseen (`lib/seen.ts`): it pauses as it leaves sight, however it was
+ * started, and plays on when it is back. Returns what stops this.
  */
+export function playWhileSeen(v: HTMLVideoElement) {
+  let seen = true;
+  // Paused here, so it plays on once seen again.
+  let held = false;
+  const hold = () => {
+    if (seen || v.paused) return;
+    held = true;
+    v.pause();
+  };
+  v.addEventListener("play", hold);
+  const stop = watchSeen(v, (now) => {
+    seen = now;
+    if (!now) return hold();
+    if (held) play(v);
+    held = false;
+  });
+  return () => {
+    v.removeEventListener("play", hold);
+    stop();
+  };
+}
+
+/** A video or clip's playing state, time and length as it plays; it plays only while seen. */
 export function usePlayback(video: () => HTMLVideoElement | undefined) {
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
   const [time, setTime] = createSignal(0, { ownedWrite: true });
@@ -39,17 +63,10 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
     const events = ["play", "pause", "timeupdate", "loadedmetadata"];
     events.forEach((e) => v.addEventListener(e, sync));
     sync();
-    let resume = false;
-    const visibility = () => {
-      if (document.hidden) {
-        resume = !v.paused;
-        v.pause();
-      } else if (resume) play(v);
-    };
-    document.addEventListener("visibilitychange", visibility);
+    const unwatch = playWhileSeen(v);
     return () => {
       events.forEach((e) => v.removeEventListener(e, sync));
-      document.removeEventListener("visibilitychange", visibility);
+      unwatch();
     };
   });
   return {

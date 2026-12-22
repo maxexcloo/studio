@@ -1,13 +1,14 @@
 // Tells of what finished while the app was hidden or offline, once, as it returns: "3 New Images ·
-// 1 Reply Ready" with Show, which opens the newest in its gallery, picked out, or else the chat.
+// 1 Reply Ready" in the shell's pill, whose press opens the newest in its gallery, picked out, or
+// else the chat.
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
 import { away } from "../../queries/events";
-import { toast } from "../../ui/toast";
+import { browsing } from "../browse/open";
 import { highlight, revealTile } from "../gallery/reveal";
 import { GALLERIES, type Kind } from "../gallery/state";
 import { page } from "./pages";
@@ -17,8 +18,11 @@ const NOUNS: Record<Kind, string> = {
   video: "New Video",
   audio: "New Audio Clip",
 };
-const ID = "away";
 let skipUntil = 0;
+
+/** What finished while away, for the shell's pill, until shown, left behind or ten seconds on. */
+const [news, setNews] = createSignal<{ message: string; show: () => void }>();
+export { news as awayNotice };
 
 /** A push tap that brings the app back has already said what finished, so that return tells nothing. */
 export const skipAway = () => {
@@ -43,30 +47,37 @@ function awayNews(a: Away, onDream: boolean, openChat?: string) {
 export function useAwayNotice() {
   const location = useLocation();
   const navigate = useNavigate();
-  createEffect(away, (a) => {
-    if (!a || Date.now() < skipUntil) return;
-    const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
-    const { media, message, replies } = awayNews(a, page() === "dream", chat);
-    if (!message) return;
-    toast(message, {
-      id: ID,
-      duration: 10_000,
-      action: {
-        label: "Show",
-        onClick: () => {
+  // A browser's header is its own: what finished waits until Studio shows again.
+  let told: Away | undefined;
+  let timer = 0;
+  createEffect(
+    () => [away(), browsing()] as const,
+    ([a, browser]) => {
+      if (!a || a === told || browser) return;
+      told = a;
+      if (Date.now() < skipUntil) return;
+      const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
+      const { media, message, replies } = awayNews(a, page() === "dream", chat);
+      if (!message) return;
+      setNews({
+        message,
+        show: () => {
+          setNews(undefined);
           const newest = media[0];
           if (!newest) return navigate(`/chat/${replies[0]}`);
           navigate(GALLERIES[newest.kind], { scroll: false });
           highlight(media.map((m) => m.id));
           revealTile(newest.id);
         },
-      },
-    });
-  });
+      });
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setNews(undefined), 10_000);
+    },
+  );
   // Going elsewhere puts it away.
   createEffect(
     () => location.pathname,
-    () => void toast.dismiss(ID),
+    () => void setNews(undefined),
   );
 }
 

@@ -302,10 +302,12 @@ export const importCivitaiMedia = async (id: number) => {
   markImported(id, saved.id);
   return saved;
 };
+/** Installs a LoRA version; `replaces` names the Library record it updates, which moves to it. */
 export const useCivitaiInstall = () =>
   useMutation(() => ({
-    mutationFn: (versionId: number) =>
+    mutationFn: (version: number | { id: number; replaces: string }) =>
       api.request("POST /api/plugins/civitai/model-versions/{id}/install", {
-        params: { id: String(versionId) },
+        params: { id: String(typeof version === "number" ? version : version.id) },
+        query: typeof version === "number" ? {} : { replaces: version.replaces },
       }),
   }));

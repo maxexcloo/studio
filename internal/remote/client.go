@@ -85,7 +85,7 @@ func (c *Client) JSON(ctx context.Context, method, path string, body []byte, out
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		detail, _ := io.ReadAll(io.LimitReader(res.Body, 2<<10))
+		detail, _ := io.ReadAll(io.LimitReader(res.Body, 16<<10))
 		return &Error{Status: res.StatusCode, Detail: string(detail), Message: message(detail), RetryAfter: retryAfter(res.Header.Get("Retry-After"))}
 	}
 	if out == nil {

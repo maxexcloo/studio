@@ -1,10 +1,11 @@
-import { Match, Show, Switch } from "solid-js";
+import { Match, onCleanup, Show, Switch } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import { ready } from "../../queries/client";
 import { useDelete, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { playWhileSeen } from "../../ui/video-controls";
 import { confirmDelete } from "../gallery/dialogs";
 
 /** A reference shown at full size: a picture, a clip or a song. An upload can be deleted from here. */
@@ -63,6 +64,7 @@ export function ReferencePreview(props: {
               </Match>
               <Match when={kind() === "video"}>
                 <video
+                  ref={(v) => onCleanup(playWhileSeen(v))}
                   src={fileUrl({ id: id() })}
                   controls
                   aria-label="Reference Preview"

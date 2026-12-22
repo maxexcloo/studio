@@ -6,6 +6,7 @@ import {
   House,
   ListPlus,
   Pencil,
+  SlidersHorizontal,
   Star,
   Trash2,
 } from "lucide";
@@ -107,26 +108,10 @@ export function SortControls(props: Sorting) {
     }));
   const onSaved = () => spot().place === SAVED;
   return (
-    <Show when={desktop()} fallback={<SortButton items={onSaved() ? saves() : menu()} />}>
-      <Menu
-        label="Sort"
-        items={onSaved() ? saves : menu}
-        trigger={(p) => {
-          const shown = () => (onSaved() ? SAVED_SORTS[props.savedSort] : label());
-          return (
-            <Button
-              {...p}
-              variant="ghost"
-              menu
-              aria-label={`Sort: ${shown()}`}
-              class="shrink-0 px-2"
-            >
-              {shown()}
-            </Button>
-          );
-        }}
-      />
-    </Show>
+    <SortButton
+      items={onSaved() ? saves() : menu()}
+      label={onSaved() ? SAVED_SORTS[props.savedSort] : label()}
+    />
   );
 }
 
@@ -294,7 +279,7 @@ export function Strip(props: {
           ? [
               {
                 label: "Edit Feed…",
-                icon: <Icon of={Pencil} />,
+                icon: <Icon of={SlidersHorizontal} />,
                 onSelect: () =>
                   setAsking({
                     feed: {
@@ -303,6 +288,11 @@ export function Strip(props: {
                       subreddits: feed()!.subreddits ?? [],
                     },
                   }),
+              },
+              {
+                label: "Rename Feed…",
+                icon: <Icon of={Pencil} />,
+                onSelect: () => props.reddit.renameFeed(feed()!),
               },
             ]
           : []),

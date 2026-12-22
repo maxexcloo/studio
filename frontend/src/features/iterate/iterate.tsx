@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowDown, ArrowLeft, Ellipsis, GitBranch, Pencil, Shuffle } from "lucide";
+import { ArrowLeft, Ellipsis, GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -20,6 +20,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
+import { NewPill } from "../../ui/new-pill";
 import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
@@ -393,30 +394,31 @@ export default function Iterate() {
           </div>
         </div>
         <Show when={live() && away()}>
-          <Button
-            variant="secondary"
-            size="sm"
-            label="Scroll to Newest"
+          {/* Its transform holds the pill there even where the window scrolls the steps. */}
+          <div
             class={[
-              "left-1/2 z-(--layer-raised) animate-rise -translate-x-1/2 shadow-overlay",
+              "pointer-events-none inset-x-0 z-(--layer-raised) h-16 transform-gpu *:pointer-events-auto",
               desktop() ? "absolute" : "fixed",
             ]}
             style={{
               bottom: desktop()
-                ? `${room() + 12}px`
+                ? `${room()}px`
                 : room()
-                  ? `calc(var(--kb, 0px) + ${room() + 12}px)`
-                  : "calc(var(--kb, 0px) + var(--safe-bottom) + 12px)",
-            }}
-            onClick={() => {
-              atEnd = true;
-              glide = true;
-              setAway(false);
-              settle();
+                  ? `calc(var(--kb, 0px) + ${room()}px)`
+                  : "calc(var(--kb, 0px) + var(--safe-bottom))",
             }}
           >
-            <Icon of={ArrowDown} />
-          </Button>
+            <NewPill
+              direction="down"
+              label="Newest"
+              onClick={() => {
+                atEnd = true;
+                glide = true;
+                setAway(false);
+                settle();
+              }}
+            />
+          </div>
         </Show>
       </div>
     </div>

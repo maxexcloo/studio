@@ -30,9 +30,11 @@ import {
   openText,
   path,
   prefs,
+  reading,
   remember,
   savePrefs,
   scrolled,
+  setReading,
   setTrail,
   spot,
   trail,
@@ -40,7 +42,7 @@ import {
 } from "./reddit-state";
 import { ViewPopup } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
-import { placeLabel, SAVED } from "./redlib";
+import { feedPlace, placeLabel, SAVED } from "./redlib";
 
 /** One place gone through, whose history entry Back takes before leaving Reddit. */
 function Step() {
@@ -61,17 +63,19 @@ export default function Reddit() {
   const loading = () => (onSaved() ? reddit.bookmarks : listing);
   const [collection, setCollection] = createSignal("");
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
-  const [reading, setReading] = createSignal<RedditPost>();
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);
   const post = useRedditPost(linked);
   // A post without pictures reads in a sheet, which keeps the last one while it slides away.
   const readPost = () =>
-    reading() ?? (linked() && !post.data?.post?.media?.length ? post.data?.post : undefined);
+    reading()?.post ?? (linked() && !post.data?.post?.media?.length ? post.data?.post : undefined);
   const shownPost = createMemo((prev?: RedditPost) => readPost() ?? prev);
   const share = useResolveShare();
+  // The custom feed on screen, which its viewer can rename.
+  const feed = () => reddit.feeds().find((f) => !f.user && feedPlace(f) === spot().place);
   setTrail([]);
+  setReading(undefined);
 
   // A collection goes with its last post, and the choice returns to every saved post.
   const collected = () => (reddit.collections().includes(collection()) ? collection() : "");
@@ -121,7 +125,7 @@ export default function Reddit() {
   };
 
   const openPost = (p: RedditPost, at?: number) =>
-    p.media?.length ? setViewing({ id: p.id, at }) : setReading(p);
+    p.media?.length ? setViewing({ id: p.id, at }) : setReading({ post: p });
   const onText = (text: string, everywhere: boolean) => {
     const link = openText(text, reddit.redlib(), everywhere);
     if (!link) return;
@@ -343,6 +347,7 @@ export default function Reddit() {
             reddit={reddit}
             start={at.id}
             at={at.at}
+            onRenameFeed={feed() && (() => reddit.renameFeed(feed()!))}
             onMore={more}
             onClose={() => setViewing(undefined)}
           />
@@ -364,6 +369,7 @@ export default function Reddit() {
             open={!!readPost()}
             post={p()}
             reddit={reddit}
+            comments={reading()?.comments}
             onClose={() => (reading() ? setReading(undefined) : setLinked(undefined))}
           />
         )}

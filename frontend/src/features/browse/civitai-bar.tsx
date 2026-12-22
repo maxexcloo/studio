@@ -19,14 +19,17 @@ import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
   isMedia,
+  kind,
   LAYOUTS,
-  MEDIA_SORTS,
-  MODEL_SORTS,
+  NEWEST,
   period,
   PERIODS,
   RATINGS,
   scoped,
+  setSort,
   setView,
+  sort,
+  SORTS,
   TYPES,
   view,
 } from "./civitai-options";
@@ -70,9 +73,6 @@ export function Choice(props: Choices) {
     />
   );
 }
-const same = (list: string[]) => list.map((s) => ({ value: s, label: s }));
-const entries = (map: Record<string, string>) =>
-  Object.entries(map).map(([value, label]) => ({ value, label }));
 
 /** A typed filter, applied on Enter or when it loses focus. */
 function Typed(props: { label: string; value: string; onChange: (v: string) => void }) {
@@ -274,35 +274,10 @@ export function ViewOptions(props: { save?: Saving }) {
   );
 }
 
-/** What the listing is sorted by and, unless it is one creator's or model's, how far back it goes. */
-const sorting = (): Choices[] => [
-  {
-    label: "Sort",
-    value: isMedia() ? view.mediaSort : view.modelSort,
-    options: same(isMedia() ? MEDIA_SORTS : MODEL_SORTS),
-    onChange: (sort) => setView(isMedia() ? { mediaSort: sort } : { modelSort: sort }),
-    standard: isMedia() ? "Most Reactions" : "Highest Rated",
-  },
-  ...(scoped()
-    ? []
-    : [
-        {
-          label: "Period",
-          value: period(),
-          options: entries(PERIODS),
-          onChange: (p: string) => setView(isMedia() ? { mediaPeriod: p } : { modelPeriod: p }),
-          standard: isMedia() ? "Month" : "AllTime",
-        },
-      ]),
-];
-
-/** A listing's line beside its tabs: sort, period, quick filters and what else narrows it; phones show only whose it is. */
+/** A listing's line beside its tabs: quick filters and what else narrows it; phones show only whose it is. */
 export function ListingStrip(props: { mine: Mine }) {
   return (
     <Show when={desktop()} fallback={<Scope />}>
-      <For each={sorting()} keyed={(c) => c.label}>
-        {(c) => <Choice {...c()} />}
-      </For>
       <Show when={props.mine.bases().length && !scoped()}>
         <ToggleChip
           pressed={view.mine && !view.bases.length}
@@ -337,14 +312,34 @@ export function ListingStrip(props: { mine: Mine }) {
   );
 }
 
-/** A phone's listing sort; desktop's is in the strip. */
-export const ListingSort = () => (
-  <Show when={!desktop()}>
-    <SortButton
-      items={sorting().flatMap((c) => rows(c).map((r, i) => (i ? r : { ...r, section: c.label })))}
-    />
-  </Show>
-);
+/**
+ * Sort as one menu, as Reddit's: the usual sort's time ranges first, each a choice of its own
+ * (`Most Reactions · This Week`), then the other sorts' and Newest, which ranks none. One creator's
+ * or model's listing shows from all time, so its sorts have no ranges. Its button reads the choice
+ * on desktop.
+ */
+export function ListingSort() {
+  const label = () => (sort() === NEWEST || scoped() ? sort() : `${sort()} · ${PERIODS[period()]}`);
+  const menu = (): MenuItem[] =>
+    SORTS[kind()].flatMap((s, n): MenuItem[] =>
+      s === NEWEST || scoped()
+        ? [
+            {
+              label: s,
+              divider: !scoped() && n > 0,
+              checked: sort() === s,
+              onSelect: () => setSort(s),
+            },
+          ]
+        : Object.entries(PERIODS).map(([p, name], i) => ({
+            label: `${s} · ${name}`,
+            section: i ? undefined : s,
+            checked: sort() === s && period() === p,
+            onSelect: () => setSort(s, p),
+          })),
+    );
+  return <SortButton items={menu()} label={label()} />;
+}
 
 /** Save Search, where desktop has room for it; a phone's is in View. */
 export const SaveSearch = (props: { save: Saving }) => (

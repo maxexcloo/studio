@@ -163,16 +163,35 @@ export function Frame(props: {
   );
 }
 
-/** Every sort in one menu behind an icon, for a phone's bar. */
-export const SortButton = (props: { items: MenuItem[] }) => (
+/** Every sort in one menu: behind an icon in a phone's bar, and reading the choice on desktop. */
+export const SortButton = (props: {
+  items: MenuItem[];
+  /** The choice, which desktop's button reads; without it the icon serves there too. */
+  label?: string;
+}) => (
   <Menu
     label="Sort"
-    placement="top-end"
+    placement={desktop() && props.label ? undefined : "top-end"}
     items={props.items}
     trigger={(p) => (
-      <Button {...p} variant="ghost" label="Sort">
-        <Icon of={ArrowDownUp} />
-      </Button>
+      <Show
+        when={desktop() && props.label}
+        fallback={
+          <Button {...p} variant="ghost" label="Sort">
+            <Icon of={ArrowDownUp} />
+          </Button>
+        }
+      >
+        <Button
+          {...p}
+          variant="ghost"
+          menu
+          aria-label={`Sort: ${props.label}`}
+          class="shrink-0 px-2"
+        >
+          {props.label}
+        </Button>
+      </Show>
     )}
   />
 );

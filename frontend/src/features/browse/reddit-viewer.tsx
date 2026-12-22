@@ -1,4 +1,13 @@
-import { Bookmark, Download, ExternalLink, Images, Image as ImageIcon } from "lucide";
+import {
+  Bookmark,
+  Download,
+  ExternalLink,
+  Images,
+  Image as ImageIcon,
+  MessageSquare,
+  Paperclip,
+  Pencil,
+} from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
@@ -7,7 +16,6 @@ import { ExternalViewer, type ExternalAction, type ExternalItem } from "./extern
 import type { Reddit } from "./reddit-actions";
 import { PostDetails } from "./reddit-post";
 import { allImported, imported, open } from "./reddit-state";
-import { useStudioActions } from "./studio-actions";
 
 type Shown = { post: RedditPost; media: RedditPostMedia; index: number };
 
@@ -18,6 +26,8 @@ export function PostsViewer(props: {
   /** The post the viewer opens on, and which of its images or videos. */
   start: string;
   at?: number;
+  /** Renames the custom feed these posts are of. */
+  onRenameFeed?: () => void;
   onMore?: () => void;
   onClose: () => void;
 }) {
@@ -32,7 +42,8 @@ export function PostsViewer(props: {
     },
   );
   const [busy, setBusy] = createSignal(false);
-  const studio = useStudioActions();
+  // Counts each press of Comments, which shows Details at them.
+  const [comments, setComments] = createSignal(0);
   const shown = createMemo(() =>
     posts().flatMap((post) => (post.media ?? []).map((media, index) => ({ post, media, index }))),
   );
@@ -43,6 +54,8 @@ export function PostsViewer(props: {
       url: media.file,
       stream: media.stream,
       thumbnail: media.thumbnail,
+      width: media.width,
+      height: media.height,
       title: post.title,
       subtitle: `r/${post.subreddit}${
         (post.media?.length ?? 0) > 1 ? ` · ${index + 1} of ${post.media!.length}` : ""
@@ -59,20 +72,12 @@ export function PostsViewer(props: {
     await run();
     setBusy(false);
   };
-  // Studio's create menus first, as in the gallery's viewer, then Reddit's own.
-  const actions = ({ post, media, index }: Shown): ExternalAction[] => {
+  const actions = ({ post, media, index }: Shown, details: () => void): ExternalAction[] => {
     const { reddit } = props;
     const item = imported(post, index);
     const many = post.media!.length;
     const saved = reddit.saved().has(post.id);
     return [
-      ...studio({
-        key: `${post.id}:${index}`,
-        kind: media.kind === "video" ? "video" : "image",
-        prompt: post.metadata?.prompt,
-        imported: item,
-        take: () => reddit.take(post, index),
-      }),
       item
         ? {
             label: "Show in Gallery",
@@ -98,11 +103,28 @@ export function PostsViewer(props: {
           ]
         : []),
       {
+        label: "Use as Reference",
+        icon: <Icon of={Paperclip} />,
+        busy: busy(),
+        run: guard(() => reddit.use(post, index, "reference")),
+      },
+      {
         label: saved ? "Saved" : "Save",
         icon: <Icon of={Bookmark} class={{ "fill-current": saved }} />,
         on: saved,
         run: () => reddit.toggleSaved(post),
       },
+      {
+        label: "Comments",
+        icon: <Icon of={MessageSquare} />,
+        run: () => {
+          details();
+          setComments((n) => n + 1);
+        },
+      },
+      ...(props.onRenameFeed
+        ? [{ label: "Rename Feed", icon: <Icon of={Pencil} />, run: props.onRenameFeed }]
+        : []),
       {
         label: "Open on Reddit",
         icon: <Icon of={ExternalLink} />,
@@ -116,7 +138,7 @@ export function PostsViewer(props: {
       start={first()}
       onClose={props.onClose}
       onChange={(i) => i > shown().length - 6 && props.onMore?.()}
-      actions={(i) => actions(shown()[i]!)}
+      actions={(i, details) => actions(shown()[i]!, details)}
       details={(i) => {
         const at = () => shown()[i]!;
         return (
@@ -124,6 +146,7 @@ export function PostsViewer(props: {
             post={at().post}
             reddit={props.reddit}
             image={at().media.kind === "image" ? at().media.path : undefined}
+            comments={comments()}
             onLeave={props.onClose}
             onOpen={(place) => {
               props.onClose();

@@ -1846,7 +1846,7 @@ export interface StudioRoutes {
   };
   "POST /api/plugins/civitai/model-versions/{id}/install": {
     params: { "id": string; };
-    query: Record<string, never>;
+    query: { "replaces"?: string; };
     headers: Record<string, never>;
     request: void;
     response: AgentDownload;

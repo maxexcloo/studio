@@ -9,13 +9,14 @@ import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
+import { NewPill } from "../../ui/new-pill";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { skipAway, useAwayNotice, useAwayTitle } from "./away";
+import { awayNotice, skipAway, useAwayNotice, useAwayTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
@@ -183,6 +184,9 @@ function Shell(props: { children: JSX.Element }) {
         <UpdateBanner />
         <div class="relative flex min-h-0 flex-1 flex-col">
           <PageStack />
+          <Show when={awayNotice()}>
+            {(n) => <NewPill label={n().message} onClick={n().show} />}
+          </Show>
           <Loading fallback={null}>
             <Dock />
           </Loading>

@@ -329,6 +329,8 @@ var references = []reference{
 	{kind: "model", table: "chat_recreations", column: "model", merged: true},
 	{kind: "model", table: "comparison_variants", column: "model"},
 	{kind: "model", table: "dream_projects", column: "options", array: "$.models"},
+	{kind: "lora", table: "dream_projects", column: "options", array: "$.loras"},
+	{kind: "lora", table: "dream_projects", column: "options", array: "$.constraints.loras"},
 	{kind: "model", table: "taste_discards", column: "model"},
 	{kind: "lora", table: "taste_discards", column: "loras", array: "$"},
 	{kind: "model", table: "taste_profiles", column: "value", array: "$.likes.refs", field: "id", refKind: "models"},

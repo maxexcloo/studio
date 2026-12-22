@@ -13,8 +13,8 @@ import { Icon } from "../../ui/icon";
 const from = (version: number | undefined, d: AgentDownload) =>
   new RegExp(`/api/download/models/${version}(\\D|$)`).test(d.url);
 
-/** Where a version's download stands. */
-export function useInstall(version: () => number | undefined) {
+/** Where a version's download stands; `replaces` is the Library record its install updates. */
+export function useInstall(version: () => number | undefined, replaces?: () => string | undefined) {
   const install = useCivitaiInstall();
   const files = useFiles();
   const download = () =>
@@ -25,7 +25,10 @@ export function useInstall(version: () => number | undefined) {
     download,
     running: () => install.isPending || download()?.state === "downloading",
     percent: () => Math.round(((download()?.received ?? 0) / (download()?.total || 1)) * 100),
-    start: () => void install.mutate(version()!).catch(() => {}),
+    start: () => {
+      const old = replaces?.();
+      void install.mutate(old ? { id: version()!, replaces: old } : version()!).catch(() => {});
+    },
   };
 }
 
@@ -35,8 +38,13 @@ export function InstallButton(props: {
   size?: "sm" | "md";
   /** The label before it starts, such as Update over an older version. */
   label?: string;
+  /** The Library record this version takes the place of. */
+  replaces?: string;
 }) {
-  const install = useInstall(() => props.version);
+  const install = useInstall(
+    () => props.version,
+    () => props.replaces,
+  );
   const state = () => install.download()?.state;
   return (
     <Button

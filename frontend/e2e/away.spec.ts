@@ -13,7 +13,7 @@ const setVisible = (page: Page, visible: boolean) =>
     document.dispatchEvent(new Event("visibilitychange"));
   }, visible);
 
-test("Returning tells of what finished while away, and Show picks it out in the gallery", async ({
+test("Returning tells of what finished while away, and a press picks it out in the gallery", async ({
   page,
   request,
 }) => {
@@ -28,9 +28,11 @@ test("Returning tells of what finished while away, and Show picks it out in the 
   await setVisible(page, false);
   const made = (await generate(request, { prompt: unique("A missed harbour"), count: 2 })).results;
   await setVisible(page, true);
-  const notice = page.getByRole("status").filter({ hasText: /\d+ New Images?/ });
+  // One pill over the page, never in the header.
+  const notice = page.getByRole("button", { name: /\d+ New Images?/ });
   await expect(notice).toBeVisible();
-  await notice.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(page.locator("header").filter({ has: notice })).toHaveCount(0);
+  await notice.click();
   await expect(page).toHaveURL(/\/images$/);
   await expect(notice).toBeHidden();
   for (const id of made) await expect(tile(page, id)).toHaveClass(/after:ring-focus/);

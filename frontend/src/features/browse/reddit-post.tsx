@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Bookmark, Download, ExternalLink, WandSparkles } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { MediaAIMetadata } from "../../api/types.gen";
 import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
@@ -159,10 +159,19 @@ export function PostDetails(props: {
   reddit: Reddit;
   /** The image shown, whose file may carry its settings. */
   image?: string;
+  /** Brings the comments into view each time it changes from nothing. */
+  comments?: number;
   /** Closes what shows the post, as a place it names opens. */
   onLeave: () => void;
   onOpen: (place: string) => void;
 }) {
+  let thread!: HTMLElement;
+  createEffect(
+    () => props.comments,
+    (asked) => {
+      if (asked) thread.scrollIntoView({ block: "start" });
+    },
+  );
   const detail = useRedditPost(() => props.post);
   const embedded = useRedditMetadata(() => props.image);
   // The listing's copy shows at once; the post's own page fills in what it left out.
@@ -204,7 +213,7 @@ export function PostDetails(props: {
         </a>
       </Show>
       <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
-      <section aria-label="Comments" class="border-t border-separator pt-1">
+      <section ref={thread} aria-label="Comments" class="border-t border-separator pt-1">
         <Show when={!detail.isPending} fallback={<LoadingState compact label="Loading Comments" />}>
           <Show
             when={detail.data?.comments?.length}
@@ -231,6 +240,8 @@ export function PostSheet(props: {
   open: boolean;
   post: RedditPost;
   reddit: Reddit;
+  /** Opens at the comments rather than the post's own text. */
+  comments?: boolean;
   onClose: () => void;
 }) {
   const saved = () => props.reddit.saved().has(props.post.id);
@@ -266,6 +277,7 @@ export function PostSheet(props: {
       <PostDetails
         post={props.post}
         reddit={props.reddit}
+        comments={props.open && props.comments ? 1 : 0}
         onLeave={props.onClose}
         onOpen={(place) => {
           props.onClose();

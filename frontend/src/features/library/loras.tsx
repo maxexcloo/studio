@@ -143,7 +143,14 @@ export function Loras() {
                 label: l.outdated ? "Update" : "Install",
                 hint: l.outdated ? l.latest.name : undefined,
                 icon: <Icon of={Download} />,
-                onSelect: () => void install.mutate(l.latest!.versionId).catch(() => {}),
+                onSelect: () =>
+                  void install
+                    .mutate(
+                      l.outdated
+                        ? { id: l.latest!.versionId, replaces: l.id }
+                        : l.latest!.versionId,
+                    )
+                    .catch(() => {}),
               },
             ]
           : []),
