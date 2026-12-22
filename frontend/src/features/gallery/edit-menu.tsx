@@ -20,6 +20,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily, choice } from "../../ui/menu-items";
+import { toast } from "../../ui/toast";
 import type { ChangeAsk } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
 import { noop, useItemChoices, type Options } from "./item-jobs";
@@ -64,13 +65,18 @@ export function useEditMenu(ctx: {
     ...VIDEO_EDITS.map(([label, id, of]) => ({
       label,
       icon: icon(of),
-      onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
+      onSelect: () =>
+        videoEdit.mutate({ id: m.id, edit: id }).then(() => toast("Saved as New Version"), noop),
     })),
     { ...reference(m), divider: true },
     {
       label: "Save Frame as Image",
       icon: icon(ImageDown),
-      onSelect: () => saveFrame.mutate({ id: m.id, at: ctx.options.frameAt?.() ?? 0 }).catch(noop),
+      // Outside the viewer no frame is showing, so the clip's last one is saved.
+      onSelect: () =>
+        saveFrame
+          .mutate({ id: m.id, at: ctx.options.frameAt?.() ?? Math.max(0, m.duration - 0.01) })
+          .then(() => toast("Saved as Image"), noop),
     },
   ];
   return (m: StoreMedia, suggest = true): MenuItem[] => {

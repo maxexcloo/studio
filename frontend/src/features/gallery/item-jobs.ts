@@ -37,7 +37,6 @@ const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;
 
 /** Items whose motion Studio is writing, which takes a while before their jobs exist. */
 const [writingMotion, setWritingMotion] = createSignal<ReadonlySet<number>>(new Set());
-export { writingMotion };
 const markWriting = (ids: number[], on: boolean) =>
   setWritingMotion((all) => {
     const next = new Set(all);
@@ -47,6 +46,25 @@ const markWriting = (ids: number[], on: boolean) =>
     }
     return next;
   });
+
+/** Items whose change the assistant is writing, each by the menu that asked: "edit" or "recreate". */
+const [writingChange, setWritingChange] = createSignal<Readonly<Record<number, string>>>({});
+/** Marks an item as having its change written until `work` settles. */
+export const whileWriting = <T>(id: number, menu: "edit" | "recreate", work: Promise<T>) => {
+  setWritingChange((all) => ({ ...all, [id]: menu }));
+  return work.finally(() => setWritingChange(({ [id]: _done, ...rest }) => rest));
+};
+/** What a create menu reads while Studio writes for it, which takes a while before a job exists. */
+export const writingLabel = (menu: string, id: number) =>
+  menu === "animate"
+    ? writingMotion().has(id)
+      ? "Writing Motion…"
+      : undefined
+    : writingChange()[id] === menu
+      ? menu === "edit"
+        ? "Writing Edit…"
+        : "Writing Change…"
+      : undefined;
 
 /** The length, video model, edit model, count and upscaler an item's menus act with, and the setters that keep them on the account. */
 export function useItemChoices() {

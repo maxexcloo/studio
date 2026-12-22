@@ -11,7 +11,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
 import { divide, type useItemActions } from "../gallery/actions";
-import { writingMotion } from "../gallery/item-jobs";
+import { writingLabel } from "../gallery/item-jobs";
 
 type Actions = ReturnType<typeof useItemActions>;
 // Each create menu with its suggestions' mode; Upscale has none.
@@ -43,7 +43,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       return () => clearTimeout(t);
     },
   );
-  const writing = (key: string) => key === "animate" && writingMotion().has(props.item.id);
+  const writing = (key: string) => writingLabel(key, props.item.id);
   // Audio has none of them.
   const creates = () => NAMED.filter(([, key]) => all().some((a) => a.id === key));
   const named = () => (
@@ -63,7 +63,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
               <NamedAction
                 {...p}
                 data-menu={key}
-                label={writing(key) ? "Writing Motion…" : label}
+                label={writing(key) ?? label}
                 icon={writing(key) ? <Spinner /> : <Icon of={icon} />}
                 menu
               />
