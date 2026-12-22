@@ -59,6 +59,28 @@ export function prepend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedi
   viewer.refreshSlideContent(viewer.currIndex - 1);
 }
 
+/**
+ * Removes a slide the viewer has stepped off, so it can't be paged back to. The slides after it
+ * take its index without moving, as in `prepend`.
+ */
+export function drop(viewer: PhotoSwipe, items: StoreMedia[], index: number) {
+  const before = index < viewer.currIndex;
+  items.splice(index, 1);
+  (viewer.options.dataSource as SlideData[]).splice(index, 1);
+  viewer.contentLoader.removeByIndex(index);
+  if (before) {
+    viewer.currIndex--;
+    viewer.potentialIndex--;
+    for (const h of viewer.mainScroll.itemHolders)
+      if (h.slide && h.slide.index > index) h.slide.index--;
+    for (const c of viewer.contentLoader._cachedItems) if (c.index > index) c.index--;
+  }
+  // The neighbour on its side still held it.
+  viewer.refreshSlideContent(viewer.currIndex + (before ? -1 : 1));
+  // The arrows and the address follow only a change.
+  viewer.dispatch("change");
+}
+
 /** Adds items at the end of the open viewer, keeping the current slide and its zoom. */
 export function extend(viewer: PhotoSwipe, items: StoreMedia[], more: StoreMedia[]) {
   if (!more.length) return;
