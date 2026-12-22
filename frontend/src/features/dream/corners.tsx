@@ -3,7 +3,8 @@ import { Show } from "solid-js";
 
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { MEDIA_CONTROL, revealed } from "./clip";
+import { MEDIA_CONTROL } from "../../ui/video-controls";
+import { revealed } from "./clip";
 
 /** The media's bottom corners, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
 const corner = (alone: boolean) =>

@@ -17,7 +17,7 @@ export const togglePanel = () =>
 export const stripShown = () => layout.strip;
 export const toggleStrip = () => saveLayout({ strip: !layout.strip });
 
-/** The solid bars' heights, which the media sits between: the header and the bottom bar without a video's controls. */
+/** The solid bars' heights, which the media sits between: the header and the bottom bar. */
 const [bars, setBars] = createSignal({ top: 0, bottom: 0 }, { ownedWrite: true });
 export { bars };
 /**
@@ -35,5 +35,3 @@ export const trackBar =
     });
     onCleanup(() => watch.disconnect());
   };
-/** The height of a video's controls, which sit above the rest of the bottom bar, at every size and density. */
-export const VIDEO_CONTROLS = 48;

@@ -1,9 +1,24 @@
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 
-import { duration } from "../lib/format";
-import { ActionButton } from "./action-bar";
 import { Icon } from "./icon";
+
+/** A quiet round control over media, as a video's own controls and a card's corners use. */
+export const MEDIA_CONTROL =
+  "flex h-11 min-w-11 items-center justify-center rounded-full bg-scrim text-on-media focus-visible:status-focused";
+
+/**
+ * Plays a video. Autoplay may be refused; falling back to muted keeps it moving. A pause also rejects
+ * a play still starting, which stays paused. A video that failed to load is loaded again, so Play retries it.
+ */
+export const play = (v: HTMLVideoElement) => {
+  if (v.error) v.load();
+  void v.play().catch((error: unknown) => {
+    if (!(error instanceof DOMException) || error.name !== "NotAllowedError") return;
+    v.muted = true;
+    return v.play().catch(() => {});
+  });
+};
 
 /**
  * A video or clip's playing state, time and length as it plays. It pauses while the tab is hidden and
@@ -13,7 +28,6 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
-  const play = (v: HTMLVideoElement) => void v.play().catch(() => {});
   createEffect(video, (v) => {
     if (!v) return;
     const sync = () => {
@@ -55,57 +69,80 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
   };
 }
 
-/** The one row of video controls, in the bar beneath the media: Play, then with `seek` the playhead, then Mute. */
+/**
+ * A video's controls over its media, in every screen: a thin progress bar along the foot to seek by,
+ * and Mute and Play as round buttons placed by `class`. Its parent is the media's box.
+ */
 export function VideoControls(props: {
   video: HTMLVideoElement;
   muted: boolean;
   onMute: (muted: boolean) => void;
-  seek?: boolean;
-  class?: string;
+  /** Where the buttons sit, and when they show. */
+  class?: string | (string | undefined)[];
 }) {
-  const { playing, time, length, toggle } = usePlayback(() => props.video);
+  const { playing, time, length, toggle, seek } = usePlayback(() => props.video);
+  // The bar is measured once per press, not on every move.
+  let bar = { left: 0, width: 1 };
+  const scrub = (e: PointerEvent) => {
+    const el = e.currentTarget as HTMLElement;
+    if (e.type === "pointerdown") {
+      bar = el.getBoundingClientRect();
+      el.setPointerCapture(e.pointerId);
+    } else if (!e.buttons) return;
+    seek(((e.clientX - bar.left) / bar.width) * length());
+  };
   return (
-    <div
-      data-no-swipe
-      onClick={(e) => e.stopPropagation()}
-      class={["pointer-events-none flex items-center gap-2", props.class]}
-    >
-      <ActionButton
-        label={playing() ? "Pause" : "Play"}
-        class="pointer-events-auto"
-        onClick={toggle}
-      >
-        <Icon of={playing() ? Pause : Play} />
-      </ActionButton>
-      <div class="flex min-w-0 flex-1 justify-center">
-        <Show when={props.seek}>
-          <div class="pointer-events-auto flex h-12 w-full items-center gap-2 px-2">
-            <span class="shrink-0 text-xs tabular-nums">{duration(time())}</span>
-            <input
-              type="range"
-              aria-label="Position"
-              min="0"
-              max={length()}
-              step="0.05"
-              value={time()}
-              onInput={(e) => (props.video.currentTime = Number(e.currentTarget.value))}
-              class="h-11 min-w-0 flex-1 accent-on-media"
-            />
-            <span class="shrink-0 text-xs text-on-media/60 tabular-nums">{duration(length())}</span>
-          </div>
-        </Show>
-      </div>
-      <ActionButton
-        label={props.muted ? "Unmute" : "Mute"}
-        class="pointer-events-auto"
-        onClick={() => {
-          const muted = !props.muted;
-          props.video.muted = muted;
-          props.onMute(muted);
+    <>
+      <div
+        role="slider"
+        tabindex="0"
+        aria-label="Position"
+        aria-valuemin={0}
+        aria-valuemax={length()}
+        aria-valuenow={time()}
+        data-no-swipe
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={scrub}
+        onPointerMove={scrub}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          e.stopPropagation();
+          seek(time() + (e.key === "ArrowLeft" ? -1 : 1));
         }}
+        class="pointer-events-auto absolute inset-x-0 bottom-0 flex h-6 cursor-pointer touch-none items-end focus-visible:status-focused"
       >
-        <Icon of={props.muted ? VolumeX : Volume2} />
-      </ActionButton>
-    </div>
+        <span
+          class="h-1 w-full origin-left bg-on-media shadow-[0_0_3px_var(--color-shade)] will-change-transform"
+          style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
+        />
+      </div>
+      <div
+        data-no-swipe
+        onClick={(e) => e.stopPropagation()}
+        class={["absolute z-(--layer-raised) flex gap-2", props.class]}
+      >
+        <button
+          type="button"
+          aria-label={props.muted ? "Unmute" : "Mute"}
+          class={MEDIA_CONTROL}
+          onClick={() => {
+            const muted = !props.muted;
+            props.video.muted = muted;
+            props.onMute(muted);
+          }}
+        >
+          <Icon of={props.muted ? VolumeX : Volume2} class="size-5" />
+        </button>
+        <button
+          type="button"
+          aria-label={playing() ? "Pause" : "Play"}
+          class={MEDIA_CONTROL}
+          onClick={toggle}
+        >
+          <Icon of={playing() ? Pause : Play} class="size-5" />
+        </button>
+      </div>
+    </>
   );
 }
