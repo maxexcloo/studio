@@ -60,15 +60,16 @@ export function chatMenu(
         ]
       : []),
     ...(row ? newTab(`/chat/${c.id}`) : []),
+    ...project,
     {
       label: "Show in Gallery",
+      divider: project.length > 0,
       description: "Opens the gallery on what this chat made.",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
       onSelect: () =>
         navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),
     },
-    ...project,
     ...(row
       ? [
           {
