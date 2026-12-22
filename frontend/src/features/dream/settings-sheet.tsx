@@ -148,103 +148,108 @@ function Fields() {
     </Show>
   );
   return (
-    <div class="space-y-1 px-2">
-      <Show
-        when={!state.data.locked?.includes("paused")}
-        fallback={<LockedRow label="Dream" value={state.data.paused ? "Off" : "On"} />}
-      >
+    // Two columns on desktop, so the dialog fits the window without a long scroll.
+    <div class="grid items-start gap-x-8 gap-y-1 px-2 md:grid-cols-[5fr_6fr]">
+      <div class="space-y-1">
+        <Show
+          when={!state.data.locked?.includes("paused")}
+          fallback={<LockedRow label="Dream" value={state.data.paused ? "Off" : "On"} />}
+        >
+          <SwitchRow
+            label="Dream"
+            hint="Makes new cards from your projects and taste."
+            checked={!state.data.paused}
+            onChange={(on) => pause.mutate(!on)}
+          />
+        </Show>
         <SwitchRow
-          label="Dream"
-          hint="Makes new cards from your projects and taste."
-          checked={!state.data.paused}
-          onChange={(on) => pause.mutate(!on)}
+          label="Make Images"
+          hint="Dream's cards include images."
+          checked={value("images")}
+          onChange={(images) => save.mutate({ images })}
         />
-      </Show>
-      <SwitchRow
-        label="Make Images"
-        hint="Dream's cards include images."
-        checked={value("images")}
-        onChange={(images) => save.mutate({ images })}
-      />
-      <SwitchRow
-        label="Make Videos"
-        hint="Dream's cards include videos."
-        checked={value("videos")}
-        onChange={(videos) => save.mutate({ videos })}
-      />
-      <SwitchRow
-        label="Never Pause"
-        hint="Keep making cards, even with many unseen."
-        checked={value("neverPause")}
-        onChange={(neverPause) => save.mutate({ neverPause })}
-      />
-      <Show when={state.data.limits.unseenLimit > 0 && !value("neverPause")}>
-        <Range
-          name="pauseAfterUnseenImages"
-          label="Pause After Unseen Images"
-          min={unseenStep(50)}
-          max={state.data.limits.unseenLimit}
-          step={unseenStep(50)}
-        />
-        <Range
-          name="pauseAfterUnseenVideos"
-          label="Pause After Unseen Videos"
-          min={unseenStep(25)}
-          max={state.data.limits.unseenLimit}
-          step={unseenStep(25)}
-        />
-      </Show>
-      <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
-      <Show when={admin()}>
         <SwitchRow
-          label="No Daily Limit"
-          hint="Keep making cards past the daily limits."
-          checked={value("noDailyLimit")}
-          onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
+          label="Make Videos"
+          hint="Dream's cards include videos."
+          checked={value("videos")}
+          onChange={(videos) => save.mutate({ videos })}
         />
-      </Show>
-      <Show when={!(admin() && value("noDailyLimit"))}>
-        <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
-          {([key, label]) => (
-            <Slider
-              label={label}
-              value={limit(key)}
-              min={0}
-              max={state.data.limits[key]}
-              format={(v) => `${v} a day`}
-              onChange={(v) => setLimit(key, v)}
-            />
-          )}
-        </For>
-        <p class="text-xs text-muted">Up to the admin's daily limits.</p>
-      </Show>
-      <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
-      <Choice
-        name="targetLength"
-        label="Extend Videos To"
-        options={lengths}
-        hint="Continues a video you keep or like up to this length. Auto extends it once."
-      />
-      <Choice
-        name="upscaleKept"
-        label="Upscale"
-        options={upscales}
-        hint="Upscales what you keep or like while Studio is idle. Auto takes images to 4K and videos to 2×."
-      />
-      <h3 class="pt-4 text-xs text-muted">Mix</h3>
-      <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
-      <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
-      <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
-      <p class="text-xs text-muted">
-        The share of cards from each source. Together they come to 100% at most.
-      </p>
-      <Today />
-      <Choice
-        name="exploration"
-        label="Exploration"
-        options={explorations}
-        hint="How far ideas stray from your likes. Balanced follows what you keep, and strays further when you ask for variety."
-      />
+        <SwitchRow
+          label="Never Pause"
+          hint="Keep making cards, even with many unseen."
+          checked={value("neverPause")}
+          onChange={(neverPause) => save.mutate({ neverPause })}
+        />
+        <Show when={state.data.limits.unseenLimit > 0 && !value("neverPause")}>
+          <Range
+            name="pauseAfterUnseenImages"
+            label="Pause After Unseen Images"
+            min={unseenStep(50)}
+            max={state.data.limits.unseenLimit}
+            step={unseenStep(50)}
+          />
+          <Range
+            name="pauseAfterUnseenVideos"
+            label="Pause After Unseen Videos"
+            min={unseenStep(25)}
+            max={state.data.limits.unseenLimit}
+            step={unseenStep(25)}
+          />
+        </Show>
+        <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
+        <Show when={admin()}>
+          <SwitchRow
+            label="No Daily Limit"
+            hint="Keep making cards past the daily limits."
+            checked={value("noDailyLimit")}
+            onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
+          />
+        </Show>
+        <Show when={!(admin() && value("noDailyLimit"))}>
+          <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
+            {([key, label]) => (
+              <Slider
+                label={label}
+                value={limit(key)}
+                min={0}
+                max={state.data.limits[key]}
+                format={(v) => `${v} a day`}
+                onChange={(v) => setLimit(key, v)}
+              />
+            )}
+          </For>
+          <p class="text-xs text-muted">Up to the admin's daily limits.</p>
+        </Show>
+      </div>
+      <div class="space-y-1">
+        <h3 class="pt-4 text-xs text-muted md:pt-1">Kept Results</h3>
+        <Choice
+          name="targetLength"
+          label="Extend Videos To"
+          options={lengths}
+          hint="Continues a video you keep or like up to this length. Auto extends it once."
+        />
+        <Choice
+          name="upscaleKept"
+          label="Upscale"
+          options={upscales}
+          hint="Upscales what you keep or like while Studio is idle. Auto takes images to 4K and videos to 2×."
+        />
+        <h3 class="pt-4 text-xs text-muted">Mix</h3>
+        <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+        <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
+        <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
+        <p class="text-xs text-muted">
+          The share of cards from each source. Together they come to 100% at most.
+        </p>
+        <Today />
+        <Choice
+          name="exploration"
+          label="Exploration"
+          options={explorations}
+          hint="How far ideas stray from your likes. Balanced follows what you keep, and strays further when you ask for variety."
+        />
+      </div>
     </div>
   );
 }

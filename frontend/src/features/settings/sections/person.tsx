@@ -25,31 +25,34 @@ export function PersonSettings(props: {
       open={props.open}
       onOpenChange={props.onClose}
       title={`${props.account.name}'s Settings`}
-      size="md"
+      size="xl"
     >
-      <div class="space-y-4">
-        <Show when={work.data}>
-          {(value) => (
-            <DefaultsGroup
-              title="Generation"
-              models
-              value={value()}
-              onChange={(patch) => saveWork.mutate(patch)}
-            />
-          )}
-        </Show>
-        <Show when={dream.data}>
-          {(state) => (
-            <Group title="Dream">
-              <SwitchRow
-                label="Dream"
-                hint="Make new media from this person's taste."
-                checked={!state().paused}
-                onChange={(on) => setDream.mutate(on)}
+      {/* Likes sit beside Dislikes on desktop, so the dialog fits the window without a long scroll. */}
+      <div class="grid items-start gap-4 md:grid-cols-2">
+        <div class="space-y-4 md:col-span-2">
+          <Show when={work.data}>
+            {(value) => (
+              <DefaultsGroup
+                title="Generation"
+                models
+                value={value()}
+                onChange={(patch) => saveWork.mutate(patch)}
               />
-            </Group>
-          )}
-        </Show>
+            )}
+          </Show>
+          <Show when={dream.data}>
+            {(state) => (
+              <Group title="Dream">
+                <SwitchRow
+                  label="Dream"
+                  hint="Make new media from this person's taste."
+                  checked={!state().paused}
+                  onChange={(on) => setDream.mutate(on)}
+                />
+              </Group>
+            )}
+          </Show>
+        </div>
         <Show when={taste.data}>
           {(value) => (
             <TastePreferences

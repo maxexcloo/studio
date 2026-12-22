@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
+import { Keyboard, Layers, LogOut, Palette, Settings, Smartphone, SunMoon } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -9,6 +9,7 @@ import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { choice } from "../../ui/menu-items";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
 
@@ -19,28 +20,28 @@ export function AccountMenu(props: { class: string }) {
   const saveTheme = useSaveTheme();
   const deployment = useDeployment();
   const items = (): MenuItem[] => [
-    ...MODES.map((m, i) => ({
-      label: m.label,
-      icon: <Icon of={m.icon} />,
-      section: i === 0 ? "Colour Scheme" : undefined,
-      checked: theme.mode === m.value,
-      // Stays open, so several can be tried in turn.
-      keepOpen: true,
-      onSelect: () => saveTheme({ mode: m.value }),
-    })),
-    ...PRESETS.map((p, i) => ({
-      label: p.label,
-      icon: (
-        <span
-          class="icon shrink-0 rounded-full border border-border"
-          style={{ background: p.swatch }}
-        />
-      ),
-      section: i === 0 ? "Theme" : undefined,
-      checked: theme.preset === p.value,
-      keepOpen: true,
-      onSelect: () => saveTheme({ preset: p.value }),
-    })),
+    choice(
+      "Colour Scheme",
+      <Icon of={SunMoon} />,
+      MODES.map((m) => ({ ...m, icon: <Icon of={m.icon} /> })),
+      theme.mode,
+      (mode) => saveTheme({ mode }),
+    ),
+    choice(
+      "Theme",
+      <Icon of={Palette} />,
+      PRESETS.map((p) => ({
+        ...p,
+        icon: (
+          <span
+            class="icon shrink-0 rounded-full border border-border"
+            style={{ background: p.swatch }}
+          />
+        ),
+      })),
+      theme.preset,
+      (preset) => saveTheme({ preset }),
+    ),
     {
       label: "Library",
       icon: <Icon of={Layers} />,
