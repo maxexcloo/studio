@@ -3,6 +3,7 @@ package httpapi
 import (
 	"database/sql"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,8 +17,9 @@ import (
 // exportPage is how many items a whole-gallery export reads at a time.
 const exportPage = 200
 
-// export packs the items given as ids, up to 100, or without ids every item the gallery filter in
-// the query matches, streamed a page at a time.
+// export packs the items given as ids, up to 100; a selection given as query, a gallery listing's
+// query string, with upTo and except as the bulk actions take them; or without either every item
+// the gallery filter in the query matches. All but the ids are streamed a page at a time.
 func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	owner := session.Account.ID
 	query := r.URL.Query()
@@ -30,7 +32,54 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 			return
 		}
 	}
-	if query.Get("ids") == "" {
+	chosen := mediaSelection{Query: query.Get("query")}
+	var err error
+	if chosen.IDs, err = idList(query.Get("ids")); err == nil {
+		chosen.Except, err = idList(query.Get("except"))
+	}
+	if raw := query.Get("upTo"); raw != "" && err == nil {
+		chosen.UpTo, err = strconv.ParseInt(raw, 10, 64)
+	}
+	if err != nil {
+		plugin.Problem(w, 400, "Invalid export selection")
+		return
+	}
+	switch {
+	case chosen.Query != "":
+		ids, ok := a.selected(w, r, owner, chosen)
+		if !ok {
+			return
+		}
+		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, func(yield func([]store.Media) error) error {
+			for page := range slices.Chunk(ids, exportPage) {
+				byID, err := a.DB.MediaByID(r.Context(), owner, page)
+				if err != nil {
+					return err
+				}
+				// An item deleted since it was selected is left out.
+				items := make([]store.Media, 0, len(page))
+				for _, id := range page {
+					if item, ok := byID[id]; ok {
+						items = append(items, item)
+					}
+				}
+				if err := yield(items); err != nil {
+					return err
+				}
+			}
+			return nil
+		}))
+	case len(chosen.IDs) > 0:
+		if !store.ValidSelection(chosen.IDs) {
+			plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
+			return
+		}
+		items, err := a.DB.VisibleMedia(r.Context(), owner, chosen.IDs)
+		if !lookup(w, err) {
+			return
+		}
+		a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
+	default:
 		f, err := a.parseGallery(query)
 		if err != nil {
 			plugin.Problem(w, 400, "Invalid gallery filter")
@@ -60,26 +109,23 @@ func (a API) export(w http.ResponseWriter, r *http.Request, session auth.Session
 				cursor = &store.GalleryPosition{Time: last.CreatedAt, ID: last.ID}
 			}
 		}))
-		return
+	}
+}
+
+// idList reads comma-separated IDs; empty gives none.
+func idList(raw string) ([]int64, error) {
+	if raw == "" {
+		return nil, nil
 	}
 	var ids []int64
-	for value := range strings.SplitSeq(query.Get("ids"), ",") {
+	for value := range strings.SplitSeq(raw, ",") {
 		id, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
-			plugin.Problem(w, 400, "Invalid export selection")
-			return
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	if !store.ValidSelection(ids) {
-		plugin.Problem(w, 400, "Choose up to 100 unique media IDs")
-		return
-	}
-	items, err := a.DB.VisibleMedia(r.Context(), owner, ids)
-	if !lookup(w, err) {
-		return
-	}
-	a.Media.Export(r.Context(), w, "Studio Export", a.shown(r, owner, upscaled, media.Items(items)))
+	return ids, nil
 }
 
 // shown swaps each item for its upscaled copy when the export follows Show Upscale.
