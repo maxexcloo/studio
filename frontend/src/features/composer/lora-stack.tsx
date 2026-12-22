@@ -24,6 +24,9 @@ export function LoraStack(props: {
   usable: (name: string) => boolean;
   titleOf: (name: string) => string;
   warning?: string;
+  /** The LoRA the next choice replaces, and arming or disarming that. */
+  swap?: string;
+  onSwap: (name: string) => void;
 }) {
   const stack = () => draft().loras.filter((l) => props.usable(l.name));
   const enabled = () => stack().filter((l) => l.enabled).length;
@@ -45,6 +48,23 @@ export function LoraStack(props: {
           updateDraft({ loras: [] });
           undoable("LoRAs cleared", () => updateDraft({ loras }));
         }}
+        action={
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              // All On turns on as many as a run takes, from the top.
+              let on = enabled() ? MAX : 0;
+              updateDraft({
+                loras: draft().loras.map((l) =>
+                  props.usable(l.name) ? { ...l, enabled: on++ < MAX } : l,
+                ),
+              });
+            }}
+          >
+            {enabled() ? "All Off" : "All On"}
+          </Button>
+        }
       />
       <Show when={props.warning}>
         <p class="text-xs text-warning">{props.warning}</p>
@@ -63,6 +83,8 @@ export function LoraStack(props: {
                     info={props.all.find((a) => a.name === l().name)}
                     title={props.titleOf(l().name)}
                     full={enabled() >= MAX}
+                    swapping={props.swap === l().name}
+                    onSwap={() => props.onSwap(l().name)}
                     grip={(el) => reorder(el, { at: i, move: shift })}
                   />
                 </li>
@@ -81,6 +103,8 @@ function Entry(props: {
   title: string;
   /** As many are on as a run takes, so this one can't be turned on. */
   full: boolean;
+  swapping: boolean;
+  onSwap: () => void;
   grip: (el: HTMLElement) => void;
 }) {
   const loras = () => draft().loras;
@@ -110,9 +134,17 @@ function Entry(props: {
         >
           <Icon of={GripVertical} />
         </Button>
-        <p title={props.title} class="min-w-0 flex-1 truncate text-sm font-medium">
-          {props.title}
-        </p>
+        <Button
+          size="sm"
+          variant={props.swapping ? "secondary" : "ghost"}
+          aria-label={`Swap ${props.title}`}
+          aria-pressed={props.swapping}
+          title={props.title}
+          onClick={() => props.onSwap()}
+          class="min-w-0 flex-1 justify-start px-2"
+        >
+          <span class="truncate">{props.title}</span>
+        </Button>
         <Show when={props.info?.source}>
           {(href) => (
             <Button
