@@ -656,13 +656,14 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[3:]) {
 		t.Fatalf("standalone after comparing media: %v", got)
 	}
-	// The View menu counts the comparisons and runs it lists, and Filters the compared items.
+	// The View menu counts the comparisons and the tiles Runs and Chats list, and Filters the compared items.
 	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
-	runs := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?kind=image", "", nil, 200))
+	runs := ids(t, f, "/api/media?kind=image&folded=1")
+	chats := ids(t, f, "/api/media?kind=image&chats=1")
 	compared := readJSON[struct{ Count int }](t, request(t, f, "GET", url+"/count?kind=image", "", nil, 200))
 	if counts.Compared != len(ids(t, f, "/api/media?kind=image&comparison=compared")) || counts.Compared != 3 ||
-		counts.Runs != len(runs.Items) || compared.Count != 2 {
-		t.Fatalf("counts: %+v, %d runs listed, %d comparisons", counts, len(runs.Items), compared.Count)
+		counts.Runs != len(runs) || counts.Chats != len(chats) || compared.Count != 2 {
+		t.Fatalf("counts: %+v, %d run tiles, %d chat tiles, %d comparisons", counts, len(runs), len(chats), compared.Count)
 	}
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
 	if left := readJSON[struct{ Count int }](t, request(t, f, "GET", url+"/count?kind=image", "", nil, 200)); left.Count != 1 {

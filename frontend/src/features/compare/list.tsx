@@ -6,6 +6,7 @@ import { useComparisonList } from "../../queries/compare";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { More } from "../../ui/load-more";
 import { Menu } from "../../ui/menu";
 import { choices, choose, type Kind } from "../gallery/state";
 import { ComparisonCard, comparisonGrid, comparisonMedia } from "./card";
@@ -77,17 +78,7 @@ export function Comparisons(props: { kind: Kind }) {
           </For>
         </div>
       </Show>
-      <Show when={list.hasNextPage}>
-        <div class="flex justify-center">
-          <Button
-            variant="secondary"
-            disabled={list.isFetchingNextPage}
-            onClick={() => void list.fetchNextPage()}
-          >
-            Load More
-          </Button>
-        </div>
-      </Show>
+      <More query={list} />
     </div>
   );
 }

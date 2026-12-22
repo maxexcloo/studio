@@ -7,23 +7,29 @@ import type { StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
 import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
+import { runTitle } from "../../queries/runs";
 import { Icon } from "../../ui/icon";
 import { PILL } from "./clip";
 import { choices, choose, setTransient, type Kind } from "./state";
 
 /** Whether a folded list's tile stands for a run or a chat of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
-export const runTitle = (m: StoreMedia) => m.setTitle || m.title || "Untitled Run";
 
 /** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
 export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
 
-/** Deals a stacked run or chat out: its items show in the gallery's grid, and Back folds it again. */
+/**
+ * Deals a stacked run or chat out: its items show in the gallery's grid, and Back folds it again.
+ * A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
+ */
 export function dealOut(m: StoreMedia) {
   const kind = m.kind as Kind;
-  const narrowing = ofChats(m)
-    ? { thread: { origin: ["chat"], ref: m.originRef!, title: m.originDetail, from: "chats" } }
-    : { set: { id: m.setId!, title: runTitle(m), from: "runs" } };
+  const from = ofChats(m) ? "chats" : "runs";
+  const chat = m.origin === "chat" && m.originRef && !m.originRef.startsWith("trail:");
+  const narrowing = {
+    ...(chat && { thread: { origin: ["chat"], ref: m.originRef!, title: m.originDetail, from } }),
+    ...(!ofChats(m) && { set: { id: m.setId!, title: runTitle(m), from } }),
+  };
   choose(kind, { view: "all" });
   setTransient(kind, narrowing);
   window.scrollTo({ top: 0 });

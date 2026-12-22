@@ -1,12 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { StoreGallerySet } from "../api/types.gen";
+import type { StoreGallerySet, StoreMedia } from "../api/types.gen";
 import { keys, queries, type SetFilter } from "../data/core";
 import { queryClient } from "./client";
 import { gated } from "./gate";
 
-export const runTitle = (r: StoreGallerySet) => r.title || r.name || "Untitled Run";
+/** A run's name, from the run or one of its items: its own title, else its item's title or prompt. */
+export const runTitle = (r?: StoreGallerySet | StoreMedia) =>
+  (r && ("members" in r ? r.title || r.name : r.setTitle || r.title || r.prompt)) || "Untitled Run";
 /** Every run of one thread, such as a chat's turns, newest first; none while it has no `filter`. */
 export const useThreadRuns = (filter: () => SetFilter | undefined) =>
   useQuery(() => gated(queries.allSets(filter() ?? {}), !!filter(), [] as StoreGallerySet[]));

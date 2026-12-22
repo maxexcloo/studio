@@ -26,7 +26,7 @@ function ThreadChip(props: { kind: Kind }) {
   );
   const run = () => ready(runs)?.find((r) => r.id === t().set?.id);
   const label = () => {
-    if (t().set) return `Run: ${t().set!.title || (run() ? runTitle(run()!) : "Untitled Run")}`;
+    if (t().set) return `Run: ${t().set!.title || runTitle(run())}`;
     const name = threadName(thread().ref);
     return thread().title ? `${name}: ${thread().title}` : `From ${name}`;
   };

@@ -4,15 +4,15 @@ import type { Kind, Transient } from "./state";
 export const VIEWS: [
   string,
   string,
-  "all" | "archived" | "dream" | "review" | "uploads" | undefined,
+  "all" | "archived" | "chats" | "dream" | "review" | "runs" | "uploads" | undefined,
 ][] = [
   ["all", "All", "all"],
   ["archived", "Archived", "archived"],
-  ["chats", "Chats", undefined],
+  ["chats", "Chats", "chats"],
   ["comparisons", "Comparisons", undefined],
   ["dream", "Dream", "dream"],
   ["review", "Review", "review"],
-  ["runs", "Runs", undefined],
+  ["runs", "Runs", "runs"],
   ["uploads", "Uploads", "uploads"],
 ];
 /** Whether a gallery has a view: chats, comparisons and Dream need their plugin, and none makes audio. */
