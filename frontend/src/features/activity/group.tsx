@@ -90,7 +90,6 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Clear Failed",
-                    description: "Removes this run's failed generations.",
                     icon: <Icon of={X} />,
                     divider: true,
                     disabled: !has("failed"),
@@ -98,7 +97,6 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Retry Failed",
-                    description: "Queues this run's failed generations again.",
                     icon: <Icon of={RotateCw} />,
                     disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
                     onSelect: () => retry.mutate(id()),
@@ -121,7 +119,6 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Stop Run",
-                    description: "Stops the run's waiting and running work.",
                     icon: <Icon of={Square} />,
                     danger: true,
                     onSelect: () =>

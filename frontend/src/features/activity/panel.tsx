@@ -244,7 +244,6 @@ export function Actions() {
           },
           {
             label: "Clear Failed",
-            description: "Removes every failed generation.",
             icon: <Icon of={X} />,
             divider: true,
             disabled: !failed().length,
@@ -259,14 +258,12 @@ export function Actions() {
           },
           {
             label: "Retry Failed",
-            description: "Queues every failed generation again.",
             icon: <Icon of={RotateCw} />,
             disabled: !failed().some((j) => j.retryable),
             onSelect: () => retry.mutate(undefined),
           },
           {
             label: "Stop All",
-            description: "Stops everything waiting and running.",
             icon: <Icon of={Square} />,
             danger: true,
             divider: true,

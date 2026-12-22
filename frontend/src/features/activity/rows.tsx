@@ -186,7 +186,6 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           ...editItem(),
           {
             label: "Move Earlier",
-            description: "Runs it one place sooner.",
             icon: <Icon of={ArrowUp} />,
             divider: editItem().length > 0,
             disabled: place() === 1,
@@ -194,7 +193,6 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           },
           {
             label: "Move Later",
-            description: "Runs it one place later.",
             icon: <Icon of={ArrowDown} />,
             onSelect: () => props.ctx.shift(job().id, 1),
           },
