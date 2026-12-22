@@ -31,7 +31,7 @@ const generate = () =>
 
 const TITLES = { new: "New User", rename: "Rename", password: "Set Password" };
 
-/** New User, Rename and Set Password; a generated password shows once. */
+/** New User, Rename and Set Password, with a typed password or a generated one, which shows once. */
 export function AccountForm(props: {
   open: boolean;
   dialog: Dialog;
@@ -46,13 +46,15 @@ export function AccountForm(props: {
   const [name, setName] = createSignal(() => props.dialog.account?.name ?? "");
   const [group, setGroup] = createSignal(() => props.defaultGroup);
   const [subject, setSubject] = createSignal("");
+  const [typed, setTyped] = createSignal("");
   const [password, setPassword] = createSignal<string>();
   const info = useSignInInfo();
   const local = () => info.data?.mode === "local";
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     const d = props.dialog,
-      generated = d.kind === "rename" || (d.kind === "new" && !local()) ? undefined : generate();
+      generated =
+        d.kind === "rename" || (d.kind === "new" && !local()) || typed() ? undefined : generate();
     try {
       await (d.kind === "new"
         ? change.mutate({
@@ -62,13 +64,14 @@ export function AccountForm(props: {
               subject: subject().trim(),
               groupId: props.groupId(group()),
               role: "user",
-              password: generated,
+              password: typed() || generated,
             },
           })
         : change.mutate({
             op: "update",
             id: d.account!.id,
-            account: d.kind === "rename" ? { name: name().trim() } : { password: generated },
+            account:
+              d.kind === "rename" ? { name: name().trim() } : { password: typed() || generated },
           }));
     } catch {
       return; // The failure shows as a notice; the dialog stays for another try.
@@ -125,7 +128,7 @@ export function AccountForm(props: {
                   />
                   <p class="text-xs text-muted">
                     {local()
-                      ? "Letters, digits, dots, dashes or underscores. Studio makes a password and shows it once."
+                      ? "Letters, digits, dots, dashes or underscores."
                       : "The single sign-on subject this account signs in as."}
                   </p>
                 </div>
@@ -138,11 +141,22 @@ export function AccountForm(props: {
                   />
                 </Labelled>
               </Show>
-              <Show when={kind() === "password"}>
-                <p class="text-sm text-muted">
-                  Studio makes a new password for {props.dialog.account!.name} and shows it once.
-                  Their other sessions end.
-                </p>
+              <Show when={kind() === "password" || (kind() === "new" && local())}>
+                <div class="space-y-1.5">
+                  <TextField
+                    label="Password"
+                    hideLabel={kind() === "password"}
+                    autocomplete="off"
+                    placeholder="Generated"
+                    value={typed()}
+                    onChange={setTyped}
+                  />
+                  <p class="text-xs text-muted">
+                    {kind() === "password"
+                      ? `At least 8 characters, or leave it empty and Studio makes one and shows it once. ${props.dialog.account!.name}'s other sessions end.`
+                      : "At least 8 characters, or leave it empty and Studio makes one and shows it once."}
+                  </p>
+                </div>
               </Show>
             </form>
           }
