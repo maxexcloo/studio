@@ -219,7 +219,7 @@ export function Results(props: {
               cells={cells()}
               days={c().sort === "newest" || c().sort === "oldest"}
               columns={columnsOf(c())}
-              captions={!desktop() && prefs.data?.tileCaptions === true}
+              captions={prefs.data?.tileCaptions === true}
               compactDays={prefs.data?.compactDays === true}
               models={models.isSuccess ? models.data : undefined}
               lines={lines()}
