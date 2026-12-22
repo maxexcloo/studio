@@ -169,7 +169,18 @@ export function StepView(props: {
           >
             <Menu
               label="Step Actions"
-              items={stepActions}
+              items={stepActions()}
+              lone={(item) => (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  label={item.label}
+                  class={["-my-2 -mr-2 shrink-0 md:-my-1.5", item.danger && "text-danger"]}
+                  onClick={() => item.onSelect?.()}
+                >
+                  {item.icon}
+                </Button>
+              )}
               trigger={(p) => (
                 <Button
                   {...p}

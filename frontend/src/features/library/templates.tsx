@@ -16,13 +16,14 @@ import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { ItemButtons } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
 import { TYPES } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport, savedLine } from "./parts";
+import { dataOf, savedLine } from "./parts";
 
 const MENUS = [
   { value: "animate", label: "Animate" },
@@ -40,11 +41,10 @@ const usedIn = (e: LibraryEntry) => {
   if (d.kind !== "change") return [d.kind ?? "improve"];
   return d.actions?.length ? d.actions : ["edit", "recreate"];
 };
-type Sort = "name" | "updated" | "version";
+type Sort = "name" | "updated";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
   [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
-  [{ value: "version", label: "Version", order: ["Highest First", "Lowest First"] }],
 ];
 const [sorting, setSorting] = persisted("library-templates-sort", {
   by: "name" as Sort,
@@ -74,14 +74,9 @@ export function Templates() {
   const modifier = () => (anyModifier() ? filter.modifier : "");
   const anyUncensored = () => (items.data ?? []).some((e) => e.uncensored);
   const uncensored = () => (anyUncensored() ? filter.uncensored : "");
-  // Updated and Version list the newest first, as their menu offers that direction first; names break ties A–Z either way.
+  // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
-    sign *
-      (by === "updated"
-        ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
-        : by === "version"
-          ? b.version - a.version
-          : byName(a, b)) || byName(a, b);
+    sign * (by === "updated" ? (b.savedAt ?? 0) - (a.savedAt ?? 0) : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (items.data ?? [])
       .filter(
@@ -128,7 +123,7 @@ export function Templates() {
         q={q()}
         onQ={setQ}
         noun="Templates"
-        imports={<ImportExport items={importRecord()} />}
+        imports={<ItemButtons items={importRecord()} />}
         primary={
           <Show when={isAdmin(me)}>
             <Button

@@ -58,7 +58,7 @@ test("Models lists a pool once and opens a model's editor @shared", async ({ pag
   await expect(page.getByRole("dialog", { name: /Model$/ })).toBeVisible();
 });
 
-test("Models sorts by name either way and opens Civitai from Import & Export @shared", async ({
+test("Models sorts by name either way and opens Civitai from its toolbar @shared", async ({
   page,
 }) => {
   await open(page, "/library/models");
@@ -69,8 +69,7 @@ test("Models sorts by name either way and opens Civitai from Import & Export @sh
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
   await expect(names.first()).not.toHaveText(first!);
-  await page.getByRole("button", { name: "Import & Export", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Civitai", exact: true }).click();
+  await page.getByRole("button", { name: "Civitai", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Browse", exact: true })).toBeVisible();
 });
 

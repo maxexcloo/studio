@@ -6,6 +6,7 @@ import { createSignal, For, Show } from "solid-js";
 import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
+import { Button } from "./button";
 import { Icon } from "./icon";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
@@ -339,8 +340,42 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
 }
 
 /**
+ * Actions as icon buttons named by their tooltips, which a `hint` joins; a toolbar's own, and what a
+ * menu of one action shows in its place.
+ */
+export const ItemButtons = (props: { items: MenuItem[] }) => (
+  <For each={props.items} keyed={(m) => m.label}>
+    {(item) => {
+      // A toolbar button has no ellipsis.
+      const label = () => item().label.replace(/…$/, "");
+      return (
+        <Button
+          variant="ghost"
+          label={item().icon ? label() : undefined}
+          title={item().hint ? `${label()} · ${item().hint}` : label()}
+          disabled={item().disabled}
+          class={item().danger ? "text-danger" : undefined}
+          onClick={() => item().onSelect?.()}
+        >
+          {item().icon ?? label()}
+        </Button>
+      );
+    }}
+  </For>
+);
+
+/** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
+const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
+  if (typeof items === "function" || items.length !== 1) return;
+  const item = items[0]!;
+  const acts = item.icon && item.onSelect && !item.items && !item.toggle;
+  return acts && item.checked === undefined ? item : undefined;
+};
+
+/**
  * A dropdown menu; `trigger` renders the button Kobalte wires up. Until it first opens the trigger
- * stands alone, so lists of rows don't each build a closed menu.
+ * stands alone, so lists of rows don't each build a closed menu. A menu of one action shows that
+ * action's own button in its place (`lone` renders it as its surface does).
  */
 export function Menu(props: {
   trigger: (triggerProps: object) => JSX.Element;
@@ -349,6 +384,7 @@ export function Menu(props: {
   label?: string;
   /** Text above the rows, such as who the account menu belongs to. */
   header?: JSX.Element;
+  lone?: (item: MenuItem) => JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
@@ -372,62 +408,69 @@ export function Menu(props: {
   };
   return (
     <Show
-      when={used()}
-      fallback={props.trigger({
-        "aria-haspopup": "menu",
-        "aria-expanded": "false",
-        onClick: first,
-        onKeyDown: (e: KeyboardEvent) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            first();
-          }
-        },
-      })}
-    >
-      <DropdownMenu
-        open={open()}
-        onOpenChange={show}
-        modal={modal()}
-        placement={props.placement ?? "bottom-end"}
-        gutter={6}
-      >
-        <DropdownMenu.Trigger as={props.trigger} />
-        <DropdownMenu.Portal>
-          {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
-          <Show when={open()}>
-            <div
-              ref={tap}
-              class="pointer-events-auto fixed inset-0 z-(--layer-popover) cursor-pointer"
-            />
-          </Show>
-          <DropdownMenu.Content
-            onPointerDownOutside={swallowClick}
-            ref={[(el: HTMLElement) => (content = el), scrollList]}
-            aria-label={props.label}
-            // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
-            // dialog it opened, so focus goes straight back there.
-            onCloseAutoFocus={(e: Event) => {
-              closeFocus(e);
-              const at = document.activeElement;
-              if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
-                queueMicrotask(() => focus(at));
-            }}
-            class={[
-              PANEL,
-              "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
-            ]}
+      when={loneAction(props.items)}
+      fallback={
+        <Show
+          when={used()}
+          fallback={props.trigger({
+            "aria-haspopup": "menu",
+            "aria-expanded": "false",
+            onClick: first,
+            onKeyDown: (e: KeyboardEvent) => {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                first();
+              }
+            },
+          })}
+        >
+          <DropdownMenu
+            open={open()}
+            onOpenChange={show}
+            modal={modal()}
+            placement={props.placement ?? "bottom-end"}
+            gutter={6}
           >
-            <div class={LIST}>
-              <Show when={props.header}>
-                <div class="px-2 pt-2 pb-1.5">{props.header}</div>
-                <DropdownMenu.Separator class="my-1 border-separator" />
+            <DropdownMenu.Trigger as={props.trigger} />
+            <DropdownMenu.Portal>
+              {/* Catches outside taps (including iOS Safari, which needs a click listener/cursor-pointer) and keeps them off what lies beneath. */}
+              <Show when={open()}>
+                <div
+                  ref={tap}
+                  class="pointer-events-auto fixed inset-0 z-(--layer-popover) cursor-pointer"
+                />
               </Show>
-              <Items items={resolved()} />
-            </div>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu>
+              <DropdownMenu.Content
+                onPointerDownOutside={swallowClick}
+                ref={[(el: HTMLElement) => (content = el), scrollList]}
+                aria-label={props.label}
+                // Kobalte refocuses the trigger even when a picked row moved focus on, such as into the
+                // dialog it opened, so focus goes straight back there.
+                onCloseAutoFocus={(e: Event) => {
+                  closeFocus(e);
+                  const at = document.activeElement;
+                  if (at instanceof HTMLElement && at !== document.body && !content?.contains(at))
+                    queueMicrotask(() => focus(at));
+                }}
+                class={[
+                  PANEL,
+                  "z-(--layer-popover) max-h-(--kb-popper-content-available-height) min-w-52",
+                ]}
+              >
+                <div class={LIST}>
+                  <Show when={props.header}>
+                    <div class="px-2 pt-2 pb-1.5">{props.header}</div>
+                    <DropdownMenu.Separator class="my-1 border-separator" />
+                  </Show>
+                  <Items items={resolved()} />
+                </div>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu>
+        </Show>
+      }
+    >
+      {(item) => props.lone?.(item()) ?? <ItemButtons items={[item()]} />}
     </Show>
   );
 }

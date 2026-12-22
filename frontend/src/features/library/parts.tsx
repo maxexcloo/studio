@@ -1,12 +1,6 @@
-import { Upload } from "lucide";
-import { Show } from "solid-js";
-
 import type { LibraryEntry } from "../../api/types.gen";
 import { shortDate } from "../../lib/format";
 import { recordLine } from "../../lib/record-line";
-import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
 
 /** The fields Library's record kinds keep in `data`; each kind uses its own. */
 export type RecordData = {
@@ -36,21 +30,6 @@ export type RecordData = {
   triggers?: string[];
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
-
-/** A section's Import & Export menu: labelled groups such as Browse and Export; it hides with no items. */
-export const ImportExport = (props: { items: MenuItem[] }) => (
-  <Show when={props.items.length}>
-    <Menu
-      label="Import & Export"
-      items={props.items}
-      trigger={(p) => (
-        <Button {...p} variant="ghost" label="Import & Export">
-          <Icon of={Upload} />
-        </Button>
-      )}
-    />
-  </Show>
-);
 
 /** What a LoRA row says of it: its description, else its trigger words. */
 export const loraLine = (l: { description?: string; triggers?: string[] }) =>

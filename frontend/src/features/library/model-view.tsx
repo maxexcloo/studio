@@ -47,16 +47,12 @@ export const FACETS = ["Family", "Guide", "Status", "Type"] as const;
 export type Facet = (typeof FACETS)[number];
 export type Facets = Record<Facet, string>;
 export type Filters = Partial<Facets>;
-export type ModelSort = Facet | "Name" | "Runs" | "Updated" | "Version";
+export type ModelSort = "Family" | "Name" | "Type" | "Updated";
 export const SORTS: SortChoice<ModelSort>[][] = [
   [{ value: "Family", label: "Family" }],
-  [{ value: "Guide", label: "Guide" }],
   [{ value: "Name", label: "Name", order: ["A–Z", "Z–A"] }],
-  [{ value: "Runs", label: "Runs", order: ["Most First", "Fewest First"] }],
-  [{ value: "Status", label: "Status" }],
   [{ value: "Type", label: "Type" }],
   [{ value: "Updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
-  [{ value: "Version", label: "Version", order: ["Highest First", "Lowest First"] }],
 ];
 
 /** Filters Library › Models, with every facet's choices inline as chips. */

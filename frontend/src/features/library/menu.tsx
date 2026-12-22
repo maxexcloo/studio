@@ -55,7 +55,6 @@ export function useImportRecord(kind: string): () => MenuItem[] {
       openEditor({ entry: { ...blank(kind, e), id: e.id, name: e.name }, isNew: true }),
   }));
   const item: MenuItem = {
-    section: "Import",
     label: "Import Record…",
     description: "Opens a downloaded record to check and create.",
     icon: <Icon of={FileUp} />,

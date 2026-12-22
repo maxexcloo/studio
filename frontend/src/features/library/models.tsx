@@ -28,7 +28,7 @@ import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
+import { ItemButtons, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
@@ -55,7 +55,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { ImportExport, savedLine } from "./parts";
+import { savedLine } from "./parts";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,
@@ -239,12 +239,11 @@ export function Models() {
         onQ={setQ}
         noun="Models"
         imports={
-          <ImportExport
+          <ItemButtons
             items={[
               ...browse({ civitai: "model", reddit: false }),
               ...importRecord(),
               {
-                section: "Export",
                 label: "Export Models",
                 icon: <Icon of={Download} />,
                 onSelect: () => location.assign("/api/plugins/library/export/models"),

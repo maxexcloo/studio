@@ -253,6 +253,7 @@ function BarAction(props: { item: MenuItem; named?: boolean }) {
           placement={props.named ? "top-start" : "top-end"}
           items={items()}
           trigger={button}
+          lone={(item) => <BarAction item={item} named={props.named} />}
         />
       )}
     </Show>
