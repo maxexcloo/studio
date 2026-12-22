@@ -63,8 +63,11 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	if got := readJSON[httpapi.Performance](t, request(t, f, "GET", "/api/admin/performance", "", nil, 200)); got.Gateway != nil || got.Models == nil || got.Fleet == nil {
 		t.Fatalf("performance: %+v", got)
 	}
+	if got := readJSON[[]httpapi.Card](t, request(t, f, "GET", "/api/admin/cards", "", nil, 200)); got == nil || len(got) != 0 {
+		t.Fatalf("cards with Radiance away: %+v", got)
+	}
 	exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
-	for _, route := range [][2]string{{"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"POST", "/api/admin/benchmarks"},
+	for _, route := range [][2]string{{"GET", "/api/admin/cards"}, {"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"POST", "/api/admin/benchmarks"},
 		{"DELETE", path}, {"GET", path}, {"POST", "/api/admin/benchmarks/run"}, {"DELETE", "/api/admin/benchmarks/run"}} {
 		request(t, f, route[0], route[1], "", nil, 403).Body.Close()
 	}

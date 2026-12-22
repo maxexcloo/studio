@@ -396,6 +396,14 @@ export interface StudioRoutes {
     response: StoreBenchmarkDetails;
     transport: "json";
   };
+  "GET /api/admin/cards": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<HttpapiCard> | null;
+    transport: "json";
+  };
   "GET /api/admin/gallery/descriptions": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2899,6 +2907,8 @@ export type HttpapiAppSetting = { "default"?: JSONValue; "description": string; 
 export type HttpapiBenchmarks = { "results": Array<StoreBenchmark> | null; "runner": BenchmarkStatus; };
 
 export type HttpapiBulkResult = { "error"?: string; "id": number; };
+
+export type HttpapiCard = { "card": number; "freeBytes": number; };
 
 export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
 

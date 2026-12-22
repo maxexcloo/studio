@@ -7,6 +7,7 @@ import { queryOptions } from "./options.ts";
 export const settingsKeys = {
   assistant: ["settings", "assistant"],
   benchmarks: ["settings", "benchmarks"],
+  cards: ["settings", "cards"],
   configuration: ["settings", "configuration"],
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
@@ -32,6 +33,13 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/admin/benchmarks"),
       queryKey: settingsKeys.benchmarks,
+      staleTime: 0,
+    }),
+  /** The memory each of Radiance's accelerators has free now. */
+  cards: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/cards"),
+      queryKey: settingsKeys.cards,
       staleTime: 0,
     }),
   /** Studio's settings, each from studio.yaml, the app or its default. */
