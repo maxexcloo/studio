@@ -89,9 +89,10 @@ export function Templates() {
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
-  const chat = () => hasPlugin(me, "chat");
+  const types = () => typesFor((id) => hasPlugin(me, id));
+  const has = (kind: string) => types().some((t) => t.value === kind);
   const groups = createMemo(() =>
-    typesFor(chat())
+    types()
       .map((k) => ({
         title: k.label,
         rows: shown().filter((e) => (dataOf(e).kind ?? "improve") === k.value),
@@ -135,7 +136,7 @@ export function Templates() {
                 openEditor({
                   entry: {
                     ...blank("styles"),
-                    data: { kind: chat() ? "improve" : "animate", instruction: "" },
+                    data: { kind: has("improve") ? "improve" : "animate", instruction: "" },
                   },
                   isNew: true,
                 })
@@ -171,7 +172,9 @@ export function Templates() {
                 {
                   title: "Used In",
                   value: menuOf(),
-                  options: MENUS.filter((m) => chat() || m.value !== "improve"),
+                  options: MENUS.filter((m) =>
+                    has(m.value === "edit" || m.value === "recreate" ? "change" : m.value),
+                  ),
                   onChange: setMenuOf,
                 },
                 ...(anyModifier()

@@ -57,6 +57,11 @@ export default function Usage() {
   const [owner, setOwner] = createSignal("");
   const me = useMe();
   const admin = useAdmin();
+  // Names only the plugins that are on.
+  const started = () => {
+    const names = ["Chat", "Dream"].filter((name) => hasPlugin(me, name.toLowerCase()));
+    return names.length ? `the composer, ${names.join(" or ")}` : "the composer";
+  };
   const usage = useUsage(() => Number(days()), owner);
   const rows = createMemo(() => {
     const by = new Map<
@@ -176,10 +181,7 @@ export default function Usage() {
         />
       </Group>
       <Show when={origins().length}>
-        <Group
-          title="By Origin"
-          hint="Where the work was started, such as the composer, Chat or Dream."
-        >
+        <Group title="By Origin" hint={`Where the work was started, such as ${started()}.`}>
           <StatTable
             rows={origins().map((o) => ({
               key: o.origin,

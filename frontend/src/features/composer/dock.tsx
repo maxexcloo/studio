@@ -43,6 +43,7 @@ import {
   recreate,
   referenceFailed,
   switchKind,
+  updateDraft,
   type Kind,
 } from "./draft";
 import { ComposerDrawer } from "./drawer";
@@ -84,6 +85,13 @@ export function Dock() {
   const enter = useEnterSends();
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
+  // A draft's comparison outlives the Compare plugin: without it the draft generates as any other.
+  createEffect(
+    () => me.isSuccess && !hasPlugin(me, "compare") && !!draft().compare,
+    (stale) => {
+      if (stale) updateDraft({ compare: null });
+    },
+  );
   const open = () => location.pathname.startsWith("/create");
   const showing = () => open() && !departing();
   // Phones open the composer as a drawer above the compact bar; desktops expand the dock itself

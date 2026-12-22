@@ -93,13 +93,6 @@ function Expanded(props: PanelProps) {
   let el!: HTMLDivElement;
   // The dock keeps the panel built while collapsed and shows it again rising; inside the phone
   // drawer (`flush`), the sheet itself supplies the slide-up motion.
-  // A draft's comparison outlives the Compare plugin: without it the draft generates as any other.
-  createEffect(
-    () => !!me.data && !hasPlugin(me, "compare") && !!draft().compare,
-    (stale) => {
-      if (stale) updateDraft({ compare: null });
-    },
-  );
   createEffect(
     () => props.shown,
     (on) => {

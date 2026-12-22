@@ -16,8 +16,11 @@ export const TYPES = [
   { value: "change", label: "Edit & Recreate" },
   { value: "improve", label: "Improve Prompt" },
 ];
-/** The types on offer: Improve Prompt is Chat's. */
-export const typesFor = (chat: boolean) => TYPES.filter((t) => chat || t.value !== "improve");
+/** The types on offer: Animate always, Edit & Recreate while Chat or Dream uses them, Improve Prompt with Chat. */
+export const typesFor = (plugin: (id: string) => boolean) =>
+  TYPES.filter(
+    (t) => t.value === "animate" || plugin("chat") || (t.value === "change" && plugin("dream")),
+  );
 const SHOWN = [
   { value: "both", label: "Edit & Recreate" },
   { value: "edit", label: "Edit" },
@@ -135,7 +138,7 @@ export function Fields(props: {
           <Segmented
             label="Template Type"
             value={kind()}
-            options={typesFor(hasPlugin(me, "chat"))}
+            options={typesFor((id) => hasPlugin(me, id))}
             onChange={(v) => props.set({ kind: v, actions: undefined })}
           />
         </Labelled>

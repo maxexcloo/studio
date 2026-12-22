@@ -50,7 +50,7 @@ export function Gallery(props: { kind: Kind }) {
   // A remembered built-in view whose plugin has since gone off gives way to All.
   createEffect(
     () =>
-      !!me.data &&
+      me.isSuccess &&
       VIEWS.some(([id]) => id === c().view) &&
       !hasView(c().view, props.kind, (id) => hasPlugin(me, id)),
     (gone) => {

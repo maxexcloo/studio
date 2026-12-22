@@ -70,7 +70,6 @@ const SECTIONS: Section[] = [
     icon: LayoutTemplate,
     view: Templates,
     group: "Prompting",
-    plugins: ["chat", "dream"],
   },
   {
     id: "projects",
