@@ -64,7 +64,7 @@ export function CivitaiViewer(props: {
       }),
       item.mediaId
         ? {
-            label: "View in Gallery",
+            label: "Show in Gallery",
             icon: <Icon of={Image} />,
             run: () => props.handoff.inGallery(item),
           }

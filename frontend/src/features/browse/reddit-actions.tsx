@@ -288,7 +288,7 @@ export function useReddit() {
         ...(item
           ? [
               {
-                label: "View in Gallery",
+                label: "Show in Gallery",
                 icon: icon(ImageIcon),
                 onSelect: () => view(item, media[index]?.kind),
               },

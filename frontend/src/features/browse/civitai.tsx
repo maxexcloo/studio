@@ -309,7 +309,7 @@ export default function Civitai() {
         ...(item?.mediaId
           ? [
               {
-                label: "View in Gallery",
+                label: "Show in Gallery",
                 icon: <Icon of={ImageIcon} />,
                 onSelect: () => handoff.inGallery(item),
               },

@@ -238,7 +238,7 @@ test("A gallery post imports all its pictures, then opens in the gallery @shared
   await page.getByRole("button", { name: "Import All 2", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
   await expect(page.getByRole("button", { name: "All Imported", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "View in Gallery", exact: true }).click();
+  await page.getByRole("button", { name: "Show in Gallery", exact: true }).click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images\/\d+$/);
 });
@@ -291,7 +291,7 @@ test("Animate in the viewer imports the picture shown, then animates its copy", 
     .getByRole("button", { name: "Run", exact: true })
     .click();
   expect((await sent).postDataJSON()).toMatchObject({ ids: [item.id] });
-  await expect(action(page, "View in Gallery")).toBeVisible();
+  await expect(action(page, "Show in Gallery")).toBeVisible();
 });
 
 test("Studio's mark switches to Civitai, then back to Studio @shared", async ({ page }) => {
