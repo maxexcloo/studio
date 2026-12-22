@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -41,9 +41,22 @@ export function Fitted(props: {
   );
 }
 
+type View = { z: number; x: number; y: number };
+/** The view kept inside its box: both sides fill it at 1, and zoomed in they never leave an edge bare. */
+const within = (r: DOMRect, v: View): View => ({
+  z: v.z,
+  x: Math.min(0, Math.max(r.width * (1 - v.z), v.x)),
+  y: Math.min(0, Math.max(r.height * (1 - v.z), v.y)),
+});
+
+let zoomShown: ((by: number) => void) | undefined;
+/** Zooms the split on screen about its centre by a factor; 0 fits it again. */
+export const zoomSplit = (by: number) => zoomShown?.(by);
+
 /**
- * Two items over each other with a draggable divider. The left side is a clipped window moved by
- * transforms (outer one way, inner the other), so dragging never lays out or repaints.
+ * Two items over each other with a draggable divider, zoomed and panned as one. The left side is a
+ * clipped window moved by transforms (outer one way, inner the other), so dragging never lays out
+ * or repaints.
  */
 export function Split(props: {
   left: StoreMedia;
@@ -52,16 +65,64 @@ export function Split(props: {
   rightLabel: string;
 }) {
   const [at, setAt] = createSignal(0.5);
+  const [view, setView] = createSignal<View>({ z: 1, x: 0, y: 0 });
   let box!: HTMLDivElement, r!: DOMRect;
   // Measured once per press: a read per move would restyle after each move's write.
   const move = (e: PointerEvent) => setAt(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
   const keys = (e: KeyboardEvent) => {
-    const step = e.key === "ArrowLeft" ? -0.05 : e.key === "ArrowRight" ? 0.05 : 0;
-    if (step) {
+    const to = {
+      ArrowLeft: at() - 0.05,
+      ArrowRight: at() + 0.05,
+      PageUp: at() - 0.25,
+      PageDown: at() + 0.25,
+      Home: 0,
+      End: 1,
+    }[e.key];
+    if (to !== undefined) {
       e.preventDefault();
-      setAt((a) => Math.min(1, Math.max(0, a + step)));
+      setAt(Math.min(1, Math.max(0, to)));
     }
   };
+  /** Zooms to `z` about a point of the box, which stays under the pointer or fingers. */
+  const zoomAt = (x: number, y: number, z: number) =>
+    setView((v) => {
+      const to = Math.min(16, Math.max(1, z));
+      return within(r, { z: to, x: x - ((x - v.x) * to) / v.z, y: y - ((y - v.y) * to) / v.z });
+    });
+  // oxlint-disable-next-line solid/reactivity -- a key calls it, as a handler would
+  zoomShown = (by) => {
+    r = box.getBoundingClientRect();
+    zoomAt(r.width / 2, r.height / 2, view().z * by);
+  };
+  onCleanup(() => (zoomShown = undefined));
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    r = box.getBoundingClientRect();
+    const turn = e.deltaY * (e.deltaMode ? 16 : 1) * (e.ctrlKey ? 0.01 : 0.002);
+    zoomAt(e.clientX - r.left, e.clientY - r.top, view().z * Math.exp(-turn));
+  };
+  // Fitted, a drag anywhere moves the divider; zoomed in, only a drag from the divider does and any
+  // other pans. Two fingers pinch, putting back a divider the first finger moved.
+  const fingers = new Map<number, { x: number; y: number }>();
+  let dividing = false,
+    before = 0.5;
+  const drag = (e: PointerEvent) => {
+    const from = fingers.get(e.pointerId);
+    if (!from) return;
+    const to = { x: e.clientX, y: e.clientY };
+    fingers.set(e.pointerId, to);
+    if (dividing) return move(e);
+    const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+    if (!other)
+      return setView((v) => within(r, { z: v.z, x: v.x + to.x - from.x, y: v.y + to.y - from.y }));
+    const span = (p: { x: number; y: number }) => Math.hypot(p.x - other.x, p.y - other.y);
+    zoomAt(
+      (to.x + other.x) / 2 - r.left,
+      (to.y + other.y) / 2 - r.top,
+      (view().z * span(to)) / Math.max(1, span(from)),
+    );
+  };
+  const zoomed = () => `translate(${view().x}px, ${view().y}px) scale(${view().z})`;
   return (
     <div class="flex size-full flex-col">
       <div class={[LABEL, "justify-between px-2"]}>
@@ -70,23 +131,35 @@ export function Split(props: {
       </div>
       <div
         ref={box}
+        onWheel={wheel}
         class="relative min-h-0 flex-1 touch-none overflow-hidden bg-shade select-none"
         onPointerDown={(e) => {
           box.setPointerCapture(e.pointerId);
           r = box.getBoundingClientRect();
-          move(e);
+          fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (fingers.size > 1) {
+            if (dividing) setAt(before);
+            dividing = false;
+            return;
+          }
+          dividing = view().z === 1 || Math.abs(e.clientX - r.left - at() * r.width) < 24;
+          before = at();
+          if (dividing) move(e);
         }}
-        onPointerMove={(e) => {
-          if (box.hasPointerCapture(e.pointerId)) move(e);
-        }}
+        onPointerMove={drag}
+        onLostPointerCapture={(e) => fingers.delete(e.pointerId)}
       >
-        <Fitted item={props.right} play />
+        <div class="size-full origin-top-left" style={{ transform: zoomed() }}>
+          <Fitted item={props.right} play />
+        </div>
         <div
           class="absolute inset-0 overflow-hidden"
           style={{ transform: `translateX(${(at() - 1) * 100}%)` }}
         >
           <div class="size-full" style={{ transform: `translateX(${(1 - at()) * 100}%)` }}>
-            <Fitted item={props.left} play sound={!sound.muted} />
+            <div class="size-full origin-top-left" style={{ transform: zoomed() }}>
+              <Fitted item={props.left} play sound={!sound.muted} />
+            </div>
           </div>
         </div>
         <div

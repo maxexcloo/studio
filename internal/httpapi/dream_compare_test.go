@@ -170,6 +170,10 @@ func TestComparePickWinnerTeachesDream(t *testing.T) {
 	if learnt[cfg+"5"] <= 0 || learnt[cfg+"3"] >= 0 {
 		t.Fatalf("Dream should learn the picked guidance: %v", learnt)
 	}
+	request(t, f, "PUT", path+"/winner", `{"mediaId":null}`, nil, 204).Body.Close()
+	if v := verdicts(); v != "neutral,neutral" || got.WinnerID != 0 {
+		t.Fatalf("clearing the winner should take its like: %s, winner %d", v, got.WinnerID)
+	}
 }
 
 // Dream runs where Settings › Defaults says until the Cloud limit is used up, then on Radiance.

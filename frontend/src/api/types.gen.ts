@@ -2416,7 +2416,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "mediaId": number; };
+    request: { "mediaId"?: number | null; };
     response: void;
     transport: "json";
   };

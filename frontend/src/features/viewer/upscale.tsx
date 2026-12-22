@@ -3,6 +3,7 @@ import { createSignal, Loading, Show } from "solid-js";
 
 import type { StoreMedia, StoreUpscale } from "../../api/types.gen";
 import { ago, dateTime } from "../../lib/format";
+import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
 import { useItem, useUpscales } from "../../queries/media";
@@ -11,7 +12,7 @@ import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { closeScreen, Screen } from "../../ui/screen";
-import { Split } from "../compare/split";
+import { Split, zoomSplit } from "../compare/split";
 import { useOpenViewer } from "./link";
 
 /**
@@ -57,6 +58,12 @@ function Overlay(props: { original: StoreMedia; initialUpscale: number }) {
   const openViewer = useOpenViewer();
   const all = () => ready(upscales) ?? [];
   const current = () => all().find((u) => u.id === picked());
+  // A screen takes every key, so the viewer beneath answers none.
+  useShortcuts("Compare Upscale", [
+    { ...SHORTCUTS.Viewer.zoomIn, run: () => zoomSplit(1.5) },
+    { ...SHORTCUTS.Viewer.zoomOut, run: () => zoomSplit(1 / 1.5) },
+    { keys: "0", label: "Fit", run: () => zoomSplit(0) },
+  ]);
   return (
     <Screen
       label="Compare Upscale"

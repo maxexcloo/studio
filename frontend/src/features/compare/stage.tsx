@@ -57,7 +57,10 @@ export function Stage(props: {
             </div>
           }
         >
-          <SplitView items={props.sides.map((s) => ({ label: s.label, m: s.media }))} />
+          <SplitView
+            items={props.sides.map((s) => ({ label: s.label, m: s.media }))}
+            selected={props.sides.indexOf(selected())}
+          />
         </Show>
       </div>
       <div class="flex shrink-0 justify-center pt-2 dock-area">

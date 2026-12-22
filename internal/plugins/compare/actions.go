@@ -72,14 +72,15 @@ func (s *service) setArchive(w http.ResponseWriter, r *http.Request, a store.Acc
 }
 
 // pick makes one of a comparison's results its winner, in place of any earlier pick: it likes the
-// winner and takes the like from the other results, so Taste learns as from any like.
+// winner and takes the like from the other results, so Taste learns as from any like. Without a
+// result it clears the pick, taking the like from the winner.
 func (s *service) pick(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
 		return
 	}
 	var input struct {
-		MediaID int64 `json:"mediaId"`
+		MediaID *int64 `json:"mediaId"`
 	}
 	if !plugin.Decode(w, r, &input) {
 		return
@@ -87,9 +88,13 @@ func (s *service) pick(w http.ResponseWriter, r *http.Request, a store.Account) 
 	ctx := r.Context()
 	var changed []store.Media
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var winner sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT winner_id FROM comparisons WHERE account_id=? AND id=? AND archived_at IS NULL", a.ID, id).Scan(&winner); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT m.id,m.verdict FROM comparisons c JOIN comparison_variants v ON v.comparison_id=c.id
 			LEFT JOIN jobs j ON j.id=v.job_id JOIN json_each(`+variantMedia+`) ids JOIN media m ON m.id=ids.value
-			WHERE c.account_id=? AND c.id=? AND c.archived_at IS NULL AND NOT m.hidden AND m.deleted_at IS NULL`, a.ID, id)
+			WHERE c.id=? AND NOT m.hidden AND m.deleted_at IS NULL`, id)
 		if err != nil {
 			return err
 		}
@@ -100,16 +105,19 @@ func (s *service) pick(w http.ResponseWriter, r *http.Request, a store.Account) 
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(results, func(m store.Media) bool { return m.ID == input.MediaID }) {
-			return sql.ErrNoRows
+		var picked any
+		if input.MediaID != nil {
+			if !slices.ContainsFunc(results, func(m store.Media) bool { return m.ID == *input.MediaID }) {
+				return sql.ErrNoRows
+			}
+			picked = time.Now().UnixMilli()
 		}
 		for _, m := range results {
-			next := "star"
-			if m.ID != input.MediaID {
-				if m.Verdict != "star" {
-					continue
-				}
-				next = "neutral"
+			next := "neutral"
+			if input.MediaID != nil && m.ID == *input.MediaID {
+				next = "star"
+			} else if m.Verdict != "star" || input.MediaID == nil && m.ID != winner.Int64 {
+				continue
 			}
 			if m.Verdict == next {
 				continue
@@ -120,7 +128,7 @@ func (s *service) pick(w http.ResponseWriter, r *http.Request, a store.Account) 
 			}
 			changed = append(changed, m)
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=?,picked_at=? WHERE id=?", input.MediaID, time.Now().UnixMilli(), id)
+		_, err = tx.ExecContext(ctx, "UPDATE comparisons SET winner_id=?,picked_at=? WHERE id=?", input.MediaID, picked, id)
 		return err
 	})
 	if plugin.Respond(w, err, notFound) {
