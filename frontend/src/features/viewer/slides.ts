@@ -92,10 +92,21 @@ export function slideContent(
       preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
       autoplay: active && !audio,
     });
-    // A neighbour that fails says nothing until it is the one shown.
+    // A neighbour that fails says nothing; it loads again once it is the one shown.
     v.addEventListener(
       "error",
-      () => e.content.slide?.isActive && toast.error("This video couldn't be loaded.", { id: src }),
+      () =>
+        e.content.slide?.isActive &&
+        toast.error("This video couldn't be loaded.", {
+          id: src,
+          action: {
+            label: "Try Again",
+            onClick: () => {
+              v.load();
+              if (!audio) void v.play().catch(() => {});
+            },
+          },
+        }),
     );
     v.className = `pointer-events-none size-full object-contain ${audio ? "invisible" : ""}`;
     e.content.element = document.createElement("div");
@@ -119,6 +130,7 @@ export function slideContent(
     if (content.slide)
       setLevels({ fit: content.slide.zoomLevels.fit, fill: content.slide.zoomLevels.fill });
     const v = content.element?.querySelector("video") ?? undefined;
+    if (v?.error) v.load();
     if (v && !content.data.audio) {
       v.muted = sound.muted;
       void v.play().catch(() => {

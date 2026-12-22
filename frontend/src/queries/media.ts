@@ -143,6 +143,8 @@ export const useRename = () =>
   useMutation(() => ({
     mutationFn: ({ id, title, notes }: { id: number; title?: string; notes?: string }) =>
       api.request("PATCH /api/media/{id}", { params: { id: String(id) }, body: { title, notes } }),
+    // Title & Notes shows the failure in place.
+    meta: { inlineError: true },
   }));
 /** Shows one of an item's upscales in its place, or the original without one. */
 export const useShowUpscale = () =>

@@ -3,7 +3,6 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useReadsImages } from "../../queries/chat";
-import { useSubmit } from "../../queries/jobs";
 import { useInspect, useRating } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
@@ -12,7 +11,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { noop } from "../gallery/actions";
+import { noop, useItemJobs } from "../gallery/item-jobs";
 
 const PICTURE = {
   Anatomy: "correct anatomy and proportions",
@@ -41,7 +40,7 @@ const REASONS: Record<string, Record<string, string>> = {
 /** Report, loaded when it first opens. */
 export default function Report(props: { item: StoreMedia; open: boolean; onClose: () => void }) {
   const rating = useRating(),
-    submit = useSubmit(),
+    { again } = useItemJobs({}),
     inspect = useInspect(),
     reads = useReadsImages();
   const [reason, setReason] = createSignal("", { ownedWrite: true });
@@ -63,25 +62,19 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     rating.report(m, issue());
     if (fix) {
       const want = reasons()[reason()] ?? other().trim();
-      submit.mutate({
-        kind: m.kind,
-        model: m.model,
-        parentId: m.id,
-        action: "recreate",
-        request: {
-          prompt: `${m.prompt}, ${want}`,
-          size: m.settings.size,
-          steps: m.settings.steps,
-          count: 1,
-        },
-      });
+      // The same seed and settings, so the fix changes only what was reported.
+      void again(m, { prompt: `${m.prompt}, ${want}`, seed: m.settings.seed, count: 1 });
     }
     toast(fix ? "Reported · Running Again" : "Reported");
     props.onClose();
   };
   const look = () =>
     inspect.mutate(props.item.id).then((r) => {
-      if (r.issue && r.issue in reasons()) setReason(r.issue);
+      if (!r.issue) return;
+      // A finding that isn't one of the reasons is reported in its own words.
+      if (r.issue in reasons()) return void setReason(r.issue);
+      setReason("Other");
+      setOther(r.issue);
     }, noop);
   return (
     <Modal

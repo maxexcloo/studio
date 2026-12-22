@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/solid-query";
-import { Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
+import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
@@ -205,11 +205,14 @@ export function Strip(props: {
             {(j) => (
               <button
                 type="button"
-                aria-label="Version in Progress"
+                aria-label={j.status === "failed" ? "Failed Version" : "Version in Progress"}
+                title={j.status === "failed" ? "Failed Version" : undefined}
                 onClick={() => props.onRun(j)}
                 class="grid aspect-square h-(--thumb) shrink-0 place-items-center rounded-sm bg-on-media/10 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media"
               >
-                <Spinner />
+                <Show when={j.status === "failed"} fallback={<Spinner />}>
+                  <Icon of={CircleAlert} class="text-danger" />
+                </Show>
               </button>
             )}
           </For>

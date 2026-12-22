@@ -195,7 +195,9 @@ export function ViewerChrome(props: {
                               : `${labels().noun} · Waiting`
                             : `${labels().active} · ${Math.round(j().progress)}%`}
                     </p>
-                    <Progress value={Math.round(j().progress)} label={labels().noun} />
+                    <Show when={j().status !== "failed"}>
+                      <Progress value={Math.round(j().progress)} label={labels().noun} />
+                    </Show>
                   </div>
                 );
               }}

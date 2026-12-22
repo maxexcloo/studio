@@ -89,9 +89,14 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     const kept = [...creates().map(([, key]) => key as string), ...PHONE_BAR];
     return divide(all().filter((a) => !kept.includes(a.id)));
   };
-  // Verdicts wait while a new version of this result is made.
+  // Verdicts wait while an edit makes a new version of this result; other jobs make items of their own.
   const queue = useQueueJobs((list) =>
-    list.some((j) => j.parentId === props.item.id && queueStatuses.slice(0, 3).includes(j.status)),
+    list.some(
+      (j) =>
+        j.parentId === props.item.id &&
+        j.action === "edit" &&
+        queueStatuses.slice(0, 3).includes(j.status),
+    ),
   );
   const making = () => queue.isSuccess && queue.data;
   // Each action keeps its button while its rows and state change, so an open menu stays open.
