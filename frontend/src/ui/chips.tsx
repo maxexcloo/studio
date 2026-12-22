@@ -42,7 +42,9 @@ export function Chip(props: {
     TONES[props.tone ?? "default"],
     // A small chip sits inline in a line of text, so it adds no height.
     props.size !== "sm" && "py-0.5",
-    { "pointer-coarse:min-h-11": !!props.onClick || !!props.onRemove },
+    // A small chip that acts, as a tag does, stays compact on touch screens.
+    (props.onClick || props.onRemove) &&
+      (props.size === "sm" ? "pointer-coarse:min-h-8" : "pointer-coarse:min-h-11"),
   ];
   const action = (cls?: JSX.ClassValue) => (
     <KButton

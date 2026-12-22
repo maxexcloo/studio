@@ -2,8 +2,8 @@ import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { follow } from "../../lib/link";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { originName } from "../gallery/origins";
 import { GALLERIES, narrow, type Kind } from "../gallery/state";
@@ -50,40 +50,40 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={props.item.setId}>
         {(id) => (
           <Row dense label="Run">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                inGallery({
-                  set: { id: id(), title: props.item.setTitle || props.item.prompt || "Run" },
-                })
+            <a
+              href={GALLERIES[kind()]}
+              onClick={(e) =>
+                follow(e, () =>
+                  inGallery({
+                    set: { id: id(), title: props.item.setTitle || props.item.prompt || "Run" },
+                  }),
+                )
               }
+              class={link}
             >
               {props.item.origin === "chat" ? "Results From This Turn" : "Show Run"}
-            </Button>
+            </a>
           </Row>
         )}
       </Show>
       <Show when={hasPlugin(me, "chat") && props.item.origin === "chat" && props.item.originRef}>
         {(ref) => (
           <Row dense label="Chat">
-            <Button
-              as="a"
+            <a
               href={`${GALLERIES[kind()]}?origin=chat&origin-ref=${ref()}&title=${encodeURIComponent(props.item.originDetail ?? "")}`}
-              size="sm"
-              variant="secondary"
+              class={link}
             >
               Results From This Chat
-            </Button>
+            </a>
           </Row>
         )}
       </Show>
       <Show when={hasPlugin(me, "compare") && props.item.comparisonId}>
         {(id) => (
           <Row dense label="Comparison">
-            <Button as="a" href={`/compare/${id()}`} size="sm" variant="secondary">
+            <a href={`/compare/${id()}`} class={link}>
               Open Comparison
-            </Button>
+            </a>
           </Row>
         )}
       </Show>
