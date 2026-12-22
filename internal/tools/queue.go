@@ -8,6 +8,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"math"
 
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -15,13 +16,15 @@ func (s services) queueTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"queue": {Title: "Show Queue", Call: s.queue, InputSchema: plugin.Schema(`
 "id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
-"status":{"type":"array","items":{"enum":["queued","running","cancelling","done","failed","cancelled"]},"description":"Only jobs in these states."}`, ""),
+"status":{"type":"array","items":{"enum":["queued","running","cancelling","done","failed","cancelled"]},"description":"Only jobs in these states."},
+"chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Queue", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
 "action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; pause_all and resume_all hold every account's queue and are for administrators."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue."},
-"position":{"type":"integer","minimum":0,"maximum":999,"description":"move: the job's new place among waiting jobs."}`, `"action"`),
+"position":{"type":"integer","minimum":0,"maximum":999,"description":"move: the job's new place among waiting jobs."},
+"chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
 			Description: "Pause or resume the user's queue or one group, cancel jobs or waiting work, retry jobs or every failed one, clear failed jobs, or move a waiting job."},
 	}
 }
@@ -30,6 +33,7 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	var args struct {
 		ID     int64    `json:"id"`
 		Status []string `json:"status"`
+		Chat   bool     `json:"chat"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -37,7 +41,15 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	if args.ID != 0 {
 		return s.job(ctx, a, args.ID)
 	}
-	jobs, err := s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, args.Status...)
+	// A conversation's jobs carry it as their origin: Chat's own, or an MCP client's, else its token.
+	from := queue.From(ctx)
+	var jobs []store.Job
+	var err error
+	if args.Chat {
+		jobs, err = s.Store.JobsFrom(ctx, a.ID, from, 25, args.Status...)
+	} else {
+		jobs, err = s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, args.Status...)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -58,6 +70,9 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 	}
 	order := make([]next, 0, len(waiting))
 	for i, job := range waiting {
+		if args.Chat && (job.Origin != from.Kind || job.OriginRef != from.Ref) {
+			continue
+		}
 		order = append(order, next{i + 1, job.ID, job.Kind, job.Model, job.Prompt})
 	}
 	return map[string]any{"queue": state, "jobs": jobs, "waiting": order}, nil
@@ -69,6 +84,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		IDs      []int64 `json:"ids"`
 		Group    int64   `json:"group"`
 		Position int     `json:"position"`
+		Chat     bool    `json:"chat"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -99,6 +115,9 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 	case "cancel_waiting":
 		if args.Group > 0 {
 			return s.Queue.CancelGroup(ctx, a.ID, args.Group, true)
+		}
+		if args.Chat {
+			return s.Queue.CancelWaitingFrom(ctx, a.ID, queue.From(ctx))
 		}
 		return s.Queue.CancelWaiting(ctx, a.ID)
 	case "retry":

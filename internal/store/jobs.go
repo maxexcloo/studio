@@ -371,6 +371,18 @@ func (s *Store) ListJobs(ctx context.Context, account, group, before int64, limi
 		account, before, group, group, string(wanted), string(wanted), limit)
 }
 
+// JobsFrom lists an account's unarchived jobs that one origin asked for, such as a conversation,
+// newest first, optionally only those with the given statuses.
+func (s *Store) JobsFrom(ctx context.Context, account int64, from Origin, limit int, statuses ...string) ([]Job, error) {
+	wanted, err := json.Marshal(statuses)
+	if err != nil {
+		return nil, err
+	}
+	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND origin = ? AND origin_ref = ? AND archived_at IS NULL
+		AND (json_array_length(?) = 0 OR status IN (SELECT value FROM json_each(?))) ORDER BY id DESC LIMIT ?`,
+		account, from.Kind, from.Ref, string(wanted), string(wanted), limit)
+}
+
 // JobsByID returns the account's jobs matching ids (including archived jobs), ordered by id.
 func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job, error) {
 	if len(ids) == 0 {

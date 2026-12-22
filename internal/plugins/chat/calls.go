@@ -26,7 +26,9 @@ var rerunnable = map[string]bool{"animate": true, "edit_image": true, "generate"
 // callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
 // tool refused. It fails only when a stop ends the turn.
 func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
+	started := time.Now()
 	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
+	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil)
 	switch {
 	case err == nil:
 		return result, nil

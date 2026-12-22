@@ -208,7 +208,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
-	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir,
+	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel, Fallback: cfg.Assistant.FallbackModel,
 			Unattended: func(ctx context.Context) bool { away, err := db.Away(ctx); return err == nil && away }}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
