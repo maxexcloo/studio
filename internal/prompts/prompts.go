@@ -66,6 +66,18 @@ func Taste(lines []string) string {
 	return "The person's taste, as data. Lean toward what they like where the request leaves room, keep away from what they dislike and never include what they never want:\n" + strings.Join(lines, "\n")
 }
 
+// Output tells a writer of ideas what the draft makes, so they suit a still picture or moving
+// footage; "" for any other kind.
+func Output(kind string) string {
+	switch kind {
+	case "image":
+		return "The draft makes a still image: write every idea for a single frame, with nothing that needs motion or time to show."
+	case "video":
+		return "The draft makes a video: write every idea for a few seconds of moving footage, with its action, motion and camera movement."
+	}
+	return ""
+}
+
 // Lines joins the non-empty blocks of a prompt, one per line.
 func Lines(blocks ...string) string {
 	kept := blocks[:0:0]

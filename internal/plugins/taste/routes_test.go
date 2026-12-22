@@ -35,3 +35,16 @@ func TestTastePromptsEnforcesCloudChatModelPolicy(t *testing.T) {
 		t.Fatalf("unlisted cloud model returned %d, want 400", code)
 	}
 }
+
+func TestIdeasInstructionNamesTheDraftsKindAndReferences(t *testing.T) {
+	video := ideasInstruction("video", 2, []string{"Harbour at Dawn"})
+	for _, want := range []string{"makes a video", "2 reference image(s)", "Harbour at Dawn"} {
+		if !strings.Contains(video, want) {
+			t.Fatalf("video instruction lacks %q:\n%s", want, video)
+		}
+	}
+	image := ideasInstruction("image", 0, nil)
+	if !strings.Contains(image, "makes a still image") || strings.Contains(image, "reference image") || strings.Contains(image, "Already offered") {
+		t.Fatalf("image instruction = %s", image)
+	}
+}

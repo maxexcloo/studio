@@ -13,7 +13,7 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
-import { applyPatch, Ideas, Suggested, Templates } from "./assistant-parts";
+import { applyPatch, draftContext, Ideas, Suggested, Templates } from "./assistant-parts";
 import { draft, updateDraft } from "./draft";
 import { LEVELS, useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
@@ -45,10 +45,7 @@ function Tools() {
     model: model(),
     generationModel: current()?.id,
     prompt: draft().prompt,
-    loras: draft()
-      .loras.filter((l) => l.enabled)
-      .map((l) => l.name),
-    referenceIds: [...draft().references, ...draft().pictures].filter(Boolean),
+    ...draftContext(),
     ...extra,
   });
   const run = async (

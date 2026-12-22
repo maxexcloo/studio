@@ -2112,7 +2112,7 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "model": string; "offered"?: Array<string> | null; "prompt"?: string; };
+    request: { "generationModel"?: string; "model": string; "offered"?: Array<string> | null; "prompt"?: string; "referenceIds"?: Array<number> | null; };
     response: { "ideas": Array<TastePromptIdea> | null; };
     transport: "json";
   };
