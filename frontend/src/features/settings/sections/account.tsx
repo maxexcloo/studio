@@ -120,6 +120,7 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
   const [busy, setBusy] = createSignal(false);
   const [current, setCurrent] = createSignal("");
   const [password, setPassword] = createSignal("");
+  const [confirm, setConfirm] = createSignal("");
   const [error, setError] = createSignal("");
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
@@ -140,7 +141,11 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
           <Button variant="tertiary" onClick={() => props.onDone()}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={!current() || !password() || busy()}>
+          <Button
+            type="submit"
+            form={form}
+            disabled={!current() || !password() || confirm() !== password() || busy()}
+          >
             Change Password
           </Button>
         </DialogFooter>
@@ -161,6 +166,13 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
           value={password()}
           onChange={setPassword}
           error={error()}
+        />
+        <TextField
+          label="Confirm New Password"
+          type="password"
+          autocomplete="new-password"
+          value={confirm()}
+          onChange={setConfirm}
         />
         <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
       </form>
