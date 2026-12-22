@@ -390,7 +390,8 @@ test("Imported audio lists under Audio's Uploads and plays in the viewer @shared
   // It has no text to run again, so Recreate's rows are greyed.
   await expect(action(page, "Animate")).toHaveCount(0);
   await action(page, "Recreate").click();
-  await expect(page.getByRole("menuitem", { name: "Run Again", exact: true })).toBeDisabled();
+  // A desktop row's name ends with its key.
+  await expect(page.getByRole("menuitem", { name: /^Run Again ?R?$/ })).toBeDisabled();
 });
 
 test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
