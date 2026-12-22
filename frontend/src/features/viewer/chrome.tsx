@@ -3,8 +3,10 @@ import { GalleryHorizontal, Info, Maximize, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { queueStatuses } from "../../data/core";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
+import { useCancel, useRetry } from "../../queries/jobs";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
@@ -14,6 +16,8 @@ import { Progress } from "../../ui/progress";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
 import type { useItemActions } from "../gallery/actions";
+import { noop } from "../gallery/item-jobs";
+import { failure } from "../queue/model";
 import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
@@ -48,6 +52,8 @@ export function ViewerChrome(props: {
   onFullScreen: () => void;
   onPick: (m: StoreMedia) => void;
   onRun: (j: StoreJob) => void;
+  /** The job shown was stopped, so its progress goes. */
+  onStop: () => void;
   onStar: () => void;
   onDetails: () => void;
   onClose: () => void;
@@ -55,6 +61,8 @@ export function ViewerChrome(props: {
   retry?: () => void;
 }) {
   const it = () => props.item;
+  const cancel = useCancel(),
+    retryJob = useRetry();
   const roomyBar = () => desktop() && (wide() || !props.wide);
   // The bars mount hidden and fade in from the next frame, with the opening zoom, rather than
   // painting over the gallery before PhotoSwipe's own transitions start.
@@ -182,20 +190,58 @@ export function ViewerChrome(props: {
                     return { noun: "Edit", active: "Editing", failed: "Edit Failed" };
                   return { noun: "Run Again", active: "Running Again", failed: "Run Failed" };
                 };
+                const failed = () => j().status === "failed";
+                const active = () => queueStatuses.slice(0, 3).includes(j().status);
                 return (
-                  <div class="w-full max-w-xl space-y-2 px-4 pt-3 text-sm">
-                    <p class="font-medium">
-                      {j().status === "failed"
-                        ? labels().failed
-                        : j().status === "cancelled"
-                          ? `${labels().noun} · Stopped`
-                          : j().status === "queued"
-                            ? j().queuePosition > 0
-                              ? `${labels().noun} · Waiting, ${j().queuePosition} in Line`
-                              : `${labels().noun} · Waiting`
-                            : `${labels().active} · ${Math.round(j().progress)}%`}
-                    </p>
-                    <Progress value={Math.round(j().progress)} label={labels().noun} />
+                  <div class="flex w-full max-w-xl items-center gap-3 px-4 pt-3 text-sm">
+                    <div class="min-w-0 flex-1 space-y-2">
+                      <p class="font-medium">
+                        {failed()
+                          ? labels().failed
+                          : j().status === "cancelled"
+                            ? `${labels().noun} · Stopped`
+                            : j().status === "queued"
+                              ? j().queuePosition > 0
+                                ? `${labels().noun} · Waiting, ${j().queuePosition} in Line`
+                                : `${labels().noun} · Waiting`
+                              : `${labels().active} · ${Math.round(j().progress)}%`}
+                      </p>
+                      <Show
+                        when={failed()}
+                        fallback={
+                          <Progress value={Math.round(j().progress)} label={labels().noun} />
+                        }
+                      >
+                        <p class="text-danger">{failure(j())}</p>
+                      </Show>
+                    </div>
+                    <Show when={failed() && j().retryable}>
+                      {/* The retry is a new job, followed in the failed one's place. */}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          void retryJob
+                            .mutate(j().id)
+                            .then((job) => props.onRun(job as StoreJob), noop)
+                        }
+                      >
+                        Retry
+                      </Button>
+                    </Show>
+                    <Show when={active()}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={j().status === "cancelling"}
+                        onClick={() => {
+                          cancel.mutate(j().id);
+                          props.onStop();
+                        }}
+                      >
+                        Stop
+                      </Button>
+                    </Show>
                   </div>
                 );
               }}

@@ -328,6 +328,7 @@ export default function Viewer() {
             onFullScreen={() => setUi(false)}
             onPick={place}
             onRun={(j) => follow(j)}
+            onStop={() => setFollowing()}
             onStar={() => star(it())}
             onDetails={showDetails}
             onClose={() => pswp?.close()}
