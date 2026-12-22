@@ -7,6 +7,7 @@ import { columnsOn, withColumns, type Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import type { SortChoice } from "../../ui/sort-menu";
 import type { Page } from "../shell/pages";
+import { hasView, linkTarget } from "./link";
 
 /** Each kind's gallery page. */
 export const GALLERIES = { image: "/images", video: "/videos", audio: "/audio" } as const;
@@ -126,8 +127,9 @@ export type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
   /** Everything from one chat, or another thread of an origin. */
-  thread?: { origin: string[]; ref: string };
-  set?: { id: number; title: string };
+  thread?: { origin: string[]; ref: string; title?: string };
+  /** A run; `from` is the view it was opened from, which Back returns to. */
+  set?: { id: number; title: string; from?: string };
   /** The items that look most like this one, closest first. */
   similar?: { id: number; title: string };
   /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
@@ -151,15 +153,13 @@ export function narrow(kind: Kind, t: Transient) {
   clearFilters(kind);
   setTransient(kind, t);
 }
-/** A link's `?ids=` or `?origin=&origin-ref=` narrows the gallery until the chip is removed; true when it did. */
-export function narrowFromLink(kind: Kind, search: string) {
-  const q = new URLSearchParams(search);
-  const ids = q.get("ids"),
-    ref = q.get("origin-ref");
-  if (!ids && !ref) return false;
-  setTransient(kind, ids ? { ids } : { thread: { origin: q.getAll("origin"), ref: ref! } });
-  choose(kind, { view: "all" });
-  clearFilters(kind);
+/** Opens what a gallery link asks for, given whether a `plugin` is on; true when it did. */
+export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) => boolean) {
+  const to = linkTarget(search, (view) => hasView(view, kind, plugin));
+  if (!to) return false;
+  setTransient(kind, to.narrowing);
+  choose(kind, { view: to.view });
+  if (to.view === "all") clearFilters(kind);
   return true;
 }
 

@@ -105,7 +105,7 @@ export function Runs(props: { kind: Kind; atTop: boolean }) {
   const open = (r: StoreGallerySet) => {
     // The run's results show in the gallery's grid, narrowed to it.
     choose(props.kind, { view: "all" });
-    setTransient(props.kind, { set: { id: r.id, title: runTitle(r) } });
+    setTransient(props.kind, { set: { id: r.id, title: runTitle(r), from: "runs" } });
     window.scrollTo({ top: 0 });
   };
   return (

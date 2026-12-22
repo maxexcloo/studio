@@ -23,17 +23,8 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
 import { noop } from "./actions";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
+import { hasView, VIEWS } from "./link";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
-
-const VIEWS: [string, string, "all" | "archived" | "dream" | "review" | "uploads" | undefined][] = [
-  ["all", "All", "all"],
-  ["archived", "Archived", "archived"],
-  ["comparisons", "Comparisons", undefined],
-  ["dream", "Dream", "dream"],
-  ["review", "Review", "review"],
-  ["runs", "Runs", undefined],
-  ["uploads", "Uploads", "uploads"],
-];
 
 /**
  * The View menu: views, saved views, collections and Save View. Its button names the view and, once
@@ -95,9 +86,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const viewItems = (): MenuItem[] => [
     ...VIEWS.filter(
       ([v]) =>
-        // Neither comparisons nor Dream make audio.
-        (v !== "comparisons" || compares()) &&
-        (v !== "dream" || (props.kind !== "audio" && hasPlugin(me, "dream"))) &&
+        hasView(v, props.kind, (id) => hasPlugin(me, id)) &&
         // Archived shows once anything is archived.
         (v !== "archived" || !!ready(pages)?.archived || c().view === v),
     ).map(([v, l, page], i) => ({

@@ -67,7 +67,7 @@ export function OriginRows(props: { item: StoreMedia }) {
           <Row dense label="Chat">
             <Button
               as="a"
-              href={`${GALLERIES[kind()]}?origin=chat&origin-ref=${ref()}`}
+              href={`${GALLERIES[kind()]}?origin=chat&origin-ref=${ref()}&title=${encodeURIComponent(props.item.originDetail ?? "")}`}
               size="sm"
               variant="secondary"
             >

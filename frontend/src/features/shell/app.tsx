@@ -142,12 +142,13 @@ function Shell(props: { children: JSX.Element }) {
         navigate("/images", { replace: true });
     },
   );
-  // Chat's links narrow the gallery; the address then drops the query so a reload shows it whole.
+  // A link opens a view or narrows the gallery; the address then drops the query so a reload shows it whole.
   createEffect(
-    () => [location.pathname, location.search] as const,
-    ([path, search]) => {
+    () => [location.pathname, location.search, me.isSuccess] as const,
+    ([path, search, ready]) => {
       const kind = kindAt(path);
-      if (kind && narrowFromLink(kind, search)) navigate(path, { replace: true, scroll: false });
+      if (ready && kind && narrowFromLink(kind, search, (id) => hasPlugin(me, id)))
+        navigate(path, { replace: true, scroll: false });
     },
   );
   // A tapped notification's address, from the service worker (`pwa/sw.ts`); an item it opens is

@@ -9,6 +9,8 @@ import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { originName } from "./origins";
 import { choices, choose, setTransient, SIMILAR, transient, type Facet, type Kind } from "./state";
 
+const threadName = (ref: string) => (ref.startsWith("trail:") ? "Iterate" : "Chat");
+
 /** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const models = useModels();
@@ -49,7 +51,11 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
       <Show when={t().thread}>
         {(thread) => (
           <FilterChip
-            label={thread().ref.startsWith("trail:") ? "From Iterate" : "From Chat"}
+            label={
+              thread().title
+                ? `${threadName(thread().ref)}: ${thread().title}`
+                : `From ${threadName(thread().ref)}`
+            }
             onRemove={() => setTransient(props.kind, { ...t(), thread: undefined })}
           />
         )}
