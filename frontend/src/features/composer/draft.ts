@@ -4,7 +4,7 @@ import { createSignal, createStore, snapshot } from "solid-js";
 
 import { api } from "../../api/client";
 import { aspectOf } from "../../api/media";
-import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
+import type { ChatRecreation, StoreMedia, StoreSettings } from "../../api/types.gen";
 import { accountKey } from "../../lib/account";
 import { persisted } from "../../lib/persisted";
 import { undoable } from "../../lib/undo";
@@ -280,30 +280,35 @@ export function chooseModel(p: MediaModel) {
   });
 }
 
+/** A fresh draft of a kind with a run's recorded settings, LoRAs and references. */
+const settled = (kind: Kind, p: StoreSettings): Draft => ({
+  ...fresh(kind),
+  negative: p.negative ?? "",
+  size: p.size ?? "",
+  count: p.count || 1,
+  steps: p.steps,
+  guidance: p.guidance,
+  seed: p.seed ? String(p.seed) : "",
+  sampler: p.sampler,
+  rebalance: p.rebalance as Draft["rebalance"],
+  resolution: p.resolution,
+  sound: p.sound,
+  instructions: p.instructions,
+  voice: p.voice,
+  quality: p.quality,
+  seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
+  loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
+  ...byRole(kind, p.references ?? []),
+});
+
 /** Recreate in Composer: an item's prompt, settings, LoRAs and references, with it as the parent. */
 export function recreate(m: StoreMedia) {
-  const p = m.settings,
-    kind = m.kind as Kind;
+  const kind = m.kind as Kind;
   replaceDraft(kind, {
-    ...fresh(kind),
+    ...settled(kind, m.settings),
     prompt: m.prompt,
-    negative: p.negative ?? "",
     model: m.model || fresh(kind).model,
     aspect: aspectOf(m) ?? fresh(kind).aspect,
-    size: p.size ?? "",
-    count: p.count || 1,
-    steps: p.steps,
-    guidance: p.guidance,
-    seed: p.seed ? String(p.seed) : "",
-    sampler: p.sampler,
-    rebalance: p.rebalance as Draft["rebalance"],
-    resolution: p.resolution,
-    sound: p.sound,
-    instructions: p.instructions,
-    voice: p.voice,
-    seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
-    loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
-    ...byRole(kind, p.references ?? []),
     parentId: m.id,
   });
 }
@@ -444,41 +449,17 @@ export const animate = (m: StoreMedia, prompt = "") =>
 export const composeDraft = (kind: Kind, patch: Partial<Draft>) =>
   replaceDraft(kind, { ...fresh(kind), ...patch });
 
-/** Prefills the draft from a failed or past job (Edit in Composer). */
-export function fromJob(job: {
-  kind: string;
-  model: string;
-  prompt?: string;
-  requestSummary?: {
-    aspectRatio?: string;
-    count?: number;
-    loras?: string[];
-    negativePrompt?: string;
-    references?: number[];
-    seconds?: string;
-    seed?: string;
-    size?: string;
-    steps?: number;
-  };
-}) {
-  const kind = composerKind(job.kind)!,
-    s = job.requestSummary ?? {};
+/** Edit in Composer: a failed or past job's prompt, model and all it asked for, its mask too. */
+export async function fromJob(job: { id: number; kind: string; model: string; prompt?: string }) {
+  const kind = composerKind(job.kind)!;
+  const { settings, mask } = await api.request("GET /api/jobs/{id}/settings", {
+    params: { id: String(job.id) },
+  });
   replaceDraft(kind, {
-    ...fresh(kind),
+    ...settled(kind, settings),
     prompt: job.prompt ?? "",
     model: job.model,
-    aspect: s.aspectRatio || fresh(kind).aspect,
-    size: s.size ?? "",
-    seconds: Number(s.seconds) || 0,
-    // Each is "name" or "name:strength".
-    loras: (s.loras ?? []).map((l) => {
-      const [, name = l, strength = "1"] = l.match(/^(.*):(-?[\d.]+)$/) ?? [];
-      return { name, strength: Number(strength), enabled: true };
-    }),
-    count: s.count ?? fresh(kind).count,
-    negative: s.negativePrompt ?? "",
-    references: s.references ?? [],
-    seed: s.seed ?? "",
-    steps: s.steps,
+    aspect: settings.aspect || fresh(kind).aspect,
+    mask: mask ?? "",
   });
 }
