@@ -5,11 +5,18 @@ import { Empty, LoadingState } from "./empty";
 import { pickerKeys } from "./picker-keys";
 import { SearchField } from "./text-field";
 
-/** One group of a picker list: its heading, where it has one, over its `Choice` rows. */
-export const PickerGroup = (props: { label?: string; children: JSX.Element }) => (
+/** One group of a picker list: its heading, where it has one, with any `action` at its end, over its `Choice` rows. */
+export const PickerGroup = (props: {
+  label?: string;
+  action?: JSX.Element;
+  children: JSX.Element;
+}) => (
   <div class="-mx-3">
     <Show when={props.label}>
-      <p class="px-3 pt-2 pb-1 text-xs text-muted">{props.label}</p>
+      <div class="flex items-center gap-2 px-3 pt-2 pb-1">
+        <p class="min-w-0 flex-1 truncate text-xs text-muted">{props.label}</p>
+        {props.action}
+      </div>
     </Show>
     {props.children}
   </div>
