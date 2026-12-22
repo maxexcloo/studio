@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 
-import { api, upload } from "../api/client";
+import { api } from "../api/client";
 import type { LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
@@ -11,6 +11,7 @@ import { useKeepRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 import { useLoraRatings } from "./taste";
+import { sendUpload } from "./uploads";
 
 /** A LoRA Radiance offers, named by its adapter, with what its Library entry and the account's ratings add. */
 export type Lora = {
@@ -208,23 +209,16 @@ export const useDownload = () =>
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 const uploadRoute = "PUT /api/plugins/library/files/{directory}/{name...}";
-/** Sends a file from this device into a folder beside Radiance, reporting the percentage sent; the dialog shows its error. */
+/** Sends a file from this device into a folder beside Radiance; Activity shows its progress and any failure. */
 export const useUploadFile = () =>
   useMutation(() => ({
     meta: { inlineError: true },
-    mutationFn: (u: {
-      directory: string;
-      name: string;
-      file: File;
-      signal: AbortSignal;
-      onProgress: (pct: number) => void;
-    }) =>
-      upload(
+    mutationFn: (u: { directory: string; name: string; file: File }) =>
+      sendUpload(
         uploadRoute,
         api.url(uploadRoute, { params: { directory: u.directory, name: u.name } }),
         u.file,
-        u.onProgress,
-        u.signal,
+        u.name,
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));

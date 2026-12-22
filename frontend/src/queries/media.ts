@@ -17,6 +17,7 @@ import {
 } from "../data/core";
 import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
+import { sendUpload } from "./uploads";
 
 export function useMediaList(filter: () => MediaFilter) {
   const list = useInfiniteQuery(
@@ -225,12 +226,22 @@ export const useInspect = () =>
     mutationFn: (id: number) =>
       api.request("POST /api/plugins/chat/assistant/inspect", { body: { mediaId: id } }),
   }));
-export const useUpload = () =>
+const importRoute = "POST /api/media/import";
+/** Uploads files into the gallery; `listed` ones show their progress and any failure in Activity. */
+export const useUpload = (listed = false) =>
   useMutation(() => ({
+    meta: { inlineError: listed },
     mutationFn: (files: File[]) => {
       const body = new FormData();
       for (const f of files) body.append("files", f);
-      return api.request("POST /api/media/import", { body });
+      return listed
+        ? sendUpload(
+            importRoute,
+            api.url(importRoute),
+            body,
+            files.length === 1 ? files[0]!.name : `${files.length} Files`,
+          )
+        : api.request(importRoute, { body });
     },
   }));
 /** The last new result, so a gallery scrolled down can offer New Results. */

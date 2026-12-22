@@ -25,7 +25,7 @@ const STATUS: Record<string, string> = {
   learning: "Making Something",
   offline: "Waiting for Models",
   quota_reached: "Limit Reached",
-  waiting: "Waiting for the Queue",
+  waiting: "Waiting to Run",
 };
 
 const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateString();

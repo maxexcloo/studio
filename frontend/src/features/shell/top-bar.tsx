@@ -17,13 +17,13 @@ import { Mark } from "../../ui/mark";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
+import { Activity } from "../activity/activity";
 import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { setHandover } from "../chat/links";
 import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
 import { listing as listingTrail, setBrowsing as setBrowsingTrails } from "../iterate/trail";
-import { Queue } from "../queue/queue";
 import { AccountMenu } from "./account-menu";
 import {
   indicator,
@@ -149,7 +149,7 @@ export function TopBar() {
         </nav>
       </NoticeSlot>
       <div class="flex items-center justify-self-end">
-        <Queue class={CELL} />
+        <Activity class={CELL} />
         <AccountMenu class={CELL} />
       </div>
     </header>

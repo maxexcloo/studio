@@ -17,7 +17,7 @@ const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);
 
 /** Uploads files one request each, so any number import; only failures are reported, and the gallery moves to Uploads. */
 export function useImport(kind: () => Kind) {
-  const upload = useUpload(),
+  const upload = useUpload(true),
     fromUrl = useImportUrl(),
     me = useMe();
   const done = (failed: string[]) => {

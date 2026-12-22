@@ -19,11 +19,11 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
+import { openActivity } from "../activity/activity";
+import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
-import { failure } from "../queue/model";
-import { openQueue } from "../queue/queue";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
 import { CardActions, without } from "./card-actions";
 
@@ -262,7 +262,7 @@ export function Results(props: {
                 ),
               );
             const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
-            if (job) openQueue(Number(job));
+            if (job) openActivity(Number(job));
           }}
           onKeyDown={(e) => {
             const el = e.target as HTMLElement;
@@ -440,8 +440,8 @@ function Pending(props: { job: StoreJob; index: number }) {
         role="button"
         tabindex="0"
         data-job={props.job.status === "cancelled" ? undefined : props.job.id}
-        aria-label={`${statusLabel(props.job)} · Show in Queue`}
-        title="Show in Queue"
+        aria-label={`${statusLabel(props.job)} · Show in Activity`}
+        title="Show in Activity"
         class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Show when={active()}>

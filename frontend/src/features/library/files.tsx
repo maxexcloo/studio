@@ -20,7 +20,8 @@ import { Meter } from "../../ui/progress";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
-import { AddFile, DownloadRow, FOLDERS } from "./downloads";
+import { DownloadRow, FOLDERS } from "../activity/transfers";
+import { AddFile } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 
 const DIRS = Object.keys(FOLDERS);

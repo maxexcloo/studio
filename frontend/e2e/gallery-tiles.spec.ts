@@ -127,7 +127,7 @@ test("Failed runs stay out of the gallery, Dream's and the rest @shared", async 
     route.fulfill({ json: { items: [job(1, "dream"), job(2, "composer")] } }),
   );
   await open(page, "/images");
-  await expect(page.getByRole("button", { name: "Queue", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Activity", exact: true })).toBeVisible();
   await expect(page.getByText("Run 1 broke", { exact: true })).toBeHidden();
   await expect(page.getByText("Run 2 broke", { exact: true })).toBeHidden();
 });

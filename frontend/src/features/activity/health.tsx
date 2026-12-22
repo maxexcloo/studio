@@ -89,7 +89,7 @@ export function Notices() {
             fallback={
               <>
                 <Icon of={WifiOff} />
-                Offline. The queue updates when you reconnect.
+                Offline. Activity updates when you reconnect.
               </>
             }
           >

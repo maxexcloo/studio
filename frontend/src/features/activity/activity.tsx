@@ -3,7 +3,9 @@ import { Errored, lazy, Loading, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
 import { useQueueJobs, useQueueState } from "../../queries/jobs";
+import { useFiles } from "../../queries/library";
 import { useServices } from "../../queries/models";
+import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { LoadingState } from "../../ui/empty";
@@ -15,17 +17,25 @@ import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
 const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })));
-/** Reads the queue's parts ahead, so its first open mounts in the press rather than a task later. */
-export const preloadQueue = () =>
+/** Reads Activity's parts ahead, so its first open mounts in the press rather than a task later. */
+export const preloadActivity = () =>
   [QueuePanel, Actions, Health].forEach((part) => void part.preload());
 
-/** The queue button: an orange dot while busy, a red count once a job fails, and health when idle. */
+/** The Activity button: an orange dot while busy, a red count once something fails, and health when idle. */
 function Glyph() {
   const jobs = useQueueJobs(),
-    services = useServices();
+    services = useServices(),
+    files = useFiles();
   const list = () => (jobs.data ?? []).filter((j) => !stale(j));
-  const failed = () => list().filter((j) => j.status === "failed").length;
-  const active = () => list().length - failed();
+  const downloads = () => files.data?.downloads ?? [];
+  const failed = () =>
+    list().filter((j) => j.status === "failed").length +
+    downloads().filter((d) => d.state === "failed").length +
+    uploads().filter((u) => u.error).length;
+  const active = () =>
+    list().filter((j) => j.status !== "failed").length +
+    downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
+    uploads().filter((u) => !u.error).length;
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
@@ -50,29 +60,29 @@ function Glyph() {
   );
 }
 
-/** Opens the queue as its header button does, with a job's row in view. */
-export function openQueue(job: number) {
+/** Opens Activity as its header button does, with a job's row in view. */
+export function openActivity(job: number) {
   setWantedJob(job);
-  document.querySelector<HTMLElement>("[data-queue]")?.click();
+  document.querySelector<HTMLElement>("[data-activity]")?.click();
   // The rows fill in a few a frame, so this waits a bounded number of frames for the job's.
   let frames = 60;
   const find = () => {
-    const row = document.querySelector(`[data-queue-job="${job}"]`);
+    const row = document.querySelector(`[data-activity-job="${job}"]`);
     if (row) row.scrollIntoView({ block: "nearest" });
     else if (frames--) requestAnimationFrame(find);
   };
   requestAnimationFrame(find);
 }
 
-/** The queue: a popover on desktop and a sheet on phones; its sections carry the counts. */
-export function Queue(props: { class: string }) {
+/** Activity, every piece of background work: generations, downloads and uploads. A popover on desktop and a sheet on phones. */
+export function Activity(props: { class: string }) {
   const jobs = useQueueJobs(),
     state = useQueueState();
   // Status reads don't wait for data, so the tooltip never holds up the top bar.
   const list = () => (jobs.isSuccess ? jobs.data : []);
   return (
     <Popup
-      title="Queue"
+      title="Activity"
       actions={
         <Loading fallback={null}>
           <Errored fallback={null}>
@@ -86,8 +96,8 @@ export function Queue(props: { class: string }) {
         <Button
           {...p}
           variant="ghost"
-          label="Queue"
-          data-queue
+          label="Activity"
+          data-activity
           title={summary(state.isSuccess ? state.data : undefined, list())}
           class={props.class}
         >
@@ -109,8 +119,8 @@ export function Queue(props: { class: string }) {
       {(close) => (
         // It holds its height while loading or empty, with its empty state centred.
         <div class="flex min-h-(--panel-min-height) flex-col">
-          <Loading fallback={<LoadingState compact class="flex-1" label="Loading Queue" />}>
-            <Guard what="the queue">
+          <Loading fallback={<LoadingState compact class="flex-1" label="Loading Activity" />}>
+            <Guard what="activity">
               <QueuePanel close={close} />
             </Guard>
           </Loading>

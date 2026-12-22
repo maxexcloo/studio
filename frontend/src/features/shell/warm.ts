@@ -3,10 +3,10 @@ import { createSignal } from "solid-js";
 import { queries } from "../../data/core";
 import { queryClient } from "../../queries/client";
 import { hasPlugin, meQuery } from "../../queries/settings";
+import { preloadActivity } from "../activity/activity";
 import { listFilter } from "../gallery/filters";
 import { kindAt } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
-import { preloadQueue } from "../queue/queue";
 import { type Page, PAGES, TABS } from "./pages";
 import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
 
@@ -70,7 +70,7 @@ export function warmPages() {
     const me = { data: queryClient.getQueryData(meQuery.queryKey) };
     // A warm-up a reload cuts short fails quietly; the screen that needs the code loads it again.
     import("../composer/panel").catch(() => {});
-    preloadQueue();
+    preloadActivity();
     const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
     for (const p of shown) preload(p, light);
     void screens.viewer.preload();

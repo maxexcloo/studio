@@ -24,7 +24,7 @@ import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
-import { KINDS, running, ServiceState } from "../../queue/health";
+import { KINDS, running, ServiceState } from "../../activity/health";
 import { Placed } from "./configuration";
 
 /** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
@@ -57,9 +57,9 @@ export default function Workers() {
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   return (
     <>
-      <Group title="Queue">
+      <Group title="Generations">
         <SwitchRow
-          label="Hold Queue"
+          label="Hold Generations"
           hint="Nothing new starts for anyone. Running work finishes."
           checked={!!queue.data?.held}
           onChange={(on) => hold.mutate(on)}
