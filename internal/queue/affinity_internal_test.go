@@ -193,13 +193,31 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	for _, model := range []string{"cold", "cool", "cold", "cool", "cold", "cool"} {
 		f.admit(model, "chat")
 	}
-	f.idle()
-	f.q.mu.Lock()
-	for id, d := range f.q.deferred {
-		d.since = d.since.Add(-affinityLimit)
-		f.q.deferred[id] = d
+	// Once every rewrite has landed, each model's first job waits for its load; both are then made
+	// overdue.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		f.q.mu.Lock()
+		rewritten := 0
+		for _, e := range f.q.expansions {
+			select {
+			case <-e.done:
+				rewritten++
+			default:
+			}
+		}
+		if rewritten == 6 && len(f.q.deferred) == 2 {
+			for id, d := range f.q.deferred {
+				d.since = d.since.Add(-affinityLimit)
+				f.q.deferred[id] = d
+			}
+			f.q.mu.Unlock()
+			break
+		}
+		f.q.mu.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("the waiting loads were never deferred")
+		}
 	}
-	f.q.mu.Unlock()
 	var got []string
 	for range 6 {
 		f.provider.finish <- struct{}{}
