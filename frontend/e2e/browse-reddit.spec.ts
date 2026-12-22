@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, test, unique } from "./fixtures";
+import { expect, isPhone, open, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { browser, expectCompact, importSelected, openSource, pickFromMark } from "./helpers-browse";
 
@@ -209,11 +209,25 @@ test("A post's subreddit and author link to their places in Browse @shared", asy
   await expect(
     browser(page).getByRole("button", { name: "Places: u/heronwatcher", exact: true }),
   ).toBeVisible();
-  // The address opens the place too, as a new tab does.
+  // The address follows the place, and opens it too, as a new tab or a reload does.
+  await expect(page).toHaveURL(/\?reddit=user\/heronwatcher\/submitted$/);
   await page.goto("/images?reddit=r/birds");
   await expect(
     browser(page).getByRole("button", { name: "Places: r/birds", exact: true }),
   ).toBeVisible();
+  await expect(page).toHaveURL(/\?reddit=r\/birds$/);
+});
+
+test("A Reddit post's link given to Import opens the post in Reddit @shared", async ({ page }) => {
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await pick(page, "From URL…");
+  await page
+    .getByRole("textbox", { name: "URL", exact: true })
+    .fill("https://www.reddit.com/r/birds/comments/heron1/post/");
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(browser(page)).toBeVisible();
+  await expect(viewer(page)).toBeAttached();
 });
 
 test("A gallery post imports all its pictures, then opens in the gallery @shared", async ({

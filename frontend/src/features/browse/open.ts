@@ -11,5 +11,16 @@ export function openCivitai(kind?: string) {
   setCivitaiKind(kind);
   setBrowsing("civitai");
 }
-/** The place a link's address names, such as "r/name", taken by Reddit when it opens. */
-export const [redditPlace, setRedditPlace] = createSignal<string>();
+/**
+ * What a link asks the browser it opens to show, taken by that browser when it opens: its address's
+ * place, such as "r/name", or a pasted Reddit or Civitai link.
+ */
+export const [asked, setAsked] = createSignal<string>();
+export function openLink(source: Source, link: string) {
+  setAsked(link);
+  setBrowsing(source);
+}
+/** Where each browser is, which its address carries so that a reload or a link opens it there. */
+export const [places, setPlaces] = createSignal<Partial<Record<Source, string>>>({});
+export const setPlace = (source: Source, place: string) =>
+  setPlaces((p) => ({ ...p, [source]: place }));

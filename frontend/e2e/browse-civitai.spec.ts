@@ -40,6 +40,20 @@ test("Civitai lists models and opens one with its version, trigger words and lic
   await expect(model.getByText(/Credit required/)).toBeVisible();
 });
 
+test("A pasted Civitai link opens its model, which the address keeps over a reload @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
+  await search.fill("https://civitai.com/models/7/ink-wash?modelVersionId=70");
+  await search.press("Enter");
+  await expect(sheet(page, "Ink Wash")).toBeVisible();
+  await expect(page).toHaveURL(/\?civitai=models%3Fopen%3D7/);
+  await page.reload();
+  await expect(sheet(page, "Ink Wash")).toBeVisible();
+});
+
 test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");

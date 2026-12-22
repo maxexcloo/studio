@@ -13,10 +13,12 @@ import {
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
+import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { copy } from "../../lib/clipboard";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
 import { useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
+import { queryClient } from "../../queries/client";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -24,14 +26,27 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
+import { toast } from "../../ui/toast";
 import { useHandoff } from "./civitai-actions";
 import { Filters, ListingSort, ListingStrip, SaveSearch, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
+import { civitaiLink, type CivitaiLink } from "./civitai-link";
 import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
 import { useMine } from "./civitai-mine";
-import { isMedia, listingPath, period, setView, TABS, TYPES, view } from "./civitai-options";
+import {
+  isMedia,
+  listingPath,
+  openPlace,
+  period,
+  place as address,
+  setView,
+  showOnly,
+  TABS,
+  TYPES,
+  view,
+} from "./civitai-options";
 import {
   SavedKind,
   SavedSort,
@@ -44,7 +59,7 @@ import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
 import { Frame } from "./frame";
-import { civitaiKind, setCivitaiKind } from "./open";
+import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "./open";
 import { More, Pending } from "./pending";
 import { USES } from "./use";
 
@@ -90,6 +105,40 @@ export default function Civitai() {
     more?: () => void;
   }>();
   const [selected, setSelected] = createSignal<Set<string>>();
+
+  /** Opens what a pasted Civitai link names. */
+  const openLink = async (link: CivitaiLink) => {
+    if ("creator" in link) return showOnly({ tab: "models", creator: link.creator });
+    if ("tag" in link) return showOnly({ tab: "models", tag: link.tag });
+    if ("model" in link) return setModel({ id: link.model, version: link.version, name: "Model" });
+    const missing = () => void toast.error("Couldn't open that link");
+    if ("version" in link) {
+      const found = await queryClient
+        .fetchQuery(civitaiQueries.resources([String(link.version)], []))
+        .catch(() => undefined);
+      const of = found?.items?.[0];
+      return of ? setModel({ id: of.modelId, version: of.versionId, name: of.name }) : missing();
+    }
+    const items = await queryClient
+      .fetchQuery(civitaiQueries.savedMedia([link.media]))
+      .catch(() => undefined);
+    return items?.length ? setViewer({ items: () => items, start: 0 }) : missing();
+  };
+  onSettled(() => {
+    // Opened from its address, or from a link pasted into Import.
+    const to = untrack(asked);
+    setAsked(undefined);
+    if (!to) return;
+    const link = civitaiLink(to);
+    if (link) return void openLink(link);
+    const open = openPlace(to);
+    if (open) setModel({ ...open, name: "Model" });
+  });
+  // The address names the listing and the model open over it, so a reload or a link opens them again.
+  createEffect(
+    () => address(model()),
+    (at) => void setPlace("civitai", at),
+  );
 
   const common = () => ({
     period: period(),
@@ -350,7 +399,7 @@ export default function Civitai() {
   };
   return (
     <Frame
-      search={<SearchField />}
+      search={<SearchField onLink={(link) => void openLink(link)} />}
       strip={
         <>
           <Segmented
@@ -451,13 +500,20 @@ export default function Civitai() {
   );
 }
 
-/** The search: names on Models, what the pages read say on Images and Videos, and Saved's own. */
-function SearchField() {
+/** The search: names on Models, what the pages read say on Images and Videos, and Saved's own; a pasted Civitai link opens what it names. */
+function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
   const now = () => (view.tab === "saved" ? view.savedQ : view.q);
   const [text, setText] = createSignal(untrack(now));
   let timer = 0;
-  const apply = (value: string) => {
+  const apply = (value: string, entered = false) => {
     clearTimeout(timer);
+    // A link opens once entered, whole.
+    const link = civitaiLink(value);
+    if (link) {
+      if (!entered) return;
+      setText(now());
+      return props.onLink(link);
+    }
     if (value.trim() !== now())
       setView(view.tab === "saved" ? { savedQ: value.trim() } : { q: value.trim() });
   };
@@ -469,7 +525,7 @@ function SearchField() {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        apply(text());
+        apply(text(), true);
         // Enter on a phone's keyboard puts it away.
         if (!desktop()) (document.activeElement as HTMLElement | null)?.blur();
       }}

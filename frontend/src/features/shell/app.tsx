@@ -10,7 +10,7 @@ import { Dialogs } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { AccountGate } from "../auth/gate";
-import { setBrowsing, setRedditPlace } from "../browse/open";
+import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
@@ -110,8 +110,9 @@ function Shell(props: { children: JSX.Element }) {
       // The browser's own entry carries its address, so the page beneath drops it.
       navigate(location.pathname, { replace: true, scroll: false });
       if (!hasPlugin(me, source)) return;
-      if (source === "reddit") setRedditPlace(search.get("reddit") || undefined);
-      setBrowsing(source);
+      const place = search.get(source);
+      if (place) openLink(source, place);
+      else setBrowsing(source);
     },
   );
   // A page whose plugin is off goes to Images.

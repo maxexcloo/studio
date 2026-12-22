@@ -15,7 +15,7 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { Frame, scrollerOf, SelectingBar } from "./frame";
-import { redditPlace, setRedditPlace } from "./open";
+import { asked, setAsked, setPlace } from "./open";
 import { More, Pending } from "./pending";
 import { useReddit } from "./reddit-actions";
 import { SortControls, Strip, type SavedSort } from "./reddit-bar";
@@ -25,6 +25,7 @@ import { Posts } from "./reddit-posts";
 import { SearchField } from "./reddit-search";
 import {
   back,
+  go,
   openText,
   path,
   prefs,
@@ -131,10 +132,22 @@ export default function Reddit() {
       );
   };
   onSettled(() => {
-    // Opened from a link to a place, such as a post's subreddit in a new tab.
-    const place = untrack(redditPlace);
-    setRedditPlace(undefined);
-    if (place) onText(place, false);
+    // Opened from its address, such as a post's subreddit in a new tab, or from a pasted link.
+    const link = untrack(asked);
+    setAsked(undefined);
+    if (!link) return;
+    if (URL.canParse(link)) return onText(link, false);
+    const [place = "", q] = link.split(/\/?search\?q=/);
+    if (q)
+      go({ ...(place && { place: `/${place}` }), q: decodeURIComponent(q), everywhere: !place });
+    else if (place === SAVED.slice(1)) go({ place: SAVED });
+    else onText(`https://www.reddit.com/${place}`, false);
+  });
+  // The address names the place and search, so a reload or a link opens them again.
+  createEffect(spot, (s) => {
+    const place = s.q && s.everywhere ? "" : s.place.slice(1);
+    const search = s.q ? `search?q=${encodeURIComponent(s.q)}` : "";
+    setPlace("reddit", [place, search].filter(Boolean).join("/"));
   });
   const failed = () => {
     toast.error("Couldn't open that post");

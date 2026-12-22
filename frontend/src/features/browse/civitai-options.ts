@@ -213,3 +213,37 @@ export function openPath(path: string) {
         }),
   });
 }
+
+/** What the address carries: the tab, and what would otherwise go with a reload. */
+const HELD = ["q", "creator", "tag"] as const;
+const NAMED = ["mediaTag", "model", "version"] as const;
+
+/** The listing as the address holds it, with the model open over it; empty when nothing narrows it. */
+export function place(open?: { id: number; version?: number }) {
+  const p = new URLSearchParams();
+  for (const key of HELD) if (view[key]) p.set(key, view[key]);
+  for (const key of NAMED) if (view[key]) p.set(key, `${view[key].id} ${view[key].name}`);
+  if (open) p.set("open", [open.id, open.version].filter(Boolean).join(" "));
+  return p.size ? `${view.tab}?${p}` : "";
+}
+
+/** Opens what an address holds, and returns the model it had open. */
+export function openPlace(place: string) {
+  const [tab, query] = place.split("?");
+  const p = new URLSearchParams(query);
+  const named = (key: string) => {
+    const [id, ...name] = (p.get(key) ?? "").split(" ");
+    return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
+  };
+  showOnly({
+    ...(TABS.some((t) => t.value === tab) && { tab: tab as Tab }),
+    q: p.get("q") ?? "",
+    creator: p.get("creator") ?? "",
+    tag: p.get("tag") ?? "",
+    mediaTag: named("mediaTag"),
+    model: named("model"),
+    version: named("version"),
+  });
+  const [id, version] = (p.get("open") ?? "").split(" ").map(Number);
+  return id! > 0 ? { id: id!, version: version || undefined } : undefined;
+}
