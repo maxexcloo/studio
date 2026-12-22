@@ -7,6 +7,7 @@ import { dateTime } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { useCardNotes } from "../../queries/dream";
 import { useModels } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
@@ -29,6 +30,7 @@ export function Details(props: {
 }) {
   const openViewer = useOpenViewer();
   const models = useModels();
+  const me = useMe();
   const notes = useCardNotes();
   const asks = useCardAsks();
   const [text, setText] = createSignal(() => props.card.notes ?? "");
@@ -40,12 +42,18 @@ export function Details(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => notes.mutate({ id: cardId, text: v }), 600);
   };
-  const styles = () => {
-    const inputs = props.card.inputs;
-    return inputs && typeof inputs === "object" && !Array.isArray(inputs)
-      ? (inputs.styles as string | undefined)
-      : undefined;
-  };
+  const inputs = () => props.card.inputs as { likes?: string[]; styles?: string } | null;
+  /** A page the card came from, which the sheet closes for. */
+  const link = (href: string, label: string) => (
+    <a
+      href={href}
+      onClick={() => props.onOpenChange(false)}
+      class="rounded-sm underline outline-none focus-visible:status-focused"
+    >
+      {label}
+    </a>
+  );
+  const taste = () => ["explore", "taste"].includes(props.card.source) && hasPlugin(me, "taste");
   const review = () => {
     const c = props.card.choices?.find((x) => x.mediaId === props.media?.id);
     return c?.aiScore === undefined
@@ -119,9 +127,21 @@ export function Details(props: {
         <div class="divide-y divide-separator">
           <Facts
             rows={[
-              ["Source", sourceLabel(props.card)],
-              ["Project", props.project?.name],
-              ["Styles", styles()],
+              [
+                "Source",
+                <>
+                  {sourceLabel(props.card)}
+                  <Show when={taste()}> · {link("/library/taste", "View Taste")}</Show>
+                </>,
+              ],
+              [
+                "Project",
+                props.project &&
+                  link(`/library/projects?project=${props.project.id}`, props.project.name),
+              ],
+              // A card made from one item links to it below instead.
+              ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
+              ["Styles", inputs()?.styles],
               [
                 "Model",
                 modelOf(props.card, models.isSuccess ? models.data : undefined, props.media?.id),

@@ -18,6 +18,8 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
+import { noop } from "../gallery/item-jobs";
+import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
@@ -80,6 +82,9 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const limits = () => limitBadges(p().constraints, names);
   const waiting = () => (proposals.data ?? []).filter((x) => x.projectId === p().id).length;
   const items = () => results.data.flatMap(mediaOf);
+  /** Dream's own score of each result, by media id. */
+  const scores = () =>
+    new Map(results.data.flatMap((c) => c.choices ?? []).map((c) => [c.mediaId, c.aiScore]));
   return (
     <div class="space-y-5">
       <div class="flex items-center gap-2">
@@ -146,25 +151,33 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
             }
           >
             {(m) => (
-              <a
-                href={openViewer.href(
-                  m(),
-                  items().map((i) => i.id),
-                )}
-                onClick={(e) =>
-                  follow(e, () =>
-                    openViewer(
-                      m(),
-                      items().map((i) => i.id),
-                    ),
-                  )
-                }
-                draggable="false"
-                aria-label="Open Result"
-                class="aspect-square overflow-hidden rounded-sm bg-default focus-visible:status-focused"
-              >
-                <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
-              </a>
+              <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
+                <a
+                  href={openViewer.href(
+                    m(),
+                    items().map((i) => i.id),
+                  )}
+                  onClick={(e) =>
+                    follow(e, () =>
+                      openViewer(
+                        m(),
+                        items().map((i) => i.id),
+                      ),
+                    )
+                  }
+                  draggable="false"
+                  aria-label="Open Result"
+                  class="block size-full outline-none focus-visible:status-focused"
+                >
+                  <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
+                </a>
+                <Show when={scores().get(m().id) !== undefined}>
+                  <span class="pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media tabular-nums">
+                    {scores().get(m().id)}/10
+                  </span>
+                </Show>
+                <TileThumbs item={m()} onStar={noop} onHide={noop} quiet />
+              </div>
             )}
           </For>
         </div>

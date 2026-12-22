@@ -39,12 +39,17 @@ const Diff = (props: { label: string; before: string; after: string }) => (
   </p>
 );
 
-/** The brief's words as they changed, for the change's before and the project now. */
-function Change(props: { change: DreamProjectChange; project: DreamProject; latest: boolean }) {
+/** A change with the brief's words as it changed them: from its before to `after`, the brief it left. */
+function Change(props: {
+  change: DreamProjectChange;
+  project: DreamProject;
+  after: DreamProject["brief"];
+  latest: boolean;
+}) {
   const undo = useUndoProjectChange();
   const brief = () =>
     (["description", "styles", "avoid"] as const).filter(
-      (f) => (props.change.before.brief[f] ?? "") !== (props.project.brief[f] ?? ""),
+      (f) => (props.change.before.brief[f] ?? "") !== (props.after[f] ?? ""),
     );
   return (
     <li class="space-y-1 py-3">
@@ -71,17 +76,15 @@ function Change(props: { change: DreamProjectChange; project: DreamProject; late
       <Show when={props.change.why}>
         <p class="text-xs text-muted">{props.change.why}</p>
       </Show>
-      <Show when={props.latest}>
-        <For each={brief()}>
-          {(f) => (
-            <Diff
-              label={f === "description" ? "Brief" : f === "styles" ? "Styles" : "Avoid"}
-              before={props.change.before.brief[f] ?? ""}
-              after={props.project.brief[f] ?? ""}
-            />
-          )}
-        </For>
-      </Show>
+      <For each={brief()}>
+        {(f) => (
+          <Diff
+            label={f === "description" ? "Brief" : f === "styles" ? "Styles" : "Avoid"}
+            before={props.change.before.brief[f] ?? ""}
+            after={props.after[f] ?? ""}
+          />
+        )}
+      </For>
     </li>
   );
 }
@@ -95,7 +98,14 @@ export function ProjectChanges(props: { project: DreamProject }) {
         <h3 class="text-xs text-muted">Changes</h3>
         <ul class="divide-y divide-separator">
           <For each={changes.data} keyed={(c) => c.version}>
-            {(c, i) => <Change change={c()} project={props.project} latest={i() === 0} />}
+            {(c, i) => (
+              <Change
+                change={c()}
+                project={props.project}
+                after={(changes.data?.[i() - 1]?.before ?? props.project).brief}
+                latest={i() === 0}
+              />
+            )}
           </For>
         </ul>
       </section>
