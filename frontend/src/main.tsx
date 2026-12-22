@@ -56,6 +56,14 @@ if (ios) {
     document.addEventListener(type, (e) => e.preventDefault());
   }
 }
+// A file dropped where nothing takes it would open in place of Studio.
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  });
+}
 warmStart();
 const root = document.getElementById("root")!;
 render(
