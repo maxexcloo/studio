@@ -91,7 +91,7 @@ export function ModelFields(props: {
       <ModelCard id={props.id} />
       <Switch>
         <Match when={kind() === "chat"}>
-          <p class="text-sm text-muted">Chat models have no generation defaults.</p>
+          <p class="text-sm text-muted">Text models have no generation defaults.</p>
         </Match>
         <Match when={kind() === "audio"}>
           <div class="space-y-3" onFocusOut={trim}>

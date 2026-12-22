@@ -67,7 +67,7 @@ type WorkOverrides struct {
 	EditModel    *string `json:"editModel,omitempty" tool:"Own model ID for image edits, as the Edit menu picks it; empty suits each image."`
 	ImageCount   *int    `json:"imageCount,omitempty" tool:"Own starting image count; 0 takes Studio's."`
 	ImageModel   *string `json:"imageModel,omitempty" tool:"Own default image model ID."`
-	TextModel    *string `json:"textModel,omitempty" tool:"Own default chat model ID for prompt writing."`
+	TextModel    *string `json:"textModel,omitempty" tool:"Own default text model ID for prompt writing."`
 	VideoModel   *string `json:"videoModel,omitempty" tool:"Own default video model ID."`
 	VideoSeconds *int    `json:"videoSeconds,omitempty" tool:"Own starting video length in seconds; 0 takes Studio's."`
 }
