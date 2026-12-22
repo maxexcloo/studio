@@ -1,5 +1,5 @@
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { chooseView, pick } from "./helpers";
+import { chooseView, pick, searchGallery } from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -148,10 +148,11 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   await page.getByRole("button", { name: `Remove Chat: ${title}`, exact: true }).click();
 
   await chooseView(page, "Chats");
-  await page.getByRole("textbox", { name: "Search Images", exact: true }).fill(first);
-  const card = page.getByRole("button", { name: `Open ${title}`, exact: true });
-  await expect(card).toBeVisible();
-  await card.click();
+  // The chat folds into its newest result, which deals the chat out.
+  await searchGallery(page, second);
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles.getByLabel("2 Items", { exact: true })).toBeVisible();
+  await tiles.click();
   await expect(page.getByRole("button", { name: `Chat: ${title}`, exact: true })).toBeVisible();
   await expect(tiles).toHaveCount(2);
 });
