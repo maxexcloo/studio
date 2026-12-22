@@ -16,13 +16,18 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const models = useModels();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
-  const facets = useShownFacets(() => props.kind);
+  const facetChips = () =>
+    (Object.keys(TITLES) as Facet[]).flatMap((f) => c()[f].map((v) => ({ f, v })));
+  // The counts name only a chosen value, so a gallery with none chosen doesn't read them: they
+  // list every tag, and every item made rereads them.
+  const facets = useShownFacets(
+    () => props.kind,
+    () => facetChips().length > 0,
+  );
   // A facet's own label names a Library record however its items spell it.
   const name = (f: Facet, v: string) =>
     facets.values(f).find((x) => x.value === v)?.label ??
     (f === "model" ? modelName(ready(models), v) : f === "origin" ? originName(v) : v);
-  const facetChips = () =>
-    (Object.keys(TITLES) as Facet[]).flatMap((f) => c()[f].map((v) => ({ f, v })));
   const any = () =>
     facetChips().length ||
     c().date ||

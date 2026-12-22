@@ -176,9 +176,12 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
   );
 }
 
-/** Each facet's values, and the facets that would narrow the list: more than one value, or one chosen. */
-export function useShownFacets(kind: () => Kind) {
-  const facets = useFacets(() => listFilter(kind()));
+/**
+ * Each facet's values, and the facets that would narrow the list: more than one value, or one chosen.
+ * A reader that isn't `wanted` takes what is cached and keeps the counts from being reread for it.
+ */
+export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
+  const facets = useFacets(() => listFilter(kind()), wanted);
   const values = (f: Facet) => facets.data?.[KEYS[f]] ?? [];
   return {
     shown: () =>
