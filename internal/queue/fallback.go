@@ -15,8 +15,13 @@ const FallbackLimit = "limit"
 // FallbackAsked is a person asking to make a failed cloud job again locally (RunLocally).
 const FallbackAsked = "asked"
 
+// FallbackRefused is the cloud refusing a job's content. Whoever started it, the job runs on the
+// account's own local default for its kind, else the provider's fallback, else the closest working
+// local model that can take it.
+const FallbackRefused = "moderation"
+
 // FallbackProvider offers the local job that can take a cloud job's place, for the given reason,
-// when its settings name a local model the account may use.
+// when its settings name a local model the account may use; the queue picks a refused job's model.
 type FallbackProvider interface {
 	Fallback(ctx context.Context, a store.Account, job store.Job, reason string) (store.Job, bool)
 }
@@ -32,7 +37,43 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
-	return q.fits(ctx, a, local)
+	models := []string{local.Model}
+	if reason == FallbackRefused {
+		models = append(q.ownModels(ctx, a, local), local.Model)
+		models = append(models, q.Nearest(ctx, local.Kind, "")...)
+	}
+	for _, model := range models {
+		if model == "" {
+			continue
+		}
+		local.Model = model
+		if moved, ok := q.fits(ctx, a, local); ok {
+			return moved, true
+		}
+	}
+	return job, false
+}
+
+// ownModels are the account's own default models for a job, an edit's first.
+func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) []string {
+	prefs, err := q.db.Preferences(ctx, a.ID)
+	if err != nil {
+		return nil
+	}
+	own := []*string{prefs.ImageModel}
+	switch {
+	case job.Kind == "video":
+		own = []*string{prefs.VideoModel}
+	case len(job.References) > 0:
+		own = []*string{prefs.EditModel, prefs.ImageModel}
+	}
+	var models []string
+	for _, model := range own {
+		if model != nil {
+			models = append(models, *model)
+		}
+	}
+	return models
 }
 
 // fits prepares a job moved to another model as admission prepares any job, so the model's Library

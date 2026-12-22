@@ -66,7 +66,7 @@ type settings struct {
 	Fallback   struct {
 		Image string `yaml:"image" options:"models:image" doc:"Local fallback image model when cloud work is refused or capped." example:"image-model" app:"true"`
 		Video string `yaml:"video" options:"models:video" doc:"Local fallback video model when cloud work is refused or capped." example:"video-model" app:"true"`
-	} `yaml:"fallback" doc:"Optional local fallback models for Chat, MCP and Dream."`
+	} `yaml:"fallback" doc:"Optional local fallback models for Chat, MCP and Dream at a limit. A job the cloud's moderation refuses runs locally for everyone: on the account's own default model, else these, else the closest working model."`
 	Chat *chatGateway `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud/ chat models."`
 }
 
