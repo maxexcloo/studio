@@ -4,7 +4,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
 import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
@@ -105,14 +105,14 @@ export function Reply(props: {
   const navigate = useNavigate();
   const tap = useTapToShow();
   const chatModels = useChatModels();
-  const models = useModels();
+  const modelName = useModelName();
   const me = useMe();
   const name = () => {
     const model = props.message.stats?.model;
     return (
       model &&
       ((chatModels.isSuccess ? chatModels.data?.find((m) => m.id === model)?.name : undefined) ??
-        modelName(models.isSuccess ? models.data : undefined, model))
+        modelName(model))
     );
   };
   return (

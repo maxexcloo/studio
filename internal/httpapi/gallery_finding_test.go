@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -294,7 +295,17 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	t.Parallel()
 	// Vectors run beside the job, so they wait until each item has its look below.
 	looked, fake := make(chan struct{}), radiancefake.New()
+	// The last caption is held until its count is read, as the pass may still be working.
+	var holding atomic.Bool
+	held := make(chan struct{})
 	d := describedStudio(t, radiance.Window{}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if holding.Load() {
+			select {
+			case <-held:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if r.URL.Path == "/v1/embeddings" {
 			select {
 			case <-looked:
@@ -387,10 +398,12 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 		t.Fatalf("catch up: %+v", left)
 	}
 	// A caption from older instructions is out of date and written again.
+	holding.Store(true)
 	exec(t, f, "UPDATE media SET described = 'old' WHERE id = ?", items[0])
 	if left := readJSON[gallery.Status](t, request(t, f, "POST", "/api/admin/gallery/descriptions", "", nil, 200)); left.DescriptionStatus.Captions != 2 {
 		t.Fatalf("out of date: %+v", left)
 	}
+	close(held)
 	until(t, events, func(ev event) bool { return ev.kind == "media.updated" })
 	if status := readJSON[gallery.Status](t, request(t, f, "GET", "/api/admin/gallery/descriptions", "", nil, 200)); status.DescriptionStatus.Captions != 1 {
 		t.Fatalf("recaptioned: %+v", status)

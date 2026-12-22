@@ -25,7 +25,7 @@ import {
   useRetrySmaller,
   useRunLocally,
 } from "../../queries/jobs";
-import { useCloudFallbacks, useModelName, useModels, useModelTimes } from "../../queries/models";
+import { makes, useModelName, useModels, useModelTimes } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
@@ -125,7 +125,6 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     smaller = useRetrySmaller();
   const times = useModelTimes();
   const typical = () => times.data?.[job().model];
-  const fallbacks = useCloudFallbacks();
   const navigate = useNavigate();
   const job = () => props.job;
   const held = () => props.ctx.held.includes(job().groupId);
@@ -133,13 +132,13 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const live = () => job().status === "running" || job().status === "cancelling";
   const failed = () => job().status === "failed";
   const open = () => props.ctx.open(job().id);
-  // A failed cloud video may be made again on the local video model.
+  // A failed cloud video may be made again on a local video model, which Studio picks.
   const localVideo = () =>
     failed() &&
     job().retryable &&
     job().provider === "cloud" &&
     job().kind === "video" &&
-    fallbacks.data?.find((f) => f.kind === "video")?.model;
+    models.data?.some((m) => makes(m, "video"));
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
   const name = () => named(job().model);
@@ -334,16 +333,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
               </Button>
             </Show>
             <Show when={localVideo()}>
-              {(local) => (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  title={`Make it again with ${named(local())}`}
-                  onClick={() => runLocally.mutate(job().id)}
-                >
-                  Make With Local Video
-                </Button>
-              )}
+              <Button size="sm" variant="secondary" onClick={() => runLocally.mutate(job().id)}>
+                Make With Local Video
+              </Button>
             </Show>
           </div>
         </Show>

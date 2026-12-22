@@ -3,7 +3,7 @@ import { For } from "solid-js";
 import { elapsed } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
-import { type MediaModel, modelName, useModelTimes, useModels } from "../../queries/models";
+import { type MediaModel, useModelName, useModelTimes } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
@@ -24,10 +24,10 @@ export function ModelList(props: {
   chosen?: string[];
   onPick: (p: MediaModel) => void;
 }) {
-  const models = useModels(),
+  const modelName = useModelName(),
     times = useModelTimes();
   const name = (p: MediaModel, all: MediaModel[]) =>
-    modelLabel({ ...p, name: p.name || modelName(ready(models), p.id) }, all);
+    modelLabel({ ...p, name: p.name || modelName(p.id) }, all);
   const groups = (q: string) => {
     const all = props.list;
     const find = q.trim().toLowerCase();

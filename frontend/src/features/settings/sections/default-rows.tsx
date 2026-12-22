@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
 import { useTextModel } from "../../../queries/chat";
-import { type MediaModel, modelName, useMediaModels, useModels } from "../../../queries/models";
+import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
 import { hasPlugin, useMe, usePreferences, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
@@ -94,15 +94,15 @@ function ModelRow(
     automatic?: string;
   },
 ) {
-  const models = useModels();
+  const modelName = useModelName();
   const studio = useStudioDefaults();
   const unset = () => {
     const studioModel = props.account && studio.data?.[props.name];
-    if (studioModel) return `Default · ${name(studioModel)}`;
-    return props.automatic ? `Automatic · ${name(props.automatic)}` : "Automatic";
+    if (studioModel) return line("Default", name(studioModel));
+    return line("Automatic", props.automatic && name(props.automatic));
   };
-  const name = (id: string) =>
-    props.models.find((m) => m.id === id)?.name ?? modelName(models.data, id);
+  const line = (how: string, model?: string) => (model ? `${how} · ${model}` : how);
+  const name = (id: string) => props.models.find((m) => m.id === id)?.name ?? modelName(id);
   return (
     <Row label={props.label} hint={props.hint} stack>
       <ModelSelect

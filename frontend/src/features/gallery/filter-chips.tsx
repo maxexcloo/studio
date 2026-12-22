@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 
 import { ready } from "../../queries/client";
-import { modelName, useModels } from "../../queries/models";
+import { useModelNameOrId } from "../../queries/models";
 import { runTitle, useThreadRuns } from "../../queries/runs";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { RATINGS } from "../../ui/filter-popup";
@@ -59,7 +59,7 @@ function ThreadChip(props: { kind: Kind }) {
 
 /** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
-  const models = useModels();
+  const modelName = useModelNameOrId();
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
   const facetChips = () =>
@@ -73,7 +73,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   // A facet's own label names a Library record however its items spell it.
   const name = (f: Facet, v: string) =>
     facets.values(f).find((x) => x.value === v)?.label ??
-    (f === "model" ? modelName(ready(models), v) : f === "origin" ? originName(v) : v);
+    (f === "model" ? modelName(v) : f === "origin" ? originName(v) : v);
   const any = () =>
     facetChips().length ||
     c().date ||

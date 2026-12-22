@@ -7,9 +7,8 @@ import { cleanFileUrl, fileUrl, shown } from "../../api/media";
 import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
-import { ready } from "../../queries/client";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -69,7 +68,7 @@ const MAX_SELECTION = 100;
  * Every Details value as "Label: value" lines, empty ones left out. Models read by name; admins
  * also get the served model's ID and the quantisation, as Details shows them.
  */
-function details(m: StoreMedia, models: Parameters<typeof modelName>[0], admin: boolean) {
+function details(m: StoreMedia, modelName: (id: string) => string, admin: boolean) {
   const p = m.settings;
   const served = p.served && p.served !== m.model ? p.served : undefined;
   const rows: [string, string | undefined][] = [
@@ -82,7 +81,8 @@ function details(m: StoreMedia, models: Parameters<typeof modelName>[0], admin: 
     ["Model", admin ? m.modelName : plainModelName(m.modelName)],
     [
       "Ran On",
-      served && (admin ? `${modelName(models, served)} (${served})` : modelName(models, served)),
+      served &&
+        (admin ? [modelName(served), `(${served})`].filter(Boolean).join(" ") : modelName(served)),
     ],
     ["Fallback", m.fallback],
     ["LoRAs", p.loras?.map((l) => `${m.loraNames?.[l.name] ?? l.name} ${l.strength}`).join(", ")],
@@ -188,7 +188,7 @@ async function png(m: StoreMedia) {
 /** The copy rows (Copy Details, Copy Image, Copy Link, Copy Prompt) and, apart from them, Revoke Links while the item has a link. */
 export function copyActions() {
   const me = useMe();
-  const models = useModels();
+  const modelName = useModelName();
   const copied = (what: string, text: string | Promise<string>) =>
     void Promise.resolve(text)
       .then((t) => copy(t))
@@ -208,7 +208,7 @@ export function copyActions() {
             "Details",
             fetchDetail(m.id)
               .catch(() => undefined)
-              .then((d) => details({ ...m, ...d }, ready(models), isAdmin(me))),
+              .then((d) => details({ ...m, ...d }, modelName, isAdmin(me))),
           ),
       },
       ...(m.kind === "image"

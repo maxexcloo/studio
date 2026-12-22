@@ -14,9 +14,8 @@ import {
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
 import { keyHint } from "../../lib/shortcuts";
-import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
-import { modelName, useMediaModels, useModels } from "../../queries/models";
+import { useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -37,7 +36,7 @@ const VIDEO_EDITS = [
 /** The settings an image is edited with, as its Edit menu's rows: Model, where there are several. */
 export function useEditSettings() {
   const choices = useItemChoices(),
-    models = useModels(),
+    modelName = useModelName(),
     media = useMediaModels();
   return (): MenuItem[] => {
     const editors = media.loaded("image").filter((x) => x.caps.edit);
@@ -50,7 +49,7 @@ export function useEditSettings() {
               [
                 { label: "Automatic", value: "" },
                 ...byFamily(
-                  editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
+                  editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
                   (x) => ({ label: x.name, value: x.id }),
                 ),
               ],

@@ -1,5 +1,5 @@
 // Models as the data layer reads them: Radiance's list with Studio's names and states, then the cloud
-// plugin's models, usage and fallbacks.
+// plugin's models and usage.
 import { useQuery } from "@tanstack/solid-query";
 
 import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
@@ -42,12 +42,12 @@ export function useModelName() {
     (local.data?.find((m) => m.id === id) ?? cloud.data?.find((m) => m.id === id))?.name ?? "";
 }
 export const useCloudUsage = () => useCloud(cloudQueries.usage, null);
-export const useCloudFallbacks = () =>
-  useCloud(cloudQueries.fallbacks, { data: null }, (fallbacks) => fallbacks.data ?? []);
 
-/** A model's name: Studio's, else its ID as stored. */
-export const modelName = (models: Model[] | undefined, id: string) =>
-  models?.find((m) => m.id === id)?.name || id;
+/** A model's name where a row must show one nothing names by its ID: admin views and saved choices. */
+export function useModelNameOrId() {
+  const named = useModelName();
+  return (id: string) => named(id) || id;
+}
 /** A family's name as its models show it, else its ID as stored (a LoRA's family may have no model here). */
 export function useFamilyName() {
   const models = useModels();

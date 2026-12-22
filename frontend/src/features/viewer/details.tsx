@@ -8,7 +8,7 @@ import { named } from "../../data/core";
 import { follow } from "../../lib/link";
 import { ready } from "../../queries/client";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
-import { modelName, useCloudModels, useModels } from "../../queries/models";
+import { useCloudModels, useModelNameOrId, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -48,6 +48,7 @@ function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
   const models = useModels(),
+    modelName = useModelNameOrId(),
     cloud = useCloudModels();
   const me = useMe();
   const admin = () => isAdmin(me);
@@ -132,9 +133,7 @@ function Body(props: { item: StoreMedia }) {
     modelRow(),
     [
       "Ran On",
-      admin() && p().served && p().served !== props.item.model
-        ? modelName(ready(models), p().served!)
-        : undefined,
+      admin() && p().served && p().served !== props.item.model ? modelName(p().served!) : undefined,
     ],
     ["Fallback", props.item.fallback],
     ...(p().loras ?? []).map((l): Fact => {

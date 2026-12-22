@@ -7,7 +7,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
-import { modelName } from "../../queries/models";
+import type { Model } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -39,7 +39,7 @@ export function ViewerChrome(props: {
   list: StoreMedia[];
   /** The item's place in the list, such as "3 / 804". */
   position: string;
-  models: Parameters<typeof modelName>[0];
+  models: Model[] | undefined;
   actions: ReturnType<typeof useItemActions>;
   video?: HTMLVideoElement;
   ui: boolean;

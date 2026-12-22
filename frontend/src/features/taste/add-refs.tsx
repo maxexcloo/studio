@@ -14,7 +14,7 @@ import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
 import { Shape } from "../composer/size-chip";
 import { dataOf } from "../library/parts";
-import { refName, RESOLUTIONS, sameRef, SHAPES, TRAITS } from "./names";
+import { RESOLUTIONS, sameRef, SHAPES, TRAITS } from "./names";
 
 type Props = {
   title: string;
@@ -133,7 +133,7 @@ function PickRefs(props: Props & { kind: "loras" | "models"; name: string }) {
     props.kind === "models"
       ? (models.data ?? []).map((m) => ({
           ref: { kind: "models", id: m.id },
-          label: refName("models", m.id, models.data),
+          label: m.name,
           group: m.familyName || "Other",
           description: line(
             m.capabilities.kind,

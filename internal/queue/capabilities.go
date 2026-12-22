@@ -270,19 +270,24 @@ func (c Capabilities) WithLibrary(m radiance.Model, guidance float64, steps int,
 	return c
 }
 
-// WithLibraryGuidance says whether a Library model's default guidance applies a negative prompt: past
-// the scale its card says turns guidance off, else past 1 for a card that doesn't say whether the
-// model applies one.
+// WithLibraryGuidance says whether a Library model's default guidance applies a negative prompt.
 func (c Capabilities) WithLibraryGuidance(m radiance.Model, guidance float64) Capabilities {
-	off := m.Capabilities.ImageGuidanceOff
-	switch {
-	case !c.Generates() || guidance <= 0:
-	case off != nil:
-		c.Negative = guidance > *off
-	case m.Capabilities.ImageNegative == nil && guidance > 1:
-		c.Negative = true
+	if c.Generates() && guidance > 0 {
+		c.Negative = guided(m, guidance)
 	}
 	return c
+}
+
+// guided says whether a guidance scale applies a negative prompt on a model: past the scale its card
+// says turns guidance off, else as the card says it does by default, else past 1.
+func guided(m radiance.Model, guidance float64) bool {
+	switch c := m.Capabilities; {
+	case c.ImageGuidanceOff != nil:
+		return guidance > *c.ImageGuidanceOff
+	case c.ImageNegative != nil:
+		return *c.ImageNegative
+	}
+	return guidance > 1
 }
 
 // Describe names the settings this model's requests take, for a prompt writer.

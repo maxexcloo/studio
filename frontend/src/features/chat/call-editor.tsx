@@ -5,7 +5,7 @@ import { thumbUrl } from "../../api/media";
 import type { JSONValue } from "../../api/types.gen";
 import { useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
-import { modelName, useMediaModels, useModels } from "../../queries/models";
+import { useMediaModels, useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { ErrorMessage } from "../../ui/error-message";
@@ -32,7 +32,7 @@ export function CallEditor(props: {
   const form = createUniqueId();
   const run = useRunCall(true);
   const media = useMediaModels();
-  const models = useModels();
+  const modelName = useModelName();
   const titleOf = useLoraTitle();
   // The editor starts from the call as it was: a call without a count made one, and one that took
   // no words of its own, as an edit from a template, has an empty field for them.
@@ -106,12 +106,7 @@ export function CallEditor(props: {
               label="Model"
               tall
               useDefault={{ differs: !!inputs().model, reset: () => set({ model: "" }) }}
-              text={
-                current()?.name ||
-                (inputs().model
-                  ? modelName(models.isSuccess ? models.data : undefined, inputs().model)
-                  : "Default Model")
-              }
+              text={current()?.name || modelName(inputs().model) || "Default Model"}
             >
               {(close) => (
                 <ModelList

@@ -5,16 +5,17 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
+
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/gallery"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -206,7 +207,7 @@ func (a API) upscales(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	for i, u := range upscales {
 		if u.ModelName == "" && u.Model != "" {
-			upscales[i].ModelName = radiance.ModelName(u.Model)
+			upscales[i].ModelName = library.NameOfModel(r.Context(), a.DB, u.Model)
 		}
 	}
 	plugin.JSON(w, http.StatusOK, upscales)

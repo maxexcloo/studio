@@ -9,7 +9,7 @@ import {
   useCompareAgain,
   useRenameComparison,
 } from "../../queries/compare";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName, useModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -29,7 +29,8 @@ export function useComparisonMenu() {
     rename = useRenameComparison(),
     archive = useArchiveComparison(),
     add = useAddVariants(),
-    models = useModels();
+    models = useModels(),
+    modelName = useModelName();
   const seed = () => Math.floor(Math.random() * 2 ** 31);
 
   /** Another run of the first variant, with a new seed or on another model. */
@@ -45,7 +46,7 @@ export function useComparisonMenu() {
         variants: [
           {
             kind: base.kind,
-            label: model ? modelName(models.data, model) : `Seed ${settings.seed}`,
+            label: model ? modelName(model) : `Seed ${settings.seed}`,
             model: model ?? base.model,
             settings,
           },
@@ -82,7 +83,7 @@ export function useComparisonMenu() {
                 .filter((m) => m.capabilities?.kind === kind && !shown.has(m.id))
                 .map((m) => ({
                   id: m.id,
-                  name: modelName(models.data, m.id),
+                  name: m.name,
                   family: m.familyName ?? "Other",
                 })),
               (m) => ({ label: m.name, onSelect: () => void addVariant(c, m.id) }),

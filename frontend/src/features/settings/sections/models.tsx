@@ -1,13 +1,9 @@
 import { For, Show } from "solid-js";
 
-import {
-  MAX_CHAT_INSTRUCTIONS,
-  type StoreProvider,
-  type StoreWorkDefaults,
-} from "../../../api/types.gen";
+import { MAX_CHAT_INSTRUCTIONS, type StoreWorkDefaults } from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/admin";
-import { modelName, useModels } from "../../../queries/models";
+import { useModels } from "../../../queries/models";
 import {
   hasPlugin,
   useMe,
@@ -19,7 +15,6 @@ import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
-import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { Placed } from "./configuration";
 import { DefaultRows, ModelRows } from "./default-rows";
@@ -105,40 +100,9 @@ export function StudioModels() {
           const [block, plugin] = key.split(".");
           return GROUPS[block === "plugins" ? `plugins.${plugin}` : block] ?? "Other";
         }}
-        rows={(group) => group === "Dream" && <DreamProviders />}
       />
       <ModelPolicy />
     </>
-  );
-}
-
-/** Where Dream makes images and videos, beside Dream's models while Cloud runs too. */
-function DreamProviders() {
-  const me = useMe();
-  const work = useStudioDefaults();
-  const save = useSaveWorkDefaults();
-  const provider = (label: string, key: "dreamImageProvider" | "dreamVideoProvider") => (
-    <Row
-      label={label}
-      hint={`Where Dream makes its ${label.toLowerCase()}: on Radiance or in the cloud.`}
-      stack
-    >
-      <Segmented<StoreProvider>
-        label={label}
-        value={work.data![key]}
-        onChange={(value) => save.mutate({ ...work.data!, [key]: value })}
-        options={[
-          { value: "radiance", label: "Radiance" },
-          { value: "cloud", label: "Cloud" },
-        ]}
-      />
-    </Row>
-  );
-  return (
-    <Show when={work.data && hasPlugin(me, "cloud")}>
-      {provider("Images", "dreamImageProvider")}
-      {provider("Videos", "dreamVideoProvider")}
-    </Show>
   );
 }
 
@@ -157,13 +121,13 @@ function ModelPolicy() {
       <For
         each={sortedBy(
           models.data?.filter((m) => POLICY_KINDS.has(m.capabilities.kind)),
-          (m) => modelName(models.data, m.id),
+          (m) => m.name,
         )}
         keyed={(m) => m.id}
       >
         {(m) => (
           <SwitchRow
-            label={modelName(models.data, m().id)}
+            label={m().name}
             hint={m().familyName}
             checked={!!admin.data?.restrictedModels?.includes(m().id)}
             onChange={(uncensored) => change.mutate({ op: "policy", model: m().id, uncensored })}

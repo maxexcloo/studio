@@ -4,9 +4,8 @@ import { createEffect, For, Loading, Show, untrack } from "solid-js";
 import { ago } from "../../lib/format";
 import { createSearch } from "../../lib/search";
 import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
-import { ready } from "../../queries/client";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -112,7 +111,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
     props.field === "negative"
       ? updateDraft({ negative: text })
       : text !== draft().prompt && propose(text, "From Recent");
-  const models = useModels();
+  const modelName = useModelName();
   const earlier = () =>
     props.field === "prompt"
       ? shelf[composer.kind].filter((d) => d.prompt.toLowerCase().includes(q().toLowerCase()))
@@ -161,10 +160,8 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
                   }}
                 >
                   <span class="line-clamp-2 break-words">{d().prompt}</span>
-                  <Show when={d().model}>
-                    <span class="block text-xs text-muted">
-                      {modelName(ready(models), d().model)}
-                    </span>
+                  <Show when={modelName(d().model)}>
+                    <span class="block text-xs text-muted">{modelName(d().model)}</span>
                   </Show>
                 </Choice>
               </li>

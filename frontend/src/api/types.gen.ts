@@ -796,14 +796,6 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
-  "GET /api/plugins/cloud/fallbacks": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "data": Array<CloudFallbackModel> | null; };
-    transport: "json";
-  };
   "GET /api/plugins/cloud/models": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2760,7 +2752,7 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
-export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
+export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": StoreSuite; };
 
@@ -2854,8 +2846,6 @@ export type CloudCreditAmount = { "available": number; "balance"?: number; "curr
 
 export type CloudDashboard = { "label": string; "url": string; };
 
-export type CloudFallbackModel = { "kind": string; "model": string; };
-
 export type CloudGenerationModel = { "capabilities": QueueCapabilities; "family": string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; };
 
 export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
@@ -2910,7 +2900,7 @@ export type DreamFeedbackInput = { "action": string; "members"?: Record<string, 
 
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
-export type DreamLikeRate = { "decided": number; "label"?: string; "liked": number; "name": string; "strength"?: number; };
+export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: string; "name": string; "strength"?: number; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
@@ -2962,7 +2952,7 @@ export type HttpapiCredentialsInput = { "password": string; "username": string; 
 
 export type HttpapiFleetDiagnostic = { "id": string; "inFlight"?: number; "state": string; "waiting"?: number; };
 
-export type HttpapiFleetPerformance = { "decodeTps"?: number; "loadSeconds"?: number; "model": string; "parkSeconds"?: number; "prefillTps"?: number; "restoreSeconds"?: number; "state": string; };
+export type HttpapiFleetPerformance = { "decodeTps"?: number; "loadSeconds"?: number; "model": string; "modelName": string; "parkSeconds"?: number; "prefillTps"?: number; "restoreSeconds"?: number; "state": string; };
 
 export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<PluginTraffic> | null; };
 
@@ -3022,7 +3012,7 @@ export type MediaAIMetadataInput = { "model"?: string; "negative"?: string; "pro
 
 export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; };
 
-export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
+export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 
 export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
@@ -3098,9 +3088,9 @@ export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreCo
 
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "width"?: StoreWidth | null; };
 
-export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "name": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
+export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
-export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "name": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
+export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "modelName": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 
 export type StoreBenchmarkMetrics = { "decodeAverage"?: number; "decodeMedian"?: number; "decodeP01"?: number; "decodeP99"?: number; "hostGib"?: number; "loadSeconds"?: number; "perSecond"?: number; "prefill"?: number; "seconds"?: number; "ttftMs"?: number; "vramGib"?: number; };
 
@@ -3152,7 +3142,7 @@ export type StoreMedia = { "action"?: string; "caption": string; "comparisonId"?
 
 export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolean | null; };
 
-export type StoreModelPerformance = { "averageMs"?: number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "name": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
+export type StoreModelPerformance = { "averageMs"?: number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "modelName": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
 
 export type StoreMotion = "fast" | "off" | "standard";
 
@@ -3196,15 +3186,15 @@ export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt
 
 export type StoreUpscale = { "createdAt": number; "height": number; "id": number; "model": string; "modelName": string; "scale"?: number; "target"?: number; "width": number; };
 
-export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "name": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
+export type StoreUsageRecord = { "completed": number; "day": string; "failed": number; "kind": string; "marked": number; "milliseconds": number; "model": string; "modelName": string; "origin": string; "outputs": number; "provider": StoreProvider; "starred": number; };
 
 export type StoreView = { "count": number; "filters": JSONValue; "id": string; "name": string; };
 
 export type StoreWidth = "fixed" | "full";
 
-export type StoreWorkDefaults = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaults = { "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
-export type StoreWorkDefaultsInput = { "dreamImageProvider": StoreProvider; "dreamVideoProvider": StoreProvider; "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
+export type StoreWorkDefaultsInput = { "imageCount": number; "imageModel": string; "textModel": string; "videoModel": string; "videoSeconds": number; };
 
 export type StoreWorkOverrides = { "editModel"?: string; "imageCount"?: number; "imageModel"?: string; "textModel"?: string; "videoModel"?: string; "videoSeconds"?: number; };
 
@@ -3238,4 +3228,4 @@ export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
 
 export type TasteSideInput = { "refs": Array<TasteRefInput> | null; "text": string; };
 
-export type TasteTrait = { "kind": string; "name": string; "score": number; };
+export type TasteTrait = { "kind": string; "modelName"?: string; "name": string; "score": number; };

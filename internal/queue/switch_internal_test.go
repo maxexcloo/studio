@@ -3,6 +3,7 @@ package queue
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -172,5 +173,19 @@ func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
 	// Its family went with its card, so the first working model of its kind takes it.
 	if said := f.ran("first", "another"); said != "Switched to Another" {
 		t.Fatalf("the retried job says %q, want that it switched to Another", said)
+	}
+}
+
+// Radiance lists a cold model without capabilities after it restarts, so the fleet view reads those
+// it last listed and the model stays a candidate to switch to.
+func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
+	f := newSwitchFixture(t, 0)
+	if err := f.q.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true}`)}); err != nil {
+		t.Fatal(err)
+	}
+	cards := map[string]radiance.Model{"cold": {ID: "cold", Card: json.RawMessage(`{"id":"cold"}`)}, "new": {ID: "new"}}
+	f.q.recallCapabilities(t.Context(), cards)
+	if ModelCapabilities(cards["cold"]).Kind != "image" || ModelCapabilities(cards["new"]).Kind != "unknown" {
+		t.Fatalf("cold reads %q and new %q", ModelCapabilities(cards["cold"]).Kind, ModelCapabilities(cards["new"]).Kind)
 	}
 }

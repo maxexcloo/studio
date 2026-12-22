@@ -11,7 +11,7 @@ import {
   useRunBenchmark,
   useStopBenchmark,
 } from "../../../queries/admin";
-import { modelName, useModels } from "../../../queries/models";
+import { useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { chooseMany } from "../../../ui/dialogs";
@@ -51,8 +51,6 @@ const TESTS: Record<StoreSuite, string> = {
 export default function Performance() {
   const [days, setDays] = createSignal("30");
   const performance = usePerformance(() => Number(days()));
-  const models = useModels();
-  const name = (id: string) => modelName(models.data, id);
   const fleet = () =>
     (performance.data?.fleet ?? []).filter((f) => fleetTimes(f).some(([, value]) => value));
   return (
@@ -74,9 +72,9 @@ export default function Performance() {
         empty={!performance.data?.models?.length && "No runs in this period."}
       >
         <StatTable
-          rows={sortedBy(performance.data?.models, (m) => m.name).map((m) => ({
+          rows={sortedBy(performance.data?.models, (m) => m.modelName).map((m) => ({
             key: `${m.kind} ${m.model}`,
-            name: m.name,
+            name: m.modelName,
             flag: KINDS[m.kind] ?? m.kind,
             stats: averages(m),
           }))}
@@ -85,9 +83,9 @@ export default function Performance() {
       <Show when={fleet().length}>
         <Group title="Radiance Now" hint="Each model's last load, park and restore.">
           <StatTable
-            rows={sortedBy(fleet(), (f) => name(f.model)).map((f) => ({
+            rows={sortedBy(fleet(), (f) => f.modelName).map((f) => ({
               key: f.model,
-              name: name(f.model),
+              name: f.modelName,
               stats: fleetTimes(f),
             }))}
           />
@@ -104,9 +102,9 @@ export default function Performance() {
             }
           >
             <StatTable
-              rows={sortedBy(gateway().models, (t) => name(t.model)).map((t) => ({
+              rows={sortedBy(gateway().models, (t) => t.modelName ?? "").map((t) => ({
                 key: t.model,
-                name: name(t.model),
+                name: t.modelName ?? "",
                 stats: traffic(t),
               }))}
             />
@@ -140,7 +138,7 @@ function Benchmarks() {
             <StatTable
               rows={of(suite).map((b) => ({
                 key: String(b.id),
-                name: b.name,
+                name: b.modelName,
                 flag: b.reasoning ? `Reasoning ${b.reasoning === "on" ? "On" : "Off"}` : b.setup,
                 stats: benchmarkResult(b),
                 trailing: (
@@ -256,7 +254,7 @@ function RunBenchmark() {
         >
           {(r) => (
             <RecordRow
-              name={modelName(models.data, r.model)}
+              name={r.modelName ?? ""}
               flags={[SUITES[r.suite], STATUSES[r.status]]}
               meta={[r.requester, r.error || benchmarkRun(r), dateTime(r.at)]
                 .filter(Boolean)

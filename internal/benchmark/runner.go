@@ -66,6 +66,8 @@ type Run struct {
 // Entry is a run with who asked for it, how it went and, for a media test, what it measured.
 type Entry struct {
 	Run
+	// ModelName is the model as people read it, which the API fills in.
+	ModelName string `json:"modelName,omitempty"`
 	ID        int64  `json:"id"`
 	Requester string `json:"requester"`
 	// Status is queued, running, done, failed or stopped.

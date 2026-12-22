@@ -6,7 +6,7 @@ import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useFacets, useTags } from "../../queries/media";
-import { modelName, useCloudModels, useFamilyName, useModels } from "../../queries/models";
+import { useCloudModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
@@ -82,6 +82,7 @@ export function FacetValues(props: {
   more?: boolean;
 }) {
   const models = useModels(),
+    modelName = useModelNameOrId(),
     cloud = useCloudModels(),
     familyName = useFamilyName();
   const c = () => choices(props.kind);
@@ -97,7 +98,7 @@ export function FacetValues(props: {
   const name = (v: StoreFacetValue) =>
     (v.label !== v.value && v.label) ||
     (props.facet === "model"
-      ? modelName(ready(models), v.value)
+      ? modelName(v.value)
       : props.facet === "origin"
         ? originName(v.value)
         : v.value);

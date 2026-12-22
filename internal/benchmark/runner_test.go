@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -44,10 +45,23 @@ func serve(t *testing.T, mux *http.ServeMux) string {
 
 func TestStatusOffersSidecarsThatAnswer(t *testing.T) {
 	t.Parallel()
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
+	// A sidecar that is down keeps its port and hangs up, as a parallel test would take a closed one.
+	down, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { down.Close() })
+	go func() {
+		for {
+			conn, err := down.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
 	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[store.Suite]string{
-		store.SuiteBetterBench: down.URL, store.SuiteQualityBench: serve(t, http.NewServeMux()) + "/"})
+		store.SuiteBetterBench: "http://" + down.Addr().String(), store.SuiteQualityBench: serve(t, http.NewServeMux()) + "/"})
 	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteQualityBench}) {
 		t.Fatalf("installed %v", got)
 	}

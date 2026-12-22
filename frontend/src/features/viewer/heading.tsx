@@ -4,7 +4,7 @@ import { mediaLabel } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { dayLabel, duration, stepsLabel, timeLabel } from "../../lib/format";
-import { modelName } from "../../queries/models";
+import type { Model } from "../../queries/models";
 import { NameOrId } from "../../ui/stored-id";
 import { originName } from "../gallery/origins";
 import { useRunPosition } from "./strip";
@@ -23,7 +23,7 @@ const meta = (m: StoreMedia, model: string) =>
  * The header's two lines, each truncating: the item's title (else its time), then its origin, model
  * and size, which the time leads under a title.
  */
-export function Heading(props: { item: StoreMedia; models: Parameters<typeof modelName>[0] }) {
+export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
   const it = () => props.item;
   const model = () => {
     const id = it().model;

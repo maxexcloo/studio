@@ -119,8 +119,10 @@ type Cloud struct {
 
 // Traffic is a cloud model's requests from every client of the chat gateway since it started.
 type Traffic struct {
-	Model    string `json:"model"`
-	Requests int64  `json:"requests"`
+	Model string `json:"model"`
+	// ModelName is the model as people read it, which the API fills in.
+	ModelName string `json:"modelName,omitempty"`
+	Requests  int64  `json:"requests"`
 	// ErrorRate is the share of requests that failed, from 0 to 1.
 	ErrorRate    float64  `json:"errorRate"`
 	LatencyMs    *float64 `json:"latencyMs,omitempty"`

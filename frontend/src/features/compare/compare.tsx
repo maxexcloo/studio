@@ -11,7 +11,7 @@ import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useComparison, usePickWinner, useRetryVariant } from "../../queries/compare";
 import { useLoraTitles } from "../../queries/library";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -89,11 +89,9 @@ export default function Compare() {
 function Workspace(props: { id: number; back: () => void }) {
   const comparison = useComparison(() => props.id);
   const c = () => comparison.data!;
-  const models = useModels();
+  const modelName = useModelName();
   const loraTitle = useLoraTitles();
-  const sides = createMemo(() =>
-    sidesOf(c(), (id) => modelName(models.isSuccess ? models.data : undefined, id), loraTitle),
-  );
+  const sides = createMemo(() => sidesOf(c(), modelName, loraTitle));
   const retry = useRetryVariant();
   const pick = usePickWinner();
   const continueIn = useContinue();

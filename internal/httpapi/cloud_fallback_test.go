@@ -42,12 +42,6 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 			"fallback": map[string]any{"image": radiancefake.ImageModel}}},
 		"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 	})
-	fallbacks := readJSON[struct {
-		Data []struct{ Kind, Model string }
-	}](t, request(t, f, "GET", "/api/plugins/cloud/fallbacks", "", nil, 200))
-	if len(fallbacks.Data) != 1 || fallbacks.Data[0].Kind != "image" || fallbacks.Data[0].Model != radiancefake.ImageModel {
-		t.Fatalf("fallbacks: %+v", fallbacks)
-	}
 	usage := func() int {
 		return readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)).Used
 	}
@@ -144,7 +138,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 			"fallback":   map[string]any{"image": radiancefake.ImageModel},
 			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
+			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud"}},
 		"taste": {Enabled: true},
 	})
 	credits := readJSON[struct {
@@ -159,7 +153,6 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 		t.Fatalf("Cloud Credits should list Grok's weekly usage and the hold: %+v", credits)
 	}
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	cards := dreamCards(t, f)

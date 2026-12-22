@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -133,10 +133,10 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 // Accepted results count for neither.
 type likeRate struct {
 	Name string `json:"name"`
-	// Label is a model as people read it: as its Library record names it, else its ID as words.
-	Label   string `json:"label,omitempty"`
-	Liked   int    `json:"liked"`
-	Decided int    `json:"decided"`
+	// ModelName is a model as people read it.
+	ModelName string `json:"modelName,omitempty"`
+	Liked     int    `json:"liked"`
+	Decided   int    `json:"decided"`
 	// Strength is the strength comparisons favour for a LoRA, 0 without one.
 	Strength float64 `json:"strength,omitempty"`
 }
@@ -217,9 +217,7 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		return err
 	})
 	for i, p := range profiles {
-		if profiles[i].Label = s.Store.LibraryName(ctx, "model", p.Name); profiles[i].Label == p.Name {
-			profiles[i].Label = radiance.ModelName(p.Name)
-		}
+		profiles[i].ModelName = library.NameOfModel(ctx, s.Store, p.Name)
 	}
 	if replyError(w, err) {
 		// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.

@@ -24,9 +24,9 @@ type Benchmark struct {
 	ID    int64  `json:"id"`
 	Suite Suite  `json:"suite"`
 	Model string `json:"model"`
-	// Name is the model as people read it, which the API fills in.
-	Name     string   `json:"name"`
-	Provider Provider `json:"provider"`
+	// ModelName is the model as people read it, which the API fills in.
+	ModelName string   `json:"modelName"`
+	Provider  Provider `json:"provider"`
 	// Version is the benchmark tool's.
 	Version string `json:"version,omitempty"`
 	// Reasoning is on or off where the run set it.

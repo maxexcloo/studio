@@ -232,7 +232,7 @@ func (a API) retryJob(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 }
 
-// runLocally makes a failed cloud video again on the local video model.
+// runLocally makes a failed cloud video again on a local video model, which the queue picks.
 func (a API) runLocally(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {

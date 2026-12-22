@@ -105,11 +105,11 @@ func (s *Store) pruneSamples(ctx context.Context) {
 // ErrorRate; a measurement no sample has is left out.
 type ModelPerformance struct {
 	Model string `json:"model"`
-	// Name is the model as people read it, which the API fills in.
-	Name     string   `json:"name"`
-	Provider Provider `json:"provider"`
-	Kind     string   `json:"kind"`
-	Samples  int      `json:"samples"`
+	// ModelName is the model as people read it, which the API fills in.
+	ModelName string   `json:"modelName"`
+	Provider  Provider `json:"provider"`
+	Kind      string   `json:"kind"`
+	Samples   int      `json:"samples"`
 	// ErrorRate is the share of samples that failed, from 0 to 1.
 	ErrorRate    float64  `json:"errorRate"`
 	AverageMs    *float64 `json:"averageMs,omitempty"`

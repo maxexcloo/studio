@@ -14,13 +14,7 @@ import { ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import {
-  type MediaModel,
-  modelName,
-  useCloudModels,
-  useMediaModels,
-  useModels,
-} from "../../queries/models";
+import { type MediaModel, useCloudModels, useMediaModels, useModels } from "../../queries/models";
 import {
   hasPlugin,
   useMe,
@@ -97,7 +91,7 @@ export function useItemChoices() {
   // picks a model for each item.
   const unset = (id: string | undefined, list: MediaModel[]) => {
     const m = saved(id, list);
-    return m ? `Default · ${m.name || modelName(local.data, m.id)}` : "Automatic";
+    return m ? `Default · ${m.name}` : "Automatic";
   };
   const editModel = (m: StoreMedia) =>
     (saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m)))?.id;

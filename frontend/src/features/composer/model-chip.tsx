@@ -1,4 +1,4 @@
-import { modelName, type MediaModel, useModels } from "../../queries/models";
+import { type MediaModel, useModelName } from "../../queries/models";
 import { PickerChip } from "../../ui/picker-chip";
 import { chooseModel } from "./draft";
 import { Dot, ModelList } from "./model-list";
@@ -7,10 +7,9 @@ import { useCurrent } from "./submit";
 
 /** The Model chip: the draft's model. */
 export function ModelChip(props: { shrink?: boolean } = {}) {
-  const models = useModels();
+  const modelName = useModelName();
   const { list, current } = useCurrent();
-  const name = (p: MediaModel) =>
-    modelLabel({ ...p, name: p.name || modelName(models.data, p.id) }, list());
+  const name = (p: MediaModel) => modelLabel({ ...p, name: p.name || modelName(p.id) }, list());
   return (
     <PickerChip
       label="Model"

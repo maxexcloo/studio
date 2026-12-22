@@ -255,6 +255,10 @@
 #     # Dream uses every video model with a Library record once a daily video limit is set. FastH3
 #     # 8-Step stays out until Radiance confirms its file. (app)
 #     video-models: [video-model]
+#     # Where Dream makes its images: on Radiance or in the cloud. (app)
+#     images: radiance
+#     # Where Dream makes its videos: on Radiance or in the cloud. (app)
+#     videos: radiance
 #     # Dream's daily images for each account; 0 makes none. (app)
 #     image-daily-limit: 12
 #     # Dream's daily videos for each account; 0 makes none. (app)

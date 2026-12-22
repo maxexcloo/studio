@@ -100,18 +100,16 @@ func TestAdminStorageUsageAndMaintenance(t *testing.T) {
 	request(t, f, "DELETE", "/api/admin/accounts/999/gallery", "", nil, 404).Body.Close()
 
 	type work struct {
-		ImageModel, VideoModel, TextModel      string
-		DreamImageProvider, DreamVideoProvider string
-		VideoSeconds                           int
+		ImageModel, VideoModel, TextModel string
+		VideoSeconds                      int
 	}
-	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{DreamImageProvider: "radiance", DreamVideoProvider: "radiance"}) {
+	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != (work{}) {
 		t.Fatalf("wrong work defaults: %+v", got)
 	}
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"gpu","dreamVideoProvider":"radiance","videoSeconds":5}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","videoSeconds":61}`, nil, 400).Body.Close()
-	saved := work{ImageModel: "image-model", VideoModel: "video-model", TextModel: "text-model", DreamImageProvider: "radiance", DreamVideoProvider: "cloud", VideoSeconds: 8}
+	request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":61}`, nil, 400).Body.Close()
+	saved := work{ImageModel: "image-model", VideoModel: "video-model", TextModel: "text-model", VideoSeconds: 8}
 	body, _ := json.Marshal(map[string]any{"imageModel": saved.ImageModel, "videoModel": saved.VideoModel,
-		"textModel": saved.TextModel, "dreamImageProvider": "radiance", "dreamVideoProvider": "cloud", "videoSeconds": 8})
+		"textModel": saved.TextModel, "videoSeconds": 8})
 	request(t, f, "PUT", "/api/admin/work", string(body), nil, 200).Body.Close()
 	if got := readJSON[work](t, request(t, f, "GET", "/api/settings/work", "", nil, 200)); got != saved {
 		t.Fatalf("work defaults not saved: %+v", got)

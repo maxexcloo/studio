@@ -344,21 +344,29 @@ func present(raw json.RawMessage) json.RawMessage {
 	return out.Bytes()
 }
 
+// noLoRAs says whether a model's card says it applies no adapters, as one opened without them does;
+// Radiance refuses to list adapters for it.
+func (m Model) noLoRAs() bool {
+	return m.Capabilities.LoRAs != nil && !*m.Capabilities.LoRAs
+}
+
 // LoRAs lists the adapters a model takes: of Radiance's shared folder, those whose base_model
-// its card's lora_base_models names. Radiance loads a cold model before it can answer, so the call
-// waits up to loadWait.
+// its card's lora_base_models names, and none for a model whose card says it applies none. Radiance loads a cold model before it can answer, so the call waits up to loadWait.
 func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(context.WithValue(ctx, patientKey{}, true), loadWait)
 	defer cancel()
-	var list struct {
-		Object string            `json:"object"`
-		Data   []json.RawMessage `json:"data"`
-	}
-	if err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &list); err != nil {
-		return nil, err
-	}
 	card, err := c.card(ctx, model)
 	if err != nil {
+		return nil, err
+	}
+	list := struct {
+		Object string            `json:"object"`
+		Data   []json.RawMessage `json:"data"`
+	}{Object: "list", Data: []json.RawMessage{}}
+	if card.noLoRAs() {
+		return json.Marshal(list)
+	}
+	if err := c.json(ctx, http.MethodGet, "/v1/loras?model="+url.QueryEscape(model), nil, &list); err != nil {
 		return nil, err
 	}
 	bases := card.Metadata.LoRABaseModels
@@ -524,7 +532,7 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 // sum past the rank its card says its adapter slots hold; false where the card or list doesn't say.
 func (c *Client) ranksExceed(ctx context.Context, model string, names []string) bool {
 	card, err := c.card(ctx, model)
-	if err != nil || card.Capabilities.MaxLoRARank <= 0 {
+	if err != nil || card.Capabilities.MaxLoRARank <= 0 || card.noLoRAs() {
 		return false
 	}
 	var list struct {

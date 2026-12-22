@@ -194,11 +194,10 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2}},
+			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2, "images": "cloud"}},
 		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "quota_reached")
 	// Both cards generate at once, so the second may still be finishing.
@@ -212,7 +211,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	}
 }
 
-// An account without cloud models dreams on Radiance when Settings › Models says cloud.
+// An account without cloud models dreams on Radiance when Dream's settings say cloud.
 func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
@@ -220,14 +219,13 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1}},
+			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud", "videos": "cloud"}},
 		"taste": {Enabled: true},
 	})
 	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {
 		t.Fatal(err)
 	}
 	events := stream(t, f, "")
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"cloud"}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitState(t, f, "quota_reached", "")
@@ -311,11 +309,9 @@ func TestDreamRefusesOnlyImagesWithoutImageModels(t *testing.T) {
 	defer radiance.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 1, "images": "cloud"}},
 		"taste": {Enabled: true},
 	})
-	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 200).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":30}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"images":true}`, nil, 400).Body.Close()
 }
