@@ -30,6 +30,7 @@ const SERVER_ONLY = [
   "aspect",
   "collection",
   "comparison",
+  "folded",
   "lora",
   "origin",
   "originals",

@@ -12,6 +12,7 @@ import {
   setSelection,
   toggleSelected,
 } from "./selection-state";
+import { dealOut, stacked } from "./stack";
 import { choices, columnsOf, setColumns, type Kind } from "./state";
 
 /**
@@ -40,7 +41,9 @@ export function useGridInput(
       last = id;
       return;
     }
-    navigate(viewerPath(item(id)!), { scroll: false });
+    const m = item(id)!;
+    if (stacked(m)) dealOut(m);
+    else navigate(viewerPath(m), { scroll: false });
   };
   // Arrow keys step through the tiles in order; Enter and Space act as a tap.
   const arrows: Record<string, number> = {

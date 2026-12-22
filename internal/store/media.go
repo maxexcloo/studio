@@ -66,6 +66,8 @@ type Media struct {
 	Timing *Timing `json:"timing,omitempty"`
 	// RunTime is how long the job that made it ran, or that a legacy import recorded, in milliseconds.
 	RunTime int64 `json:"runTime,omitempty"`
+	// Stack is how many of its run's items a folded list's item stands for.
+	Stack int `json:"stack,omitempty"`
 	// UpscaleID is the upscaled copy shown in this item's place: the latest its upscale jobs made
 	// unless another was picked, and none when the original was.
 	UpscaleID *int64 `json:"upscaleId,omitempty"`

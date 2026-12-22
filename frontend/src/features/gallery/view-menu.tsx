@@ -29,7 +29,7 @@ import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } f
 /** What the views that aren't plain lists show. */
 const ABOUT: Record<string, string> = {
   review: "Deals your unrated results one at a time.",
-  runs: "Groups results by the run that made them.",
+  runs: "Folds each run into one tile.",
 };
 
 /**
