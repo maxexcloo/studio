@@ -5,6 +5,7 @@ import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
 import { useCachedUpscales, useShowUpscale } from "../../queries/media";
+import { chooseModels } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { openUpscaleCompare, useUpscaleNames } from "../viewer/upscale";
@@ -118,16 +119,27 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       },
     ];
   };
-  const menu = (m: StoreMedia): MenuItem[] => [
-    ...(m.kind === "video" ? videoSizes(m) : imageSizes(m)),
-    ...engines(m).map((e, i) => ({
+  // Each model upscales at once, remembered for next time; Choose Models… runs several, remembering none.
+  const models = (m: StoreMedia): MenuItem[] => {
+    const all = engines(m);
+    const rows = all.map((e, i) => ({
       section: i ? undefined : "Model",
       label: e.name,
       onSelect: () => {
         choices.setEngine(e.id);
         jobs.upscale(m, choices.sizeRequest(), e.id);
       },
-    })),
+    }));
+    if (all.length < 2) return rows;
+    const runs = all.map((e) => ({
+      label: e.name,
+      onSelect: () => jobs.upscale(m, choices.sizeRequest(), e.id),
+    }));
+    return [...rows, chooseModels("Upscale", runs)];
+  };
+  const menu = (m: StoreMedia): MenuItem[] => [
+    ...(m.kind === "video" ? videoSizes(m) : imageSizes(m)),
+    ...models(m),
     ...versions(m),
     ...results(m),
   ];

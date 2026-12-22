@@ -1,10 +1,12 @@
 // Dialogs opened from menus and actions: mounted once by the shell, so they outlive the menu that
 // opened them, and kept mounted with what they last showed, so they play their exit. Each asks for
 // one thing and hands it to the action that asked.
-import { createSignal, createUniqueId, Show } from "solid-js";
+import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { Button } from "./button";
+import { Checkbox } from "./checkbox";
 import { Confirm } from "./confirm";
+import type { MenuItem } from "./menu";
 import { DialogFooter, Modal } from "./modal";
 import { TextArea, TextField } from "./text-field";
 
@@ -28,10 +30,19 @@ type ConfirmAction = {
   run: () => void;
 };
 
+type Choose = {
+  title: string;
+  action: string;
+  /** The choices in order, a section starting a heading as in a menu. */
+  options: { label: string; section?: string; run: () => void }[];
+};
+
 const [ask, setAsk] = createSignal<Ask>();
 const [asking, setAsking] = createSignal(false);
 const [confirm, setConfirm] = createSignal<ConfirmAction>();
 const [confirming, setConfirming] = createSignal(false);
+const [choose, setChoose] = createSignal<Choose>();
+const [choosing, setChoosing] = createSignal(false);
 
 /** Asks for a line or a paragraph of text, then runs the action with it. */
 export const askText = (a: Ask) => {
@@ -43,6 +54,28 @@ export const confirmAction = (c: ConfirmAction) => {
   setConfirm(() => c);
   setConfirming(true);
 };
+
+/** Asks which of several choices to run, then runs each one ticked. */
+export const chooseMany = (c: Choose) => {
+  setChoose(() => c);
+  setChoosing(true);
+};
+
+/**
+ * Choose Models…, after a menu's model rows: a dialog ticks any of them, in the menu's order and
+ * sections, then runs each one ticked.
+ */
+export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
+  label: "Choose Models…",
+  onSelect: () =>
+    chooseMany({
+      title: "Choose Models",
+      action,
+      options: rows
+        .filter((r) => r.onSelect && !r.disabled)
+        .map((r) => ({ label: r.label, section: r.section, run: r.onSelect! })),
+    }),
+});
 
 export function Dialogs() {
   return (
@@ -62,7 +95,65 @@ export function Dialogs() {
           </Confirm>
         )}
       </Show>
+      <Show when={choose()}>{(c) => <ChooseDialog choose={c()} open={choosing()} />}</Show>
     </>
+  );
+}
+
+function ChooseDialog(props: { choose: Choose; open: boolean }) {
+  // Each ask starts with nothing ticked.
+  const [ticked, setTicked] = createSignal(() => {
+    void props.choose;
+    return new Set<number>();
+  });
+  const close = () => setChoosing(false);
+  const tick = (i: number, on: boolean) =>
+    setTicked((all) => {
+      const next = new Set(all);
+      if (on) next.add(i);
+      else next.delete(i);
+      return next;
+    });
+  return (
+    <Modal
+      open={props.open}
+      onOpenChange={(o) => !o && close()}
+      title={props.choose.title}
+      size="sm"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={close}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!ticked().size}
+            onClick={() => {
+              props.choose.options.forEach((o, i) => ticked().has(i) && o.run());
+              close();
+            }}
+          >
+            {props.choose.action}
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <div class="flex flex-col">
+        <For each={props.choose.options} keyed={false}>
+          {(o, i) => (
+            <>
+              <Show when={o().section}>
+                <p class="pt-2 pb-1 text-xs text-muted">{o().section}</p>
+              </Show>
+              <Checkbox
+                label={o().label}
+                checked={ticked().has(i)}
+                onChange={(on) => tick(i, on)}
+              />
+            </>
+          )}
+        </For>
+      </div>
+    </Modal>
   );
 }
 
