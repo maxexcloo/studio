@@ -8,6 +8,7 @@ import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { ActionBar } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
@@ -49,6 +50,8 @@ export function Frame(props: {
   selecting?: boolean;
   onSelecting?: () => void;
   onRefresh?: () => void;
+  /** Whether a refresh is under way, which its button shows. */
+  refreshing?: boolean;
   /** The selection bar, shown while selecting. */
   selection?: JSX.Element;
   children: JSX.Element;
@@ -79,8 +82,15 @@ export function Frame(props: {
     </Button>
   );
   const refresh = () => (
-    <Button variant="ghost" label="Refresh" onClick={() => props.onRefresh?.()}>
-      <Icon of={RefreshCw} />
+    <Button
+      variant="ghost"
+      label="Refresh"
+      disabled={props.refreshing}
+      onClick={() => props.onRefresh?.()}
+    >
+      <Show when={props.refreshing} fallback={<Icon of={RefreshCw} />}>
+        <Spinner />
+      </Show>
     </Button>
   );
   const controls = () => (

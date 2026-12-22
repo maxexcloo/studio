@@ -273,6 +273,7 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
       if (modelIds().length) void models.refetch();
       if (mediaIds().length) void media.refetch();
     },
+    refreshing: () => models.isRefetching || media.isRefetching,
     /** Saved things Civitai no longer lists, or lists above the account's rating. */
     missing: () =>
       (models.isSuccess ? modelIds().length - models.data.length : 0) +

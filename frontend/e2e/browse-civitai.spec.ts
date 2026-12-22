@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
-import { openFilters, pick, pickFilter, touchDrag } from "./helpers";
+import { openFilters, pick, touchDrag } from "./helpers";
 import {
   browser,
   expectCompact,
@@ -150,19 +150,23 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   expect(imports).toBe(1);
 });
 
-test("Civitai's filters ask Civitai for a rating, creator and tag @shared", async ({ page }) => {
+test("Civitai's filters ask Civitai for several ratings, a creator and a tag @shared", async ({
+  page,
+}) => {
   await openSource(page, "Civitai");
   const panel = await openFilters(page);
   const asked = page.waitForRequest((r) => {
     const url = new URL(r.url());
     return (
       url.pathname === "/api/plugins/civitai/models" &&
-      url.searchParams.get("rating") === "2" &&
+      url.searchParams.get("rating") === "3" &&
       url.searchParams.get("username") === "painter" &&
       url.searchParams.get("tag") === "ink"
     );
   });
-  await pickFilter(panel, "Rating", "PG-13");
+  const rating = panel.getByRole("group", { name: "Rating", exact: true });
+  await rating.getByText("PG", { exact: true }).click();
+  await rating.getByText("PG-13", { exact: true }).click();
   await panel.getByRole("textbox", { name: "Creator", exact: true }).fill("painter");
   await panel.getByRole("textbox", { name: "Creator", exact: true }).press("Enter");
   await panel.getByRole("textbox", { name: "Tag", exact: true }).fill("ink");
