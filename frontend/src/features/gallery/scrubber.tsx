@@ -16,6 +16,8 @@ const label = (period: string) => shortDate(new Date(`${period}T12:00`));
 export function Scrubber(props: {
   days: Day[];
   scroller: () => HTMLElement;
+  /** Whether its page shows: a phone's page that has given up the window is hidden. */
+  shown: boolean;
   /** The day at a scroll offset and how far through it the view is. */
   place: (top: number) => { day: string; f: number } | undefined;
   jump: (period: string) => void;
@@ -58,10 +60,10 @@ export function Scrubber(props: {
     track.setAttribute("aria-valuetext", label(d.period));
   };
   // The thumb and the slider's value follow the day in view, as the track lays days out, rather than
-  // how much of the list has loaded; scrolling never re-renders. A phone's page that has given up
-  // the window is hidden, and measuring in it would lay the whole page out again.
+  // how much of the list has loaded; scrolling never re-renders. Measuring in a hidden page
+  // would lay the whole page out again.
   createEffect(
-    () => (desktop() || props.scroller() === documentScroller()) && props.scroller(),
+    () => props.shown && props.scroller(),
     (s) => {
       if (!s) return;
       const sync = (top: number) => {

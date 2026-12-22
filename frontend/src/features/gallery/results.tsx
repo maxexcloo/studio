@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 
 import { warmPlaceholders } from "../../api/media";
+import { documentScroller } from "../../lib/document-scroll";
 import { dayLabel } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useQueueJobs } from "../../queries/jobs";
@@ -106,6 +107,9 @@ export function Results(props: {
     () => new Map(desktop() ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const) : []),
   );
   let grid: GridApi | undefined;
+  // A phone's shown page scrolls with the window; one that gives it up (to another tab or a layer
+  // over it) is hidden.
+  const shown = () => desktop() || props.scroller() === documentScroller();
   const scrubbing = () => (props.days?.length ?? 0) > 3 && byDay(c());
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
@@ -239,6 +243,7 @@ export function Results(props: {
               differs={differs()}
               upscaling={upscales()}
               scroller={props.scroller}
+              shown={shown()}
               pane={props.pane}
               onEnd={more}
               onStart={moreNewer}
@@ -267,6 +272,7 @@ export function Results(props: {
         <Scrubber
           days={c().sort === "oldest" ? [...props.days!].reverse() : props.days!}
           scroller={props.scroller}
+          shown={shown()}
           place={(top) => grid?.place(top)}
           jump={jump}
         />

@@ -12,6 +12,7 @@ import {
   type Component,
 } from "solid-js";
 
+import { afterPaint } from "../../lib/after-paint";
 import { touchOnly } from "../../lib/viewport";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -19,7 +20,7 @@ import { Gallery } from "../gallery/gallery";
 import { pageSwipe } from "./page-swipe";
 import { page, TABS, usePages, type Page } from "./pages";
 import { screens } from "./preload";
-import { afterPaint, ahead, warm, warmPages, whenIdle } from "./warm";
+import { ahead, warm, warmPages, whenIdle } from "./warm";
 
 const VIEWS: Record<Page, Component> = {
   chat: screens.chat,
