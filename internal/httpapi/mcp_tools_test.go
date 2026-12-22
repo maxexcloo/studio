@@ -139,6 +139,21 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		!slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
 		t.Fatalf("generate built the wrong request: %s", params)
 	}
+	// A LoRA named without a strength runs at its Library record's.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
+			VALUES (0,'loras',?,?,'','{"strength":0.7}',0,1)`, radiancefake.Adapter, radiancefake.Adapter)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ok("generate", fmt.Sprintf(`{"prompt":"a banksia","models":[%q],"loras":[{"name":%q}],"upscale":"4x"}`, radiancefake.ImageModel, radiancefake.Adapter), &queued)
+	if loras := string(requestOf(t, f, queued.Jobs[0].ID)["loras"]); loras != fmt.Sprintf(`["%s:0.7"]`, radiancefake.Adapter) {
+		t.Fatalf("a LoRA without a strength ran at %s", loras)
+	}
+	if job, err := f.db.JobRequest(t.Context(), 1, queued.Jobs[0].ID); err != nil || job.UpscaleAfter == nil || job.UpscaleAfter.Size != "4x" {
+		t.Fatalf("generate dropped its upscale: %+v, %v", job.UpscaleAfter, err)
+	}
 	var picked struct{ Jobs []struct{ Model string } }
 	ok("generate", `{"prompt":"a gum tree","kind":"video","seconds":4}`, &picked)
 	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel {
@@ -209,6 +224,17 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		project.Constraints.Ranges["steps"].Max != 20 {
 		t.Fatalf("edit_project dropped the project's limits: %+v", project)
 	}
+	// An update changes only what it passes.
+	var renamed struct {
+		Name     string
+		Enabled  bool
+		Favoured bool
+		Brief    struct{ Description string }
+	}
+	ok("edit_project", fmt.Sprintf(`{"action":"update","id":%d,"version":1,"name":"Shore"}`, project.ID), &renamed)
+	if renamed.Name != "Shore" || !renamed.Enabled || !renamed.Favoured || renamed.Brief.Description != "Quiet beaches" {
+		t.Fatalf("edit_project's update replaced the project: %+v", renamed)
+	}
 	var edited map[string]any
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]},"dislikes":{"text":"","refs":[{"kind":"words","id":"neon","never":true}]},"areas":["chats","dream","suggestions"]}`, &edited)
 	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||
@@ -219,6 +245,12 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("search", `{"origins":["mcp"]}`, &chatMade)
 	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Origin != "mcp" }) {
 		t.Fatalf("search by origin: %+v", chatMade)
+	}
+	var runs, none struct{ Items []struct{ ID int64 } }
+	ok("search", `{"sets":true,"origins":["mcp"]}`, &runs)
+	ok("search", `{"sets":true,"query":"no such words anywhere"}`, &none)
+	if len(runs.Items) == 0 || len(none.Items) != 0 {
+		t.Fatalf("search for sets ignored its filter: %+v, %+v", runs, none)
 	}
 	var filtered struct{ Items []any }
 	ok("search", `{"loras":["soft"],"tags":["beach"],"aspects":["square"],"sizes":["up-to-1k"],"comparison":"standalone","originals":true,"sort":"shuffle","seed":"a"}`, &filtered)

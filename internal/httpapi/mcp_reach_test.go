@@ -58,6 +58,12 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	}
 	form.Close()
 	request(t, f, "POST", strings.TrimPrefix(link.URL, f.url), body.String(), map[string]string{"Content-Type": form.FormDataContentType()}, 201).Body.Close()
+	spent := request(t, f, "GET", strings.TrimPrefix(link.URL, f.url), "", nil, 404)
+	html, _ = io.ReadAll(spent.Body)
+	spent.Body.Close()
+	if !strings.Contains(string(html), "Ask the chat for a new one") {
+		t.Fatalf("a used upload link opened %s", html)
+	}
 	uploaded := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
 	if len(uploaded.Items) != 1 || uploaded.Items[0].Title != "gum.png" {
 		t.Fatalf("the upload page's file: %+v", uploaded.Items)

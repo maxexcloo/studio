@@ -2,6 +2,7 @@ package dream
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -175,8 +176,20 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		if !a.Access.Features["dream"] {
 			return nil, store.FeatureError("dream")
 		}
+		// A chat passes only what changed, so what it leaves out keeps its value.
+		before := projectInput{Enabled: true}
 		if args.Action == "create" {
 			args.ID = 0
+		} else if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			existing, err := getProject(ctx, tx, a.ID, args.ID)
+			before = existing.input()
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		args.projectInput = before
+		if err := plugin.Arguments(raw, &args); err != nil {
+			return nil, err
 		}
 		saved, err := s.storeProject(ctx, a.ID, args.ID, args.projectInput, change{by: "chat"})
 		if errors.Is(err, plugin.ErrToolArguments) {

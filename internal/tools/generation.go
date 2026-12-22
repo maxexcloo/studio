@@ -56,6 +56,7 @@ type generateArgs struct {
 	Settings       store.Settings `json:"settings,omitzero"`
 	Title          string         `json:"title,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
+	Upscale        string         `json:"upscale,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
@@ -70,6 +71,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
+"upscale":{"enum":["2x","4x"],"description":"Upscale each image when it finishes."},
 "song":{"type":"integer","description":"A gallery audio ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
@@ -194,7 +196,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, UpscaleAfter: args.Upscale != "", UpscaleSize: args.Upscale}
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
 				in.Count = nil
@@ -443,12 +445,19 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if len(args.LoRAs) > 0 {
 		settings.LoRAs = nil
 	}
+	var known library.LoRAs
+	if slices.ContainsFunc(args.LoRAs, func(l loraArgument) bool { return l.Strength == nil }) {
+		var err error
+		if known, err = library.LoadLoRAs(ctx, s.Store); err != nil {
+			return settings, nil, err
+		}
+	}
 	for _, lora := range args.LoRAs {
 		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
 			return settings, nil, invalid("name each LoRA as the loras tool lists it")
 		}
 		// Radiance applies a LoRA at full strength unless told otherwise.
-		strength := 1.0
+		strength := cmp.Or(known.Of(lora.Name).Strength, 1)
 		if lora.Strength != nil {
 			strength = *lora.Strength
 		}

@@ -115,9 +115,6 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if args.Limit < 1 || args.Limit > 50 || len(args.Query) > 512 {
 		return nil, invalid("keep the query under 512 bytes and the limit from 1 to 50")
 	}
-	if args.Sets {
-		return s.Store.Sets(ctx, a.ID, store.GalleryFilter{}, 0, args.Limit)
-	}
 	filter := store.GalleryFilter{}
 	views, err := s.Store.Views(ctx, a.ID)
 	if err != nil {
@@ -180,6 +177,29 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	}
 	out := []any{}
 	result := map[string]any{"items": out, "savedViews": names}
+	if args.Sets {
+		if !store.ValidSetSort(filter.Sort) {
+			filter.Sort = ""
+		}
+		cursor, ok := store.ParseGalleryCursor(args.Cursor, false)
+		if !ok {
+			return nil, invalid("pass the nextCursor the previous page returned")
+		}
+		offset := 0
+		if cursor != nil {
+			offset = cursor.Offset
+		}
+		sets, err := s.Store.Sets(ctx, a.ID, filter, offset, args.Limit+1)
+		if err != nil {
+			return nil, err
+		}
+		if len(sets) > args.Limit {
+			sets = sets[:args.Limit]
+			result["nextCursor"] = strconv.Itoa(offset + args.Limit)
+		}
+		result["items"] = sets
+		return result, nil
+	}
 	if args.Similar != 0 {
 		strictness := cmp.Or(args.Strictness, "similar")
 		if gallery.Strictness[strictness] == 0 {
