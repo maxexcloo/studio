@@ -6,7 +6,7 @@ import { leave } from "../../lib/back";
 import { documentScroller, ownsWindow, programmaticScroll } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
-import { fadeIn, fastMotion, reducedMotion } from "../../theme/motion";
+import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -120,7 +120,7 @@ export function Thread(props: { id: string }) {
           if (!reducedMotion.matches)
             el?.animate(
               [{ backgroundColor: "var(--accent-soft)" }, { backgroundColor: "transparent" }],
-              { duration: fastMotion() ? 1000 : 2000, easing: "ease-out" },
+              { duration: 2000 * motionScale(), easing: "ease-out" },
             );
           setJump(undefined);
         }),

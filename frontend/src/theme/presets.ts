@@ -51,9 +51,10 @@ export const DENSITIES: { value: StoreDensity; label: string }[] = [
   { value: "comfortable", label: "Roomy" },
 ];
 export const MOTIONS: { value: StoreMotion; label: string }[] = [
-  { value: "standard", label: "Standard" },
-  { value: "fast", label: "Fast" },
   { value: "off", label: "Off" },
+  { value: "fast", label: "Fast" },
+  { value: "standard", label: "Standard" },
+  { value: "relaxed", label: "Relaxed" },
 ];
 export const SIZES: { value: StoreSize; label: string }[] = [
   { value: "small", label: "Small" },
