@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowDown, ArrowLeft, Ellipsis } from "lucide";
+import { ArrowLeft, Ellipsis } from "lucide";
 import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
@@ -267,22 +267,20 @@ export function Thread(props: { id: string }) {
             )}
           </Show>
           <Show when={away() && !unread()}>
-            <Button
-              variant="secondary"
-              size="sm"
-              label="Scroll to Newest"
-              class="absolute bottom-full left-1/2 mb-2 animate-rise -translate-x-1/2 shadow-overlay"
-              onClick={() => {
-                atEnd = true;
-                setAway(false);
-                scroller().scrollTo({
-                  top: scroller().scrollHeight,
-                  behavior: reducedMotion.matches ? "auto" : "smooth",
-                });
-              }}
-            >
-              <Icon of={ArrowDown} />
-            </Button>
+            <div class="pointer-events-none absolute inset-x-0 bottom-full h-16 transform-gpu *:pointer-events-auto">
+              <NewPill
+                direction="down"
+                label="Newest"
+                onClick={() => {
+                  atEnd = true;
+                  setAway(false);
+                  scroller().scrollTo({
+                    top: scroller().scrollHeight,
+                    behavior: reducedMotion.matches ? "auto" : "smooth",
+                  });
+                }}
+              />
+            </div>
           </Show>
           <Composer
             id={props.id}

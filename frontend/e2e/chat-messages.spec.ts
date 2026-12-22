@@ -182,7 +182,7 @@ test("An earlier reply regenerates with a chosen model, and deleting it restores
   await expect(messages.getByRole("group", { name: "Versions", exact: true })).toHaveCount(0);
 });
 
-test("Scroll to Newest shows once the thread is scrolled up, and jumps back to the end", async ({
+test("Newest shows once the thread is scrolled up, hides while it scrolls, and jumps back to the end", async ({
   page,
   request,
 }) => {
@@ -192,10 +192,18 @@ test("Scroll to Newest shows once the thread is scrolled up, and jumps back to t
   await say(page, `fixture:reply ${lines.join("\n\n")}`);
   const newest = log(page).getByText("Line 60 of a long answer.", { exact: true });
   await expect(newest).toBeInViewport();
-  const jump = page.getByRole("button", { name: "Scroll to Newest", exact: true });
+  const jump = page.getByRole("button", { name: "Newest", exact: true });
   await expect(jump).toBeHidden();
 
   await toTop(page);
+  await expect(jump).toBeVisible();
+  // Scrolling puts it away until the scroll stops.
+  const during = await page.evaluate(async () => {
+    dispatchEvent(new Event("scroll"));
+    await new Promise(requestAnimationFrame);
+    return [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Newest");
+  });
+  expect(during).toBe(false);
   await expect(jump).toBeVisible();
   await jump.click();
   await expect(newest).toBeInViewport();
@@ -214,7 +222,7 @@ test("Chat keeps the newest reply in view across sends with a growing message bo
     await say(page, `fixture:reply ${lines.join("\n")}\n\nReply ${turn} end.`);
     await expect(log(page).getByText(`Reply ${turn} end.`, { exact: true })).toBeInViewport();
   }
-  await expect(page.getByRole("button", { name: "Scroll to Newest", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Newest", exact: true })).toBeHidden();
 });
 
 test("A running reply stops and keeps what it had, marked Stopped", async ({ page, request }) => {

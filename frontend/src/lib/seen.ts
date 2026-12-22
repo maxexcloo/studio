@@ -41,6 +41,7 @@ const views = new IntersectionObserver(
 );
 // Layers mount on the body and leave it; what they cover is made inert.
 const layers = new MutationObserver(later);
+const inert = new MutationObserver(later);
 
 /**
  * Calls `change` as the element leaves sight and comes back: scrolled half out of view, covered by
@@ -51,7 +52,7 @@ export function watchSeen(el: Element, change: (seen: boolean) => void) {
   if (!watched.size) {
     document.addEventListener("visibilitychange", check);
     layers.observe(document.body, { childList: true });
-    layers.observe(document.body, { subtree: true, attributeFilter: ["inert"] });
+    inert.observe(document.body, { subtree: true, attributeFilter: ["inert"] });
   }
   watched.set(el, { inView: true, seen: true, change });
   views.observe(el);
@@ -62,5 +63,6 @@ export function watchSeen(el: Element, change: (seen: boolean) => void) {
     if (watched.size) return;
     document.removeEventListener("visibilitychange", check);
     layers.disconnect();
+    inert.disconnect();
   };
 }

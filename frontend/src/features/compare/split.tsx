@@ -3,6 +3,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { sound } from "../../lib/sound";
+import { playWhileSeen } from "../../ui/video-controls";
 
 /** A side's name, in a row above its media. */
 export const LABEL = "flex h-8 shrink-0 items-center gap-2 text-xs font-medium";
@@ -29,6 +30,7 @@ export function Fitted(props: {
       }
     >
       <video
+        ref={(v) => onCleanup(playWhileSeen(v))}
         src={displayUrl(props.item)}
         poster={posterUrl(props.item)}
         muted={!props.sound}
