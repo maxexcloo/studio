@@ -173,4 +173,11 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
   ])[0]!;
   expect(runTitle(varied)).toBe("2 Images");
   expect(runJobTitle(varied, varied.jobs[1]!, "Model")).toBe("An owl");
+  // A chat's run is headed by its chat, so each job reads what it makes, the same or not.
+  const chat = entries([
+    job(421, 420, "queued", { origin: "chat", originDetail: "Animals", title: "A fox, red" }),
+    job(422, 420, "queued", { origin: "chat", originDetail: "Animals", title: "An owl" }),
+  ])[0]!;
+  expect(runTitle(chat)).toBe("Chat · Animals · 2 Images");
+  expect(runJobTitle(chat, chat.jobs[0]!, "Model")).toBe("A fox");
 });

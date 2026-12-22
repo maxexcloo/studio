@@ -37,8 +37,9 @@ export const Group = (props: {
 }) => (
   <section>
     <Show when={props.title}>
-      <div class="flex min-h-8 items-end gap-3 px-4 pt-3 pb-2">
-        <h3 class="grow text-xs text-muted">{props.title}</h3>
+      {/* Beside a menu the title sits level with it; alone it sits on the card. */}
+      <div class={["flex min-h-8 gap-3 px-4 pt-3 pb-2", props.menu ? "items-center" : "items-end"]}>
+        <h3 class="min-w-0 grow truncate text-xs text-muted">{props.title}</h3>
         {props.menu}
       </div>
     </Show>
@@ -73,6 +74,8 @@ export function RecordRow(props: {
   expanded?: boolean;
   /** The detail line wraps to a second line rather than cutting off. */
   wrapMeta?: boolean;
+  /** The name stays on one line, cutting off, rather than taking two. */
+  oneLine?: boolean;
 }) {
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
@@ -97,7 +100,14 @@ export function RecordRow(props: {
         <span class="min-w-0 flex-1">
           {/* A long name takes two lines, its flags wrapping after it, rather than shrinking to a word. */}
           <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span class="line-clamp-2 text-base wrap-break-word md:text-sm">{props.name}</span>
+            <span
+              class={[
+                "text-base md:text-sm",
+                props.oneLine ? "min-w-0 truncate" : "line-clamp-2 wrap-break-word",
+              ]}
+            >
+              {props.name}
+            </span>
             <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
           </span>
           <span

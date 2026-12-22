@@ -25,6 +25,7 @@ import { RunGroup } from "./group";
 import { Notices } from "./health";
 import {
   entries,
+  heading,
   linePositions,
   movable,
   inLanes,
@@ -149,18 +150,21 @@ export default function QueuePanel(props: { close: () => void }) {
     };
     return () => cancelAnimationFrame(frame);
   });
-  // Runs of several jobs are groups of their own; the single jobs between them share one, keyed by
-  // the run above it, so a job listing at its top keeps the rows below (and an open one) in place.
+  // Every job sits in a headed group: a run of several jobs in its own, and the single jobs between
+  // runs in one for each neighbouring origin, in the list's order, keyed by the group above it, so a
+  // job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     if (!ready()) return [];
-    const out: { id: string; run?: Entry; rows: number; singles: Entry[] }[] = [];
+    const out: { id: string; run?: Entry; rows: number; title?: string; singles: Entry[] }[] = [];
     let left = shown();
     for (const e of rows().slice(0, listed())) {
       if (left <= 0) break;
-      const last = out.at(-1);
+      const last = out.at(-1),
+        title = heading(e.jobs[0]);
       if (e.total > 1) out.push({ id: e.id, run: e, rows: left, singles: [] });
-      else if (last && !last.run) last.singles.push(e);
-      else out.push({ id: `singles after ${last?.id ?? "none"}`, rows: left, singles: [e] });
+      else if (last?.title === title) last.singles.push(e);
+      else
+        out.push({ id: `${title} after ${last?.id ?? "none"}`, rows: left, title, singles: [e] });
       left -= e.jobs.length;
     }
     return out;
@@ -186,7 +190,7 @@ export default function QueuePanel(props: { close: () => void }) {
                 <Show
                   when={b().run}
                   fallback={
-                    <Group>
+                    <Group title={b().title}>
                       <For each={b().singles} keyed={(e) => e.id}>
                         {(e) => <JobRow job={e().jobs[0]!} ctx={ctx} drag={drag(e())} />}
                       </For>
