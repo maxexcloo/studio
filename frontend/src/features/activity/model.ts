@@ -2,7 +2,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
-import { duration } from "../../lib/format";
+import { about, duration } from "../../lib/format";
 import { originName } from "../gallery/origins";
 
 /** A clock for countdowns and time left, ticking each second while the calling row is shown. */
@@ -138,12 +138,6 @@ export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
   if (i < 0 || !line[i + by]) return [];
   [line[i], line[i + by]] = [line[i + by], line[i]];
   return newPositions(line);
-}
-
-/** Seconds as a rounded estimate: seconds under a minute, else minutes ("About 40 s"). */
-export function about(seconds: number) {
-  const s = Math.ceil(Math.max(1, seconds) / 5) * 5;
-  return s < 60 ? `About ${s} s` : `About ${Math.round(s / 60)} min`;
 }
 
 /**

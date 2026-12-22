@@ -184,10 +184,8 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttem
 		if old.Status != "failed" && old.Status != "cancelled" {
 			return old, ErrJobState
 		}
-		fresh := store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
-			LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
-			SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
-			RetryAttempts: retryAttempts}
+		fresh := again(old)
+		fresh.RetryAttempts = retryAttempts
 		if !switches {
 			return fresh, nil
 		}
@@ -197,6 +195,13 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttem
 		}
 		return moved, nil
 	})
+}
+
+// again is a finished job's request as a new job.
+func again(old store.Job) store.Job {
+	return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
+		SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}
 }
 
 // RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
@@ -213,10 +218,9 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 			return old, ErrJobState
 		}
 		params["size"], _ = json.Marshal(strconv.Itoa(width*3/4) + "x" + strconv.Itoa(height*3/4))
-		request, _ := json.Marshal(params)
-		return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: request, References: old.References,
-			LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
-			SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}, nil
+		job := again(old)
+		job.Request, _ = json.Marshal(params)
+		return job, nil
 	})
 }
 

@@ -16,7 +16,7 @@ import {
 import { For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
-import { duration } from "../../lib/format";
+import { duration, elapsed } from "../../lib/format";
 import {
   useCancel,
   usePauseGroup,
@@ -35,7 +35,6 @@ import { Progress } from "../../ui/progress";
 import { composerKind, fromJob } from "../composer/draft";
 import { Grip, type Drag } from "./drag";
 import {
-  about,
   failure,
   jobTitle,
   origin,
@@ -152,7 +151,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       (!props.run || props.run.comparison) && !reason() && name(),
       reason(),
       queued() && held() && "Paused",
-      queued() && typical() && about(typical()! / 1000),
+      queued() && typical() && `Usually ${elapsed(typical()!)}`,
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       !props.run && origin(job()),
     ]
@@ -311,7 +310,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             <p class="text-xs text-danger">{failure(job())}</p>
             <Show when={job().retryable && job().requestSummary?.size && outOfMemory(job())}>
               <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
-                Try Again Smaller
+                Retry Smaller
               </Button>
             </Show>
             <Show when={localVideo()}>
