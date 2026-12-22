@@ -54,7 +54,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         if (!l) return (start(), PENDING);
         return l.menus.animate(m, suggest, batch);
       },
-      edit: menu("edit"),
+      // Edit in Composer, once the menus have loaded.
+      edit: Object.assign(menu("edit"), {
+        inComposer: (m: StoreMedia) => loaded()?.menus.edit.inComposer(m) ?? start(),
+      }),
       recreate: menu("recreate"),
       // Whether the item can grow at all, until the menus load taken to be so.
       upscale: Object.assign(menu("upscale"), {

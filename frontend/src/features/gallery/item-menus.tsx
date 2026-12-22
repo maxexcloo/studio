@@ -137,7 +137,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         });
       }),
     ),
-    upscale: useUpscaleMenu(jobs),
+    upscale: useUpscaleMenu(jobs, options.keys === "viewer"),
     edit: useEditMenu({
       options,
       suggestions,

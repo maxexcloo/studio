@@ -13,6 +13,7 @@ import {
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
+import { keyHint } from "../../lib/shortcuts";
 import { ready } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { modelName, useMediaModels, useModels } from "../../queries/models";
@@ -77,9 +78,10 @@ export function useEditMenu(ctx: {
           .catch(noop),
     },
   ];
-  return (m: StoreMedia, suggest = true): MenuItem[] => {
+  const editable = () => media.loaded("image").filter((x) => x.caps.edit);
+  const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
     if (m.kind === "video") return video(m);
-    const editors = media.loaded("image").filter((x) => x.caps.edit);
+    const editors = editable();
     // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
     const inpainters = editors.filter((x) => x.caps.inpaint);
     const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
@@ -128,6 +130,7 @@ export function useEditMenu(ctx: {
         label: "Edit in Composer",
         icon: icon(Pencil),
         disabled: !editors.length,
+        hint: ctx.options.keys === "viewer" ? keyHint("e") : undefined,
         onSelect: () => ctx.editInComposer(m),
       },
       ...(masker
@@ -142,4 +145,7 @@ export function useEditMenu(ctx: {
       reference(m),
     ];
   };
+  /** Edit in Composer, as its row runs it: nothing while no model edits. */
+  const inComposer = (m: StoreMedia) => void (editable().length && ctx.editInComposer(m));
+  return Object.assign(menu, { inComposer });
 }

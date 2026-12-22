@@ -78,6 +78,45 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${image}/file`));
 });
 
+test("The viewer's Upscales menu and U switch between the original and its upscale @shared", async ({
+  page,
+  request,
+}) => {
+  const [image] = (await generate(request, { prompt: unique("A pier upscaled once") })).results;
+  await generate(request, { scale: 2 }, "done", {
+    kind: "upscale",
+    model: "fixture-imagesr",
+    parentId: image!,
+  });
+  const [upscale] = (await (await request.get(`/api/media/${image}/upscales`)).json()) as {
+    id: number;
+  }[];
+  const original = new RegExp(`/api/media/${image}/file`);
+  const upscaled = new RegExp(`/api/media/${upscale!.id}/file`);
+  await open(page, `/images/${image}`);
+  await viewerReady(page);
+  await expect(shownFile(page)).toHaveAttribute("src", upscaled);
+
+  const upscales = page.getByRole("button", { name: "Upscales", exact: true });
+  const pick = async (name: string | RegExp) => {
+    await upscales.click();
+    const entry = page.getByRole("menuitemradio", { name, exact: typeof name === "string" });
+    await (isPhone(page) ? entry.tap() : entry.click());
+  };
+  await expect(upscales).toHaveAttribute("aria-pressed", "true");
+  await pick("Original");
+  await expect(shownFile(page)).toHaveAttribute("src", original);
+  // The menu stays for an item showing its original.
+  await expect(upscales).toHaveAttribute("aria-pressed", "false");
+  await pick(/^Fixture ImageSR · /);
+  await expect(shownFile(page)).toHaveAttribute("src", upscaled);
+
+  await page.keyboard.press("u");
+  await expect(shownFile(page)).toHaveAttribute("src", original);
+  await page.keyboard.press("u");
+  await expect(shownFile(page)).toHaveAttribute("src", upscaled);
+});
+
 test("A clip's Upscale menu offers only the sizes and upscalers that fit it", async ({
   page,
   request,

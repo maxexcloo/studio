@@ -70,9 +70,10 @@ export function Split(props: {
   // Measured once per press: a read per move would restyle after each move's write.
   const move = (e: PointerEvent) => setAt(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
   const keys = (e: KeyboardEvent) => {
+    const step = e.shiftKey ? 0.1 : 0.02;
     const to = {
-      ArrowLeft: at() - 0.05,
-      ArrowRight: at() + 0.05,
+      ArrowLeft: at() - step,
+      ArrowRight: at() + step,
       PageUp: at() - 0.25,
       PageDown: at() + 0.25,
       Home: 0,
@@ -147,6 +148,7 @@ export function Split(props: {
           if (dividing) move(e);
         }}
         onPointerMove={drag}
+        onDblClick={() => setAt(0.5)}
         onLostPointerCapture={(e) => fingers.delete(e.pointerId)}
       >
         <div class="size-full origin-top-left" style={{ transform: zoomed() }}>
