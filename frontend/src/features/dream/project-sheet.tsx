@@ -15,6 +15,7 @@ import {
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
+import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
@@ -140,58 +141,60 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       </Show>
       <section class="space-y-2">
         <h3 class="text-xs text-muted">Results</h3>
-        <div class="grid grid-cols-4 gap-1">
-          <For
-            each={items()}
-            keyed={(m) => m.id}
-            fallback={
-              <Empty compact class="col-span-4">
-                No results yet.
-              </Empty>
-            }
-          >
-            {(m) => (
-              <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
-                <a
-                  href={openViewer.href(
-                    m(),
-                    items().map((i) => i.id),
-                  )}
-                  onClick={(e) =>
-                    follow(e, () =>
-                      openViewer(
-                        m(),
-                        items().map((i) => i.id),
-                      ),
-                    )
-                  }
-                  draggable="false"
-                  aria-label="Open Result"
-                  class="block size-full outline-none focus-visible:status-focused"
-                >
-                  <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
-                </a>
-                <Show when={scores().get(m().id) !== undefined}>
-                  <span class="pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media tabular-nums">
-                    {scores().get(m().id)}/10
-                  </span>
-                </Show>
-                <TileThumbs item={m()} onStar={noop} onHide={noop} quiet />
-              </div>
-            )}
-          </For>
-        </div>
-        <Show when={results.hasNextPage}>
-          <div class="flex justify-center">
-            <Button
-              variant="secondary"
-              disabled={results.isFetchingNextPage}
-              onClick={() => void results.fetchNextPage()}
+        <Guard compact what="the results">
+          <div class="grid grid-cols-4 gap-1">
+            <For
+              each={items()}
+              keyed={(m) => m.id}
+              fallback={
+                <Empty compact class="col-span-4">
+                  No results yet.
+                </Empty>
+              }
             >
-              Load More
-            </Button>
+              {(m) => (
+                <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
+                  <a
+                    href={openViewer.href(
+                      m(),
+                      items().map((i) => i.id),
+                    )}
+                    onClick={(e) =>
+                      follow(e, () =>
+                        openViewer(
+                          m(),
+                          items().map((i) => i.id),
+                        ),
+                      )
+                    }
+                    draggable="false"
+                    aria-label="Open Result"
+                    class="block size-full outline-none focus-visible:status-focused"
+                  >
+                    <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
+                  </a>
+                  <Show when={scores().get(m().id) !== undefined}>
+                    <span class="pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media tabular-nums">
+                      {scores().get(m().id)}/10
+                    </span>
+                  </Show>
+                  <TileThumbs item={m()} onStar={noop} onHide={noop} quiet />
+                </div>
+              )}
+            </For>
           </div>
-        </Show>
+          <Show when={results.hasNextPage}>
+            <div class="flex justify-center">
+              <Button
+                variant="secondary"
+                disabled={results.isFetchingNextPage}
+                onClick={() => void results.fetchNextPage()}
+              >
+                Load More
+              </Button>
+            </div>
+          </Show>
+        </Guard>
       </section>
       <ProjectChanges project={p()} />
     </div>
