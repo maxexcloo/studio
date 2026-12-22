@@ -10,7 +10,6 @@ const SECTIONS = [
   ["notifications", "Notifications"],
   ["configuration", "Configuration"],
   ["studio-models", "Models"],
-  ["model-policy", "Model Policy"],
   ["workers", "Workers"],
   ["usage", "Usage"],
   ["performance", "Performance"],
@@ -35,8 +34,9 @@ test("A link to Defaults, which Models took in, opens Models @shared", async ({ 
   await open(page, "/settings/defaults");
   await expect(page).toHaveURL(/\/settings\/models$/);
   await expect(page.getByText("Image Count", { exact: true }).first()).toBeVisible();
-  await open(page, "/settings/studio-defaults");
+  await open(page, "/settings/model-policy");
   await expect(page).toHaveURL(/\/settings\/studio-models$/);
+  await expect(page.getByRole("heading", { name: "Uncensored Models", level: 3 })).toBeVisible();
 });
 
 test("Settings lists You and Admin and switches between sections @shared", async ({ page }) => {

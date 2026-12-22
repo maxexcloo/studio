@@ -1,6 +1,10 @@
 import { For, Show } from "solid-js";
 
-import { MAX_CHAT_INSTRUCTIONS, type StoreWorkDefaults } from "../../../api/types.gen";
+import {
+  MAX_CHAT_INSTRUCTIONS,
+  type StoreProvider,
+  type StoreWorkDefaults,
+} from "../../../api/types.gen";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/admin";
 import { modelName, useModels } from "../../../queries/models";
@@ -15,6 +19,7 @@ import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
+import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { Placed } from "./configuration";
 import { DefaultRows, ModelRows } from "./default-rows";
@@ -78,7 +83,7 @@ const GROUPS: Record<string, string> = {
   "plugins.dream": "Dream",
 };
 
-/** Settings › Admin › Models: what everyone's new work starts with until they choose their own, then Studio's other model settings. */
+/** Settings › Admin › Models: what everyone's new work starts with until they choose their own, Studio's other model settings, then the models kept to people with Uncensored Models access. */
 export function StudioModels() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
@@ -100,15 +105,47 @@ export function StudioModels() {
           const [block, plugin] = key.split(".");
           return GROUPS[block === "plugins" ? `plugins.${plugin}` : block] ?? "Other";
         }}
+        rows={(group) => group === "Dream" && <DreamProviders />}
       />
+      <ModelPolicy />
     </>
+  );
+}
+
+/** Where Dream makes images and videos, beside Dream's models while Cloud runs too. */
+function DreamProviders() {
+  const me = useMe();
+  const work = useStudioDefaults();
+  const save = useSaveWorkDefaults();
+  const provider = (label: string, key: "dreamImageProvider" | "dreamVideoProvider") => (
+    <Row
+      label={label}
+      hint={`Where Dream makes its ${label.toLowerCase()}: on Radiance or in the cloud.`}
+      stack
+    >
+      <Segmented<StoreProvider>
+        label={label}
+        value={work.data![key]}
+        onChange={(value) => save.mutate({ ...work.data!, [key]: value })}
+        options={[
+          { value: "radiance", label: "Radiance" },
+          { value: "cloud", label: "Cloud" },
+        ]}
+      />
+    </Row>
+  );
+  return (
+    <Show when={work.data && hasPlugin(me, "cloud")}>
+      {provider("Images", "dreamImageProvider")}
+      {provider("Videos", "dreamVideoProvider")}
+    </Show>
   );
 }
 
 const POLICY_KINDS = new Set(["image", "video", "audio", "chat"]);
 
-/** Model Policy: which local generation and chat models are restricted to people with Uncensored Models access. */
-export function ModelPolicy() {
+/** Which local generation and chat models are restricted to people with Uncensored Models access. */
+function ModelPolicy() {
   const admin = useAdmin();
   const models = useModels();
   const change = useAdminChange();
