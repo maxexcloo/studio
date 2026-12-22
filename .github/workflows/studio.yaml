@@ -259,7 +259,7 @@ jobs:
       - env:
           PROJECT: ${{ matrix.project }}
           WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
-        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"} --retries 0 --repeat-each 25 top-tap.spec.ts:118 gallery.spec.ts:34 cloud-models.spec.ts:9 first-paint.spec.ts:7 settings-close.spec.ts:46
+        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"} --retries 0 --repeat-each 25 top-tap.spec.ts:118 gallery.spec.ts:34 cloud-models.spec.ts:9 first-paint.spec.ts:7 settings-close.spec.ts:46 gallery-tiles.spec.ts:145 iterate.spec.ts:338
       - name: Check Server Contract
         if: matrix.project == 'desktop'
         env:
