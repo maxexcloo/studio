@@ -11,8 +11,8 @@ import { Slider } from "../../ui/slider";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { composer, draft, updateDraft } from "./draft";
-import { lengths, qualityLabel } from "./profile";
+import { composer, draft, updateDraft, type Draft } from "./draft";
+import { lengths, qualityLabel, rebalanceLabel } from "./profile";
 import { useCount, useCurrent, useStandardLength } from "./submit";
 import { UpscaleAfter } from "./upscale-after";
 
@@ -159,7 +159,10 @@ export function SettingsChip() {
     value === standard ? undefined : value;
   const steps = () => caps().defaultSteps ?? 20;
   const tuned = () =>
-    draft().steps !== undefined || draft().guidance !== undefined || !!draft().sampler;
+    draft().steps !== undefined ||
+    draft().guidance !== undefined ||
+    !!draft().sampler ||
+    draft().rebalance !== undefined;
   const quality = () => current()?.qualities?.[0];
   const differs = () =>
     !!draft().seed ||
@@ -181,6 +184,7 @@ export function SettingsChip() {
             steps: undefined,
             guidance: undefined,
             sampler: undefined,
+            rebalance: undefined,
             transparent: false,
             seed: "",
             upscale: false,
@@ -263,6 +267,25 @@ export function SettingsChip() {
                     }
                   />
                 </Labelled>
+              </Show>
+              <Show when={caps().rebalance}>
+                {(values) => (
+                  <Labelled label="Rebalance">
+                    <Select
+                      label="Rebalance"
+                      value={String(draft().rebalance ?? "")}
+                      options={[
+                        { value: "", label: "Default" },
+                        ...values().map((v) => ({ value: String(v), label: rebalanceLabel(v) })),
+                      ]}
+                      onChange={(v) =>
+                        updateDraft({
+                          rebalance: values().find((r) => String(r) === v) as Draft["rebalance"],
+                        })
+                      }
+                    />
+                  </Labelled>
+                )}
               </Show>
               <div class="flex items-end gap-2">
                 <TextField

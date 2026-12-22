@@ -233,6 +233,10 @@ export const clipReferences = (
 export const roleOf = (slot: string) =>
   slot.startsWith("Start") ? "start" : slot.startsWith("End") ? "end" : "reference";
 
+/** A rebalance value as a model's card lists it: Off, On or a preset's name. */
+export const rebalanceLabel = (v: unknown) =>
+  v === true ? "On" : v === false ? "Off" : String(v).charAt(0).toUpperCase() + String(v).slice(1);
+
 /** "2K" for "2k"; video resolutions read as written. */
 export const resolutionLabel = (r: string) => r.replace(/k$/, "K");
 
