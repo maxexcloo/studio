@@ -27,19 +27,19 @@ export function PersonSettings(props: {
       title={`${props.account.name}'s Settings`}
       size="xl"
     >
-      {/* Two columns on desktop, so the dialog fits the window without a long scroll. */}
+      {/* Likes sit beside Dislikes on desktop, so the dialog fits the window without a long scroll. */}
       <div class="grid items-start gap-4 md:grid-cols-2">
-        <Show when={work.data}>
-          {(value) => (
-            <DefaultsGroup
-              title="Generation"
-              models
-              value={value()}
-              onChange={(patch) => saveWork.mutate(patch)}
-            />
-          )}
-        </Show>
-        <div class="space-y-4">
+        <div class="space-y-4 md:col-span-2">
+          <Show when={work.data}>
+            {(value) => (
+              <DefaultsGroup
+                title="Generation"
+                models
+                value={value()}
+                onChange={(patch) => saveWork.mutate(patch)}
+              />
+            )}
+          </Show>
           <Show when={dream.data}>
             {(state) => (
               <Group title="Dream">
@@ -52,15 +52,15 @@ export function PersonSettings(props: {
               </Group>
             )}
           </Show>
-          <Show when={taste.data}>
-            {(value) => (
-              <TastePreferences
-                prefs={value().preferences}
-                onSave={(patch) => saveTaste.mutate(patch)}
-              />
-            )}
-          </Show>
         </div>
+        <Show when={taste.data}>
+          {(value) => (
+            <TastePreferences
+              prefs={value().preferences}
+              onSave={(patch) => saveTaste.mutate(patch)}
+            />
+          )}
+        </Show>
       </div>
     </Modal>
   );

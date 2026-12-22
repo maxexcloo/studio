@@ -149,7 +149,7 @@ function Fields() {
   );
   return (
     // Two columns on desktop, so the dialog fits the window without a long scroll.
-    <div class="grid items-start gap-x-8 gap-y-1 px-2 md:grid-cols-2">
+    <div class="grid items-start gap-x-8 gap-y-1 px-2 md:grid-cols-[5fr_6fr]">
       <div class="space-y-1">
         <Show
           when={!state.data.locked?.includes("paused")}
