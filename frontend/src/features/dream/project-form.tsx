@@ -126,7 +126,7 @@ export function ProjectForm(props: {
     if (props.accept) {
       props.accept(input);
       props.onClose();
-    } else save.mutate({ id: p && "id" in p ? p.id : undefined, input });
+    } else save.mutate({ id: (p as DreamProject | undefined)?.id, input });
   };
   const title = () =>
     props.accept ? "Edit Suggestion" : existing() ? "Edit Project" : "New Project";

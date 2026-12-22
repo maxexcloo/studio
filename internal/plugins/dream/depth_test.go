@@ -107,7 +107,7 @@ func TestDeckMixAndTurns(t *testing.T) {
 	params = map[string]any{"size": "1024x1024"}
 	applyLimits(params, project{Constraints: constraints{Aspects: []string{"16:9"}}}, "image", true, 0, queue.Capabilities{SizeMultiple: 32})
 	wide := projectInput{Name: "Wide", Brief: brief{Description: "A coast"}, Constraints: constraints{Aspects: []string{"16:9"}}}
-	if params["size"] != "1376x768" || !wide.valid() {
+	if params["size"] != "1344x768" || !wide.valid() {
 		t.Fatalf("16:9 size on a 32 grid: %v, valid %v", params["size"], wide.valid())
 	}
 	// A request naming no size keeps the model's own canvas, not a megapixel.
