@@ -222,7 +222,7 @@ export function useItemJobs(options: Options) {
   /**
    * Upscales an item. A clip takes the size its upscaler can make of it (the largest when the size
    * asked for doesn't fit), on the upscaler asked for if it makes one, else the first that does; an
-   * image takes a scale or target, Largest being a clip's alone.
+   * image takes a scale or a target above its long side, else 2×.
    */
   const upscale = (m: StoreMedia, size: Size = { scale: 2 }, model?: string) => {
     if (m.kind === "video") {
@@ -241,7 +241,11 @@ export function useItemJobs(options: Options) {
       kind: "upscale",
       model: model ?? choices.engine(false),
       parentId: m.id,
-      request: "largest" in size ? { scale: 2 } : size,
+      // A remembered long side the image already reaches makes nothing larger, so it runs as 2×.
+      request:
+        "largest" in size || ("target" in size && size.target <= Math.max(m.width, m.height))
+          ? { scale: 2 }
+          : size,
     });
   };
   return {

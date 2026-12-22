@@ -6,6 +6,9 @@ export type Fit = { scale: number; width: number; height: number };
 
 type Dimensions = { width: number; height: number };
 
+/** A long side named as the composer names sizes: 2048 px reads 2K. */
+export const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
+
 export const sizeKey = (s: Size) =>
   "largest" in s ? "largest" : "scale" in s ? `${s.scale}x` : String(s.target);
 export const sizeOf = (key: string | undefined): Size =>

@@ -8,10 +8,8 @@ import { Labelled } from "../../ui/group";
 import { type Choice, Select } from "../../ui/select";
 import { SwitchRow } from "../../ui/switch";
 import { useItemChoices } from "../gallery/item-jobs";
+import { edgeLabel } from "../gallery/upscale-sizes";
 import { draft, updateDraft } from "./draft";
-
-/** A long side named as the composer names sizes: 2048 px reads 2K. */
-const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
 /** The upscaler and size a draft's upscale uses: the draft's own, else the account's upscale choices. */
 export function useUpscaleAfter() {
@@ -22,13 +20,9 @@ export function useUpscaleAfter() {
     engines().find((e) => e.id === draft().upscaleModel) ??
     engines().find((e) => e.id === choices.engine(false));
   const sizes = (): Choice[] => [
-    { value: "2x", label: "2×", section: "Scale" },
+    { value: "2x", label: "2×" },
     { value: "4x", label: "4×" },
-    ...(engine()?.targets ?? []).map((t, i) => ({
-      value: String(t),
-      label: `To ${edgeLabel(t)}`,
-      section: i ? undefined : "Size",
-    })),
+    ...(engine()?.targets ?? []).map((t) => ({ value: String(t), label: `To ${edgeLabel(t)}` })),
   ];
   const size = () =>
     [draft().upscaleSize, choices.size()].find((s) => sizes().some((o) => o.value === s)) ?? "2x";

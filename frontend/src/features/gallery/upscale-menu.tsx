@@ -10,10 +10,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { openUpscaleCompare, useUpscaleNames } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { resultSize, videoFits } from "./upscale-sizes";
-
-/** A long side named as the composer names sizes: 2048 px reads 2K. */
-const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
+import { edgeLabel, resultSize, videoFits } from "./upscale-sizes";
 
 /**
  * An item's Upscale menu: a model that upscales at once, or Choose Models… for several; the size
@@ -27,12 +24,13 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     upscaleNames = useUpscaleNames(),
     show = useShowUpscale();
   const dims = (d: { width: number; height: number }) => `${d.width}×${d.height}`;
+  // The first size is ticked while the remembered one isn't offered, as it then runs.
   const sizeItems = (sizes: [string, string, string?][]): MenuItem[] =>
     sizes.map(([key, label, hint], i) => ({
       section: i ? undefined : "Size",
       label,
       hint,
-      checked: choices.size() === key,
+      checked: sizes.some(([k]) => k === choices.size()) ? choices.size() === key : !i,
       keepOpen: true,
       onSelect: () => choices.setSize(key),
     }));
