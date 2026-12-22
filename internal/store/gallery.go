@@ -540,10 +540,11 @@ type GallerySet struct {
 	// Title is the set's own title, when it has one.
 	Title string `json:"title,omitempty"`
 	// Run is the name its origin finds the set by, such as a chat turn's "conversation:turn".
-	Run      string `json:"run,omitempty"`
-	Members  int    `json:"members"`
-	HasVideo bool   `json:"hasVideo"`
-	Latest   int64  `json:"latest"`
+	Run string `json:"run,omitempty"`
+	// Members counts the set's items the gallery lists by default, of the filter's kind if it names one.
+	Members  int   `json:"members"`
+	HasVideo bool  `json:"hasVideo"`
+	Latest   int64 `json:"latest"`
 	// Cover is the newest visible item, the first the set's media list shows.
 	Cover int64 `json:"cover,omitempty"`
 	// Origin, OriginRef, OriginDetail and Model are the earliest item's, as on Media.
@@ -579,16 +580,17 @@ func setsFrom(account int64, filter GalleryFilter) (string, []any) {
 		append([]any{account}, args...)
 }
 
-// Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their counts, times
-// and covers are the whole set's visible items, which the sets table keeps.
+// Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their times and covers
+// are the whole set's visible items, which the sets table keeps.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	from, args := setsFrom(account, filter)
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
-		sets.members, EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
+		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`),
+		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
 		`+from+`
-		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{filter.Kind, filter.Kind}, args...), limit, offset)...)
 	if err != nil {
 		return nil, err
 	}
