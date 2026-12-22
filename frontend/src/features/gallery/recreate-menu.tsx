@@ -142,6 +142,8 @@ export function useRecreateMenu(ctx: {
         label: "Recreate in Composer",
         icon: icon(Repeat2),
         hint: ctx.keys ? keyHint("p") : undefined,
+        // An uploaded clip has no text or settings to take there.
+        disabled: m.kind === "audio" && !m.prompt,
         onSelect: () => ctx.recreateInComposer(m),
       },
       ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()

@@ -387,7 +387,10 @@ test("Imported audio lists under Audio's Uploads and plays in the viewer @shared
   await expect(page).toHaveURL(new RegExp(`/audio/${id}$`));
   await expect(page.locator(`video[src$="/api/media/${id}/file"]`)).toBeAttached();
   await expect(action(page, "Like")).toBeVisible();
-  await expect(action(page, "Recreate")).toHaveCount(0);
+  // It has no text to run again, so Recreate's rows are greyed.
+  await expect(action(page, "Animate")).toHaveCount(0);
+  await action(page, "Recreate").click();
+  await expect(page.getByRole("menuitem", { name: "Run Again", exact: true })).toBeDisabled();
 });
 
 test("Failed and waiting work stay out of the gallery @shared", async ({ page, request }) => {
