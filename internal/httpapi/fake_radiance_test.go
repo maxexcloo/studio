@@ -249,10 +249,12 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
 		t.Fatalf("estimate should halve the steps of a 4 s run and keep two results in parallel: %+v", got)
 	}
-	// A waiting job is ahead of the next one, for as long as its model usually runs.
+	// A waiting job is ahead of the next one, for as long as its model usually runs; Chat's waits
+	// behind a direct run.
 	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
-			VALUES (?,'image','fixture-image','{"num_inference_steps":20}','queued',0,0)`, me.ID)
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,origin,created_at,updated_at)
+			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','queued','composer',0,0),
+			       (?1,'image','fixture-image','{"num_inference_steps":20}','queued','chat',0,0)`, me.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)

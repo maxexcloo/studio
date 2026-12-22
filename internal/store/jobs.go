@@ -125,6 +125,15 @@ func (j Job) Tier() int {
 	return 0
 }
 
+// Jumps reports whether the job starts before a waiting one however long that has waited: an earlier
+// tier, or an image against a video of its own tier.
+func (j Job) Jumps(waiting Job) bool {
+	if j.Tier() != waiting.Tier() {
+		return j.Tier() < waiting.Tier()
+	}
+	return j.Kind != "video" && waiting.Kind == "video"
+}
+
 const jobTier = `CASE WHEN origin='composer' AND origin_ref<>'' THEN 1 WHEN origin IN ('chat','mcp') THEN 2 WHEN origin='dream' THEN 3 ELSE 0 END`
 
 // JobResult is a result a job made, with what a thumbnail needs to show it.
