@@ -1,23 +1,51 @@
+import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { count, dayLabel, resets } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
+import { queryClient } from "../../../queries/client";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
 import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
+import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { originName } from "../../gallery/origins";
 
-/** Usage: results by model, then by origin, over a period, then cloud quota and credit while Cloud runs. */
+type Sort = "failed" | "name" | "results" | "time";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "failed", label: "Failed", order: ["Most First", "Fewest First"] }],
+  [{ value: "time", label: "GPU Time", order: ["Longest First", "Shortest First"] }],
+  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "results", label: "Results", order: ["Most First", "Fewest First"] }],
+];
+const KINDS: Record<string, string> = {
+  audio: "Audio",
+  image: "Images",
+  upscale: "Upscales",
+  video: "Videos",
+};
+/** "2 h 5 min", "4 min" or "12 s". */
+function long(ms: number) {
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** Usage: results by model and kind, then by origin, over a period, then cloud quota and credit while Cloud runs. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
+  const [sort, setSort] = createSignal<Sort>("results");
+  const [reversed, setReversed] = createSignal(false);
   const me = useMe();
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
@@ -25,26 +53,49 @@ export default function Usage() {
   const rows = createMemo(() => {
     const by = new Map<
       string,
-      { outputs: number; starred: number; marked: number; failed: number }
+      {
+        model: string;
+        kind: string;
+        outputs: number;
+        starred: number;
+        marked: number;
+        failed: number;
+        // Time on Radiance's GPUs; the cloud's isn't GPU time here.
+        ms: number;
+      }
     >();
     for (const u of usage.data ?? []) {
-      const t = by.get(u.model) ?? {
+      const key = `${u.kind}\n${u.model}`;
+      const t = by.get(key) ?? {
+        model: u.model,
+        kind: u.kind,
         outputs: 0,
         starred: 0,
         marked: 0,
         failed: 0,
+        ms: 0,
       };
-      by.set(u.model, {
+      by.set(key, {
+        ...t,
         outputs: t.outputs + u.outputs,
         starred: t.starred + u.starred,
         marked: t.marked + u.marked,
         failed: t.failed + u.failed,
+        ms: t.ms + (u.provider === "cloud" ? 0 : u.milliseconds),
       });
     }
     const name = (id: string) => modelName(models.data, id);
-    return [...by]
-      .map(([model, t]) => ({ model, ...t }))
-      .sort((a, b) => b.outputs - a.outputs || name(a.model).localeCompare(name(b.model)));
+    const names = (a: { model: string }, b: { model: string }) =>
+      name(a.model).localeCompare(name(b.model));
+    const most = (of: (r: { outputs: number; failed: number; ms: number }) => number) =>
+      [...by.values()].sort((a, b) => of(b) - of(a) || names(a, b));
+    const sorted = {
+      failed: () => most((r) => r.failed),
+      name: () => [...by.values()].sort(names),
+      results: () => most((r) => r.outputs),
+      time: () => most((r) => r.ms),
+    }[sort()]();
+    return reversed() ? sorted.reverse() : sorted;
   });
   const most = () => Math.max(1, ...rows().map((r) => r.outputs));
   const origins = createMemo(() => {
@@ -67,21 +118,36 @@ export default function Usage() {
       <Group
         title="By Model"
         action={
-          <Segmented
-            label="Period"
-            value={days()}
-            onChange={setDays}
-            options={[
-              {
-                value: "7",
-                label: <span class="whitespace-nowrap">7 Days</span>,
-              },
-              {
-                value: "30",
-                label: <span class="whitespace-nowrap">30 Days</span>,
-              },
-            ]}
-          />
+          <>
+            <SortMenu
+              groups={SORTS}
+              value={sort()}
+              onChange={setSort}
+              descending={reversed()}
+              onDescending={setReversed}
+              fallback="results"
+            />
+            <Button
+              variant="ghost"
+              label="Refresh"
+              onClick={() => {
+                void usage.refetch();
+                for (const q of [cloudQueries.credits(), cloudQueries.usage()])
+                  void queryClient.refetchQueries({ queryKey: q.queryKey });
+              }}
+            >
+              <Icon of={RefreshCw} />
+            </Button>
+            <Segmented
+              label="Period"
+              value={days()}
+              onChange={setDays}
+              options={["7", "30", "90"].map((value) => ({
+                value,
+                label: <span class="whitespace-nowrap">{value} Days</span>,
+              }))}
+            />
+          </>
         }
       >
         <Row label="Account" stack>
@@ -100,21 +166,27 @@ export default function Usage() {
         </Row>
         <For
           each={rows()}
-          keyed={(r) => r.model}
+          keyed={(r) => `${r.kind}\n${r.model}`}
           fallback={<Empty>No results in this period.</Empty>}
         >
           {(r) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span class="truncate">{modelName(models.data, r().model)}</span>
-                <span class="text-muted tabular-nums">
+                <span class="min-w-0">
+                  <span class="block truncate">{modelName(models.data, r().model)}</span>
+                  <span class="block truncate text-xs text-muted tabular-nums">
+                    {KINDS[r().kind] ?? r().kind}
+                    {r().ms ? ` · ${long(r().ms)} GPU` : ""}
+                  </span>
+                </span>
+                <span class="shrink-0 text-muted tabular-nums">
                   {count(r().outputs, "result")}
                   {r().marked ? ` · ${Math.round((r().starred / r().marked) * 100)}% liked` : ""}
                   {r().failed ? ` · ${r().failed} failed` : ""}
                 </span>
               </div>
               <Meter
-                label={`${modelName(models.data, r().model)} Results`}
+                label={`${modelName(models.data, r().model)} ${KINDS[r().kind] ?? r().kind} Results`}
                 value={r().outputs}
                 max={most()}
               />
