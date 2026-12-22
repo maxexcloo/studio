@@ -145,8 +145,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 		withoutUnwanted(params, lean)
 		fits := func(stack []string) bool {
-			ok, _ := s.Radiance.LoRAFits(ctx, memberModel, stack...)
-			return ok
+			ok, known := s.Radiance.LoRAFits(ctx, memberModel, stack...)
+			return ok || !known
 		}
 		fitLoRAs(params, loras, prompt, families[memberModel], fits)
 		params["prompt"] = prompt

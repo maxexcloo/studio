@@ -665,10 +665,11 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map
 	return scores, rows.Err()
 }
 
-// loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
-// account that may not use them: of an open model those Radiance applies, and of a closed one those
-// it has said it applies, since asking would open it. A pause or any change to the account's Dream
-// since version stops it between asks with errConflict.
+// loraCatalogue reads the LoRAs Radiance lists for each model, without the uncensored ones for an
+// account that may not use them and those Radiance has said the model doesn't apply. It says so
+// only of an open model, and Dream mostly writes while its models are closed, so a LoRA it hasn't
+// judged is offered. A pause or any change to the account's Dream since version stops it between
+// asks with errConflict.
 func (s *service) loraCatalogue(ctx context.Context, a store.Account, version int64, models []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	if !a.Access.Features["loras"] {
@@ -701,10 +702,6 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, version in
 		if !s.running(ctx, a.ID, version) {
 			return nil, errConflict
 		}
-		if !s.Radiance.Open(ctx, model) {
-			out[model] = slices.DeleteFunc(s.Radiance.KnownLoRAs(ctx, model), func(name string) bool { return restricted[name] })
-			continue
-		}
 		raw, err := s.Radiance.LoRAs(ctx, model)
 		if err != nil {
 			continue
@@ -720,7 +717,7 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, version in
 			if !s.running(ctx, a.ID, version) {
 				return nil, errConflict
 			}
-			if fits, _ := s.Radiance.LoRAFits(ctx, model, entry.ID); fits {
+			if fits, known := s.Radiance.LoRAFits(ctx, model, entry.ID); fits || !known {
 				out[model] = append(out[model], entry.ID)
 			}
 		}
@@ -751,7 +748,7 @@ func suited(catalogue map[string][]string, k library.LoRAs) map[string][]string 
 }
 
 // fitLoRAs leaves out of a request's LoRAs those that make no sense together for its prompt or
-// that Radiance hasn't confirmed the model applies (fits), keeping each entry as it was written; a
+// that Radiance says the model doesn't apply (fits), keeping each entry as it was written; a
 // model without a family, which Dream gives only one that takes LoRAs, takes none.
 func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fits func([]string) bool) {
 	if family == "" {

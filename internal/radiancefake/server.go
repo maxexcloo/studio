@@ -121,9 +121,11 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 }
 
 type card struct {
-	ID           string         `json:"id"`
-	Object       string         `json:"object"`
-	State        string         `json:"state"`
+	ID     string `json:"id"`
+	Object string `json:"object"`
+	State  string `json:"state"`
+	// Created is when the model opened, which only an open model's card says.
+	Created      int64          `json:"created,omitempty"`
 	Capabilities map[string]any `json:"capabilities,omitempty"`
 	// MaxModelLen is a text model's context in tokens, as Radiance's cold and resident cards say.
 	MaxModelLen int      `json:"max_model_len,omitempty"`
@@ -161,11 +163,16 @@ var models = []card{
 	{ID: PoolRefs, Object: "model", State: "cold", Capabilities: map[string]any{"image_generation": true, "image_edit": true, "image_max_ref_images": 8}},
 }
 
+var opened = time.Now().Unix()
+
 func modelCatalogue(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	cards := slices.Concat(models, restorationCards, audioCards, []card{maskCard})
 	for i := range cards {
 		if cards[i].ID == ChatModel && chatLoad != nil {
 			cards[i].State = chatLoad.current()
+		}
+		if cards[i].State == "resident" {
+			cards[i].Created = opened
 		}
 	}
 	id := r.PathValue("id")

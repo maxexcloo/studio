@@ -377,8 +377,8 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 // LoRAFits reports whether adapters apply to a model together, each exactly within its adapter
 // slots: their ranks must sum within the card's max_lora_rank, which needs no open model, and
 // Radiance's /v1/loras/validate must accept them on the open model, which is never opened just to
-// ask. known is false while neither can say. What Radiance says is kept in Fits until its build or
-// the model's card changes.
+// ask. known is false while neither can say. What Radiance says is kept in Fits, for the model
+// open or closed, until its build or the model's adapter slots change.
 func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (fits, known bool) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -423,29 +423,10 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 	return fits, true
 }
 
-// KnownLoRAs are the adapters Radiance has said a model applies alone, under its build and the
-// model's card now, without asking it again.
-func (c *Client) KnownLoRAs(ctx context.Context, model string) []string {
-	basis, err := c.fitBasis(ctx)
-	if err != nil || c.Fits == nil {
-		return nil
-	}
-	names, err := c.Fits.FittingLoRAs(ctx, model, basis.stamps[model])
-	if err != nil {
-		return nil
-	}
-	return names
-}
-
-// Open reports whether a model is open in Radiance, where asking about its adapters costs nothing.
-func (c *Client) Open(ctx context.Context, model string) bool {
-	basis, err := c.fitBasis(ctx)
-	return err == nil && basis.open[model]
-}
-
 // fitBasis is Radiance's build and cards as LoRAFits reads them: each model's stamp, its build
-// and its card but for its state, and which models are open. One read serves a pass's answers for
-// fitFresh.
+// and its card's adapter slots, and which models are open. The rest of a card is left out of the
+// stamp because an open model's card differs from its closed one. One read serves a pass's answers
+// for fitFresh.
 type fitBasis struct {
 	read   time.Time
 	stamps map[string]string
@@ -469,19 +450,27 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 	if err != nil {
 		return basis, err
 	}
-	var cards struct{ Data []map[string]json.RawMessage }
+	var cards struct {
+		Data []struct {
+			ID           string `json:"id"`
+			State        string `json:"state"`
+			Capabilities struct {
+				MaxLoRAs    int `json:"max_loras"`
+				MaxLoRARank int `json:"max_lora_rank"`
+			} `json:"capabilities"`
+			Metadata struct {
+				LoRABaseModels []string `json:"lora_base_models"`
+			} `json:"metadata"`
+		} `json:"data"`
+	}
 	if err := json.Unmarshal(raw, &cards); err != nil {
 		return basis, err
 	}
 	basis = fitBasis{read: time.Now(), stamps: map[string]string{}, open: map[string]bool{}}
 	for _, card := range cards.Data {
-		var id, state string
-		_ = json.Unmarshal(card["id"], &id)
-		_ = json.Unmarshal(card["state"], &state)
-		delete(card, "state")
-		listed, _ := json.Marshal(card)
-		sum := sha256.Sum256(append([]byte(version+"\x00"), listed...))
-		basis.stamps[id], basis.open[id] = hex.EncodeToString(sum[:]), state == "resident"
+		slots, _ := json.Marshal([]any{version, card.Capabilities.MaxLoRAs, card.Capabilities.MaxLoRARank, card.Metadata.LoRABaseModels})
+		sum := sha256.Sum256(slots)
+		basis.stamps[card.ID], basis.open[card.ID] = hex.EncodeToString(sum[:]), card.State == "resident"
 	}
 	c.mu.Lock()
 	c.basis = basis

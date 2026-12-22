@@ -28,16 +28,3 @@ func (s *Store) SaveLoRAFit(ctx context.Context, model, loras, stamp string, fit
 		return err
 	})
 }
-
-// FittingLoRAs are the adapters Radiance said a model applies alone under stamp.
-func (s *Store) FittingLoRAs(ctx context.Context, model, stamp string) ([]string, error) {
-	rows, err := s.read.QueryContext(ctx, "SELECT loras FROM lora_fits WHERE model=? AND stamp=? AND fits=1 AND instr(loras,char(0))=0 ORDER BY loras", model, stamp)
-	if err != nil {
-		return nil, err
-	}
-	return Collect(rows, func(rows *sql.Rows) (string, error) {
-		var name string
-		err := rows.Scan(&name)
-		return name, err
-	})
-}
