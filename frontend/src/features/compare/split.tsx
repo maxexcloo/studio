@@ -130,11 +130,8 @@ export function Split(props: {
         <span class="truncate">{props.rightLabel}</span>
       </div>
       <div
-        ref={(el) => {
-          box = el;
-          // Solid's own wheel listener may be passive, which couldn't keep the page from zooming.
-          el.addEventListener("wheel", wheel, { passive: false });
-        }}
+        ref={box}
+        onWheel={wheel}
         class="relative min-h-0 flex-1 touch-none overflow-hidden bg-shade select-none"
         onPointerDown={(e) => {
           box.setPointerCapture(e.pointerId);
