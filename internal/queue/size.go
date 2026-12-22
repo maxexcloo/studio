@@ -115,6 +115,25 @@ func (q *Queue) frameVideo(ctx context.Context, account int64, job store.Job, pa
 	params["target"], _ = json.Marshal(map[string]string{"aspect_ratio": aspectOf(picture.Width, picture.Height)})
 }
 
+// frameEdit reshapes the default size a hook gave an image edit to its last picture, as Radiance
+// frames an edit that names no size.
+func (q *Queue) frameEdit(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) {
+	var size string
+	if job.Route() != "image" || len(job.References) == 0 || json.Unmarshal(params["size"], &size) != nil {
+		return
+	}
+	width, height := radiance.Size(size)
+	picture, err := q.db.Media(ctx, account, job.References[len(job.References)-1].ID)
+	if err != nil || picture.Width <= 0 || picture.Height <= 0 || width <= 0 || height <= 0 {
+		return
+	}
+	card, _, err := q.knownCard(ctx, job.Model)
+	if err != nil {
+		return
+	}
+	params["size"], _ = json.Marshal(ModelCapabilities(card).Fit(float64(picture.Width)/float64(picture.Height), width*height))
+}
+
 // aspectOf reads a shape as Radiance's w:h, in lowest terms.
 func aspectOf(width, height int) string {
 	d := width

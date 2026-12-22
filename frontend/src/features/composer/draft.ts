@@ -386,6 +386,9 @@ export async function editPicture(m: StoreMedia, model?: string, undo = true) {
       ...snapshot(composer.image),
       ...(model && { model }),
       prompt: "",
+      // Unset, the edit comes out in the picture's own shape.
+      size: "",
+      resolution: undefined,
       references: [id],
       mask: "",
       compare: null,

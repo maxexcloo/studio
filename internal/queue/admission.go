@@ -301,8 +301,12 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 	}
 	if q.prepareHook != nil {
+		_, sized := params["size"]
 		if err := q.prepareHook(ctx, a, &job, params); err != nil {
 			return job, err
+		}
+		if !sized {
+			q.frameEdit(ctx, a.ID, job, params)
 		}
 	}
 	if err := q.validateReferences(ctx, a.ID, job); err != nil {
