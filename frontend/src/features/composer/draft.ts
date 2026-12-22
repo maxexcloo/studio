@@ -308,6 +308,13 @@ export function recreate(m: StoreMedia) {
   });
 }
 
+/** Use LoRAs in Composer: an item's LoRAs in its kind's draft, keeping everything else. */
+export const takeLoras = (m: StoreMedia) =>
+  replaceDraft(m.kind as Kind, {
+    ...snapshot(composer[m.kind as Kind]),
+    loras: (m.settings.loras ?? []).map((l) => ({ ...l, enabled: true })),
+  });
+
 /** Use Prompt in Composer: a prompt from elsewhere in the draft, keeping its model and settings. */
 export const usePrompt = (kind: Kind, prompt: string, negative: string) =>
   replaceDraft(kind, { ...snapshot(composer[kind]), prompt, negative });
