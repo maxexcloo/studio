@@ -41,6 +41,8 @@ export type Choices = Record<Facet, string[]> & {
   runSort: keyof typeof RUN_SORTS;
   /** The saved view these filters came from, until they change. */
   saved?: string;
+  /** The saved view the filters have since moved away from, which Update can still save them to. */
+  edited?: string;
 };
 
 const fresh = (): Choices => ({
@@ -87,7 +89,7 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "columns" in patch ||
     "runSort" in patch
       ? {}
-      : { saved: undefined }),
+      : { saved: undefined, edited: choices(kind).saved ?? choices(kind).edited }),
     ...("sort" in patch ? { seed: String(Math.floor(Math.random() * 2 ** 31)) } : {}),
     ...patch,
   });
@@ -108,7 +110,7 @@ const unfiltered = (kind: Kind) => {
 };
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
-  choose(kind, { q, ...unfiltered(kind), saved: undefined });
+  choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
 /** Whether any filter differs from how the page starts. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);

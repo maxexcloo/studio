@@ -6,6 +6,7 @@ import {
   choose,
   clearFilters,
   FACETS,
+  SORTS,
   transient,
   type Choices,
   type DateRange,
@@ -31,6 +32,9 @@ export const LENGTHS: Record<
   long: { label: "Over 10 s", min: 10 },
 };
 
+/** The origins the Uploads view lists. */
+const UPLOADS = ["upload", "share"];
+
 /** A range's start, to the hour, so the list's query key stays put. */
 const since = (d: Exclude<DateRange, "">) =>
   Math.floor((Date.now() - RANGES[d].days * 86_400_000) / 3_600_000) * 3_600_000;
@@ -50,7 +54,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     origin: t.thread
       ? t.thread.origin
       : c.view === "uploads"
-        ? ["upload", "share"]
+        ? UPLOADS
         : c.view === "dream"
           ? ["dream"]
           : c.origin.length
@@ -93,7 +97,7 @@ export const narrowed = (kind: Kind) =>
   !!choices(kind).q.trim() ||
   Object.keys(transient(kind)).length > 0;
 
-/** The current filters in a saved view's stored form. */
+/** The current filters, sort and Uploads view in a saved view's stored form. */
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
   q: c.q || undefined,
@@ -105,21 +109,23 @@ export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => 
   loras: c.lora,
   aspects: c.aspect,
   sizes: c.size,
-  origins: c.origin,
+  origins: c.view === "uploads" ? UPLOADS : c.origin,
   tags: c.tag,
-  from: c.date ? since(c.date) : undefined,
+  days: c.date ? RANGES[c.date].days : undefined,
+  sort: c.sort === "newest" ? undefined : c.sort,
   minDuration: kind === "video" ? span(c.length).min : undefined,
   maxDuration: kind === "video" ? span(c.length).max : undefined,
 });
-/** Applies a saved view's filters to the gallery. */
+/** Applies a saved view's filters and sort to the gallery. */
 export function openView(kind: Kind, view: StoreView) {
   const f = view.filters as StoreGalleryFilterInput;
-  const days = f.from ? (Date.now() - f.from) / 86_400_000 : 0;
+  const uploads = String(f.origins) === String(UPLOADS);
   choose(kind, { view: "all" });
   clearFilters(kind);
   choose(kind, {
-    view: "all",
+    view: uploads ? "uploads" : "all",
     saved: view.id,
+    sort: SORTS.flat().find((s) => s.value === f.sort)?.value ?? "newest",
     q: f.q ?? "",
     rating: (["star", "neutral", "hide"] as const).find((r) => r === f.verdict) ?? "",
     viewed: f.viewed == null ? "" : f.viewed ? "viewed" : "unviewed",
@@ -129,12 +135,13 @@ export function openView(kind: Kind, view: StoreView) {
     lora: f.loras ?? [],
     aspect: f.aspects ?? [],
     size: f.sizes ?? [],
-    origin: f.origins ?? [],
+    origin: uploads ? [] : (f.origins ?? []),
     tag: f.tags ?? [],
     length:
       (Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]).find(
         (k) => LENGTHS[k].min === f.minDuration && LENGTHS[k].max === f.maxDuration,
       ) ?? "any",
-    date: !days ? "" : days <= 1.5 ? "today" : days <= 8 ? "week" : days <= 31 ? "month" : "year",
+    date:
+      (Object.keys(RANGES) as (keyof typeof RANGES)[]).find((k) => RANGES[k].days === f.days) ?? "",
   });
 }

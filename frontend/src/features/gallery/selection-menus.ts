@@ -156,6 +156,10 @@ export function useCollectionItems() {
           title: "New Collection",
           label: "Name",
           action: "Create",
+          refuse: (name) =>
+            collections.isSuccess && collections.data?.some((c) => c.name === name)
+              ? `${name} is already used.`
+              : undefined,
           run: (name) => void addTo.mutate({ name, media }).catch(noop),
         }),
     },

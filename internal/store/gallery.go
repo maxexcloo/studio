@@ -35,7 +35,9 @@ type GalleryFilter struct {
 	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
-	Until   *int64 `json:"until,omitempty"`
+	// Days keeps what the last so many days made, so a saved view's range moves with the day it is opened.
+	Days  int    `json:"days,omitempty"`
+	Until *int64 `json:"until,omitempty"`
 	// MinDuration and MaxDuration keep durations over the first and up to the second, in seconds.
 	MinDuration *float64 `json:"minDuration,omitempty"`
 	MaxDuration *float64 `json:"maxDuration,omitempty"`
@@ -309,6 +311,9 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.From != nil {
 		add("created_at >= ?", *filter.From)
+	}
+	if filter.Days > 0 {
+		add("created_at >= ?", time.Now().AddDate(0, 0, -filter.Days).UnixMilli())
 	}
 	if filter.Until != nil {
 		add("created_at < ?", *filter.Until)
