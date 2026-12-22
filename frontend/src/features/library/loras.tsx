@@ -28,7 +28,7 @@ import { ROLES } from "./fields";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, loraLine, savedLine } from "./parts";
+import { dataOf, loraLine, savedLine, wordsOf } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
@@ -103,7 +103,7 @@ export function Loras() {
               l.id,
               l.description,
               familyOf(l),
-              ...(dataOf(l).triggers ?? []),
+              ...wordsOf(dataOf(l)),
               ...(dataOf(l).tags ?? []),
             ].join(" "),
             q(),
@@ -125,12 +125,12 @@ export function Loras() {
     menu(
       l,
       [
-        ...(dataOf(l).triggers?.length
+        ...(wordsOf(dataOf(l)).length
           ? [
               {
                 label: "Copy Trigger Words",
                 icon: <Icon of={Copy} />,
-                onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+                onSelect: () => void copy(wordsOf(dataOf(l)).join(", ")),
               },
             ]
           : []),
@@ -183,7 +183,7 @@ export function Loras() {
       familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
       savedLine(l),
-      loraLine({ description: l.description, triggers: d.triggers }),
+      loraLine({ description: l.description, triggers: wordsOf(d) }),
     ]
       .filter(Boolean)
       .join(" · ");

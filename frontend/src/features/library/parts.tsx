@@ -32,6 +32,10 @@ export type RecordData = {
 };
 export const dataOf = (e: Pick<LibraryEntry, "data">) => (e.data ?? {}) as RecordData;
 
+/** A LoRA's words for the prompt: a slider's two, else its trigger words. */
+export const wordsOf = (d: RecordData) =>
+  d.slider ? [d.slider.positive, d.slider.negative].filter(Boolean) : (d.triggers ?? []);
+
 /** What a LoRA row says of it: its description, else its trigger words. */
 export const loraLine = (l: { description?: string; triggers?: string[] }) =>
   recordLine(l.description, l.triggers?.length ? `Trigger: ${l.triggers.join(", ")}` : "");

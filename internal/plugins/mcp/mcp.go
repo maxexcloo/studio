@@ -27,7 +27,7 @@ var schema embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Let MCP clients make and manage media with a token from Settings."
+	return "Lets MCP clients make and manage media with a token from Settings."
 }
 
 type service struct {

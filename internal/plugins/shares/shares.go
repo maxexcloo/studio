@@ -29,7 +29,7 @@ import (
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Give gallery items public links to a page that shows them."
+	return "Gives gallery items public links to a page that shows them."
 }
 
 func (Plugin) On() bool { return true }

@@ -64,7 +64,7 @@ export function More(props: {
             </Show>
           }
         >
-          <Button variant="tertiary" onClick={() => void props.query.fetchNextPage()}>
+          <Button variant="secondary" onClick={() => void props.query.fetchNextPage()}>
             Try Again
           </Button>
         </Show>

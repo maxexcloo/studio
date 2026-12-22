@@ -14,7 +14,7 @@ import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
 import { strengthSweep } from "../composer/compare";
 import { switchKind, updateDraft } from "../composer/draft";
-import { dataOf } from "./parts";
+import { dataOf, wordsOf } from "./parts";
 
 /** Test a LoRA: stages a comparison of its strengths on a local image model in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {
@@ -27,9 +27,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
   const [model, setModel] = createSignal<string>();
   const chosen = () =>
     model() ?? (images().find((m) => m.state === "resident") ?? images()[0])?.id ?? "";
-  const [prompt, setPrompt] = createSignal(
-    d.triggers?.join(", ") || untrack(() => props.lora.name),
-  );
+  const [prompt, setPrompt] = createSignal(wordsOf(d).join(", ") || untrack(() => props.lora.name));
   const info = useLoraInfo(() => props.lora.id, chosen);
   const compare = () => {
     switchKind("image");

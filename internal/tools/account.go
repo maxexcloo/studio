@@ -87,7 +87,7 @@ func (s services) accountTools() map[string]plugin.Tool {
 		"delete_account": {Title: "Delete Account", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteAccount, InputSchema: plugin.Schema(`
 "account":{"type":"integer","description":"The user to remove and sign out, from accounts list. Their gallery is kept."},
 "group_id":{"type":"string","description":"The group to remove. It must be empty and not the default."}`, ""),
-			Description: "Delete one user or one group when the user asks. Never deletes the caller's own account."},
+			Description: "Delete one user or one group. Only when the user asks. Never deletes the caller's own account."},
 	}
 }
 

@@ -25,7 +25,7 @@ var errQuota = errors.New("Dream daily quota reached")
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Make new images and videos while Radiance is idle, guided by Taste."
+	return "Makes new images and videos while Radiance is idle, guided by Taste."
 }
 
 type settings struct {
