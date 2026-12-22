@@ -54,24 +54,6 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return err
 		}
 		m.lean = lean
-		// A love pair of clips starts where the clip they liked did: on its pictures, model, LoRAs and
-		// size, rather than from its prompt alone at the model's own size.
-		if c.Source == "love" && c.Kind == "video" && c.SourceID != nil {
-			var settings, refs, roles []byte
-			err := tx.QueryRowContext(ctx, `SELECT m.model,m.settings,
-				(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
-				(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
-				FROM media m WHERE m.id=? AND m.account_id=?`, *c.SourceID, a.ID).Scan(&in.Model, &settings, &refs, &roles)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			_ = json.Unmarshal(refs, &in.References)
-			_ = json.Unmarshal(roles, &in.Roles)
-			// On another model only its pictures carry over.
-			if slices.Contains(models, in.Model) {
-				in.Params = carried(requestOf(settings, "video"))
-			}
-		}
 		if scores, err = axisScores(ctx, tx, a.ID, s.picks); err != nil || c.ProjectID == nil {
 			return err
 		}

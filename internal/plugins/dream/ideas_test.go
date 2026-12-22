@@ -541,7 +541,11 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 	c := card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Format: "pair", Members: 2, Source: "love", SourceID: &clip,
 		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
 	cards := map[string]queue.Capabilities{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
-	jobs, err := (&service{Store: db}).makeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, leaning{})
+	s := &service{Store: db}
+	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, nil); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := s.makeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, leaning{})
 	if err != nil || len(jobs) != 2 {
 		t.Fatalf("jobs=%+v err=%v", jobs, err)
 	}
