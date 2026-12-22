@@ -3,6 +3,7 @@ import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "so
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { bytes, dayLabel } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { collate } from "../../lib/sort";
@@ -17,6 +18,7 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Meter } from "../../ui/progress";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
@@ -39,6 +41,16 @@ const TYPES: Record<string, string> = {
 };
 const NO_FILTERS = { family: "", status: "", type: "" };
 type FileFilters = typeof NO_FILTERS;
+type Sort = "name" | "size" | "updated";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "size", label: "Size", order: ["Largest First", "Smallest First"] }],
+  [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
+];
+const [sorting, setSorting] = persisted("library-files-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
@@ -73,15 +85,27 @@ export function Files() {
       : undefined;
   const statusOf = (f: LibraryListedFile) =>
     f.orphaned ? "orphaned" : f.directory === "models" && fleet() ? "radiance" : "";
-  const shown = (dir: string) =>
-    (files.data?.files ?? []).filter(
-      (f) =>
-        f.directory === dir &&
-        matches(f.name, q()) &&
-        (!filters().family || f.family === filters().family) &&
-        (!filters().status || statusOf(f) === filters().status) &&
-        (!filters().type || f.type === filters().type),
-    );
+  // Size and Updated list the largest and newest first, as the menu offers that direction first;
+  // names break ties A–Z either way.
+  const order = (by: Sort, sign: number) => (a: LibraryListedFile, b: LibraryListedFile) =>
+    sign * (by === "size" ? b.size - a.size : by === "updated" ? b.modified - a.modified : 0) ||
+    (by === "name" ? sign : 1) * collate(a.name, b.name);
+  // Each folder's files as searched, filtered and sorted.
+  const listed = createMemo(() => {
+    const rows = (files.data?.files ?? [])
+      .filter(
+        (f) =>
+          matches(f.name, q()) &&
+          (!filters().family || f.family === filters().family) &&
+          (!filters().status || statusOf(f) === filters().status) &&
+          (!filters().type || f.type === filters().type),
+      )
+      .sort(order(sorting.by, sorting.descending ? -1 : 1));
+    const folders: Record<string, LibraryListedFile[]> = {};
+    for (const f of rows) (folders[f.directory] ??= []).push(f);
+    return folders;
+  });
+  const shown = (dir: string) => listed()[dir] ?? [];
   // Each filter's choices among the files, A–Z, offered once there are two to tell apart.
   const choices = (value: (f: LibraryListedFile) => string | undefined, label = (v: string) => v) =>
     [...new Set((files.data?.files ?? []).map(value).filter((v) => !!v))]
@@ -122,6 +146,15 @@ export function Files() {
         q={q()}
         onQ={setQ}
         noun="Files"
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+          />
+        }
         filters={
           <FilterPopup active={active()} onReset={() => setFilters(NO_FILTERS)}>
             <FilterFacets facets={facets()} />
