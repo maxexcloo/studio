@@ -154,6 +154,10 @@ export function Results(props: {
         when={cells().length}
         fallback={
           <Switch fallback={<NothingYet noun={noun()} />}>
+            {/* Similar's item has no vector yet; the list refreshes itself once it has. */}
+            <Match when={list.data?.pages[0]?.pending}>
+              <Empty title="Not Ready Yet" />
+            </Match>
             <Match when={narrowed(props.kind)}>
               <Empty
                 action={
