@@ -97,14 +97,19 @@ type FacetValue struct {
 	Label string `json:"label,omitempty"`
 }
 
+// TagLimit is how many tags the filters list, the most used first; a search finds the rest.
+const TagLimit = 50
+
 // GalleryFacets lists what the filters can choose among the items a filter keeps, with counts.
+// Tags holds the most used and the chosen, and MoreTags says the gallery holds others.
 type GalleryFacets struct {
-	Models  []FacetValue `json:"models"`
-	LoRAs   []FacetValue `json:"loras"`
-	Tags    []FacetValue `json:"tags"`
-	Sizes   []FacetValue `json:"sizes"`
-	Aspects []FacetValue `json:"aspects"`
-	Origins []FacetValue `json:"origins"`
+	Models   []FacetValue `json:"models"`
+	LoRAs    []FacetValue `json:"loras"`
+	Tags     []FacetValue `json:"tags"`
+	MoreTags bool         `json:"moreTags"`
+	Sizes    []FacetValue `json:"sizes"`
+	Aspects  []FacetValue `json:"aspects"`
+	Origins  []FacetValue `json:"origins"`
 }
 
 // Facets keeps each result until the account's media revision moves. Reading the revision first
@@ -124,7 +129,7 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
 		return hit.value, nil
 	}
-	out, err := s.readFacets(ctx, account, filter, "")
+	out, err := s.readFacets(ctx, account, filter, "", "")
 	// A facet in use counts its values as if it weren't, so another of them can join it.
 	for _, own := range []struct {
 		facet  string
@@ -144,8 +149,12 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		without := filter
 		own.clear(&without)
 		var wider GalleryFacets
-		if wider, err = s.readFacets(ctx, account, without, own.facet); err == nil {
+		if wider, err = s.readFacets(ctx, account, without, own.facet, ""); err == nil {
 			*own.values(&out) = *own.values(&wider)
+			if own.facet == "tags" {
+				out.MoreTags = wider.MoreTags
+				err = s.chosenTags(ctx, account, without, filter.Tags, &out)
+			}
 		}
 	}
 	if err == nil && keep {
@@ -154,8 +163,41 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 	return out, err
 }
 
-// readFacets counts every facet, or only the one named.
-func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter, only string) (GalleryFacets, error) {
+// Tags counts the most used tags whose name holds the search, as if no tag were chosen.
+func (s *Store) Tags(ctx context.Context, account int64, filter GalleryFilter, search string) ([]FacetValue, error) {
+	filter.Tags = nil
+	out, err := s.readFacets(ctx, account, filter, "tags", search)
+	return out.Tags, err
+}
+
+// chosenTags adds the chosen tags the most used left out, so each still shows its count.
+func (s *Store) chosenTags(ctx context.Context, account int64, filter GalleryFilter, chosen []string, out *GalleryFacets) error {
+	chosen = slices.DeleteFunc(slices.Clone(chosen), func(tag string) bool {
+		return slices.ContainsFunc(out.Tags, func(v FacetValue) bool { return v.Value == tag })
+	})
+	if len(chosen) == 0 {
+		return nil
+	}
+	where, args := galleryWhere(account, filter)
+	for _, tag := range chosen {
+		args = append(args, tag)
+	}
+	rows, err := s.read.QueryContext(ctx, "WITH kept AS (SELECT id FROM media WHERE "+strings.Join(where, " AND ")+
+		") SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id WHERE t.tag IN (?"+strings.Repeat(",?", len(chosen)-1)+") GROUP BY 1 ORDER BY 2 DESC, 1", args...)
+	if err != nil {
+		return err
+	}
+	more, err := Collect(rows, func(rows *sql.Rows) (FacetValue, error) {
+		var v FacetValue
+		err := rows.Scan(&v.Value, &v.Count)
+		return v, err
+	})
+	out.Tags = append(out.Tags, more...)
+	return err
+}
+
+// readFacets counts every facet, or only the one named; tags are the most used whose name holds the search.
+func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFilter, only, search string) (GalleryFacets, error) {
 	want := func(facet string) bool { return only == "" || only == facet }
 	where, args := galleryWhere(account, filter)
 	kept := "WITH kept AS (SELECT id, " + resolved("model", "media.model") + " AS model, width, height, origin FROM media WHERE " + strings.Join(where, " AND ") + ") "
@@ -174,8 +216,8 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 	labels := map[string]string{}
 	scan := func(db interface {
 		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	}, query string, row func(*sql.Rows) error) error {
-		rows, err := db.QueryContext(ctx, kept+query, args...)
+	}, query string, row func(*sql.Rows) error, more ...any) error {
+		rows, err := db.QueryContext(ctx, kept+query, append(slices.Clone(args), more...)...)
 		if err != nil {
 			return err
 		}
@@ -202,7 +244,12 @@ func (s *Store) readFacets(ctx context.Context, account int64, filter GalleryFil
 			tagged <- nil
 			return
 		}
-		tagged <- scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id GROUP BY 1 ORDER BY 2 DESC, 1", listed(&out.Tags))
+		err := scan(s.read, "SELECT t.tag, count(*) FROM kept JOIN media_tags t ON t.media_id = kept.id WHERE ? = '' OR instr(lower(t.tag), lower(?)) > 0 GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ?",
+			listed(&out.Tags), search, search, TagLimit+1)
+		if out.MoreTags = len(out.Tags) > TagLimit; out.MoreTags {
+			out.Tags = out.Tags[:TagLimit]
+		}
+		tagged <- err
 	}()
 	err := s.Read(ctx, func(tx *sql.Tx) error {
 		// One scan groups the plain columns; LoRAs and tags join their indexed tables.

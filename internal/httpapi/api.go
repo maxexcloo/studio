@@ -171,6 +171,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/gallery/timeline", a.authenticated(a.timeline))
 	mux.HandleFunc("GET /api/gallery/counts", a.authenticated(a.pageCounts))
 	mux.HandleFunc("GET /api/gallery/filters", a.authenticated(a.facets))
+	mux.HandleFunc("GET /api/gallery/tags", a.authenticated(a.tags))
 	mux.HandleFunc("GET /api/admin/gallery/descriptions", a.authenticated(a.descriptions))
 	mux.HandleFunc("GET /api/admin/assistant", a.authenticated(a.assistantStatus))
 	mux.HandleFunc("POST /api/admin/gallery/descriptions", a.authenticated(a.descriptions))

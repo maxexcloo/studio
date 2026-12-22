@@ -1,10 +1,11 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
+import { createSearch } from "../../lib/search";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
-import { useFacets } from "../../queries/media";
+import { useFacets, useTags } from "../../queries/media";
 import { modelName, useCloudModels, useFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
@@ -71,15 +72,26 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
 
 /**
  * A facet's values. Short ones run A–Z (Size small to large), Models and LoRAs grouped by family. Long ones run most used first,
- * then A–Z, with a search field, showing the top ones and the chosen until Show All.
+ * then A–Z, with a search field, showing the top ones and the chosen until Show All. One with `more`
+ * values than it was given searches them in Studio.
  */
-export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFacetValue[] }) {
+export function FacetValues(props: {
+  kind: Kind;
+  facet: Facet;
+  values: StoreFacetValue[];
+  more?: boolean;
+}) {
   const models = useModels(),
     cloud = useCloudModels(),
     familyName = useFamilyName();
   const c = () => choices(props.kind);
   const [all, setAll] = createSignal(false);
-  const [q, setQ] = createSignal("");
+  const [typed, settled, type] = createSearch();
+  const q = () => (props.more ? settled() : typed().trim());
+  const found = useTags(
+    () => listFilter(props.kind),
+    () => (props.more ? settled() : ""),
+  );
   const long = () => props.values.length > LONG;
   // Studio labels a model or LoRA by its record and a size or aspect in Title Case; the rest read better as below.
   const name = (v: StoreFacetValue) =>
@@ -91,9 +103,10 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
         : v.value);
   const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
   const shown = createMemo(() => {
-    const needle = q().trim().toLowerCase(),
+    const needle = q().toLowerCase(),
       l = labels();
     const used = (a: StoreFacetValue, b: StoreFacetValue) => b.count - a.count || az(l, a, b);
+    if (needle && props.more) return ready(found) ?? [];
     if (needle)
       return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle)).sort(used);
     if (all() || props.values.length <= TOP) return props.values.toSorted(used);
@@ -141,9 +154,9 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
   return (
     <div class="space-y-2">
       <Show when={long()}>
-        <SearchField label={`Search ${TITLES[props.facet]}s`} value={q()} onChange={setQ} />
+        <SearchField label={`Search ${TITLES[props.facet]}s`} value={typed()} onChange={type} />
       </Show>
-      <Show when={q().trim() && !shown().length}>
+      <Show when={q() && !shown().length && !(props.more && found.isPending)}>
         <Empty compact>No {TITLES[props.facet].toLowerCase()}s match.</Empty>
       </Show>
       <For each={groups()} keyed={(g) => g.family}>
@@ -167,9 +180,9 @@ export function FacetValues(props: { kind: Kind; facet: Facet; values: StoreFace
           </>
         )}
       </For>
-      <Show when={long() && !all() && !q().trim() && props.values.length > TOP}>
+      <Show when={long() && !all() && !q() && props.values.length > TOP}>
         <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
-          Show All ({props.values.length})
+          {props.more ? "Show More" : `Show All (${props.values.length})`}
         </Button>
       </Show>
     </div>
@@ -189,5 +202,7 @@ export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
         (f) => values(f).length > 1 || choices(kind())[f].length,
       ),
     values,
+    /** Whether the gallery holds more tags than the counts list. */
+    moreTags: () => !!facets.data?.moreTags,
   };
 }

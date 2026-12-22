@@ -62,6 +62,19 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 }
 
+// tags finds the tags a search names among the items a filter keeps, most used first.
+func (a API) tags(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	filter, err := a.parseGallery(r.URL.Query())
+	if err != nil {
+		plugin.Problem(w, 400, "Invalid gallery filter")
+		return
+	}
+	tags, err := a.DB.Tags(r.Context(), session.Account.ID, filter, r.URL.Query().Get("search"))
+	if lookup(w, err) {
+		plugin.JSON(w, 200, tags)
+	}
+}
+
 // descriptions reports or starts the administrator's pass over gallery captions and vectors.
 func (a API) descriptions(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if session.Account.Role != store.Administrator {
