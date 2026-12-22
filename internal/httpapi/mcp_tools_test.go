@@ -147,9 +147,12 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ok("generate", fmt.Sprintf(`{"prompt":"a banksia","models":[%q],"loras":[{"name":%q}]}`, radiancefake.ImageModel, radiancefake.Adapter), &queued)
+	ok("generate", fmt.Sprintf(`{"prompt":"a banksia","models":[%q],"loras":[{"name":%q}],"upscale":"4x"}`, radiancefake.ImageModel, radiancefake.Adapter), &queued)
 	if loras := string(requestOf(t, f, queued.Jobs[0].ID)["loras"]); loras != fmt.Sprintf(`["%s:0.7"]`, radiancefake.Adapter) {
 		t.Fatalf("a LoRA without a strength ran at %s", loras)
+	}
+	if job, err := f.db.JobRequest(t.Context(), 1, queued.Jobs[0].ID); err != nil || job.UpscaleAfter == nil || job.UpscaleAfter.Size != "4x" {
+		t.Fatalf("generate dropped its upscale: %+v, %v", job.UpscaleAfter, err)
 	}
 	var picked struct{ Jobs []struct{ Model string } }
 	ok("generate", `{"prompt":"a gum tree","kind":"video","seconds":4}`, &picked)

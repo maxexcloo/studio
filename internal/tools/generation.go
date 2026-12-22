@@ -56,6 +56,7 @@ type generateArgs struct {
 	Settings       store.Settings `json:"settings,omitzero"`
 	Title          string         `json:"title,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
+	Upscale        string         `json:"upscale,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
@@ -69,7 +70,8 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
-"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow; a video takes one, as its first frame. For a video's last frame, reference pictures, clips or sounds, pass settings.references instead as [{id, role}] with the roles start, end, reference, video and audio, as far as the model's models entry allows."},
+"upscale":{"enum":["2x","4x"],"description":"Upscale each image as it finishes, with the account's default upscaler. Only when the user asks."},
 "song":{"type":"integer","description":"A gallery audio ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
@@ -194,7 +196,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, UpscaleAfter: args.Upscale != "", UpscaleSize: args.Upscale}
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
 				in.Count = nil

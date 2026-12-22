@@ -116,10 +116,13 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	if len(found.Items) != 1 || found.Items[0].Media.ID != ids[0] || found.NextCursor != "" {
 		t.Fatalf("second page: %+v", found)
 	}
-	var compared struct{ ID int64 }
+	var compared struct {
+		ID   int64
+		Link string
+	}
 	call("variants", fmt.Sprintf(`{"action":"run","media":[%d,%d]}`, ids[0], ids[1]), &compared)
-	if compared.ID == 0 {
-		t.Fatal("variants did not compare the gallery images")
+	if compared.ID == 0 || compared.Link != fmt.Sprintf("%s/compare/%d", f.url, compared.ID) {
+		t.Fatalf("variants did not compare the gallery images with a link: %+v", compared)
 	}
 
 	var admin store.AdminState
