@@ -3,7 +3,11 @@ package httpapi_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/media"
@@ -60,4 +64,31 @@ func TestMusicNeedsItsStyleAndSavesTheSong(t *testing.T) {
 	if len(wave.Peaks) != 400 || wave.Cover || slices.Max(wave.Peaks) != 100 {
 		t.Fatalf("unexpected waveform: %+v", wave)
 	}
+}
+
+// Radiance restarted lists a cold model without capabilities until it opens, and a request is what
+// opens it, so the check reads the card Radiance last listed.
+func TestColdAudioModelTakesWorkAfterRadianceRestarts(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	var restarted atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" && restarted.Load() {
+			io.WriteString(w, fmt.Sprintf(`{"object":"list","data":[{"id":%q,"state":"cold"}]}`, radiancefake.MusicModel))
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := libraryStudio(t, upstream.URL)
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	restarted.Store(true)
+	body := fmt.Sprintf(`{"kind":"audio","model":%q,"request":{"prompt":"la la la","instructions":"folk"}}`, radiancefake.MusicModel)
+	check := readJSON[struct{ Problems []struct{ Message string } }](t, request(t, f, "POST", "/api/jobs/check", body, nil, 200))
+	if len(check.Problems) != 0 {
+		t.Fatalf("a cold music model was refused: %+v", check.Problems)
+	}
+	events := stream(t, f, "")
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	eventOf(t, events, "job.done")
 }

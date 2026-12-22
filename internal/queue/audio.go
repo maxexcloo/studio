@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
@@ -17,13 +18,17 @@ type Audio struct{ client *radiance.Client }
 func NewAudio(client *radiance.Client) *Audio { return &Audio{client} }
 
 // check reads an audio request against its model's card: text, the instructions it requires, a
-// length it can make and a voice only where it names one.
-func (p *Audio) check(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {
-	cards, err := cards(ctx, p.client)
+// length it can make and a voice only where it names one. The catalogue keeps the capabilities
+// Radiance last listed, as a cold model's card states none after Radiance restarts.
+func (p *Audio) check(ctx context.Context, db *store.Store, a store.Account, job store.Job, params map[string]json.RawMessage) error {
+	models, err := p.client.Catalogue(ctx, db, a)
 	if err != nil {
 		return err
 	}
-	c := cards[job.Model].Capabilities.AudioCapabilities
+	var c radiance.AudioCapabilities
+	if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == job.Model }); i >= 0 {
+		c = models[i].Capabilities.AudioCapabilities
+	}
 	if !c.Audio || c.AudioKind == "" {
 		return FieldError{"model", fmt.Errorf("%w: choose a model that makes audio", ErrInvalidJob)}
 	}

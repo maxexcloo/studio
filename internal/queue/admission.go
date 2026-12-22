@@ -266,7 +266,7 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		}
 	}
 	if audio, ok := q.providers[job.Route()].(*Audio); ok {
-		if err := audio.check(ctx, job, params); err != nil {
+		if err := audio.check(ctx, q.db, a, job, params); err != nil {
 			return job, err
 		}
 	}
