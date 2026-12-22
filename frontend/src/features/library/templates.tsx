@@ -91,6 +91,8 @@ export function Templates() {
   );
   const types = () => typesFor((id) => hasPlugin(me, id));
   const has = (kind: string) => types().some((t) => t.value === kind);
+  const menus = () =>
+    MENUS.filter((m) => has(m.value === "edit" || m.value === "recreate" ? "change" : m.value));
   const groups = createMemo(() =>
     types()
       .map((k) => ({
@@ -169,14 +171,10 @@ export function Templates() {
             <FilterFacets
               facets={[
                 { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-                {
-                  title: "Used In",
-                  value: menuOf(),
-                  options: MENUS.filter((m) =>
-                    has(m.value === "edit" || m.value === "recreate" ? "change" : m.value),
-                  ),
-                  onChange: setMenuOf,
-                },
+                // One menu leaves nothing to narrow to.
+                ...(menus().length > 1
+                  ? [{ title: "Used In", value: menuOf(), options: menus(), onChange: setMenuOf }]
+                  : []),
                 ...(anyModifier()
                   ? [
                       {

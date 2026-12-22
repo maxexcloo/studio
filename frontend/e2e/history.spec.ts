@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
+import { chatRuns, expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
 import { closeViewer, searchFor, tab, tile, viewButton, viewerReady } from "./helpers";
 
 /** Settings' layer, named on phones by the section its title picks. */
@@ -151,5 +151,22 @@ test.describe("In iOS Safari", () => {
     await closeViewer(page);
     await expect(page).toHaveURL(/\/images$/);
     expect(await page.evaluate(() => history.length)).toBe(length);
+  });
+
+  test("A chat opened from the list goes back to the list", async ({
+    page,
+    request,
+    browserName,
+  }) => {
+    test.skip(!isPhone(page) || browserName !== "webkit", "iOS Safari");
+    const title = unique("Back to the list");
+    const id = await chatRuns(request, title, [unique("One")]);
+    await open(page, "/images");
+    await tab(page, "Chat").click();
+    await page.getByRole("link", { name: new RegExp(`^${title} `) }).click();
+    await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+    await page.getByRole("button", { name: "Chats", exact: true }).click();
+    await expect(page).toHaveURL(/\/chat$/);
+    await expect(page.getByRole("link", { name: new RegExp(`^${title} `) })).toBeVisible();
   });
 });

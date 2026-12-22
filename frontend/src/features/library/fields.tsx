@@ -131,17 +131,21 @@ export function Fields(props: {
   const me = useMe();
   const d = () => props.data;
   const kind = () => d().kind ?? "improve";
+  const types = () => typesFor((id) => hasPlugin(me, id));
   return (
     <Switch>
       <Match when={props.kind === "styles"}>
-        <Labelled label="Template Type">
-          <Segmented
-            label="Template Type"
-            value={kind()}
-            options={typesFor((id) => hasPlugin(me, id))}
-            onChange={(v) => props.set({ kind: v, actions: undefined })}
-          />
-        </Labelled>
+        {/* One type leaves nothing to choose. */}
+        <Show when={types().length > 1}>
+          <Labelled label="Template Type">
+            <Segmented
+              label="Template Type"
+              value={kind()}
+              options={types()}
+              onChange={(v) => props.set({ kind: v, actions: undefined })}
+            />
+          </Labelled>
+        </Show>
         <Show when={kind() === "change"}>
           <Labelled label="Show In">
             <Segmented

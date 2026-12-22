@@ -12,6 +12,7 @@ import {
 } from "../../queries/dream";
 import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
+import { useLoraTitles } from "../../queries/library";
 import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
@@ -84,6 +85,7 @@ export function DreamDeck() {
     }),
   );
   const modelName = useModelName();
+  const loraTitle = useLoraTitles();
   const projects = useProjects();
   const projectOf = (id?: number) =>
     projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
@@ -110,8 +112,8 @@ export function DreamDeck() {
   const deckCard = (e: Entry): DeckCard => ({
     id: idOf(e),
     kind: e.card.kind,
-    title: headingOf(e.card, modelName, e.several ? e.media : undefined),
-    caption: captionOf(e.card, modelName, e.several ? e.media : undefined),
+    title: headingOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
+    caption: captionOf(e.card, modelName, loraTitle, e.several ? e.media : undefined),
     media: e.media,
     source: e.card.source,
     // A comparison's base isn't one of its sides, so it offers no Original.
@@ -121,7 +123,7 @@ export function DreamDeck() {
   const sidesOf = (card: DreamCard, shown: StoreMedia): Sides => {
     const all = mediaOf(card);
     const judged = membersOf(card.id);
-    const labels = all.map((m, i) => sideOf(card, m, modelName) || `Side ${i + 1}`);
+    const labels = all.map((m, i) => sideOf(card, m, modelName, loraTitle) || `Side ${i + 1}`);
     return {
       question: card.question,
       axis: axisOf(card)!,

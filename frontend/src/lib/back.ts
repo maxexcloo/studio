@@ -219,12 +219,13 @@ export const pushEntry = (state: object) =>
 
 /**
  * Leaves the current entry, and any layers over it, when it carries `mark`: back to where Studio
- * opened it from. Otherwise `home` swaps it for its home address.
+ * opened it from. Otherwise `home` swaps it for its home address, as it always does on iOS, where
+ * the entry took the place of the one it was opened from.
  */
 export function leave(home: () => void, mark = "pushed") {
   afterPops(() => {
     if (stepping) return;
-    if (!history.state?.[mark]) return home();
+    if (ios || !history.state?.[mark]) return home();
     // An address takes the layers over it along; layers left open over anything else keep it.
     if (mark !== "pushed" && entries.length) return;
     const n = entries.length + 1;

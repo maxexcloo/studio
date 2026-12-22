@@ -119,6 +119,24 @@ func TestSetsExcludesSingleAnimationsAndEdits(t *testing.T) {
 	if err != nil || len(trails) != 1 || trails[0].ID != singleTrail {
 		t.Fatalf("trails should keep single-item sets: %+v %v", trails, err)
 	}
+	// A run counts what the gallery lists, so a disliked item leaves the count.
+	var disliked int64
+	if err := db.read.QueryRowContext(ctx, "SELECT id FROM media WHERE set_id = ? LIMIT 1", multiEdit).Scan(&disliked); err != nil {
+		t.Fatal(err)
+	}
+	hide := "hide"
+	if _, err := db.Verdict(ctx, owner.ID, disliked, &hide); err != nil {
+		t.Fatal(err)
+	}
+	got, err = db.Sets(ctx, owner.ID, GalleryFilter{Kind: "image"}, 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range got {
+		if want := map[int64]int{plain: 1, multiEdit: 1}[s.ID]; s.Members != want {
+			t.Fatalf("run %d counts %d items, want %d", s.ID, s.Members, want)
+		}
+	}
 }
 
 func TestRetiredMediaStaysOutOfStatsJobsAndEdits(t *testing.T) {

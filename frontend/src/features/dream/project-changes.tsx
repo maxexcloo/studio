@@ -5,6 +5,7 @@ import type { DreamProject, DreamProjectChange } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { useProjectChanges, useUndoProjectChange } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
+import { Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { wordDiff } from "./diff";
 
@@ -60,7 +61,7 @@ function Change(props: {
       ? "Created"
       : (props.change.fields ?? []).map((f) => FIELDS[f] ?? f).join(", ") || "Changed";
   return (
-    <li class="space-y-1 py-3">
+    <div role="listitem" class="space-y-1 py-3">
       <div class="flex items-center gap-2">
         <p class="min-w-0 flex-1 text-sm">
           {what()}
@@ -94,28 +95,28 @@ function Change(props: {
           />
         )}
       </For>
-    </li>
+    </div>
   );
 }
 
 /** What changed in a project, newest first; Undo reverses the latest change still standing. */
 export function ProjectChanges(props: { project: DreamProject }) {
   const changes = useProjectChanges(() => props.project.id);
+  // Each change with the brief it left: the next newer change's before, else the project's now.
+  const steps = () =>
+    (changes.data ?? []).map((change, i, all) => ({
+      change,
+      after: (all[i - 1]?.before ?? props.project).brief,
+    }));
   return (
-    <Show when={changes.data?.length}>
+    <Show when={steps().length}>
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Changes</h3>
-        <ul class="divide-y divide-separator">
-          <For each={changes.data} keyed={(c) => c.version}>
-            {(c, i) => (
-              <Change
-                change={c()}
-                project={props.project}
-                after={(changes.data?.[i() - 1]?.before ?? props.project).brief}
-              />
-            )}
-          </For>
-        </ul>
+        <div role="list" class="divide-y divide-separator">
+          <Preview items={steps()}>
+            {(s) => <Change change={s.change} project={props.project} after={s.after} />}
+          </Preview>
+        </div>
       </section>
     </Show>
   );

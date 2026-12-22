@@ -568,8 +568,8 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id,position,media_id,role) VALUES (?,0,?,'start')", job, picture); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,job_id,settings)
-			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','i2v',0,'star',?,'{"size":"768x1152"}') RETURNING id`, a.ID, job).Scan(&clip); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,job_id,settings,title)
+			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','i2v',0,'star',?,'{"size":"768x1152"}','Swaying Lantern') RETURNING id`, a.ID, job).Scan(&clip); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,source_id,inputs)
@@ -593,6 +593,9 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 		_ = json.Unmarshal(job.Request, &request)
 		if job.Model != "i2v" || len(job.References) != 1 || job.References[0].ID != picture || job.References[0].Role != "start" || request["size"] != "768x1152" {
 			t.Fatalf("a love clip should start on the liked clip's picture, model and size: %+v %v", job, request)
+		}
+		if job.ResultTitle != "Swaying Lantern" {
+			t.Fatalf("a card's job should be named as its source is titled: %q", job.ResultTitle)
 		}
 	}
 }

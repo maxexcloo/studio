@@ -9,6 +9,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty, LoadingState } from "../../ui/empty";
 import { DISLIKE, Icon } from "../../ui/icon";
+import { More } from "../../ui/load-more";
 import { Sheet } from "../../ui/sheet";
 import { useOpenViewer } from "../viewer/link";
 import { KINDS } from "./deck-head";
@@ -135,17 +136,7 @@ function List(props: { accept: (mediaId: number) => void }) {
           </For>
         </div>
       </Show>
-      <Show when={past.hasNextPage}>
-        <div class="flex justify-center">
-          <Button
-            variant="secondary"
-            disabled={past.isFetchingNextPage}
-            onClick={() => past.fetchNextPage()}
-          >
-            Load More
-          </Button>
-        </div>
-      </Show>
+      <More query={past} />
     </div>
   );
 }

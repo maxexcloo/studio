@@ -256,11 +256,12 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with one clear thing being done and everything it needs in view; Studio writes what happens from it afterwards.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
-	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "aspect": "<w:h>"}`
+	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"}`
 	if len(w.offered) > 0 {
-		shape = `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "aspect": "<w:h>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
+		shape = `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
 	}
-	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`)
+	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`,
+		`In "title", name who or what the prompt shows and what they are doing in two to six plain words in title case, such as "Fisherman Mending Nets at Dawn", without the medium, camera or style.`)
 	system = append(system, "Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), in a shape they favor where the taste profile names one.",
 		prompts.AmericanEnglish, prompts.JSON(shape))
 	if w.kind != "video" {
@@ -461,6 +462,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 	}
 	written, err := write(ctx, s, a, models, messages, func(written *struct {
 		Prompt string
+		Title  string
 		Aspect string
 		LoRAs  []string
 	}) string {
@@ -483,6 +485,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Likes = append(in.Likes, l.Prompt)
 	}
 	in.look = w.look
+	in.Title = radiance.Line(written.Title, 80)
 	if !w.onCloud && !w.sized && w.shape.width > 0 && w.shape.height > 0 {
 		if ratio, ok := parseAspect(written.Aspect); ok {
 			if w.lean.Lean("shapes", taste.Orientation(ratio, 1)) > 0 {

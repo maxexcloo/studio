@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { plainPrompt, titleOf } from "./caption";
+import { plainPrompt, sideLabel, titleOf } from "./caption";
 
 describe("plainPrompt", () => {
   it("shows H3's description without its markup", () => {
@@ -28,5 +28,23 @@ describe("plainPrompt", () => {
   it("titles a card by its first clause", () => {
     expect(titleOf("A red fox in snow, soft light")).toBe("A red fox in snow");
     expect(titleOf("A red fox. In snow.")).toBe("A red fox");
+  });
+});
+
+describe("sideLabel", () => {
+  const name = (id: string) => ({ snap_v2: "Casual Snapshot", glow: "Soft Glow" })[id] ?? id;
+
+  it("names a LoRA on each side, the one without it too", () => {
+    expect(sideLabel("lora", "With snap_v2", name)).toBe("With Casual Snapshot");
+    expect(sideLabel("lora", "Without snap_v2", name)).toBe("Without Casual Snapshot");
+    expect(sideLabel("lora", "snap_v2 + glow", name)).toBe("Casual Snapshot + Soft Glow");
+  });
+
+  it("leads a strength side with its strength", () => {
+    expect(sideLabel("strength", "snap_v2 0.4", name)).toBe("0.4 · Casual Snapshot");
+  });
+
+  it("keeps other labels", () => {
+    expect(sideLabel("cfg", "Guidance 4", name)).toBe("Guidance 4");
   });
 });
