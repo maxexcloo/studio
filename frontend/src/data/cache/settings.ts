@@ -107,7 +107,7 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () =>
         api.request("GET /api/stats", {
-          query: { offset: String(-new Date().getTimezoneOffset()) },
+          query: { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
         }),
       queryKey: [...settingsKeys.usage, "stats"],
     }),

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -139,16 +140,12 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 
 // stats answers what the account has made, its days counted in the browser's time zone.
 func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	offset := 0
-	if raw := r.URL.Query().Get("offset"); raw != "" {
-		var err error
-		offset, err = strconv.Atoi(raw)
-		if err != nil || offset < -14*60 || offset > 14*60 {
-			plugin.Problem(w, 400, "Invalid time zone offset")
-			return
-		}
+	zone, err := time.LoadLocation(cmp.Or(r.URL.Query().Get("timeZone"), "UTC"))
+	if err != nil {
+		plugin.Problem(w, 400, "Choose a time zone")
+		return
 	}
-	stats, err := a.DB.Stats(r.Context(), session.Account.ID, offset)
+	stats, err := a.DB.Stats(r.Context(), session.Account.ID, zone)
 	if lookup(w, err) {
 		plugin.JSON(w, 200, stats)
 	}

@@ -771,3 +771,22 @@ func sumItems(periods []store.GalleryPeriod) (n int) {
 	}
 	return n
 }
+
+// Stats count days as the timeline heads them, across a daylight-saving change.
+func TestStatsBucketDaysInTheNamedTimeZone(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	// 23:30 in Sydney on the day before and the day daylight saving ended.
+	items := addItems(t, f, []fixtureItem{
+		{"image", "Gum trees", "", "{}", 64, 64, time.Date(2026, 4, 4, 12, 30, 0, 0, time.UTC).UnixMilli()},
+		{"image", "Creek", "", "{}", 64, 64, time.Date(2026, 4, 5, 13, 30, 0, 0, time.UTC).UnixMilli()},
+	})
+	exec(t, f, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at) VALUES (1,'image','fixture','{}','done',0,0)`)
+	exec(t, f, "UPDATE media SET job_id = (SELECT max(id) FROM jobs) WHERE id IN (?, ?)", items[0], items[1])
+	stats := readJSON[store.AccountStats](t, request(t, f, "GET", "/api/stats?timeZone=Australia/Sydney", "", nil, 200))
+	days := readJSON[[]store.GalleryPeriod](t, request(t, f, "GET", "/api/gallery/timeline?sort=oldest&timeZone=Australia/Sydney", "", nil, 200))
+	if stats.FirstDay != "2026-04-04" || stats.LongestStreak != 2 || len(days) != 2 || days[0].Period != stats.FirstDay {
+		t.Fatalf("stats %+v, timeline %+v", stats, days)
+	}
+	request(t, f, "GET", "/api/stats?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
+}
