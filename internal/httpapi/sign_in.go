@@ -18,9 +18,11 @@ func (a API) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plugin.JSON(w, http.StatusOK, struct {
-		Mode  string `json:"mode"`
-		SetUp bool   `json:"setUp"`
-	}{a.Auth.Mode(), setUp})
+		Mode string `json:"mode"`
+		// Password says single sign-on also takes an administrator's password.
+		Password bool `json:"password"`
+		SetUp    bool `json:"setUp"`
+	}{a.Auth.Mode(), a.Auth.Passwords(), setUp})
 }
 
 type credentials struct {

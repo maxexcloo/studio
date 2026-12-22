@@ -12,7 +12,6 @@ import {
   useResetPreferences,
   useSavePreferences,
   useSetUncensored,
-  useSignInInfo,
 } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
@@ -29,7 +28,6 @@ import { Sessions } from "./sessions";
 export default function Account() {
   const me = useMe();
   const preferences = usePreferences();
-  const signIn = useSignInInfo();
   const save = useSavePreferences();
   const enhance = useEnhance();
   const uncensored = useSetUncensored();
@@ -125,7 +123,7 @@ export default function Account() {
         <Row label="Name">
           <span class="text-sm text-muted">{me.data?.name}</span>
         </Row>
-        <Show when={signIn.data?.mode === "local"}>
+        <Show when={me.data?.password}>
           <Row label="Password">
             <Button
               size="sm"

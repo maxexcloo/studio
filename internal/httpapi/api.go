@@ -360,9 +360,16 @@ func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64)
 }
 
 func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	password, err := a.Auth.HasPassword(r.Context(), session.Account.ID)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
 	plugin.JSON(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
-		Version        string   `json:"version"`
-	}{session.Account, a.pluginNames, a.Version})
+		// Password says the account signs in with a password, which it can change.
+		Password bool   `json:"password"`
+		Version  string `json:"version"`
+	}{session.Account, a.pluginNames, password, a.Version})
 }

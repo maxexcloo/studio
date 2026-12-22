@@ -593,7 +593,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -1345,7 +1345,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "mode": string; "setUp": boolean; };
+    response: { "mode": string; "password": boolean; "setUp": boolean; };
     transport: "json";
   };
   "GET /api/stats": {

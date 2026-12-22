@@ -310,3 +310,25 @@ func TestUnknownPathsNotFound(t *testing.T) {
 	request(t, f, "GET", "/missing.js", "", nil, 404).Body.Close()
 	request(t, f, "GET", "/api/unknown", "", nil, 404).Body.Close()
 }
+
+func TestOIDCTakesAnAdministratorsPasswordOnlyWhenSet(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		f, _, _ := oidcStudio(t, config.Auth{PasswordSignIn: on})
+		if _, err := auth.CreateAdmin(t.Context(), f.db, "ada", "correct horse"); err != nil {
+			t.Fatal(err)
+		}
+		request(t, f, "POST", "/api/sign-in/set-up", `{"username":"eve","password":"correct horse"}`, nil, 409).Body.Close()
+		status := map[bool]int{false: 401, true: 204}[on]
+		request(t, f, "POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, nil, status).Body.Close()
+		// A user's password stays refused beside single sign-on.
+		hash, _ := auth.Hash("correct horse")
+		if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.Exec("INSERT INTO accounts(subject,name,role,password_hash) VALUES ('user bob','bob','user',?)", hash)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		request(t, f, "POST", "/api/sign-in", `{"username":"bob","password":"correct horse"}`, nil, 401).Body.Close()
+	}
+}
