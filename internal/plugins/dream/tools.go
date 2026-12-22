@@ -2,6 +2,7 @@ package dream
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -66,7 +67,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "archived":{"type":"boolean","description":"list: archived projects instead."}`, `"action"`),
 			Description: "List the user's Dream projects, read one with its brief and limits, or read its results."},
 		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo"), InputSchema: plugin.Schema(`
-"action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
+"action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read with only the fields to change, or undo its last change."},
 `+project+`,
 `+fields, `"action"`),
 			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; or undo its last change."},
@@ -175,8 +176,20 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		if !a.Access.Features["dream"] {
 			return nil, store.FeatureError("dream")
 		}
+		// A chat passes only what changed, so what it leaves out keeps its value.
+		before := projectInput{Enabled: true}
 		if args.Action == "create" {
 			args.ID = 0
+		} else if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+			existing, err := getProject(ctx, tx, a.ID, args.ID)
+			before = existing.input()
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		args.projectInput = before
+		if err := plugin.Arguments(raw, &args); err != nil {
+			return nil, err
 		}
 		saved, err := s.storeProject(ctx, a.ID, args.ID, args.projectInput, change{by: "chat"})
 		if errors.Is(err, plugin.ErrToolArguments) {
