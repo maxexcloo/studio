@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -107,7 +108,12 @@ func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int6
 		if _, err := a.DB.Media(ctx, owner, id); !lookup(w, err) {
 			return f, false, false
 		}
-		f.IDs, _, err = a.Gallery.Similar(ctx, owner, id, "similar")
+		strictness := cmp.Or(query.Get("strictness"), "similar")
+		if gallery.Strictness[strictness] == 0 {
+			plugin.Problem(w, http.StatusBadRequest, "Choose a strictness of close, similar or loose")
+			return f, false, false
+		}
+		f.IDs, _, err = a.Gallery.Similar(ctx, owner, id, strictness)
 		if errors.Is(err, gallery.ErrOff) {
 			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
 			return f, false, false
