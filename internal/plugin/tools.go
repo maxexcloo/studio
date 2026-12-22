@@ -77,6 +77,15 @@ func unknownField(name string, t reflect.Type) string {
 	return message
 }
 
+// Choose tells a caller which actions a tool takes: "Choose list, download or cancel".
+func Choose(actions []string) ToolError {
+	list := strings.Join(actions, ", ")
+	if last := strings.LastIndex(list, ", "); last >= 0 {
+		list = list[:last] + " or " + list[last+2:]
+	}
+	return ToolError{Message: "Choose " + list}
+}
+
 func argumentType(t reflect.Type) string {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

@@ -143,8 +143,8 @@ export function Slots(props: {
                       <button
                         {...p}
                         type="button"
-                        aria-label={`${role} Actions`}
-                        title={`${role} Actions`}
+                        aria-label={`More for ${role}`}
+                        title={`More for ${role}`}
                         class="absolute right-0 bottom-0 grid place-items-end p-0.5 text-on-media pointer-coarse:size-11"
                       >
                         <span class="grid size-7 place-items-center rounded-full bg-scrim">
