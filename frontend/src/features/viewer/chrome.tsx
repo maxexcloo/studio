@@ -220,11 +220,7 @@ export function ViewerChrome(props: {
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() =>
-                          void retryJob
-                            .mutate(j().id)
-                            .then((job) => props.onRun(job as StoreJob), noop)
-                        }
+                        onClick={() => void retryJob.mutate(j().id).then(props.onRun, noop)}
                       >
                         Retry
                       </Button>

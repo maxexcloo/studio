@@ -43,7 +43,7 @@ export const usePreviews = (job: () => number) => {
 };
 
 const write =
-  <T>(fn: (v: T) => Promise<unknown>) =>
+  <T, R>(fn: (v: T) => Promise<R>) =>
   () =>
     useMutation(() => ({ mutationFn: fn }));
 /** The queued job a submit stands in for until Studio answers, so the tile and queue row show at once. */
