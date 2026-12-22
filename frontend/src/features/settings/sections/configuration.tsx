@@ -256,7 +256,7 @@ function Setting(props: {
                   fallback={
                     <>
                       <span
-                        class="min-w-0 truncate text-sm text-muted md:max-w-60"
+                        class="min-w-0 truncate text-sm text-muted md:max-w-80"
                         title={effective(s(), !!props.agent)}
                       >
                         {middle(effective(s(), !!props.agent))}
