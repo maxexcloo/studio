@@ -177,14 +177,15 @@
   }
 }
 
+/* `outline-hidden` keeps an outline for Windows High Contrast, which drops the ring's shadow. */
 @utility focus-ring {
-  @apply ring-2 ring-focus ring-offset-2 ring-offset-background outline-none;
+  @apply ring-2 ring-focus ring-offset-2 ring-offset-background outline-hidden;
 }
 @utility status-focused {
   @apply focus-ring;
 }
 @utility status-focused-field {
-  @apply ring-2 ring-focus ring-offset-0 outline-none;
+  @apply ring-2 ring-focus ring-offset-0 outline-hidden;
 }
 @utility status-disabled {
   opacity: 0.5;
