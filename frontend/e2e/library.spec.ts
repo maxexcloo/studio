@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeFilters, openFilters, pickFilter } from "./helpers";
+import { closeFilters, openFilters, pick, pickFilter } from "./helpers";
 
 const library = (page: Page) => page.getByRole("dialog", { name: "Library", exact: true });
 
@@ -257,4 +257,12 @@ test("Files filters by family, status and type, and Use Default shows every file
   await panel.getByRole("button", { name: "Use Default", exact: true }).click();
   await closeFilters(panel);
   await expect(names).toHaveCount(3);
+  // Sort orders the files within each folder; the choice is remembered, so it goes back.
+  const models = library(page).getByText(/^harbour-(image|video)/);
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await pick(page, "Name Z–A");
+  await expect(models).toHaveText(["harbour-video.safetensors", "harbour-image.safetensors"]);
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await pick(page, "Name A–Z");
+  await expect(models).toHaveText(["harbour-image.safetensors", "harbour-video.safetensors"]);
 });
