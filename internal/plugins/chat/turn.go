@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -613,6 +614,14 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	own := ""
 	if c.Instructions != "" {
 		own = "The person's standing instructions for this chat, which hold for every request until they change them:\n" + c.Instructions + "\n\n"
+	}
+	// A chat attached to a project keeps to its brief.
+	if s.Enabled("dream") {
+		project, err := dream.ChatBrief(ctx, s.Store, account, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		own += project
 	}
 	varied, err := s.varied(ctx, account, c)
 	if err != nil {

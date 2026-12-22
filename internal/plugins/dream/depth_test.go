@@ -150,7 +150,7 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews}
+	s := &service{Store: db, Publish: func(int64, string, any) error { return nil }, scheduler: newScheduler(), Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		for _, name := range []string{"Tide", "Dunes"} {
 			var project int64
@@ -420,7 +420,7 @@ func TestSuggestNow(t *testing.T) {
 			published = append(published, p)
 		}
 		return nil
-	}, proposals: &proposals, reviews: &reviews}
+	}, Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
 	suggest := func() (int, string, []proposal) {
 		w := httptest.NewRecorder()
 		s.suggest(w, httptest.NewRequestWithContext(ctx, "POST", "/inbox/suggest", nil), a)
@@ -530,7 +530,7 @@ func TestReviewsBackOffAndProposalsReArm(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Store: db, proposals: &proposals, reviews: &reviews}
+	s := &service{Store: db, Enabled: func(string) bool { return false }, proposals: &proposals, reviews: &reviews}
 	var card, media int64
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)

@@ -159,6 +159,12 @@ func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store
 				return err
 			}
 			p.Status, p.Reason, p.AppliedID, p.appliedRev = "accepted", "", &stored.ID, &stored.Version
+			// A project suggested from a chat takes that chat with it.
+			if chat, ok := strings.CutPrefix(p.key, "chat:"); ok {
+				if err := attach(ctx, tx, a.ID, chat, stored.ID); err != nil {
+					return err
+				}
+			}
 			applied = &stored
 		}
 		body, _ := json.Marshal(p.Draft)

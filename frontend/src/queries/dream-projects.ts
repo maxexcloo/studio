@@ -1,15 +1,17 @@
 // Dream's projects, suggestions and past results.
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { DreamProjectInputInput, DreamProposal } from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
+import { dreamKeys } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
 
-export const useProjects = () =>
+export const useProjects = (on: () => boolean = () => true) =>
   useQuery(() => ({
     ...dreamViews.projects(),
+    enabled: on(),
     select: (r) => [...(r.projects ?? [])].sort(byName),
   }));
 export const useProjectResults = (id: () => number) =>
@@ -45,6 +47,24 @@ export const useDeleteProject = () =>
         params: { id: String(id) },
       }),
   }));
+
+/** The chats attached to projects, while `on`. */
+export const useProjectChats = (on: () => boolean) =>
+  useQuery(() => ({ ...dreamViews.chats(), enabled: on(), select: (r) => r.chats ?? [] }));
+/** Attaches a chat to a project, or detaches it given none. */
+export const useAttachChat = () => {
+  const client = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: ({ chat, project }: { chat: string; project?: number }) =>
+      project
+        ? api.request("PUT /api/plugins/dream/chats/{chat}", {
+            params: { chat },
+            body: { projectId: project },
+          })
+        : api.request("DELETE /api/plugins/dream/chats/{chat}", { params: { chat } }),
+    onSuccess: () => client.invalidateQueries({ queryKey: dreamKeys.chats }),
+  }));
+};
 
 export const useProposals = () =>
   useQuery(() => ({ ...dreamViews.inbox(), select: (r) => r.proposals ?? [] }));

@@ -35,8 +35,12 @@ const (
 	issueLeast = 3
 	missLeast  = 4
 	missScore  = 4
-	// likesLeast liked results let Dream propose a project from a clear recurring theme.
+	// likesLeast liked results let Dream propose a project from a clear recurring theme, and
+	// chatLeast liked in one chat a project that carries the chat on.
 	likesLeast = 8
+	chatLeast  = 4
+	// keptLeast of a project's results liked within the snooze propose a brief edit towards them.
+	keptLeast = 6
 	// shownDeclined is how many declined or waiting suggestions the writer is told to keep clear of.
 	shownDeclined = 20
 	// A project's latest sameWindow results converge when their pairs look more alike than the
@@ -411,12 +415,19 @@ func meanAndSpread(values []float64) (float64, float64) {
 // drafts are the proposals the account's text model writes: brief edits for projects whose
 // reviewed results keep missing, and new projects from themes recurring in liked results.
 func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, error) {
+	// A brief edit to ask for: from results that missed the brief, or from those kept.
 	type miss struct {
 		project project
 		notes   []string
 		ids     []int64
+		kept    bool
 	}
 	var misses []miss
+	var chat struct {
+		id, title, instructions string
+		ids                     []int64
+		prompts                 []string
+	}
 	var liked []struct {
 		id     int64
 		prompt string
@@ -496,6 +507,34 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			if len(m.ids) >= missLeast {
 				misses = append(misses, m)
 			}
+			kept := miss{project: p, kept: true}
+			if kept.ids, kept.notes, err = pairs(ctx, tx, `SELECT x.id,x.prompt FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+				JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL AND x.prompt<>''
+				WHERE c.account_id=? AND c.project_id=? AND m.choice='like' AND c.decided_by='you' AND c.decided_at>?
+				ORDER BY c.decided_at DESC LIMIT 12`, a.ID, p.ID, time.Now().Add(-snooze).UnixMilli()); err != nil {
+				return err
+			}
+			if len(kept.ids) >= keptLeast {
+				misses = append(misses, kept)
+			}
+		}
+		if s.Enabled("chat") {
+			// The chat with the latest liked result that is attached to no project and was not suggested lately.
+			err := tx.QueryRowContext(ctx, `SELECT c.id,c.title,c.instructions FROM media x
+				JOIN chat_conversations c ON c.account_id=x.account_id AND c.id=x.origin_ref
+				WHERE x.account_id=?1 AND x.origin='chat' AND x.verdict='star' AND x.deleted_at IS NULL AND x.prompt<>''
+				AND NOT EXISTS(SELECT 1 FROM dream_chats d WHERE d.account_id=?1 AND d.chat_id=c.id)
+				AND NOT EXISTS(SELECT 1 FROM dream_proposals q WHERE q.account_id=?1 AND q.key='chat:'||c.id
+					AND (q.status<>'dismissed' OR q.decided_at>?2))
+				GROUP BY c.id HAVING count(*)>=?3 ORDER BY max(x.id) DESC LIMIT 1`,
+				a.ID, time.Now().Add(-snooze).UnixMilli(), chatLeast).Scan(&chat.id, &chat.title, &chat.instructions)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if chat.ids, chat.prompts, err = pairs(ctx, tx, `SELECT id,prompt FROM media WHERE account_id=? AND origin='chat' AND origin_ref=?
+				AND verdict='star' AND deleted_at IS NULL AND prompt<>'' ORDER BY id DESC LIMIT 12`, a.ID, chat.id); err != nil {
+				return err
+			}
 		}
 		likes, err := tx.QueryContext(ctx, `SELECT id,prompt FROM media WHERE account_id=? AND verdict='star' AND deleted_at IS NULL
 			AND prompt!='' ORDER BY id DESC LIMIT 40`, a.ID)
@@ -520,11 +559,10 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	}
 	var out []proposal
 	for _, m := range misses {
-		instruction := prompts.Lines("Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}.",
-			prompts.JSON(`{"field": "description|styles|avoid", "text": "<the updated field>", "why": "<one short line>"}`),
-			whySpelling, prompts.Data("the brief and notes below")) +
-			"\nBrief: " + m.project.Brief.Description + "\nStyle: " + m.project.Brief.Styles + "\nAvoid: " + m.project.Brief.Avoid +
-			"\nWhy recent results missed:\n- " + strings.Join(m.notes, "\n- ")
+		key, fallback, instruction := "brief", fmt.Sprintf("%d results missed the brief", len(m.ids)), missed(m.project, m.notes)
+		if m.kept {
+			key, fallback, instruction = "kept", fmt.Sprintf("%d results you liked share it", len(m.ids)), kept(m.project, m.notes)
+		}
 		if before := declined[m.project.ID]; len(before) > 0 {
 			instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(before, "\n- ")
 		}
@@ -559,9 +597,29 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			continue
 		}
 		id := m.project.ID
-		out = append(out, proposal{by: "dream", Kind: "brief", key: "brief:" + strconv.FormatInt(id, 10) + ":" + reply.Field,
-			Title: "Edit the brief of " + m.project.Name, Why: truncateWhy(reply.Why, fmt.Sprintf("%d results missed the brief", len(m.ids))),
-			ProjectID: &id, Draft: draft, Evidence: m.ids})
+		out = append(out, proposal{by: "dream", Kind: "brief", key: key + ":" + strconv.FormatInt(id, 10) + ":" + reply.Field,
+			Title: "Edit the brief of " + m.project.Name, Why: truncateWhy(reply.Why, fallback),
+			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
+	}
+	if len(chat.ids) >= chatLeast {
+		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. If the prompts share no clear theme, or the theme is that of an existing project ("+strings.Join(names, ", ")+"), reply {\"skip\":true}.",
+			prompts.JSON(`{"name": "<two or three words>", "description": "<a clear brief for new images>", "styles": "<how they look>", "why": "<one short line>"}`),
+			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
+			"\nChat: " + chat.title + "\nIts standing instructions: " + chat.instructions + "\nPrompts of results they liked:\n- " + strings.Join(chat.prompts, "\n- ")
+		reply, err := askDraft(ctx, s, a, instruction, func(*struct {
+			Skip                           bool
+			Name, Description, Styles, Why string
+		}) string {
+			return ""
+		})
+		if err != nil && !errors.Is(err, radiance.ErrUnusable) {
+			return out, err
+		}
+		draft := projectInput{Name: reply.Name, Brief: brief{Description: reply.Description, Styles: reply.Styles}, Enabled: true}
+		if err == nil && !reply.Skip && draft.valid() && !slices.Contains(names, strings.ToLower(draft.Name)) {
+			out = append(out, proposal{by: "dream", Kind: "project", key: "chat:" + chat.id, Title: draft.Name,
+				Why: truncateWhy(reply.Why, fmt.Sprintf("From %d results you liked in the chat %s", len(chat.ids), chat.title)), Draft: draft, Evidence: chat.ids[:min(len(chat.ids), 6)]})
+		}
 	}
 	if len(liked) < likesLeast {
 		return out, nil
@@ -784,4 +842,40 @@ func (s *service) backfillWaiting(ctx context.Context, account int64) (bool, err
 			WHERE `+unreviewed+`)`, account, time.Now().UnixMilli()).Scan(&waiting)
 	})
 	return waiting, err
+}
+
+const briefEdit = `{"field": "description|styles|avoid", "text": "<the updated field>", "why": "<one short line>"}`
+
+// missed asks for a brief edit from the notes on why a project's recent results missed it.
+func missed(p project, notes []string) string {
+	return prompts.Lines("Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}.",
+		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and notes below")) +
+		"\nBrief: " + p.Brief.Description + "\nStyle: " + p.Brief.Styles + "\nAvoid: " + p.Brief.Avoid +
+		"\nWhy recent results missed:\n- " + strings.Join(notes, "\n- ")
+}
+
+// kept asks for a brief edit towards what the project's results they liked share.
+func kept(p project, liked []string) string {
+	return prompts.Lines("These are prompts of a Dream project's recent results that the person liked. Only if they share a clear, recurring quality the brief does not already ask for, make the smallest targeted edit to one field (preserving the person's intent and voice) so new results lean that way. If the brief already covers what they share, reply {\"skip\":true}.",
+		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and prompts below")) +
+		"\nBrief: " + p.Brief.Description + "\nStyle: " + p.Brief.Styles + "\nAvoid: " + p.Brief.Avoid +
+		"\nPrompts of results they liked:\n- " + strings.Join(liked, "\n- ")
+}
+
+// pairs reads a query's rows of a result and a line about it.
+func pairs(ctx context.Context, tx *sql.Tx, query string, args ...any) (ids []int64, lines []string, err error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var line string
+		if err := rows.Scan(&id, &line); err != nil {
+			return nil, nil, err
+		}
+		ids, lines = append(ids, id), append(lines, strings.ReplaceAll(trimPrompt(line), "\n", " "))
+	}
+	return ids, lines, rows.Err()
 }

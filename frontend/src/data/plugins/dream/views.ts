@@ -20,6 +20,12 @@ export const dreamViews = {
         }),
       queryKey: dreamKeys.changes(id),
     }),
+  /** The chats attached to projects. */
+  chats: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/chats"),
+      queryKey: dreamKeys.chats,
+    }),
   inbox: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }),

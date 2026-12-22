@@ -8,7 +8,9 @@ import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { mediaOf } from "../../queries/dream";
 import {
+  useAttachChat,
   useProject,
+  useProjectChats,
   useProjectResults,
   useProposals,
   useSaveProject,
@@ -73,6 +75,9 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const animate = useAnimateChoices(() => props.project.animationTheme ?? "");
   const proposals = useProposals();
   const results = useProjectResults(() => props.project.id);
+  const attached = useProjectChats(() => hasPlugin(me, "chat"));
+  const attach = useAttachChat();
+  const chats = () => (attached.data ?? []).filter((c) => c.projectId === props.project.id);
   const p = () => props.project;
   const set = (patch: Partial<DreamProject>) =>
     save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
@@ -141,6 +146,32 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
           </For>
         </div>
       </section>
+      <Show when={chats().length}>
+        <section class="space-y-1">
+          <h3 class="text-xs text-muted">Chats</h3>
+          <ul class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+            <For each={chats()} keyed={(c) => c.chatId}>
+              {(c) => (
+                <li class="flex items-center gap-2 py-2">
+                  <a
+                    href={`/chat/${c().chatId}`}
+                    class="min-w-0 flex-1 truncate text-sm outline-none focus-visible:status-focused"
+                  >
+                    {c().title}
+                  </a>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => attach.mutate({ chat: c().chatId })}
+                  >
+                    Detach
+                  </Button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </section>
+      </Show>
       <Show when={waiting()}>
         <Button variant="secondary" onClick={() => navigate(`/library/suggestions?for=${p().id}`)}>
           {waiting()} Suggestion{waiting() === 1 ? "" : "s"} Waiting

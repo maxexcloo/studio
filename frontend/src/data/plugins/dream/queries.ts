@@ -11,6 +11,7 @@ export type { DreamCard };
 export const dreamKeys = {
   all: ["plugin", "dream"],
   cards: ["plugin", "dream", "cards"],
+  chats: ["plugin", "dream", "chats"],
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
   count: ["plugin", "dream", "count"],
   inbox: ["plugin", "dream", "inbox"],

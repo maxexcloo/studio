@@ -806,7 +806,12 @@ func (b builder) projectIdea(p project) (card, error) {
 	if len(models) > 0 {
 		in.Model = b.mix.model(models, b.learnt.scores, b.rng)
 	}
-	draft := writing{kind: b.kind, model: in.Model, liked: b.liked(false, ""), project: &p,
+	// What they liked in the project's chats leads the liked prompts its writer sees.
+	liked, err := chatLikes(b.ctx, b.tx, b.account.ID, p.ID)
+	if err != nil {
+		return card{}, err
+	}
+	draft := writing{kind: b.kind, model: in.Model, liked: append(liked, b.liked(false, "")...), project: &p,
 		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering}
 	c := card{Source: "project", ProjectID: &p.ID, Reason: "Following the project brief for " + p.Name, Prompt: trimPrompt(prompt)}
 	draft.template = c.Prompt
