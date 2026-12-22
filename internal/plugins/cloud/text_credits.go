@@ -112,7 +112,9 @@ func (c *creditCache) serve(w http.ResponseWriter, r *http.Request, a store.Acco
 	plugin.JSON(w, 200, struct {
 		Providers  []textCredit `json:"providers"`
 		Dashboards []dashboard  `json:"dashboards"`
-	}{providers, c.dashboards})
+		// Held is whether Grok's weekly credits are nearly used, so cloud work runs locally.
+		Held bool `json:"held"`
+	}{providers, c.dashboards, c.grok.held(r.Context())})
 }
 
 func (c *creditCache) read(ctx context.Context) []textCredit {

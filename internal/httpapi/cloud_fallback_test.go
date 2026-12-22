@@ -153,9 +153,10 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 			Used     float64
 			ResetsAt string
 		}
+		Held bool
 	}](t, request(t, f, "GET", "/api/plugins/cloud/text-credits", "", nil, 200))
-	if len(credits.Providers) != 1 || credits.Providers[0].Label != "Grok" || credits.Providers[0].Used != 92 {
-		t.Fatalf("Cloud Credits should list Grok's weekly usage: %+v", credits)
+	if len(credits.Providers) != 1 || credits.Providers[0].Label != "Grok" || credits.Providers[0].Used != 92 || !credits.Held {
+		t.Fatalf("Cloud Credits should list Grok's weekly usage and the hold: %+v", credits)
 	}
 	events := stream(t, f, "")
 	request(t, f, "PUT", "/api/admin/work", `{"dreamImageProvider":"cloud","dreamVideoProvider":"radiance"}`, nil, 200).Body.Close()

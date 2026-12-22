@@ -259,7 +259,14 @@ function CloudCredits() {
               hint={
                 p().reported
                   ? (p().reason ??
-                    (p().resetsAt ? `Resets ${dayLabel(Date.parse(p().resetsAt!))}` : undefined))
+                    ([
+                      // Grok's weekly credits are nearly used, so Studio holds cloud work back.
+                      credits.data?.held && p().used !== undefined && "Running Locally",
+                      p().resetsAt && `Resets ${dayLabel(Date.parse(p().resetsAt!))}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") ||
+                      undefined))
                   : "Credit isn't reported here."
               }
             >

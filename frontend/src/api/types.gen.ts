@@ -825,7 +825,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "dashboards": Array<CloudDashboard> | null; "providers": Array<CloudTextCredit> | null; };
+    response: { "dashboards": Array<CloudDashboard> | null; "held": boolean; "providers": Array<CloudTextCredit> | null; };
     transport: "json";
   };
   "GET /api/plugins/cloud/usage": {
