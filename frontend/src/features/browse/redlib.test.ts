@@ -8,6 +8,7 @@ import {
   placeKind,
   placeLabel,
   redditLink,
+  typed,
   type Listing,
 } from "./redlib";
 
@@ -98,4 +99,12 @@ test("Each kind of place keeps a sort of its own", () => {
   expect(placeKind("/r/all")).toBe("front");
   expect(placeKind("/r/pics+birds")).toBe("subreddit");
   expect(placeKind("/user/robin/submitted")).toBe("user");
+});
+
+test("Typed subreddits name the entry that isn't one", () => {
+  expect(typed("pics, r/Birds https://www.reddit.com/r/art/")).toEqual({
+    names: ["pics", "birds", "art"],
+    invalid: undefined,
+  });
+  expect(typed("pics bad!name").invalid).toBe("bad!name");
 });

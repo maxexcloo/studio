@@ -169,21 +169,23 @@ export function redditLink(text: string, redlib?: string): Link | undefined {
   return { place: "", sort: key(SORTS, path.slice(1)), period };
 }
 
-/** Subreddit names from names, r/ links or a feed's r/a+b, lowercased, each once. */
-export const names = (text: string) => [
-  ...new Set(
-    text
-      .split(/[\s,+]+/)
-      .map((s) =>
-        s
-          .replace(/^https?:\/\/[^/]+/i, "")
-          .replace(/^\/?r\//i, "")
-          .replace(/\/.*$/, "")
-          .toLowerCase(),
-      )
-      .filter((s) => /^[a-z0-9_]{2,21}$/.test(s)),
-  ),
-];
+const subreddit = /^[a-z0-9_]{2,21}$/;
+const entry = (s: string) =>
+  s
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .replace(/^\/?r\//i, "")
+    .replace(/\/.*$/, "")
+    .toLowerCase();
+
+/** Subreddit names from names, r/ links or a feed's r/a+b, lowercased, each once, and the first entry that names none. */
+export function typed(text: string) {
+  const entries = text.split(/[\s,+]+/).filter(Boolean);
+  return {
+    names: [...new Set(entries.map(entry).filter((s) => subreddit.test(s)))],
+    invalid: entries.find((s) => !subreddit.test(entry(s))),
+  };
+}
+export const names = (text: string) => typed(text).names;
 
 /** Feeds as lines to share, `Name: a+b+c`. */
 export const exportFeeds = (feeds: RedditFeed[]) =>
