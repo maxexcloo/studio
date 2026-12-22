@@ -212,8 +212,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		guidance[model] = card.Guidance
 	}
 	// The card is drafted in a read, which may take a while over a large gallery, and written
-	// afterwards only if Dream's state hasn't changed meanwhile. A new idea the writer can't write
-	// gives way once to the deck's other sources.
+	// afterwards only if Dream's state hasn't changed meanwhile. A new idea or a new wording the
+	// writer can't write gives way once to the deck's other sources and comparisons.
 	var c card
 	var dropSteers bool
 	var draft writing
@@ -229,7 +229,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, modifiers: modifiers, catalogue: catalogue, shapes: shapes, steering: lean.steering,
-				learnt: learnt{families: families, distilled: distilled, guidance: guidance, reword: s.Assistant != nil}, dropSteers: &dropSteers, draft: &draft,
+				learnt: learnt{families: families, distilled: distilled, guidance: guidance, reword: s.Assistant != nil && !skipNew}, dropSteers: &dropSteers, draft: &draft,
 				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 				Scan(&b.count, &b.kindCount); err != nil {
@@ -339,9 +339,6 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 		if c.Axis == "wording" {
 			// Without new wording there is nothing to compare.
 			if !s.writeWording(ctx, a, &c, draft) {
-				if skipNew {
-					return card{}, errUnwritten
-				}
 				continue
 			}
 		} else if draft.change != "" {
