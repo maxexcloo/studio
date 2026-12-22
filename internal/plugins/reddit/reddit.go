@@ -183,13 +183,20 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, each postMedia) (store.Media, error) {
 	source := "https://www.reddit.com/comments/" + shown.ID + "/"
 	from := store.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
-	input, err := s.open(ctx, a, each.Kind, original(each.Path), from)
-	if err != nil && original(each.Path) != each.Path {
-		input, err = s.open(ctx, a, each.Kind, each.Path, from)
-	}
-	// A video without an MP4 of its own is rebuilt from its stream.
-	if id := vidPath.FindStringSubmatch(each.Path); err != nil && id != nil && each.Kind == "video" {
+	// Redlib's MP4 of a Reddit video is its picture alone, so the video is rebuilt from its stream,
+	// which has its sound; the MP4 stands in when the stream doesn't rebuild.
+	id := vidPath.FindStringSubmatch(each.Path)
+	stream := id != nil && each.Kind == "video"
+	var input media.Input
+	var err error
+	if stream {
 		input, err = s.openStream(ctx, a, id[1], from)
+	}
+	if !stream || err != nil {
+		input, err = s.open(ctx, a, each.Kind, original(each.Path), from)
+		if err != nil && original(each.Path) != each.Path {
+			input, err = s.open(ctx, a, each.Kind, each.Path, from)
+		}
 	}
 	if err != nil {
 		return store.Media{}, err

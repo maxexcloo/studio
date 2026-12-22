@@ -11,9 +11,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// A Reddit video Redlib serves no MP4 of still plays from its HLS stream, whose playlists each name
-// one complete MP4, played in byte ranges: one for the picture and one for the sound. Import
-// rebuilds the video from those two.
+// Redlib's MP4 of a Reddit video has no sound. The video plays whole from its HLS stream, whose
+// playlists each name one complete MP4, played in byte ranges: one for the picture and one for the
+// sound. Import rebuilds the video from those two.
 
 var (
 	streamFile    = regexp.MustCompile(`^[\w.-]+\.(?:m3u8|mp4)$`)
