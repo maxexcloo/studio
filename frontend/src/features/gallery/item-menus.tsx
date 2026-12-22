@@ -79,7 +79,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       return void whileWriting(
         m.id,
         "recreate",
-        queueChange(m, ask, model, choices.count(), context),
+        queueChange(m, ask, model, choices.count(m), context),
       );
     reviewPrompt({
       kind: m.kind,
@@ -96,7 +96,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       return reviewPrompt({
         kind: "image",
         write: () =>
-          proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel() }),
+          proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel(m) }),
         run: (prompt) => edit(m, prompt),
       });
     void whileWriting(
@@ -109,7 +109,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           id: m.id,
           mode: "edit",
           model,
-          generationModel: choices.editModel(),
+          generationModel: choices.editModel(m),
         },
       }),
     ).then(
@@ -132,7 +132,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       compose(() => {
         animate(m, suggestions.motionIdea(m));
         updateDraft({
-          ...(choices.videoModel() && { model: choices.videoModel() }),
+          ...(choices.videoModel(m) && { model: choices.videoModel(m) }),
           seconds: choices.length(),
         });
       }),
@@ -145,7 +145,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       writing,
       change: editChange,
       editInComposer: (m) => {
-        const model = choices.editModel();
+        const model = choices.editModel(m);
         compose(() => void editPicture(m, model).catch(referenceFailed));
       },
       maskInComposer: (m, model) => {

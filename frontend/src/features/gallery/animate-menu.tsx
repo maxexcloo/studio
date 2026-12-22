@@ -100,7 +100,7 @@ export function useAnimateMenu(
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
   return (m: StoreMedia, suggest = true, batch?: Batch): MenuItem[] => {
     const video = videoModels(m);
-    const caps = video.find((x) => x.id === choices.videoModel())?.caps;
+    const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
     const ideas =
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
@@ -119,9 +119,12 @@ export function useAnimateMenu(
             choice(
               "Model",
               <Icon of={FileCog} />,
-              byFamily(video, (x) => ({ label: x.name, value: x.id })),
-              choices.videoModel(),
-              (id) => id && choices.setVideoModel(id),
+              [
+                { label: "Automatic", value: "" },
+                ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
+              ],
+              choices.videoChoice(),
+              choices.setVideoModel,
             ),
           ]
         : []),

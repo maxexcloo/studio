@@ -82,7 +82,7 @@ export function useEditMenu(ctx: {
     const editors = media.loaded("image").filter((x) => x.caps.edit);
     // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
     const inpainters = editors.filter((x) => x.caps.inpaint);
-    const masker = inpainters.find((x) => x.id === choices.editModel()) ?? firstReady(inpainters);
+    const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
     const ideas =
       suggest && ctx.writing() ? ctx.suggestions.items("edit", m) : { options: [], refresh: [] };
     const groups = ctx.writing()
@@ -97,12 +97,15 @@ export function useEditMenu(ctx: {
             choice(
               "Model",
               icon(FileCog),
-              byFamily(
-                editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
-                (x) => ({ label: x.name, value: x.id }),
-              ),
-              choices.editModel(),
-              (id) => id && choices.setEditModel(id),
+              [
+                { label: "Automatic", value: "" },
+                ...byFamily(
+                  editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
+                  (x) => ({ label: x.name, value: x.id }),
+                ),
+              ],
+              choices.editChoice(),
+              choices.setEditModel,
             ),
           ]
         : []),

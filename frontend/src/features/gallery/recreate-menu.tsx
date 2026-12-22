@@ -61,15 +61,15 @@ export function useRecreateMenu(ctx: {
         )
       : [];
     const settings: MenuItem[] = [
-      // A count set in Settings joins the quick choices.
+      // The item's own count joins the quick choices.
       choice(
         "Count",
         icon(Hash),
-        [...new Set([...COUNTS, choices.count()])]
+        [...new Set([...COUNTS, choices.count(m)])]
           .sort((a, b) => a - b)
           .map((n) => ({ label: String(n), value: n })),
-        choices.count(),
-        choices.setCount,
+        choices.count(m),
+        (n) => choices.setCount(m, n),
       ),
       ...(ctx.writing()
         ? [
