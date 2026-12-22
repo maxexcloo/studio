@@ -91,6 +91,10 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 	if name == "." || name == "/" {
 		name = ""
 	}
+	if format == "image/heic" && name != "" {
+		// Staging keeps the photo as a JPEG, so it downloads under a name that opens.
+		name = strings.TrimSuffix(name, path.Ext(name)) + ".jpg"
+	}
 	title := name
 	if len(title) > store.MaxTitle {
 		title = strings.ToValidUTF8(title[:store.MaxTitle], "")
