@@ -81,7 +81,7 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   await expect(ink).toHaveAttribute("aria-pressed", "false");
 });
 
-test("Compare's LoRA axis picks a LoRA, starts from its suggested strengths and names each side by it", async ({
+test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths, and names each side by its LoRA", async ({
   page,
   seeded,
 }) => {
@@ -103,7 +103,7 @@ test("Compare's LoRA axis picks a LoRA, starts from its suggested strengths and 
     0,
   );
   await choices.getByRole("button", { name: /^Ink Wash/ }).click();
-  const strengths = panel.getByRole("group", { name: "Strengths", exact: true });
+  const strengths = panel.getByRole("group", { name: "Ink Wash Strengths", exact: true });
   const remove = strengths.getByRole("button", { name: /^Remove / });
   // Five across Ink Wash's suggested 0.4 to 1.1.
   await expect(remove).toHaveCount(5);
@@ -113,14 +113,22 @@ test("Compare's LoRA axis picks a LoRA, starts from its suggested strengths and 
   await strengths.getByRole("textbox", { name: "Add Strength", exact: true }).fill("1.5");
   await strengths.getByRole("textbox", { name: "Add Strength", exact: true }).press("Enter");
   await expect(remove.last()).toHaveAccessibleName("Remove 1.5");
+  // A second LoRA runs alone at its own strengths beside the first.
+  await choices.getByRole("button", { name: /^Film Grain/ }).click();
+  await expect(
+    panel
+      .getByRole("group", { name: "Film Grain Strengths", exact: true })
+      .getByRole("button", { name: /^Remove / }),
+  ).toHaveCount(4);
   await panel.getByRole("switch", { name: "Include Without", exact: true }).click({ force: true });
-  await expect(panel).toContainText("6 runs open side by side in Compare.");
+  await expect(panel).toContainText("10 runs open side by side in Compare.");
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
-  await page.getByRole("button", { name: "Compare · 6", exact: true }).click();
+  await page.getByRole("button", { name: "Compare · 10", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/\d+$/);
   await expect(page.getByRole("region", { name: "Without", exact: true })).toBeAttached();
   await expect(page.getByRole("region", { name: "Ink Wash · 1.5", exact: true })).toBeAttached();
+  await expect(page.getByRole("region", { name: "Film Grain · 1", exact: true })).toBeAttached();
 });
 
 test("The LoRA picker's Filters open over it, and closing them leaves it open", async ({

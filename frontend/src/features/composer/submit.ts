@@ -18,7 +18,7 @@ import {
   writingStep,
 } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
-import { compareProblem, loraMixes, maxVariants, variantCount } from "./compare";
+import { compareProblem, loraVariants, maxVariants, variantCount } from "./compare";
 import { chooseModel, composer, draft, revision, updateDraft, type Draft } from "./draft";
 import { useEnhanceReview } from "./enhance";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
@@ -137,9 +137,9 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
 /** What stops a comparison, which a plain list of too many values fixes by dropping the last. */
 function compareBlocker(d: Draft, p: MediaModel, all: MediaModel[]): Blocker | undefined {
   const c = d.compare!,
-    why = compareProblem(c, d, p, all);
+    why = compareProblem(c, p, all);
   if (!why) return;
-  const trim = !c.mix && c.values.length > maxVariants;
+  const trim = c.values.length > maxVariants;
   return {
     why,
     fix: trim
@@ -157,7 +157,7 @@ export const editing = (d: Draft, p: MediaModel | undefined) =>
 
 /** The submit label: Generate 4 Images, Edit Image, Generate Video, or Compare · N. */
 export function label(d: Draft, p: MediaModel | undefined, short: boolean, count: number) {
-  if (d.compare) return `Compare · ${variantCount(d.compare, d)}`;
+  if (d.compare) return `Compare · ${variantCount(d.compare)}`;
   if (short) return editing(d, p) ? "Edit" : "Generate";
   if (p?.caps.kind === "video") return "Generate Video";
   if (p?.caps.kind === "audio")
@@ -232,30 +232,35 @@ export function useGenerate() {
           setError(problems.map((p) => p.message).join(" "));
           return false;
         }
-        const { axis, lora, values } = d.compare;
+        const { axis, values } = d.compare;
         const base = {
           kind: body.kind,
           model: body.model,
           provider: body.provider,
           settings: { ...body.request, count: 1 },
         };
-        const mixes = d.compare.axis === "lora" && d.compare.mix ? loraMixes(d.compare, d) : null;
-        const vary = {
-          axis: axis === "lora" ? "strength" : axis,
-          lora,
-          base,
-          values: axis === "seed" || axis === "lora" ? values.map(Number) : values,
-        };
+        // The compared LoRAs go on top of the rest of the stack, every run on one seed.
+        const stack = base.settings.loras ?? [],
+          compared = new Set(d.compare.loras?.map((l) => l.name)),
+          seed = base.settings.seed ?? Math.floor(Math.random() * 4e9);
+        const vary = { axis, base, values: axis === "seed" ? values.map(Number) : values };
         const { id } = await compare.mutate({
           prompt: axis === "prompt" ? values[0]! : d.prompt,
-          ...(mixes
+          ...(axis === "lora"
             ? {
-                variants: mixes.map((mix) => ({
+                variants: loraVariants(d.compare).map((run) => ({
                   ...base,
-                  label: mix.length
-                    ? mix.map((l) => `${l.name} ${l.strength}`).join(" + ")
+                  label: run.length
+                    ? run.map((l) => `${l.name} ${l.strength}`).join(" + ")
                     : "Without",
-                  settings: { ...base.settings, loras: mix },
+                  settings: {
+                    ...base.settings,
+                    seed,
+                    loras: [
+                      ...stack.filter((l) => !compared.has(l.name)),
+                      ...run.map((l) => ({ ...stack.find((s) => s.name === l.name), ...l })),
+                    ],
+                  },
                 })),
               }
             : { vary }),

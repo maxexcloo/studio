@@ -24,8 +24,11 @@ export type Lora = { name: string; strength: number; enabled: boolean; triggers?
 export type Compare = {
   axis: "model" | "seed" | "lora" | "prompt" | "size";
   values: string[];
-  lora?: string;
-  /** Vary every enabled LoRA's strength together rather than one LoRA's. */
+  /** The LoRA axis: each compared LoRA with its own strengths, on top of the rest of the stack. */
+  loras?: { name: string; values: string[] }[];
+  /** Adds a run with none of the compared LoRAs. */
+  without?: boolean;
+  /** Every combination of the compared LoRAs' strengths rather than each LoRA alone. */
   mix?: boolean;
 };
 export type Draft = {
