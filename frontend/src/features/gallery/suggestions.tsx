@@ -94,7 +94,8 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
     const w = wanted();
     // A video's only suggestions are Recreate's.
     if (m.kind !== "image" && mode !== "recreate") return;
-    if (on() && (w?.m.id !== m.id || w.mode !== mode)) setWanted({ m, mode });
+    // Kept even before the writer has loaded, so the menu fills once it has.
+    if (w?.m.id !== m.id || w.mode !== mode) setWanted({ m, mode });
   };
   // Every menu's suggestions for the item shown (a video has only Recreate's), so they are written
   // before a menu opens. Steps being written wait for their event rather than asking again.
