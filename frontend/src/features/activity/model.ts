@@ -73,6 +73,8 @@ export type Entry = {
   ids: number[];
   /** Whether its jobs run one request on different models. */
   comparison: boolean;
+  /** Whether its jobs were asked for different things, so each is titled by its own. */
+  varied: boolean;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
 export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry[] {
@@ -102,6 +104,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
       comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
+      varied: new Set([...shown.values()].map(jobTitle)).size > 1,
     };
   });
 }
@@ -207,7 +210,10 @@ export const origin = (job: StoreJob) =>
     ? ""
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
-/** What a run is: who asked, then a comparison, its action and count, or its count ("Chat · Harbours · 2 Images"). */
+/**
+ * What a run is: who asked, or for the composer's what it makes, then a comparison, its action and
+ * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images").
+ */
 export function runTitle(e: Entry) {
   const job = e.jobs[0],
     action = ACTIONS[job.action ?? ""];
@@ -216,14 +222,18 @@ export function runTitle(e: Entry) {
     : action
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Clips" : "Images"}`;
-  return [origin(job), what].filter(Boolean).join(" · ");
+  return [origin(job) || (!e.varied && job.title && jobTitle(job)), what]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-/** What tells a run's job from the others: its model in a comparison, else its place ("Clip 2"). */
+/** What tells a run's job from the others: its model in a comparison, what it makes where that differs, else its place ("Clip 2"). */
 export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
   e.comparison
     ? model
-    : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
+    : e.varied
+      ? jobTitle(job)
+      : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
 /** One state for a running job: loading its model, starting, or its step, how long it has run and any time left. */
 export function runState(
@@ -277,6 +287,8 @@ export function failure(job: { kind: string; error?: string }) {
     return "Generator is temporarily unavailable. Try again shortly.";
   if (/access the media file|process the media file/.test(err))
     return `Couldn't read or process the source file for this ${what}.`;
+  if (/\blora\b/.test(err) && /fit|match|compatib|rank|shape|unsupported|invalid/.test(err))
+    return "A LoRA doesn't fit this model.";
   if (
     /invalid|unsupported|check its settings|too long|too large|too small|aspect|duration|dimensions|resolution|reference|prompt.*empty|missing.*prompt|bad request/.test(
       err,

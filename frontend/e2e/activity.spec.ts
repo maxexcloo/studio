@@ -128,7 +128,7 @@ test.describe(() => {
     );
     const queue = await openActivity(page);
     // A run counts the jobs the list has shown, so it starts at none done, and names its one model.
-    await expect(queue.getByText(/^2 Images · Fixture Image · 0 of 2 Done$/)).toBeVisible();
+    await expect(queue.getByText(/2 Images · Fixture Image · 0 of 2 Done$/)).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
     // Jobs at one position run oldest first.
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();

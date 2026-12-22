@@ -39,7 +39,7 @@ test("runs list in queue order, keep failures while they have work, and end with
   ).toEqual([[6, 8], [2, 7], [4, 1], [5], [3]]);
 });
 
-test("a run says what it is and its jobs what tells them apart, never the prompt", () => {
+test("a run says what it is and its jobs what tells them apart", () => {
   const [dream, compare, upscale] = entries([
     job(1, 1, "running", { kind: "video", origin: "dream", model: "h3" }),
     job(2, 1, "queued", { kind: "video", origin: "dream", model: "h3" }),
@@ -158,4 +158,19 @@ test("before its pace is known a running job counts down its model's usual time,
   expect(runState(50, 20, "About 40 s Left", false, "0:20")).toBe(
     "Step 10 of 20 · 0:20 · About 40 s Left",
   );
+});
+
+test("a composer run is named by what it makes, and its jobs by theirs where they differ", () => {
+  const same = entries([
+    job(401, 400, "queued", { title: "Harbour at dusk, calm" }),
+    job(402, 400, "queued", { title: "Harbour at dusk, calm" }),
+  ])[0]!;
+  expect(runTitle(same)).toBe("Harbour at dusk · 2 Images");
+  expect(runJobTitle(same, same.jobs[1]!, "Model")).toBe("Image 2");
+  const varied = entries([
+    job(411, 410, "queued", { title: "A fox" }),
+    job(412, 410, "queued", { title: "An owl" }),
+  ])[0]!;
+  expect(runTitle(varied)).toBe("2 Images");
+  expect(runJobTitle(varied, varied.jobs[1]!, "Model")).toBe("An owl");
 });
