@@ -149,6 +149,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			}
 			maps.Copy(params, in.Sides[i].Params)
 		}
+		named := names(stackOf(params["loras"]))
 		if i < len(in.Prompts) {
 			prompt = in.Prompts[i]
 		}
@@ -199,9 +200,23 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 				return nil, err
 			}
 		}
+		// A comparison asks about what its sides name, so one that would run without a LoRA isn't made.
+		if c.Source == "comparison" && !carries(job.Request, named) {
+			return nil, errLoRAs
+		}
 		jobs = append(jobs, job)
 	}
 	return jobs, nil
+}
+
+// carries reports whether a request still loads every LoRA named.
+func carries(request json.RawMessage, named []string) bool {
+	var params struct {
+		LoRAs []lora `json:"loras"`
+	}
+	_ = json.Unmarshal(request, &params)
+	kept := names(params.LoRAs)
+	return !slices.ContainsFunc(named, func(name string) bool { return !slices.Contains(kept, name) })
 }
 
 // defaultNegative protects guided image models (such as MOSS-Image Base/SFT) against blur and
