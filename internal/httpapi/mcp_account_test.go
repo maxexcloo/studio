@@ -87,11 +87,27 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 	events := stream(t, f, "")
 	call("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &struct{}{})
 	eventOf(t, events, "job.done")
+	var titled struct{ Jobs []struct{ ID int64 } }
+	call("generate", fmt.Sprintf(`{"prompts":["a wattle","a banksia"],"titles":["Wattle","Banksia"],"models":[%q],"count":1}`, radiancefake.ImageModel), &titled)
+	eventOf(t, events, "job.done")
+	eventOf(t, events, "job.done")
+	for i, want := range []string{"Wattle", "Banksia"} {
+		done, err := f.db.Job(t.Context(), 1, titled.Jobs[i].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if item, err := f.db.Media(t.Context(), 1, done.Results[0].ID); err != nil || item.Title != want {
+			t.Fatalf("each prompt's result should take its own title: %q, want %q (%v)", item.Title, want, err)
+		}
+	}
+	if reply := call("generate", `{"prompts":["a wattle","a banksia"],"titles":["Wattle"]}`, nil); !reply.IsError {
+		t.Fatalf("titles should be one for each prompt: %+v", reply)
+	}
 	var mine, theirs struct{ Jobs []store.Job }
 	call("queue", `{"chat":true}`, &mine)
 	headers["X-Studio-Conversation-Id"] = "second"
 	call("queue", `{"chat":true}`, &theirs)
-	if len(mine.Jobs) != 1 || len(theirs.Jobs) != 0 {
+	if len(mine.Jobs) != 3 || len(theirs.Jobs) != 0 {
 		t.Fatalf("a conversation should list only its own jobs: %d and %d", len(mine.Jobs), len(theirs.Jobs))
 	}
 }

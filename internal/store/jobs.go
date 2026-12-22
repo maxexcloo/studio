@@ -70,6 +70,8 @@ type Job struct {
 	UpscaleAfter *UpscaleAfter `json:"-"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with just before it runs.
 	Enhance string `json:"-"`
+	// ResultTitle titles each result the job makes, in place of the describer's.
+	ResultTitle string `json:"-"`
 	// EnhanceSkipped says the rewrite failed, so the prompt ran as written.
 	EnhanceSkipped bool   `json:"enhanceSkipped,omitempty"`
 	ParentID       *int64 `json:"parentId,omitempty"`
@@ -171,8 +173,8 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0)`
-const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance"
-const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', ''"
+const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
+const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', ''"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
@@ -183,7 +185,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
 	if err != nil {
 		return j, err
 	}
@@ -326,12 +328,12 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
 			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, retry_attempts, prompt,
-			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
 		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, j.RetryAttempts, l.prompt, l.negative,
-		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras,
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
 	}
@@ -506,10 +508,10 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var parent *int64
 		var from Origin
-		var action, typed, negative string
+		var action, typed, negative, named string
 		// Results keep the prompt and negative prompt as asked, not the expanded ones Radiance ran.
-		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt FROM jobs WHERE account_id = ? AND id = ?",
-			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT parent_id, origin, origin_ref, origin_detail, action, prompt, negative_prompt, result_title FROM jobs WHERE account_id = ? AND id = ?",
+			j.AccountID, j.ID).Scan(&parent, &from.Kind, &from.Ref, &from.Detail, &action, &typed, &negative, &named); err != nil {
 			return err
 		}
 		var set int64
@@ -542,6 +544,9 @@ func (s *Store) CompleteJob(ctx context.Context, j Job, results []Media) (Job, e
 			}
 			if results[i].Action == "" {
 				results[i].Action = action
+			}
+			if results[i].Title == "" {
+				results[i].Title = named
 			}
 			if j.Kind == "upscale" {
 				results[i].Hidden = true
