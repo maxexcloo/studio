@@ -28,6 +28,7 @@ import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } f
 
 /** What the views that aren't plain lists show. */
 const ABOUT: Record<string, string> = {
+  chats: "Folds each chat into one tile.",
   review: "Deals your unrated results one at a time.",
   runs: "Folds each run into one tile.",
 };

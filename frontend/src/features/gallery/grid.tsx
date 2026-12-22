@@ -24,7 +24,7 @@ import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
-import { runTitle, stacked } from "./stack";
+import { ofChats, runTitle, stacked } from "./stack";
 import { galleryPage, type Kind } from "./state";
 import { Tile, tileDetail } from "./tile";
 import { useTileDetails } from "./tile-details";
@@ -296,7 +296,7 @@ export function Grid(props: GridProps) {
                   icon: icon(SquareCheck),
                   onSelect: () => input.select(target()!),
                 },
-                ...(stacked(target()!)
+                ...(stacked(target()!) && !ofChats(target()!)
                   ? [
                       {
                         label: "Rename Run…",

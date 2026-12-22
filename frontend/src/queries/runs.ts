@@ -1,9 +1,15 @@
-import { useMutation } from "@tanstack/solid-query";
+import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { StoreGallerySet } from "../api/types.gen";
-import { keys } from "../data/core";
+import { keys, queries, type SetFilter } from "../data/core";
 import { queryClient } from "./client";
+import { gated } from "./gate";
+
+export const runTitle = (r: StoreGallerySet) => r.title || r.name || "Untitled Run";
+/** Every run of one thread, such as a chat's turns, newest first; none while it has no `filter`. */
+export const useThreadRuns = (filter: () => SetFilter | undefined) =>
+  useQuery(() => gated(queries.allSets(filter() ?? {}), !!filter(), [] as StoreGallerySet[]));
 
 export const useRenameRun = () =>
   useMutation(() => ({

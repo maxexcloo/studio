@@ -828,6 +828,12 @@ func TestGalleryFoldsRunsAndListsUpscales(t *testing.T) {
 	if len(page.Items) != 2 || page.Items[0].ID != items[2] || page.Items[1].ID != items[1] || page.Items[1].Stack != 2 {
 		t.Fatalf("folded listed %+v", page.Items)
 	}
+	// A chat's newest item stands for it likewise, and nothing else lists.
+	exec(t, f, "UPDATE media SET origin = 'chat', origin_ref = 'chat-1' WHERE id IN (?, ?)", items[0], items[1])
+	page = readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?chats=1", "", nil, 200))
+	if len(page.Items) != 1 || page.Items[0].ID != items[1] || page.Items[0].Stack != 2 {
+		t.Fatalf("chats listed %+v", page.Items)
+	}
 	if got := ids(t, f, "/api/media"); !slices.Equal(got, []int64{items[2], items[1], items[0]}) {
 		t.Fatalf("an upscale listed unasked: %v", got)
 	}

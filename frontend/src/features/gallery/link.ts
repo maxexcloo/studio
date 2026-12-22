@@ -8,6 +8,7 @@ export const VIEWS: [
 ][] = [
   ["all", "All", "all"],
   ["archived", "Archived", "archived"],
+  ["chats", "Chats", undefined],
   ["comparisons", "Comparisons", undefined],
   ["dream", "Dream", "dream"],
   ["review", "Review", "review"],
@@ -16,15 +17,18 @@ export const VIEWS: [
 ];
 /** Whether a gallery has a view: comparisons and Dream need their plugin, and neither makes audio. */
 export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolean) =>
-  view === "comparisons"
-    ? kind !== "audio" && plugin("compare")
-    : view === "dream"
-      ? kind !== "audio" && plugin("dream")
-      : /^collection:\d+$/.test(view) || VIEWS.some(([id]) => id === view);
+  view === "chats"
+    ? plugin("chat")
+    : view === "comparisons"
+      ? kind !== "audio" && plugin("compare")
+      : view === "dream"
+        ? kind !== "audio" && plugin("dream")
+        : /^collection:\d+$/.test(view) || VIEWS.some(([id]) => id === view);
 
 /**
- * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`) the plain
- * list narrowed until the chip is removed, `?view=` a view the gallery `has`.
+ * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`, and
+ * `set` for one of its runs) the plain list narrowed until the chip is removed, `?view=` a view the
+ * gallery `has`.
  */
 export function linkTarget(
   search: string,
@@ -37,7 +41,8 @@ export function linkTarget(
   if (ids) return { view: "all", narrowing: { ids } };
   if (ref) {
     const thread = { origin: q.getAll("origin"), ref, title: q.get("title") || undefined };
-    return { view: "all", narrowing: { thread } };
+    const set = Number(q.get("set"));
+    return { view: "all", narrowing: set ? { thread, set: { id: set, title: "" } } : { thread } };
   }
   if (view && has(view)) return { view, narrowing: {} };
 }

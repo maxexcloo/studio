@@ -36,6 +36,8 @@ type GalleryFilter struct {
 	Upscales bool `json:"upscales,omitempty"`
 	// Folded lists each run by its newest item alone, which carries the run's count as its Stack.
 	Folded bool `json:"folded,omitempty"`
+	// Chats lists each chat by its newest item alone, which carries the chat's count as its Stack.
+	Chats bool `json:"chats,omitempty"`
 	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
@@ -115,8 +117,11 @@ const runMember = `%[1]s.hidden = 0 AND %[1]s.deleted_at IS NULL AND %[1]s.verdi
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	items, err := s.gallery(ctx, account, filter, cursor, limit)
-	if err != nil || !filter.Folded {
+	if err != nil || !filter.Folded && !filter.Chats {
 		return items, err
+	}
+	if filter.Chats {
+		return items, s.chatStacks(ctx, account, items)
 	}
 	sets := make([]int64, 0, len(items))
 	for _, m := range items {
@@ -150,6 +155,34 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 		}
 	}
 	return items, rows.Err()
+}
+
+// chatStacks counts, onto each item, the items of its kind its chat made.
+func (s *Store) chatStacks(ctx context.Context, account int64, items []Media) error {
+	chats := make([]string, len(items))
+	for i, m := range items {
+		chats[i] = m.OriginRef
+	}
+	raw, _ := json.Marshal(chats)
+	rows, err := s.read.QueryContext(ctx, `SELECT n.origin_ref, n.kind, count(*) FROM media n INDEXED BY media_origin_ref
+		WHERE n.account_id = ? AND n.origin_ref IN (SELECT value FROM json_each(?)) AND n.origin_ref <> '' AND n.origin = 'chat' AND `+fmt.Sprintf(runMember, "n")+` GROUP BY 1, 2`, account, string(raw))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	counts := map[[2]string]int{}
+	for rows.Next() {
+		var chat, kind string
+		var n int
+		if err := rows.Scan(&chat, &kind, &n); err != nil {
+			return err
+		}
+		counts[[2]string{chat, kind}] = n
+	}
+	for i, m := range items {
+		items[i].Stack = counts[[2]string{m.OriginRef, m.Kind}]
+	}
+	return rows.Err()
 }
 
 func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
@@ -355,6 +388,12 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	if filter.Folded {
 		// Its run's newest item of its kind; an item in no run stands for itself.
 		add(`(media.set_id IS NULL OR NOT EXISTS (SELECT 1 FROM media n INDEXED BY media_set WHERE n.set_id = media.set_id
+			AND (n.created_at, n.id) > (media.created_at, media.id) AND n.kind = media.kind AND ` + fmt.Sprintf(runMember, "n") + `))`)
+	}
+	if filter.Chats {
+		// Its chat's newest item of its kind; Iterate's trails are no chats.
+		add(`(media.origin = 'chat' AND media.origin_ref <> '' AND media.origin_ref NOT LIKE 'trail:%' AND NOT EXISTS (SELECT 1 FROM media n INDEXED BY media_origin_ref
+			WHERE n.account_id = media.account_id AND n.origin_ref = media.origin_ref AND n.origin_ref <> '' AND n.origin = 'chat'
 			AND (n.created_at, n.id) > (media.created_at, media.id) AND n.kind = media.kind AND ` + fmt.Sprintf(runMember, "n") + `))`)
 	}
 	switch filter.Verdict {
