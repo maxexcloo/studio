@@ -64,9 +64,15 @@ mcpServers:
   studio:
     type: streamable-http
     url: https://studio.example.com/mcp
+    serverInstructions: true
     headers:
       Authorization: "Bearer ${STUDIO_MCP_TOKEN}"
+    requestHeaders:
+      X-Studio-Conversation-Id: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
+      X-Studio-Turn-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
 ```
+
+The two `X-Studio` headers are optional, for any client: they file each conversation's results as their own run, and without them a client's work is filed under its token.
 
 Open WebUI: in Admin Settings › External Tools, add a server of type MCP (Streamable HTTP) with the URL above, Auth set to Bearer and the token.
 
