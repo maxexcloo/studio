@@ -49,7 +49,18 @@ export default function About() {
   return (
     <>
       <Group title="Credits">
-        <Row label="Radiance" hint="Runs the image, video and text models." />
+        <Row label="HEISS UI">
+          <Link href="https://github.com/tristmeister/HEISS-UI">GitHub</Link>
+        </Row>
+        <Row label="J-AI Studio">
+          <Link href="https://github.com/jasperdevs/J-AI-Studio">GitHub</Link>
+        </Row>
+        <Row label="Mona Sans">
+          <Link href="https://github.com/github/mona-sans">GitHub</Link>
+        </Row>
+        <Row label="Radiance" hint="Runs the image, video and text models.">
+          <Link href="https://codeberg.org/StillDeadcode/radiance">Codeberg</Link>
+        </Row>
         <Row
           label="Solid, Kobalte, TanStack Query, PhotoSwipe & Lucide"
           hint="The interface's open-source parts."
@@ -89,6 +100,12 @@ export default function About() {
             </Row>
           )}
         </Show>
+        <Row label="Licence">
+          <Link href={`${REPOSITORY}/blob/main/LICENSE`}>AGPL-3.0</Link>
+        </Row>
+        <Row label="Releases">
+          <Link href={`${REPOSITORY}/releases`}>GitHub</Link>
+        </Row>
         <Row label="Source">
           <Link href={REPOSITORY}>GitHub</Link>
         </Row>
@@ -111,7 +128,6 @@ export default function About() {
           </Button>
         </Row>
       </Group>
-      <p class="text-center text-xs text-muted">AGPL-3.0</p>
     </>
   );
 }

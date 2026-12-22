@@ -11,6 +11,9 @@ import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
+import { GroupedPicker } from "../../../ui/grouped-picker";
+import { familyOrder } from "../../../ui/menu-items";
+import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
 import { Row } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
@@ -268,13 +271,27 @@ function Setting(props: {
                   <Show
                     when={props.models}
                     fallback={
-                      <Select
-                        label={label()}
-                        disabled={locked()}
-                        value={typeof s().value === "string" ? (s().value as string) : NONE}
-                        options={[{ value: NONE, label: unset() }, ...props.choices!]}
-                        onChange={(v) => set(v === NONE ? null : v)}
-                      />
+                      <Show
+                        when={s().options === "timezone"}
+                        fallback={
+                          <Select
+                            label={label()}
+                            disabled={locked()}
+                            value={typeof s().value === "string" ? (s().value as string) : NONE}
+                            options={[{ value: NONE, label: unset() }, ...props.choices!]}
+                            onChange={(v) => set(v === NONE ? null : v)}
+                          />
+                        }
+                      >
+                        <ZoneSelect
+                          label={label()}
+                          zones={props.choices!}
+                          value={typeof s().value === "string" ? (s().value as string) : undefined}
+                          unset={unset()}
+                          disabled={locked()}
+                          onChange={(zone) => set(zone ?? null)}
+                        />
+                      </Show>
                     }
                   >
                     {(models) => (
@@ -328,6 +345,58 @@ function Setting(props: {
         )}
       </Show>
     </>
+  );
+}
+
+/** A time zone setting: a search over the zones under their regions; Use Default clears a chosen one. */
+function ZoneSelect(props: {
+  label: string;
+  zones: Choice[];
+  value?: string;
+  unset: string;
+  disabled?: boolean;
+  onChange: (zone: string | undefined) => void;
+}) {
+  const groups = (q: string) => {
+    const find = q.trim().toLowerCase();
+    const regions = new Map<string, Choice[]>();
+    for (const z of props.zones) {
+      if (!z.label.toLowerCase().includes(find)) continue;
+      const region = z.value.includes("/") ? z.value.split("/")[0] : "Other";
+      regions.set(region, [...(regions.get(region) ?? []), z]);
+    }
+    return [...regions].sort(([a], [b]) => familyOrder(a, b));
+  };
+  return (
+    <PickerChip
+      label={props.label}
+      tall
+      shrink
+      disabled={props.disabled}
+      useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
+      text={props.zones.find((z) => z.value === props.value)?.label ?? props.unset}
+    >
+      {(close) => (
+        <GroupedPicker
+          label="Search Time Zones"
+          groups={groups}
+          id={(z) => z.value}
+          empty="No time zones match."
+        >
+          {(z) => (
+            <PickerChoice
+              on={props.value === z().value}
+              onClick={() => {
+                props.onChange(z().value);
+                close();
+              }}
+            >
+              {z().label}
+            </PickerChoice>
+          )}
+        </GroupedPicker>
+      )}
+    </PickerChip>
   );
 }
 

@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
-import { dayLabel } from "../../../lib/format";
+import { dateTime } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
@@ -50,7 +50,7 @@ export default function Mcp() {
           }
         >
           {(t) => (
-            <Row label={t.label} hint={`Created ${dayLabel(t.createdAt)}`}>
+            <Row label={t.label} hint={`Created ${dateTime(t.createdAt)}`}>
               <Button size="sm" variant="secondary" onClick={() => setRevoking(t)}>
                 Revoke
               </Button>
