@@ -1,11 +1,19 @@
 import { useMutation } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
 
-import type { DreamConstraints, DreamProject } from "../../api/types.gen";
+import type {
+  DreamConstraints,
+  DreamProject,
+  DreamProjectInput,
+  DreamProjectInputInput,
+} from "../../api/types.gen";
+import { useTemplates } from "../../queries/composer";
 import { saveProject } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
+import { Labelled } from "../../ui/group";
 import { DialogFooter } from "../../ui/modal";
+import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
@@ -32,7 +40,7 @@ const blank: Form = {
   constraints: {},
   loras: [],
 };
-const formOf = (p?: DreamProject): Form =>
+const formOf = (p?: DreamProject | DreamProjectInput): Form =>
   p
     ? {
         name: p.name,
@@ -40,16 +48,52 @@ const formOf = (p?: DreamProject): Form =>
         styles: p.brief.styles ?? "",
         avoid: p.brief.avoid ?? "",
         animationTheme: p.animationTheme ?? "",
-        favoured: p.favoured,
+        favoured: !!p.favoured,
         constraints: p.constraints,
         loras: p.brief.loras ?? [],
       }
     : blank;
 
-/** New Project and Edit Project. Brief and styles are text for generation models, so American English. */
-export function ProjectForm(props: { project?: DreamProject | "new"; onClose: () => void }) {
+/**
+ * The Library's Animate templates as a project's choices, after Automatic, by ID. A saved one stored
+ * by its instruction reads as its template, and one no longer offered stays as the current choice.
+ */
+export function useAnimateChoices(saved: () => string) {
+  const templates = useTemplates("animate");
+  const offered = () => (templates.data ?? []).filter((t) => !t.modifier);
+  const value = () =>
+    offered().find((t) => t.id === saved() || t.instruction === saved())?.id ?? saved();
+  const options = () => [
+    { value: "", label: "Automatic" },
+    ...offered().map((t) => ({ value: t.id, label: t.name })),
+    ...(offered().some((t) => t.id === value()) || !value()
+      ? []
+      : [
+          {
+            value: value(),
+            label: value().startsWith("animate:") ? "Unavailable" : value(),
+          },
+        ]),
+  ];
+  return {
+    value,
+    options,
+    label: () => options().find((o) => o.value === value())?.label,
+  };
+}
+
+/**
+ * New Project and Edit Project, or with `accept` a suggestion's draft to edit before accepting it.
+ * Brief and styles are text for generation models, so American English.
+ */
+export function ProjectForm(props: {
+  project?: DreamProject | DreamProjectInput | "new";
+  accept?: (draft: DreamProjectInputInput) => void;
+  onClose: () => void;
+}) {
   const existing = () => (props.project === "new" ? undefined : props.project);
   const [form, setForm] = createSignal<Form>(() => formOf(existing()));
+  const animate = useAnimateChoices(() => form().animationTheme);
   // The form stays open with its edits when a save is refused, as when the project changed meanwhile.
   const save = useMutation(() => ({
     mutationFn: saveProject,
@@ -64,30 +108,33 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
   const submit = () => {
     const f = form(),
       p = existing();
-    save.mutate({
-      id: p?.id,
-      input: {
-        name: f.name.trim(),
-        enabled: p?.enabled ?? true,
-        favoured: f.favoured,
-        animationTheme: f.animationTheme || undefined,
-        brief: {
-          description: f.description,
-          styles: f.styles,
-          avoid: f.avoid,
-          loras: f.loras,
-        },
-        constraints: f.constraints,
-        localTaste: p?.localTaste,
-        version: p?.version,
+    const input = {
+      name: f.name.trim(),
+      enabled: p?.enabled ?? true,
+      favoured: f.favoured,
+      animationTheme: f.animationTheme || undefined,
+      brief: {
+        description: f.description,
+        styles: f.styles,
+        avoid: f.avoid,
+        loras: f.loras,
       },
-    });
+      constraints: f.constraints,
+      localTaste: p?.localTaste,
+      version: p?.version,
+    };
+    if (props.accept) {
+      props.accept(input);
+      props.onClose();
+    } else save.mutate({ id: p && "id" in p ? p.id : undefined, input });
   };
+  const title = () =>
+    props.accept ? "Edit Suggestion" : existing() ? "Edit Project" : "New Project";
   return (
     <Sheet
       open={!!props.project}
       onOpenChange={(open) => !open && close()}
-      title={existing() ? "Edit Project" : "New Project"}
+      title={title()}
       placement="right"
       tall
       footer={
@@ -99,7 +146,7 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
             disabled={!form().name.trim() || !form().description.trim() || save.isPending}
             onClick={submit}
           >
-            {existing() ? "Save" : "Create"}
+            {props.accept ? "Accept" : existing() ? "Save" : "Create"}
           </Button>
         </DialogFooter>
       }
@@ -141,12 +188,14 @@ export function ProjectForm(props: { project?: DreamProject | "new"; onClose: ()
           rows={2}
           placeholder="people, text"
         />
-        <TextField
-          label="Animate Template"
-          value={form().animationTheme}
-          onChange={(animationTheme) => set({ animationTheme })}
-          placeholder="slow tide"
-        />
+        <Labelled label="Animate Template">
+          <Select
+            label="Animate Template"
+            value={animate.value()}
+            onChange={(animationTheme) => set({ animationTheme })}
+            options={animate.options()}
+          />
+        </Labelled>
         <ProjectLimits
           value={form().constraints}
           favourites={form().loras}
