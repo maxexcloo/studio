@@ -1,0 +1,89 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// An MCP client changes the preferences meant for it, manages users and groups as Settings does and
+// reads the jobs its own conversation asked for.
+func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25", "X-Studio-Conversation-Id": "first"}
+	call := func(name, arguments string, target any) toolReply {
+		t.Helper()
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
+		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		if target != nil {
+			if reply.IsError {
+				t.Fatalf("%s failed: %+v", name, reply)
+			}
+			if err := json.Unmarshal([]byte(reply.Content[0].Text), target); err != nil {
+				t.Fatalf("%s returned %s: %v", name, reply.Content[0].Text, err)
+			}
+		}
+		return reply
+	}
+
+	request(t, f, "PATCH", "/api/preferences", `{"chatDraft":"half a thought"}`, nil, 200).Body.Close()
+	var changed struct{ Preferences map[string]any }
+	call("set_preferences", `{"changes":{"compactDays":true,"imageCount":2,"upscaleSize":"2x"}}`, &changed)
+	if changed.Preferences["compactDays"] != true || changed.Preferences["imageCount"] != float64(2) || changed.Preferences["chatDraft"] != nil {
+		t.Fatalf("changed preferences: %+v", changed)
+	}
+	if reply := call("set_preferences", `{"changes":{"chatDraft":"x"}}`, nil); !reply.IsError || !strings.Contains(reply.Content[0].Text, "tileCaptions") {
+		t.Fatalf("a preference the app keeps should be refused with the ones to change: %+v", reply)
+	}
+
+	other, err := f.db.SignIn(t.Context(), "fixture user", "A User", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type admin struct {
+		Accounts []store.AdminAccount
+		Groups   []store.Group
+	}
+	var state admin
+	call("accounts", `{"action":"save_group","group":{"id":"spare","name":"Spare"}}`, &state)
+	call("accounts", fmt.Sprintf(`{"action":"set_user","account":%d,"disabled":true}`, other.ID), &state)
+	if len(state.Accounts) != 2 || !state.Accounts[1].Disabled {
+		t.Fatalf("the user should be disabled: %+v", state.Accounts)
+	}
+	for _, refused := range []string{`{"action":"set_user","account":1,"disabled":true}`, `{"action":"delete_user","account":1}`,
+		fmt.Sprintf(`{"action":"delete_group","group_id":%q}`, *state.Accounts[1].GroupID)} {
+		if reply := call("accounts", refused, nil); !reply.IsError {
+			t.Fatalf("accounts %s should be refused: %+v", refused, reply)
+		}
+	}
+	call("accounts", fmt.Sprintf(`{"action":"delete_user","account":%d}`, other.ID), &state)
+	call("accounts", `{"action":"delete_group","group_id":"spare"}`, &state)
+	if len(state.Accounts) != 1 || len(state.Groups) != 1 {
+		t.Fatalf("the user and the spare group should be gone: %+v", state)
+	}
+
+	events := stream(t, f, "")
+	call("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &struct{}{})
+	eventOf(t, events, "job.done")
+	var mine, theirs struct{ Jobs []store.Job }
+	call("queue", `{"chat":true}`, &mine)
+	headers["X-Studio-Conversation-Id"] = "second"
+	call("queue", `{"chat":true}`, &theirs)
+	if len(mine.Jobs) != 1 || len(theirs.Jobs) != 0 {
+		t.Fatalf("a conversation should list only its own jobs: %d and %d", len(mine.Jobs), len(theirs.Jobs))
+	}
+}

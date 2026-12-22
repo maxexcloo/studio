@@ -40,10 +40,14 @@ type Services struct {
 	DataDir string
 	// Connected reports whether an account has an open event stream.
 	Connected func(account int64) bool
-	Tools     map[string]Tool
-	Enabled   func(string) bool
-	Context   context.Context
-	Radiance  *radiance.Client
+	// Disconnect closes an account's open event streams, forgetting its events when it was removed.
+	Disconnect func(account int64, removed bool)
+	// Version is the build's version, "dev" for a local build.
+	Version  string
+	Tools    map[string]Tool
+	Enabled  func(string) bool
+	Context  context.Context
+	Radiance *radiance.Client
 	// Background paces every background request to Radiance; foreground requests skip it.
 	Background *radiance.Background
 	// Agent manages Radiance's files and fleet file; nil without studio.yaml's agent.
@@ -210,6 +214,13 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	loaded := make(map[string]Contribution)
 	services.PublishCore = hub.Publish
 	services.Connected = hub.HasConnections
+	services.Disconnect = func(account int64, removed bool) {
+		if removed {
+			hub.DeleteAccount(account)
+		} else {
+			hub.DisconnectAccount(account)
+		}
+	}
 	services.Library = &Library{}
 	services.Cloud = &Cloud{}
 	services.Posts = &Posts{}

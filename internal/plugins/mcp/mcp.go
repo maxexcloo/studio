@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -123,7 +124,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 		text += adminInstructions
 	}
 	text += taste
-	server := sdk.NewServer(&sdk.Implementation{Name: "studio", Title: "Studio", Version: "2.0.0"}, &sdk.ServerOptions{Instructions: text})
+	server := sdk.NewServer(&sdk.Implementation{Name: "studio", Title: "Studio", Version: s.Version}, &sdk.ServerOptions{Instructions: text})
 	for _, name := range slices.Sorted(maps.Keys(s.Tools)) {
 		tool := s.Tools[name]
 		if tool.Admin && !admin {
@@ -143,7 +144,9 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 					return toolError(store.ErrForbidden.Error()), nil
 				}
 				from, run := p.origin()
+				started := time.Now()
 				value, err := tool.Call(queue.WithOrigin(ctx, from, run), p.account, request.Params.Arguments)
+				slog.Info("MCP tool call", "tool", name, "account", p.account.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil)
 				if err != nil {
 					return toolError(plugin.ToolRefusal(err)), nil
 				}
