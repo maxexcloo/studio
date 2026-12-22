@@ -190,9 +190,9 @@ function Expanded(props: PanelProps) {
     <div
       ref={el}
       class={[
-        "@container min-h-0 pt-1",
+        "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
-        { "px-1": !props.flush, hidden: !props.shown },
+        { "@container": split(), "px-1": !props.flush, hidden: !props.shown },
       ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
