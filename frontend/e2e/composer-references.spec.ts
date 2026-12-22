@@ -66,6 +66,17 @@ test("Dragging across tiles picks each one swept @shared", async ({ page, reques
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(2);
 });
 
+test("A tile's corner button previews a choice without picking it", async ({ page, request }) => {
+  const { pictures } = await inpaintPictures(page, request);
+  await pictures
+    .getByRole("button", { name: /^Preview / })
+    .first()
+    .click();
+  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  await expect(preview.getByRole("img", { name: "Reference Preview", exact: true })).toBeVisible();
+  await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(0);
+});
+
 test("The chosen references reorder under the prompt and open in the viewer @shared", async ({
   page,
   request,

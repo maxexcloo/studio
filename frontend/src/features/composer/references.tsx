@@ -202,7 +202,7 @@ function Picker(props: {
       const m = items[0]!;
       if (clip() && m.kind !== want()) return;
       const id = clip() ? m.id : await referenceOf(m);
-      set(refs().map((r, i) => (i === at ? id : r)));
+      set(placed(refs(), roles(), at, id));
       setReplacing(null);
       return props.onAdding(false);
     }
@@ -357,11 +357,6 @@ function Picker(props: {
                       onReplace={(at) => {
                         setTarget(k().value);
                         setReplacing(at);
-                        props.onAdding(true);
-                      }}
-                      onAdd={() => {
-                        setTarget(k().value);
-                        setReplacing(null);
                         props.onAdding(true);
                       }}
                       onPreview={(id) => setPreview({ id, kind: FIELDS[k().value].want })}

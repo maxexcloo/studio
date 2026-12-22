@@ -1,10 +1,13 @@
+import { Eye } from "lucide";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { duration } from "../../lib/format";
 import { useFirstFrame } from "../../lib/reveal";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
+import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { SCROLLS } from "./picker";
 
@@ -20,7 +23,7 @@ const KEYS: Record<string, number | "row"> = {
 /**
  * The items to pick from, named by what they are, as gallery tiles: a tap picks or takes back one,
  * Shift picks the run from the last one tapped, and a mouse dragged across tiles picks the run
- * swept once let go. Arrow keys move between tiles and Space previews one.
+ * swept once let go. Arrow keys move between tiles; Space or a tile's corner button previews one.
  */
 export function Grid(props: {
   label: string;
@@ -39,7 +42,8 @@ export function Grid(props: {
   full?: boolean;
   /** Picks the items, or takes them back. */
   onPick: (items: StoreMedia[], add: boolean) => void;
-  onPreview: (m: StoreMedia) => void;
+  /** Shows an item at full size, from its tile's corner or with Space. */
+  onPreview?: (m: StoreMedia) => void;
 }) {
   const list = useMediaList(() => props.filter);
   const framed = useFirstFrame();
@@ -139,37 +143,58 @@ export function Grid(props: {
           const on = () => (swept(i()) ? sweep()!.add : at() >= 0);
           const blocked = () => at() < 0 && !!props.full;
           return (
-            <button
-              type="button"
-              data-index={i()}
-              aria-label={m().title || `Picture ${m().id}`}
-              aria-pressed={at() >= 0 ? "true" : "false"}
-              aria-disabled={blocked() ? "true" : undefined}
-              onClick={(e) => tap(e, i())}
-              onKeyDown={(e) => {
-                if (e.key !== " ") return move(e, i());
-                e.preventDefault();
-                props.onPreview(m());
-              }}
-              onKeyUp={(e) => e.key === " " && e.preventDefault()}
+            <div
               style={{ background: placeholderOf(m()) }}
-              class="relative aspect-square cursor-pointer overflow-hidden rounded-tile bg-media no-callout outline-none transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset focus-visible:ring-2 focus-visible:ring-focus aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+              class="relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-[[data-index]:focus-visible]:ring-2 has-[[data-index]:focus-visible]:ring-focus has-[[data-index][aria-disabled]]:opacity-40"
             >
-              <img
-                src={thumbUrl(m())}
-                alt=""
-                decoding="async"
-                draggable="false"
-                class="size-full object-cover"
-              />
-              <Tick
-                on={on()}
-                n={props.numbered && at() >= 0 && !swept(i()) ? at() + 1 : undefined}
-              />
-              <Show when={on()}>
-                <Ring />
+              <button
+                type="button"
+                data-index={i()}
+                aria-label={m().title || `Picture ${m().id}`}
+                aria-pressed={at() >= 0 ? "true" : "false"}
+                aria-disabled={blocked() ? "true" : undefined}
+                onClick={(e) => tap(e, i())}
+                onKeyDown={(e) => {
+                  if (e.key !== " ") return move(e, i());
+                  e.preventDefault();
+                  props.onPreview?.(m());
+                }}
+                onKeyUp={(e) => e.key === " " && e.preventDefault()}
+                class="size-full cursor-pointer no-callout outline-none aria-disabled:cursor-not-allowed"
+              >
+                <img
+                  src={thumbUrl(m())}
+                  alt=""
+                  decoding="async"
+                  draggable="false"
+                  class="size-full object-cover"
+                />
+                <Tick
+                  on={on()}
+                  n={props.numbered && at() >= 0 && !swept(i()) ? at() + 1 : undefined}
+                />
+                <Show when={on()}>
+                  <Ring />
+                </Show>
+              </button>
+              <Show when={m().kind === "video" && m().duration}>
+                <span class="pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-on-media tabular-nums">
+                  {duration(m().duration)}
+                </span>
               </Show>
-            </button>
+              <Show when={props.onPreview}>
+                <button
+                  type="button"
+                  aria-label={`Preview ${m().title || `Picture ${m().id}`}`}
+                  onClick={() => props.onPreview!(m())}
+                  class="absolute right-0 bottom-0 z-1 grid cursor-pointer place-items-end p-(--tile-inset) text-on-media outline-none pointer-coarse:size-11 [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-focus"
+                >
+                  <span class="grid size-7 place-items-center rounded-full bg-scrim">
+                    <Icon of={Eye} />
+                  </span>
+                </button>
+              </Show>
+            </div>
           );
         }}
       </For>

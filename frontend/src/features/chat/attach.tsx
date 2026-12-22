@@ -88,7 +88,6 @@ export function AttachChip(props: {
                 filter={listOf(filters(), q())}
                 picked={ids()}
                 onPick={(items, add) => void pick(items, add).catch(referenceFailed)}
-                onPreview={() => {}}
               />
             </Loading>
           </div>
