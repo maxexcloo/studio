@@ -73,7 +73,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       )}
     </For>
   );
-  const all = () => props.actions.all(props.item);
+  const all = createMemo(() => props.actions.all(props.item));
   const shown = (end: boolean) =>
     all()
       .filter((a) =>

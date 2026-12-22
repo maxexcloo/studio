@@ -85,7 +85,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       const before = cachedMedia(client, event.payload.id);
       if (onlyViewedChanged(before, event.payload)) upsertOwnMedia(client, event.payload);
       else upsertMedia(client, event.payload);
-      if (summarised(before, event.payload)) refreshSummaries(client);
+      // A mark counts only among the item's own kind.
+      if (summarised(before, event.payload)) refreshSummaries(client, event.payload.kind);
       break;
     }
     case "media.updated":
@@ -249,11 +250,11 @@ function summarised(before: StoreMedia | undefined, after: StoreMedia) {
  * Facet counts, page counts, timelines and each account's gallery size summarise the whole gallery,
  * so a change they can count rereads them, once per burst of changes.
  */
-function refreshSummaries(client: QueryClient) {
+function refreshSummaries(client: QueryClient, kind?: string) {
   for (const queryKey of [
-    keys.facetLists,
-    keys.pageCountLists,
-    keys.timelines,
+    kind ? [...keys.facetLists, { kind }] : keys.facetLists,
+    kind ? keys.pageCounts(kind) : keys.pageCountLists,
+    kind ? [...keys.timelines, { kind }] : keys.timelines,
     settingsKeys.owners,
   ])
     refreshSoon(client, queryKey);
