@@ -15,6 +15,7 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useTimeline } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { DropHint } from "../../ui/drop-hint";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -25,11 +26,12 @@ import { FilterChips } from "./filter-chips";
 import { filterOf } from "./filters";
 import { droppedFiles, useImport } from "./import";
 import { GalleryKeys } from "./keys";
+import { hasView } from "./link";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { clearSelection, selecting, setSelecting } from "./selection-state";
 import { Skeleton } from "./skeleton";
-import { byDay, choices, columnsOf, transient, galleryPage, type Kind } from "./state";
+import { byDay, choices, choose, columnsOf, transient, galleryPage, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
@@ -44,6 +46,14 @@ export function Gallery(props: { kind: Kind }) {
   // What scrolls the gallery: the window while the page owns it, else its own pane.
   const view = () => (ownsWindow(pageName()) ? documentScroller() : pane());
   const c = () => choices(props.kind);
+  const me = useMe();
+  // A remembered view whose plugin has since gone off gives way to All.
+  createEffect(
+    () => !!me.data && !hasView(c().view, props.kind, (id) => hasPlugin(me, id)),
+    (gone) => {
+      if (gone) choose(props.kind, { view: "all" });
+    },
+  );
   // A date jump narrows the list but not the timeline the scrubber reads.
   const filter = createMemo(() =>
     filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
