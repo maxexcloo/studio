@@ -95,7 +95,12 @@ export function Suggestions() {
 
 function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }) {
   const projects = useProjects();
-  const decide = useDecide();
+  // The notice waits for the decision to land; a refusal reports itself.
+  const decide = useDecide((p) =>
+    undoable(`${p.status === "accepted" ? "Accepted" : "Declined"} “${p.title}”`, () =>
+      props.undo(p.id),
+    ),
+  );
   const [editing, setEditing] = createSignal(false);
   const names = useLimitNames();
   const openViewer = useOpenViewer();
@@ -119,8 +124,6 @@ function Proposal(props: { proposal: DreamProposal; undo: (id: number) => void }
           ? withText(p.draft, field()!, text())
           : undefined,
     });
-    const undo = props.undo;
-    undoable(`${action === "accept" ? "Accepted" : "Declined"} “${p.title}”`, () => undo(p.id));
   };
   return (
     <article class="max-w-3xl space-y-3 rounded-lg bg-(--card-surface) p-4">

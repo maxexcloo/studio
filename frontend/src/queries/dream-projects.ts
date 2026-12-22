@@ -2,7 +2,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { DreamProjectInputInput } from "../api/types.gen";
+import type { DreamProjectInputInput, DreamProposal } from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
@@ -56,8 +56,10 @@ export const useClearInbox = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
   }));
-export const useDecide = () =>
+/** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
+export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
   useMutation(() => ({
+    onSuccess,
     mutationFn: ({
       id,
       action,

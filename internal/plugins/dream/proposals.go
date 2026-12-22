@@ -176,6 +176,9 @@ func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal
 		if err != nil {
 			return err
 		}
+		if err := dropStale(ctx, tx, a.ID); err != nil {
+			return err
+		}
 		pending, today, err := proposalCounts(ctx, tx, a.ID)
 		if err != nil {
 			return err
