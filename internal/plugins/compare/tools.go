@@ -78,13 +78,13 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 			if errors.Is(err, errInput) {
 				return nil, plugin.ToolError{Message: "Give 2 to 26 distinct gallery images, without variants, vary or source"}
 			}
-			return linked(out), err
+			return out, err
 		}
 		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
 			return nil, plugin.ToolError{Message: "Give a prompt and 2 to 26 variants of image or video models, or one axis to vary"}
 		}
-		return linked(out), err
+		return out, err
 	case "list":
 		return plugin.Invoke(ctx, s.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), nil, nil)
 	case "get":
@@ -93,9 +93,4 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		return plugin.Invoke(ctx, s.again, a, http.MethodPost, "/", values, nil)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
-}
-
-// linked adds the comparison's page to what a tool reports, for the chat to share.
-func linked(out submission) map[string]any {
-	return map[string]any{"id": out.ID, "jobIds": out.JobIDs, "link": "/compare/" + strconv.FormatInt(out.ID, 10)}
 }

@@ -449,7 +449,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if slices.ContainsFunc(args.LoRAs, func(l loraArgument) bool { return l.Strength == nil }) {
 		var err error
 		if known, err = library.LoadLoRAs(ctx, s.Store); err != nil {
-			return settings, err
+			return settings, nil, err
 		}
 	}
 	for _, lora := range args.LoRAs {
