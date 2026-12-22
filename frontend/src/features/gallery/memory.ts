@@ -4,7 +4,7 @@ import { leave, pushEntry, skipEntry } from "../../lib/back";
 import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, ios } from "../../lib/viewport";
-import { GALLERIES, setTransient, transient, type Kind } from "./state";
+import { choose, GALLERIES, setTransient, transient, type Kind } from "./state";
 
 const narrowedWithEntry = (kind: Kind) => {
   const t = transient(kind);
@@ -13,7 +13,8 @@ const narrowedWithEntry = (kind: Kind) => {
 
 /**
  * Narrowing (a run, a date jump, a thread) takes a history entry, so Back leaves it instead of the
- * page; removing its chip takes the entry back. iOS keeps a single entry, so there it takes none.
+ * page, for the view a run was opened from; removing its chip takes the entry back. iOS keeps a
+ * single entry, so there it takes none.
  * On desktop, a step forward onto the entry of a narrowing since removed steps straight back.
  */
 export function useNarrowHistory(kind: () => Kind) {
@@ -29,9 +30,11 @@ export function useNarrowHistory(kind: () => Kind) {
     const popped = () => {
       const narrow = history.state?.narrow;
       // Only a pop onto the gallery itself leaves the narrowing; a viewer's entry lies above it.
-      if (!narrow && location.pathname === GALLERIES[kind()] && narrowedWithEntry(kind()))
+      if (!narrow && location.pathname === GALLERIES[kind()] && narrowedWithEntry(kind())) {
+        const from = transient(kind()).set?.from;
         setTransient(kind(), {});
-      else if (desktop() && narrow === kind() && !narrowedWithEntry(kind())) skipEntry();
+        if (from) choose(kind(), { view: from });
+      } else if (desktop() && narrow === kind() && !narrowedWithEntry(kind())) skipEntry();
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);

@@ -110,7 +110,7 @@ export function useTrailMenu() {
       divider: true,
       icon: <Icon of={Images} />,
       disabled: !t.first,
-      onSelect: () => navigate(`/images?origin-ref=${t.ref}`),
+      onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
     },
     {
       label: "Delete",

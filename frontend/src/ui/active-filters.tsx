@@ -8,8 +8,8 @@ import { Menu, type MenuItem } from "./menu";
 /** One active filter, which its ✕ removes; with a `menu`, its label opens the filter's choices. */
 export function FilterChip(props: { label: string; onRemove: () => void; menu?: MenuItem[] }) {
   return (
-    <span class="flex h-9 items-center rounded-md bg-default text-sm md:h-8 pointer-coarse:h-11">
-      <Show when={props.menu} fallback={<span class="pl-3">{props.label}</span>}>
+    <span class="flex h-9 max-w-full shrink-0 items-center rounded-md bg-default text-sm md:h-8 pointer-coarse:h-11">
+      <Show when={props.menu} fallback={<span class="truncate pl-3">{props.label}</span>}>
         <Menu
           label={props.label}
           placement="bottom-start"
@@ -18,7 +18,7 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
             <button
               {...p}
               type="button"
-              class="h-full cursor-pointer rounded-md pl-3 outline-none focus-visible:status-focused"
+              class="h-full min-w-0 cursor-pointer truncate rounded-md pl-3 outline-none focus-visible:status-focused"
             >
               {props.label}
             </button>

@@ -299,6 +299,10 @@ test("Runs lists each request's results as a run that opens in the gallery", asy
   // A run is named by its prompt until renamed.
   await page.getByRole("button", { name: `Open ${prompt}`, exact: true }).click();
   await expect(tile(page, bell!)).toBeVisible();
+  // Back leaves the run for Runs; phones on iOS keep a single entry.
+  if (isPhone(page)) return;
+  await page.goBack();
+  await expect(viewButton(page)).toHaveAccessibleName(/^Runs/);
 });
 
 test("Upload Files adds each file to Uploads and reports the ones it can't import", async ({

@@ -96,7 +96,8 @@ export function chatMenu(
       label: "Show in Gallery",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
-      onSelect: () => navigate(`/images?origin=chat&origin-ref=${c.id}`),
+      onSelect: () =>
+        navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),
     },
     {
       label: "Delete",
