@@ -142,10 +142,8 @@ export function Files() {
           {(d) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span>
-                  {(files.data?.disks?.length ?? 0) > 1
-                    ? (FOLDERS[d.directory] ?? d.directory)
-                    : ""}
+                <span class="font-mono">
+                  {(files.data?.disks?.length ?? 0) > 1 ? d.directory : ""}
                 </span>
                 <span class="text-muted tabular-nums">
                   {bytes(d.free)} free of {bytes(d.total)}
