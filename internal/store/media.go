@@ -404,7 +404,14 @@ func (s *Store) MediaPathInUse(ctx context.Context, path string) (bool, error) {
 	return exists, err
 }
 
-// MediaBefore lists stored media with IDs below before, newest first.
+// MediaBefore lists stored media with IDs below before, newest first, leaving out videos kept
+// as playing as they are.
 func (s *Store) MediaBefore(ctx context.Context, before int64, limit int) ([]Media, error) {
-	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id < ? AND deleted_at IS NULL ORDER BY id DESC LIMIT ?", before, limit)
+	return s.galleryRows(ctx, "SELECT "+mediaColumns+" FROM media WHERE id < ? AND deleted_at IS NULL AND plays = 0 ORDER BY id DESC LIMIT ?", before, limit)
+}
+
+// SetPlays keeps that the video file at path plays everywhere as it is.
+func (s *Store) SetPlays(ctx context.Context, path string) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE media SET plays = 1 WHERE path = ?", path)
+	return err
 }

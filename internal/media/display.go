@@ -137,7 +137,7 @@ func (f *Files) makeDisplay(ctx context.Context, path, suffix string, request bo
 			return err
 		}
 		if errors.Is(err, errPlays) {
-			err = nil
+			err = f.db.SetPlays(ctx, path)
 		} else {
 			err = fmt.Errorf("%w: %w", ErrNoDisplay, err)
 		}

@@ -42,7 +42,7 @@ type Files struct {
 	displayMu sync.Mutex
 	making    map[string]chan struct{}
 	// settled holds the originals that get no display copy, decided once per run: nil for a video
-	// that plays as it is, else why ffmpeg could not make the copy.
+	// that plays as it is, which the store keeps too, else why ffmpeg could not make the copy.
 	settled  map[string]error
 	queued   []store.Media
 	requests int
