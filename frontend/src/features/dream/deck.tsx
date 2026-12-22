@@ -18,8 +18,8 @@ import { MixBadge } from "./mix";
 import type { Fling } from "./release";
 import type { Reason, Verdict } from "./verdict";
 
-const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", up: "like" };
-const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "up" };
+const VERDICTS: Record<Fling, Verdict> = { right: "accept", left: "dislike", down: "like" };
+const FLINGS: Record<Verdict, Fling> = { accept: "right", dislike: "left", like: "down" };
 
 /** A card in the deck: Dream's cards, each result of its cards with several, and Review's gallery items all reduce to this. */
 export type DeckCard = {
@@ -251,7 +251,9 @@ export function Deck(props: {
             </div>
           )}
         </Show>
-        <Show when={controls() && c().source}>{(source) => <MixBadge source={source()} />}</Show>
+        <Show when={controls() && c().source}>
+          {(source) => <MixBadge source={source()} onOpen={() => setDetails(true)} />}
+        </Show>
         <Show when={top()}>
           <Corners
             sides={c().sides}
@@ -285,7 +287,7 @@ export function Deck(props: {
         <Stack
           cards={props.cards}
           control={(c) => (stack = c)}
-          stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", up: "Liked." }}
+          stamps={{ right: props.review ? "Skipped." : "Kept.", left: "Not This.", down: "Liked." }}
           bar={() => bar}
           // A card that left the top mid-drag, as an Undo or refetch can make it, springs back unjudged.
           onFling={(to, id) => (id === card()?.id ? judge(VERDICTS[to]) : stack?.settle())}

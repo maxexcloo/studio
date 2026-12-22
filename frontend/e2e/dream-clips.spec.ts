@@ -25,6 +25,12 @@ test("Dream's clips play only while Dream shows", async ({ page, request }) => {
   const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused);
   await tab(page, "Dream").click();
   await expect.poll(paused).toBe(false);
+  // The card's own controls, along its foot, pause it and play it on.
+  const card = page.locator("[class*='touch-none']");
+  await card.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect.poll(paused).toBe(true);
+  await card.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(paused).toBe(false);
   await tab(page, "Chat").click();
   await expect.poll(paused).toBe(true);
 });
