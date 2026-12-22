@@ -5,9 +5,12 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
+import { usePreviews } from "../../queries/jobs";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
+import { Empty, LoadingState } from "../../ui/empty";
+import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Progress } from "../../ui/progress";
@@ -19,8 +22,8 @@ import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
-import { bars, trackBar } from "./layout";
-import { zoomed, type zoomShortcuts } from "./slides";
+import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
+import { loadState, zoomed, type zoomShortcuts } from "./slides";
 import { comparing, showResults, Strip } from "./strip";
 import { ZoomControls } from "./zoom";
 
@@ -61,6 +64,7 @@ export function ViewerChrome(props: {
   const [shown, setShown] = createSignal(false, { ownedWrite: true });
   let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setShown(true))));
   onCleanup(() => cancelAnimationFrame(frame));
+  const load = () => (props.opened && loadState()?.id === it().id ? loadState() : undefined);
   return (
     <Portal>
       {/* A clip's stage stays between the bars' places in Full Screen too. */}
@@ -77,6 +81,43 @@ export function ViewerChrome(props: {
         >
           <AudioPanel item={it()} models={props.models} video={props.video} />
         </div>
+      </Show>
+      {/* Media still loading, or that failed, says so over its place, in Full Screen too. */}
+      <Show when={load()}>
+        {(state) => (
+          <div
+            data-theme="dark"
+            data-preset={document.documentElement.dataset.preset}
+            class="pointer-events-none fixed left-0 z-(--layer-screen) grid place-items-center"
+            style={{
+              top: `${bars().top}px`,
+              bottom: `${bars().bottom + (it().kind === "video" ? VIDEO_CONTROLS : 0)}px`,
+              right: props.wide ? `${PANEL}px` : 0,
+            }}
+          >
+            <Show
+              when={state().retry}
+              fallback={
+                <LoadingState
+                  compact
+                  label="Loading Video"
+                  class="rounded-xl bg-scrim px-4 text-on-media!"
+                />
+              }
+            >
+              <Empty
+                compact
+                class="pointer-events-auto flex-none rounded-xl bg-scrim"
+                title={it().kind === "video" ? "Couldn't Load Video" : "Couldn't Load Image"}
+                action={
+                  <Button variant="secondary" onClick={() => state().retry?.()}>
+                    Retry
+                  </Button>
+                }
+              />
+            </Show>
+          </div>
+        )}
       </Show>
       {/* Dark, as the viewer is in either scheme. */}
       <div
@@ -182,22 +223,34 @@ export function ViewerChrome(props: {
                     return { noun: "Edit", active: "Editing", failed: "Edit Failed" };
                   return { noun: "Run Again", active: "Running Again", failed: "Run Failed" };
                 };
+                // Image runs send partials as they go; videos and upscales send none.
+                const previews = usePreviews(() => j().id);
                 return (
-                  <div class="w-full max-w-xl space-y-2 px-4 pt-3 text-sm">
-                    <p class="font-medium">
-                      {j().status === "failed"
-                        ? labels().failed
-                        : j().status === "cancelled"
-                          ? `${labels().noun} · Stopped`
-                          : j().status === "queued"
-                            ? j().queuePosition > 0
-                              ? `${labels().noun} · Waiting, ${j().queuePosition} in Line`
-                              : `${labels().noun} · Waiting`
-                            : `${labels().active} · ${Math.round(j().progress)}%`}
-                    </p>
-                    <Show when={j().status !== "failed"}>
-                      <Progress value={Math.round(j().progress)} label={labels().noun} />
+                  <div class="flex w-full max-w-xl items-center gap-3 px-4 pt-3 text-sm">
+                    {/* As tall as the label and bar beside it, so the bar keeps its height. */}
+                    <Show when={j().status === "running" && previews()[0]}>
+                      {(src) => (
+                        <span class="relative size-9 shrink-0 overflow-hidden rounded-sm">
+                          <GeneratingPreview src={src()} />
+                        </span>
+                      )}
                     </Show>
+                    <div class="min-w-0 flex-1 space-y-2">
+                      <p class="font-medium">
+                        {j().status === "failed"
+                          ? labels().failed
+                          : j().status === "cancelled"
+                            ? `${labels().noun} · Stopped`
+                            : j().status === "queued"
+                              ? j().queuePosition > 0
+                                ? `${labels().noun} · Waiting, ${j().queuePosition} in Line`
+                                : `${labels().noun} · Waiting`
+                              : `${labels().active} · ${Math.round(j().progress)}%`}
+                      </p>
+                      <Show when={j().status !== "failed"}>
+                        <Progress value={Math.round(j().progress)} label={labels().noun} />
+                      </Show>
+                    </div>
                   </div>
                 );
               }}

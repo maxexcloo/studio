@@ -1,11 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/solid-query";
-import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid } from "lucide";
+import { CircleAlert, Columns2, GitBranch, Layers, LayoutGrid, Play } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { mediaLabel, placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { queueStatuses } from "../../data/core";
 import { queries } from "../../data/core";
+import { duration } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { persisted } from "../../lib/persisted";
 import { useQueueJobs } from "../../queries/jobs";
@@ -228,7 +229,7 @@ export function Strip(props: {
               }
               aria-current={m.id === props.item.id ? "true" : undefined}
               class={[
-                "h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
+                "relative h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
                 { "ring-2 ring-brand": m.id === props.item.id },
               ]}
               style={{
@@ -249,6 +250,13 @@ export function Strip(props: {
                 decoding="async"
                 class={["size-full object-cover", { "opacity-60": m.id !== props.item.id }]}
               />
+              {/* A video's mark, with its length where the thumbnail is wide enough for it. */}
+              <Show when={m.kind === "video"}>
+                <span class="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 rounded-xl bg-scrim px-1.5 py-0.5 text-xs leading-4 font-medium text-on-media tabular-nums">
+                  <Icon of={Play} class="size-3 fill-current" />
+                  <Show when={m.width / m.height >= 1.2}>{duration(m.duration)}</Show>
+                </span>
+              </Show>
             </a>
           )}
         </For>

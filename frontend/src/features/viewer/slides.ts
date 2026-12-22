@@ -26,6 +26,10 @@ export const zoomName = () =>
       : near(zoom(), 1)
         ? "Actual Size"
         : "Zoom";
+/** The shown item's media while it waits to show: loading, or failed with the `retry` that loads it again. */
+export const [loadState, setLoadState] = createSignal<
+  { id: number; retry?: () => void } | undefined
+>(undefined, { ownedWrite: true });
 
 // Audio plays in a video element too, hidden behind the clip's words (`AudioPanel`). An upscaled
 // item shows its chosen upscale at that upscale's size, starting from the item's thumbnail.
@@ -92,22 +96,29 @@ export function slideContent(
       preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
       autoplay: active && !audio,
     });
-    // A neighbour that fails says nothing; it loads again once it is the one shown.
-    v.addEventListener(
-      "error",
-      () =>
-        e.content.slide?.isActive &&
-        toast.error("This video couldn't be loaded.", {
-          id: src,
-          action: {
-            label: "Try Again",
-            onClick: () => {
-              v.load();
-              if (!audio) void v.play().catch(() => {});
-            },
-          },
-        }),
-    );
+    // A neighbour says nothing; it loads again once it is the one shown.
+    const state = (retry?: () => void) =>
+      e.content.slide?.isActive && setLoadState({ id: items()[e.content.index].id, retry });
+    const reload = () => {
+      v.load();
+      void v.play().catch(() => {});
+    };
+    if (audio)
+      v.addEventListener(
+        "error",
+        () =>
+          e.content.slide?.isActive &&
+          toast.error("This clip couldn't be loaded.", {
+            id: src,
+            action: { label: "Try Again", onClick: () => v.load() },
+          }),
+      );
+    else {
+      for (const name of ["loadstart", "waiting"]) v.addEventListener(name, () => state());
+      for (const name of ["canplay", "playing"])
+        v.addEventListener(name, () => e.content.slide?.isActive && setLoadState(undefined));
+      v.addEventListener("error", () => state(reload));
+    }
     v.className = `pointer-events-none size-full object-contain ${audio ? "invisible" : ""}`;
     e.content.element = document.createElement("div");
     e.content.element.dataset.media = "";
@@ -125,12 +136,20 @@ export function slideContent(
       if (!img.src.endsWith(original)) img.src = original;
     }
   });
+  // Pictures that failed, by their slide's content, with what loads each again.
+  const reloads = new WeakMap<object, () => void>();
   viewer.on("contentActivate", ({ content }) => {
     setZoom(content.slide?.currZoomLevel ?? 0);
     if (content.slide)
       setLevels({ fit: content.slide.zoomLevels.fit, fill: content.slide.zoomLevels.fill });
     const v = content.element?.querySelector("video") ?? undefined;
+    const id = items()[content.index].id;
     if (v?.error) v.load();
+    setLoadState(
+      (v && !content.data.audio && v.readyState < v.HAVE_FUTURE_DATA) || reloads.has(content)
+        ? { id, retry: reloads.get(content) }
+        : undefined,
+    );
     if (v && !content.data.audio) {
       v.muted = sound.muted;
       void v.play().catch(() => {
@@ -144,7 +163,10 @@ export function slideContent(
   // A video dropped from PhotoSwipe's cache, or with the viewer, stops loading and frees its buffer.
   viewer.on("contentDestroy", ({ content }) => releaseVideo(content.element));
   // The exit animation keeps the slides on screen, so a playing video stops as closing starts.
-  viewer.on("close", () => pauseAll(viewer));
+  viewer.on("close", () => {
+    pauseAll(viewer);
+    setLoadState(undefined);
+  });
   viewer.on("destroy", () => pauseAll(viewer));
   // Every slide shows its thumbnail until its own image is decoded, so paging never shows a blank
   // or half-drawn slide (PhotoSwipe gives only the first slide a thumbnail and draws the shown one
@@ -159,8 +181,10 @@ export function slideContent(
     if (!done) decoded.set(img, (done = img.decode().catch(() => {})));
     return done;
   };
-  viewer.on("loadComplete", ({ content }) => {
-    if (content.element instanceof HTMLImageElement) void decode(content.element);
+  viewer.on("loadComplete", ({ content, isError }) => {
+    if (!(content.element instanceof HTMLImageElement)) return;
+    void decode(content.element);
+    if (!isError && reloads.delete(content) && content.slide?.isActive) setLoadState(undefined);
   });
   viewer.on("contentAppend", (e) => {
     const img = e.content.element;
@@ -172,7 +196,7 @@ export function slideContent(
       e.content.appendImage();
     });
   });
-  // A picture that fails keeps its thumbnail and loads again until the server is back.
+  // A picture that fails keeps its thumbnail, says so while shown and loads again until the server is back.
   viewer.addFilter("contentErrorElement", (_el, content) =>
     Object.assign(document.createElement("img"), {
       src: content.data.msrc ?? "",
@@ -181,12 +205,16 @@ export function slideContent(
   );
   viewer.on("loadError", ({ content }) => {
     if (!content.isImageContent()) return;
-    const timer = setTimeout(() => {
+    const retry = () => {
+      clearTimeout(timer);
       content.element?.remove();
       content.isAttached = false;
       content.load(false, true);
-    }, 5000);
+    };
+    const timer = setTimeout(retry, 5000);
     viewer.on("destroy", () => clearTimeout(timer));
+    reloads.set(content, retry);
+    if (content.slide?.isActive) setLoadState({ id: items()[content.index].id, retry });
   });
   viewer.addFilter("thumbEl", (el, _data, i) => {
     const img = document.querySelector<HTMLElement>(`[data-id="${items()[i].id}"] img`),
