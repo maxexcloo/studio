@@ -17,8 +17,11 @@ export function useProjectMenu(): (chat: string) => MenuItem[] {
   const chats = useProjectChats(on);
   const attach = useAttachChat();
   return (chat) => {
-    const list = (on() && projects.data) || [];
-    const current = chats.data?.find((c) => c.chatId === chat)?.projectId;
+    // Read only once loaded, so a row's menu never suspends the chat list.
+    const list = on() && projects.isSuccess ? projects.data : [];
+    const current = chats.isSuccess
+      ? chats.data.find((c) => c.chatId === chat)?.projectId
+      : undefined;
     const row = choice(
       "Project",
       <Icon of={FolderKanban} />,
