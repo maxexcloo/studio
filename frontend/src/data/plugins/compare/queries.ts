@@ -12,6 +12,7 @@ export type ComparisonFilter = Omit<
 export const compareKeys = {
   all: ["plugin", "compare"],
   comparison: (id: number) => ["plugin", "compare", "comparison", id],
+  count: (kind: string) => ["plugin", "compare", "count", kind],
   list: (filter: ComparisonFilter) => ["plugin", "compare", "list", filter],
   lists: ["plugin", "compare", "list"],
 } as const;
@@ -24,6 +25,13 @@ export const compareQueries = {
           params: { id: String(id) },
         }),
       queryKey: compareKeys.comparison(id),
+    }),
+  /** How many comparisons of a kind the list opens on. */
+  count: (kind: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/compare/comparisons/count", { query: { kind } }),
+      queryKey: compareKeys.count(kind),
+      select: (data) => data.count,
     }),
   list: (filter: ComparisonFilter) =>
     infiniteQueryOptions({

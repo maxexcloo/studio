@@ -469,9 +469,8 @@ func ValidSetSort(sort string) bool {
 	return ok
 }
 
-// Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their counts, times
-// and covers are the whole set's visible items, which the sets table keeps.
-func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
+// setsFrom is the sets with an item the filter keeps, joined to each one's first item as f.
+func setsFrom(account int64, filter GalleryFilter) (string, []any) {
 	where, args := galleryWhere(account, filter)
 	// Single animations and edits belong to their parent item rather than standing as gallery runs;
 	// trails (OriginRefPrefix != "") still list even when they have a single step.
@@ -479,13 +478,21 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	if filter.OriginRefPrefix == "" {
 		singleExcluded = " AND NOT (sets.members = 1 AND coalesce(f.action, '') IN ('animate', 'edit', 'video-edit', 'extend'))"
 	}
+	return `FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
+		WHERE sets.account_id = ? AND sets.members > 0` + singleExcluded + ` AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND ` + strings.Join(where, " AND ") + `)`,
+		append([]any{account}, args...)
+}
+
+// Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their counts, times
+// and covers are the whole set's visible items, which the sets table keeps.
+func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
+	from, args := setsFrom(account, filter)
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
 		sets.members, EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
-		FROM sets LEFT JOIN media AS f ON f.id = sets.first_id
-		WHERE sets.account_id = ? AND sets.members > 0`+singleExcluded+` AND EXISTS (SELECT 1 FROM media INDEXED BY media_set WHERE media.set_id = sets.id AND `+strings.Join(where, " AND ")+`)
-		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(append([]any{account}, args...), limit, offset)...)
+		`+from+`
+		ORDER BY `+setOrders[filter.Sort]+`, sets.id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, err
 	}

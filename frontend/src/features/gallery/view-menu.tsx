@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
+import { useComparisonCount } from "../../queries/compare";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -48,6 +49,8 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     saveView = useSaveView(),
     deleteView = useDeleteView(),
     pages = usePageCounts(() => props.kind);
+  const compares = () => props.kind !== "audio" && hasPlugin(me, "compare");
+  const comparisons = useComparisonCount(() => props.kind, compares);
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
@@ -95,14 +98,17 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ...VIEWS.filter(
       ([v]) =>
         // Neither comparisons nor Dream make audio.
-        (v !== "comparisons" || (props.kind !== "audio" && hasPlugin(me, "compare"))) &&
+        (v !== "comparisons" || compares()) &&
         (v !== "dream" || (props.kind !== "audio" && hasPlugin(me, "dream"))) &&
         // Archived shows once anything is archived.
         (v !== "archived" || !!ready(pages)?.archived || c().view === v),
     ).map(([v, l, page], i) => ({
       divider: i === 0,
       label: l,
-      hint: page ? ready(pages)?.[page]?.toString() : undefined,
+      hint: (v === "comparisons"
+        ? ready(comparisons)
+        : ready(pages)?.[v === "runs" ? "runs" : page!]
+      )?.toString(),
       checked: c().view === v && !c().saved,
       onSelect: () => {
         go(v);
