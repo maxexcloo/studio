@@ -544,7 +544,7 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		untaken := active.job.Kind == "video" && active.job.RadianceID == ""
+		untaken := active.job.Untaken()
 		if (active.job.Status == "queued" || active.held || untaken) && !active.finishing {
 			active.requeue = true
 			active.cancel()

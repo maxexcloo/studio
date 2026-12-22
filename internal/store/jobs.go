@@ -109,6 +109,11 @@ func (j Job) Route() string {
 	return string(j.Provider) + "." + j.Kind
 }
 
+// Untaken reports a video Radiance hasn't taken yet.
+func (j Job) Untaken() bool {
+	return j.Kind == "video" && j.RadianceID == ""
+}
+
 // Background reports whether Studio started the job on its own (Dream): it waits behind people's
 // work, runs at low priority and notifies nobody.
 func (j Job) Background() bool { return j.Origin == "dream" }

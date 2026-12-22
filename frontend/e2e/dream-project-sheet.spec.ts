@@ -1,6 +1,6 @@
 import { expect, open, test, unique } from "./fixtures";
 
-test("A project's sheet retries results that fail to load and keeps its making and an undone change", async ({
+test("A project's sheet retries results that fail to load and keeps its making and an undone change @shared", async ({
   page,
   request,
 }, info) => {
