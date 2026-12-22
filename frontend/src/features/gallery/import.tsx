@@ -13,7 +13,9 @@ import { openLink } from "../browse/open";
 import { noop } from "./actions";
 import { choose, setTransient, type Kind } from "./state";
 
-/** Uploads files and folders; only failures are reported, and the gallery moves to Uploads. */
+const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);
+
+/** Uploads files one request each, so any number import; only failures are reported, and the gallery moves to Uploads. */
 export function useImport(kind: () => Kind) {
   const upload = useUpload(),
     fromUrl = useImportUrl(),
@@ -26,11 +28,19 @@ export function useImport(kind: () => Kind) {
     setTransient(kind(), {});
     choose(kind(), { view: "uploads" });
   };
-  const files = (list: File[]) => {
+  const files = async (list: File[]) => {
     if (!list.length) return;
-    void upload
-      .mutate(list)
-      .then((results) => done((results ?? []).filter((r) => r.error).map((r) => r.name)), noop);
+    const failed: string[] = [];
+    for (const file of list) {
+      try {
+        const results = await upload.mutate([file]);
+        if (results?.[0]?.error) failed.push(file.name);
+      } catch {
+        // The request itself failed, which the default notification reports; the rest would too.
+        return;
+      }
+    }
+    done(failed);
   };
   const url = (url: string) => {
     // A link to a Reddit or Civitai page isn't a file: it opens there, where its media imports.
@@ -40,23 +50,30 @@ export function useImport(kind: () => Kind) {
     if (source && hasPlugin(me, source)) return openLink(source, url);
     void fromUrl.mutate(url).then(() => done([]), noop);
   };
-  return { files, url };
+  return { files: (list: File[]) => void files(list), url };
 }
 
-/** Every file in a drop, walking into dropped folders. */
+/** Every file in a drop, walking into dropped folders, of which only the media is kept. */
 export async function droppedFiles(data: DataTransfer) {
   const out: File[] = [];
-  const walk = async (entry: FileSystemEntry | null): Promise<void> => {
+  const walk = async (entry: FileSystemEntry | null, inFolder = false): Promise<void> => {
     if (!entry) return;
-    if (entry.isFile)
-      return void out.push(
-        await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej)),
+    if (entry.isFile) {
+      const file = await new Promise<File>((res, rej) =>
+        (entry as FileSystemFileEntry).file(res, rej),
       );
+      if (!inFolder || isMedia(file)) out.push(file);
+      return;
+    }
+    // A folder's entries arrive in batches until an empty one.
     const reader = (entry as FileSystemDirectoryEntry).createReader();
-    const entries = await new Promise<FileSystemEntry[]>((res, rej) =>
-      reader.readEntries(res, rej),
-    );
-    await Promise.all(entries.map(walk));
+    for (;;) {
+      const entries = await new Promise<FileSystemEntry[]>((res, rej) =>
+        reader.readEntries(res, rej),
+      );
+      if (!entries.length) break;
+      await Promise.all(entries.map((e) => walk(e, true)));
+    }
   };
   await Promise.all([...data.items].map((i) => walk(i.webkitGetAsEntry())));
   return out;
@@ -73,7 +90,9 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
       accept: "image/*,video/*,audio/*",
     });
     if (folder) input.webkitdirectory = true;
-    input.onchange = () => imports.files([...(input.files ?? [])]);
+    // A folder holds whatever it holds; only its media is sent.
+    input.onchange = () =>
+      imports.files([...(input.files ?? [])].filter((f) => !folder || isMedia(f)));
     input.click();
   };
   const clipboard = async () => {
