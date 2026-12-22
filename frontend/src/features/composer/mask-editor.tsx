@@ -4,12 +4,12 @@ import {
   FlipHorizontal2,
   Hand,
   Maximize,
+  Minus,
+  Plus,
   Redo2,
   Trash2,
   Undo2,
   WandSparkles,
-  ZoomIn,
-  ZoomOut,
 } from "lucide";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
@@ -369,7 +369,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
             disabled={view().k === 1}
             onClick={() => zoomBy(1 / 1.5)}
           >
-            <Icon of={ZoomOut} />
+            <Icon of={Minus} />
           </Button>
           <Button
             variant="ghost"
@@ -378,7 +378,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
             disabled={view().k === 8}
             onClick={() => zoomBy(1.5)}
           >
-            <Icon of={ZoomIn} />
+            <Icon of={Plus} />
           </Button>
         </Show>
         <Button

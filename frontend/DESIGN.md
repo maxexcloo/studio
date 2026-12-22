@@ -46,7 +46,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 - Composer chip popups have no heading unless their setting has a default: then the title row holds `Use Default`, always there and greyed while the setting is its default (`PickerChip` `useDefault`). Groups get labels only when there are several; a free entry follows the list after a divider, labelled by its placeholder (`ui/picker-chip.tsx` `CHOICES` insets the list).
 - Popups and sheets pin their header and footer around one scrolling body. A sheet drags closed from its header only, so its body always scrolls natively. Pickers with something chosen (LoRAs, references) are wide and of fixed height on desktop, the choices and what is chosen scrolling side by side; phones show one at a time, starting on the choices when nothing is chosen. `Use Default` sits in the title row, greyed while nothing differs from the default.
 - No sideways scrolling on phones except media paging, the viewer thumbnail strip and chat code/formula blocks.
-- In installed iOS standalone mode, route changes replace history so iOS edge-swipe doesn't trap users; in browsers, routes push and Back unwinds overlays before pages.
+- On iOS and iPadOS, in Safari or installed, route changes replace history so the edge swipe doesn't trap users; in other browsers, routes push and Back unwinds overlays before pages.
 - Shortcuts scope to the active surface and never capture typing, IME composition or background layers.
 
 ## Media, Tiles & Feedback

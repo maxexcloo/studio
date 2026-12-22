@@ -42,6 +42,7 @@ export const SHORTCUTS = {
     clear: { keys: RATING_KEYS.clear, label: "Clear Winner" },
     zoomIn: { keys: "+ or =", label: "Zoom In, in Split" },
     zoomOut: { keys: "-", label: "Zoom Out, in Split" },
+    fit: { keys: "0", label: "Fit, in Split" },
     back: { keys: "Escape", label: "Back" },
   },
   Viewer: {

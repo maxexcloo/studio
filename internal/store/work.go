@@ -86,7 +86,7 @@ type WorkOverrides struct {
 	ImageModel   *string `json:"imageModel,omitempty" tool:"Own default image model ID."`
 	TextModel    *string `json:"textModel,omitempty" tool:"Own default chat model ID for prompt writing."`
 	VideoModel   *string `json:"videoModel,omitempty" tool:"Own default video model ID."`
-	VideoSeconds *int    `json:"videoSeconds,omitempty" tool:"Own starting video length: 0, 5, 8, 10 or 15."`
+	VideoSeconds *int    `json:"videoSeconds,omitempty" tool:"Own starting video length in seconds; 0 takes Studio's."`
 }
 
 // For is the defaults an account sees: its own overrides over these.

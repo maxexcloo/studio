@@ -242,7 +242,7 @@ export function Actions() {
               confirmAction({
                 title: "Clear Failed",
                 action: "Clear Failed",
-                body: "Removes every failed generation from the queue. This can't be undone.",
+                body: "Removes every failed generation from Activity. This can't be undone.",
                 danger: true,
                 run: () => clear.mutate(undefined),
               }),

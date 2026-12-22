@@ -111,7 +111,7 @@ export function ViewerChrome(props: {
                 title={it().kind === "video" ? "Couldn't Load Video" : "Couldn't Load Image"}
                 action={
                   <Button variant="secondary" onClick={() => state().retry?.()}>
-                    Retry
+                    Try Again
                   </Button>
                 }
               />
@@ -258,7 +258,7 @@ export function ViewerChrome(props: {
             <Show when={props.retry}>
               {(retry) => (
                 <Button variant="secondary" class="mt-2" onClick={() => retry()()}>
-                  Retry Loading
+                  Try Again
                 </Button>
               )}
             </Show>

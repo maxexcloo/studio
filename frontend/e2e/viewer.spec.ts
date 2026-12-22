@@ -59,7 +59,7 @@ test("Escape closes the viewer and returns to its tile @shared", async ({ page, 
   await expect(tile(page, media)).toBeFocused();
 });
 
-test("An image that fails to load says so, and Retry loads it @shared", async ({
+test("An image that fails to load says so, and Try Again loads it @shared", async ({
   page,
   request,
 }) => {
@@ -67,7 +67,7 @@ test("An image that fails to load says so, and Retry loads it @shared", async ({
   await page.route(display, (route) => route.abort());
   await viewNew(page, request);
   await expect(page.getByText("Couldn't Load Image", { exact: true })).toBeVisible();
-  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  const retry = page.getByRole("button", { name: "Try Again", exact: true });
   await page.unroute(display);
   await retry.click();
   await expect(retry).toBeHidden();

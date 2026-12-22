@@ -62,7 +62,7 @@ function Overlay(props: { original: StoreMedia; initialUpscale: number }) {
   useShortcuts("Compare Upscale", [
     { ...SHORTCUTS.Viewer.zoomIn, run: () => zoomSplit(1.5) },
     { ...SHORTCUTS.Viewer.zoomOut, run: () => zoomSplit(1 / 1.5) },
-    { keys: "0", label: "Fit", run: () => zoomSplit(0) },
+    { ...SHORTCUTS.Compare.fit, run: () => zoomSplit(0) },
   ]);
   return (
     <Screen
