@@ -262,5 +262,17 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	if got := readJSON[struct{ Wait float64 }](t, request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
 		t.Fatalf("estimate should wait 4 s behind the queued job: %+v", got)
 	}
+	// A waiting video starts after the image, however long it has waited.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,origin,created_at,started_at,updated_at)
+			VALUES (?1,'video','fixture-video','{}','done','composer',0,1000,7000),
+			       (?1,'video','fixture-video','{}','queued','composer',0,NULL,0)`, me.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readJSON[struct{ Wait float64 }](t, request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
+		t.Fatalf("estimate should not wait behind the queued video: %+v", got)
+	}
 	request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

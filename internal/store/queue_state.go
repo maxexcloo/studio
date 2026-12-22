@@ -67,6 +67,15 @@ func (s *Store) OwnWorkWaits(ctx context.Context) (bool, error) {
 	return waits, err
 }
 
+// ImagesWait reports whether a Radiance image waits unheld that a waiting video starts after:
+// anyone's own, and Dream's too for Dream's video.
+func (s *Store) ImagesWait(ctx context.Context, dream bool) (bool, error) {
+	var waits bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND (?1 OR origin<>'dream')
+		AND provider='radiance' AND kind='image' AND NOT `+heldJob+`)`, dream).Scan(&waits)
+	return waits, err
+}
+
 func (s *Store) SetQueuePaused(ctx context.Context, account int64, paused bool) error {
 	_, err := s.write.ExecContext(ctx, `INSERT INTO queue_controls VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused`, account, paused)
 	return err
@@ -138,21 +147,21 @@ func (s *Store) WaitingAccounts(ctx context.Context) ([]int64, error) {
 	})
 }
 
-// dispatchOrder starts the account's work by tier (direct runs, Iterate, Chat, then Dream), images
-// before videos within each, then in queue order.
-const dispatchOrder = ` ORDER BY ` + jobTier + `,kind='video',queue_position,id`
+// dispatchOrder starts the account's own work before Dream's, images before videos within each,
+// then by tier (direct runs, Iterate, Chat), then in queue order.
+const dispatchOrder = ` ORDER BY ` + jobLine + `,queue_position,id`
 
 // Waiting lists the account's queued jobs in dispatch order.
 func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
 }
 
-// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting: by tier,
-// then the accounts in turn, each in its own dispatch order, the account served least recently
+// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting: in dispatch
+// order, the accounts taking turns within each step of it, the account served least recently
 // first. Positions are per account, so one account's backlog never holds back another's.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+jobTier+`,
-		row_number() OVER (PARTITION BY account_id, `+jobTier+` ORDER BY kind='video',queue_position,id),
+	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+jobLine+`,
+		row_number() OVER (PARTITION BY account_id, `+jobLine+` ORDER BY queue_position,id),
 		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, queue_position, id`)
 }
 
