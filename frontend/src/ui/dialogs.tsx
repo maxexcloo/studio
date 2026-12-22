@@ -33,8 +33,8 @@ type ConfirmAction = {
 export type Choose = {
   title: string;
   action: string;
-  /** The choices in order, a section starting a heading as in a menu. */
-  options: { label: string; hint?: string; section?: string; run: () => void }[];
+  /** The choices in order, a section starting a heading and a divider an unheaded group, as in a menu. */
+  options: { label: string; hint?: string; section?: string; divider?: boolean; run: () => void }[];
 };
 
 const [ask, setAsk] = createSignal<Ask>();
@@ -93,6 +93,7 @@ export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
           label: r.label,
           hint: r.hint,
           section: r.section,
+          divider: r.divider,
           run: r.onSelect!,
         })),
     }),
