@@ -20,9 +20,8 @@ type AudioCapabilities struct {
 	AudioInstructionsRequired bool    `json:"audio_instructions_required"`
 	// AudioVoice says a voice may name one of the model's own, which Radiance doesn't list;
 	// AudioVoiceLibrary that Voices lists the library's.
-	AudioVoice           bool     `json:"audio_voice"`
-	AudioVoiceLibrary    bool     `json:"audio_voice_library"`
-	AudioResponseFormats []string `json:"audio_response_formats"`
+	AudioVoice        bool `json:"audio_voice"`
+	AudioVoiceLibrary bool `json:"audio_voice_library"`
 }
 
 // Speech makes a request's audio whole and returns its bytes. A long song takes minutes, so the
