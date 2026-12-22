@@ -28,7 +28,8 @@ import { ZoomControls } from "./zoom";
 export const PANEL = 384;
 /**
  * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, a
- * video's controls, the strip and the actions. Details sits beside them on desktop.
+ * video's controls and the actions, with the strip floating above them. Details sits beside them on
+ * desktop.
  */
 export function ViewerChrome(props: {
   item: StoreMedia;
@@ -182,6 +183,12 @@ export function ViewerChrome(props: {
           class="pointer-events-auto absolute inset-x-0 bottom-0 border-t border-border bg-background"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
+          {/* The strip floats over the media, above the bar; a comparison always shows its sides. */}
+          <Show when={props.opened && (props.strip || comparing(it()))}>
+            <div class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center px-2 pb-2">
+              <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
+            </div>
+          </Show>
           {/* A clip plays from its own stage. */}
           <Show when={it().kind !== "audio" && props.video} keyed>
             {(v) => (
@@ -209,12 +216,6 @@ export function ViewerChrome(props: {
                   Try Again
                 </Button>
               )}
-            </Show>
-            {/* A comparison always shows its sides. */}
-            <Show when={props.opened && (props.strip || comparing(it()))}>
-              <div class="flex w-full justify-center px-2 pt-2">
-                <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
-              </div>
             </Show>
             {/* The actions sit centred; desktop keeps Thumbnails at their left and Upscales and Zoom at their right. */}
             {/* Beside the panel on a tablet the media is too narrow for both: Zoom goes, keys and pinch still zoom. */}

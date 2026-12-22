@@ -19,8 +19,7 @@ test("Report records its reasons and fixes the image as a new version @shared", 
   request,
 }) => {
   const { media, prompt } = await viewNew(page, request);
-  // The bar drops a label's ellipsis; ⋯'s menu keeps it.
-  await viewerAction(page, isPhone(page) ? "Report…" : "Report");
+  await viewerAction(page, "Report…");
   const dialog = page.getByRole("dialog", { name: "Report", exact: true });
   for (const reason of ["Hands", "Face"])
     await dialog.getByRole("button", { name: reason, exact: true }).click();
@@ -80,7 +79,7 @@ test("Copy copies the prompt and the details @shared", async ({ context, page, r
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { prompt } = await viewNew(page, request);
   const copy = async (name: string) => {
-    await action(page, name).click();
+    await viewerAction(page, name);
     return page.evaluate(() => navigator.clipboard.readText());
   };
   await expect.poll(() => copy("Copy Prompt")).toBe(prompt);

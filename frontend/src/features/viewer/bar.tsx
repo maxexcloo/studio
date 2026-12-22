@@ -2,7 +2,6 @@ import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -19,16 +18,13 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw, "recreate"],
   ["Upscale", "upscale", Maximize2, undefined],
 ] as const;
-// Phones keep these beside the create menus; desktop shows every action but Title & Notes, which
-// Details offers.
-const PHONE_BAR = ["dislike", "like"];
-/** Set apart at the end of the desktop bar. */
-const END = ["report", "delete", "revoke-links"];
+// These stay beside the create menus; ⋯ holds the rest by name.
+const BAR = ["dislike", "like"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
- * room, then the item's other actions as icons in their shared order. Phones keep the create
- * menus, Like and Dislike and fold the rest into ⋯. Each create menu's trigger carries
+ * room, then Like and Dislike and the rest, by name and in their shared groups, in ⋯, on every
+ * device. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
 export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: () => void }) {
@@ -72,19 +68,14 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     </For>
   );
   const all = createMemo(() => props.actions.all(props.item));
-  const shown = (end: boolean) =>
+  const main = createMemo(() =>
     all()
-      .filter((a) =>
-        desktop()
-          ? a.group !== "create" && a.id !== "rename" && END.includes(a.id) === end
-          : !end && PHONE_BAR.includes(a.id),
-      )
-      .map((a) => a.id);
-  const main = createMemo(() => shown(false)),
-    end = createMemo(() => shown(true));
-  // A phone's ⋯: what its bar leaves out, in their groups.
+      .filter((a) => BAR.includes(a.id))
+      .map((a) => a.id),
+  );
+  // ⋯: what the bar leaves out, in their groups.
   const more = (): MenuItem[] => {
-    const kept = [...creates().map(([, key]) => key as string), ...PHONE_BAR];
+    const kept = [...creates().map(([, key]) => key as string), ...BAR];
     return divide(all().filter((a) => !kept.includes(a.id)));
   };
   // Each action keeps its button while its rows and state change, so an open menu stays open.
@@ -103,7 +94,11 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
             label={label()}
             on={verdict ? given() : undefined}
             disabled={a().disabled}
-            title={verdict && a().disabled ? "Waiting for the new version" : undefined}
+            title={
+              verdict && a().disabled
+                ? "Waiting for the new version"
+                : a().hint && `${label()} (${a().hint})`
+            }
             onClick={() => (id === "like" ? props.onStar() : a().onSelect?.())}
           >
             <Show when={given()} fallback={a().icon}>
@@ -130,8 +125,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       </Show>
     );
   };
-  // The create menus, the rest, then Report and Delete, a step apart; buttons within each sit at the
-  // bar's gap.
+  // The create menus, then the rest, a step apart; buttons within each sit at the bar's gap.
   return (
     <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
       <Show when={creates().length}>
@@ -139,24 +133,17 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       </Show>
       <div class="flex flex-wrap items-center justify-center gap-0.5">
         <For each={main()}>{(id) => action(id)}</For>
-        <Show when={!desktop()}>
-          <Menu
-            label="More"
-            placement="top-end"
-            items={more()}
-            trigger={(p) => (
-              <ActionButton {...p} label="More">
-                <Icon of={Ellipsis} />
-              </ActionButton>
-            )}
-          />
-        </Show>
+        <Menu
+          label="More"
+          placement="top-end"
+          items={more()}
+          trigger={(p) => (
+            <ActionButton {...p} label="More">
+              <Icon of={Ellipsis} />
+            </ActionButton>
+          )}
+        />
       </div>
-      <Show when={end().length}>
-        <div class="flex flex-wrap items-center justify-center gap-0.5">
-          <For each={end()}>{(id) => action(id)}</For>
-        </div>
-      </Show>
     </div>
   );
 }

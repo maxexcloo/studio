@@ -1,7 +1,16 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { action, closeViewer, searchGallery, swipe, tile, viewerReady, viewNew } from "./helpers";
+import {
+  action,
+  closeViewer,
+  searchGallery,
+  swipe,
+  tile,
+  viewerAction,
+  viewerReady,
+  viewNew,
+} from "./helpers";
 
 test("Like and Dislike show their state at once @shared", async ({ page, request }) => {
   await viewNew(page, request);
@@ -234,13 +243,14 @@ test("Download names a GIF in the making with a spinner, then saves it @shared",
   });
   await open(page, `/videos/${clip}`);
   await viewerReady(page);
-  await action(page, "Download").click();
+  await viewerAction(page, "Download");
   await page.getByRole("menuitem", { name: "GIF", exact: true }).click();
-  await expect(action(page, "Making GIF")).toBeVisible();
+  await action(page, "More").click();
+  await expect(page.getByRole("menuitem", { name: "Making GIF…", exact: true })).toBeVisible();
   const saved = page.waitForEvent("download");
   release();
   expect((await saved).suggestedFilename()).toMatch(/\.gif$/);
-  await expect(action(page, "Download")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Download", exact: true })).toBeVisible();
 });
 
 test("? lists the viewer's keys in the shortcuts sheet @shared", async ({ page, request }) => {
