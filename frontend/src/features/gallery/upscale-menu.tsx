@@ -13,7 +13,7 @@ import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { edgeLabel, imageSizes, resultSize, sizeKey, videoFits } from "./upscale-sizes";
 
 /**
- * An item's Upscale menu: a model that upscales at once, or Choose Models… for several; the size
+ * An item's Upscale menu: a model that upscales at once, or Choose… for several; the size
  * they upscale to; the original and each upscale, ticking the one shown in the item's place; then
  * Compare and Recreate Upscale on the upscale shown, else the latest. `keys` hints U on what it
  * does: Original once the item has upscales, else the remembered model.
@@ -100,7 +100,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       },
     ];
   };
-  // Each model upscales at once, remembered for next time; Choose Models… runs several, remembering none.
+  // Each model upscales at once, remembered for next time; Choose… runs several, remembering none.
   const models = (m: StoreMedia): MenuItem[] => {
     const all = engines(m);
     // The model U runs, on an item with no upscale to show instead.

@@ -75,12 +75,11 @@ export const chooseMany = (c: Choose) => {
 };
 
 /**
- * Choose Models…, after a menu's model rows: a dialog ticks any of them, in the menu's order and
+ * Choose…, after a menu's model rows: a dialog ticks any of them, in the menu's order and
  * sections, then runs each one ticked.
  */
 export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
-  label: "Choose Models…",
-  divider: true,
+  label: "Choose…",
   onSelect: () =>
     chooseMany({
       title: "Choose Models",
