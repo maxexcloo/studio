@@ -181,7 +181,7 @@ export const SORTS: SortChoice<Sort>[][] = [
 
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
-/** Labels for the single-choice filters beside Date. */
+/** How the Comparisons view sorts, by label. */
 export const RUN_SORTS = {
   newest: "Newest First",
   oldest: "Oldest First",

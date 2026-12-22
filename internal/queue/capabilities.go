@@ -214,7 +214,7 @@ func requestDefault(m radiance.Model, key string) float64 {
 // takesLoRAs says whether a model offers LoRAs: one whose card names the adapter bases it takes,
 // unless the card says it applies none.
 func takesLoRAs(m radiance.Model) bool {
-	return len(m.Metadata.LoRABaseModels) > 0 && (m.Capabilities.LoRAs == nil || *m.Capabilities.LoRAs)
+	return len(m.Metadata.LoRABaseModels) > 0 && !m.NoLoRAs()
 }
 
 // Tiers are a generation model's speeds, fastest first.

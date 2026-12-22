@@ -147,7 +147,7 @@ function useBatchMedia(ids: () => number[]) {
 /**
  * A tool call's results in one wrapping grid: each made item as a compact tile that opens the
  * viewer over the call's results and holds the gallery's item menu, and each result still to come
- * as a tile with its progress that opens the Queue. Below them, the actions for the tile last
+ * as a tile with its progress that opens Activity. Below them, the actions for the tile last
  * pointed at, else the first; runs they queue join the grid. Small, for what a call found, has no
  * actions row.
  */
@@ -448,16 +448,16 @@ const statusLabel = (job: StoreJob) => {
   if (status === "cancelling") return "Stopping";
   if (status === "running")
     return progress >= 100
-      ? "Saving"
+      ? "Finishing"
       : progress > 0
         ? `${Math.round(progress)}%`
-        : waiting || "Starting";
+        : waiting || "Starting…";
   return queuePosition > 0
     ? `${waiting || "Waiting"} · ${queuePosition} in Line`
     : waiting || "Waiting";
 };
 
-/** One result still to come: its partial preview, status and progress; it opens the Queue, which holds Stop and Retry. */
+/** One result still to come: its partial preview, status and progress; it opens Activity, which holds Stop and Retry. */
 function Pending(props: { job: StoreJob; index: number }) {
   const previews = usePreviews(() => props.job.id);
   const failed = () => props.job.status === "failed";

@@ -26,7 +26,7 @@ export const dreamKeys = {
 /** When each card's latest event arrived, which a count fetched after it includes. */
 export const cardSeen = new Map<number, number>();
 
-/** A keep rate shows once this many verdicts back it. */
+/** A like rate shows once this many verdicts back it. */
 export const likeRateMinimum = 10;
 
 export const dreamQueries = {

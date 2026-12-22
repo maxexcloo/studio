@@ -61,12 +61,6 @@ export default function Account() {
             />
           </Row>
         </Show>
-        <SwitchRow
-          label="Recent Prompts"
-          hint="Keeps your prompts for the composer's Recent, where Clear All forgets them."
-          checked={preferences.data?.promptHistory ?? true}
-          onChange={(promptHistory) => save.mutate({ promptHistory })}
-        />
         <Show when={!touchOnly}>
           <SwitchRow
             label="Enter to Generate"
@@ -75,6 +69,12 @@ export default function Account() {
             onChange={(enterToGenerate) => save.mutate({ enterToGenerate })}
           />
         </Show>
+        <SwitchRow
+          label="Recent Prompts"
+          hint="Keeps your prompts for the composer's Recent, where Clear All forgets them."
+          checked={preferences.data?.promptHistory ?? true}
+          onChange={(promptHistory) => save.mutate({ promptHistory })}
+        />
         <SwitchRow
           label="Uncensored"
           hint={`Offers uncensored models and allows explicit prompt ideas${

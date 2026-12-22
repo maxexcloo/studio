@@ -59,11 +59,11 @@ test("a run says what it is and its jobs what tells them apart", () => {
     }),
   ]);
   expect([runTitle(dream!), runTitle(compare!), runTitle(upscale!)]).toEqual([
-    "Dream · 2 Clips",
+    "Dream · 2 Videos",
     "Comparison",
     "Chat · Harbours · Upscale ×2",
   ]);
-  expect(runJobTitle(dream!, dream!.jobs[1]!, "H3")).toBe("Clip 2");
+  expect(runJobTitle(dream!, dream!.jobs[1]!, "H3")).toBe("Video 2");
   expect(runJobTitle(compare!, compare!.jobs[1]!, "Model B")).toBe("Model B");
 });
 

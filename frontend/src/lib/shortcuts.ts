@@ -139,7 +139,7 @@ export const SHORTCUTS = {
     previous: { keys: "ArrowLeft", label: "The Side Before" },
     next: { keys: "ArrowRight", label: "The Side After" },
     zoom: { keys: "+ or =", label: "Zoom In" },
-    back: { keys: "Escape", label: "Show Controls" },
+    back: { keys: "Escape", label: "Leave Full Screen" },
   },
 } satisfies Record<string, Record<string, Key>>;
 

@@ -239,17 +239,17 @@ export function runTitle(e: Entry) {
     ? "Comparison"
     : action
       ? `${action} ×${e.total}`
-      : `${e.total} ${job.kind === "video" ? "Clips" : "Images"}`;
+      : `${e.total} ${job.kind === "video" ? "Videos" : "Images"}`;
   return [origin(job) || (!e.varied && job.title && jobTitle(job)), what]
     .filter(Boolean)
     .join(" · ");
 }
 
-/** What tells a run's job from the others: its model in a comparison, what it makes where the heading doesn't say, else its place ("Clip 2"). */
+/** What tells a run's job from the others: its model in a comparison, what it makes where the heading doesn't say, else its place ("Video 2"). */
 export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
   (e.comparison && model) ||
   ((e.varied || origin(job)) && job.title && jobTitle(job)) ||
-  `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
+  `${job.kind === "video" ? "Video" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
 /** One state for a running job: loading its model, starting, or its step, how long it has run and any time left. */
 export function runState(

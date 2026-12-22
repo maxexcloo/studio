@@ -61,7 +61,7 @@ func (q *Queue) dropLoRAs(ctx context.Context, job *store.Job, params map[string
 		return nil
 	}
 	card, _, err := q.knownCard(ctx, job.Model)
-	if err == nil && card.Capabilities.LoRAs != nil && !*card.Capabilities.LoRAs {
+	if err == nil && card.NoLoRAs() {
 		delete(params, "lora")
 		delete(params, "loras")
 		job.LoRATriggers = nil

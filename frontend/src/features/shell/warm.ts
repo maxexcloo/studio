@@ -54,7 +54,7 @@ function mountAhead(pages: Page[]) {
   });
 }
 /**
- * When the browser is idle, reads the code of every screen, the composer, the queue and the gallery's Filters
+ * When the browser is idle, reads the code of every screen, the composer, Activity and the gallery's Filters
  * and, unless the connection is slow or saving data, each page's first data and the galleries'
  * filter counts, so a first visit shows at once.
  * Runs once; returns its cancel.

@@ -62,7 +62,7 @@ export function Suggestions() {
         primary={
           <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
             <Icon of={Sparkles} />
-            {suggest.isPending ? "Suggesting…" : "Suggest Now"}
+            Suggest Now
           </Button>
         }
         tools={
