@@ -345,7 +345,7 @@ func TestPromptAssistantStylesMenusAndNextSteps(t *testing.T) {
 
 	improve := readJSON[struct{ Items []library.Template }](t, request(t, f, "GET", "/api/plugins/library/templates/improve", "", nil, 200))
 	// Built-ins list in their seeded order, lightest first.
-	if len(improve.Items) != 6 || improve.Items[0].ID != "improve:tidy" || improve.Items[5].ID != "improve:fix" {
+	if len(improve.Items) != 4 || improve.Items[0].ID != "improve:tidy" || improve.Items[3].ID != "improve:fix" {
 		t.Fatalf("Improve Prompt styles: %+v", improve.Items)
 	}
 	rewrite := func(extra string, status int) draft {

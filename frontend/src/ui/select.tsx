@@ -1,13 +1,16 @@
 import { Select as KSelect } from "@kobalte/core/select";
 import { Check, ChevronDown } from "lucide";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { Icon } from "./icon";
 import { closing, LIST_ITEM, opening, scrollList } from "./menu";
 import { closeFocus, useOverlay } from "./overlay";
 
-/** An option shown by its label; a plain string is its own label. `section` heads the options from it on. */
-export type Choice = { value: string; label: string; section?: string };
+/**
+ * An option shown by its label; a plain string is its own label. `section` heads the options from it
+ * on, and `description` is one muted line under the label.
+ */
+export type Choice = { value: string; label: string; section?: string; description?: string };
 type Group = { label: string; options: Choice[] };
 const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: o, label: o } : o);
 
@@ -73,7 +76,14 @@ export function Select(props: {
           }
           class={[LIST_ITEM, "has-data-[slot=indicator]:pe-7"]}
         >
-          <KSelect.ItemLabel class="flex-1">{item.item.rawValue.label}</KSelect.ItemLabel>
+          <span class="min-w-0 flex-1">
+            <KSelect.ItemLabel>{item.item.rawValue.label}</KSelect.ItemLabel>
+            <Show when={item.item.rawValue.description}>
+              <KSelect.ItemDescription class="block truncate text-xs text-muted">
+                {item.item.rawValue.description}
+              </KSelect.ItemDescription>
+            </Show>
+          </span>
           <KSelect.ItemIndicator
             data-slot="indicator"
             class="absolute end-2 top-1/2 flex size-4 shrink-0 -translate-y-1/2 items-center justify-center text-default-foreground"
