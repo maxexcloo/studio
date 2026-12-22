@@ -11,7 +11,13 @@ import { undoable } from "../../lib/undo";
 import { fetchItem } from "../../queries/media";
 import type { MediaModel } from "../../queries/models";
 import { toast } from "../../ui/toast";
-import type { VideoMode } from "./profile";
+import {
+  aspectOf as nearestAspect,
+  dimensions,
+  ownSize,
+  usualPixels,
+  type VideoMode,
+} from "./profile";
 
 export type Kind = "image" | "video" | "audio";
 export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
@@ -239,14 +245,27 @@ export function swapDraft(d: Draft) {
   touch();
 }
 
-/** Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings. */
+/**
+ * Picks a model, keeping the prompt, references and LoRAs; its own defaults replace the settings,
+ * but a chosen size keeps its shape at the model's usual resolution.
+ */
 export function chooseModel(p: MediaModel) {
+  const [w = 0, h = 0] = draft().size.split("x").map(Number);
+  const own = ownSize(p.caps);
+  const d =
+    w && h
+      ? dimensions(
+          nearestAspect(w, h),
+          usualPixels(p.caps.kind === "video" ? "video" : "image", p.caps),
+          p.caps,
+        )
+      : undefined;
   updateDraft({
     model: p.id,
     steps: undefined,
     guidance: undefined,
     sampler: undefined,
-    size: "",
+    size: d && !(own && d.w === own.w && d.h === own.h) ? `${d.w}x${d.h}` : "",
     seconds: 0,
     quality: p.qualities?.[0],
     resolution: undefined,
