@@ -56,6 +56,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await search(page).fill(`https://www.reddit.com/r/${birds}/`);
   await search(page).press("Enter");
   await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(browser(page).getByText("Birds of every feather")).toBeVisible();
   // A phone keeps it under More.
   if (isPhone(page)) {
     await browser(page)
@@ -230,17 +231,15 @@ test("A Reddit post's link given to Import opens the post in Reddit @shared", as
   await expect(viewer(page)).toBeAttached();
 });
 
-test("A gallery post imports all its pictures, then opens in the gallery @shared", async ({
-  page,
-}) => {
+test("A gallery post imports all its pictures, then opens as its run @shared", async ({ page }) => {
   await openOwn(page);
   await post(page, "A flock over the bay").click();
   await page.getByRole("button", { name: "Import All 2", exact: true }).click();
   await expect(page.getByText("Imported 2 to Images")).toBeVisible();
-  await expect(page.getByRole("button", { name: "All Imported", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "Show in Gallery", exact: true }).click();
+  await action(page, "Show Run").click();
   await expect(browser(page)).toHaveCount(0);
-  await expect(page).toHaveURL(/\/images\/\d+$/);
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(page.getByText("Run: A flock over the bay")).toBeVisible();
 });
 
 test("A failed import says why", async ({ page }) => {

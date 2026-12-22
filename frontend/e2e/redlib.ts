@@ -57,7 +57,10 @@ const listingPage = (path: string) =>
         `<div class="post_score" title="2035">2k</div>` +
         `<a class="post_comments" title="1 comments">1 comments</a></div>`,
     )
-    .join("")}</div><div id="sub_meta"><p id="sub_name">r/birds</p><div id="sub_details">` +
+    .join(
+      "",
+    )}</div><div id="sub_meta"><p id="sub_name">r/birds</p><p id="sub_description">Birds of every feather` +
+  `</p><div id="sub_details">` +
   `<label>Members</label><div title="2400">2.4k</div></div></div>`;
 
 /** A search's communities: one subreddit, whatever is asked. */

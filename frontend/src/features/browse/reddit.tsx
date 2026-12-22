@@ -10,6 +10,7 @@ import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/
 import { queryClient } from "../../queries/client";
 import { NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
+import { ClampedText } from "../../ui/clamped-text";
 import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -284,6 +285,14 @@ export default function Reddit() {
         when={(!loading().isPending && !loading().isError) || all().length > 0}
         fallback={<Pending what={placeLabel(spot().place, reddit.feeds())} query={loading()} />}
       >
+        <Show when={!onSaved() && !spot().q && pages()[0]?.about?.description}>
+          {(text) => (
+            <ClampedText
+              text={text()}
+              class={`w-full pb-3 text-sm text-muted max-md:px-3 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
+            />
+          )}
+        </Show>
         <Show
           when={posts().length}
           fallback={
