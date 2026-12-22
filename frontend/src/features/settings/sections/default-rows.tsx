@@ -2,13 +2,20 @@ import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
-import { useChatFamily, useChatModels, useTextModel } from "../../../queries/chat";
-import { type MediaModel, modelName, useMediaModels, useModels } from "../../../queries/models";
+import { useChatModels, useTextModel } from "../../../queries/chat";
+import {
+  localModel,
+  type MediaModel,
+  modelName,
+  useMediaModels,
+  useModels,
+} from "../../../queries/models";
 import { hasPlugin, useMe, usePreferences, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { ModelSelect } from "../model-select";
+import { cloudModel } from "./config-choices";
 
 type ModelKey = "imageModel" | "videoModel" | "textModel";
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
@@ -101,7 +108,7 @@ function ModelRow(
     <Row label={props.label} hint={props.hint} stack>
       <ModelSelect
         label={props.label}
-        models={props.models.toSorted((a, b) => a.name.localeCompare(b.name))}
+        models={props.models}
         value={props.value[props.name] || undefined}
         unset={unset()}
         onChange={(id) => props.onChange({ [props.name]: id ?? "" })}
@@ -114,20 +121,14 @@ function ModelRow(
 function TextModelRow(props: ModelProps) {
   const models = useModels();
   const chat = useChatModels();
-  const family = useChatFamily();
   const text = useTextModel();
   const preferences = usePreferences();
-  const list = () =>
-    (chat.data ?? [])
-      .filter((m) => !m.member)
-      .map((m): MediaModel => ({
-        id: m.id,
-        name: m.name,
-        state: m.cloud ? "resident" : (models.data?.find((x) => x.id === m.id)?.state ?? ""),
-        cloud: m.cloud,
-        family: family(m),
-        caps: { kind: "chat" },
-      }));
+  const list = () => [
+    ...(models.data ?? []).filter((m) => m.capabilities.kind === "chat").map(localModel),
+    ...(chat.data ?? [])
+      .filter((m) => m.cloud)
+      .map((m) => cloudModel(m.id, m.name, { kind: "chat" })),
+  ];
   return (
     <ModelRow
       {...props}

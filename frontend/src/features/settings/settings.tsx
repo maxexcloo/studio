@@ -1,4 +1,4 @@
-import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
+import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import { createEffect, For, Loading, Show } from "solid-js";
 
@@ -25,11 +25,10 @@ const [last, saveLast] = persisted("settings", { section: "account" });
 export default function Settings() {
   const bodies = new Map<string, HTMLElement>();
   const params = useParams<{ section?: string }>();
-  const [search] = useSearchParams<{ section?: string }>();
   const navigate = useNavigate();
-  // An old link, by its path or ?section=, lands on the section's new address.
+  // An old link lands on the section's new address.
   createEffect(
-    () => MOVED[params.section ?? search.section ?? ""],
+    () => MOVED[params.section ?? ""],
     (id) => void (id && navigate(`/settings/${id}`, { replace: true })),
   );
   const me = useMe();

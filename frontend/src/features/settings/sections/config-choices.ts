@@ -3,10 +3,21 @@ import { createMemo } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { chatQueries } from "../../../data/plugins/chat/queries";
+import { byName } from "../../../lib/sort";
 import { gated } from "../../../queries/gate";
 import { localModel, type MediaModel, useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
+
+/** A cloud model as model pickers list it. */
+export const cloudModel = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
+  id,
+  name: name || id,
+  state: "resident",
+  cloud: true,
+  family: "Cloud",
+  caps,
+});
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>+cloud`. */
 function modelSource(options: string) {
@@ -46,7 +57,6 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
   }));
   // One map for every row, rebuilt only when a setting or a model list changes.
   return createMemo(() => {
-    const byName = (a: MediaModel, b: MediaModel) => a.name.localeCompare(b.name);
     const local = (kind: string): MediaModel[] =>
       (models.data ?? [])
         .filter(({ capabilities }) =>
@@ -56,21 +66,13 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
         )
         .map(localModel)
         .toSorted(byName);
-    const cloud = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
-      id,
-      name: name || id,
-      state: "resident",
-      cloud: true,
-      family: "Cloud",
-      caps,
-    });
     const remote = (kind: string): MediaModel[] =>
       (kind === "image" || kind === "video"
         ? (cloudModels.isSuccess ? (cloudModels.data ?? []) : []).flatMap((m) =>
             m.kind === kind
               ? [
                   {
-                    ...cloud(m.id, m.name, m.capabilities),
+                    ...cloudModel(m.id, m.name, m.capabilities),
                     qualities: m.qualities,
                     resolutions: m.resolutions,
                   },
@@ -79,7 +81,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
           )
         : (chatModels.data ?? []).flatMap((m) =>
             m.cloud && (kind === "chat" || m.capabilities?.image)
-              ? [cloud(m.id, m.name ?? "", { kind: "chat", vision: m.capabilities?.image })]
+              ? [cloudModel(m.id, m.name ?? "", { kind: "chat", vision: m.capabilities?.image })]
               : [],
           )
       ).toSorted(byName);
