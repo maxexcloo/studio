@@ -7,7 +7,7 @@ import { columnsOn, withColumns, type Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import type { SortChoice } from "../../ui/sort-menu";
 import type { Page } from "../shell/pages";
-import { linkTarget } from "./link";
+import { hasView, linkTarget } from "./link";
 
 /** Each kind's gallery page. */
 export const GALLERIES = { image: "/images", video: "/videos", audio: "/audio" } as const;
@@ -153,9 +153,9 @@ export function narrow(kind: Kind, t: Transient) {
   clearFilters(kind);
   setTransient(kind, t);
 }
-/** Opens what a gallery link asks for; true when it did. */
-export function narrowFromLink(kind: Kind, search: string) {
-  const to = linkTarget(search);
+/** Opens what a gallery link asks for, given whether a `plugin` is on; true when it did. */
+export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) => boolean) {
+  const to = linkTarget(search, (view) => hasView(view, kind, plugin));
   if (!to) return false;
   setTransient(kind, to.narrowing);
   choose(kind, { view: to.view });

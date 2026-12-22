@@ -53,7 +53,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           <FilterChip
             label={
               thread().title
-                ? `${threadName(thread().ref)} · ${thread().title}`
+                ? `${threadName(thread().ref)}: ${thread().title}`
                 : `From ${threadName(thread().ref)}`
             }
             onRemove={() => setTransient(props.kind, { ...t(), thread: undefined })}

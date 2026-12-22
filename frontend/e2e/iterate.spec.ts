@@ -331,7 +331,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await row(page, name).dispatchEvent("contextmenu", { clientX: 60, clientY: 200 });
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.getByText(`Iterate · ${name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Iterate: ${name}`, { exact: true })).toBeVisible();
   await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(1);
 });
 
