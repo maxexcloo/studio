@@ -1,9 +1,10 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { For, Loading, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
+import { useVisited } from "../../lib/reveal";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { hasPlugin, useDeployment, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
@@ -40,10 +41,9 @@ export default function Settings() {
   const named = () =>
     params.section === "admin" ? group("Admin")[0] : visible().find((s) => s.id === params.section);
   const current = () => named() ?? visible().find((s) => s.id === last.section) ?? visible()[0];
-  const [visited, setVisited] = createSignal<string[]>([]);
-  const seen = (id: string) => visited().includes(id) || current()?.id === id;
+  const { seen, visit } = useVisited(() => current()?.id);
   const open = (id: string) => {
-    setVisited((v) => [...new Set([...v, current()?.id ?? id, id])]);
+    visit(id);
     saveLast({ section: id });
     navigate(`/settings/${id}`, { replace: true });
   };
