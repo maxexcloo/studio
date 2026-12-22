@@ -127,6 +127,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
                     size="sm"
                     variant="ghost"
                     class="-my-1 text-muted"
+                    aria-label={`${groupAll(group().rows) ? "Select None" : "Select All"} in ${group().label}`}
                     onClick={() => setGroup(group().rows, !groupAll(group().rows))}
                   >
                     {groupAll(group().rows) ? "Select None" : "Select All"}
