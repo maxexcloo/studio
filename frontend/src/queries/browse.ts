@@ -144,9 +144,13 @@ export const importRedditMedia = (p: RedditPost, index: number) => {
 };
 
 /** Records read by ID, whatever listing they came from. */
-export const useCivitaiSavedModels = (ids: () => number[], enabled = () => true) =>
+export const useCivitaiSavedModels = (
+  ids: () => number[],
+  enabled = () => true,
+  only: () => Pick<CivitaiModelQuery, "baseModel" | "kind" | "rating"> = () => ({}),
+) =>
   useQuery(() => ({
-    ...civitaiQueries.savedModels(ids()),
+    ...civitaiQueries.savedModels(ids(), only()),
     enabled: enabled() && ids().length > 0,
   }));
 export const useCivitaiSavedMedia = (ids: () => number[], enabled = () => true) =>

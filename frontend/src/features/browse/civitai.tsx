@@ -13,12 +13,12 @@ import {
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
-import { civitaiQueries } from "../../data/plugins/civitai/queries";
+import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
 import { copy } from "../../lib/clipboard";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
-import { useCivitaiMedia, useCivitaiModels } from "../../queries/browse";
-import { queryClient } from "../../queries/client";
+import { useCivitaiMedia, useCivitaiModels, useCivitaiSavedModels } from "../../queries/browse";
+import { queryClient, ready } from "../../queries/client";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -81,6 +81,8 @@ const height = (e: Entry, lane: number) => {
   const even = modelOf(e) ? 0.8 : 1;
   return lane / (view.display === "grid" ? even : shape) + (modelOf(e) ? modelFoot() : 0);
 };
+const thumbnail = (e: Entry) =>
+  (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
 /** A listing page this full of matches is worth following with another unasked. */
 const ENOUGH = 4;
 const refOf = (e: Entry): Ref =>
@@ -147,7 +149,10 @@ export default function Civitai() {
   const common = () => ({
     period: period(),
     ...(mine.asked().length ? { baseModel: mine.asked() } : {}),
-    ...(view.rating ? { rating: view.rating } : {}),
+    // Civitai's levels are bits, so several ask as their sum.
+    ...(view.ratings.length
+      ? { rating: String(view.ratings.reduce((sum, r) => sum + Number(r), 0)) }
+      : {}),
     ...(view.creator ? { username: view.creator } : {}),
   });
   const modelQuery = createMemo(() => ({
@@ -184,10 +189,29 @@ export default function Civitai() {
   const mediaPages = () => (media.data?.pages ?? []).map((p) => p.items ?? []);
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
+  // The Models landing opens with what this Studio has, of the kinds and base models asked for.
+  const landing = () =>
+    view.tab === "models" && !view.q && !view.tag && !view.creator && !view.hideOwned;
+  const owned = useCivitaiSavedModels(
+    () => (mine.owned() ?? []).slice(0, 100),
+    landing,
+    () => {
+      const { baseModel, kind, rating }: CivitaiModelQuery = modelQuery();
+      return { ...(baseModel && { baseModel }), ...(kind && { kind }), ...(rating && { rating }) };
+    },
+  );
+  /** Those models, nothing where the listing takes none, and undefined until they are known. */
+  const heading = () => {
+    if (!landing()) return [];
+    const ids = mine.owned();
+    if (!ids || (ids.length && owned.isPending)) return undefined;
+    return (ready(owned) ?? []).slice(0, 20);
+  };
   const shownModels = createMemo(() =>
-    unique((models.data?.pages ?? []).flatMap((p) => p.items ?? [])).filter(
-      (m) => !view.hideOwned || !m.imported,
-    ),
+    unique([
+      ...(heading() ?? []),
+      ...(models.data?.pages ?? []).flatMap((p) => p.items ?? []),
+    ]).filter((m) => !view.hideOwned || !m.imported),
   );
   const savedEntries = useSavedEntries(saved, () => view.tab === "saved");
   const entries = createMemo((): Entry[] =>
@@ -368,7 +392,7 @@ export default function Civitai() {
         {/* Each listing has its own grid, which opens at the place it was left. */}
         <Show when={place()} keyed>
           {(at) => (
-            <Masonry items={entries()} place={at} height={height}>
+            <Masonry items={entries()} place={at} height={height} thumbnail={thumbnail}>
               {(e) => (
                 <Show
                   when={view.display === "feed"}
@@ -444,6 +468,7 @@ export default function Civitai() {
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={() => (view.tab === "saved" ? savedEntries.refresh() : void source().refetch())}
+      refreshing={view.tab === "saved" ? savedEntries.refreshing() : source().isRefetching}
       selection={
         <SelectedBar
           entries={entries().filter((e) => selected()?.has(e.key))}
@@ -462,7 +487,10 @@ export default function Civitai() {
         <Show when={isMedia() && view.q}>
           <MediaSearch read={read()} found={shownMedia().length} />
         </Show>
-        <Show when={source().data?.pages} fallback={<Pending what="Civitai" query={source()} />}>
+        <Show
+          when={source().data?.pages && (isMedia() || heading())}
+          fallback={<Pending what="Civitai" query={source()} />}
+        >
           <Show
             when={entries().length}
             fallback={

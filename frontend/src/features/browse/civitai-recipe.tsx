@@ -11,7 +11,7 @@ import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Facts } from "../../ui/row";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
-import { InstallButton } from "./civitai-install";
+import { InstallButton, InstallMissing } from "./civitai-install";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, ratingName, reactions, showOnly, typeName } from "./civitai-options";
@@ -62,6 +62,19 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       return { key: `${i} ${ref}`, ...r, model: ready(named)?.find((n) => n.ref === ref) };
     }),
   );
+  const installs = useInstalls();
+  /** The LoRA versions it used that this Studio could install and hasn't. */
+  const missing = () =>
+    installs()
+      ? used().flatMap((r) =>
+          r.model &&
+          installable(r.model.type) &&
+          !props.mine.lora(r.model.libraryId)?.installed &&
+          !props.mine.served(r.model.modelId)
+            ? [r.model.versionId]
+            : [],
+        )
+      : [];
   const ref = () => ({ kind: "media" as const, id: props.item.id, name: mediaName(props.item) });
   const leave = (patch: Parameters<typeof showOnly>[0]) => {
     showOnly(patch);
@@ -121,6 +134,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
               )}
             </For>
           </div>
+          <InstallMissing versions={[...new Set(missing())]} />
         </DetailSection>
       </Show>
       <DetailSection title="Settings">

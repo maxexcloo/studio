@@ -7,6 +7,7 @@ import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
 import { flush, view } from "./civitai-options";
 import { scrollerOf } from "./frame";
+import { warm } from "./pending";
 
 const GAP = 8;
 /** The height of a band, the unit the grid virtualises. */
@@ -22,6 +23,8 @@ export function Masonry<T extends { key: string }>(props: {
   items: T[];
   place: string;
   height: (item: T, lane: number) => number;
+  /** An item's thumbnail, loaded ahead of the scroll. */
+  thumbnail: (item: T) => string | undefined;
   children: (item: () => T) => JSX.Element;
 }) {
   const place = untrack(() => props.place);
@@ -61,6 +64,16 @@ export function Masonry<T extends { key: string }>(props: {
     sizes: Array.from({ length: grid().count }, (_, i) => Math.min(BAND, grid().height - i * BAND)),
     scrollMargin: box().top,
   }));
+  // Three screens past the bands mounted, read only as the scroll crosses into a new band.
+  const last = createMemo(() => rows.items().at(-1)?.index);
+  createEffect(
+    () => ({ last: last(), bands: grid().bands }),
+    ({ last, bands }) => {
+      if (last === undefined) return;
+      const ahead = bands.slice(last + 1, last + 1 + Math.ceil((3 * innerHeight) / BAND));
+      warm(ahead.flatMap((band) => band.map((tile) => props.thumbnail(tile.item))));
+    },
+  );
   let root!: HTMLElement;
   const mount = (el: HTMLElement) => {
     root = el;

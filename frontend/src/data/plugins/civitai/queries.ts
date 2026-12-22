@@ -163,16 +163,20 @@ export const civitaiQueries = {
       queryKey: civitaiKeys.saved("media", ids),
       staleTime: fresh,
     }),
-  savedModels: (ids: number[]) =>
+  /** Models by ID, such as the saved ones, or of those only the kinds and base models `only` asks for. */
+  savedModels: (
+    ids: number[],
+    only: Pick<CivitaiModelQuery, "baseModel" | "kind" | "rating"> = {},
+  ) =>
     queryOptions({
       queryFn: () =>
         byId(ids, async (batch) => {
           const page = await api.request("GET /api/plugins/civitai/models", {
-            query: { ids: batch },
+            query: { ...only, ids: batch },
           });
           return page.items ?? [];
         }),
-      queryKey: civitaiKeys.saved("models", ids),
+      queryKey: [...civitaiKeys.saved("models", ids), only],
       staleTime: fresh,
     }),
 };

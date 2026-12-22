@@ -4,6 +4,16 @@ import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
 
+const warmed = new Set<string>();
+/** Loads thumbnails ahead of the tiles that show them, each once, so scrolling lands on pictures. */
+export function warm(thumbnails: (string | undefined)[]) {
+  for (const src of thumbnails) {
+    if (!src || warmed.has(src)) continue;
+    warmed.add(src);
+    new Image().src = src;
+  }
+}
+
 /** A source still loading, or the line and Try Again once it failed, such as Redlib answering 502. */
 export function Pending(props: {
   what: string;

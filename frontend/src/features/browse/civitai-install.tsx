@@ -9,15 +9,17 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 
-/** Where a version's download stands, started here or anywhere else: by its address on Civitai. */
+/** Whether a download is a version's, started here or anywhere else: by its address on Civitai. */
+const from = (version: number | undefined, d: AgentDownload) =>
+  new RegExp(`/api/download/models/${version}(\\D|$)`).test(d.url);
+
+/** Where a version's download stands. */
 export function useInstall(version: () => number | undefined) {
   const install = useCivitaiInstall();
   const files = useFiles();
-  const from = (d: AgentDownload) =>
-    new RegExp(`/api/download/models/${version()}(\\D|$)`).test(d.url);
   const download = () =>
     ready(files)?.downloads?.find(
-      (d) => version() !== undefined && (d.id === install.data?.id || from(d)),
+      (d) => version() !== undefined && (d.id === install.data?.id || from(version(), d)),
     );
   return {
     download,
@@ -61,5 +63,33 @@ export function InstallButton(props: {
         {install.percent()}%
       </Show>
     </Button>
+  );
+}
+
+/** Installs every LoRA version given at one press, but for those already on their way. */
+export function InstallMissing(props: { versions: number[] }) {
+  const install = useCivitaiInstall();
+  const files = useFiles();
+  const idle = () =>
+    props.versions.filter(
+      (v) =>
+        !ready(files)?.downloads?.some(
+          (d) => from(v, d) && ["queued", "downloading", "done"].includes(d.state),
+        ),
+    );
+  return (
+    <Show when={idle().length}>
+      <Button
+        variant="secondary"
+        class="mt-2 w-full"
+        disabled={install.isPending}
+        onClick={() => {
+          for (const v of idle()) void install.mutate(v).catch(() => {});
+        }}
+      >
+        <Icon of={Download} />
+        Install Missing
+      </Button>
+    </Show>
   );
 }
