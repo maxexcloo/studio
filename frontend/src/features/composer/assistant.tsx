@@ -4,6 +4,7 @@ import { createSignal, flush, For, Show } from "solid-js";
 import type { ChatAssistantInputInput } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { undoable } from "../../lib/undo";
+import { touchOnly } from "../../lib/viewport";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -196,6 +197,12 @@ function Tools() {
             onChange={setChange}
             placeholder="Make it a winter scene at dusk"
             rows={3}
+            // Enter sends and Shift+Enter makes a new line, where there is a keyboard.
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.isComposing || touchOnly) return;
+              e.preventDefault();
+              if (change().trim()) (e.target as HTMLTextAreaElement).form!.requestSubmit();
+            }}
           />
         </form>
       </Modal>
