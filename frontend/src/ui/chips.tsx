@@ -71,7 +71,7 @@ export function Chip(props: {
     >
       <span class={cls()}>
         <Show when={props.onClick} fallback={props.children}>
-          {action("flex min-h-6 items-center gap-1")}
+          {action("flex min-h-6 items-center gap-1 text-left")}
         </Show>
         <KButton
           class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default pointer-coarse:-mr-2 pointer-coarse:size-11"

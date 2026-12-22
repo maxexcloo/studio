@@ -40,6 +40,7 @@ function DreamMenu() {
         },
         {
           label: "Settings…",
+          description: "What Dream makes and how much.",
           icon: <Icon of={Settings2} />,
           onSelect: () => setSettingsOpen(true),
         },
@@ -53,6 +54,7 @@ function DreamMenu() {
           ? [
               {
                 label: "Taste",
+                description: "What you like and avoid, which Dream follows.",
                 icon: <Icon of={Sparkles} />,
                 onSelect: () => navigate("/library/taste"),
               },
@@ -61,6 +63,7 @@ function DreamMenu() {
         // The deck's bar, with its own Undo, hides once every card is reviewed.
         {
           label: "Undo",
+          description: "Takes back your last verdict.",
           icon: <Icon of={Undo2} />,
           disabled: !lastJudged(prefs.kind),
           divider: true,

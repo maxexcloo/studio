@@ -67,6 +67,8 @@ export function change(m: StoreMedia, parent: StoreMedia) {
   const model = m.model !== parent.model ? plainModelName(m.modelName) : "";
   // A clip's prompt describes motion, not a change to the picture's.
   const prompt = copy || m.kind !== parent.kind ? "" : promptChange(m.prompt, parent.prompt);
+  // A long list of scattered words says nothing, so a prompt reworded throughout is only named.
+  const listed = prompt === m.prompt || prompt.split(" ").length <= 6 ? prompt : "";
   const verb = m.action ? (DONE[m.action] ?? "Remade") : model ? "Remade" : prompt && "Reworded";
   const changed = SETTINGS.filter(
     (k) => m.settings[k] !== undefined && m.settings[k] !== parent.settings[k],
@@ -79,7 +81,7 @@ export function change(m: StoreMedia, parent: StoreMedia) {
         references(m, parent) === references(parent, parent) ? "" : "References changed",
       ].filter(Boolean);
   const first = verb
-    ? `${verb}${model ? ` on ${model}` : ""}${prompt ? `: ${prompt}` : ""}`
+    ? `${verb}${model ? ` on ${model}` : ""}${listed ? `: ${listed}` : ""}`
     : changed.length
       ? `Changed ${changed.join(", ")}`
       : more.length
