@@ -46,9 +46,8 @@ export function Slots(props: {
   field: ReferenceField;
   roles: string[];
   replacing: number | null;
+  /** Makes slot `at` the one the next pick or upload fills. */
   onReplace: (at: number) => void;
-  /** Goes to the choices from an empty slot, where they aren't beside it. */
-  onAdd?: () => void;
   onPreview: (id: number) => void;
   /** Uploads files dropped on slot `at` into it. */
   onFiles: (files: File[], at: number) => void;
@@ -81,9 +80,7 @@ export function Slots(props: {
                 props.field === "references" || props.field === "pictures"
                   ? droppedReference(id)
                   : droppedMedia(id, props.field === "song" ? "audio" : "video")
-              ).then(
-                (ref) => ref && !refs().includes(ref) && set(placed(refs(), props.roles, i(), ref)),
-              );
+              ).then((ref) => ref && set(placed(refs(), props.roles, i(), ref)));
             }}
           >
             <Show
@@ -92,9 +89,14 @@ export function Slots(props: {
                 <button
                   type="button"
                   aria-label={`Add ${role}`}
-                  disabled={!props.onAdd}
-                  onClick={() => props.onAdd?.()}
-                  class="grid aspect-square w-full place-items-center rounded-md border border-dashed border-border text-xs text-muted tabular-nums"
+                  // An empty slot fills in order, but for the End Frame, which stands alone.
+                  onClick={() =>
+                    props.onReplace(role === "End Frame" ? i() : Math.min(i(), refs().length))
+                  }
+                  class={[
+                    "grid aspect-square w-full cursor-pointer place-items-center rounded-md border border-dashed border-border text-xs text-muted tabular-nums",
+                    { "ring-2 ring-foreground": replacing() === i() },
+                  ]}
                 >
                   {i() + 1}
                 </button>
