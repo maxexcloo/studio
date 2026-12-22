@@ -57,7 +57,7 @@ import {
   useEnterSends,
 } from "./prompt-tools";
 import { undoProposal } from "./proposal";
-import { RecentChip } from "./recent";
+import { recentKey, RecentChip } from "./recent";
 import { Send } from "./send";
 import { useSharedImage } from "./share";
 import { CurrentModel, readCurrent, useCurrent, usePromptText } from "./submit";
@@ -219,7 +219,7 @@ export function Dock() {
   const onKeyDown = (e: KeyboardEvent) => {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (!form.contains(e.target as Node)) return;
-    if (sendKey(e, form, enter()) || undoKey(e)) return;
+    if (sendKey(e, form, enter()) || undoKey(e) || recentKey(e, prompt, form)) return;
     if (e.key !== "Escape") return;
     if (undoProposal()) return e.preventDefault();
     if (!open() || held()) return;

@@ -83,6 +83,9 @@ export const SHORTCUTS = {
   Composer: {
     generate: { keys: "Mod+Enter", label: "Generate" },
     pin: { keys: "Mod+s", label: "Pin the Prompt in Recent" },
+    recent: { keys: "ArrowUp", label: "Open Recent, From an Empty Prompt" },
+    pinRecent: { keys: "Mod+s", label: "Pin or Unpin the Highlighted Recent Prompt" },
+    forget: { keys: "Shift+Delete", label: "Forget the Highlighted Recent Prompt" },
   },
   "Mask Editor": {
     paint: { keys: "b", label: "Paint" },

@@ -2,11 +2,13 @@
 // the arrows move the highlight and Enter picks it. Its options carry `data-option`.
 type Within = { currentTarget: HTMLElement; target: EventTarget | null };
 
-const options = (within: HTMLElement) => [
+/** A picker's options, in order. */
+export const options = (within: HTMLElement) => [
   ...within.querySelectorAll<HTMLElement>("[data-option]:not(:disabled)"),
 ];
 
-function highlight(list: HTMLElement[], at: number) {
+/** Highlights one option, as the arrows do. */
+export function highlight(list: HTMLElement[], at: number) {
   list.forEach((o, i) => o.toggleAttribute("data-highlighted", i === at));
   list[at]?.scrollIntoView({ block: "nearest" });
 }
