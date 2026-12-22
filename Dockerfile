@@ -56,4 +56,6 @@ COPY LICENSE NOTICE /
 ENV PATH=/usr/local/bin
 USER 1000:1000
 VOLUME ["/data"]
+# A --config file that moves the port needs its own check, as config/compose.yaml has.
+HEALTHCHECK --interval=15s --timeout=4s CMD ["/studio", "healthcheck"]
 ENTRYPOINT ["/studio"]
