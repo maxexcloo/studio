@@ -240,7 +240,6 @@ export default function Users() {
                         : []),
                       {
                         label: "Delete",
-                        description: "Deletes the account and its gallery.",
                         icon: <Icon of={Trash2} />,
                         danger: true,
                         divider: true,

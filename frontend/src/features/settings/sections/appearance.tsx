@@ -6,6 +6,7 @@ import { useSaveTheme } from "../../../theme/account";
 import {
   ACCENTS,
   DENSITIES,
+  density,
   MODES,
   MOTIONS,
   PRESETS,
@@ -19,21 +20,6 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Swatches } from "../../../ui/swatches";
 import { SwitchRow } from "../../../ui/switch";
-
-/** The density in effect: unset, tokens.css spaces each preset, and every phone as Standard. */
-const density = () =>
-  theme.density !== "theme"
-    ? theme.density
-    : desktop()
-      ? (
-          {
-            bloom: "standard",
-            darkroom: "compact",
-            deepsea: "comfortable",
-            studio: "standard",
-          } as const
-        )[theme.preset]
-      : "standard";
 
 /** Appearance: the theme, then its colours, sizes, layout and motion, all saved to the account. */
 export default function Appearance() {
