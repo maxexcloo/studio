@@ -82,6 +82,14 @@ export function useAnimateChoices(saved: () => string) {
   };
 }
 
+/** Names a saved Animate template as the project's own row does. */
+export function useAnimateName() {
+  const templates = useTemplates("animate");
+  return (saved: string) =>
+    templates.data?.find((t) => !t.modifier && (t.id === saved || t.instruction === saved))?.name ??
+    (saved.startsWith("animate:") ? "Unavailable" : saved);
+}
+
 /**
  * New Project and Edit Project, or with `accept` a suggestion's draft to edit before accepting it.
  * Brief and styles are text for generation models, so American English.

@@ -42,10 +42,10 @@ const SUITES: Record<StoreSuite, string> = {
 };
 /** What each benchmark tests on the models picked, which run one after another. */
 const TESTS: Record<StoreSuite, string> = {
-  betterbench: "Measures the speed of the chat models picked.",
+  betterbench: "Measures the speed of the text models picked.",
   media: "Runs a quick test on the image and video models picked.",
   mediabench: "Measures the speed, memory and quality of the media models picked.",
-  qualitybench: "Scores the answers of the chat models picked.",
+  qualitybench: "Scores the answers of the text models picked.",
 };
 
 /** Performance: how fast each model runs here, Radiance's own timings, the cloud gateway's and benchmarks. */

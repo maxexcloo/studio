@@ -69,7 +69,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
-			"reset_taste": {Title: "Reset Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
+			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
 				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences. Only when the user asks."},
 		},
 		Migrations: migrations,

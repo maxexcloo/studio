@@ -16,7 +16,7 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 
 ## Layout, Toolbars & Forms
 
-- Labels are Title Case with `&`: words of three letters or fewer stay lower case inside a label (`Save to List`, `Recreate in Composer`) and longer ones are capitalised (`Remove From Saved`, `Made With This`). One thing keeps one word everywhere: a job is `Waiting`, then `Stopped` by `Stop` (never Queued or Cancelled; `Cancel` only closes a dialog), a cap is a `Limit`, and every `⋯` button is named `More`, or `More for X` on a row.
+- Labels are Title Case with `&`: articles, conjunctions and prepositions of three letters or fewer stay lower case inside a label (`Save to List`, `Recreate in Composer`) and longer ones are capitalised (`Remove From Saved`, `Made With This`). One thing keeps one word everywhere: a job is `Waiting`, then `Stopped` by `Stop` (never Queued or Cancelled; `Cancel` only closes a dialog), a cap is a `Limit`, and every `⋯` button is named `More`, or `More for X` on a row.
 - One filled primary action per view, named by its bare verb (`Save`, `Create`, `Compare`); add a noun only when ambiguous. Consequential actions sit in a Danger Zone or row menu and confirm via `ui/confirm.tsx` (no question mark in the title).
 - Optional features (plugins, `studio-agent`, cloud, multi-user) hide completely when inactive, neither greyed, empty nor with a note that they need the plugin: gate a control with `hasPlugin`, and a setting by its `needs` tag.
 - Controls for what the chosen model or context can't do (references, negative prompt, seed, LoRAs, voice and the like) hide rather than explaining why; what the draft already holds stays in it, unsent, for a model that can. Limits within a feature show only as compact counts.

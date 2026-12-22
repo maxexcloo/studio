@@ -5,7 +5,6 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { undoable } from "../../lib/undo";
-import { useTemplates } from "../../queries/composer";
 import {
   useClearInbox,
   useDecide,
@@ -23,7 +22,7 @@ import { Icon } from "../../ui/icon";
 import { Toolbar } from "../../ui/toolbar";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { Words } from "./project-changes";
-import { ProjectForm } from "./project-form";
+import { ProjectForm, useAnimateName } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { fieldChanges } from "./proposal-diff";
 
@@ -132,9 +131,7 @@ function Proposal(props: {
     ),
   );
   const names = useLimitNames();
-  const templates = useTemplates("animate");
-  const template = (saved: string) =>
-    templates.data?.find((t) => t.id === saved || t.instruction === saved)?.name ?? saved;
+  const template = useAnimateName();
   const changes = () => fieldChanges(project(), props.proposal.draft, names, template);
   const project = () => projects.data.find((x) => x.id === props.proposal.projectId);
   const decline = (reason?: string) =>

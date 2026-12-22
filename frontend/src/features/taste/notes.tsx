@@ -1,4 +1,4 @@
-import { Ellipsis } from "lucide";
+import { Ellipsis, Pencil, Trash2 } from "lucide";
 
 import type { TasteNote } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
@@ -61,8 +61,13 @@ export function Notes(props: { notes: TasteNote[] }) {
                 </Button>
               )}
               items={[
-                { label: "Edit", onSelect: () => write(note) },
-                { label: "Remove", divider: true, onSelect: () => remove.mutate(note.id) },
+                { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => write(note) },
+                {
+                  label: "Remove",
+                  icon: <Icon of={Trash2} />,
+                  divider: true,
+                  onSelect: () => remove.mutate(note.id),
+                },
               ]}
             />
           </Row>

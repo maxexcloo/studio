@@ -43,14 +43,12 @@ export const byLabel = <
 ) => {
   const key = (x: T) => x.label ?? x.name ?? "";
   const status = (x: T) => !!x.disabled && !x.onSelect && !x.items;
-  return [...list].sort(
-    (a, b) => Number(status(a)) - Number(status(b)) || key(a).localeCompare(key(b)),
-  );
+  return [...list].sort((a, b) => Number(status(a)) - Number(status(b)) || collate(key(a), key(b)));
 };
 
 const rank = (f: string) => (f === "Cloud" ? 2 : f === "Other" ? 1 : 0);
 /** Model families A–Z, then Other and Cloud, as every model picker lists them. */
-export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b);
+export const familyOrder = (a: string, b: string) => rank(a) - rank(b) || collate(a, b);
 
 /**
  * Models under their families' headings, even a lone family: families A–Z, then Other and Cloud, as

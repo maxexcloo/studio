@@ -3,6 +3,7 @@ import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
 import type { JSONValue, LibraryTemplate } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
+import { collate } from "../../lib/sort";
 import { askAssistant, askIdeas, useChoices, useTemplates } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
@@ -44,7 +45,7 @@ export function Templates(props: { mode?: "edit" | "recreate"; pick: (id: string
   const groups = () => {
     const out = new Map<string, LibraryTemplate[]>();
     for (const s of fit()) if (s.group) out.set(s.group, [...(out.get(s.group) ?? []), s]);
-    return [...out].sort(([a], [b]) => a.localeCompare(b));
+    return [...out].sort(([a], [b]) => collate(a, b));
   };
   const row = (s: LibraryTemplate) => (
     <Choice
