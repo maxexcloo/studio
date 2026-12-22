@@ -162,7 +162,6 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
                   <Button
                     variant="secondary"
                     size="sm"
-                    label={`Detach ${c().title}`}
                     onClick={() => attach.mutate({ chat: c().chatId })}
                   >
                     Detach
