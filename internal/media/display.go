@@ -66,13 +66,13 @@ func display(ctx context.Context, input, output string) error {
 }
 
 // playback writes a video's playback copy, at most 1920 pixels a side with AAC sound, unless
-// iPhones play the original: H.264 or HEVC at 8-bit 4:2:0 in MP4 or QuickTime.
+// iPhones play the original: H.264 or HEVC (tagged hvc1) at 8-bit 4:2:0 in MP4 or QuickTime.
 func playback(ctx context.Context, input, output string) error {
 	probed, err := probeMedia(ctx, input)
 	if err != nil {
 		return err
 	}
-	if strings.Contains(probed.container, "mp4") && (probed.codec == "h264" || probed.codec == "hevc") &&
+	if strings.Contains(probed.container, "mp4") && (probed.codec == "h264" || probed.codec == "hevc" && probed.tag == "hvc1") &&
 		(probed.pixels == "yuv420p" || probed.pixels == "yuvj420p") {
 		return errPlays
 	}

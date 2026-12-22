@@ -105,9 +105,9 @@ type videoInfo struct {
 	duration, fps float64
 	width, height int
 	sound         bool
-	// container, codec and pixels are ffprobe's names for the file's format and its video stream's
-	// codec and pixel format.
-	container, codec, pixels string
+	// container, codec, tag and pixels are ffprobe's names for the file's format and its video
+	// stream's codec, codec tag and pixel format.
+	container, codec, tag, pixels string
 }
 
 // FrameRate is a video's frames a second, as ffprobe reads its file the first time, kept after.
@@ -127,7 +127,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-		"-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height,r_frame_rate:format=duration,format_name", "-of", "json", path)
+		"-show_entries", "stream=codec_type,codec_name,codec_tag_string,pix_fmt,width,height,r_frame_rate:format=duration,format_name", "-of", "json", path)
 	result, err := cmd.Output()
 	if err != nil {
 		return videoInfo{}, err
@@ -140,6 +140,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 		Streams []struct {
 			Kind      string `json:"codec_type"`
 			Codec     string `json:"codec_name"`
+			Tag       string `json:"codec_tag_string"`
 			Pixels    string `json:"pix_fmt"`
 			Width     int
 			Height    int
@@ -157,7 +158,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	for _, stream := range info.Streams {
 		if stream.Kind == "video" {
 			out.width, out.height = stream.Width, stream.Height
-			out.codec, out.pixels = stream.Codec, stream.Pixels
+			out.codec, out.tag, out.pixels = stream.Codec, stream.Tag, stream.Pixels
 			a, b, _ := strings.Cut(stream.FrameRate, "/")
 			n, _ := strconv.ParseFloat(a, 64)
 			d, _ := strconv.ParseFloat(b, 64)
