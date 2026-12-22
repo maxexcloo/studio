@@ -231,8 +231,7 @@ test("Compare keeps both sides in view as one is picked, and Z shows it alone @s
   await action(page, "Thumbnails").click();
   await page.getByRole("button", { name: /^Show: / }).click();
   await pick(page, "Compare");
-  // Not Details' Show Run.
-  const sides = page.getByRole("button", { name: /^Show (?!Run$)/ });
+  const sides = page.getByRole("button", { name: /^Pick / });
   await expect(sides).toHaveCount(2);
   await sides.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
