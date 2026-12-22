@@ -1,4 +1,5 @@
-import { ChevronDown, Pencil, RefreshCw } from "lucide";
+import { useNavigate } from "@solidjs/router";
+import { ChevronDown, Images, Pencil, RefreshCw } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
@@ -93,12 +94,15 @@ export function Reply(props: {
   busy: boolean;
   /** The reply's versions, which its first message carries. */
   versions?: ChatVersions;
+  /** What the reply's turn made, and the gallery link that shows it. */
+  made?: { count: number; href: string };
   /** The call, as message:call, that shows the chat's media for runs whose results weren't kept. */
   lost?: string;
   itemActions?: ReturnType<typeof useItemActions>;
   followUps?: () => StoreJob[];
 }) {
   const regenerate = useRegenerate();
+  const navigate = useNavigate();
   const tap = useTapToShow();
   const chatModels = useChatModels();
   const models = useModels();
@@ -158,6 +162,17 @@ export function Reply(props: {
                 disabled: props.busy,
                 onSelect: () => setRegeneratingMessage(props.message),
               },
+              ...(props.made
+                ? [
+                    {
+                      label: "Show in Gallery",
+                      description: "Opens the gallery on what this reply made.",
+                      hint: String(props.made.count),
+                      icon: <Icon of={Images} />,
+                      onSelect: () => navigate(props.made!.href),
+                    },
+                  ]
+                : []),
             ]}
           >
             <VersionSteps id={props.id} versions={props.versions} busy={props.busy} />

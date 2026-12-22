@@ -22,6 +22,7 @@ import { queryClient, ready } from "../../queries/client";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { More } from "../../ui/load-more";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
@@ -63,7 +64,7 @@ import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from
 import { CivitaiViewer } from "./civitai-viewer";
 import { Frame } from "./frame";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "./open";
-import { More, Pending } from "./pending";
+import { Pending } from "./pending";
 import { USES } from "./use";
 
 /** What a tile shows: a model, or an image or video. */

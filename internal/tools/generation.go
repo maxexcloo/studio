@@ -56,6 +56,7 @@ type generateArgs struct {
 	Scheduler      string         `json:"scheduler,omitempty"`
 	Settings       store.Settings `json:"settings,omitzero"`
 	Title          string         `json:"title,omitempty"`
+	Titles         []string       `json:"titles,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
 	Upscale        int            `json:"upscale,omitempty"`
 	DryRun         bool           `json:"dry_run,omitempty"`
@@ -71,6 +72,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
+"titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"A short Title Case name for each prompt's results, in the prompts' order."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
@@ -137,8 +139,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if args.Kind != "image" && args.Kind != "video" || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
 		return nil, invalid(fmt.Sprintf("choose image or video, up to ten models and a count up to %d", maxToolResults))
 	}
-	if len(args.Title) > store.MaxTitle {
-		return nil, invalid(fmt.Sprintf("keep the title to %d bytes", store.MaxTitle))
+	if len(args.Title) > store.MaxTitle || slices.ContainsFunc(args.Titles, func(title string) bool { return len(title) > store.MaxTitle }) {
+		return nil, invalid(fmt.Sprintf("keep each title to %d bytes", store.MaxTitle))
+	}
+	if len(args.Titles) > 0 && len(args.Titles) != len(prompts) {
+		return nil, invalid("give titles one name for each prompt")
 	}
 	if len(args.Models) == 0 && args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("choose a tier of " + strings.Join(queue.Tiers, ", "))
@@ -214,7 +219,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if kind == "image" && provider != store.ProviderCloud {
 			perJob = store.MaxImageCount
 		}
-		for _, prompt := range prompts {
+		for i, prompt := range prompts {
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
@@ -236,6 +241,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				}
 				job := in.Job(kind, provider)
 				job.Model = model
+				if len(args.Titles) > 0 {
+					job.ResultTitle = strings.TrimSpace(args.Titles[i])
+				}
 				if switched {
 					job = s.Queue.Switched(job)
 				}
@@ -542,7 +550,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 			strength = *lora.Strength
 		}
 		if strength < -2 || strength > 2 {
-			return settings, nil, invalid("give each LoRA a strength from -2 to 2, or leave it out")
+			return settings, nil, invalid("LoRA strengths go from -2 to 2")
 		}
 		if strength == 0 {
 			continue

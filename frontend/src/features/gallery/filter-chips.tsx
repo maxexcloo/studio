@@ -2,14 +2,60 @@ import { For, Show } from "solid-js";
 
 import { ready } from "../../queries/client";
 import { modelName, useModels } from "../../queries/models";
+import { runTitle, useThreadRuns } from "../../queries/runs";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { RATINGS } from "../../ui/filter-popup";
+import type { MenuItem } from "../../ui/menu";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { originName } from "./origins";
 import { choices, choose, setTransient, SIMILAR, transient, type Facet, type Kind } from "./state";
 
 const threadName = (ref: string) => (ref.startsWith("trail:") ? "Iterate" : "Chat");
+
+/**
+ * The thread the list is narrowed to. A chat's chip opens its runs, to narrow to one turn's
+ * results or widen back to the whole chat.
+ */
+function ThreadChip(props: { kind: Kind }) {
+  const t = () => transient(props.kind);
+  const thread = () => t().thread!;
+  const chat = () => thread().origin.includes("chat") && !thread().ref.startsWith("trail:");
+  const runs = useThreadRuns(() =>
+    chat() ? { kind: props.kind, origin: thread().origin, "origin-ref": thread().ref } : undefined,
+  );
+  const run = () => ready(runs)?.find((r) => r.id === t().set?.id);
+  const label = () => {
+    if (t().set) return `Run: ${t().set!.title || (run() ? runTitle(run()!) : "Untitled Run")}`;
+    const name = threadName(thread().ref);
+    return thread().title ? `${name}: ${thread().title}` : `From ${name}`;
+  };
+  const menu = (): MenuItem[] | undefined =>
+    chat() && ready(runs)?.length
+      ? [
+          {
+            label: "Whole Chat",
+            checked: !t().set,
+            onSelect: () => setTransient(props.kind, { ...t(), set: undefined }),
+          },
+          ...ready(runs)!.map((r, i) => ({
+            section: i ? undefined : "Runs",
+            label: runTitle(r),
+            hint: String(r.members),
+            checked: t().set?.id === r.id,
+            onSelect: () =>
+              setTransient(props.kind, { ...t(), set: { id: r.id, title: runTitle(r) } }),
+          })),
+        ]
+      : undefined;
+  return (
+    <FilterChip
+      label={label()}
+      menu={menu()}
+      onRemove={() => setTransient(props.kind, { ...t(), thread: undefined, set: undefined })}
+    />
+  );
+}
 
 /** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
@@ -54,16 +100,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         />
       </Show>
       <Show when={t().thread}>
-        {(thread) => (
-          <FilterChip
-            label={
-              thread().title
-                ? `${threadName(thread().ref)}: ${thread().title}`
-                : `From ${threadName(thread().ref)}`
-            }
-            onRemove={() => setTransient(props.kind, { ...t(), thread: undefined })}
-          />
-        )}
+        <ThreadChip kind={props.kind} />
       </Show>
       <Show when={t().similar}>
         {(s) => (
@@ -78,7 +115,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           />
         )}
       </Show>
-      <Show when={t().set}>
+      <Show when={!t().thread && t().set}>
         {(s) => (
           <FilterChip
             label={`Run: ${s().title}`}

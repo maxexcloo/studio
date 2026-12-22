@@ -130,9 +130,9 @@ export const filtersChanged = (kind: Kind) => {
 export type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;
-  /** Everything from one chat, or another thread of an origin. */
-  thread?: { origin: string[]; ref: string; title?: string };
-  /** A run; `from` is the view it was opened from, which Back returns to. */
+  /** Everything from one chat, or another thread of an origin; `from` as a run's. */
+  thread?: { origin: string[]; ref: string; title?: string; from?: string };
+  /** A run, within `thread` when it is one of a chat's; `from` is the view it was opened from, which Back returns to. */
   set?: { id: number; title: string; from?: string };
   /** The items that look most like this one, closest first. */
   similar?: { id: number; title: string };

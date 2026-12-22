@@ -23,6 +23,7 @@ export type RecordData = {
   referenceIds?: number[];
   role?: string;
   section?: string;
+  slider?: { positive: string; negative: string };
   source?: string;
   strength?: number;
   strengthRange?: number[];

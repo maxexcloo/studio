@@ -15,5 +15,12 @@ test("a gallery link opens a view, or the plain list narrowed to a thread or a r
     view: "all",
     narrowing: { thread: { origin: ["chat"], ref: "c1", title: "Harbour Light" } },
   });
+  expect(linkTarget("?origin=chat&origin-ref=c1&set=4", has)).toEqual({
+    view: "all",
+    narrowing: {
+      thread: { origin: ["chat"], ref: "c1", title: undefined },
+      set: { id: 4, title: "" },
+    },
+  });
   expect(linkTarget("", has)).toBeUndefined();
 });

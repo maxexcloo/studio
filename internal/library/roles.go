@@ -114,7 +114,11 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 			Strength     float64   `json:"strength"`
 			Range        []float64 `json:"strengthRange"`
 			Triggers     []string  `json:"triggers"`
-			Civitai      struct {
+			Slider       *struct {
+				Positive string `json:"positive"`
+				Negative string `json:"negative"`
+			} `json:"slider"`
+			Civitai struct {
 				Tags     []string `json:"tags"`
 				Versions []struct {
 					TrainedWords []string `json:"trainedWords"`
@@ -138,6 +142,9 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		l.OnOff = l.Role == RoleEnhancer
 		if data.CompareOnOff != nil {
 			l.OnOff = *data.CompareOnOff
+		}
+		if data.Slider != nil {
+			l.triggers = []string{data.Slider.Positive, data.Slider.Negative}
 		}
 		for _, v := range data.Civitai.Versions {
 			l.triggers = append(l.triggers, v.TrainedWords...)

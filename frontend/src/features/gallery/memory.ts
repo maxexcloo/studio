@@ -31,7 +31,7 @@ export function useNarrowHistory(kind: () => Kind) {
       const narrow = history.state?.narrow;
       // Only a pop onto the gallery itself leaves the narrowing; a viewer's entry lies above it.
       if (!narrow && location.pathname === GALLERIES[kind()] && narrowedWithEntry(kind())) {
-        const from = transient(kind()).set?.from;
+        const from = transient(kind()).set?.from ?? transient(kind()).thread?.from;
         setTransient(kind(), {});
         if (from) choose(kind(), { view: from });
       } else if (desktop() && narrow === kind() && !narrowedWithEntry(kind())) skipEntry();

@@ -9,17 +9,23 @@ import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import { PILL } from "./clip";
-import { choose, setTransient, type Kind } from "./state";
+import { choices, choose, setTransient, type Kind } from "./state";
 
-/** Whether a folded list's tile stands for a run of several items. */
+/** Whether a folded list's tile stands for a run or a chat of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
 export const runTitle = (m: StoreMedia) => m.setTitle || m.title || "Untitled Run";
 
-/** Deals a stacked run out: its items show in the gallery's grid, and Back folds it again. */
+/** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
+export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
+
+/** Deals a stacked run or chat out: its items show in the gallery's grid, and Back folds it again. */
 export function dealOut(m: StoreMedia) {
   const kind = m.kind as Kind;
+  const narrowing = ofChats(m)
+    ? { thread: { origin: ["chat"], ref: m.originRef!, title: m.originDetail, from: "chats" } }
+    : { set: { id: m.setId!, title: runTitle(m), from: "runs" } };
   choose(kind, { view: "all" });
-  setTransient(kind, { set: { id: m.setId!, title: runTitle(m), from: "runs" } });
+  setTransient(kind, narrowing);
   window.scrollTo({ top: 0 });
 }
 
@@ -33,13 +39,19 @@ export const StackCount = (props: { item: StoreMedia }) => (
 
 /**
  * A stack's takes under a mouse moved along its tile's lower edge, oldest at the left. They are the
- * run's own list, read once the pointer first skims, so dealing it out finds them loaded.
+ * stack's own list, read once the pointer first skims, so dealing it out finds them loaded.
  */
 export function useSkim(item: () => StoreMedia) {
   const [at, setAt] = createSignal<number>();
   const takes = useInfiniteQuery(
     () => ({
-      ...queries.media({ kind: item().kind, sort: "newest", set: String(item().setId) }),
+      ...queries.media({
+        kind: item().kind,
+        sort: "newest",
+        ...(ofChats(item())
+          ? { origin: ["chat"], "origin-ref": item().originRef }
+          : { set: String(item().setId) }),
+      }),
       enabled: at() !== undefined,
     }),
     () => queryClient,
