@@ -205,11 +205,13 @@ for (const kind of ["image", "video"]) {
       badge = front.getByRole("img", { name: "New Ideas", exact: true }),
       animate = page.getByRole("button", { name: "Animate", exact: true });
     await expect(badge).toBeVisible();
+    // The deck shuffles its cards, so the spec reads which one is on top.
+    const next = (await front.textContent())!.includes("A swiped card 1") ? 2 : 1;
     await media.click();
     await expect(animate).toBeHidden();
     await expect(badge).toBeHidden();
     await page.keyboard.press("d");
-    await expect(front).toContainText("A swiped card 2");
+    await expect(front).toContainText(`A swiped card ${next}`);
     await expect(animate).toBeHidden();
     await media.click();
     await expect(animate).toBeVisible();
