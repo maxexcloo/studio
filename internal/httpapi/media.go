@@ -1,10 +1,8 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,28 +26,13 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		item.Timing, err = a.DB.MediaTiming(r.Context(), session.Account.ID, n)
 		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
 		if item.Kind == "video" {
-			item.FrameRate = a.frameRate(r.Context(), item)
+			// A file ffprobe can't read goes without its frame rate.
+			item.FrameRate, _ = a.Media.FrameRate(r.Context(), item)
 		}
 	}
 	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, item)
 	}
-}
-
-// frameRate is a video's frames a second, probed the first time and kept. A file ffprobe can't
-// read goes without one.
-func (a API) frameRate(ctx context.Context, item store.Media) float64 {
-	if rate, err := a.DB.FrameRate(ctx, item.Path); err != nil || rate > 0 {
-		return rate
-	}
-	rate, err := a.Media.FrameRate(ctx, item)
-	if err != nil || rate <= 0 {
-		return 0
-	}
-	if err := a.DB.SetFrameRate(ctx, item.Path, rate); err != nil {
-		slog.Warn("Studio could not keep a video's frame rate", "error", err)
-	}
-	return rate
 }
 
 func (a API) deleteMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {

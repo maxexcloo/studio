@@ -105,11 +105,16 @@ type videoInfo struct {
 	sound         bool
 }
 
-// FrameRate is a video's frames a second, as ffprobe reads its file.
+// FrameRate is a video's frames a second, as ffprobe reads its file the first time, kept after.
 func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error) {
-	path := f.original(item)
-	probed, err := probeMedia(ctx, path)
-	return probed.fps, err
+	if rate, err := f.db.FrameRate(ctx, item.Path); err != nil || rate > 0 {
+		return rate, err
+	}
+	probed, err := probeMedia(ctx, f.original(item))
+	if err != nil || probed.fps <= 0 {
+		return probed.fps, err
+	}
+	return probed.fps, f.db.SetFrameRate(ctx, item.Path, probed.fps)
 }
 
 // probeMedia reads an image or video's length, frame rate, size and whether it has sound with ffprobe.
