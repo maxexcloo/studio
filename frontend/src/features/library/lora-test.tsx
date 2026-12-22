@@ -4,7 +4,7 @@ import { createSignal, Show, untrack } from "solid-js";
 import type { LibraryEntry } from "../../api/types.gen";
 import { modelState } from "../../data/models";
 import { byName } from "../../lib/sort";
-import { useLoraActivation, useLoraInfo } from "../../queries/library";
+import { useLoraActivation, useLoraInfo, wordsOf } from "../../queries/library";
 import { makes, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
@@ -14,7 +14,7 @@ import { Select } from "../../ui/select";
 import { TextArea } from "../../ui/text-field";
 import { strengthSweep } from "../composer/compare";
 import { switchKind, updateDraft } from "../composer/draft";
-import { dataOf, wordsOf } from "./parts";
+import { dataOf } from "./parts";
 
 /** Test a LoRA: stages a comparison of its strengths on a local image model in the composer. */
 export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: () => void }) {

@@ -45,7 +45,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
 "choices":{"type":"array","items":{"type":"string"},"minItems":2,"description":"again: only these variants, by letter."},
 `+id+``, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again. Star or hide a variant with the gallery tools."},
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again. Returns a link to the results. Star or hide a variant with the gallery tools."},
 	}
 }
 

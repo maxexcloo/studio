@@ -49,7 +49,7 @@ func (s *service) tools() map[string]plugin.Tool {
 			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings"),
 			InputSchema: plugin.Schema(`
-"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, decide an Inbox suggestion or clear the Inbox, or change the user's Dream settings."},
+"action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict or an Inbox decision, write notes, pause or resume Dream, decide an Inbox suggestion or clear the Inbox, or change the user's Dream settings."},
 `+card+`,
 "reason":{"type":"string","description":"dislike or neither: taste, similar, glitch or skip. taste and skip teach taste; similar steers the next ideas away for two weeks; glitch only discards. dismiss or clear_inbox: why, in a few words."},
 "draft":{"type":"object","description":"accept: the suggestion's project fields, edited."},

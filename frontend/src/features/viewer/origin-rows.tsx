@@ -8,6 +8,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { originName } from "../gallery/origins";
+import { chatOf } from "../gallery/stack";
 import { GALLERIES, narrow, type Kind } from "../gallery/state";
 import { useOriginThread } from "./origin";
 
@@ -62,14 +63,7 @@ export function OriginRows(props: { item: StoreMedia }) {
                 follow(e, () =>
                   inGallery({
                     // A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
-                    ...(props.item.origin === "chat" &&
-                      props.item.originRef && {
-                        thread: {
-                          origin: ["chat"],
-                          ref: props.item.originRef,
-                          title: props.item.originDetail,
-                        },
-                      }),
+                    thread: chatOf(props.item),
                     set: { id: id(), title: runTitle(props.item) },
                   }),
                 )

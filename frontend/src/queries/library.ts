@@ -47,6 +47,10 @@ type LoraRecord = Partial<
   triggers?: string[];
 };
 
+/** A LoRA's words for the prompt: a slider's two, else its trigger words. */
+export const wordsOf = (d: Pick<LoraRecord, "slider" | "triggers">) =>
+  d.slider ? [d.slider.positive, d.slider.negative].filter(Boolean) : (d.triggers ?? []);
+
 const refresh = () => void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
 
 /** The kinds Studio keeps: records of each are saved under these names. */
@@ -124,9 +128,7 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             name,
             family: data.family || data.base || "",
             strength: data.strength ?? 0.8,
-            triggers: data.slider
-              ? [data.slider.positive, data.slider.negative].filter(Boolean)
-              : (data.triggers ?? []),
+            triggers: wordsOf(data),
             slider: data.slider,
             liked: likedOf(name),
             description: record?.description ?? "",

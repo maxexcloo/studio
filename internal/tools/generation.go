@@ -325,7 +325,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 // a picture its size, white where the model repaints.
 func (s services) mask(ctx context.Context, a store.Account, args generateArgs) (string, error) {
 	if args.Mask != "subject" && args.Mask != "background" || args.Kind != "image" || len(args.References) == 0 {
-		return "", invalid("mask takes subject or background, for an image with a reference")
+		return "", invalid("choose a mask of subject or background, for an image with a reference")
 	}
 	item, err := s.Store.Media(ctx, a.ID, args.References[0])
 	if err != nil || item.Kind != "image" {
