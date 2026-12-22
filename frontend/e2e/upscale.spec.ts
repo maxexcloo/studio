@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { viewerReady } from "./helpers";
+import { chooseView, tile, viewerReady } from "./helpers";
 
 const upscaleMenu = (page: Page) => page.locator('[data-menu="upscale"]');
 
@@ -93,6 +93,13 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${image}/file`));
   await pickInMenu(page, "Compare");
   await expect(compare.getByRole("slider", { name: "Divider" })).toBeVisible();
+  // A mouse zooms both sides by the buttons between their names; phones pinch.
+  if (!isPhone(page)) {
+    await compare.getByRole("button", { name: "Zoom In", exact: true }).click();
+    await expect(compare.getByTitle("Fit", { exact: true })).toHaveText("150%");
+    await compare.getByTitle("Fit", { exact: true }).click();
+    await expect(compare.getByTitle("Fit", { exact: true })).toHaveText("100%");
+  }
   await compare.getByRole("button", { name: "Close", exact: true }).click();
   await expect(compare).toHaveCount(0);
   await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${image}/file`));
@@ -183,4 +190,19 @@ test("Choose… upscales an item once on each model ticked", async ({ page, requ
       .map((u) => u.model)
       .sort();
   await expect.poll(models).toEqual(["fixture-imagesr", "fixture-seedvr2"]);
+});
+
+test("Upscales as Items lists an upscale as a tile of its own", async ({ page, request }) => {
+  const [image] = (await generate(request, { prompt: unique("A pier listed twice") })).results;
+  const { results } = await generate(request, { scale: 2 }, "done", {
+    kind: "upscale",
+    model: "fixture-imagesr",
+    parentId: image!,
+  });
+  await open(page, "/images");
+  await expect(tile(page, image!)).toBeVisible();
+  await expect(tile(page, results[0]!)).toHaveCount(0);
+  await chooseView(page, "Upscales as Items");
+  await expect(tile(page, results[0]!)).toBeVisible();
+  await expect(tile(page, image!)).toBeVisible();
 });

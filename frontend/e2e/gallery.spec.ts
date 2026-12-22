@@ -298,17 +298,19 @@ test("Account's Export Gallery downloads the whole gallery as one ZIP", async ({
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Gallery[ _][\d-]+\.zip$/);
 });
 
-test("Runs lists each request's results as a run that opens in the gallery", async ({
+test("Runs folds each request's results into one tile that deals them out in the gallery", async ({
   page,
   request,
 }) => {
-  const prompt = unique("A run of bells");
-  const [bell] = (await generate(request, { prompt })).results;
+  const bells = (await generate(request, { prompt: unique("A run of bells"), count: 3 })).results;
+  const newest = Math.max(...bells);
   await open(page, "/images");
   await chooseView(page, "Runs");
-  // A run is named by its prompt until renamed.
-  await page.getByRole("button", { name: `Open ${prompt}`, exact: true }).click();
-  await expect(tile(page, bell!)).toBeVisible();
+  // The run's newest item stands for it, with its count.
+  await expect(tile(page, newest).getByLabel("3 Items", { exact: true })).toBeVisible();
+  for (const id of bells.filter((id) => id !== newest)) await expect(tile(page, id)).toHaveCount(0);
+  await tile(page, newest).click();
+  for (const id of bells) await expect(tile(page, id)).toBeVisible();
   // Back leaves the run for Runs; phones on iOS keep a single entry.
   if (isPhone(page)) return;
   await page.goBack();
