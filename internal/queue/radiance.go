@@ -167,6 +167,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		chunk := maps.Clone(request)
 		// A result records the LoRAs its job named, not the model's own.
 		keepDefaultLoRAs(chunk, cards[model])
+		nameNegative(chunk)
 		chunk["n"] = json.RawMessage(strconv.Itoa(size))
 		var seed int64
 		if saved > 0 && json.Unmarshal(request["seed"], &seed) == nil {
@@ -233,6 +234,16 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		}
 	}
 	return nil
+}
+
+// nameNegative gives an image request that names its guidance an empty negative prompt when it
+// names none: Radiance refuses guidance without one unless the model has its own.
+func nameNegative(request map[string]json.RawMessage) {
+	_, guidance := request["guidance_scale"]
+	_, cfg := request["true_cfg_scale"]
+	if _, named := request["negative_prompt"]; (guidance || cfg) && !named {
+		request["negative_prompt"] = json.RawMessage(`""`)
+	}
 }
 
 // keepDefaultLoRAs adds the LoRAs a model's card fills in by default, such as a 4-step variant's

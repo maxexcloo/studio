@@ -29,6 +29,7 @@ export function InlineVideo(props: {
           <button
             type="button"
             aria-label="Play"
+            title="Play"
             class="absolute inset-0 grid cursor-pointer place-items-center outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
             onClick={() => setPlaying(props.key)}
           >

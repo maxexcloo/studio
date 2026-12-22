@@ -1,6 +1,7 @@
 import { ChevronDown, Expand, Shrink } from "lucide";
 import { Show } from "solid-js";
 
+import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL } from "../../ui/video-controls";
@@ -89,7 +90,10 @@ export function Corners(props: {
         type="button"
         data-no-swipe
         aria-label={props.alone ? "Leave Full Screen" : "Full Screen"}
-        title={props.alone ? "Leave Full Screen" : "Full Screen"}
+        title={withKeys(
+          props.alone ? "Leave Full Screen" : "Full Screen",
+          SHORTCUTS.Deck.alone.keys,
+        )}
         onClick={() => props.toggleAlone()}
         class={[
           MEDIA_CONTROL,

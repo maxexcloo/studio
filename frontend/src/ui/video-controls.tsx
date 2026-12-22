@@ -2,6 +2,7 @@ import { Pause, Play, Volume2, VolumeX } from "lucide";
 import { createEffect, createSignal } from "solid-js";
 
 import { watchSeen } from "../lib/seen";
+import { withKeys } from "../lib/shortcuts";
 import { Icon } from "./icon";
 
 /** A quiet round control over media, as a video's own controls and a card's corners use. */
@@ -94,6 +95,8 @@ export function VideoControls(props: {
   video: HTMLVideoElement;
   muted: boolean;
   onMute: (muted: boolean) => void;
+  /** The keys that play and pause it here, which Play's tooltip names. */
+  keys?: string;
   /** Where the buttons sit, and when they show. */
   class?: string | (string | undefined)[];
 }) {
@@ -155,7 +158,7 @@ export function VideoControls(props: {
         <button
           type="button"
           aria-label={playing() ? "Pause" : "Play"}
-          title={playing() ? "Pause" : "Play"}
+          title={withKeys(playing() ? "Pause" : "Play", props.keys)}
           class={MEDIA_CONTROL}
           onClick={toggle}
         >

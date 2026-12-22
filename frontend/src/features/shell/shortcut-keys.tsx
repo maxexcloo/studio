@@ -1,21 +1,6 @@
 import { For } from "solid-js";
 
-const mac = navigator.platform.startsWith("Mac");
-const NAMES: Record<string, string> = {
-  Alt: mac ? "⌥" : "Alt",
-  ArrowDown: "↓",
-  ArrowLeft: "←",
-  ArrowRight: "→",
-  ArrowUp: "↑",
-  Escape: "Esc",
-  Mod: mac ? "⌘" : "Ctrl",
-};
-/** A key combination as its caps read, such as Ctrl+Enter. */
-export const keyName = (key: string) =>
-  key
-    .split("+")
-    .map((part) => NAMES[part] ?? (part.length === 1 ? part.toUpperCase() : part))
-    .join("+");
+import { keyName } from "../../lib/shortcuts";
 
 /** One key cap per alternative of a registered shortcut's keys. */
 export const Keys = (props: { keys: string }) => (
@@ -27,7 +12,7 @@ export const Keys = (props: { keys: string }) => (
     >
       {(k) => (
         <kbd class="inline-flex h-6 items-center rounded-lg bg-default px-2 text-sm font-medium whitespace-nowrap text-muted">
-          {k === " " ? "Space" : keyName(k)}
+          {keyName(k)}
         </kbd>
       )}
     </For>

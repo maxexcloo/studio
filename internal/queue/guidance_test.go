@@ -47,3 +47,22 @@ func TestNegativePromptOnlyWhereTheModelGuides(t *testing.T) {
 		t.Fatalf("the Library's default guidance did not stand in for the card: %+v", c)
 	}
 }
+
+// Radiance refuses guidance without a negative prompt, so a request naming guidance names an
+// empty one, keeps its own, and gains none while it names no guidance.
+func TestGuidanceNamesANegativePrompt(t *testing.T) {
+	for sent, want := range map[string]string{
+		`{"guidance_scale":3}`:                          `""`,
+		`{"true_cfg_scale":3}`:                          `""`,
+		`{"guidance_scale":3,"negative_prompt":"blur"}`: `"blur"`,
+		`{"prompt":"a"}`:                                ``,
+	} {
+		request := map[string]json.RawMessage{}
+		if err := json.Unmarshal([]byte(sent), &request); err != nil {
+			t.Fatal(err)
+		}
+		if nameNegative(request); string(request["negative_prompt"]) != want {
+			t.Fatalf("%s sent negative_prompt %s, want %s", sent, request["negative_prompt"], want)
+		}
+	}
+}

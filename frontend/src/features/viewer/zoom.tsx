@@ -2,6 +2,7 @@ import { Minus, Plus } from "lucide";
 import type PhotoSwipe from "photoswipe";
 
 import { afterPaint } from "../../lib/after-paint";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { zoom, zoomName, type zoomShortcuts } from "./slides";
@@ -10,17 +11,26 @@ import { zoom, zoomName, type zoomShortcuts } from "./slides";
 export function ZoomControls(props: { by: ReturnType<typeof zoomShortcuts> }) {
   return (
     <div class="flex items-center">
-      <ActionButton label="Zoom Out" onClick={() => props.by[1].run()}>
+      <ActionButton
+        label="Zoom Out"
+        keys={SHORTCUTS.Viewer.zoomOut.keys}
+        onClick={() => props.by[1].run()}
+      >
         <Icon of={Minus} />
       </ActionButton>
       <ActionButton
         label={zoomName()}
+        keys={SHORTCUTS.Viewer.fit.keys}
         class="w-16! text-sm tabular-nums"
         onClick={() => props.by[2].run()}
       >
         {Math.round(zoom() * 100)}%
       </ActionButton>
-      <ActionButton label="Zoom In" onClick={() => props.by[0].run()}>
+      <ActionButton
+        label="Zoom In"
+        keys={SHORTCUTS.Viewer.zoomIn.keys}
+        onClick={() => props.by[0].run()}
+      >
         <Icon of={Plus} />
       </ActionButton>
     </div>
