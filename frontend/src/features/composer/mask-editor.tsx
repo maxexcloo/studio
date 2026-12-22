@@ -243,9 +243,9 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       return;
     }
     if (e.altKey) return;
-    // A focused control keeps Space for itself.
+    // A focused button keeps Space for itself.
     if (key === " ") {
-      if ((e.target as Element).closest("button, input")) return;
+      if ((e.target as Element).closest("button")) return;
       e.preventDefault();
       return void setHeld(true);
     }
@@ -278,7 +278,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
   return (
     <div class="space-y-3">
       <Show when={missing()}>
-        <Empty compact>Couldn't Load Image</Empty>
+        <Empty compact title="Couldn't Load Image" />
       </Show>
       <div
         ref={frame}
