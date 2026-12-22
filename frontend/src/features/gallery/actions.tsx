@@ -211,7 +211,7 @@ export function useItemActions(options: Options = {}) {
         label: "Delete",
         icon: icon(Trash2),
         danger: true,
-        hint: options.keys === "viewer" ? keyHint("Del") : undefined,
+        hint: options.keys === "viewer" ? keyHint("Delete") : undefined,
         onSelect: () => remove(m),
       },
       ...(revoke ? [{ ...revoke, group: "delete" as const }] : []),

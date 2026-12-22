@@ -53,7 +53,7 @@ export default function Appearance() {
           />
         </Row>
         {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
-        <Row label="Accent" hint="Colours Generate, stars and progress." stack>
+        <Row label="Accent" hint="Colours Generate, Likes and progress." stack>
           <Swatches
             label="Accent"
             value={theme.accent}

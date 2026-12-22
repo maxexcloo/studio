@@ -126,7 +126,7 @@ export const SHORTCUTS = {
     dislike: { keys: RATING_KEYS.dislike, label: "Pass" },
     undo: { keys: RATING_KEYS.undo, label: "Undo" },
     upscale: { keys: RATING_KEYS.upscale, label: "Upscale" },
-    alone: { keys: "c", label: "Media Alone" },
+    alone: { keys: "c", label: "Full Screen" },
     details: { keys: RATING_KEYS.details, label: "Details" },
     previous: { keys: "ArrowLeft", label: "The Side Before" },
     next: { keys: "ArrowRight", label: "The Side After" },

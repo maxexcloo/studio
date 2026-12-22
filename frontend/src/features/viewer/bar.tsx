@@ -19,12 +19,10 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw, "recreate"],
   ["Upscale", "upscale", Maximize2, undefined],
 ] as const;
-/** The keys that press the bar's actions, which their tooltips name. */
+/** The keys that press the bar's actions, which their tooltips name; a menu a key doesn't open shows none. */
 const KEYS: Record<string, string> = {
   dislike: SHORTCUTS.Viewer.dislike.keys,
-  edit: SHORTCUTS.Viewer.edit.keys,
   like: SHORTCUTS.Viewer.like.keys,
-  upscale: SHORTCUTS.Viewer.upscale.keys,
 };
 // These stay beside the create menus; ⋯ holds the rest by name.
 const BAR = ["dislike", "like"];
