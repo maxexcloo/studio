@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"strconv"
@@ -28,6 +29,12 @@ var transport = &http.Transport{
 
 var errStalled = errors.New("the source stopped sending data")
 
+// dropped is a failure worth another attempt: the connection or the source gave way mid-file.
+type dropped struct{ error }
+
+// errRefused is a source's 401 or 403: a wrong token or a licence not yet accepted.
+var errRefused = errors.New("the source refused access")
+
 func (s *Server) run(ctx context.Context, d *download) {
 	defer s.workers.Done()
 	defer d.cancel()
@@ -39,12 +46,27 @@ func (s *Server) run(ctx context.Context, d *download) {
 		return
 	}
 	s.update(d, func(x *Download) { x.State = Downloading })
-	s.finish(d, s.fetch(ctx, d))
+	err := s.fetch(ctx, d)
+	for _, delay := range s.retries {
+		if !errors.Is(err, errStalled) && !errors.As(err, new(dropped)) {
+			break
+		}
+		s.update(d, func(x *Download) { x.Reconnecting, x.Rate = true, 0 })
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+			s.finish(d, ctx.Err())
+			return
+		}
+		s.update(d, func(x *Download) { x.Reconnecting = false })
+		err = s.fetch(ctx, d)
+	}
+	s.finish(d, err)
 }
 
 func (s *Server) finish(d *download, err error) {
 	s.update(d, func(x *Download) {
-		x.Finished = time.Now().UnixMilli()
+		x.Finished, x.Reconnecting, x.Rate = time.Now().UnixMilli(), false, 0
 		switch {
 		case err == nil:
 			x.State = Done
@@ -52,6 +74,9 @@ func (s *Server) finish(d *download, err error) {
 			x.State, x.Error = Cancelled, ""
 		default:
 			x.State, x.Error = Failed, err.Error()
+			if errors.Is(err, errRefused) {
+				x.Page = sourcePage(d.URL)
+			}
 		}
 	})
 }
@@ -178,12 +203,12 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		return fmt.Errorf("could not reach the source: %w", errors.Unwrap(err))
+		return dropped{fmt.Errorf("could not reach the source: %w", errors.Unwrap(err))}
 	}
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
-		return errors.New("the source refused access; check its token")
+		return errRefused
 	case res.StatusCode == http.StatusNotFound:
 		return errors.New("the source has no such file")
 	case res.StatusCode == http.StatusPartialContent && offset > 0 && rangeStart(res.Header.Get("Content-Range")) == offset:
@@ -195,8 +220,11 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 			offset = 0
 		}
 	default:
-		keep = res.StatusCode >= 500
-		return fmt.Errorf("the source answered HTTP %d", res.StatusCode)
+		err := fmt.Errorf("the source answered HTTP %d", res.StatusCode)
+		if keep = res.StatusCode >= 500; keep {
+			return dropped{err}
+		}
+		return err
 	}
 	if linked == nil {
 		linked = res.Header
@@ -239,7 +267,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 
 	watchdog := time.AfterFunc(s.stall, func() { stop(errStalled) })
 	defer watchdog.Stop()
-	progress := &progress{s: s, d: d, watchdog: watchdog, stall: s.stall, received: offset}
+	progress := &progress{s: s, d: d, watchdog: watchdog, stall: s.stall, received: offset, published: offset, last: time.Now()}
 	n, err := io.Copy(io.MultiWriter(file, hash, progress), io.LimitReader(res.Body, s.cfg.MaxBytes-offset+1))
 	n += offset
 	progress.publish()
@@ -252,12 +280,15 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 		return errors.New("the disk is full")
 	case err != nil:
 		keep = true
-		return errors.New("the download was interrupted")
+		return dropped{errors.New("the download was interrupted")}
 	case n > s.cfg.MaxBytes:
 		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
 	case total > 0 && n != total:
-		keep = n < total
-		return errors.New("the download ended early")
+		err := errors.New("the download ended early")
+		if keep = n < total; keep {
+			return dropped{err}
+		}
+		return err
 	}
 	if err := file.Sync(); err != nil {
 		return errors.New("could not write the file")
@@ -299,6 +330,22 @@ func restart(file *os.File, h hash.Hash) error {
 	return nil
 }
 
+// sourcePage is the page a download link's file is published on, where its licence is accepted,
+// or "" for a link of neither Hugging Face's nor Civitai's shape.
+func sourcePage(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if repo, _, ok := strings.Cut(u.Path, "/resolve/"); ok {
+		return u.Scheme + "://" + u.Host + repo
+	}
+	if version, ok := strings.CutPrefix(u.Path, "/api/download/models/"); ok {
+		return u.Scheme + "://" + u.Host + "/model-versions/" + version
+	}
+	return ""
+}
+
 // rangeStart reads the first byte's offset from a Content-Range header, or -1.
 func rangeStart(value string) int64 {
 	value, ok := strings.CutPrefix(value, "bytes ")
@@ -310,15 +357,17 @@ func rangeStart(value string) int64 {
 	return n
 }
 
-// progress counts bytes, resets the stall watchdog and publishes the count at most once an
-// interval.
+// progress counts bytes, resets the stall watchdog and publishes the count and its smoothed rate
+// at most once an interval.
 type progress struct {
-	s        *Server
-	d        *download
-	watchdog *time.Timer
-	stall    time.Duration
-	received int64
-	last     time.Time
+	s         *Server
+	d         *download
+	watchdog  *time.Timer
+	stall     time.Duration
+	received  int64
+	published int64
+	rate      float64
+	last      time.Time
 }
 
 func (p *progress) Write(b []byte) (int, error) {
@@ -331,7 +380,15 @@ func (p *progress) Write(b []byte) (int, error) {
 }
 
 func (p *progress) publish() {
-	p.last = time.Now()
-	received := p.received
-	p.s.update(p.d, func(x *Download) { x.Received = received })
+	now := time.Now()
+	if seconds := now.Sub(p.last).Seconds(); seconds > 0 {
+		rate := float64(p.received-p.published) / seconds
+		if p.rate > 0 {
+			rate = 0.7*p.rate + 0.3*rate
+		}
+		p.rate = rate
+	}
+	p.last, p.published = now, p.received
+	received, rate := p.received, int64(p.rate)
+	p.s.update(p.d, func(x *Download) { x.Received, x.Rate = received, rate })
 }

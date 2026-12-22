@@ -95,6 +95,8 @@ type Server struct {
 	workers  sync.WaitGroup
 	interval time.Duration
 	stall    time.Duration
+	// retries are the waits before each further attempt at a dropped download.
+	retries []time.Duration
 
 	mu        sync.Mutex
 	downloads map[string]*download
@@ -114,7 +116,8 @@ type download struct {
 // files too stale to resume. Downloads stop when ctx ends.
 func New(ctx context.Context, cfg Config) (*Server, error) {
 	s := &Server{cfg: cfg, roots: map[string]*os.Root{}, ctx: ctx, slots: make(chan struct{}, running),
-		interval: time.Second, stall: 2 * time.Minute, downloads: map[string]*download{}}
+		interval: time.Second, stall: 2 * time.Minute,
+		retries: []time.Duration{2 * time.Second, 5 * time.Second, 12 * time.Second}, downloads: map[string]*download{}}
 	for name := range directories {
 		dir := cfg.Directories[name]
 		root, err := os.OpenRoot(dir)

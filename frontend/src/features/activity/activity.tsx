@@ -17,6 +17,9 @@ import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
+const DownloadNotices = lazy(() =>
+  import("./transfers").then((m) => ({ default: m.DownloadNotices })),
+);
 const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })));
 /** Reads Activity's parts ahead, so its first open mounts in the press rather than a task later. */
 export const preloadActivity = () =>
@@ -37,8 +40,21 @@ function Glyph() {
     list().filter((j) => j.status !== "failed").length +
     downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
     uploads().filter((u) => !u.error).length;
-  // The run under way shows its progress on the button, so a sent run is seen moving from any page.
-  const running = () => list().find((j) => j.status === "running");
+  // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
+  const bar = () => {
+    const job = list().find((j) => j.status === "running");
+    if (job) return { value: Math.round(job.progress), label: "Generating" };
+    let received = 0,
+      total = 0;
+    for (const d of downloads())
+      if (d.state === "downloading" && d.total) {
+        received += d.received;
+        total += d.total;
+      }
+    return total
+      ? { value: Math.round((received / total) * 100), label: "Downloading" }
+      : undefined;
+  };
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
@@ -46,11 +62,14 @@ function Glyph() {
         of={ListOrdered}
         class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
       />
-      <Show when={running()}>
-        {(job) => (
+      <Show when={downloads().length}>
+        <DownloadNotices downloads={downloads()} />
+      </Show>
+      <Show when={bar()}>
+        {(b) => (
           <Progress
-            value={Math.round(job().progress)}
-            label="Generating"
+            value={b().value}
+            label={b().label}
             class="pointer-events-none absolute inset-x-2 bottom-1 w-auto"
           />
         )}

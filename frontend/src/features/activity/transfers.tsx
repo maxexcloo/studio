@@ -1,15 +1,16 @@
 import type { JSX } from "@solidjs/web";
-import { Play, RotateCw, Trash2, X } from "lucide";
-import { For, Show } from "solid-js";
+import { ExternalLink, Play, RotateCw, Trash2, X } from "lucide";
+import { createEffect, For, Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
-import { bytes } from "../../lib/format";
+import { about, bytes } from "../../lib/format";
 import { useDownload, useFiles, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Progress } from "../../ui/progress";
+import { toast } from "../../ui/toast";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
@@ -42,7 +43,7 @@ function TransferRow(props: {
           </span>
         </div>
         <Show when={props.progress}>{(p) => <Progress value={p().value} label={p().label} />}</Show>
-        <p class="truncate text-xs text-muted">{props.detail}</p>
+        <p class="truncate text-xs text-muted tabular-nums">{props.detail}</p>
       </div>
       {props.children}
     </div>
@@ -68,14 +69,35 @@ export function DownloadRow(props: { download: AgentDownload }) {
   return (
     <TransferRow
       name={d().name}
-      state={d().state === "downloading" ? `${pct()}%` : (STATE[d().state] ?? d().state)}
-      tone={d().state === "failed" ? "danger" : d().state === "cancelled" ? "warning" : undefined}
+      state={
+        d().reconnecting
+          ? "Reconnecting"
+          : d().state === "downloading"
+            ? `${pct()}%`
+            : (STATE[d().state] ?? d().state)
+      }
+      tone={
+        d().state === "failed"
+          ? "danger"
+          : d().state === "cancelled" || d().reconnecting
+            ? "warning"
+            : undefined
+      }
       progress={
         d().state === "done" ? undefined : { value: pct(), label: `Downloading ${d().name}` }
       }
       detail={
         d().error ??
-        `${bytes(d().received)} of ${bytes(d().total ?? 0)} · ${FOLDERS[d().directory] ?? d().directory}`
+        [
+          `${bytes(d().received)} of ${bytes(d().total ?? 0)}`,
+          ...(d().state === "downloading" && d().rate
+            ? [
+                `${bytes(d().rate!)}/s`,
+                ...(d().total ? [`${about((d().total! - d().received) / d().rate!)} Left`] : []),
+              ]
+            : []),
+          FOLDERS[d().directory] ?? d().directory,
+        ].join(" · ")
       }
     >
       <Show
@@ -85,6 +107,19 @@ export function DownloadRow(props: { download: AgentDownload }) {
             when={d().state === "done"}
             fallback={
               <>
+                <Show when={d().page}>
+                  <Button
+                    as="a"
+                    href={d().page}
+                    target="_blank"
+                    rel="noreferrer"
+                    size="sm"
+                    variant="ghost"
+                    label="Open Source Page"
+                  >
+                    <Icon of={ExternalLink} />
+                  </Button>
+                </Show>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -142,6 +177,37 @@ function UploadRow(props: { upload: Upload }) {
       </Show>
     </TransferRow>
   );
+}
+
+/** Tells of a download seen running that finishes or fails, wherever the person is. It renders nothing. */
+export function DownloadNotices(props: { downloads: AgentDownload[] }) {
+  const retry = useDownload();
+  const running = new Set<string>();
+  createEffect(
+    () => props.downloads,
+    (list) => {
+      for (const d of list) {
+        if (d.state === "downloading") running.add(d.id);
+        else if (running.delete(d.id)) {
+          if (d.state === "done") toast.success(`${d.name} is ready`);
+          if (d.state === "failed")
+            toast.error(`${d.name} didn't download`, {
+              action: {
+                label: "Retry",
+                onClick: () =>
+                  retry.mutate({
+                    url: d.url,
+                    directory: d.directory,
+                    name: d.name,
+                    sha256: d.sha256,
+                  }),
+              },
+            });
+        }
+      }
+    },
+  );
+  return null;
 }
 
 /** Downloads onto Radiance's disks (administrators) and this browser's uploads, each a group while it has any. */
