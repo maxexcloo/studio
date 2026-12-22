@@ -46,7 +46,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       ]),
     );
   };
-  // A clip's sizes on its upscaler: Largest, then each whole scale that fits, as "2× · 1024×576".
+  // A clip's sizes on its upscaler: Largest, then each whole scale that fits, each with what it makes.
   // Largest is chosen while the remembered size doesn't fit.
   const videoSizes = (m: StoreMedia): MenuItem[] => {
     const all = choices.videoEngines(m);
@@ -57,13 +57,15 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     return [
       {
         section: "Size",
-        label: `Largest · ${dims(fits.at(-1)!)}`,
+        label: "Largest",
+        hint: dims(fits.at(-1)!),
         checked: !fitted,
         keepOpen: true,
         onSelect: () => choices.setSize("largest"),
       },
       ...fits.map((f) => ({
-        label: `${f.scale}× · ${dims(f)}`,
+        label: `${f.scale}×`,
+        hint: dims(f),
         checked: fitted && choices.size() === `${f.scale}x`,
         keepOpen: true,
         onSelect: () => choices.setSize(`${f.scale}x`),
