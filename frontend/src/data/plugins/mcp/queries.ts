@@ -7,7 +7,7 @@ export type { McpToken };
 export const mcpKeys = { tokens: ["plugin", "mcp", "tokens"] } as const;
 
 export const mcpQueries = {
-  /** The account's MCP tokens by label; a token's secret shows only once, as it is issued. */
+  /** The account's MCP tokens by label, without their secrets. */
   tokens: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/mcp/tokens"),

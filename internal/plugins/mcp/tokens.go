@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -26,6 +29,28 @@ type token struct {
 	ID        string `json:"id"`
 	Label     string `json:"label"`
 	CreatedAt int64  `json:"createdAt"`
+	// Kept says Studio holds the token, so its account can see it again.
+	Kept bool `json:"kept"`
+}
+
+// sealer encrypts stored tokens with a key derived from the signing key.
+func (s *service) sealer() (cipher.AEAD, error) {
+	h := hmac.New(sha256.New, s.key)
+	h.Write([]byte("studio mcp stored token"))
+	block, err := aes.NewCipher(h.Sum(nil))
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+// seal encrypts a token's secret, bound to its ID.
+func (s *service) seal(id, secret string) ([]byte, error) {
+	aead, err := s.sealer()
+	if err != nil {
+		return nil, err
+	}
+	return aead.Seal(nil, nil, []byte(secret), []byte(id)), nil
 }
 
 type principal struct {
@@ -62,13 +87,13 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 	case http.MethodGet, http.MethodHead:
 		list := []token{}
 		err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-			rows, err := tx.QueryContext(ctx, "SELECT id,label,created_at FROM mcp_tokens WHERE account_id=? ORDER BY created_at DESC,id", a.ID)
+			rows, err := tx.QueryContext(ctx, "SELECT id,label,created_at,sealed IS NOT NULL FROM mcp_tokens WHERE account_id=? ORDER BY created_at DESC,id", a.ID)
 			if err != nil {
 				return err
 			}
 			list, err = store.Collect(rows, func(rows *sql.Rows) (token, error) {
 				var t token
-				err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt)
+				err := rows.Scan(&t.ID, &t.Label, &t.CreatedAt, &t.Kept)
 				return t, err
 			})
 			return err
@@ -88,12 +113,15 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 			plugin.Problem(w, 400, "Provide a token name")
 			return
 		}
-		t := token{rand.Text(), args.Label, time.Now().UnixMilli()}
+		t := token{rand.Text(), args.Label, time.Now().UnixMilli(), true}
 		secret := "studio_mcp_" + rand.Text() + rand.Text()
-		err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at) VALUES(?,?,?,?,?)", t.ID, a.ID, t.Label, digest(secret), t.CreatedAt)
-			return err
-		})
+		sealed, err := s.seal(t.ID, secret)
+		if err == nil {
+			err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at,sealed) VALUES(?,?,?,?,?,?)", t.ID, a.ID, t.Label, digest(secret), t.CreatedAt, sealed)
+				return err
+			})
+		}
 		if err != nil {
 			plugin.Internal(w, err)
 			return
@@ -124,12 +152,15 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 // rotate gives a token a new secret in place, so the old one stops working at once.
 func (s *service) rotate(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
-	t := token{ID: r.PathValue("id")}
+	t := token{ID: r.PathValue("id"), Kept: true}
 	secret := "studio_mcp_" + rand.Text() + rand.Text()
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "UPDATE mcp_tokens SET token_hash=? WHERE id=? AND account_id=? RETURNING label,created_at",
-			digest(secret), t.ID, a.ID).Scan(&t.Label, &t.CreatedAt)
-	})
+	sealed, err := s.seal(t.ID, secret)
+	if err == nil {
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "UPDATE mcp_tokens SET token_hash=?,sealed=? WHERE id=? AND account_id=? RETURNING label,created_at",
+				digest(secret), sealed, t.ID, a.ID).Scan(&t.Label, &t.CreatedAt)
+		})
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		plugin.Problem(w, 404, "Token not found")
 		return
@@ -142,6 +173,35 @@ func (s *service) rotate(w http.ResponseWriter, r *http.Request, a store.Account
 		token
 		Bearer string `json:"token"`
 	}{t, secret})
+}
+
+// secret shows a token again to its own account.
+func (s *service) secret(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	var sealed []byte
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "SELECT sealed FROM mcp_tokens WHERE id=? AND account_id=? AND sealed IS NOT NULL", id, a.ID).Scan(&sealed)
+	})
+	var secret []byte
+	if err == nil {
+		var aead cipher.AEAD
+		if aead, err = s.sealer(); err == nil {
+			secret, err = aead.Open(nil, nil, sealed, []byte(id))
+		}
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, 404, "Token not found")
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	plugin.JSON(w, 200, struct {
+		Bearer string `json:"token"`
+	}{string(secret)})
 }
 
 func (s *service) authenticate(next http.Handler) http.Handler {

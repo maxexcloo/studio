@@ -1092,6 +1092,14 @@ export interface StudioRoutes {
     response: Array<McpToken> | null;
     transport: "json";
   };
+  "GET /api/plugins/mcp/tokens/{id}/secret": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "token": string; };
+    transport: "json";
+  };
   "GET /api/plugins/push/key": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2113,7 +2121,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "label": string; };
-    response: { "createdAt": number; "id": string; "label": string; "token": string; };
+    response: { "createdAt": number; "id": string; "kept": boolean; "label": string; "token": string; };
     transport: "json";
   };
   "POST /api/plugins/mcp/tokens/{id}/rotate": {
@@ -2121,7 +2129,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "createdAt": number; "id": string; "label": string; "token": string; };
+    response: { "createdAt": number; "id": string; "kept": boolean; "label": string; "token": string; };
     transport: "json";
   };
   "POST /api/plugins/push/seen": {
@@ -3020,7 +3028,7 @@ export type LibraryTemplate = { "actions"?: Array<string>; "description": string
 
 export type LibraryTemplateGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
 
-export type McpToken = { "createdAt": number; "id": string; "label": string; };
+export type McpToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; };
 
 export type MediaAIMetadata = { "model"?: string; "negative"?: string; "prompt"?: string; "seed"?: string; "tool": string; };
 

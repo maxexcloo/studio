@@ -37,7 +37,7 @@ type service struct {
 }
 
 type settings struct {
-	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign MCP tokens." example:"STUDIO_MCP_SIGNING_KEY"`
+	SigningKeyEnv string `yaml:"signing-key-env" doc:"The environment variable holding at least 32 random bytes that sign MCP's links and encrypt its stored tokens." example:"STUDIO_MCP_SIGNING_KEY"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -69,6 +69,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/tokens", Handler: s.tokens}, {Method: "POST", Path: "/tokens", Handler: s.tokens},
 			{Method: "DELETE", Path: "/tokens/{id}", Handler: s.tokens}, {Method: "POST", Path: "/tokens/{id}/rotate", Handler: s.rotate},
+			{Method: "GET", Path: "/tokens/{id}/secret", Handler: s.secret},
 		},
 	}, nil
 }

@@ -51,15 +51,22 @@ export const useRemoveDevice = () =>
 export const useNewToken = () =>
   useMutation(() => ({
     mutationFn: (label: string) => api.request("POST /api/plugins/mcp/tokens", { body: { label } }),
-    // The token shows once, so it leaves the mutation cache as soon as nothing shows it.
+    // The token leaves the mutation cache as soon as nothing shows it.
     gcTime: 0,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.tokens }),
   }));
-/** Gives a token a new secret, shown once; the old one stops working at once. */
+/** Gives a token a new secret; the old one stops working at once. */
 export const useRotateToken = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>
       api.request("POST /api/plugins/mcp/tokens/{id}/rotate", { params: { id } }),
+    gcTime: 0,
+  }));
+/** Shows a kept token again; it stays out of the query cache. */
+export const useShowToken = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("GET /api/plugins/mcp/tokens/{id}/secret", { params: { id } }),
     gcTime: 0,
   }));
 export const useRevokeToken = () =>

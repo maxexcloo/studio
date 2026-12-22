@@ -7,13 +7,14 @@ import {
   useNewToken,
   useRevokeToken,
   useRotateToken,
+  useShowToken,
 } from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { CopyButton } from "../../../ui/copy-button";
 import { Empty } from "../../../ui/empty";
-import { Group, Preview } from "../../../ui/group";
+import { Group, Preview, RecordRow } from "../../../ui/group";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
@@ -24,6 +25,13 @@ export default function Mcp() {
   const tokens = useMcpTokens();
   const revoke = useRevokeToken();
   const rotate = useRotateToken();
+  const show = useShowToken();
+  const [viewing, setViewing] = createSignal("");
+  const secret = () => (rotate.data ?? show.data)?.token;
+  const hide = () => {
+    rotate.reset();
+    show.reset();
+  };
   const [creating, setCreating] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const [revoking, setRevoking] = createSignal<{ id: string; label: string }>();
@@ -57,18 +65,29 @@ export default function Mcp() {
           }
         >
           {(t) => (
-            <Row label={t.label} hint={`Created ${dateTime(t.createdAt)}`}>
-              <Button size="sm" variant="secondary" onClick={() => setRotating(t)}>
-                Rotate
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setRevoking(t)}>
-                Revoke
-              </Button>
-            </Row>
+            <RecordRow
+              name={t.label}
+              meta={`Created ${dateTime(t.createdAt)}`}
+              menu={[
+                { label: "Rotate", onSelect: () => setRotating(t) },
+                ...(t.kept
+                  ? [
+                      {
+                        label: "Show…",
+                        onSelect: () => {
+                          setViewing(t.label);
+                          show.mutate(t.id);
+                        },
+                      },
+                    ]
+                  : []),
+                { label: "Revoke", danger: true, divider: true, onSelect: () => setRevoking(t) },
+              ]}
+            />
           )}
         </Preview>
       </Group>
-      {/* Each opening starts afresh, so a token shows once; it stays mounted while closing. */}
+      {/* Each opening starts afresh; it stays mounted while closing. */}
       <Show when={opened()} keyed>
         {(_run) => <NewToken open={creating()} onDone={() => setCreating(false)} />}
       </Show>
@@ -88,42 +107,40 @@ export default function Mcp() {
         title="Rotate Token"
         action="Rotate"
         danger
-        onConfirm={() => rotate.mutate(rotating()!.id)}
+        onConfirm={() => {
+          setViewing(rotating()!.label);
+          rotate.mutate(rotating()!.id);
+        }}
       >
         MCP clients using {rotating()?.label} lose access until they have its new token.
       </Confirm>
       <Modal
-        open={!!rotate.data}
-        onOpenChange={() => rotate.reset()}
-        title="Rotate Token"
+        open={!!secret()}
+        onOpenChange={hide}
+        title={viewing()}
         size="md"
         footer={
           <DialogFooter>
-            <Button onClick={() => rotate.reset()}>Done</Button>
+            <Button onClick={hide}>Done</Button>
           </DialogFooter>
         }
       >
-        <Show when={rotate.data}>{(t) => <Secret token={t().token} />}</Show>
+        <Show when={secret()}>{(token) => <Secret token={token()} />}</Show>
       </Modal>
     </>
   );
 }
 
-/** A token's secret, shown once as it is issued and hidden until revealed. */
+/** A token's secret, hidden until revealed. */
 function Secret(props: { token: string }) {
   const [shown, setShown] = createSignal(false);
   return (
-    <div class="space-y-4">
-      <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
-      <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
-        <code class="min-w-0 flex-1 truncate text-sm">
-          {shown() ? props.token : "•".repeat(24)}
-        </code>
-        <Button size="sm" variant="ghost" onClick={() => setShown((on) => !on)}>
-          {shown() ? "Hide" : "Show"}
-        </Button>
-        <CopyButton text={props.token} />
-      </div>
+    <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
+      <code class="min-w-0 flex-1 truncate text-sm">{shown() ? props.token : "•".repeat(24)}</code>
+      <Button size="sm" variant="ghost" onClick={() => setShown((on) => !on)}>
+        {shown() ? "Hide" : "Show"}
+      </Button>
+      <CopyButton text={props.token} />
     </div>
   );
 }
