@@ -24,7 +24,7 @@ import { Heading, Position } from "./heading";
 import { bars, trackBar } from "./layout";
 import { MediaBox } from "./media-box";
 import { loadState, zoomed, type zoomShortcuts } from "./slides";
-import { comparing, Strip } from "./strip";
+import { comparing, Strip, STRIP_HEIGHT } from "./strip";
 import { Upscales } from "./upscales";
 import { ZoomControls } from "./zoom";
 
@@ -143,7 +143,7 @@ export function ViewerChrome(props: {
               width={variant(it()).width}
               height={variant(it()).height}
               right={props.wide ? PANEL : 0}
-              foot={stripShown() ? "4.5rem" : undefined}
+              foot={stripShown() ? STRIP_HEIGHT : undefined}
             >
               <VideoControls
                 video={v}

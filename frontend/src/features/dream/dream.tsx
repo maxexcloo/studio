@@ -63,7 +63,6 @@ function DreamMenu() {
         // The deck's bar, with its own Undo, hides once every card is reviewed.
         {
           label: "Undo",
-          description: "Takes back your last verdict.",
           icon: <Icon of={Undo2} />,
           disabled: !lastJudged(prefs.kind),
           divider: true,

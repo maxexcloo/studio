@@ -60,16 +60,11 @@ const layerAbove = (viewer: HTMLElement | undefined) =>
     ),
   ].some((el) => el !== viewer && !el.closest("[inert]"));
 
+/** A video's size, or a wide frame's while it isn't known. */
+const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
 const slide = (m: ExternalItem): SlideData =>
   m.kind === "video"
-    ? {
-        type: "video",
-        src: m.url,
-        msrc: m.thumbnail,
-        width: m.width || 1600,
-        height: m.height || 900,
-        alt: m.title,
-      }
+    ? { type: "video", src: m.url, msrc: m.thumbnail, ...videoSize(m), alt: m.title }
     : {
         src: m.url,
         msrc: m.thumbnail,
@@ -291,11 +286,7 @@ export function ExternalViewer(props: {
           {/* A video's controls sit on its picture, as in Studio's viewer. */}
           <Show when={video()} keyed>
             {(v) => (
-              <MediaBox
-                width={item()?.width || 1600}
-                height={item()?.height || 900}
-                right={panel() ? PANEL : 0}
-              >
+              <MediaBox {...videoSize(item())} right={panel() ? PANEL : 0}>
                 <VideoControls
                   video={v}
                   muted={sound.muted}
