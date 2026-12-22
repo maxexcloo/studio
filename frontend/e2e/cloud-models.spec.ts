@@ -40,3 +40,37 @@ test("An image's Animate offers the cloud's video models and queues on the cloud
   // The fake gateway holds it running; cancelling keeps it out of other specs' queue counts.
   await request.delete(`/api/jobs/${job!.id}`);
 });
+
+test("A cloud image model makes several images as jobs of one run @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A tram at night");
+  await open(page, "/create");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill(prompt);
+  const inputs = page.getByRole("group", { name: "Generation Inputs", exact: true });
+  await inputs
+    .getByRole("button", { name: /Fixture Image/ })
+    .first()
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await picker.getByRole("textbox", { name: "Search Models", exact: true }).fill("Grok Imagine");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker).toBeHidden();
+  await inputs.getByRole("button", { name: "1 Image", exact: true }).click();
+  await page.getByRole("button", { name: "3 Images", exact: true }).click();
+  await page.getByRole("button", { name: "Generate 3 Images", exact: true }).click();
+  let jobs: { id: number; provider: string; setId?: number }[] = [];
+  await expect(async () => {
+    const all = (await (await request.get("/api/jobs")).json()) as {
+      items: { id: number; prompt?: string; provider: string; setId?: number }[];
+    };
+    jobs = all.items.filter((j) => j.prompt === prompt);
+    expect(jobs.map((j) => j.provider)).toEqual(["cloud", "cloud", "cloud"]);
+  }).toPass();
+  expect(new Set(jobs.map((j) => j.setId)).size).toBe(1);
+  expect(jobs[0]!.setId).toBeTruthy();
+  // The fake gateway holds them running; cancelling keeps them out of other specs' queue counts.
+  for (const job of jobs) await request.delete(`/api/jobs/${job.id}`);
+});

@@ -41,10 +41,20 @@ export function useStandardLength(current: () => MediaModel | undefined) {
   };
 }
 
-/** How many images a run makes: the draft's, else the defaults', else one. */
+/** The most images one run makes on a cloud model, each its own request. */
+const CLOUD_COUNT = 8;
+
+/**
+ * How many images a run makes: the draft's, else the defaults', else one. A cloud model makes one
+ * unless the draft asks for more, as each is paid for.
+ */
 export function useCount() {
   const work = useWorkDefaults();
-  return () => draft().count || work.data?.imageCount || 1;
+  const { current } = useCurrent();
+  return () =>
+    current()?.cloud
+      ? Math.min(draft().count || 1, CLOUD_COUNT)
+      : draft().count || work.data?.imageCount || 1;
 }
 
 /** The models for the current output and the one the run uses. */
@@ -163,8 +173,7 @@ export function label(d: Draft, p: MediaModel | undefined, short: boolean, count
   if (p?.caps.kind === "audio")
     return p.caps.audioKind === "music" ? "Generate Music" : "Generate Speech";
   if (editing(d, p)) return "Edit Image";
-  const n = p?.cloud ? 1 : count;
-  return n > 1 ? `Generate ${n} Images` : "Generate Image";
+  return count > 1 ? `Generate ${count} Images` : "Generate Image";
 }
 
 // The last run's error, which holds only until the draft changes or the output switches.
@@ -291,11 +300,15 @@ export function useGenerate() {
         });
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
-        await submit.mutate({
+        const one = {
           ...body,
           parentId: d.parentId ?? null,
           action: d.parentId ? "recreate" : undefined,
-        });
+        };
+        // A cloud model makes one image a request, so several go as jobs of one run.
+        const jobs = body.provider === "cloud" && body.kind === "image" ? count() : 1;
+        const run = jobs > 1 ? crypto.randomUUID() : undefined;
+        for (let i = 0; i < jobs; i++) await submit.mutate({ ...one, run });
         if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
       }
       return true;

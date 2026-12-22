@@ -21,8 +21,8 @@ const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 const open = (range?: number[]) => !range || range[0] !== range[1];
 
 /**
- * Count for local image models: up to what one request makes (eight at most) in a tap, or any
- * number by the stepper, split across requests; cloud models make one at a time.
+ * Count for image models: up to what one request makes (eight at most) in a tap, or any number by
+ * the stepper, split across requests; a cloud model makes up to eight, one a request.
  */
 export function CountChip() {
   const count = useCount();
@@ -47,15 +47,17 @@ export function CountChip() {
               </Choice>
             )}
           </For>
-          <div class="mt-1 border-t border-separator px-3 pt-3 *:justify-between in-data-popover:pb-3">
-            <Stepper
-              label="Custom"
-              value={count()}
-              min={1}
-              max={MAX_IMAGE_COUNT}
-              onChange={(count) => updateDraft({ count })}
-            />
-          </div>
+          <Show when={!current()?.cloud}>
+            <div class="mt-1 border-t border-separator px-3 pt-3 *:justify-between in-data-popover:pb-3">
+              <Stepper
+                label="Custom"
+                value={count()}
+                min={1}
+                max={MAX_IMAGE_COUNT}
+                onChange={(count) => updateDraft({ count })}
+              />
+            </div>
+          </Show>
         </div>
       )}
     </PickerChip>
