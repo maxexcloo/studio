@@ -16,7 +16,7 @@ import {
   useViews,
 } from "../../queries/views";
 import { Button } from "../../ui/button";
-import { askText, confirmAction } from "../../ui/dialogs";
+import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -63,8 +63,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const saved = () => mine()?.find((v) => v.id === c().saved);
   // The view Update saves to: the open one, or the one the filters have since moved away from.
   const updating = () => saved() ?? mine()?.find((v) => v.id === c().edited);
-  const taken = (names: { name: string }[] | null | undefined, but?: string) => (name: string) =>
-    name !== but && names?.some((x) => x.name === name) ? `${name} is already used.` : undefined;
   const noun = () => TABS[galleryPage(props.kind)].label;
   const total = () => {
     const v = c().view;

@@ -6,7 +6,7 @@ import { undoable } from "../../lib/undo";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
-import { askText, chooseModels } from "../../ui/dialogs";
+import { askText, chooseModels, taken } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, referenceFailed } from "../composer/draft";
 import type { useItemActions } from "./actions";
@@ -175,10 +175,7 @@ export function useCollectionItems() {
           title: "New Collection",
           label: "Name",
           action: "Create",
-          refuse: (name) =>
-            collections.isSuccess && collections.data?.some((c) => c.name === name)
-              ? `${name} is already used.`
-              : undefined,
+          refuse: taken(collections.data),
           run: (name) => void addTo.mutate({ name, media }).catch(noop),
         }),
     },
