@@ -173,7 +173,7 @@ export function Strip(props: {
               type="button"
               aria-label={`Show: ${LABELS[source()!]}`}
               title={LABELS[source()!]}
-              class="flex h-(--thumb) shrink-0 items-center gap-0.5 rounded-sm px-1.5 text-on-media outline-none hover:bg-on-media/10 focus-visible:ring-2 focus-visible:ring-on-media [&_svg]:size-4.5"
+              class="flex h-(--thumb) shrink-0 items-center gap-0.5 rounded-sm bg-chrome px-1.5 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media [&_svg]:size-4.5"
             >
               <Icon of={ICONS[source()!]} />
               <span
@@ -209,7 +209,7 @@ export function Strip(props: {
                 aria-label={j.status === "failed" ? "Failed Version" : "Version in Progress"}
                 title={j.status === "failed" ? "Failed Version" : undefined}
                 onClick={() => props.onRun(j)}
-                class="grid aspect-square h-(--thumb) shrink-0 place-items-center rounded-sm bg-on-media/10 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media"
+                class="grid aspect-square h-(--thumb) shrink-0 place-items-center rounded-sm bg-chrome text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media"
               >
                 <Show when={j.status === "failed"} fallback={<Spinner />}>
                   <Icon of={CircleAlert} class="text-danger" />
@@ -230,7 +230,8 @@ export function Strip(props: {
               aria-current={m.id === props.item.id ? "true" : undefined}
               class={[
                 "relative h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
-                { "ring-2 ring-brand": m.id === props.item.id },
+                // A dark hairline keeps each thumbnail clear of a light picture behind it.
+                m.id === props.item.id ? "ring-2 ring-brand" : "ring-1 ring-chrome",
               ]}
               style={{
                 background: placeholderOf(m),

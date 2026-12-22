@@ -119,9 +119,9 @@ export async function viewNew(page: Page, request: APIRequestContext, text = "A 
 /** Waits for the viewer's actions, which show once the item has loaded. */
 export const viewerReady = (page: Page) => expect(action(page, "Recreate")).toBeVisible();
 
-/** Runs one of the viewer's item actions: from the bar on desktop, through ⋯ on phones. */
+/** Runs one of the viewer's item actions: from its bar where that holds it, else through ⋯. */
 export async function viewerAction(page: Page, name: string) {
-  if (!isPhone(page)) return action(page, name).click();
+  if (await action(page, name).count()) return action(page, name).click();
   await action(page, "More").click();
   await pick(page, name);
 }
