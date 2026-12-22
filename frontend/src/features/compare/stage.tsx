@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { sound } from "../../lib/sound";
@@ -8,7 +8,8 @@ import type { Side as SideOf } from "./sides";
 
 /**
  * The sides in the chosen layout over one action bar for the selected side: the one last tapped,
- * else the first. Only a tapped side plays its sound.
+ * else the winner's, else the first, which it opens with in view. Only a tapped side plays its
+ * sound.
  */
 export function Stage(props: {
   sides: SideOf[];
@@ -19,8 +20,15 @@ export function Stage(props: {
   onRetry?: (s: SideOf) => Promise<unknown>;
 }) {
   const [tapped, setTapped] = createSignal<string>();
-  const selected = () => props.sides.find((s) => s.key === tapped()) ?? props.sides[0];
+  const selected = () =>
+    props.sides.find((s) => s.key === tapped()) ??
+    props.sides.find((s) => s.media && s.media.id === props.winnerId) ??
+    props.sides[0];
   const ids = () => props.sides.flatMap((s) => (s.media ? [s.media.id] : []));
+  let grid: HTMLDivElement | undefined;
+  onSettled(() =>
+    grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
+  );
   return (
     <>
       <div class="min-h-0 flex-1 overflow-y-auto px-2 md:px-4">
@@ -28,6 +36,7 @@ export function Stage(props: {
           when={props.layout === "split"}
           fallback={
             <div
+              ref={grid}
               class={
                 props.layout === "scroll"
                   ? "mx-auto flex max-w-3xl flex-col gap-4 p-1"

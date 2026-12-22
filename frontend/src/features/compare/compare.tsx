@@ -110,6 +110,7 @@ function Workspace(props: { id: number; back: () => void }) {
       differs().length ? `Differs in ${list(differs())}` : "",
       c().title && !differs().includes("Prompt") ? c().prompt : "",
       count(c().variants?.length ?? 0, "Variant"),
+      c().winnerId ? "Winner Picked" : "",
       c().archivedAt !== undefined ? "Archived" : c().status === "running" ? "Running" : "",
       c().seed ? `Seed ${c().seed}` : "",
     ]
