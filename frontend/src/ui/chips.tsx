@@ -72,6 +72,7 @@ export function Chip(props: {
         <KButton
           class="-mr-1 grid size-6 touch-target place-items-center rounded-full hover:bg-default"
           aria-label={props.removeLabel}
+          title={props.removeLabel}
           onClick={() => props.onRemove?.()}
         >
           <Icon of={X} class="size-3" />

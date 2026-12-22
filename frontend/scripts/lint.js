@@ -53,8 +53,13 @@ export default {
         return {
           JSXElement(node) {
             const open = node.openingElement;
-            const tag = open.name.type === "JSXIdentifier" && open.name.name;
-            if (tag !== "Button" && tag !== "button") return;
+            // Kobalte's own buttons too: `KButton` and a number field's `NumberField.DecrementTrigger`.
+            const tag =
+              open.name.type === "JSXMemberExpression" ? open.name.property.name : open.name.name;
+            if (
+              !["Button", "button", "KButton", "DecrementTrigger", "IncrementTrigger"].includes(tag)
+            )
+              return;
             const shown = node.children.filter((c) => !blank(c));
             if (!shown.length || !shown.every(icon)) return;
             const has = (name) =>
