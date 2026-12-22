@@ -35,6 +35,8 @@ export type Choices = Record<Facet, string[]> & {
   viewed: "" | "viewed" | "unviewed";
   comparison: "" | "compared" | "standalone";
   originals: boolean;
+  /** Lists each upscale as a tile of its own (View › Upscales as Items). */
+  upscales: boolean;
   length: Length;
   /** Columns across the grid, each device's own. */
   columns: Columns;
@@ -58,6 +60,7 @@ const fresh = (): Choices => ({
   viewed: "",
   comparison: "",
   originals: false,
+  upscales: false,
   length: "any",
   columns: [2],
   runSort: "newest",
@@ -91,6 +94,7 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "view" in patch ||
     "sort" in patch ||
     "columns" in patch ||
+    "upscales" in patch ||
     "runSort" in patch ||
     "similar" in patch
       ? {}

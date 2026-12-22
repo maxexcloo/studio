@@ -64,6 +64,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
     originals: c.originals ? "1" : undefined,
+    upscales: kind === "image" && c.upscales ? "1" : undefined,
     from: c.date ? String(since(c.date)) : undefined,
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,

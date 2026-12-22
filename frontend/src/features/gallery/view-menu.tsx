@@ -123,6 +123,18 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
+    ...(props.kind === "image"
+      ? [
+          {
+            divider: true,
+            label: "Upscales as Items",
+            description: "Lists each upscale as a tile of its own.",
+            toggle: true,
+            checked: c().upscales,
+            onSelect: () => choose(props.kind, { upscales: !c().upscales }),
+          },
+        ]
+      : []),
     // Rename, save and update A–Z, then the deletes on their own.
     ...(collection()
       ? [

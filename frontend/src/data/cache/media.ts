@@ -51,7 +51,8 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
   // Items asked for by ID list whatever the gallery leaves out, as the server lists them.
   const chosen = filter.id !== undefined;
   const checks = [
-    chosen || !item.hidden,
+    // An upscaled copy lists as an item where the list asks for them.
+    chosen || !item.hidden || (truthy(filter.upscales ?? "") && item.action === "upscale"),
     // Uploads list only when asked for, or in a set or a collection (the server's rule).
     chosen ||
       Boolean(filter.origin || filter.set || filter.collection) ||

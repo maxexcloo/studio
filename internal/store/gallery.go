@@ -32,6 +32,8 @@ type GalleryFilter struct {
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
+	// Upscales lists each upscaled copy an item holds as an item of its own, at the time it was made.
+	Upscales bool `json:"upscales,omitempty"`
 	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
@@ -217,7 +219,13 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	// The gallery indexes match these terms as written.
 	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = 0"}
 	args := []any{account}
-	if !filter.Chosen {
+	switch {
+	case filter.Chosen:
+	case filter.Upscales:
+		// A copy lists while the item that holds it does.
+		where = append(where, `(hidden = 0 OR (action = 'upscale' AND EXISTS (SELECT 1 FROM media p
+			WHERE p.id = media.parent_id AND p.hidden = 0 AND p.deleted_at IS NULL)))`)
+	default:
 		where = append(where, "hidden = 0")
 	}
 	add := func(clause string, values ...any) {

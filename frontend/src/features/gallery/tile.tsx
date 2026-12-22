@@ -121,7 +121,9 @@ export function Tile(props: {
     setTries(tries() + 1);
     setBroken(false);
   };
+  // An upscale listed as an item is told from its original by its mark, wherever it came from.
   const mark = () =>
+    (props.item.action === "upscale" ? ACTION_MARKS.upscale : undefined) ??
     ORIGIN_MARKS[props.item.origin] ??
     (props.item.action ? ACTION_MARKS[props.item.action] : undefined);
   return (
