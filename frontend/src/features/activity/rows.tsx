@@ -25,7 +25,13 @@ import {
   useRetrySmaller,
   useRunLocally,
 } from "../../queries/jobs";
-import { modelName, useCloudFallbacks, useModels, useModelTimes } from "../../queries/models";
+import {
+  modelName,
+  useCloudFallbacks,
+  useModelName,
+  useModels,
+  useModelTimes,
+} from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
@@ -113,7 +119,8 @@ function Lead(props: { job: StoreJob; place?: number }) {
  */
 export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; drag?: Drag }) {
   const now = useNow();
-  const models = useModels();
+  const models = useModels(),
+    named = useModelName();
   const previews = usePreviews(() => props.job.id);
   const cancel = useCancel(),
     retry = useRetry(),
@@ -139,7 +146,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     fallbacks.data?.find((f) => f.kind === "video")?.model;
   const place = () => (queued() ? props.ctx.line.get(job().id) : undefined);
   const model = () => models.data?.find((m) => m.id === job().model);
-  const name = () => modelName(models.data, job().model);
+  const name = () => named(job().model);
   const steps = () => job().requestSummary?.steps ?? model()?.capabilities.defaultSteps ?? 20;
   const loading = () => model()?.state === "loading";
   const retryIn = () => Math.max(0, Math.round(((job().retryAt ?? 0) - now()) / 1000));
@@ -273,6 +280,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           </span>
         }
         expanded={open()}
+        oneLine
         wrapMeta
         onOpen={() => props.ctx.toggle(job().id)}
         trailing={trailing()}

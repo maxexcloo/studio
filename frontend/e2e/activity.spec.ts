@@ -169,12 +169,11 @@ test.describe(() => {
       }),
     );
     const queue = await openActivity(page);
-    // A run's heading names it and its rows tell its jobs apart; a job of its own reads its prompt.
+    // A run's heading names it and its rows read what each makes, as a job of its own does.
     await expect(
       queue.getByText(/^Dream · Harbour · 2 Images · Fixture Image · 0 of 2 Done$/),
     ).toBeVisible();
-    await expect(queue.getByRole("button", { name: /^Image 2/ })).toBeVisible();
-    await expect(queue.getByText("Job 1", { exact: true })).toHaveCount(0);
+    await expect(queue.getByRole("button", { name: /^Job 2/ })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
   });
   test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {

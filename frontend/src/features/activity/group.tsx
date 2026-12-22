@@ -8,7 +8,7 @@ import {
   useGroupStop,
   usePauseGroup,
 } from "../../queries/jobs";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Group } from "../../ui/group";
@@ -35,25 +35,35 @@ export function RunGroup(props: {
   const held = () => props.ctx.held.includes(id());
   // A chat's run opens its chat.
   const chat = () => props.entry.jobs[0].origin === "chat" && props.entry.jobs[0].originRef;
-  const models = useModels();
-  // A run on one model names it here rather than on each of its jobs.
-  const title = () =>
-    [
-      runTitle(props.entry),
-      !props.entry.comparison && modelName(models.data, props.entry.jobs[0].model),
-      `${props.entry.done} of ${props.entry.total} Done`,
-      held() && "Paused",
-    ]
+  const named = useModelName();
+  // A run on one model names it here rather than on each of its jobs. What it is cuts off where the
+  // line is short; how far along it is always shows.
+  const what = () =>
+    [runTitle(props.entry), !props.entry.comparison && named(props.entry.jobs[0].model)]
       .filter(Boolean)
       .join(" · ");
+  const state = () =>
+    [`${props.entry.done} of ${props.entry.total} Done`, held() && "Paused"]
+      .filter(Boolean)
+      .join(" · ");
+  const title = () => (
+    <>
+      <span class="truncate">{what()}</span>
+      <span class="shrink-0 whitespace-pre"> · {state()}</span>
+    </>
+  );
   const has = (status: string) => props.entry.jobs.some((j) => j.status === status);
   return (
     <div data-order={props.drag?.at()}>
       <Group
         title={
-          <Show when={chat()} fallback={title()}>
+          <Show when={chat()} fallback={<span class="flex">{title()}</span>}>
             {(ref) => (
-              <a href={`/chat/${ref()}`} onClick={() => props.ctx.close()} class="hover:underline">
+              <a
+                href={`/chat/${ref()}`}
+                onClick={() => props.ctx.close()}
+                class="flex hover:underline"
+              >
                 {title()}
               </a>
             )}

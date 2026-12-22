@@ -34,6 +34,13 @@ export function useCloud<T, R = T>(
 }
 export const useCloudModels = () =>
   useCloud(cloudQueries.models, { data: null }, (models) => models.data ?? []);
+/** A model's name on everyday screens, Radiance's or the cloud's: nothing while unknown, never its ID. */
+export function useModelName() {
+  const local = useModels(),
+    cloud = useCloudModels();
+  return (id: string) =>
+    (local.data?.find((m) => m.id === id) ?? cloud.data?.find((m) => m.id === id))?.name ?? "";
+}
 export const useCloudUsage = () => useCloud(cloudQueries.usage, null);
 export const useCloudFallbacks = () =>
   useCloud(cloudQueries.fallbacks, { data: null }, (fallbacks) => fallbacks.data ?? []);
