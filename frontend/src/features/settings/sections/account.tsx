@@ -1,6 +1,7 @@
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
+import { firstLine, recordLine } from "../../../lib/record-line";
 import { touchOnly } from "../../../lib/viewport";
 import { useForgetRecent, usePromptCount } from "../../../queries/composer";
 import {
@@ -45,15 +46,19 @@ export default function Account() {
         <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
           <Row
             label="Enhance Prompts"
-            hint="Rewrite prompts with the model's guide before they run, unless the composer picks otherwise."
+            hint="Rewrite each prompt to suit its model before it runs. AI Tools in the composer can change it for one prompt."
             stack
           >
             <Select
               label="Enhance Prompts"
               value={enhance.fallback()}
               options={[
-                ...LEVELS.map((l) => ({ value: l.id, label: l.name })),
-                ...enhance.others().map((s) => ({ value: s.id, label: s.name })),
+                ...LEVELS.map((l) => ({ value: l.id, label: l.name, description: l.hint })),
+                ...enhance.others().map((s) => ({
+                  value: s.id,
+                  label: s.name,
+                  description: recordLine(s.description, firstLine(s.instruction)),
+                })),
               ]}
               onChange={(value) => save.mutate({ enhance: value })}
             />
@@ -65,7 +70,7 @@ export default function Account() {
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
         />
-        <Row label="Recent Prompts">
+        <Row label="Recent Prompts" hint="How many are kept. Clearing leaves pinned ones.">
           <span class="text-sm text-muted tabular-nums">{recent.data?.count}</span>
           <Button
             size="sm"
@@ -87,6 +92,7 @@ export default function Account() {
         <Show when={!touchOnly}>
           <SwitchRow
             label="Enter to Generate"
+            hint="Enter generates and Shift+Enter starts a new line."
             checked={preferences.data?.enterToGenerate ?? true}
             onChange={(enterToGenerate) => save.mutate({ enterToGenerate })}
           />
