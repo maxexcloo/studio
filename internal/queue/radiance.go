@@ -44,12 +44,16 @@ func cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Mo
 	if err != nil {
 		return nil, err
 	}
-	var catalogue struct{ Data []radiance.Model }
+	var catalogue struct{ Data []json.RawMessage }
 	if err := json.Unmarshal(raw, &catalogue); err != nil {
 		return nil, err
 	}
 	cards := map[string]radiance.Model{}
-	for _, card := range catalogue.Data {
+	for _, raw := range catalogue.Data {
+		card := radiance.Model{Card: raw}
+		if err := json.Unmarshal(raw, &card); err != nil {
+			return nil, err
+		}
 		cards[card.ID] = card
 	}
 	return cards, nil
@@ -251,11 +255,7 @@ func nameNegative(request map[string]json.RawMessage, card radiance.Model) {
 		raw = request["true_cfg_scale"]
 	}
 	var guidance float64
-	off := 1.0
-	if card.Capabilities.ImageGuidanceOff != nil {
-		off = *card.Capabilities.ImageGuidanceOff
-	}
-	if json.Unmarshal(raw, &guidance) == nil && guidance > off {
+	if json.Unmarshal(raw, &guidance) == nil && guided(card, guidance) {
 		request["negative_prompt"] = json.RawMessage(`""`)
 	}
 }

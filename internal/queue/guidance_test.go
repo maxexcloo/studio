@@ -59,6 +59,7 @@ func TestGuidanceNamesANegativePrompt(t *testing.T) {
 		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"guidance_scale":3,"negative_prompt":"blur"}`, `"blur"`},
 		{`"image_negative_prompt":true,"image_guidance_off":1`, `{"guidance_scale":3}`, ``},
 		{`"image_generation":true`, `{"guidance_scale":3}`, `""`},
+		{`"image_negative_prompt":false`, `{"guidance_scale":3}`, ``},
 		{`"image_generation":true`, `{"prompt":"a"}`, ``},
 	} {
 		var card radiance.Model
