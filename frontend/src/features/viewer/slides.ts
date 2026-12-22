@@ -99,7 +99,6 @@ export function slideContent(
         e.content.slide?.isActive &&
         toast.error("This video couldn't be loaded.", {
           id: src,
-          duration: 10_000,
           action: {
             label: "Try Again",
             onClick: () => {
