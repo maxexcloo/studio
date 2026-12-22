@@ -339,6 +339,15 @@ func TestProgressListRemoveAndCancel(t *testing.T) {
 	noTemps(t, f.loras)
 }
 
+func TestFolders(t *testing.T) {
+	f := newFixture(t, MaxBytes, nil, nil)
+	folders, err := f.client.Folders(t.Context())
+	if err != nil || folders["lora-dir"] != f.loras || folders["model-dir"] != f.models ||
+		folders["radiance-config"] != filepath.Join(f.models, "radiance.yaml") {
+		t.Fatalf("folders = %v, %v", folders, err)
+	}
+}
+
 func TestKeyRequired(t *testing.T) {
 	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), civitaiFiles(t, content))
 	f.client.key = "wrong"

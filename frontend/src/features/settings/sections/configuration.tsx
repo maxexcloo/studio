@@ -53,7 +53,8 @@ const effective = (s: HttpapiAppSetting, agent: boolean) => {
   if (set) return text(s.value);
   if (s.default != null && s.default !== "" && !(Array.isArray(s.default) && !s.default.length))
     return `Default · ${text(s.default)}`;
-  // studio-agent beside Radiance keeps its own folders.
+  // studio-agent beside Radiance keeps its own folders, which one too old to report leaves unnamed.
+  if (s.effective) return `Default · ${s.effective}`;
   if (agent && s.key.startsWith("agent.")) return "From studio-agent";
   return "None";
 };
