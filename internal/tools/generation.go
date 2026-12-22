@@ -58,6 +58,7 @@ type generateArgs struct {
 	Title          string         `json:"title,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
 	Upscale        int            `json:"upscale,omitempty"`
+	DryRun         bool           `json:"dry_run,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
@@ -66,7 +67,7 @@ const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewr
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
-"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, or to pick by tier; name a model only when the user asks for it."},
+"models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
@@ -76,8 +77,8 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "song":{"type":"integer","description":"A gallery audio ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
-"resolution":{"enum":["480p","720p","1080p"],"description":"A video's scale."},
-
+"resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"A video's scale, or an image larger than the default, only where the model makes it natively."},
+"dry_run":{"type":"boolean","description":"Check the call and return what it would queue, without queueing."},
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution. An image stays within its model's maxPixels and sizeMultiple from models."},
 "seconds":{"type":"number","minimum":0,"description":"Video length in seconds, within the clip lengths models lists for the model."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
@@ -93,13 +94,17 @@ func (s services) generationTools() map[string]plugin.Tool {
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
+"set":{"type":"integer","description":"Instead of ids: a result set's ID, to run each of its items again, one result each."},
+"only":{"enum":["hidden"],"description":"set: only its hidden items."},
+"add":{"type":"string","description":"Text to add to the end of each item's prompt."},
+"swap":{"type":"object","additionalProperties":false,"description":"Replace from with to in each item's prompt.","properties":{"from":{"type":"string"},"to":{"type":"string"}},"required":["from","to"]},
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
 "prompt":{"type":"string","description":"A revised finished prompt."},
 "model":{"type":"string","description":"Recreate on another model."},
 "kind":{"enum":["image","video"],"description":"What the other model makes."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results per item for this request; omit to keep each item's own."},
-"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, `"ids"`),
-			Description: "Run gallery items again: with a new seed, the same seed, a revised prompt, on another model, or as a reference image."},
+"settings":{"type":"object","description":"Settings to change, by Studio's names: steps, guidance, negative, seed, size, seconds, count, sampler, scheduler, quality, background, loras as [{name, strength}]."},`+enhanceSchema, ""),
+			Description: "Run gallery items, or a whole result set, again: with a new seed, the same seed, a revised or adjusted prompt, on another model, or as a reference image."},
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
@@ -148,6 +153,11 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if err != nil {
 			return nil, err
 		}
+		if len(args.LoRAs) > 0 {
+			if model, err = s.loraModel(ctx, a, kind, args.Tier, model, args.LoRAs); err != nil {
+				return nil, err
+			}
+		}
 		models, switched = []string{model}, moved
 	}
 	cards := map[string]queue.Capabilities{}
@@ -179,12 +189,20 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	jobs := []store.Job{}
 	results := 0
 	var dropped []string
+	type planned struct {
+		Model   string `json:"model"`
+		Size    string `json:"size,omitempty"`
+		Jobs    int    `json:"jobs"`
+		Results int    `json:"results"`
+	}
+	plan := []planned{}
 	for _, model := range models {
 		settings, left, err := s.requestSettings(ctx, args, model, cards[model])
 		if err != nil {
 			return nil, err
 		}
 		dropped = append(dropped, left...)
+		plan = append(plan, planned{Model: model, Size: settings.Size, Jobs: -len(jobs), Results: -results})
 		kind, provider := args.Kind, queue.ReusedProvider(args.Kind, model)
 		if provider != store.ProviderCloud {
 			if err := s.fitLoRAs(ctx, model, settings.LoRAs); err != nil {
@@ -225,9 +243,18 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				results += n
 			}
 		}
+		plan[len(plan)-1].Jobs += len(jobs)
+		plan[len(plan)-1].Results += results
 	}
 	if len(jobs) > maxToolJobs || results > maxToolResults {
 		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results, so queue the rest in further calls", len(jobs), results, maxToolJobs, maxToolResults))
+	}
+	if args.DryRun {
+		out := map[string]any{"dryRun": true, "plan": plan}
+		if len(dropped) > 0 {
+			out["dropped"] = dropped
+		}
+		return out, nil
 	}
 	key := fmt.Sprintf("%p/%d/%s/%s", s.Store, a.ID, queue.Run(ctx), raw)
 	if earlier, ok := recentGenerates.get(key); ok {
@@ -342,6 +369,36 @@ func promptProblem(prompts []string) string {
 	return ""
 }
 
+// loraModel is the chosen model when it lists every named LoRA or runs in the cloud, else the
+// kind's model that lists them all, of the tier when one is asked for, as firstFit prefers. The
+// chosen one stays when none does, for fitLoRAs to say why.
+func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, chosen string, loras []loraArgument) (string, error) {
+	edit := kind == "edit"
+	if edit {
+		kind = "image"
+	}
+	takes := func(model string) bool {
+		listed, ok := s.loraIDs(ctx, model)
+		return ok && !slices.ContainsFunc(loras, func(l loraArgument) bool { return !slices.Contains(listed, l.Name) })
+	}
+	if queue.ReusedProvider(kind, chosen) == store.ProviderCloud || takes(chosen) {
+		return chosen, nil
+	}
+	entries, err := s.catalogue(ctx, a, kind)
+	if err != nil {
+		return "", err
+	}
+	entries = slices.DeleteFunc(entries, func(e modelEntry) bool {
+		return e.ID == chosen || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != tier || !takes(e.ID)
+	})
+	proven, err := s.Store.Proven(ctx, kind)
+	if err != nil {
+		return "", err
+	}
+	model, _ := firstFit(entries, proven)
+	return cmp.Or(model, chosen), nil
+}
+
 // recentGenerates answers a generate call repeated within two minutes in the same run, as a client
 // retrying a call it thinks failed does, with the jobs the first one queued; a chat's next turn
 // asking for the same again queues it again.
@@ -375,6 +432,20 @@ func (r *recentCalls) put(key string, result map[string]any) {
 	r.calls[key] = recentCall{time.Now(), result}
 }
 
+// loraIDs are the LoRAs Radiance lists for a model, and whether it could list them.
+func (s services) loraIDs(ctx context.Context, model string) ([]string, bool) {
+	raw, err := s.Radiance.LoRAs(ctx, model)
+	var list struct{ Data []struct{ ID string } }
+	if err != nil || json.Unmarshal(raw, &list) != nil {
+		return nil, false
+	}
+	ids := make([]string, len(list.Data))
+	for i, l := range list.Data {
+		ids[i] = l.ID
+	}
+	return ids, true
+}
+
 // fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says
 // don't apply to it, alone or together, naming them so the assistant can choose again from the
 // loras tool.
@@ -383,15 +454,14 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 		return nil
 	}
 	// A model Radiance can't list LoRAs for now is left to Radiance to judge once queued.
-	raw, err := s.Radiance.LoRAs(ctx, model)
-	var list struct{ Data []struct{ ID string } }
-	if err != nil || json.Unmarshal(raw, &list) != nil {
+	loraIDs, ok := s.loraIDs(ctx, model)
+	if !ok {
 		return nil
 	}
 	var missing, misfits []string
 	for _, lora := range loras {
 		switch {
-		case !slices.ContainsFunc(list.Data, func(a struct{ ID string }) bool { return a.ID == lora.Name }):
+		case !slices.Contains(loraIDs, lora.Name):
 			missing = append(missing, lora.Name)
 		default:
 			if fits, known := s.Radiance.LoRAFits(ctx, model, lora.Name); known && !fits {
@@ -404,10 +474,6 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 		var models struct{ Data []struct{ ID string } }
 		if raw, err := s.Radiance.Models(ctx); err == nil {
 			_ = json.Unmarshal(raw, &models)
-		}
-		loraIDs := make([]string, len(list.Data))
-		for i, l := range list.Data {
-			loraIDs[i] = l.ID
 		}
 		for _, name := range missing {
 			if slices.ContainsFunc(models.Data, func(m struct{ ID string }) bool { return m.ID == name }) {
@@ -509,6 +575,10 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if args.Scheduler != "" {
 		settings.Scheduler = args.Scheduler
 	}
+	// The cloud names an image's scale itself.
+	if imageTier(args.Resolution) > 0 && queue.ReusedProvider(args.Kind, model) == store.ProviderCloud {
+		settings.Resolution, args.Resolution = strings.ToUpper(args.Resolution), ""
+	}
 	switch {
 	case args.Size != "":
 		if w, h := radiance.Size(args.Size); w <= 0 || h <= 0 {
@@ -564,15 +634,38 @@ func sizeFor(args generateArgs, card queue.Capabilities) (string, error) {
 		ratio = float64(width) / float64(height)
 	}
 	area := card.Area()
-	switch args.Resolution {
-	case "480p", "720p", "1080p":
+	side := imageTier(args.Resolution)
+	switch {
+	case side > 0 && args.Kind == "image":
+		// A card that names no limit makes its default size, else about a megapixel.
+		native := max(card.MaxPixels, area)
+		if side*side > native {
+			offered := []string{}
+			for _, tier := range []string{"1K", "2K", "4K"} {
+				if n := imageTier(tier); n*n <= native {
+					offered = append(offered, tier)
+				}
+			}
+			return "", invalid("this model doesn't make " + strings.ToUpper(args.Resolution) + " natively; choose " + strings.Join(offered, " or ") + ", or leave resolution out")
+		}
+		area = side * side
+	case args.Resolution == "480p" || args.Resolution == "720p" || args.Resolution == "1080p":
 		short, _ := strconv.Atoi(strings.TrimSuffix(args.Resolution, "p"))
 		area = int(float64(short*short) * max(ratio, 1/ratio))
-	case "":
-	default:
-		return "", invalid("choose a video resolution of 480p, 720p or 1080p")
+	case args.Resolution != "":
+		return "", invalid("choose a video resolution of 480p, 720p or 1080p, or an image's of 1K, 2K or 4K")
 	}
 	return card.Fit(ratio, area), nil
+}
+
+// imageTier is the side of the square canvas an image resolution names: 1024 for 1K, 2048 for 2K
+// and 4096 for 4K, else 0.
+func imageTier(resolution string) int {
+	switch strings.ToUpper(resolution) {
+	case "1K", "2K", "4K":
+		return 1024 * int(resolution[0]-'0')
+	}
+	return 0
 }
 
 type modelEntry struct {
@@ -1081,6 +1174,10 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Count    int            `json:"count"`
 		Settings store.Settings `json:"settings"`
 		Enhance  string         `json:"enhance"`
+		Set      int64          `json:"set"`
+		Only     string         `json:"only"`
+		Add      string         `json:"add"`
+		Swap     *struct{ From, To string }
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -1089,7 +1186,56 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 	if args.Model, err = Model(ctx, s.Services, a, args.Kind, args.Model); err != nil {
 		return nil, err
 	}
+	if args.Set != 0 {
+		if len(args.IDs) > 0 || args.Only != "" && args.Only != "hidden" {
+			return nil, invalid("give ids or a set, and only hidden or nothing")
+		}
+		filter := store.GalleryFilter{Set: args.Set}
+		if args.Only == "hidden" {
+			filter.Verdict = "hide"
+		}
+		items, err := s.Store.Gallery(ctx, a.ID, filter, nil, queue.MaxReuse+1)
+		if err != nil {
+			return nil, err
+		}
+		if len(items) == 0 || len(items) > queue.MaxReuse {
+			return nil, invalid(fmt.Sprintf("that set has %d such items; reuse runs 1 to %d, so name ids instead", len(items), queue.MaxReuse))
+		}
+		for _, item := range items {
+			args.IDs = append(args.IDs, item.ID)
+		}
+		args.Count = cmp.Or(args.Count, 1)
+	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings, Enhance: args.Enhance}
+	if args.Swap != nil {
+		if args.Swap.From == "" {
+			return nil, invalid("give swap a from")
+		}
+		from, found := regexp.MustCompile("(?i)"+regexp.QuoteMeta(args.Swap.From)), false
+		for _, id := range args.IDs {
+			item, err := s.Store.Media(ctx, a.ID, id)
+			if err != nil {
+				return nil, err
+			}
+			if args.Prompt != nil {
+				item.Prompt = *args.Prompt
+			}
+			found = found || from.MatchString(item.Prompt)
+		}
+		if !found {
+			return nil, invalid("no prompt has " + strconv.Quote(args.Swap.From))
+		}
+		r.Change = func(prompt string) string { return from.ReplaceAllLiteralString(prompt, args.Swap.To) }
+	}
+	if add := strings.TrimSpace(args.Add); add != "" {
+		swap := r.Change
+		r.Change = func(prompt string) string {
+			if swap != nil {
+				prompt = swap(prompt)
+			}
+			return strings.TrimRight(prompt, " ,.;\n") + ", " + add
+		}
+	}
 	switch args.Mode {
 	case "", "again":
 	case "same_seed":

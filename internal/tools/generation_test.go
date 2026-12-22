@@ -32,6 +32,9 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 		{generateArgs{Kind: "image", Aspect: "Portrait"}, queue.Capabilities{}, "832x1248"},
 		{generateArgs{Kind: "image", Aspect: "wide"}, queue.Capabilities{}, "1248x832"},
 		{generateArgs{Kind: "image", Aspect: "square"}, queue.Capabilities{DefaultSize: "1728x1152"}, "1408x1408"},
+		// An image tier is the canvas the model makes natively.
+		{generateArgs{Kind: "image", Resolution: "1K"}, queue.Capabilities{}, "1024x1024"},
+		{generateArgs{Kind: "image", Aspect: "16:9", Resolution: "2k"}, queue.Capabilities{MaxPixels: 2048 * 2048}, "2720x1536"},
 	} {
 		got, err := sizeFor(c.args, c.card)
 		if err != nil || got != c.want {
@@ -40,6 +43,9 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 	}
 	if _, err := sizeFor(generateArgs{Kind: "image", Resolution: "4K"}, queue.Capabilities{}); err == nil {
 		t.Error("an image resolution beyond the card's canvas was accepted")
+	}
+	if _, err := sizeFor(generateArgs{Kind: "image", Resolution: "2K"}, queue.Capabilities{MaxPixels: 1536 * 1536}); err == nil || !strings.Contains(err.Error(), "choose 1K") {
+		t.Errorf("a tier the model doesn't make natively: %v", err)
 	}
 }
 

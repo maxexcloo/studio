@@ -56,6 +56,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
 "action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage; export: a ZIP download link."},
+"show":{"enum":["original","upscale"],"description":"get: each item's original, or its upscale, in its place."},
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
@@ -65,7 +66,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "notes":{"type":"string","description":"details: the new notes."},
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
-"at":{"type":"number","description":"save_frame: seconds into the video."},
+"at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
 			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame or edit a video."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
@@ -255,6 +256,7 @@ type galleryArgs struct {
 	Review string   `json:"review"`
 	At     *float64 `json:"at"`
 	Edit   string   `json:"edit"`
+	Show   string   `json:"show"`
 }
 
 func selection(ids []int64) error {
@@ -297,8 +299,23 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		}
 		return out, err
 	case "get":
+		if args.Show != "" && args.Show != "original" && args.Show != "upscale" {
+			return nil, invalid("show original or upscale")
+		}
 		return each(args.IDs, func(id int64) (any, error) {
 			item, err := s.Store.Media(ctx, a.ID, id)
+			switch {
+			case err != nil:
+			case args.Show == "upscale" && item.Action != "upscale":
+				if item.UpscaleID == nil {
+					return nil, plugin.ToolError{Message: "This item has no upscale"}
+				}
+				item, err = s.Store.Media(ctx, a.ID, *item.UpscaleID)
+			case args.Show == "original":
+				for err == nil && item.Action == "upscale" && item.ParentID != nil {
+					item, err = s.Store.Media(ctx, a.ID, *item.ParentID)
+				}
+			}
 			return plugin.MediaLinks(item), err
 		})
 	}
@@ -415,13 +432,17 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 			edited, err := s.Media.EditVideo(ctx, item, args.Edit)
 			return plugin.MediaLinks(edited), err
 		}
-		if args.At == nil {
-			return nil, invalid("give at, in seconds into the video")
+		// A position before the start reads the last frame.
+		at := -1.0
+		if args.At != nil {
+			at = *args.At
+		} else if item.Kind != "video" {
+			return nil, plugin.ToolError{Message: media.ErrNoVideo.Error()}
 		}
-		if err := media.CheckFrame(item, *args.At); err != nil {
+		if err := media.CheckFrame(item, max(at, 0)); err != nil {
 			return nil, plugin.ToolError{Message: err.Error()}
 		}
-		frame, err := s.Media.SaveFrame(ctx, item, *args.At)
+		frame, err := s.Media.SaveFrame(ctx, item, at)
 		return plugin.MediaLinks(frame), err
 	}
 	return nil, invalid("unknown gallery action")

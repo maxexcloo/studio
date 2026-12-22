@@ -1,6 +1,7 @@
 package compare
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 	"github.com/maxexcloo/studio/internal/tools"
 )
@@ -21,7 +23,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "kind":{"enum":["image","video"],"description":"What the variant makes."},
 "provider":{"enum":["radiance","cloud"],"description":"Where it runs; radiance when omitted."},
 "model":{"type":"string","description":"The model ID."},
-"settings":{"type":"object","description":"The variant's settings by Studio's names, such as steps, guidance, negative, seed, size, seconds, count, sampler, loras as [{name, strength}] and its own prompt."}},"required":["kind","model"]}`
+"settings":{"type":"object","description":"The variant's settings by Studio's names, such as steps, guidance, negative, seed, size, seconds, count, sampler, loras as [{name, strength}] and its own prompt."}}}`
 	id := `"id":{"type":"integer","description":"The comparison."}`
 	return map[string]plugin.Tool{
 		"comparisons": {Title: "Comparisons", Call: s.toolCall("list", "get"), InputSchema: plugin.Schema(`
@@ -33,7 +35,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["run","again"],"description":"run a new comparison, or run one again."},
 "title":{"type":"string","description":"run: a title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},
-"source":{"type":"integer","description":"run: the gallery item this comparison starts from."},
+"source":{"type":"integer","description":"run: the gallery item this comparison starts from, whose prompt, kind, model and settings fill in what the variants leave out."},
 "vary":{"type":"object","additionalProperties":false,"description":"run: one base run that changes along one axis.","properties":{
 "axis":{"enum":["seed","prompt","size","model","strength"],"description":"What changes."},
 "base":`+variant+`,
@@ -41,6 +43,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
 "variants":{"type":"array","minItems":2,"maxItems":26,"items":`+variant+`,"description":"run: each variant spelt out, instead of vary."},
 "media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
+"choices":{"type":"array","items":{"type":"string"},"minItems":2,"description":"again: only these variants, by letter."},
 `+id+``, `"action"`),
 			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again. Star or hide a variant with the gallery tools."},
 	}
@@ -63,6 +66,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		ID       int64          `json:"id"`
 		Query    string         `json:"query"`
 		Media    []int64        `json:"media"`
+		Choices  []string       `json:"choices"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -80,6 +84,19 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 				return nil, plugin.ToolError{Message: "Give 2 to 26 distinct gallery images, without variants, vary or source"}
 			}
 			return out, err
+		}
+		if args.Source != nil {
+			item, err := s.Store.Media(ctx, a.ID, *args.Source)
+			if err != nil {
+				return nil, err
+			}
+			args.Prompt = cmp.Or(strings.TrimSpace(args.Prompt), item.Prompt)
+			if args.Vary != nil {
+				inherit(&args.Vary.Base, item)
+			}
+			for i := range args.Variants {
+				inherit(&args.Variants[i], item)
+			}
 		}
 		// A model the assistant named is refused here unless Radiance serves it.
 		named := args.Variants
@@ -105,7 +122,42 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	case "get":
 		return plugin.Invoke(ctx, s.detail, a, http.MethodGet, "/", values, nil)
 	case "again":
-		return plugin.Invoke(ctx, s.again, a, http.MethodPost, "/", values, nil)
+		if len(args.Choices) == 0 {
+			return plugin.Invoke(ctx, s.again, a, http.MethodPost, "/", values, nil)
+		}
+		input, err := s.template(ctx, a.ID, args.ID)
+		if err != nil {
+			return nil, err
+		}
+		var chosen []variantInput
+		for i, variant := range input.Variants {
+			if slices.ContainsFunc(args.Choices, func(c string) bool { return strings.EqualFold(strings.TrimSpace(c), string(rune('A'+i))) }) {
+				chosen = append(chosen, variant)
+			}
+		}
+		if len(chosen) < 2 {
+			return nil, plugin.ToolError{Message: "Choose two or more of the comparison's letters"}
+		}
+		input.Variants = chosen
+		return s.create(ctx, a, input, &args.ID)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+}
+
+// inherit fills in what a variant leaves out from the item its comparison starts from: the item's
+// kind and model, and on that model its settings under the variant's own, one result each.
+func inherit(variant *variantInput, item store.Media) {
+	if variant.Model == "" {
+		variant.Kind, variant.Model, variant.Provider = item.Kind, item.Model, queue.ReusedProvider(item.Kind, item.Model)
+	}
+	if variant.Kind != item.Kind || variant.Model != item.Model {
+		return
+	}
+	merged := store.JobInput{Settings: item.Settings}
+	merged.Served, merged.Sent, merged.SentNegative, merged.Count = "", "", "", nil
+	merged.LoRAs, merged.References = slices.Clone(item.Settings.LoRAs), slices.Clone(item.Settings.References)
+	// The variant holds only the settings it set, so decoding them over the item's replaces those.
+	if own, err := json.Marshal(variant.Settings); err == nil && json.Unmarshal(own, &merged) == nil {
+		variant.Settings = merged
+	}
 }

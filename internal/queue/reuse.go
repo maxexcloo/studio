@@ -24,6 +24,8 @@ type Reuse struct {
 	Count     int            `json:"count,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
+	// Change, when set, turns each item's prompt into the one that runs.
+	Change func(prompt string) string `json:"-"`
 }
 
 // MaxReuse caps the items one reuse request names.
@@ -50,6 +52,9 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	}
 	if r.Prompt != nil {
 		prompt = *r.Prompt
+	}
+	if r.Change != nil {
+		prompt = r.Change(prompt)
 	}
 	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
 		return store.Job{}, ErrInvalidJob
