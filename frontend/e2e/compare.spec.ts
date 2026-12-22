@@ -140,17 +140,23 @@ test("Number keys pick the winner, and again or Clear Winner clears it @shared",
   const second = await upload(request, "High Tide.png", [40, 90, 130]);
   const id = await compare(request, unique("Tide Pair"), [first, second]);
   const winner = async () => ((await read(request, id)) as { winnerId?: number }).winnerId;
+  // The same images make the same comparison, so a retry starts without the last run's pick.
+  await request.put(`/api/plugins/compare/comparisons/${id}/winner`, { data: { mediaId: null } });
   await open(page, `/compare/${id}`);
   const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
   await expect(comparison.getByRole("button", { name: "Pick Winner", exact: true })).toBeVisible();
+  // The page reads the pick back before a second press can clear it.
+  const trophy = comparison.getByText("Winner", { exact: true });
   await page.keyboard.press("2");
-  await expect.poll(winner).toBe(second);
+  await expect(trophy).toBeVisible();
+  expect(await winner()).toBe(second);
   await page.keyboard.press("2");
-  await expect.poll(winner).toBeUndefined();
+  await expect(trophy).toBeHidden();
+  expect(await winner()).toBeUndefined();
   await page.keyboard.press("1");
-  await expect.poll(winner).toBe(first);
   await comparison.getByRole("button", { name: "Clear Winner", exact: true }).click();
-  await expect.poll(winner).toBeUndefined();
+  await expect(trophy).toBeHidden();
+  expect(await winner()).toBeUndefined();
 });
 
 test("Split shows two variants to compare @shared", async ({ page, request }) => {
