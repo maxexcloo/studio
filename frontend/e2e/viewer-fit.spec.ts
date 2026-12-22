@@ -96,7 +96,7 @@ test("An image opened from its tile zooms straight to its place between the bars
   expect(targets.length, targets.join("\n")).toBeLessThanOrEqual(2);
 });
 
-test("A video opens whole above its controls, at larger sizes too @shared", async ({
+test("A video opens whole between the bars with its controls, at larger sizes too @shared", async ({
   page,
   request,
 }) => {

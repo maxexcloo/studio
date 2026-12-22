@@ -97,8 +97,7 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
         video={v}
         muted={sound.muted}
         onMute={(muted) => saveSound({ muted })}
-        seek
-        class="absolute inset-x-0 bottom-0 bg-linear-to-t from-shade/50 to-transparent px-1 text-on-media"
+        class="right-3 bottom-8"
       />
     </>
   );
