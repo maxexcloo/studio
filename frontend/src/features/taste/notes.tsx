@@ -24,13 +24,16 @@ export function Notes(props: { notes: TasteNote[] }) {
     <Group
       title="Notes"
       hint="What you or Chat noted about your taste. Where Taste applies, Dream reads the latest two and Chat the latest five."
-      action={
-        <Button size="sm" variant="secondary" onClick={() => write()}>
-          New Note
-        </Button>
-      }
     >
-      <Preview items={props.notes} fallback={<Empty>Nothing yet.</Empty>}>
+      <Preview
+        items={props.notes}
+        fallback={<Empty>Nothing yet.</Empty>}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => write()}>
+            New Note
+          </Button>
+        }
+      >
         {(note) => (
           <Row label={note.text} hint={dayLabel(note.createdAt)}>
             <Button

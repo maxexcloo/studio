@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
-import { count, dayLabel, long, resets } from "../../../lib/format";
+import { dayLabel, long, resets } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
@@ -10,22 +10,33 @@ import { queryClient } from "../../../queries/client";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Empty } from "../../../ui/empty";
-import { Group } from "../../../ui/group";
+import { Group, PageControls } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { Meter } from "../../../ui/progress";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Select } from "../../../ui/select";
 import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
+import { StatTable } from "../../../ui/stat-table";
 import { originName } from "../../gallery/origins";
 
 type Sort = "failed" | "name" | "results" | "time";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "failed", label: "Failed", order: ["Most First", "Fewest First"] }],
-  [{ value: "time", label: "GPU Time", order: ["Longest First", "Shortest First"] }],
+  [
+    {
+      value: "time",
+      label: "GPU Time",
+      order: ["Longest First", "Shortest First"],
+    },
+  ],
   [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
-  [{ value: "results", label: "Results", order: ["Most First", "Fewest First"] }],
+  [
+    {
+      value: "results",
+      label: "Results",
+      order: ["Most First", "Fewest First"],
+    },
+  ],
 ];
 const KINDS: Record<string, string> = {
   audio: "Audio",
@@ -33,6 +44,9 @@ const KINDS: Record<string, string> = {
   upscale: "Upscales",
   video: "Videos",
 };
+
+/** A count, or nothing for none. */
+const number = (n: number) => (n ? n.toLocaleString("en-AU") : undefined);
 
 const [sorting, setSorting] = persisted("settings-usage-sort", {
   by: "results" as Sort,
@@ -94,7 +108,6 @@ export default function Usage() {
     }[sorting.by]();
     return sorting.descending ? sorted.reverse() : sorted;
   });
-  const most = () => Math.max(1, ...rows().map((r) => r.outputs));
   const origins = createMemo(() => {
     const by = new Map<string, { outputs: number; failed: number }>();
     for (const u of usage.data ?? []) {
@@ -112,8 +125,45 @@ export default function Usage() {
   });
   return (
     <>
-      <div class="flex items-center justify-between gap-2">
+      <PageControls
+        end={
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              void usage.refetch();
+              for (const q of [cloudQueries.credits(), cloudQueries.usage()])
+                void queryClient.refetchQueries({ queryKey: q.queryKey });
+            }}
+          >
+            <Icon of={RefreshCw} />
+            Refresh
+          </Button>
+        }
+      >
+        <Segmented
+          label="Period"
+          value={days()}
+          onChange={setDays}
+          options={["7", "30", "90"].map((value) => ({
+            value,
+            label: `${value} Days`,
+          }))}
+        />
+        <Select
+          label="Account"
+          value={owner()}
+          options={[
+            { value: "", label: "Everyone" },
+            ...sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
+              value: String(a.id),
+              label: a.name,
+            })),
+          ]}
+          onChange={setOwner}
+        />
         <SortMenu
+          labelled
           groups={SORTS}
           value={sorting.by}
           onChange={(by) => setSorting({ by })}
@@ -121,92 +171,37 @@ export default function Usage() {
           onDescending={(descending) => setSorting({ descending })}
           fallback="results"
         />
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            void usage.refetch();
-            for (const q of [cloudQueries.credits(), cloudQueries.usage()])
-              void queryClient.refetchQueries({ queryKey: q.queryKey });
-          }}
-        >
-          <Icon of={RefreshCw} />
-          Refresh
-        </Button>
-      </div>
-      <Group
-        title="By Model"
-        action={
-          <Segmented
-            label="Period"
-            value={days()}
-            onChange={setDays}
-            options={["7", "30", "90"].map((value) => ({
-              value,
-              label: <span class="whitespace-nowrap">{value} Days</span>,
-            }))}
-          />
-        }
-      >
-        <Row label="Account" hint="Whose work By Model and By Origin count." stack>
-          <Select
-            label="Account"
-            value={owner()}
-            options={[
-              { value: "", label: "Everyone" },
-              ...sortedBy(admin.data?.accounts, (a) => a.name).map((a) => ({
-                value: String(a.id),
-                label: a.name,
-              })),
-            ]}
-            onChange={setOwner}
-          />
-        </Row>
-        <For
-          each={rows()}
-          keyed={(r) => `${r.kind}\n${r.model}`}
-          fallback={<Empty>No results in this period.</Empty>}
-        >
-          {(r) => (
-            <div class="space-y-1.5 py-3">
-              <div class="flex justify-between gap-3 text-sm">
-                <span class="min-w-0">
-                  <span class="block truncate">{modelName(models.data, r().model)}</span>
-                  <span class="block truncate text-xs text-muted tabular-nums">
-                    {KINDS[r().kind] ?? r().kind}
-                    {r().ms ? ` · ${long(r().ms)} GPU` : ""}
-                  </span>
-                </span>
-                <span class="shrink-0 text-muted tabular-nums">
-                  {count(r().outputs, "result")}
-                  {r().marked ? ` · ${Math.round((r().starred / r().marked) * 100)}% liked` : ""}
-                  {r().failed ? ` · ${r().failed} failed` : ""}
-                </span>
-              </div>
-              <Meter
-                label={`${modelName(models.data, r().model)} ${KINDS[r().kind] ?? r().kind} Results`}
-                value={r().outputs}
-                max={most()}
-              />
-            </div>
-          )}
-        </For>
+      </PageControls>
+      <Group title="By Model" empty={!rows().length && "No results in this period."}>
+        <StatTable
+          rows={rows().map((r) => ({
+            key: `${r.kind}\n${r.model}`,
+            name: modelName(models.data, r.model),
+            flag: KINDS[r.kind] ?? r.kind,
+            stats: [
+              ["Results", number(r.outputs)],
+              ["Liked", r.marked ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
+              ["Failed", number(r.failed)],
+              ["GPU Time", r.ms ? long(r.ms) : undefined],
+            ],
+          }))}
+        />
       </Group>
       <Show when={origins().length}>
         <Group
           title="By Origin"
           hint="Where the work was started, such as the composer, Chat or Dream."
         >
-          <For each={origins()} keyed={(o) => o.origin}>
-            {(o) => (
-              <Row label={originName(o().origin)}>
-                <span class="text-sm text-muted tabular-nums">
-                  {count(o().outputs, "result")}
-                  {o().failed ? ` · ${o().failed} failed` : ""}
-                </span>
-              </Row>
-            )}
-          </For>
+          <StatTable
+            rows={origins().map((o) => ({
+              key: o.origin,
+              name: originName(o.origin),
+              stats: [
+                ["Results", number(o.outputs)],
+                ["Failed", number(o.failed)],
+              ],
+            }))}
+          />
         </Group>
       </Show>
       <Show when={hasPlugin(me, "cloud")}>

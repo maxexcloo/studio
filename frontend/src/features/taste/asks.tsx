@@ -2,7 +2,6 @@ import type { TasteAsk } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useDismissAsk } from "../../queries/taste";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { Row } from "../../ui/row";
 
@@ -10,8 +9,8 @@ import { Row } from "../../ui/row";
 export function Asks(props: { title: string; hint: string; asks: TasteAsk[] }) {
   const dismiss = useDismissAsk();
   return (
-    <Group title={props.title} hint={props.hint}>
-      <Preview items={props.asks} fallback={<Empty>Nothing yet.</Empty>}>
+    <Group title={props.title} hint={props.hint} empty={!props.asks.length && "Nothing yet."}>
+      <Preview items={props.asks}>
         {(ask) => (
           <Row label={ask.phrase} hint={`Learnt from ${count(ask.count, "request")}`}>
             <Button

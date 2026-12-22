@@ -5,7 +5,6 @@ import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -56,8 +55,8 @@ function RefMenu(props: { kind: string; id: string; onAdd: Add }) {
 export function Learnt(props: { title: string; traits: TasteTrait[]; hint?: string; onAdd: Add }) {
   const name = useRefName();
   return (
-    <Group title={props.title} hint={props.hint}>
-      <Preview items={props.traits} fallback={<Empty>Nothing yet.</Empty>}>
+    <Group title={props.title} hint={props.hint} empty={!props.traits.length && "Nothing yet."}>
+      <Preview items={props.traits}>
         {(t) => (
           <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
             <RefMenu kind={t.kind} id={t.name} onAdd={props.onAdd} />

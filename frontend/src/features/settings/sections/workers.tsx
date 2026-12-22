@@ -9,7 +9,6 @@ import {
   useAdminJobs,
   useCards,
   useHoldQueue,
-  useMaintenance,
   useModelAction,
   usePausedModels,
   useResumeModel,
@@ -19,8 +18,7 @@ import { useQueueState } from "../../../queries/jobs";
 import { modelName, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
-import { Empty } from "../../../ui/empty";
-import { Group, Preview } from "../../../ui/group";
+import { Group, PageControls, Preview } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
@@ -33,7 +31,9 @@ import { gib } from "./measures";
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
 const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 
-/** Workers: the queue-wide hold, everyone's unfinished work, each Radiance service's health and load with its controls, then Radiance, studio-agent and generation settings. */
+type Status = "waiting" | "failed";
+
+/** Workers: everyone's unfinished work under its switch, the queue-wide hold, each Radiance service's health and load with its controls, then Radiance, studio-agent and generation settings. */
 export default function Workers() {
   const navigate = useNavigate();
   const services = useServices();
@@ -58,8 +58,36 @@ export default function Workers() {
       .toSorted((a, b) => modelName(models.data, a.id).localeCompare(modelName(models.data, b.id)));
   // On Radiance mx.61 and later, Unload also cancels a load in progress.
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
+  const [status, setStatus] = createSignal<Status>("waiting");
   return (
     <>
+      <PageControls
+        end={
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              void jobs.refetch();
+              void services.refetch();
+              void cards.refetch();
+            }}
+          >
+            <Icon of={RefreshCw} />
+            Refresh
+          </Button>
+        }
+      >
+        <Segmented
+          label="Show"
+          value={status()}
+          onChange={setStatus}
+          options={[
+            { value: "waiting", label: "Waiting" },
+            { value: "failed", label: "Failed & Cancelled" },
+          ]}
+        />
+      </PageControls>
+      <Unfinished status={status()} />
       <Group title="Generations">
         <SwitchRow
           label="Hold Generations"
@@ -80,7 +108,6 @@ export default function Workers() {
           )}
         </For>
       </Group>
-      <Unfinished />
       <Group
         title="Services"
         hint={
@@ -100,26 +127,20 @@ export default function Workers() {
             .
           </>
         }
-        action={
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              void services.refetch();
-              void cards.refetch();
-            }}
-          >
-            <Icon of={RefreshCw} />
-            Refresh
-          </Button>
-        }
       >
         <For each={running(services.data ?? undefined)} keyed={(s) => s.id}>
           {(s) => (
             <>
               <Row
                 label={KINDS[s().id] ?? s().id}
-                hint={`${s().running} running · ${s().queued} waiting${s().failed ? ` · ${s().failed} failed` : ""}${s().models ? ` · ${s().resident} of ${s().models} models loaded` : ""}`}
+                hint={[
+                  s().running && `${s().running} running`,
+                  s().queued && `${s().queued} waiting`,
+                  s().failed && `${s().failed} failed`,
+                  s().models && `${s().resident} of ${s().models} models loaded`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               >
                 <span class="text-sm text-muted">
                   <ServiceState service={s()} />
@@ -222,12 +243,11 @@ export default function Workers() {
 }
 
 /** Each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
-function Unfinished() {
+function Unfinished(props: { status: Status }) {
+  const status = () => props.status;
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
-  const maintenance = useMaintenance();
   const models = useModels();
-  const [status, setStatus] = createSignal<"waiting" | "failed">("waiting");
   // Failed and cancelled work has ended: it waits for Retry or Clear, never for Stop.
   const ended = (j: StoreAccountJob) => j.status === "failed" || j.status === "cancelled";
   const shown = () => (jobs.data ?? []).filter((j) => (status() === "failed") === ended(j));
@@ -273,23 +293,14 @@ function Unfinished() {
   return (
     <Group
       title={status() === "failed" ? "Failed & Cancelled" : "Running & Waiting"}
-      hint={
-        maintenance.data &&
-        `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
-      }
-      action={
-        <Segmented
-          label="Show"
-          value={status()}
-          onChange={setStatus}
-          options={[
-            { value: "waiting", label: "Waiting" },
-            { value: "failed", label: "Failed & Cancelled" },
-          ]}
-        />
+      empty={
+        !shown().length &&
+        (status() === "failed"
+          ? "Nothing failed or was cancelled."
+          : "Nothing is waiting or running.")
       }
     >
-      <For each={people()} keyed={([account]) => account} fallback={<Empty>Nothing here.</Empty>}>
+      <For each={people()} keyed={([account]) => account}>
         {(entry) => {
           const account = () => entry()[0];
           const list = () => entry()[1];

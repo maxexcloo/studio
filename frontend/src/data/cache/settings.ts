@@ -12,7 +12,6 @@ export const settingsKeys = {
   descriptions: ["settings", "descriptions"],
   diagnostics: ["settings", "diagnostics"],
   jobs: ["settings", "jobs"],
-  maintenance: ["settings", "maintenance"],
   owners: ["settings", "owners"],
   pausedModels: ["settings", "pausedModels"],
   performance: ["settings", "performance"],
@@ -63,12 +62,6 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/admin/jobs"),
       queryKey: settingsKeys.jobs,
-    }),
-  /** Schema versions and the unfinished work across every account. */
-  maintenance: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/maintenance"),
-      queryKey: settingsKeys.maintenance,
     }),
   /** Every account's gallery size and its last 30 days. */
   owners: () =>
