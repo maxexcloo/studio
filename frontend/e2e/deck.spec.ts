@@ -329,7 +329,9 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   const bar = page.getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Dislike", exact: true })).toBeHidden();
-  const tops = await bar.getByRole("button").evaluateAll((all) => all.map((b) => b.offsetTop));
+  const tops = await bar
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
   await page.getByRole("toolbar").getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => kept).toEqual([String(results[0]), String(results[0])]);
