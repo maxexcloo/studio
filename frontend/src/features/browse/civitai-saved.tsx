@@ -28,25 +28,23 @@ import { mediaName } from "./civitai-tiles";
 import { SortButton } from "./frame";
 import { Pending } from "./pending";
 
-/** Save Search: names the listing on screen, to open again from Saved. */
-export function useSaveSearch(path: () => string | undefined) {
-  const save = useSaveCivitaiPage();
-  return () =>
-    askText({
-      title: "Save Search",
-      label: "Name",
-      action: "Save",
-      initial: view.q,
-      run: (name) => {
-        const id = name
-          .toLowerCase()
-          .replace(/[^a-z0-9_-]+/g, "-")
-          .replace(/^-|-$/g, "")
-          .slice(0, 64);
-        void save.mutate({ id: id || String(Date.now()), name, path: path()! }).catch(() => {});
-      },
-    });
+/** Save Search: saves the listing on screen under a name of its own at one press, and removes it at the next. */
+export function useSaveSearch(listing: () => { name: string; path: string } | undefined) {
+  const pages = useCivitaiPages();
+  const save = useSaveCivitaiPage(),
+    remove = useDeleteCivitaiPage();
+  const saved = () => ready(pages)?.find((p) => p.path === listing()?.path);
+  return {
+    saved: () => !!saved(),
+    toggle: () => {
+      if (save.isPending || remove.isPending) return;
+      const at = saved();
+      if (at) return void remove.mutate(at.id).catch(() => {});
+      void save.mutate({ id: crypto.randomUUID(), ...listing()! }).catch(() => {});
+    },
+  };
 }
+export type SaveSearch = ReturnType<typeof useSaveSearch>;
 
 /** The account's saved searches, each opening the listing it names. */
 function SavedSearches() {

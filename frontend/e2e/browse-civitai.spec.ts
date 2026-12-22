@@ -201,23 +201,29 @@ test("Selected Civitai images import together", async ({ page, request }) => {
   expect(imports).toBe(2);
 });
 
-test("A saved Civitai search lists under Saved", async ({ page }) => {
+test("One press saves a Civitai search under a name of its own", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
-  const name = unique("Moss");
+  const term = unique("Moss");
+  const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
+  await search.fill(term);
+  await search.press("Enter");
   // A phone's bar keeps it under View.
   const save = page.getByRole("button", { name: "Save Search", exact: true });
-  if (await save.isVisible()) await save.click();
-  else {
+  if (await save.isVisible()) {
+    await save.click();
+    await expect(save).toHaveAttribute("aria-pressed", "true");
+  } else {
     await browser(page).getByRole("button", { name: "View", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Save Search…", exact: true }).click();
+    const row = page.getByRole("menuitemcheckbox", { name: "Save Search", exact: true });
+    await row.click();
+    await expect(row).toBeChecked();
+    await page.keyboard.press("Escape");
   }
-  const dialog = page.getByRole("dialog", { name: "Save Search", exact: true });
-  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
   await browser(page).getByRole("radio", { name: "Saved", exact: true }).click({ force: true });
-  await expect(browser(page).getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(
+    browser(page).getByRole("button", { name: new RegExp(`^Models · "${term}"`) }),
+  ).toBeVisible();
 });
 
 test("Browse has its own address: a reload keeps it and Back closes it in one step", async ({

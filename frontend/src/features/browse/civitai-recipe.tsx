@@ -2,6 +2,7 @@ import { WandSparkles } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiUsedResource } from "../../api/types.gen";
+import { dateTime } from "../../lib/format";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/browse";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
@@ -13,7 +14,7 @@ import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton } from "./civitai-install";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
-import { installable, showOnly, typeName } from "./civitai-options";
+import { installable, ratingName, showOnly, typeName } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 
 type RecipeProps = {
@@ -67,6 +68,10 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     props.onLeave();
   };
   const tab = () => (props.item.kind === "video" ? "videos" : "images");
+  const reactions = () => {
+    const s = props.item.stats;
+    return s ? s.likeCount + s.heartCount + s.laughCount + s.cryCount : 0;
+  };
   return (
     <div class="flex flex-col pb-4 text-sm">
       <Show
@@ -135,6 +140,9 @@ function Made(props: RecipeProps & { reading?: boolean }) {
               ["Scheduler", made()?.scheduler],
               ["Guidance", made()?.guidance],
               ["Seed", made()?.seed],
+              ["Date", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
+              ["Rating", ratingName(props.item.nsfwLevel)],
+              ["Reactions", reactions() && reactions().toLocaleString("en-AU")],
             ]}
           />
         </div>

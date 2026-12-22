@@ -1,4 +1,4 @@
-import { BookmarkPlus, LayoutGrid, X } from "lucide";
+import { BookmarkCheck, BookmarkPlus, LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import { columnsOn, withColumns } from "../../lib/columns";
@@ -30,6 +30,7 @@ import {
   TYPES,
   view,
 } from "./civitai-options";
+import type { SaveSearch as Saving } from "./civitai-saved";
 import { SortButton } from "./frame";
 
 type Choices = {
@@ -204,7 +205,7 @@ export function Filters(props: { mine: Mine }) {
 }
 
 /** How the listing shows, kept per account: its layout and, but for a feed, its zoom, then what each card shows. */
-export function ViewOptions(props: { onSave?: () => void }) {
+export function ViewOptions(props: { save?: Saving }) {
   const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
     label,
     description,
@@ -235,8 +236,15 @@ export function ViewOptions(props: { onSave?: () => void }) {
           toggle("Hide What I Have", "Models in Library and imported media", "hideOwned"),
         ]),
         // Desktop's bar has room for it.
-        ...(!desktop() && props.onSave
-          ? group([{ label: "Save Search…", onSelect: props.onSave }])
+        ...(!desktop() && props.save
+          ? group([
+              {
+                label: "Save Search",
+                checked: props.save.saved(),
+                toggle: true,
+                onSelect: props.save.toggle,
+              },
+            ])
           : []),
       ]}
       trigger={(p) => (
@@ -329,10 +337,15 @@ export const ListingSort = () => (
 );
 
 /** Save Search, where desktop has room for it; a phone's is in View. */
-export const SaveSearch = (props: { onSave: () => void }) => (
+export const SaveSearch = (props: { save: Saving }) => (
   <Show when={desktop()}>
-    <Button variant="ghost" label="Save Search" onClick={() => props.onSave()}>
-      <Icon of={BookmarkPlus} />
+    <Button
+      variant={props.save.saved() ? "secondary" : "ghost"}
+      label="Save Search"
+      aria-pressed={props.save.saved() ? "true" : "false"}
+      onClick={() => props.save.toggle()}
+    >
+      <Icon of={props.save.saved() ? BookmarkCheck : BookmarkPlus} />
     </Button>
   </Show>
 );
