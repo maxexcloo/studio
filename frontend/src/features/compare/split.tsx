@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Minus, Plus } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
@@ -71,8 +72,8 @@ export const zoomIn = () => zoomSplit(1.5),
 export function Split(props: {
   left: StoreMedia;
   right: StoreMedia;
-  leftLabel: string;
-  rightLabel: string;
+  leftLabel: JSX.Element;
+  rightLabel: JSX.Element;
 }) {
   const [at, setAt] = createSignal(0.5);
   const [view, setView] = createSignal<View>({ z: 1, x: 0, y: 0 });
@@ -136,8 +137,8 @@ export function Split(props: {
   const zoomed = () => `translate(${view().x}px, ${view().y}px) scale(${view().z})`;
   return (
     <div class="flex size-full flex-col">
-      <div class={[LABEL, "px-2"]}>
-        <span class="min-w-0 flex-1 truncate">{props.leftLabel}</span>
+      <div class={[LABEL, "h-auto min-h-8 px-2 pb-1"]}>
+        <div class="flex min-w-0 flex-1 truncate">{props.leftLabel}</div>
         {/* Phones pinch. */}
         <Show when={desktop()}>
           <div class="flex shrink-0 items-center">
@@ -175,7 +176,7 @@ export function Split(props: {
             </Button>
           </div>
         </Show>
-        <span class="min-w-0 flex-1 truncate text-right">{props.rightLabel}</span>
+        <div class="flex min-w-0 flex-1 justify-end truncate text-right">{props.rightLabel}</div>
       </div>
       <div
         ref={box}
