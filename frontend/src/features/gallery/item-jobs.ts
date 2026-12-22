@@ -348,7 +348,10 @@ function useRerun() {
     const runsAsIs = !m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess);
     // Speech and music take different text, so a clip runs only on models of its own kind.
     const others = list.filter(
-      (x) => x.id !== m.model && usable(x) && (!own || x.caps.audioKind === own.caps.audioKind),
+      (x) =>
+        x.id !== m.model &&
+        usable(x) &&
+        (m.kind !== "audio" || (!!own && x.caps.audioKind === own.caps.audioKind)),
     );
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true };
