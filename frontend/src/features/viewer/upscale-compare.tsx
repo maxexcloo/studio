@@ -40,9 +40,9 @@ export default function UpscaleCompareScreen(props: {
     ].filter((o) => o.value !== String(other));
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
-    { ...SHORTCUTS.Compare.zoomIn, run: () => zoomSplit(1.5) },
-    { ...SHORTCUTS.Compare.zoomOut, run: () => zoomSplit(1 / 1.5) },
-    { ...SHORTCUTS.Compare.fit, run: () => zoomSplit(0) },
+    { ...SHORTCUTS["Compare Upscale"].zoomIn, run: () => zoomSplit(1.5) },
+    { ...SHORTCUTS["Compare Upscale"].zoomOut, run: () => zoomSplit(1 / 1.5) },
+    { ...SHORTCUTS["Compare Upscale"].fit, run: () => zoomSplit(0) },
   ]);
   return (
     <Screen
