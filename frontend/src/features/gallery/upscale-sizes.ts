@@ -31,6 +31,25 @@ export function resultSize(m: Dimensions, s: { scale: number } | { target: numbe
 }
 
 /**
+ * The sizes an upscaler makes of an image, smallest first: 2× and 4×, then the long sides it
+ * reaches above the image's own. Radiance restores at the smallest of 1×, 2× and 4× that covers the
+ * result, so the upscaler must offer that scale.
+ */
+export const imageSizes = (m: Dimensions, e: QueueUpscaleEngine) =>
+  [
+    ...[2, 4].map((scale) => ({ scale })),
+    ...(e.targets ?? [])
+      .filter((target) => target > Math.max(m.width, m.height))
+      .map((target) => ({ target })),
+  ].filter((s) => {
+    const made = resultSize(m, s);
+    const restored = [1, 2, 4].find(
+      (k) => k * m.width >= made.width && k * m.height >= made.height,
+    );
+    return !!restored && !!e.scales?.includes(restored);
+  });
+
+/**
  * The scales an upscaler makes of a clip, smallest first: Radiance upscales clips by a whole scale
  * only, to at most its longest side and to sides that are a multiple of its own.
  */

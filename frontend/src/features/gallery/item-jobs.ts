@@ -10,7 +10,7 @@ import type {
   StudioRequest,
 } from "../../api/types.gen";
 import { firstReady, modelState } from "../../data/models";
-import { reportError } from "../../queries/client";
+import { ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
@@ -27,7 +27,7 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { itemContext } from "./suggestions";
-import { type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
+import { imageSizes, type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
 
 /** Failures already show through the mutation cache's toast. */
 export const noop = () => {};
@@ -120,7 +120,8 @@ export type Options = {
 export function useItemJobs(options: Options) {
   const submit = useSubmit();
   const choices = useItemChoices();
-  const cloud = useCloudModels();
+  const cloud = useCloudModels(),
+    upscalers = useUpscalers();
   const me = useMe(),
     writer = useAssistantModel();
   const writing = () => hasPlugin(me, "chat") && !!writer();
@@ -240,7 +241,8 @@ export function useItemJobs(options: Options) {
   /**
    * Upscales an item. A clip takes the size its upscaler can make of it (the largest when the size
    * asked for doesn't fit), on the upscaler asked for if it makes one, else the first that does; an
-   * image takes a scale or a target above its long side, else 2×.
+   * image takes a scale or a target above its long side that its upscaler runs, else the first
+   * size it does.
    */
   const upscale = (m: StoreMedia, size: Size = { scale: 2 }, model?: string) => {
     if (m.kind === "video") {
@@ -255,15 +257,15 @@ export function useItemJobs(options: Options) {
         request: { scale: fit.scale },
       });
     }
+    const id = model ?? choices.engine(false);
+    const engine = ready(upscalers)?.find((e) => e.id === id);
+    const sizes = engine ? imageSizes(m, engine) : [];
     return run({
       kind: "upscale",
-      model: model ?? choices.engine(false),
+      model: id,
       parentId: m.id,
-      // A remembered long side the image already reaches makes nothing larger, so it runs as 2×.
-      request:
-        "largest" in size || ("target" in size && size.target <= Math.max(m.width, m.height))
-          ? { scale: 2 }
-          : size,
+      // A size this upscaler can't run, or one that makes nothing larger, runs as the first it can.
+      request: sizes.find((s) => sizeKey(s) === sizeKey(size)) ?? sizes[0] ?? { scale: 2 },
     });
   };
   return {

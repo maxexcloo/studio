@@ -10,7 +10,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { openUpscaleCompare, useUpscaleNames } from "../viewer/upscale";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
-import { edgeLabel, resultSize, videoFits } from "./upscale-sizes";
+import { edgeLabel, imageSizes, resultSize, sizeKey, videoFits } from "./upscale-sizes";
 
 /**
  * An item's Upscale menu: a model that upscales at once, or Choose Models… for several; the size
@@ -34,22 +34,18 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       keepOpen: true,
       onSelect: () => choices.setSize(key),
     }));
-  // An image's scales, then the long sides the engine reaches, as "To 2K", each with what it makes.
-  const imageSizes = (m: StoreMedia): MenuItem[] =>
-    sizeItems([
-      ...[2, 4].map((scale): [string, string, string] => [
-        `${scale}x`,
-        `${scale}×`,
-        dims(resultSize(m, { scale })),
+  // The scales the image's upscaler runs, then the long sides it reaches, as "To 2K", each with
+  // what it makes.
+  const sizesOf = (m: StoreMedia): MenuItem[] => {
+    const engine = ready(upscalers)?.find((e) => e.id === choices.engine(false));
+    return sizeItems(
+      (engine ? imageSizes(m, engine) : []).map((s): [string, string, string] => [
+        sizeKey(s),
+        "scale" in s ? `${s.scale}×` : `To ${edgeLabel(s.target)}`,
+        dims(resultSize(m, s)),
       ]),
-      ...(ready(upscalers)?.find((e) => e.id === choices.engine(false))?.targets ?? [])
-        .filter((t) => t > Math.max(m.width, m.height))
-        .map((t): [string, string, string] => [
-          String(t),
-          `To ${edgeLabel(t)}`,
-          dims(resultSize(m, { target: t })),
-        ]),
-    ]);
+    );
+  };
   // A clip's sizes on its upscaler: Largest, then each whole scale that fits, as "2× · 1024×576".
   // Largest is chosen while the remembered size doesn't fit.
   const videoSizes = (m: StoreMedia): MenuItem[] => {
@@ -110,7 +106,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       {
         label: "Recreate Upscale",
         icon: <Icon of={RefreshCw} />,
-        disabled: !u,
+        disabled: !u || !engines(m).length,
         onSelect: () => {
           const size = u!.target
             ? { target: u!.target }
@@ -140,12 +136,18 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   };
   const menu = (m: StoreMedia): MenuItem[] => [
     ...models(m),
-    ...(m.kind === "video" ? videoSizes(m) : imageSizes(m)),
+    ...(m.kind === "video" ? videoSizes(m) : sizesOf(m)),
     ...versions(m),
     ...results(m),
   ];
-  /** Whether the item can grow: a clip only while an upscaler makes a larger copy of it. */
+  /**
+   * Whether the item can grow: a clip only while an upscaler makes a larger copy of it, and an
+   * image while there is an upscaler, or an upscale of it to show.
+   */
   const available = (m: StoreMedia) =>
-    m.kind !== "video" || !upscalers.isSuccess || choices.videoEngines(m).length > 0;
+    !upscalers.isSuccess ||
+    (m.kind === "video"
+      ? choices.videoEngines(m).length > 0
+      : upscalers.data.length > 0 || !!m.upscaleId);
   return Object.assign(menu, { available });
 }
