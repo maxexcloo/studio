@@ -73,9 +73,9 @@ function Tools() {
       input("ask-change", { ...ask, ...(mode() && { mode: mode() }) }),
       close,
       (out) => {
-        const changed = applyPatch(out.patch ?? {}, out.ignored);
+        applyPatch(out.patch ?? {});
         // With Review Prompt off the change runs at once.
-        if (changed && !review.first()) {
+        if (!review.first()) {
           setBusy("");
           flush();
           void gen.run();
