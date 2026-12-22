@@ -23,7 +23,7 @@ import { useFullScreen } from "./full-screen";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
 import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
-import { earlier, extend, later, loaded, loadNear, prepend } from "./paging";
+import { drop, earlier, extend, later, loaded, loadNear, prepend } from "./paging";
 import { usePosition } from "./position";
 import {
   modal,
@@ -244,7 +244,16 @@ export default function Viewer() {
       placeArrow(on);
     },
   );
-  onDeleted(item, () => pswp && stepAway(pswp, items.length));
+  // A deleted item's slide goes once the viewer has stepped off it.
+  onDeleted(item, () => {
+    if (!pswp) return;
+    const at = pswp.currIndex;
+    stepAway(pswp, items.length);
+    if (!pswp || pswp.currIndex === at) return;
+    drop(pswp, items, at);
+    setList([...items]);
+    setLast(pswp.currIndex === items.length - 1);
+  });
   // Picking another upscale, or the original, redraws the item in place. The list's items may
   // already hold the change, so the slide is what's compared.
   createEffect(item, (m) => {

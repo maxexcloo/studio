@@ -51,6 +51,23 @@ async function viewPair(page: Page, request: APIRequestContext, browserName: str
   return { first, second, move, prompt };
 }
 
+test("A deleted item's slide is gone once the viewer steps off it", async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const { second } = await viewPair(page, request, browserName);
+  await page.keyboard.press("Delete");
+  await page
+    .getByRole("dialog", { name: "Delete Item", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/images/${second}$`));
+  await viewerReady(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(page).toHaveURL(new RegExp(`/images/${second}$`));
+});
+
 test("A result arriving while the viewer is open can be reached in front of it", async ({
   page,
   request,
