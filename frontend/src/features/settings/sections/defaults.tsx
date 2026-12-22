@@ -1,7 +1,11 @@
 import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
-import type { StoreProvider, StoreWorkDefaults } from "../../../api/types.gen";
+import {
+  MAX_CHAT_INSTRUCTIONS,
+  type StoreProvider,
+  type StoreWorkDefaults,
+} from "../../../api/types.gen";
 import { follow } from "../../../lib/link";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/admin";
@@ -64,7 +68,7 @@ export default function Defaults() {
                   label: "Instructions",
                   action: "Save",
                   initial: preferences.data?.chatInstructions,
-                  maxLength: 16384,
+                  maxLength: MAX_CHAT_INSTRUCTIONS,
                   long: true,
                   optional: true,
                   hint: "New chats start with these; each chat's settings beside its model change its own.",

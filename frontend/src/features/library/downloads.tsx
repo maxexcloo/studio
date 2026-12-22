@@ -1,6 +1,7 @@
 import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
+import { MAX_LINK } from "../../api/types.gen";
 import { bytes } from "../../lib/format";
 import { useDownload, useUploadFile } from "../../queries/library";
 import { Button } from "../../ui/button";
@@ -63,7 +64,7 @@ export function AddFile(props: { open: boolean; onClose: () => void }) {
               <TextField
                 label="Link"
                 placeholder="https://civitai.com/api/download/…"
-                maxLength={2048}
+                maxLength={MAX_LINK}
                 value={url()}
                 onChange={setUrl}
               />

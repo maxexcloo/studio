@@ -56,7 +56,10 @@ type Group struct {
 	Features  map[string]bool `json:"features"`
 }
 
-// Valid reports whether a group has a name of up to 80 characters, at most 500 model grants and
+// MaxGroupName bounds a group's name, in bytes.
+const MaxGroupName = 80
+
+// Valid reports whether a group has a name of up to MaxGroupName bytes, at most 500 model grants and
 // only known features.
 func (g Group) Valid() bool {
 	for _, model := range g.Models {
@@ -69,7 +72,7 @@ func (g Group) Valid() bool {
 			return false
 		}
 	}
-	return strings.TrimSpace(g.Name) != "" && len(g.Name) <= 80 && len(g.Models) <= 500
+	return strings.TrimSpace(g.Name) != "" && len(g.Name) <= MaxGroupName && len(g.Models) <= 500
 }
 
 type Access struct {

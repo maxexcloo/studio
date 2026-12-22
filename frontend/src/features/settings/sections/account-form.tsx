@@ -1,6 +1,11 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
-import type { StoreAdminAccount } from "../../../api/types.gen";
+import {
+  MAX_ACCOUNT_NAME,
+  MAX_SUBJECT,
+  MAX_USERNAME,
+  type StoreAdminAccount,
+} from "../../../api/types.gen";
 import { useAdminChange } from "../../../queries/admin";
 import { useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -116,7 +121,7 @@ export function AccountForm(props: {
                   <TextField
                     label={kind() === "rename" && local() ? "Username" : "Name"}
                     hideLabel={kind() === "rename"}
-                    maxLength={128}
+                    maxLength={kind() === "rename" && local() ? MAX_USERNAME : MAX_ACCOUNT_NAME}
                     value={name()}
                     onChange={setName}
                   />
@@ -132,7 +137,7 @@ export function AccountForm(props: {
                 <div class="space-y-1.5">
                   <TextField
                     label={local() ? "Username" : "Sign-In Identity"}
-                    maxLength={local() ? 64 : 512}
+                    maxLength={local() ? MAX_USERNAME : MAX_SUBJECT}
                     value={subject()}
                     onChange={setSubject}
                   />

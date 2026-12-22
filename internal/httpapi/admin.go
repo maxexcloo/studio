@@ -107,7 +107,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		}
 		patch := store.AccountPatch{Name: form.Name, Role: form.Role, GroupID: form.GroupID, Disabled: form.Disabled,
 			Subject: a.Auth.Identity(strings.TrimSpace(form.Subject))}
-		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > 512 || (r.Method == http.MethodPost && patch.Subject == "") {
+		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > store.MaxSubject || (r.Method == http.MethodPost && patch.Subject == "") {
 			plugin.Problem(w, http.StatusBadRequest, "Provide a username or single sign-on subject for new accounts")
 			return
 		}
@@ -123,7 +123,7 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 				target.Disabled = *form.Disabled
 			}
 			target.GroupID = form.GroupID
-			if target.Name == "" || len(target.Name) > 128 || (target.Role != store.Administrator && target.Role != store.User) {
+			if target.Name == "" || len(target.Name) > store.MaxAccountName || (target.Role != store.Administrator && target.Role != store.User) {
 				err = store.ErrInvalidAccount
 				break
 			}

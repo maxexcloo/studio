@@ -10,7 +10,7 @@ import {
   untrack,
 } from "solid-js";
 
-import type { StoreFeature, StoreGroup } from "../../../api/types.gen";
+import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
@@ -148,7 +148,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
       <form id={form} class="space-y-4" onSubmit={save}>
         <TextField
           label="Name"
-          maxLength={80}
+          maxLength={MAX_GROUP_NAME}
           value={group.name}
           onChange={(name) =>
             setGroup((g) => {

@@ -140,7 +140,7 @@ func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	link, err := url.Parse(form.URL)
-	if err != nil || len(form.URL) > 2048 {
+	if err != nil || len(form.URL) > MaxLink {
 		plugin.Problem(w, 400, "Give an HTTPS download link")
 		return
 	}

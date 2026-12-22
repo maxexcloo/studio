@@ -16,6 +16,9 @@ import (
 
 const minPassword = 8
 
+// MaxUsername bounds a local username, in bytes.
+const MaxUsername = 64
+
 // Local sign-in's failures; a wrong username or password is one error, so neither is revealed.
 var (
 	ErrWrongPassword = errors.New("That username and password don't match")
@@ -59,7 +62,7 @@ func Hash(password string) (string, error) {
 // Username checks a local username, which signs in in any case.
 func Username(name string) (string, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
-	if name == "" || len(name) > 64 || strings.ContainsFunc(name, func(r rune) bool {
+	if name == "" || len(name) > MaxUsername || strings.ContainsFunc(name, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_')
 	}) {
 		return "", ErrUsername

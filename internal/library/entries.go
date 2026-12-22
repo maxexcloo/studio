@@ -13,6 +13,14 @@ import (
 
 const modelKind = "models"
 
+// A record's ID, name and description, and a download link, are bounded in bytes.
+const (
+	MaxEntryID          = 256
+	MaxEntryName        = 160
+	MaxEntryDescription = 16 << 10
+	MaxLink             = 2048
+)
+
 const notFound = "Library record not found"
 
 var errConflict error = plugin.ConflictError("This Library record changed since it was loaded")
@@ -146,8 +154,8 @@ func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
 func validate(e *Entry) error {
 	e.Name = strings.TrimSpace(e.Name)
 	var object map[string]json.RawMessage
-	if e.ID == "" || len(e.ID) > 256 || e.Version < 0 || e.Name == "" || len(e.Name) > 160 ||
-		len(e.Description) > 16<<10 || json.Unmarshal(e.Data, &object) != nil || object == nil {
+	if e.ID == "" || len(e.ID) > MaxEntryID || e.Version < 0 || e.Name == "" || len(e.Name) > MaxEntryName ||
+		len(e.Description) > MaxEntryDescription || json.Unmarshal(e.Data, &object) != nil || object == nil {
 		return errInvalid
 	}
 	switch e.Kind {

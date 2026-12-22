@@ -25,6 +25,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// MaxTokenName bounds a token's name, in bytes.
+const MaxTokenName = 100
+
 type token struct {
 	ID        string `json:"id"`
 	Label     string `json:"label"`
@@ -109,7 +112,7 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 			return
 		}
 		args.Label = strings.TrimSpace(args.Label)
-		if args.Label == "" || len(args.Label) > 100 {
+		if args.Label == "" || len(args.Label) > MaxTokenName {
 			plugin.Problem(w, 400, "Provide a token name")
 			return
 		}
