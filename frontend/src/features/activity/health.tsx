@@ -75,11 +75,13 @@ const Notice = (props: { children: JSX.Element; action?: JSX.Element }) => (
 
 /**
  * Why the queue may not move: the event stream down (so a frozen queue reads as such), your queue
- * paused or an administrator's hold on everyone's.
+ * paused or an administrator's hold on everyone's, which links an administrator to its home.
  */
-export function Notices() {
+export function Notices(props: { close: () => void }) {
   const state = useQueueState(),
-    pause = usePauseQueue();
+    pause = usePauseQueue(),
+    me = useMe(),
+    navigate = useNavigate();
   return (
     <>
       <Show when={connection() !== "live"}>
@@ -111,7 +113,19 @@ export function Notices() {
         </Notice>
       </Show>
       <Show when={state.data?.held}>
-        <Notice>
+        <Notice
+          action={
+            <Show when={isAdmin(me)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => (props.close(), navigate("/settings/workers"))}
+              >
+                Open Workers
+              </Button>
+            </Show>
+          }
+        >
           <Icon of={Pause} />
           Paused by an admin.
         </Notice>
