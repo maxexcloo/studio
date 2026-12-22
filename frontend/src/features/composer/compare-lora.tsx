@@ -16,6 +16,7 @@ import { loraLine } from "../library/parts";
 import { strengthSweep } from "./compare";
 import { draft, type Compare } from "./draft";
 import { LoraChoice } from "./lora-choice";
+import { liked } from "./loras";
 import { editing, useCurrent } from "./submit";
 
 const byStrength = (values: string[]) => [...new Set(values)].sort((a, b) => Number(a) - Number(b));
@@ -56,7 +57,7 @@ export function LoraAxis(props: {
       .sort(
         (a, b) =>
           familyOrder(family(a), family(b)) ||
-          Number(b.rating === "star") - Number(a.rating === "star") ||
+          liked(b) - liked(a) ||
           titleOf(a.name).localeCompare(titleOf(b.name)),
       );
     return sorted.map((l, i) => ({
