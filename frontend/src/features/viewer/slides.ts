@@ -9,7 +9,6 @@ import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { motionScale, reducedMotion } from "../../theme/motion";
 import { toast } from "../../ui/toast";
-import { VIDEO_CONTROLS } from "./layout";
 
 /** The active slide's zoom as a fraction of the media's own size. */
 export const [zoom, setZoom] = createSignal(0, { ownedWrite: true });
@@ -301,10 +300,9 @@ export const viewerOptions = (
   arrowKeys: false,
   escKey: false,
   getViewportSizeFn: () => viewport,
-  paddingFn: (_size, data) => {
+  paddingFn: () => {
     const b = bars() ?? { top: 0, bottom: 0 };
-    const video = data.type === "video" && bars() ? VIDEO_CONTROLS : 0;
-    return { top: b.top, bottom: b.bottom + video, left: 0, right: inset() };
+    return { top: b.top, bottom: b.bottom, left: 0, right: inset() };
   },
 });
 

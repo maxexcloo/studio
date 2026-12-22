@@ -19,7 +19,7 @@ import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
-import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
+import { bars, trackBar } from "./layout";
 import { loadState, zoomed, type zoomShortcuts } from "./slides";
 import { comparing, Strip } from "./strip";
 import { Upscales } from "./upscales";
@@ -27,8 +27,8 @@ import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
 /**
- * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, a
- * video's controls and the actions, with the strip floating above them. Details sits beside them on
+ * The viewer's solid bars, which the media sits between: the header on top and, at the bottom, the
+ * actions, with a video's controls and the strip floating above them. Details sits beside them on
  * desktop.
  */
 export function ViewerChrome(props: {
@@ -89,7 +89,7 @@ export function ViewerChrome(props: {
             class="pointer-events-none fixed left-0 z-(--layer-screen) grid place-items-center"
             style={{
               top: `${bars().top}px`,
-              bottom: `${bars().bottom + (it().kind === "video" ? VIDEO_CONTROLS : 0)}px`,
+              bottom: `${bars().bottom}px`,
               right: props.wide ? `${PANEL}px` : 0,
             }}
           >
@@ -183,28 +183,32 @@ export function ViewerChrome(props: {
           class="pointer-events-auto absolute inset-x-0 bottom-0 border-t border-border bg-background"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          {/* The strip floats over the media, above the bar; a comparison always shows its sides. */}
-          <Show when={props.opened && (props.strip || comparing(it()))}>
-            <div class="pointer-events-none absolute inset-x-0 bottom-full flex justify-center px-2 pb-2">
-              <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
-            </div>
-          </Show>
-          {/* A clip plays from its own stage. */}
-          <Show when={it().kind !== "audio" && props.video} keyed>
-            {(v) => (
-              <VideoControls
-                video={v}
-                muted={sound.muted}
-                onMute={(muted) => {
-                  saveSound({ muted });
-                  // Sound on also plays a video autoplay held back.
-                  if (!muted) void v.play().catch(() => {});
-                }}
-                seek
-                class="mx-auto h-[48px] w-full max-w-xl px-1"
-              />
-            )}
-          </Show>
+          {/* A video's controls and the strip float over the media, above the bar. */}
+          <div class="pointer-events-none absolute inset-x-0 bottom-full">
+            {/* A clip plays from its own stage. */}
+            <Show when={it().kind !== "audio" && props.video} keyed>
+              {(v) => (
+                <div class="relative h-24">
+                  <VideoControls
+                    video={v}
+                    muted={sound.muted}
+                    onMute={(muted) => {
+                      saveSound({ muted });
+                      // Sound on also plays a video autoplay held back.
+                      if (!muted) void v.play().catch(() => {});
+                    }}
+                    class="pointer-events-auto right-3 bottom-8"
+                  />
+                </div>
+              )}
+            </Show>
+            {/* A comparison always shows its sides. */}
+            <Show when={props.opened && (props.strip || comparing(it()))}>
+              <div class="flex justify-center p-2">
+                <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
+              </div>
+            </Show>
+          </div>
           <div
             // Its border sits outside it.
             ref={trackBar("bottom", 1)}
