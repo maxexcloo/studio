@@ -7,7 +7,6 @@ import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
-import { Dialogs } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { AccountGate } from "../auth/gate";
@@ -30,6 +29,7 @@ const ConnectRadiance = lazy(() =>
     default: m.ConnectRadiance,
   })),
 );
+const Dialogs = lazy(() => import("../../ui/dialogs-view").then((m) => ({ default: m.Dialogs })));
 // The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
 const dock = import("../composer/dock");
 const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
@@ -190,8 +190,8 @@ function Shell(props: { children: JSX.Element }) {
         <Loading>{props.children}</Loading>
       </div>
       <ReportDialog />
-      <Dialogs />
       <Loading fallback={null}>
+        <Dialogs />
         <ShortcutsSheet />
         <ConnectRadiance />
         <InstallSheet />
