@@ -80,8 +80,7 @@ export function SplitView(props: {
           <Split
             left={sides()[a()].m}
             right={sides()[b()]?.m ?? sides()[0].m}
-            leftLabel={sides()[a()].label}
-            rightLabel={sides()[b()]?.label ?? ""}
+            labels={[sides()[a()].label, sides()[b()]?.label ?? ""]}
           />
         </div>
       </div>
