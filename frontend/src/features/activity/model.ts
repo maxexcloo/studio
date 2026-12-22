@@ -73,7 +73,7 @@ export type Entry = {
   ids: number[];
   /** Whether its jobs run one request on different models. */
   comparison: boolean;
-  /** Whether its jobs were asked for different things, so each is titled by its own. */
+  /** Whether it is a composer run whose jobs were asked for different things, so each is titled by its own. */
   varied: boolean;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
@@ -104,7 +104,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
       comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
-      varied: new Set([...shown.values()].map(jobTitle)).size > 1,
+      varied: !origin(run[0]) && new Set([...shown.values()].map(jobTitle)).size > 1,
     };
   });
 }
