@@ -139,6 +139,7 @@ export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => v
   return [
     {
       label: "Share…",
+      description: "Sends the file through your device's share sheet.",
       icon: <Icon of={Share} />,
       disabled: !fits,
       onSelect: () => void shareFiles(picked).then((shared) => shared && keep([])),
@@ -201,6 +202,7 @@ export function copyActions() {
       {
         id: "copy-details",
         label: "Copy Details",
+        description: "Copies its prompt, model and settings as text.",
         icon: <Icon of={FileText} />,
         // The item's own read adds its file size and timing, which a list's copy lacks.
         onSelect: () =>
@@ -230,6 +232,7 @@ export function copyActions() {
             {
               id: "copy-link",
               label: "Copy Link",
+              description: "Copies a public link anyone can open.",
               icon: <Icon of={Link} />,
               onSelect: () => copied("Link", shareLink(m.id)),
             },
@@ -250,6 +253,7 @@ export function copyActions() {
           ? {
               id: "revoke-links",
               label: "Revoke Links",
+              description: "Stops its public links working.",
               icon: <Icon of={Link2Off} />,
               danger: true,
               onSelect: () =>

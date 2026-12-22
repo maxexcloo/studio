@@ -184,6 +184,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
       ? [
           {
             label: "Continue in Iterate",
+            description: "Starts a trail of step-by-step changes from it.",
             icon: <Icon of={IterationCw} />,
             onSelect: () => {
               newTrail(props.m.id);

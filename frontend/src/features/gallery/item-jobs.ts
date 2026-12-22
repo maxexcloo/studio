@@ -93,10 +93,11 @@ export function useItemChoices() {
   const editors = () => models.loaded("image").filter((m) => !!m.caps.edit);
   const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
   const saved = (id: string | undefined, list: MediaModel[]) => list.find((m) => m.id === id);
-  // An unset model names Studio's default where it has one, as Settings does.
+  // An unset model names Studio's default where it has one, as Settings does; without one Studio
+  // picks a model for each item.
   const unset = (id: string | undefined, list: MediaModel[]) => {
     const m = saved(id, list);
-    return m ? `Default: ${m.name || modelName(local.data, m.id)}` : "Automatic";
+    return m ? `Default · ${m.name || modelName(local.data, m.id)}` : "Automatic";
   };
   const editModel = (m: StoreMedia) =>
     (
@@ -362,7 +363,13 @@ function useRerun() {
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true };
     const items: MenuItem[] = [
-      { label: "Original Model", hint: own?.name, disabled: !runsAsIs, onSelect: () => run() },
+      {
+        label: "Original Model",
+        description: "Runs it on the model that made it.",
+        hint: own?.name,
+        disabled: !runsAsIs,
+        onSelect: () => run(),
+      },
       ...byFamily(
         others,
         (x) => ({ label: x.name, onSelect: () => run(x.id) }),

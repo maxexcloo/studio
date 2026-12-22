@@ -219,6 +219,7 @@ export function SettingsChip() {
                 <Show when={caps().kind === "video" && caps().audio}>
                   <SwitchRow
                     label="Sound"
+                    hint="Off makes the video silent."
                     checked={draft().sound !== false}
                     onChange={(sound) => updateDraft({ sound: sound ? undefined : false })}
                   />
@@ -309,6 +310,7 @@ export function SettingsChip() {
               <Show when={caps().transparent}>
                 <SwitchRow
                   label="Transparent Background"
+                  hint="Leaves the background clear, for cut-outs and logos."
                   checked={draft().transparent}
                   onChange={(transparent) => updateDraft({ transparent })}
                 />

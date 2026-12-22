@@ -92,6 +92,7 @@ export function useRecreateMenu(ctx: {
     ];
     const custom: MenuItem = {
       label: "Custom…",
+      description: "Describe a change; the prompt is rewritten and run.",
       icon: icon(PenLine),
       disabled: !m.prompt,
       onSelect: () =>
@@ -110,6 +111,7 @@ export function useRecreateMenu(ctx: {
         m,
         {
           label: "Run Again",
+          description: "Runs the same prompt and settings on a new seed.",
           icon: icon(Shuffle),
           disabled: !m.prompt,
           hint: ctx.keys ? keyHint("r") : undefined,
@@ -137,6 +139,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Compare in Composer",
+              description: "Sets up the same prompt on three seeds to compare.",
               icon: icon(Blend),
               disabled: !m.prompt,
               onSelect: () => ctx.compare(m),
@@ -145,6 +148,7 @@ export function useRecreateMenu(ctx: {
         : []),
       {
         label: "Recreate in Composer",
+        description: "Loads its prompt and settings to change yourself.",
         icon: icon(Repeat2),
         hint: ctx.keys ? keyHint("p") : undefined,
         // An uploaded clip has no text or settings to take there.
@@ -157,8 +161,16 @@ export function useRecreateMenu(ctx: {
               label: "Recreate with AI",
               icon: icon(WandSparkles),
               items: [
-                { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
-                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
+                {
+                  label: "Prompt & Image",
+                  description: "Writes a prompt from the picture and references it.",
+                  onSelect: () => ai.run(m, true),
+                },
+                {
+                  label: "Prompt Only",
+                  description: "Writes a prompt from the picture alone.",
+                  onSelect: () => ai.run(m, false),
+                },
               ],
             },
           ]
@@ -167,6 +179,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Use LoRAs in Composer",
+              description: "Adds its LoRAs to your draft.",
               icon: icon(Layers),
               onSelect: () => ctx.lorasInComposer(m),
             },

@@ -60,6 +60,7 @@ export function chatMenu(
     ...(row ? newTab(`/chat/${c.id}`) : []),
     {
       label: "Show in Gallery",
+      description: "Opens the gallery on what this chat made.",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
       onSelect: () =>
@@ -97,6 +98,7 @@ export function chatMenu(
     },
     {
       label: "Export as Markdown",
+      description: "Downloads the conversation as a text file.",
       icon: <Icon of={FileDown} />,
       onSelect: () => void exportChat(c),
     },

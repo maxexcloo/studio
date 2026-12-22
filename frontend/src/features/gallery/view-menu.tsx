@@ -24,6 +24,12 @@ import { TABS } from "../shell/pages";
 import { noop } from "./actions";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
+
+/** What the views that aren't plain lists show. */
+const ABOUT: Record<string, string> = {
+  review: "Deals your unrated results one at a time to judge.",
+  runs: "Groups results by the run that made them.",
+};
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
 /**
@@ -92,6 +98,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ).map(([v, l, page], i) => ({
       divider: i === 0,
       label: l,
+      description: ABOUT[v],
       hint: (v === "comparisons"
         ? ready(comparisons)
         : ready(pages)?.[v === "runs" ? "runs" : page!]
@@ -161,6 +168,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     {
       divider: !collection() && !saved(),
       label: "Save View…",
+      description: "Keeps these filters, search and sort as a view.",
       icon: <Icon of={BookmarkPlus} />,
       disabled: !activeCount(c()) && !c().q && c().sort === "newest" && c().view !== "uploads",
       onSelect: () =>
@@ -180,6 +188,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ? [
           {
             label: saved() ? "Update View" : `Update ${updating()!.name}`,
+            description: "Saves the current filters, search and sort over it.",
             icon: <Icon of={Save} />,
             onSelect: () => {
               const { id, name } = updating()!;

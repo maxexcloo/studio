@@ -260,6 +260,7 @@ export function SideBar(props: {
                 ? [
                     {
                       label: "Continue in Iterate",
+                      description: "Starts a trail of step-by-step changes from it.",
                       icon: <Icon of={IterationCw} />,
                       onSelect: () => continueIn("iterate", m()),
                     },
@@ -272,11 +273,13 @@ export function SideBar(props: {
               },
               {
                 label: "Open",
+                description: "Opens it in the viewer.",
                 icon: <Icon of={ExternalLink} />,
                 onSelect: () => openViewer(m(), props.ids),
               },
               {
                 label: "Recreate in Composer",
+                description: "Loads its prompt and settings to change yourself.",
                 icon: <Icon of={Repeat2} />,
                 onSelect: () => continueIn("create", m()),
               },

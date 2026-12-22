@@ -83,11 +83,15 @@ export function RunGroup(props: {
                 items={[
                   {
                     label: held() ? "Resume Run" : "Pause Run",
+                    description: held()
+                      ? "Starts this run's waiting work again."
+                      : "Holds this run's waiting work back.",
                     icon: <Icon of={held() ? Play : Pause} />,
                     onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                   },
                   {
                     label: "Clear Failed",
+                    description: "Removes this run's failed generations.",
                     icon: <Icon of={X} />,
                     divider: true,
                     disabled: !has("failed"),
@@ -95,12 +99,14 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Retry Failed",
+                    description: "Queues this run's failed generations again.",
                     icon: <Icon of={RotateCw} />,
                     disabled: !props.entry.jobs.some((j) => j.status === "failed" && j.retryable),
                     onSelect: () => retry.mutate(id()),
                   },
                   {
                     label: "Cancel Waiting",
+                    description: "Cancels what hasn't started; running work carries on.",
                     icon: <Icon of={CircleX} />,
                     danger: true,
                     divider: true,
@@ -116,6 +122,7 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Stop Run",
+                    description: "Cancels the run's waiting and running work.",
                     icon: <Icon of={Square} />,
                     danger: true,
                     onSelect: () =>

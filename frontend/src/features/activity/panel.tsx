@@ -237,11 +237,15 @@ export function Actions() {
         items={[
           {
             label: state.data?.paused ? "Resume Generations" : "Pause Generations",
+            description: state.data?.paused
+              ? "Starts your waiting work again."
+              : "Holds your waiting work; what is running finishes.",
             icon: <Icon of={state.data?.paused ? Play : Pause} />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },
           {
             label: "Clear Failed",
+            description: "Removes every failed generation from the list.",
             icon: <Icon of={X} />,
             divider: true,
             disabled: !failed().length,
@@ -256,12 +260,14 @@ export function Actions() {
           },
           {
             label: "Retry Failed",
+            description: "Queues every failed generation again.",
             icon: <Icon of={RotateCw} />,
             disabled: !failed().some((j) => j.retryable),
             onSelect: () => retry.mutate(undefined),
           },
           {
             label: "Stop All",
+            description: "Cancels everything waiting and running.",
             icon: <Icon of={Square} />,
             danger: true,
             divider: true,

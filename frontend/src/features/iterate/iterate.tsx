@@ -276,10 +276,27 @@ export default function Iterate() {
     const shared = [...newTab(openViewer.href(m, ids())), ...group(actions.context(m))];
     if (m.kind !== "image" || !m.prompt) return shared;
     return [
-      { label: "Continue From Here", icon: <Icon of={GitBranch} />, onSelect: () => branch(m) },
-      { label: "Edit Prompt", icon: <Icon of={Pencil} />, onSelect: () => edit(m.prompt) },
+      {
+        label: "Continue From Here",
+        description: "Starts a new trail from this picture.",
+        icon: <Icon of={GitBranch} />,
+        onSelect: () => branch(m),
+      },
+      {
+        label: "Edit Prompt",
+        description: "Runs the prompt as you rewrite it, not as a change.",
+        icon: <Icon of={Pencil} />,
+        onSelect: () => edit(m.prompt),
+      },
       ...(writer()
-        ? [{ label: "Vary", icon: <Icon of={Shuffle} />, onSelect: () => vary(m.prompt) }]
+        ? [
+            {
+              label: "Vary",
+              description: "Makes several takes on one change you describe.",
+              icon: <Icon of={Shuffle} />,
+              onSelect: () => vary(m.prompt),
+            },
+          ]
         : []),
       ...shared.map((item, i) => (i ? item : { ...item, divider: true })),
     ];

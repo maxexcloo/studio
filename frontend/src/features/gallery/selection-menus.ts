@@ -119,12 +119,14 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
         }
       : {
           label: "Run Again",
+          description: "Runs the same prompt and settings on a new seed.",
           icon: iconOf("Run Again"),
           disabled: !runnable,
           onSelect: each((m) => m.prompt && sel.actions.again(m)),
         },
     {
       label: "Run Again, Same Seed",
+      description: "Repeats the run exactly, seed included.",
       icon: iconOf("Run Again, Same Seed"),
       disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
       onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),
@@ -144,6 +146,7 @@ export function useCompareSelected() {
     sel.picked.length <= MAX_COMPARED
       ? {
           label: "Compare",
+          description: "Opens the selected images side by side.",
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
               sel.keep([]);

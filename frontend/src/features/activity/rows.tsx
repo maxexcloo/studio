@@ -169,7 +169,14 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     );
   const editItem = (): MenuItem[] =>
     composerKind(job().kind)
-      ? [{ label: "Edit in Composer", icon: <Icon of={Pencil} />, onSelect: edit }]
+      ? [
+          {
+            label: "Edit in Composer",
+            description: "Loads its prompt and settings to change and run anew.",
+            icon: <Icon of={Pencil} />,
+            onSelect: edit,
+          },
+        ]
       : [];
   const menu = (): MenuItem[] =>
     queued()
@@ -177,6 +184,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           ...editItem(),
           {
             label: "Move Earlier",
+            description: "Runs it one place sooner.",
             icon: <Icon of={ArrowUp} />,
             divider: editItem().length > 0,
             disabled: place() === 1,
@@ -184,11 +192,15 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           },
           {
             label: "Move Later",
+            description: "Runs it one place later.",
             icon: <Icon of={ArrowDown} />,
             onSelect: () => props.ctx.shift(job().id, 1),
           },
           {
             label: held() ? "Resume Run" : "Pause Run",
+            description: held()
+              ? "Starts this run's waiting work again."
+              : "Holds this run's waiting work back.",
             icon: <Icon of={held() ? Play : Pause} />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },

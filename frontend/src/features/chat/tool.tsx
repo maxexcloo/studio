@@ -387,18 +387,21 @@ function Generation(props: {
   const menu = (i: CallInputs): MenuItem[] => [
     {
       label: "Edit & Run…",
+      description: "Change what was asked for, then run it again.",
       icon: <Icon of={Pencil} />,
       disabled: props.busy,
       onSelect: () => setEditing(true),
     },
     {
       label: "Run Again",
+      description: "Makes it again with the same settings.",
       icon: <Icon of={RefreshCw} />,
       disabled: props.busy || run.isPending,
       onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
     },
     {
       label: "Open in Composer",
+      description: "Loads its prompt and settings into the composer.",
       divider: true,
       icon: <Icon of={SquarePen} />,
       disabled: !i.items.length && !i.prompts.length,
