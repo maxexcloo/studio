@@ -1,3 +1,4 @@
+import { Eye, RefreshCw, Trash2 } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { dateTime } from "../../../lib/format";
@@ -15,6 +16,7 @@ import { Confirm } from "../../../ui/confirm";
 import { CopyButton } from "../../../ui/copy-button";
 import { Empty } from "../../../ui/empty";
 import { Group, Preview, RecordRow } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
@@ -69,11 +71,12 @@ export default function Mcp() {
               name={t.label}
               meta={`Created ${dateTime(t.createdAt)}`}
               menu={[
-                { label: "Rotate", onSelect: () => setRotating(t) },
+                { label: "Rotate", icon: <Icon of={RefreshCw} />, onSelect: () => setRotating(t) },
                 ...(t.kept
                   ? [
                       {
                         label: "Show…",
+                        icon: <Icon of={Eye} />,
                         onSelect: () => {
                           setViewing(t.label);
                           show.mutate(t.id);
@@ -81,7 +84,13 @@ export default function Mcp() {
                       },
                     ]
                   : []),
-                { label: "Revoke", danger: true, divider: true, onSelect: () => setRevoking(t) },
+                {
+                  label: "Revoke",
+                  icon: <Icon of={Trash2} />,
+                  danger: true,
+                  divider: true,
+                  onSelect: () => setRevoking(t),
+                },
               ]}
             />
           )}
