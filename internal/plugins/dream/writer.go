@@ -906,14 +906,11 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 	}, check)
 }
 
-// writerReply answers with writer-model where the account may use it, else the cloud assistant
-// model, else a resident Radiance chat model; errNoWriter without any.
+// writerReply answers with writer-model where the account may use it, whether or not anyone is
+// here, else the assistant model for now (the away one while nobody is here), else a resident
+// Radiance chat model; errNoWriter without any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
 	ctx = writerSampling(radiance.WithBackground(ctx))
-	// While nobody is here, the away assistant model writes instead.
-	if _, away := s.Assistant.For(ctx); away {
-		return s.assistantReply(ctx, models, messages)
-	}
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
 		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {
 		asked := ctx
