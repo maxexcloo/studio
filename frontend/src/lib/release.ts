@@ -5,3 +5,6 @@ export function release(version = "") {
   const [, tag, commit] = /^(\S+) \((\w+)\)$/.exec(version) ?? [];
   return tag && commit ? { tag, commit } : undefined;
 }
+
+/** A release's notes; tags carry no "v". */
+export const releaseNotes = (tag: string) => `${REPOSITORY}/releases/tag/${tag}`;

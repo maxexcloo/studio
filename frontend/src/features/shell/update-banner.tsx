@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
-import { release, REPOSITORY } from "../../lib/release";
+import { release, releaseNotes } from "../../lib/release";
 import { onUpdateReady, update } from "../../pwa/register";
 import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -20,8 +20,7 @@ export function useReleaseNotice() {
         toast(`You're on ${tag}`, {
           action: {
             label: "See What's New",
-            onClick: () =>
-              window.open(`${REPOSITORY}/releases/tag/v${tag}`, "_blank", "noopener,noreferrer"),
+            onClick: () => window.open(releaseNotes(tag), "_blank", "noopener,noreferrer"),
           },
         });
       saveSeen({ tag });
