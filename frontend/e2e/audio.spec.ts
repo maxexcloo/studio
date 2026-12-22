@@ -1,5 +1,5 @@
 import { expect, generate, open, test, unique } from "./fixtures";
-import { tile } from "./helpers";
+import { action, pick, tile, viewerReady } from "./helpers";
 
 test("An audio tile and the viewer say what the clip is and play it @shared", async ({
   page,
@@ -48,4 +48,38 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   await expect(page).toHaveURL(new RegExp(`/audio/${clip}$`));
   await position.click({ position: { x: 4, y: 8 } });
   await expect(position).not.toHaveAttribute("aria-valuenow", "1");
+});
+
+test("An audio clip's Recreate runs it again and opens it in the composer @shared", async ({
+  page,
+  request,
+}) => {
+  const lyrics = unique("Harbour bells at noon");
+  const [clip] = (
+    await generate(request, { prompt: lyrics, instructions: "Folk" }, "done", {
+      kind: "audio",
+      model: "fixture-music",
+    })
+  ).results;
+  await open(page, `/audio/${clip}`);
+  await viewerReady(page);
+  // It has no picture, so none of the other create menus.
+  await expect(action(page, "Animate")).toHaveCount(0);
+  await action(page, "Recreate").click();
+  // One clip a request, sung as written: no count and no written change.
+  await expect(page.getByRole("menuitem", { name: "Count", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Custom…", exact: true })).toHaveCount(0);
+  await pick(page, "Run Again");
+  await expect
+    .poll(async () => {
+      const found = await request.get(
+        `/api/media?${new URLSearchParams({ kind: "audio", q: lyrics })}`,
+      );
+      return ((await found.json()) as { items: unknown[] }).items.length;
+    })
+    .toBe(2);
+  await action(page, "Recreate").click();
+  await pick(page, "Recreate in Composer");
+  await expect(page).toHaveURL(/\/create/);
+  await expect(page.getByText(lyrics, { exact: true }).first()).toBeVisible();
 });
