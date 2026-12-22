@@ -2,7 +2,6 @@ import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { documentScroller } from "../../lib/document-scroll";
 import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
@@ -44,6 +43,8 @@ type GridProps = {
   /** Upscales in progress, by the item they upscale. */
   upscaling: ReadonlyMap<number, StoreJob>;
   scroller: () => HTMLElement;
+  /** Whether its page shows: a phone's page that has given up the window is hidden. */
+  shown: boolean;
   /** The page's pane, given rather than looked up, as the grid can mount before it is attached. */
   pane: HTMLElement;
   /** Asks for the next page as the end comes near. */
@@ -84,10 +85,9 @@ export function Grid(props: GridProps) {
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
     models = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m])));
-  // A phone's shown page scrolls with the window. A grid whose page gives it up (to another tab or
-  // a layer over it) is hidden, and keeps its layout: measuring it would force a layout of what opens.
+  // A grid whose page is hidden keeps its layout: measuring it would force a layout of what opens.
   // One mounted ahead of its first visit is laid out once, so a swipe finds its first screen drawn.
-  const shown = () => desktop() || props.scroller() === documentScroller();
+  const shown = () => props.shown;
   // Items' sizes and dates are read untracked: they never change, and subscribing to each would
   // make every page's arrival settle them all.
   let font = 0,

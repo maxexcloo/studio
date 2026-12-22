@@ -12,6 +12,7 @@ import {
   type Component,
 } from "solid-js";
 
+import { afterPaint } from "../../lib/after-paint";
 import { touchOnly } from "../../lib/viewport";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -56,16 +57,18 @@ export function PageStack() {
       // The first page mounts at once; a later one mounts after the next paint, so a tap's tab and
       // indicator respond within a frame rather than waiting for the page to build.
       if (!untrack(visited).length) visit();
-      else requestAnimationFrame(() => setTimeout(visit));
+      else afterPaint(visit);
     },
   );
+  const built = (p: Page) => untrack(() => visited().includes(p) || ahead().includes(p));
   const mount = (p: Page) => {
-    if (untrack(() => visited().includes(p) || ahead().includes(p))) return;
+    if (built(p)) return;
     setVisited((v) => [...v, p]);
     flush();
   };
   let swipe: ReturnType<typeof pageSwipe> | undefined;
-  // The pages either side, one an idle moment.
+  // The pages either side, one at a time: a page built already is only drawn, so it follows the next
+  // paint and a swipe straight after a landing finds it; building one waits for an idle moment.
   createEffect(
     () => {
       const near: Page[] = [];
@@ -78,7 +81,7 @@ export function PageStack() {
       let cancel = () => {};
       const next = ([p, ...rest]: Page[]) => {
         if (!p) return;
-        cancel = whenIdle(() => {
+        cancel = (touchOnly && built(p) ? afterPaint : whenIdle)(() => {
           if (!touchOnly) mount(p);
           // A touch screen draws it beside the shown page too; asked again while the pages move.
           else if (!swipe!.ready(p)) return next([p, ...rest]);

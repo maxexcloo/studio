@@ -1,6 +1,7 @@
 import { Minus, Plus } from "lucide";
 import type PhotoSwipe from "photoswipe";
 
+import { afterPaint } from "../../lib/after-paint";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { zoom, zoomName, type zoomShortcuts } from "./slides";
@@ -54,8 +55,7 @@ export function zoomAtOnce(viewer: PhotoSwipe) {
  */
 export function onShown(viewer: PhotoSwipe, use: () => void) {
   let done = false;
-  // After the frame that paints it.
-  const once = () => done || ((done = true), requestAnimationFrame(() => setTimeout(use)));
+  const once = () => done || ((done = true), afterPaint(use));
   viewer.on("contentAppendImage", ({ content }) => {
     if (content.slide?.isActive) once();
   });
