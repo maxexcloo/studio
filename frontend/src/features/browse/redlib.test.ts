@@ -56,6 +56,15 @@ test("Links, names and multireddits open what they name", () => {
   expect(
     redditLink("https://redlib.example/r/pics/comments/abc1/x/", "https://redlib.example"),
   ).toEqual({ post: { id: "abc1", subreddit: "pics" } });
+  expect(redditLink("https://www.reddit.com/gallery/abc1")).toEqual({
+    post: { id: "abc1", subreddit: undefined },
+  });
+  expect(redditLink("https://www.reddit.com/r/pics/s/Ab12")).toEqual({
+    share: { subreddit: "pics", code: "Ab12" },
+  });
+  expect(redditLink("https://www.reddit.com/u/robin/s/Ab12")).toEqual({
+    share: { subreddit: "u_robin", code: "Ab12" },
+  });
   expect(redditLink("https://redlib.example/r/pics")).toBeUndefined();
   expect(redditLink("heron at dawn")).toBeUndefined();
 });

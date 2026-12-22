@@ -1,6 +1,7 @@
 import { Bookmark, Download, ExternalLink, Image, WandSparkles } from "lucide";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import { importCivitaiMedia } from "../../queries/browse";
 import { Icon } from "../../ui/icon";
 import { updateDraft } from "../composer/draft";
@@ -28,11 +29,14 @@ export function CivitaiViewer(props: {
     props.items.map((m) => ({
       key: String(m.id),
       kind: m.kind === "video" ? "video" : "image",
-      // Originals run to many megabytes; Civitai's own viewer shows this size.
+      // Originals run to many megabytes: Civitai's own viewer shows a picture at this size, and a
+      // video plays transcoded to the screen's. Import keeps the original.
       url:
-        m.kind === "image" && m.width > 1600
-          ? m.url.replace("/original=true/", "/width=1600/")
-          : m.url,
+        m.kind === "video"
+          ? m.url.replace("/original=true/", `/transcode=true,width=${desktop() ? 1080 : 720}/`)
+          : m.width > 1600
+            ? m.url.replace("/original=true/", "/width=1600/")
+            : m.url,
       thumbnail: m.thumbnail,
       width: m.width,
       height: m.height,

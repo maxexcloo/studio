@@ -103,7 +103,8 @@ func (s *service) annotate(ctx context.Context, account store.Account, models []
 		for j := range m.Versions {
 			v := &m.Versions[j]
 			keys = append(keys, versionKey(m.Type, m.Name, m.ID, *v))
-			if file := weights(*v); file != nil {
+			v.EarlyAccess = early(*v)
+			if file := weights(*v); file != nil && !v.EarlyAccess {
 				file.Install = true
 			}
 			v.Images = slices.DeleteFunc(v.Images, func(image versionImage) bool {

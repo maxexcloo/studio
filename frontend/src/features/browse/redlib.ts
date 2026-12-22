@@ -127,7 +127,8 @@ export function redditLink(text: string, redlib?: string): Link | undefined {
   if (!known && !/^(?:[\w-]+\.)?(?:reddit\.com|redd\.it)$/.test(host)) return;
   const short = host === "redd.it" && /^\/(\w+)\/?$/.exec(url.pathname);
   const path = short ? `/comments/${short[1]}` : url.pathname;
-  const post = /^\/(?:(?:r|u|user)\/([\w-]+)\/)?comments\/([a-z0-9]{1,16})(?:\/|$)/i.exec(path);
+  const post =
+    /^\/(?:(?:r|u|user)\/([\w-]+)\/)?(?:comments|gallery)\/([a-z0-9]{1,16})(?:\/|$)/i.exec(path);
   if (post)
     return {
       post: {
@@ -135,8 +136,15 @@ export function redditLink(text: string, redlib?: string): Link | undefined {
         subreddit: /^\/u/i.test(path) ? `u_${post[1]}` : post[1],
       },
     };
-  const share = /^\/r\/(\w+)\/s\/(\w+)\/?$/i.exec(path);
-  if (share) return { share: { subreddit: share[1]!, code: share[2]! } };
+  // A user's profile is the subreddit u_name.
+  const share = /^\/(r|u|user)\/([\w-]+)\/s\/(\w+)\/?$/i.exec(path);
+  if (share)
+    return {
+      share: {
+        subreddit: /^r$/i.test(share[1]!) ? share[2]! : `u_${share[2]}`,
+        code: share[3]!,
+      },
+    };
   const period = key(PERIODS, url.searchParams.get("t"));
   const sub = /^\/r\/([\w+-]+)(?:\/(\w+))?/i.exec(path);
   if (sub)

@@ -2790,7 +2790,7 @@ export type CivitaiModelFile = { "downloadUrl"?: string; "hashes": { "SHA256"?: 
 
 export type CivitaiModelStats = { "downloadCount": number; "thumbsUpCount": number; };
 
-export type CivitaiModelVersion = { "baseModel": string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "libraryId"?: string; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
+export type CivitaiModelVersion = { "availability"?: string; "baseModel": string; "earlyAccess"?: boolean; "earlyAccessDeadline"?: string; "earlyAccessEndsAt"?: string; "files"?: Array<CivitaiModelFile>; "id": number; "images"?: Array<CivitaiVersionImage>; "imported": boolean; "libraryId"?: string; "name": string; "publishedAt"?: string; "trainedWords"?: Array<string>; };
 
 export type CivitaiResource = { "hash"?: string; "name"?: string; "type"?: string; "versionId"?: number; "weight"?: number; };
 

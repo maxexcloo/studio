@@ -149,8 +149,15 @@ export function useReddit() {
   const importOne = (p: RedditPost, index: number) =>
     take(p, index).then((item) => done("1", [item]), failed);
   const takeAll = (p: RedditPost) => Promise.all((p.media ?? []).map((_, i) => take(p, i)));
-  const importAll = (p: RedditPost) =>
-    takeAll(p).then((items) => done(`${items.length}`, items), failed);
+  /** A whole post, each picture on its own, so one that fails doesn't hide those that arrived. */
+  const importAll = async (p: RedditPost) => {
+    const results = await Promise.allSettled((p.media ?? []).map((_, i) => take(p, i)));
+    const items = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const missed = results.find((r) => r.status === "rejected");
+    if (!missed) return done(`${items.length}`, items);
+    if (!items.length) return failed(missed.reason);
+    toast.error(`${results.length - items.length} of ${results.length} didn't import. Try again.`);
+  };
   /** Imports several posts and returns those that failed. */
   const importPosts = async (posts: RedditPost[]) => {
     const chosen = posts.filter((p) => p.media?.length);

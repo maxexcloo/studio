@@ -77,6 +77,26 @@ type modelVersion struct {
 	Imported     bool           `json:"imported"`
 	// LibraryID is the Library record of an imported LoRA version.
 	LibraryID string `json:"libraryId,omitempty"`
+	// Availability and the end of early access are Civitai's own; EarlyAccess says the version
+	// can't be downloaded freely yet.
+	Availability        string `json:"availability,omitempty"`
+	EarlyAccessEndsAt   string `json:"earlyAccessEndsAt,omitempty"`
+	EarlyAccessDeadline string `json:"earlyAccessDeadline,omitempty"`
+	EarlyAccess         bool   `json:"earlyAccess,omitempty"`
+}
+
+// early reports whether Civitai holds a version in early access, which only its supporters may
+// download: it says so, or names an end still to come.
+func early(v modelVersion) bool {
+	if v.Availability == "EarlyAccess" {
+		return true
+	}
+	for _, ends := range []string{v.EarlyAccessEndsAt, v.EarlyAccessDeadline} {
+		if at, err := time.Parse(time.RFC3339, ends); err == nil && at.After(time.Now()) {
+			return true
+		}
+	}
+	return false
 }
 
 type versionImage struct {
@@ -395,7 +415,7 @@ func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account)
 
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if m, ok := s.load(w, r, a); ok {
-		m.Description = plainText(m.Description)
+		m.Description = plainLines(m.Description)
 		items := []model{m}
 		levels, _ := ratingLevels("", a)
 		if err := s.annotate(r.Context(), a, items, levels); err != nil {
