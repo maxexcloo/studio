@@ -97,6 +97,7 @@ export function Models() {
   const extras = (m: Card): MenuItem[] => [
     {
       label: "Guide…",
+      description: "How prompts are written for this model's family.",
       icon: <Icon of={BookOpen} />,
       onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
@@ -107,7 +108,14 @@ export function Models() {
       onSelect: () => open(named(m.id)?.civitai, "_blank", "noreferrer"),
     },
     ...(admin()
-      ? [{ label: "Radiance Card…", icon: <Icon of={FileCode} />, onSelect: () => setCard(m) }]
+      ? [
+          {
+            label: "Radiance Card…",
+            description: "What Radiance reports this model can do.",
+            icon: <Icon of={FileCode} />,
+            onSelect: () => setCard(m),
+          },
+        ]
       : []),
   ];
   // Loading and the fleet file are file detail, an administrator's.
@@ -120,6 +128,7 @@ export function Models() {
               ? [
                   {
                     label: "Edit Radiance…",
+                    description: "Changes how Radiance loads and serves it.",
                     icon: <Icon of={SlidersHorizontal} />,
                     onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                   },
@@ -127,23 +136,29 @@ export function Models() {
               : []),
             {
               label: "Load",
+              description: "Readies it on a GPU now.",
               icon: <Icon of={Play} />,
               disabled: m.state === "resident",
               onSelect: () => act.mutate({ name: m.id, action: "load" }),
             },
             {
               label: "Park",
+              description: "Frees its GPU memory but keeps it ready to return quickly.",
               icon: <Icon of={Pause} />,
               disabled: m.state !== "resident",
               onSelect: () => act.mutate({ name: m.id, action: "park" }),
             },
             {
               label: m.pinned ? "Unpin" : "Pin",
+              description: m.pinned
+                ? "Lets Radiance unload it for others."
+                : "Keeps it loaded; Radiance never unloads it for others.",
               icon: <Icon of={m.pinned ? PinOff : Pin} />,
               onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
             },
             {
               label: "Unload",
+              description: "Frees all its memory; its next run loads it again.",
               icon: <Icon of={PowerOff} />,
               disabled: m.state !== "resident" && m.state !== "parked",
               onSelect: () => act.mutate({ name: m.id, action: "unload" }),
@@ -189,7 +204,14 @@ export function Models() {
     return [
       { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => editModel(m) },
       ...(use
-        ? [{ label: "Use in Composer", icon: <Icon of={WandSparkles} />, onSelect: use }]
+        ? [
+            {
+              label: "Use in Composer",
+              description: "Starts a draft on this model.",
+              icon: <Icon of={WandSparkles} />,
+              onSelect: use,
+            },
+          ]
         : []),
       ...[extras(m), radiance(m)].flatMap((items) =>
         items.map((item, i) => (i ? item : { ...item, divider: true })),

@@ -162,11 +162,13 @@ function Fields() {
       </Show>
       <SwitchRow
         label="Make Images"
+        hint="Dream's cards include images."
         checked={value("images")}
         onChange={(images) => save.mutate({ images })}
       />
       <SwitchRow
         label="Make Videos"
+        hint="Dream's cards include videos."
         checked={value("videos")}
         onChange={(videos) => save.mutate({ videos })}
       />
@@ -217,12 +219,25 @@ function Fields() {
         <p class="text-xs text-muted">Up to the admin's daily limits.</p>
       </Show>
       <h3 class="pt-4 text-xs text-muted">Kept Results</h3>
-      <Choice name="targetLength" label="Extend Videos To" options={lengths} />
-      <Choice name="upscaleKept" label="Upscale" options={upscales} />
+      <Choice
+        name="targetLength"
+        label="Extend Videos To"
+        options={lengths}
+        hint="Continues a video you keep or like up to this length. Auto extends it once."
+      />
+      <Choice
+        name="upscaleKept"
+        label="Upscale"
+        options={upscales}
+        hint="Upscales what you keep or like while Studio is idle. Auto takes images to 4K and videos to 2×."
+      />
       <h3 class="pt-4 text-xs text-muted">Mix</h3>
       <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
       <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
       <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
+      <p class="text-xs text-muted">
+        The share of cards from each source. Together they come to 100% at most.
+      </p>
       <Today />
       <Choice
         name="exploration"

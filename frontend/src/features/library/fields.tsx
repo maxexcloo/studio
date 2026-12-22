@@ -26,6 +26,16 @@ export const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed
     label,
   }),
 );
+/** What each role means to a stack: one LoRA of a kind that does the same job, and when a character joins. */
+const ABOUT_ROLE: Record<string, string> = {
+  character: "A person or creature, used only when the prompt names it.",
+  concept: "A subject or idea; any number can be stacked.",
+  edit: "Used only by edits and outpainting.",
+  enhancer: "Adds detail or realism; one per stack.",
+  pose: "Sets a pose; one per stack.",
+  speed: "Cuts the steps a model needs; one per stack.",
+  style: "Sets the look; one per stack.",
+};
 const NONE = "";
 
 const Text = (props: {
@@ -90,7 +100,7 @@ function StrengthRange(props: {
   };
   return (
     <div class="grid grid-cols-2 gap-3">
-      <For each={["Minimum", "Maximum"]}>
+      <For each={["Minimum Strength", "Maximum Strength"]}>
         {(label, i) => (
           <TextField
             label={label}
@@ -179,7 +189,14 @@ export function Fields(props: {
           <Select
             label="Role"
             value={d().role ?? NONE}
-            options={[{ value: NONE, label: "From Its Name" }, ...ROLES]}
+            options={[
+              {
+                value: NONE,
+                label: "From Its Name",
+                description: "Read from words in its name, else a concept.",
+              },
+              ...ROLES.map((r) => ({ ...r, description: ABOUT_ROLE[r.value] })),
+            ]}
             onChange={(role) => props.set({ role: role || undefined })}
           />
         </Labelled>
@@ -212,6 +229,7 @@ export function Fields(props: {
         <CommaField label="Tags" values={d().tags} onChange={(tags) => props.set({ tags })} />
         <Text
           label="Guidance"
+          hint="Advice on using it, which the assistant reads when it looks the LoRA up."
           value={d().guidance}
           onChange={(guidance) => props.set({ guidance: guidance || undefined })}
         />
@@ -223,6 +241,7 @@ export function Fields(props: {
         />
         <Text
           label="Note"
+          hint="Your own note; nothing else uses it."
           value={d().note}
           onChange={(note) => props.set({ note: note || undefined })}
         />

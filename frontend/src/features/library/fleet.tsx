@@ -71,7 +71,12 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
       <form id={form} class="space-y-4" onSubmit={submit}>
         <TextField label="Model ID" value={name()} onChange={setName} readOnly={!!entry} />
         <p class="-mt-3 text-xs text-muted">The name requests use for this model.</p>
-        {!entry && <Stepper label="Cards" value={tp()} min={1} max={64} onChange={setTp} />}
+        {!entry && (
+          <>
+            <Stepper label="Cards" value={tp()} min={1} max={64} onChange={setTp} />
+            <p class="-mt-3 text-xs text-muted">The GPUs the model spans. Fixed once added.</p>
+          </>
+        )}
         <Labelled label="Aliases">
           <TextArea
             label="Aliases"
@@ -80,6 +85,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
             onChange={setAliases}
             rows={2}
           />
+          <p class="text-xs text-muted">Other names requests may use for it.</p>
         </Labelled>
         <Stepper
           label="Priority"
@@ -89,7 +95,9 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
           onChange={setPriority}
         />
         <Stepper label="LoRA Slots" value={slots()} min={0} max={64} onChange={setSlots} />
+        <p class="-mt-3 text-xs text-muted">The most LoRAs it holds at once.</p>
         <TextField label="LoRA Folder" value={loraDir()} onChange={setLoraDir} />
+        <p class="-mt-3 text-xs text-muted">Where Radiance finds its LoRAs.</p>
         <SwitchRow
           label="Pin"
           hint="Never evict it for another model."
