@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -215,7 +216,15 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 // Switched says on a job which model it switched to, by the name its card gives it.
 func (q *Queue) Switched(job store.Job) store.Job {
 	q.mu.Lock()
-	job.Fallback = "Switched to " + q.modelName(job.Model)
+	job.Fallback = switchedTo + q.modelName(job.Model)
 	q.mu.Unlock()
 	return job
+}
+
+const switchedTo = "Switched to "
+
+// IsSwitched reports whether a job's fallback tells of a switch between Radiance models, where any
+// other tells of a cloud job run locally.
+func IsSwitched(job store.Job) bool {
+	return strings.HasPrefix(job.Fallback, switchedTo)
 }

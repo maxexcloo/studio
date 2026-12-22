@@ -1039,13 +1039,13 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked."
 	// Work a tool queues counts toward the daily cloud limit, so the assistant hears when it is
 	// running low or already sent work to a local model.
-	cloud := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Provider == store.ProviderCloud || j.Fallback != "" })
+	fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Fallback != "" && !queue.IsSwitched(j) })
+	cloud := fellBack || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Provider == store.ProviderCloud })
 	if cloud && s.Cloud != nil && s.Cloud.Usage != nil {
 		used, limit, err := s.Cloud.Usage(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
-		fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Fallback != "" })
 		if note := cloudAllowance(used, limit, fellBack); note != "" {
 			result["cloud"] = note
 		}

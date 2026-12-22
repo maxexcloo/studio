@@ -97,4 +97,7 @@ func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
 	if said != "Switched to Sibling" {
 		t.Fatalf("the switched job says %q, want that it switched to Sibling", said)
 	}
+	if !IsSwitched(store.Job{Fallback: said}) || IsSwitched(store.Job{Fallback: "Cloud limit reached, so it ran locally"}) {
+		t.Fatal("only a switch between Radiance models counts as switched")
+	}
 }
