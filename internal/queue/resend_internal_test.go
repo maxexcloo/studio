@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -18,7 +19,8 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 		{&radiance.HTTPError{Status: 503}, 0, true, 5 * time.Second},
 		{&radiance.HTTPError{Status: 429, Code: "server_overloaded", RetryAfter: 7 * time.Second}, 0, true, 7 * time.Second},
 		{&radiance.HTTPError{Status: 503, Code: "load_timeout", RetryAfter: 3 * time.Second}, 0, true, 3 * time.Second},
-		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, 0, true, 9 * time.Second},
+		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, 1, true, 2 * refusalDelay},
+		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, refusalTries, false, 0},
 		{&radiance.HTTPError{Status: 503, Code: "load_failed", RetryAfter: time.Second}, 0, true, time.Second},
 		{refusal, 0, true, refusalDelay},
 		{refusal, 2, true, 4 * refusalDelay},
@@ -31,6 +33,19 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 		delay, again := resend(c.err, c.refusals)
 		if again != c.want || again && delay != c.delay {
 			t.Errorf("%v after %d refusals: again %v in %v, want %v in %v", c.err, c.refusals, again, delay, c.want, c.delay)
+		}
+	}
+}
+
+func TestALoadThatFoundNoMemoryCountsAgainstItsModel(t *testing.T) {
+	for err, want := range map[error]bool{
+		&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}: true,
+		HeldError{WaitingForMemory}:                                   true,
+		context.Canceled:                                              false,
+		&radiance.HTTPError{Status: 400, Message: "bad size"}:         false,
+	} {
+		if got := breaks(err); got != want {
+			t.Errorf("%v counts against its model: %v, want %v", err, got, want)
 		}
 	}
 }

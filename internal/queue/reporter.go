@@ -123,32 +123,35 @@ func (r *Reporter) Submitted() {
 	})
 }
 
-// Yield sends a Dream run back to wait, reporting true, while someone's own work on Radiance runs or
-// waits, so Dream asks Radiance for nothing again then; the run returns and goes back in the queue.
+// Yield sends a run Radiance hasn't started back to wait, reporting true: Dream's while someone's
+// own work on Radiance runs or waits, and a video Radiance hasn't taken while an image it starts
+// after waits. Neither asks Radiance to load its model again then; the run returns and goes back in
+// the queue.
 func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 	q := r.queue
 	q.mu.Lock()
-	dream, runs := r.run.dream, q.ownWorkInFlight()
+	dream := r.run.dream
+	yields := dream && q.ownWorkInFlight()
 	q.mu.Unlock()
-	if !dream {
-		return false, nil
+	if dream && !yields {
+		yields = q.ownWorkWaitsDB()
 	}
-	if !runs {
-		runs = q.ownWorkWaitsDB()
-	}
-	if !runs {
+	if dream && !yields {
 		waiting, err := q.db.ReleasableAll(ctx)
 		if err != nil {
 			return false, err
 		}
-		runs = slices.ContainsFunc(waiting, ownWork)
+		yields = slices.ContainsFunc(waiting, ownWork)
 	}
-	if runs {
-		r.run.mu.Lock()
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	if !yields && r.run.job.Kind == "video" && r.run.job.RadianceID == "" {
+		yields = q.imagesWaitDB(dream)
+	}
+	if yields {
 		r.run.requeue = true
-		r.run.mu.Unlock()
 	}
-	return runs, nil
+	return yields, nil
 }
 
 // Waiting records that Radiance still holds the run in its queue, which the deadline doesn't count.

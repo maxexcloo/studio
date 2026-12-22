@@ -215,7 +215,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 			if !again || completed > 0 || time.Since(first) > refusalLimit {
 				break
 			}
-			refused(reporter, err, &refusals, &first)
+			refused(reporter, err, &refusals)
 			if saved == 0 {
 				if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 					return cmp.Or(yerr, err)
@@ -423,18 +423,18 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 // Radiance takes to load a model; past it the job fails with Radiance's last refusal.
 const refusalLimit = 15 * time.Minute
 
-// refusalDelay is the first wait after Radiance refuses to load a model, doubling with each of
-// refusalTries refusals.
+// refusalDelay is the first wait after Radiance fails to load a model for memory, doubling with
+// each of refusalTries failures.
 var refusalDelay = 20 * time.Second
 
 const refusalTries = 5
 
 // resend reports how long to wait before sending a refused request again, given how many times
-// Radiance has refused to load the model: while it loads the model, is busy or can't be reached,
-// after its Retry-After, or refusalTries times while it refuses to load the model as other models
-// hold the memory.
+// Radiance has failed to load the model for memory: while it loads the model, is busy or can't be
+// reached, after its Retry-After, or refusalTries times, each wait twice the last, while the load
+// finds no memory, as every try may unload a model that is working.
 func resend(err error, refusals int) (time.Duration, bool) {
-	if radiance.Refused(err) {
+	if memoryWait(err) {
 		return refusalDelay << refusals, refusals < refusalTries
 	}
 	return radiance.Again(err)
@@ -450,16 +450,10 @@ func memoryWait(err error) bool {
 }
 
 // refused shows a request Radiance couldn't load the model for as waiting for memory, and counts
-// the refusal. While another of Studio's requests runs, which frees the memory as it ends, the
-// wait starts over rather than running out.
-func refused(reporter *Reporter, err error, refusals *int, first *time.Time) {
-	if !memoryWait(err) {
-		return
-	}
-	_ = reporter.hold(WaitingForMemory)
-	if reporter.queue.otherModelBusy(store.Job{Model: reporter.run.model}) {
-		*refusals, *first = 0, time.Now()
-	} else if radiance.Refused(err) {
+// the failed load.
+func refused(reporter *Reporter, err error, refusals *int) {
+	if memoryWait(err) {
+		_ = reporter.hold(WaitingForMemory)
 		*refusals++
 	}
 }
@@ -481,7 +475,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 			if !again || time.Since(first) > refusalLimit {
 				return id, err
 			}
-			refused(reporter, err, &refusals, &first)
+			refused(reporter, err, &refusals)
 			if yielded, yerr := reporter.Yield(ctx); yerr != nil || yielded {
 				return id, cmp.Or(yerr, err)
 			}
