@@ -11,6 +11,7 @@ import {
   pick,
   searchFor,
   searchGallery,
+  searchMedia,
   selectionBar,
   tile,
   viewButton,
@@ -199,14 +200,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   await onePage(page);
   await open(page, "/images");
   // One page shows two tiles searched or not, so Select All waits for the media search response itself.
-  const searched = page.waitForResponse(
-    (r) =>
-      new URL(r.url()).pathname === "/api/media" &&
-      new URL(r.url()).searchParams.get("q") === prompt &&
-      r.ok(),
-  );
-  await searchGallery(page, prompt);
-  await searched;
+  await searchMedia(page, prompt);
   await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
@@ -231,14 +225,7 @@ test("Select All's Like reaches every match, past what one request may name @sha
   await generate(request, { prompt, count: 100 });
   await generate(request, { prompt, count: 1 });
   await open(page, "/images");
-  const searched = page.waitForResponse(
-    (r) =>
-      new URL(r.url()).pathname === "/api/media" &&
-      new URL(r.url()).searchParams.get("q") === prompt &&
-      r.ok(),
-  );
-  await searchGallery(page, prompt);
-  await searched;
+  await searchMedia(page, prompt);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
@@ -266,7 +253,7 @@ test("Select All downloads every matching item as one ZIP, loaded or not @shared
   await generate(request, { prompt, count: 3 });
   await onePage(page);
   await open(page, "/images");
-  await searchGallery(page, prompt);
+  await searchMedia(page, prompt);
   await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);

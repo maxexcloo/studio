@@ -15,6 +15,20 @@ export async function searchGallery(page: Page, text: string) {
 }
 
 /**
+ * Searches the gallery and waits for the search's own response: where the unsearched listing may
+ * already show the same tiles, they can't tell that the filter applied.
+ */
+export async function searchMedia(page: Page, text: string) {
+  const searched = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return url.pathname === "/api/media" && url.searchParams.get("q") === text && r.ok();
+  });
+  const field = await searchGallery(page, text);
+  await searched;
+  return field;
+}
+
+/**
  * Opens Images searched to a spec's own `count` results, so another spec's arriving can't move the
  * tiles under a tap. Enter gives a phone its toolbar back.
  */

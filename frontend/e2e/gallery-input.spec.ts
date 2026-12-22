@@ -8,6 +8,7 @@ import {
   pick,
   searchFor,
   searchGallery,
+  searchMedia,
   selectionBar,
   tab,
   tile,
@@ -78,14 +79,7 @@ test("The gallery scrolls to follow the viewer, so closing lands on the item @sh
   const ids = jobs.flatMap((j) => j.results.map(String));
   await open(page, "/images");
   // Wait for the debounced search response itself: our freshly generated items may already lead the unfiltered list.
-  const searched = page.waitForResponse(
-    (r) =>
-      new URL(r.url()).pathname === "/api/media" &&
-      new URL(r.url()).searchParams.get("q") === prompt &&
-      r.ok(),
-  );
-  await searchGallery(page, prompt);
-  await searched;
+  await searchMedia(page, prompt);
   const first = page.locator("a[data-id]:not([inert] *)").first();
   await expect
     .poll(async () => ids.includes((await first.getAttribute("data-id")) ?? ""))
