@@ -242,14 +242,32 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 		}
 		id := p.ID
 		why := fmt.Sprintf("You kept %d of its last %d results", kept, judged)
+		// The latest results they judged, as the suggestion's evidence.
+		judgedLately := func() ([]int64, error) {
+			rows, err := tx.QueryContext(ctx, `SELECT m.media_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+				JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL
+				WHERE c.account_id=? AND c.project_id=? AND m.choice!='' AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 6`, account, id)
+			if err != nil {
+				return nil, err
+			}
+			return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		}
 		if judged >= judgedLeast && float64(kept) < keepLow*float64(judged) {
 			draft := p.input()
 			draft.Enabled, draft.Version = false, p.Version
-			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:pause:" + strconv.FormatInt(id, 10), Title: "Pause " + p.Name, Why: why, ProjectID: &id, Draft: draft})
+			evidence, err := judgedLately()
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:pause:" + strconv.FormatInt(id, 10), Title: "Disable " + p.Name, Why: why, ProjectID: &id, Draft: draft, Evidence: evidence})
 		} else if judged >= judgedLeast && float64(kept) >= keepHigh*float64(judged) && !p.Favoured {
 			draft := p.input()
 			draft.Favoured, draft.Version = true, p.Version
-			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "More turns for " + p.Name, Why: why, ProjectID: &id, Draft: draft})
+			evidence, err := judgedLately()
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "Higher Priority for " + p.Name, Why: why, ProjectID: &id, Draft: draft, Evidence: evidence})
 		}
 		if !strings.Contains(strings.ToLower(p.Brief.Description), variety) {
 			alike, err := converging(ctx, tx, account, p.ID)

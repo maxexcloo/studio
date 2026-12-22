@@ -130,7 +130,7 @@ func TestRuleProposals(t *testing.T) {
 	if len(proposals) != 2 {
 		t.Fatalf("expected a pause and an Avoid edit: %+v", proposals)
 	}
-	if proposals[0].Kind != "pacing" || proposals[0].Draft.Enabled || proposals[0].Title != "Pause Reef" {
+	if proposals[0].Kind != "pacing" || proposals[0].Draft.Enabled || proposals[0].Title != "Disable Reef" || len(proposals[0].Evidence) != 6 {
 		t.Errorf("a project keeping 1 of 12 should be proposed for a pause: %+v", proposals[0])
 	}
 	if p := proposals[1]; p.Kind != "brief" || p.Draft.Brief.Avoid != "boats, malformed hands" || len(p.Evidence) != issueLeast {
@@ -446,7 +446,7 @@ func TestSuggestNow(t *testing.T) {
 	s.batching.Delete(a.ID)
 
 	code, body, made := suggest()
-	if code != 200 || len(made) != 1 || made[0].Title != "Pause Reef" {
+	if code != 200 || len(made) != 1 || made[0].Title != "Disable Reef" {
 		t.Fatalf("Suggest Now should propose pausing Reef: %d %s", code, body)
 	}
 	if len(published) != 1 || published[0].ID != made[0].ID {
