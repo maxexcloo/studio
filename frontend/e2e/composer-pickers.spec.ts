@@ -161,6 +161,9 @@ test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths
   await expect(page.getByRole("region", { name: "Without", exact: true })).toBeAttached();
   await expect(page.getByRole("region", { name: "Ink Wash · 1.5", exact: true })).toBeAttached();
   await expect(page.getByRole("region", { name: "Film Grain · 1", exact: true })).toBeAttached();
+  // A phone's composer closes itself a moment after a send, which leaves Compare open.
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/\/compare\/\d+$/);
 });
 
 test("The LoRA picker's Filters open over it, and closing them leaves it open", async ({

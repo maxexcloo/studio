@@ -120,6 +120,8 @@ export function Dock() {
     switched = true;
   };
   const close = (refocus = true) => {
+    // A send that moved on, as Compare's does, has left the composer before its drawer closes.
+    if (!open()) return;
     const target = from ? viewerPath(from) : `/${page()}`;
     if (switched) navigate(target, { replace: true });
     else leave(() => navigate(target, { replace: true }));
