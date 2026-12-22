@@ -1,28 +1,28 @@
-import { Columns2, RefreshCw } from "lucide";
+import { RefreshCw } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { byName } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useUpscalers } from "../../queries/edits";
-import { useCachedUpscales, useShowUpscale } from "../../queries/media";
 import { chooseModels } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { openUpscaleCompare, useUpscaleNames } from "../viewer/upscale";
+import { useUpscaleVersions } from "../viewer/upscales";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import { edgeLabel, imageSizes, resultSize, sizeKey, videoFits } from "./upscale-sizes";
 
 /**
  * An item's Upscale menu: a model that upscales at once, or Choose Models… for several; the size
  * they upscale to; the original and each upscale, ticking the one shown in the item's place; then
- * Compare and Recreate Upscale on the upscale shown, else the latest.
+ * Compare and Recreate Upscale on the upscale shown, else the latest. `keys` hints U on what it
+ * does: Original once the item has upscales, else the remembered model.
  */
-export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
+export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = false) {
   const choices = useItemChoices(),
     upscalers = useUpscalers(),
-    upscalesOf = useCachedUpscales(),
-    upscaleNames = useUpscaleNames(),
-    show = useShowUpscale();
+    versions = useUpscaleVersions();
+  const hint = keys ? keyHint(RATING_KEYS.upscale) : undefined;
   const dims = (d: { width: number; height: number }) => `${d.width}×${d.height}`;
   // The first size is ticked while the remembered one isn't offered, as it then runs.
   const sizeItems = (sizes: [string, string, string?][]): MenuItem[] =>
@@ -81,28 +81,12 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
       }))
       .sort(byName);
   };
-  // The original and each upscale, the one shown ticked, once the item has any.
-  const versions = (m: StoreMedia): MenuItem[] => {
-    const all = upscalesOf(m.id) ?? [];
-    if (!all.length) return [];
-    const pick = (upscaleId?: number) => show.mutate({ id: m.id, upscaleId });
-    return [
-      { section: "Show", label: "Original", checked: !m.upscaleId, onSelect: () => pick() },
-      ...upscaleNames.rows(all, pick, m.upscaleId ?? 0),
-    ];
-  };
   // The upscale shown, else the latest, run again with its model and size.
   const results = (m: StoreMedia): MenuItem[] => {
-    const all = upscalesOf(m.id) ?? [];
+    const all = versions.all(m);
     const u = all.find((x) => x.id === m.upscaleId) ?? all[0];
     return [
-      {
-        divider: true,
-        label: "Compare",
-        icon: <Icon of={Columns2} />,
-        disabled: !u,
-        onSelect: () => openUpscaleCompare(m, u!.id),
-      },
+      versions.compare(m),
       {
         label: "Recreate Upscale",
         icon: <Icon of={RefreshCw} />,
@@ -119,9 +103,17 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   // Each model upscales at once, remembered for next time; Choose Models… runs several, remembering none.
   const models = (m: StoreMedia): MenuItem[] => {
     const all = engines(m);
+    // The model U runs, on an item with no upscale to show instead.
+    const fits = choices.videoEngines(m);
+    const remembered = versions.all(m).length
+      ? undefined
+      : m.kind === "video"
+        ? (fits.find((e) => e.id === choices.engine(true)) ?? fits[0])?.id
+        : choices.engine(false);
     const rows = all.map((e, i) => ({
       section: i ? undefined : "Model",
       label: e.name,
+      hint: e.id === remembered ? hint : undefined,
       onSelect: () => {
         choices.setEngine(e.id);
         jobs.upscale(m, choices.sizeRequest(), e.id);
@@ -137,7 +129,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const menu = (m: StoreMedia): MenuItem[] => [
     ...models(m),
     ...(m.kind === "video" ? videoSizes(m) : sizesOf(m)),
-    ...versions(m),
+    ...versions.rows(m, { section: "Show", hint }),
     ...results(m),
   ];
   /**

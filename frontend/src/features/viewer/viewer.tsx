@@ -12,8 +12,9 @@ import { useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
 import { recreate } from "../composer/draft";
-import { useItemActions } from "../gallery/actions";
+import { noop, useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
+import { useItemChoices } from "../gallery/item-jobs";
 import { followTile, revealTile } from "../gallery/reveal";
 import { choices, kindAt, type Kind } from "../gallery/state";
 import { openShortcuts } from "../shell/sheets";
@@ -35,6 +36,7 @@ import {
   zoomShortcuts,
 } from "./slides";
 import { comparing } from "./strip";
+import { useUpscaleVersions } from "./upscales";
 import { onShown, swipeToPage, zoomAtOnce } from "./zoom";
 
 /** The full-bleed PhotoSwipe viewer over the gallery, one route per item. */
@@ -96,6 +98,18 @@ export default function Viewer() {
     burst(x, y, m.verdict !== "star");
   };
   const openInComposer = (m: StoreMedia) => (recreate(m), navigate("/create"));
+  const itemChoices = useItemChoices(),
+    versions = useUpscaleVersions();
+  // E: an image runs the Edit menu's Edit in Composer; a video has no one edit, so its Edit menu
+  // opens.
+  const edit = (m: StoreMedia) =>
+    m.kind === "image" ? actions.menus.edit.inComposer(m) : openMenu("edit");
+  // U: the original or the upscale in the item's place; an item with no upscale is upscaled with
+  // the remembered model and size.
+  const upscale = async (m: StoreMedia) => {
+    if (m.kind === "audio" || (await versions.flip(m))) return;
+    if (actions.menus.upscale.available(m)) actions.upscale(m, itemChoices.sizeRequest());
+  };
   const showDetails = () => (desktop() ? togglePanel() : setSheet(true));
   // An item outside the list (a version, a new result) joins it after the current one; an upscale
   // or its original takes the current one's place instead of paging.
@@ -290,8 +304,8 @@ export default function Viewer() {
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
     { ...k.like, run: () => item() && star(item()!) },
     { ...k.dislike, run: () => item() && actions.hide(item()!) },
-    { ...k.edit, run: () => openMenu("edit") },
-    { ...k.upscale, run: () => openMenu("upscale") },
+    { ...k.edit, run: () => item() && edit(item()!) },
+    { ...k.upscale, run: () => item() && void upscale(item()!).catch(noop) },
     { ...k.again, run: () => item()?.prompt && actions.again(item()!) },
     { ...k.composer, run: () => item() && openInComposer(item()!) },
     {

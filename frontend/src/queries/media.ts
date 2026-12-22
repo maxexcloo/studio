@@ -91,6 +91,9 @@ export const useVersions = (id: () => number) =>
     ...queries.versions(id()),
     initialData: () => cachedVersions(queryClient, id()),
   }));
+/** An item's upscaled copies, newest first: the cached list, else read from Studio. */
+export const fetchUpscales = (id: number) =>
+  queryClient.fetchQuery(queries.upscales(id)).then((list) => list ?? []);
 /** An item's upscaled copies, newest first. */
 export const useUpscales = (id: () => number, enabled?: () => boolean) =>
   useQuery(() => ({ ...queries.upscales(id()), enabled: enabled ? enabled() : true }));

@@ -25,6 +25,7 @@ import { Heading, Position } from "./heading";
 import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
 import { loadState, zoomed, type zoomShortcuts } from "./slides";
 import { comparing, Strip } from "./strip";
+import { Upscales } from "./upscales";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
@@ -149,6 +150,7 @@ export function ViewerChrome(props: {
             when={desktop()}
             fallback={
               <Show when={props.opened && !comparing(it()) && !zoomed()}>
+                <Upscales item={it()} placement="bottom-end" />
                 <ActionButton
                   label="Thumbnails"
                   on={props.strip}
@@ -262,12 +264,12 @@ export function ViewerChrome(props: {
                 <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
               </div>
             </Show>
-            {/* The actions sit centred; desktop keeps Thumbnails at their left and Zoom at their right. */}
+            {/* The actions sit centred; desktop keeps Thumbnails at their left and Upscales and Zoom at their right. */}
             {/* Beside the panel on a tablet the media is too narrow for both: Zoom goes, keys and pinch still zoom. */}
             <div
               class={[
                 "relative flex w-full py-1",
-                desktop() ? (roomyBar() ? "px-42" : "px-14") : "px-1",
+                desktop() ? (roomyBar() ? "px-42 has-[[data-upscales]]:px-54" : "px-14") : "px-1",
               ]}
             >
               <Show when={desktop() && props.opened && !comparing(it())}>
@@ -286,9 +288,12 @@ export function ViewerChrome(props: {
               <div class="@container flex min-w-0 flex-1 justify-center">
                 <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
               </div>
-              <Show when={roomyBar() && it().kind === "image" && !comparing(it())}>
+              <Show when={desktop() && !comparing(it())}>
                 <div class="absolute inset-y-0 right-1 flex items-center">
-                  <ZoomControls by={props.zoom} />
+                  <Upscales item={it()} placement="top-end" />
+                  <Show when={roomyBar() && it().kind === "image"}>
+                    <ZoomControls by={props.zoom} />
+                  </Show>
                 </div>
               </Show>
             </div>
