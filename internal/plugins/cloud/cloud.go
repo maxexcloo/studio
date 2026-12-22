@@ -27,7 +27,7 @@ var migration embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Make images and videos with cloud models through a gateway."
+	return "Makes images and videos with cloud models through a gateway."
 }
 
 type cloud struct {

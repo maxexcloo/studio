@@ -305,7 +305,7 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 		return map[string]string{"archive": "/api/gallery/export?ids=" + url.QueryEscape(strings.Join(ids, ","))}, nil
 	case "versions":
 		if len(args.IDs) != 1 {
-			return nil, invalid("versions takes one item")
+			return nil, invalid("give versions one item")
 		}
 		if _, err := s.Store.Media(ctx, a.ID, args.IDs[0]); err != nil {
 			return nil, err

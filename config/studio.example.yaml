@@ -169,20 +169,20 @@
 # # enabled.
 # plugins:
 #   chat:
-#     # Talk with local or cloud models that can make and edit media. (app)
+#     # Talks with local or cloud models that can make and edit media. (app)
 #     enabled: true
 #   civitai:
-#     # Browse Civitai and import its models, LoRAs and media. (app)
+#     # Browses Civitai and imports its models, LoRAs and media. (app)
 #     enabled: false
 #     # The Civitai API Studio browses and imports from.
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
-#     # Check the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for
+#     # Checks the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for
 #     # Updates works either way. (app)
 #     update-checks: true
 #   cloud:
-#     # Make images and videos with cloud models through a gateway. (app)
+#     # Makes images and videos with cloud models through a gateway. (app)
 #     enabled: false
 #     # OpenAI-compatible cloud gateway for image and video generation. (app)
 #     url: https://cloud-gateway.example.org
@@ -238,10 +238,10 @@
 #       # The header to send the token in, unprefixed, in place of Authorization; optional.
 #       metrics-header: X-Metrics-Key
 #   compare:
-#     # Run one prompt on several models and compare the results side by side. (app)
+#     # Runs one prompt on several models and compares the results side by side. (app)
 #     enabled: true
 #   dream:
-#     # Make new images and videos while Radiance is idle, guided by Taste. (app)
+#     # Makes new images and videos while Radiance is idle, guided by Taste. (app)
 #     enabled: false
 #     # Cloud image models Dream may use. (app)
 #     cloud-image-models: [cloud-image-model]
@@ -271,16 +271,16 @@
 #     # uncensored models. Unset, unavailable or failing, the assistant model writes them. (app)
 #     writer-model: cloud/deepseek-flash-uncensored
 #   mcp:
-#     # Let MCP clients make and manage media with a token from Settings. (app)
+#     # Lets MCP clients make and manage media with a token from Settings. (app)
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP's links and encrypt
 #     # its stored tokens.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
 #   push:
-#     # Notify browsers and phones when work finishes. (app)
+#     # Notifies browsers and phones when work finishes. (app)
 #     enabled: true
 #   reddit:
-#     # Browse Reddit through Redlib and import what posts hold. (app)
+#     # Browses Reddit through Redlib and imports what posts hold. (app)
 #     enabled: false
 #     # Redlib instance URL with RSS enabled for listing and media import. (app)
 #     redlib-url: https://redlib.example.org
@@ -289,11 +289,11 @@
 #     # Subreddits Studio never lists, suggests, opens or imports from, for every account. (app)
 #     blocked-subreddits: [example]
 #   shares:
-#     # Give gallery items public links to a page that shows them. (app)
+#     # Gives gallery items public links to a page that shows them. (app)
 #     enabled: true
 #     # The environment variable holding at least 32 random bytes that sign share links, so owners
 #     # can copy an existing link again; without it each link shows only when it is made.
 #     signing-key-env: STUDIO_SHARE_SIGNING_KEY
 #   taste:
-#     # Learn what each person likes from their ratings, for Dream and suggestions. (app)
+#     # Learns what each person likes from their ratings, for Dream and suggestions. (app)
 #     enabled: false

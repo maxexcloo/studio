@@ -135,7 +135,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		return map[string]int64{"cleared": n}, err
 	case "move":
 		if len(args.IDs) != 1 {
-			return nil, invalid("move takes one job ID")
+			return nil, invalid("give move one job ID")
 		}
 		return s.Queue.Move(ctx, a.ID, args.IDs[0], args.Position)
 	case "pause_all", "resume_all":
