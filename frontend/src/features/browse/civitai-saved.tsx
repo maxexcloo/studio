@@ -23,7 +23,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { Choice, rows } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
-import { openPath, setView, view } from "./civitai-options";
+import { openPath, reactions, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { SortButton } from "./frame";
 import { Pending } from "./pending";
@@ -173,9 +173,7 @@ export type SavedEntry = { savedAt: number; note: string } & (
 );
 const name = (e: SavedEntry) => (e.kind === "model" ? e.model.name : mediaName(e.item));
 const likes = (e: SavedEntry) =>
-  e.kind === "model"
-    ? (e.model.stats?.thumbsUpCount ?? 0)
-    : (e.item.stats?.likeCount ?? 0) + (e.item.stats?.heartCount ?? 0);
+  e.kind === "model" ? (e.model.stats?.thumbsUpCount ?? 0) : reactions(e.item.stats);
 const SORTS = [
   { value: "popular", label: "Most Liked" },
   { value: "name", label: "Name A–Z", divider: true },
