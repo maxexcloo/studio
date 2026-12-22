@@ -4,7 +4,6 @@ import { api } from "../api/client";
 import type {
   BenchmarkRunInput,
   StoreGroupInput,
-  StoreProblemReport,
   StoreQueueState,
   StoreWorkDefaultsInput,
   StoreWorkOverridesInput,
@@ -217,23 +216,6 @@ export const useModelAction = () =>
   }));
 export const useRestart = () =>
   useMutation(() => ({ mutationFn: () => api.request("POST /api/admin/restart") }));
-export const useProblems = () =>
-  useQuery(() => ({ ...settingsQueries.problems(), select: (items) => items ?? [] }));
-export const useDeleteProblem = () =>
-  useMutation(() => ({
-    mutationFn: (id: number) =>
-      api.request("DELETE /api/admin/problems/{id}", { params: { id: String(id) } }),
-    onSuccess: (_, id) =>
-      queryClient.setQueryData<StoreProblemReport[] | null>(
-        settingsKeys.problems,
-        (list) => list?.filter((item) => item.id !== id) ?? [],
-      ),
-  }));
-export const useClearProblems = () =>
-  useMutation(() => ({
-    mutationFn: () => api.request("DELETE /api/admin/problems"),
-    onSuccess: () => queryClient.setQueryData<StoreProblemReport[]>(settingsKeys.problems, []),
-  }));
 export const usePerformance = (days: () => number) =>
   useQuery(() => settingsQueries.performance(days()));
 /** Benchmark results, reread while one runs so its result appears. */
