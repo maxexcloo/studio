@@ -109,43 +109,6 @@ func addProposal(ctx context.Context, tx *sql.Tx, account int64, p proposal) (pr
 	return stored, err == nil, err
 }
 
-func (s *service) proposeProject(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var input struct {
-		ProjectID *int64       `json:"projectId,omitempty"`
-		Draft     projectInput `json:"draft"`
-		Why       string       `json:"why,omitempty"`
-	}
-	if !plugin.Decode(w, r, &input) {
-		return
-	}
-	if !input.Draft.valid() || (input.ProjectID != nil && (*input.ProjectID <= 0 || input.Draft.Version <= 0)) || utf8.RuneCountInString(input.Why) > 160 {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a project name, brief and current version for proposed edits")
-		return
-	}
-	ctx := r.Context()
-	var p proposal
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		p = proposal{by: "you", Kind: "project", Title: input.Draft.Name, Why: input.Why, ProjectID: input.ProjectID, Draft: input.Draft}
-		if input.ProjectID != nil {
-			current, err := getProject(ctx, tx, a.ID, *input.ProjectID)
-			if err != nil {
-				return err
-			}
-			if current.Archived || current.Version != input.Draft.Version {
-				return errConflict
-			}
-			p.Kind = "brief"
-		}
-		var err error
-		p, _, err = addProposal(ctx, tx, a.ID, p)
-		return err
-	})
-	if replyError(w, err) {
-		s.Publish(a.ID, "proposal", p)
-		plugin.JSON(w, http.StatusCreated, p)
-	}
-}
-
 func validReason(reason string) bool { return utf8.RuneCountInString(reason) <= maxReason }
 
 func (s *service) decideProposal(w http.ResponseWriter, r *http.Request, a store.Account) {

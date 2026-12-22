@@ -320,6 +320,15 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("edit_library", `{"action":"save","kind":"styles","id":"animate:mist","name":"Mist","data":{"kind":"animate","instruction":"Mist rolls in."}}`); reply.IsError {
 		t.Fatalf("an administrator could not edit Library: %+v", reply)
 	}
+	var mist struct {
+		Name    string
+		Version int64
+	}
+	ok("edit_library", `{"action":"save","kind":"styles","id":"animate:mist","name":"Fog","version":1,"data":{"kind":"animate","instruction":"Fog rolls in."}}`, &mist)
+	ok("edit_library", `{"action":"revert","kind":"styles","id":"animate:mist","version":2,"from":1}`, &mist)
+	if mist.Name != "Mist" || mist.Version != 3 {
+		t.Fatalf("revert did not restore the first version: %+v", mist)
+	}
 
 	// Settings › Defaults pick the model when none is named.
 	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":%q,"editModel":%q}`,

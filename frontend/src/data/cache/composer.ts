@@ -58,7 +58,6 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
       void client.invalidateQueries({ queryKey: composerKeys.promptCount });
       break;
     case "reference.saved":
-    case "reference.deleted":
       void client.invalidateQueries({ queryKey: composerKeys.references });
       break;
     case "settings.work":

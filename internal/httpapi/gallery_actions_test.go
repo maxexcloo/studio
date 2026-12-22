@@ -239,7 +239,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if job.Status != "queued" || job.QueuePosition != -5 {
 		t.Fatalf("held job was started or not moved: %+v", job)
 	}
-	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
+	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", fmt.Sprintf("/api/queue/groups/%d/cancel-waiting", result.GroupID), "", nil, 200))
 	if len(cancelled) != 1 || cancelled[0].Status != "cancelled" || !cancelled[0].Retryable {
 		t.Fatalf("waiting job not cancelled: %+v", cancelled)
 	}

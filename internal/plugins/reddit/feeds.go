@@ -96,20 +96,6 @@ func (s *service) saveFeeds(w http.ResponseWriter, r *http.Request, a store.Acco
 	s.listFeeds(w, r, a)
 }
 
-func (s *service) deleteFeed(w http.ResponseWriter, r *http.Request, a store.Account) {
-	ctx := r.Context()
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "DELETE FROM reddit_feeds WHERE account_id=? AND id=?", a.ID, r.PathValue("id"))
-		return err
-	})
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	s.Publish(a.ID, "feeds.changed", map[string]string{"action": "deleted", "id": r.PathValue("id")})
-	w.WriteHeader(204)
-}
-
 func (s *service) readFeeds(r *http.Request, a store.Account) ([]feed, error) {
 	ctx := r.Context()
 	list := []feed{}

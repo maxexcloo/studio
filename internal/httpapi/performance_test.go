@@ -1,7 +1,6 @@
 package httpapi_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,10 +50,6 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 		t.Fatalf("listed: %+v", listed)
 	}
 	path := fmt.Sprintf("/api/admin/benchmarks/%d", speed[0].ID)
-	details := readJSON[store.BenchmarkDetails](t, request(t, f, "GET", path, "", nil, 200))
-	if !json.Valid(details.Details) || len(details.Details) < 100 {
-		t.Fatalf("details: %s", details.Details)
-	}
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
 	request(t, f, "DELETE", path, "", nil, 404).Body.Close()
 	request(t, f, "POST", "/api/admin/benchmarks/run", `{"suite":"betterbench","model":"talker","quick":true}`, nil, 409).Body.Close()
@@ -68,7 +63,7 @@ func TestBenchmarksTakeToolFilesAndStudioResults(t *testing.T) {
 	}
 	exec(t, f, "UPDATE accounts SET role='user' WHERE id=1")
 	for _, route := range [][2]string{{"GET", "/api/admin/cards"}, {"GET", "/api/admin/performance"}, {"GET", "/api/admin/benchmarks"}, {"POST", "/api/admin/benchmarks"},
-		{"DELETE", path}, {"GET", path}, {"POST", "/api/admin/benchmarks/run"}, {"DELETE", "/api/admin/benchmarks/run"}} {
+		{"DELETE", path}, {"POST", "/api/admin/benchmarks/run"}, {"DELETE", "/api/admin/benchmarks/run"}} {
 		request(t, f, route[0], route[1], "", nil, 403).Body.Close()
 	}
 }

@@ -25,31 +25,22 @@ func (a API) listReferences(w http.ResponseWriter, r *http.Request, session auth
 }
 
 func (a API) referenceRoutes(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	ctx, account := r.Context(), session.Account.ID
-	switch r.Method {
-	case "POST":
-		var form struct {
-			MediaID int64    `json:"mediaId"`
-			At      *float64 `json:"at,omitempty"`
-		}
-		if !plugin.Decode(w, r, &form) {
+	account := session.Account.ID
+	var form struct {
+		MediaID int64    `json:"mediaId"`
+		At      *float64 `json:"at,omitempty"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	if form.At != nil {
+		item, ok := a.saveFrame(w, r, account, form.MediaID, *form.At)
+		if !ok {
 			return
 		}
-		if form.At != nil {
-			item, ok := a.saveFrame(w, r, account, form.MediaID, *form.At)
-			if !ok {
-				return
-			}
-			form.MediaID = item.ID
-		}
-		a.saveReference(w, r, account, form.MediaID)
-	case "DELETE":
-		n, ok := plugin.PathID(w, r, "id", "reference")
-		if ok && lookup(w, a.DB.DeleteReference(ctx, account, n)) {
-			a.Events.Publish(account, "reference.deleted", map[string]int64{"id": n})
-			w.WriteHeader(204)
-		}
+		form.MediaID = item.ID
 	}
+	a.saveReference(w, r, account, form.MediaID)
 }
 
 func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session auth.Session) {

@@ -83,6 +83,13 @@ func depthFixture(t *testing.T, url string, limit int, vision string, policy ...
 	}, func(s *plugin.Services) { s.Models.Vision = vision })
 }
 
+// dreamProposal puts a new project's suggestion in the Inbox, as Dream's batch would, and answers its ID.
+func dreamProposal(t *testing.T, f fixture, draft string) int64 {
+	t.Helper()
+	exec(t, f, "INSERT INTO dream_proposals(account_id,body,created_at,title) VALUES (1,?,?,'Suggestion')", draft, time.Now().UnixMilli())
+	return readJSON[struct{ Proposals []struct{ ID int64 } }](t, request(t, f, "GET", dreamAPI+"/inbox", "", nil, 200)).Proposals[0].ID
+}
+
 func depthCards(t *testing.T, f fixture, path string) []depthCard {
 	t.Helper()
 	return readJSON[struct{ Cards []depthCard }](t, request(t, f, "GET", dreamAPI+path, "", nil, 200)).Cards
@@ -475,8 +482,8 @@ func TestDreamInboxDecisions(t *testing.T) {
 		Reason    string
 		AppliedID *int64
 	}
-	p := readJSON[item](t, request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"}},"why":"You liked reefs"}`, nil, 201))
-	decision := fmt.Sprintf("%s/inbox/%d/decision", dreamAPI, p.ID)
+	decision := fmt.Sprintf("%s/inbox/%d/decision", dreamAPI, dreamProposal(t, f, `{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef"}}`))
+	var p item
 	request(t, f, "PUT", decision, `{"action":"dismiss","reason":"`+strings.Repeat("x", 201)+`"}`, nil, 400).Body.Close()
 	if p = readJSON[item](t, request(t, f, "PUT", decision, `{"action":"dismiss","reason":"Not now"}`, nil, 200)); p.Reason != "Not now" {
 		t.Fatalf("the decline reason was lost: %+v", p)
@@ -487,7 +494,7 @@ func TestDreamInboxDecisions(t *testing.T) {
 	if named.Name != "Night Reef" {
 		t.Fatalf("accept should apply the person's edits: %+v", named)
 	}
-	request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{"name":"Dunes","enabled":true,"brief":{"description":"dunes at dusk"}}}`, nil, 201).Body.Close()
+	dreamProposal(t, f, `{"name":"Dunes","enabled":true,"brief":{"description":"dunes at dusk"}}`)
 	if cleared := readJSON[struct{ Dismissed int }](t, request(t, f, "POST", dreamAPI+"/inbox/clear", `{"reason":"Later"}`, nil, 200)); cleared.Dismissed != 1 {
 		t.Fatalf("Clear should dismiss the pending proposal: %+v", cleared)
 	}
