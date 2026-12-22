@@ -133,7 +133,7 @@ type accountState struct {
 	cloud bool
 }
 
-// provider is where Dream makes kind for this account: where Settings › Configuration says, or
+// provider is where Dream makes kind for this account: where Settings › Models says, or
 // Radiance when cloud generation isn't available to the account.
 func (a accountState) provider(kind string) store.Provider {
 	if a.cloud && a.work.DreamProvider(kind) == store.ProviderCloud {

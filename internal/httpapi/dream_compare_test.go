@@ -176,7 +176,7 @@ func TestComparePickWinnerTeachesDream(t *testing.T) {
 	}
 }
 
-// Dream runs where Settings › Configuration says until the Cloud limit is used up, then on Radiance.
+// Dream runs where Settings › Models says until the Cloud limit is used up, then on Radiance.
 func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())
@@ -212,7 +212,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	}
 }
 
-// An account without cloud models dreams on Radiance when Settings › Configuration says cloud.
+// An account without cloud models dreams on Radiance when Settings › Models says cloud.
 func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	t.Parallel()
 	radiance := httptest.NewServer(radiancefake.New())

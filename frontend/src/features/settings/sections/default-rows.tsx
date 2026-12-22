@@ -2,20 +2,14 @@ import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
-import { useChatModels, useTextModel } from "../../../queries/chat";
-import {
-  localModel,
-  type MediaModel,
-  modelName,
-  useMediaModels,
-  useModels,
-} from "../../../queries/models";
+import { useTextModel } from "../../../queries/chat";
+import { type MediaModel, modelName, useMediaModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe, usePreferences, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { ModelSelect } from "../model-select";
-import { cloudModel } from "./config-choices";
+import { useChatModelLists } from "./config-choices";
 
 type ModelKey = "imageModel" | "videoModel" | "textModel";
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
@@ -119,23 +113,16 @@ function ModelRow(
 
 /** The text model's row, of the models Chat lists: Radiance's, and the cloud's while Cloud runs. */
 function TextModelRow(props: ModelProps) {
-  const models = useModels();
-  const chat = useChatModels();
+  const chat = useChatModelLists();
   const text = useTextModel();
   const preferences = usePreferences();
-  const list = () => [
-    ...(models.data ?? []).filter((m) => m.capabilities.kind === "chat").map(localModel),
-    ...(chat.data ?? [])
-      .filter((m) => m.cloud)
-      .map((m) => cloudModel(m.id, m.name, { kind: "chat" })),
-  ];
   return (
     <ModelRow
       {...props}
       name="textModel"
       label="Text Model"
       hint="New chats and prompt writing start on this model."
-      models={list()}
+      models={[...chat.local(), ...chat.cloud()]}
       // The text model in use is this account's, so it names Studio's only while the account has none.
       automatic={props.account || !preferences.data?.textModel ? text.data : undefined}
     />
