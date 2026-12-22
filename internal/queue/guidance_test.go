@@ -48,21 +48,29 @@ func TestNegativePromptOnlyWhereTheModelGuides(t *testing.T) {
 	}
 }
 
-// Radiance refuses guidance without a negative prompt, so a request naming guidance names an
-// empty one, keeps its own, and gains none while it names no guidance.
+// Radiance refuses guidance past a model's off value without a negative prompt, so such a request
+// names an empty one, unless it names its own or the model, guided by default, has one.
 func TestGuidanceNamesANegativePrompt(t *testing.T) {
-	for sent, want := range map[string]string{
-		`{"guidance_scale":3}`:                          `""`,
-		`{"true_cfg_scale":3}`:                          `""`,
-		`{"guidance_scale":3,"negative_prompt":"blur"}`: `"blur"`,
-		`{"prompt":"a"}`:                                ``,
+	for _, c := range []struct{ card, sent, want string }{
+		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"guidance_scale":3}`, `""`},
+		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"true_cfg_scale":3}`, `""`},
+		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"guidance_scale":1}`, ``},
+		{`"image_negative_prompt":false,"image_guidance_off":0`, `{"guidance_scale":1}`, `""`},
+		{`"image_negative_prompt":false,"image_guidance_off":1`, `{"guidance_scale":3,"negative_prompt":"blur"}`, `"blur"`},
+		{`"image_negative_prompt":true,"image_guidance_off":1`, `{"guidance_scale":3}`, ``},
+		{`"image_generation":true`, `{"guidance_scale":3}`, `""`},
+		{`"image_generation":true`, `{"prompt":"a"}`, ``},
 	} {
+		var card radiance.Model
 		request := map[string]json.RawMessage{}
-		if err := json.Unmarshal([]byte(sent), &request); err != nil {
+		if err := json.Unmarshal([]byte(`{"capabilities":{`+c.card+`}}`), &card); err != nil {
 			t.Fatal(err)
 		}
-		if nameNegative(request); string(request["negative_prompt"]) != want {
-			t.Fatalf("%s sent negative_prompt %s, want %s", sent, request["negative_prompt"], want)
+		if err := json.Unmarshal([]byte(c.sent), &request); err != nil {
+			t.Fatal(err)
+		}
+		if nameNegative(request, card); string(request["negative_prompt"]) != c.want {
+			t.Fatalf("%s on %s sent negative_prompt %s, want %s", c.sent, c.card, request["negative_prompt"], c.want)
 		}
 	}
 }
