@@ -128,6 +128,7 @@ export function useRecreateMenu(ctx: {
               m,
               {
                 label: "Run Again, Same Seed",
+                description: ABOUT.sameSeed,
                 icon: icon(Repeat),
                 disabled: !m.prompt || !m.settings.seed,
               },
