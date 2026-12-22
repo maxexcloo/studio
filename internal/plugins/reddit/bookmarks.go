@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -92,6 +93,10 @@ func (s *service) bookmarks(w http.ResponseWriter, r *http.Request, a store.Acco
 				return b, err
 			})
 			return err
+		})
+		// Saved posts and subreddits that are blocked stay stored, unlisted.
+		items = slices.DeleteFunc(items, func(b bookmark) bool {
+			return (b.Kind == "subreddit" && s.hides(b.ID)) || (b.Post != nil && s.hides(b.Post.Subreddit))
 		})
 		posts := []post{}
 		for _, b := range items {
