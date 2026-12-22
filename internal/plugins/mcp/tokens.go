@@ -121,6 +121,29 @@ func (s *service) tokens(w http.ResponseWriter, r *http.Request, a store.Account
 	}
 }
 
+// rotate gives a token a new secret in place, so the old one stops working at once.
+func (s *service) rotate(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	t := token{ID: r.PathValue("id")}
+	secret := "studio_mcp_" + rand.Text() + rand.Text()
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "UPDATE mcp_tokens SET token_hash=? WHERE id=? AND account_id=? RETURNING label,created_at",
+			digest(secret), t.ID, a.ID).Scan(&t.Label, &t.CreatedAt)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, 404, "Token not found")
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	plugin.JSON(w, 200, struct {
+		token
+		Bearer string `json:"token"`
+	}{t, secret})
+}
+
 func (s *service) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

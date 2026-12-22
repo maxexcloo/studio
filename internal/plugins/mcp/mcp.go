@@ -68,7 +68,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/tokens", Handler: s.tokens}, {Method: "POST", Path: "/tokens", Handler: s.tokens},
-			{Method: "DELETE", Path: "/tokens/{id}", Handler: s.tokens},
+			{Method: "DELETE", Path: "/tokens/{id}", Handler: s.tokens}, {Method: "POST", Path: "/tokens/{id}/rotate", Handler: s.rotate},
 		},
 	}, nil
 }

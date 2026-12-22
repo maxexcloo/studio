@@ -55,6 +55,13 @@ export const useNewToken = () =>
     gcTime: 0,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.tokens }),
   }));
+/** Gives a token a new secret, shown once; the old one stops working at once. */
+export const useRotateToken = () =>
+  useMutation(() => ({
+    mutationFn: (id: string) =>
+      api.request("POST /api/plugins/mcp/tokens/{id}/rotate", { params: { id } }),
+    gcTime: 0,
+  }));
 export const useRevokeToken = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>

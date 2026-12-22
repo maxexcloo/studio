@@ -2116,6 +2116,14 @@ export interface StudioRoutes {
     response: { "createdAt": number; "id": string; "label": string; "token": string; };
     transport: "json";
   };
+  "POST /api/plugins/mcp/tokens/{id}/rotate": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "createdAt": number; "id": string; "label": string; "token": string; };
+    transport: "json";
+  };
   "POST /api/plugins/push/seen": {
     params: Record<string, never>;
     query: Record<string, never>;

@@ -2,7 +2,12 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { dateTime } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
-import { useMcpTokens, useNewToken, useRevokeToken } from "../../../queries/account";
+import {
+  useMcpTokens,
+  useNewToken,
+  useRevokeToken,
+  useRotateToken,
+} from "../../../queries/account";
 import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -18,9 +23,11 @@ export default function Mcp() {
   const deployment = useDeployment();
   const tokens = useMcpTokens();
   const revoke = useRevokeToken();
+  const rotate = useRotateToken();
   const [creating, setCreating] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const [revoking, setRevoking] = createSignal<{ id: string; label: string }>();
+  const [rotating, setRotating] = createSignal<{ id: string; label: string }>();
   const endpoint = () => `${deployment.data?.publicUrl ?? location.origin}/mcp`;
   return (
     <>
@@ -51,6 +58,9 @@ export default function Mcp() {
         >
           {(t) => (
             <Row label={t.label} hint={`Created ${dateTime(t.createdAt)}`}>
+              <Button size="sm" variant="secondary" onClick={() => setRotating(t)}>
+                Rotate
+              </Button>
               <Button size="sm" variant="secondary" onClick={() => setRevoking(t)}>
                 Revoke
               </Button>
@@ -72,14 +82,55 @@ export default function Mcp() {
       >
         MCP clients using {revoking()?.label} lose access immediately.
       </Confirm>
+      <Confirm
+        open={!!rotating()}
+        onOpenChange={(open) => !open && setRotating(undefined)}
+        title="Rotate Token"
+        action="Rotate"
+        danger
+        onConfirm={() => rotate.mutate(rotating()!.id)}
+      >
+        MCP clients using {rotating()?.label} lose access until they have its new token.
+      </Confirm>
+      <Modal
+        open={!!rotate.data}
+        onOpenChange={() => rotate.reset()}
+        title="Rotate Token"
+        size="md"
+        footer={
+          <DialogFooter>
+            <Button onClick={() => rotate.reset()}>Done</Button>
+          </DialogFooter>
+        }
+      >
+        <Show when={rotate.data}>{(t) => <Secret token={t().token} />}</Show>
+      </Modal>
     </>
+  );
+}
+
+/** A token's secret, shown once as it is issued and hidden until revealed. */
+function Secret(props: { token: string }) {
+  const [shown, setShown] = createSignal(false);
+  return (
+    <div class="space-y-4">
+      <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
+      <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
+        <code class="min-w-0 flex-1 truncate text-sm">
+          {shown() ? props.token : "•".repeat(24)}
+        </code>
+        <Button size="sm" variant="ghost" onClick={() => setShown((on) => !on)}>
+          {shown() ? "Hide" : "Show"}
+        </Button>
+        <CopyButton text={props.token} />
+      </div>
+    </div>
   );
 }
 
 function NewToken(props: { open: boolean; onDone: () => void }) {
   const create = useNewToken();
   const [label, setLabel] = createSignal("");
-  const [shown, setShown] = createSignal(false);
   const form = createUniqueId();
   return (
     <Modal
@@ -122,20 +173,7 @@ function NewToken(props: { open: boolean; onDone: () => void }) {
             </form>
           }
         >
-          {(t) => (
-            <>
-              <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
-              <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
-                <code class="min-w-0 flex-1 truncate text-sm">
-                  {shown() ? t().token : "•".repeat(24)}
-                </code>
-                <Button size="sm" variant="ghost" onClick={() => setShown((on) => !on)}>
-                  {shown() ? "Hide" : "Show"}
-                </Button>
-                <CopyButton text={t().token} />
-              </div>
-            </>
-          )}
+          {(t) => <Secret token={t().token} />}
         </Show>
       </div>
     </Modal>
