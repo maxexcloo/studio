@@ -56,7 +56,7 @@ type generateArgs struct {
 	Settings       store.Settings `json:"settings,omitzero"`
 	Title          string         `json:"title,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
-	Upscale        string         `json:"upscale,omitempty"`
+	Upscale        int            `json:"upscale,omitempty"`
 }
 
 // enhanceSchema is the enhance argument of the tools that queue prompts.
@@ -71,7 +71,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
-"upscale":{"enum":["2x","4x"],"description":"Upscale each image when it finishes."},
+"upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
 "song":{"type":"integer","description":"A gallery audio ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
@@ -196,7 +196,14 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, UpscaleAfter: args.Upscale != "", UpscaleSize: args.Upscale}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance}
+			switch args.Upscale {
+			case 0:
+			case 2, 4:
+				in.UpscaleAfter, in.UpscaleSize = true, strconv.Itoa(args.Upscale)+"x"
+			default:
+				return nil, invalid("choose an upscale of 2 or 4")
+			}
 			for left := count; left > 0; left -= perJob {
 				n := min(left, perJob)
 				in.Count = nil
