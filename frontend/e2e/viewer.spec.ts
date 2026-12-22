@@ -14,7 +14,7 @@ import {
   viewNew,
 } from "./helpers";
 
-test("Report records its reason and fixes the image as a new version @shared", async ({
+test("Report records its reasons and fixes the image as a new version @shared", async ({
   page,
   request,
 }) => {
@@ -22,16 +22,19 @@ test("Report records its reason and fixes the image as a new version @shared", a
   // The bar drops a label's ellipsis; ⋯'s menu keeps it.
   await viewerAction(page, isPhone(page) ? "Report…" : "Report");
   const dialog = page.getByRole("dialog", { name: "Report", exact: true });
-  await dialog.getByRole("radio", { name: "Hands", exact: true }).click();
+  for (const reason of ["Hands", "Face"])
+    await dialog.getByRole("button", { name: reason, exact: true }).click();
   await dialog.getByRole("button", { name: "Fix & Run Again", exact: true }).click();
   await expect(dialog).toBeHidden();
   const read = async () => (await (await request.get(`/api/media/${media}`)).json()).issue;
-  await expect.poll(read).toBe("Hands");
+  await expect.poll(read).toBe("Face, Hands");
   const versions = async () =>
     (
       (await (await request.get(`/api/media/${media}/versions`)).json()) as { prompt: string }[]
     ).map((each) => each.prompt);
-  await expect.poll(versions).toContain(`${prompt}, natural hands with five fingers`);
+  await expect
+    .poll(versions)
+    .toContain(`${prompt}, a natural, well-formed face, natural hands with five fingers`);
 });
 
 test("R runs the shown image again and P recreates it in the composer @shared", async ({
