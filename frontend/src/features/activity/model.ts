@@ -184,6 +184,10 @@ export function timeLeft(job: StoreJob, at: number, typical?: number) {
   return `${about(((100 - end.progress) * pace - (at - end.at)) / 1000)} Left`;
 }
 
+/** Whether a running job has taken over twice its model's usual time here. */
+export const slow = (job: StoreJob, at: number, typical?: number) =>
+  !!typical && !!job.startedAt && at - job.startedAt > 2 * typical;
+
 /** How long a job has run, as "0:42", once its provider took it. */
 export const runTime = (job: StoreJob, at: number) =>
   job.startedAt ? duration(Math.max(0, at - job.startedAt) / 1000) : undefined;
@@ -256,6 +260,8 @@ export function runState(
   ran?: string,
 ) {
   if (progress <= 0) return loading ? "Loading Model" : "Starting…";
+  // Every step done, Radiance decodes or encodes the result and Studio saves it.
+  if (progress >= 100) return ["Finishing", ran].filter(Boolean).join(" · ");
   return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, ran, left]
     .filter(Boolean)
     .join(" · ");

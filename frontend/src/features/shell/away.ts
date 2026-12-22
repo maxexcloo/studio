@@ -8,6 +8,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
 import { away } from "../../queries/events";
+import { lastCreated } from "../../queries/media";
 import { browsing } from "../browse/open";
 import { highlight, revealTile } from "../gallery/reveal";
 import { GALLERIES, type Kind } from "../gallery/state";
@@ -17,6 +18,11 @@ const NOUNS: Record<Kind, string> = {
   image: "New Image",
   video: "New Video",
   audio: "New Audio Clip",
+};
+const READY: Record<Kind, string> = {
+  image: "Image Ready",
+  video: "Video Ready",
+  audio: "Audio Clip Ready",
 };
 let skipUntil = 0;
 
@@ -44,12 +50,38 @@ function awayNews(a: Away, onDream: boolean, openChat?: string) {
   return { media, message: parts.join(" · "), replies };
 }
 
-export function useAwayNotice() {
+/** The shell's pill for what finished: its press opens the newest in its gallery, the lot picked out. */
+function useNews() {
   const location = useLocation();
   const navigate = useNavigate();
+  let timer = 0;
+  // Going elsewhere puts it away.
+  createEffect(
+    () => location.pathname,
+    () => void setNews(undefined),
+  );
+  return (message: string, media: (StoreMedia & { kind: Kind })[], chat?: string) => {
+    setNews({
+      message,
+      show: () => {
+        setNews(undefined);
+        const newest = media[0];
+        if (!newest) return navigate(`/chat/${chat}`);
+        navigate(GALLERIES[newest.kind], { scroll: false });
+        highlight(media.map((m) => m.id));
+        revealTile(newest.id);
+      },
+    });
+    clearTimeout(timer);
+    timer = window.setTimeout(() => setNews(undefined), 10_000);
+  };
+}
+
+export function useAwayNotice() {
+  const location = useLocation();
+  const tell = useNews();
   // A browser's header is its own: what finished waits until Studio shows again.
   let told: Away | undefined;
-  let timer = 0;
   createEffect(
     () => [away(), browsing()] as const,
     ([a, browser]) => {
@@ -58,27 +90,25 @@ export function useAwayNotice() {
       if (Date.now() < skipUntil) return;
       const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
       const { media, message, replies } = awayNews(a, page() === "dream", chat);
-      if (!message) return;
-      setNews({
-        message,
-        show: () => {
-          setNews(undefined);
-          const newest = media[0];
-          if (!newest) return navigate(`/chat/${replies[0]}`);
-          navigate(GALLERIES[newest.kind], { scroll: false });
-          highlight(media.map((m) => m.id));
-          revealTile(newest.id);
-        },
-      });
-      clearTimeout(timer);
-      timer = window.setTimeout(() => setNews(undefined), 10_000);
+      if (message) tell(message, media, replies[0]);
     },
   );
-  // Going elsewhere puts it away.
-  createEffect(
-    () => location.pathname,
-    () => void setNews(undefined),
-  );
+}
+
+/**
+ * A composer result that lands while Studio shows another page says so in the same pill, "Image
+ * Ready". Iterate, Chat and Dream show their own results in place.
+ */
+export function useReadyNotice() {
+  const location = useLocation();
+  const tell = useNews();
+  createEffect(lastCreated, (m) => {
+    if (!m || document.hidden || m.hidden || m.origin !== "composer" || m.originRef) return;
+    if (!(m.kind in READY) || browsing()) return;
+    const kind = m.kind as Kind;
+    if (location.pathname === GALLERIES[kind]) return;
+    tell(READY[kind], [{ ...m, kind }]);
+  });
 }
 
 /**

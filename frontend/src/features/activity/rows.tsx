@@ -44,6 +44,7 @@ import {
   runJobTitle,
   runState,
   runTime,
+  slow,
   timeLeft,
   useNow,
   type Entry,
@@ -305,6 +306,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
                     loading(),
                     runTime(job(), now()),
                   )}
+            {job().status === "running" && slow(job(), now(), typical())
+              ? " · Slower Than Usual"
+              : ""}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">

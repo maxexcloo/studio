@@ -2,7 +2,7 @@ import { ListOrdered } from "lucide";
 import { Errored, lazy, Loading, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
-import { useQueueJobs, useQueueState } from "../../queries/jobs";
+import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
 import { useFiles } from "../../queries/library";
 import { useServices } from "../../queries/models";
 import { uploads } from "../../queries/uploads";
@@ -41,8 +41,11 @@ function Glyph() {
     downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
     uploads().filter((u) => !u.error).length;
   // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
+  const running = () => list().find((j) => j.status === "running");
+  // Its live preview takes the icon's place, as the picture forms.
+  const previews = usePreviews(() => running()?.id ?? 0);
   const ring = () => {
-    const job = list().find((j) => j.status === "running");
+    const job = running();
     if (job) return { value: Math.round(job.progress), label: "Generating" };
     let received = 0,
       total = 0;
@@ -58,10 +61,17 @@ function Glyph() {
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
-      <Icon
-        of={ListOrdered}
-        class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
-      />
+      <Show
+        when={running() && previews()[0]}
+        fallback={
+          <Icon
+            of={ListOrdered}
+            class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
+          />
+        }
+      >
+        {(src) => <img src={src()} alt="" class="size-6 rounded-full object-cover" />}
+      </Show>
       <Show when={downloads().length}>
         <DownloadNotices downloads={downloads()} />
       </Show>
