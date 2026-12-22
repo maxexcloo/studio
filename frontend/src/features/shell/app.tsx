@@ -22,7 +22,7 @@ import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { problemUILoaded } from "./problem-report";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
-import { UpdateBanner } from "./update-banner";
+import { UpdateBanner, useReleaseNotice } from "./update-banner";
 
 // Overlays that start closed load after the shell paints.
 const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
@@ -164,6 +164,7 @@ function Shell(props: { children: JSX.Element }) {
   };
   useAwayNotice();
   useAwayTitle();
+  useReleaseNotice();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
   useShortcuts("Studio", () => [

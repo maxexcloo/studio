@@ -3,6 +3,7 @@ import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/core";
+import { release, REPOSITORY } from "../../../lib/release";
 import { standalone } from "../../../lib/viewport";
 import { update } from "../../../pwa/register";
 import { useDeployment, useMe } from "../../../queries/settings";
@@ -12,8 +13,6 @@ import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { keyTitle } from "../form";
-
-const REPOSITORY = "https://github.com/maxexcloo/studio";
 
 const Link = (props: { href: string; children: string }) => (
   <a
@@ -44,8 +43,7 @@ export default function About() {
       null,
       2,
     );
-  // "2026.12.4.44 (abc1234)" from a build, or "dev" from a local one.
-  const release = () => /^(\S+) \((\w+)\)$/.exec(me.data?.version ?? "");
+  const build = () => release(me.data?.version);
   return (
     <>
       <Group title="Credits">
@@ -93,10 +91,10 @@ export default function About() {
         )}
       </Show>
       <Group title="Studio">
-        <Show when={release()}>
+        <Show when={build()}>
           {(r) => (
             <Row label="Commit">
-              <Link href={`${REPOSITORY}/commit/${r()[2]}`}>{r()[2]!}</Link>
+              <Link href={`${REPOSITORY}/commit/${r().commit}`}>{r().commit}</Link>
             </Row>
           )}
         </Show>
@@ -111,10 +109,10 @@ export default function About() {
         </Row>
         <Row label="Version">
           <Show
-            when={release()}
+            when={build()}
             fallback={<span class="text-sm text-muted">{me.data?.version}</span>}
           >
-            {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r()[1]}`}>{r()[1]!}</Link>}
+            {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r().tag}`}>{r().tag}</Link>}
           </Show>
         </Row>
         <Row label="Copy Diagnostics" hint="For a bug report: no prompts, images or names.">
