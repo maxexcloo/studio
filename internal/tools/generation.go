@@ -972,50 +972,30 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		out = append(out, queuedJob{ID: job.ID, Kind: job.Kind, Model: job.Model, Status: job.Status, Prompt: job.Prompt, Fallback: job.Fallback})
 	}
 	result := map[string]any{"jobs": out}
-	ahead, err := s.Store.ListJobs(ctx, a.ID, 0, math.MaxInt64, 25, "running")
-	if err != nil {
-		return nil, err
-	}
-	waiting, err := s.Store.Waiting(ctx, a.ID)
+	ahead, err := s.Store.Ahead(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
 	// Waiting work runs in order, so what follows the last of these doesn't hold them up.
 	last := -1
-	for i, job := range waiting {
+	for i, job := range ahead {
 		if ours[job.ID] {
 			last = i
 		}
 	}
-	ahead = slices.DeleteFunc(append(ahead, waiting[:last+1]...), func(j store.Job) bool { return ours[j.ID] })
+	ahead = slices.DeleteFunc(ahead[:last+1], func(j store.Job) bool { return ours[j.ID] })
 	result["ahead"] = len(ahead)
-	history := map[[3]string][]store.JobTiming{}
-	expected := func(job store.Job) (float64, bool, error) {
-		key := [3]string{job.Kind, string(job.Provider), job.Model}
-		if _, ok := history[key]; !ok {
-			timings, err := s.Store.RecentTimings(ctx, a.ID, job.Kind, job.Provider, job.Model)
-			if err != nil {
-				return 0, false, err
-			}
-			history[key] = timings
-		}
-		seconds, ok := store.ExpectedSeconds(job.Request, history[key])
-		return seconds, ok, nil
-	}
 	// The wait counts the work ahead whose time is known; the estimate needs each of these jobs'.
-	ready, known := 0.0, true
-	for i, job := range append(ahead, jobs...) {
-		seconds, ok, err := expected(job)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			ready += seconds
-		}
-		known = known && (ok || i < len(ahead))
+	wait, _, err := s.Store.ExpectedTotal(ctx, a.ID, ahead)
+	if err != nil {
+		return nil, err
+	}
+	own, known, err := s.Store.ExpectedTotal(ctx, a.ID, jobs)
+	if err != nil {
+		return nil, err
 	}
 	if known {
-		result["readySeconds"] = math.Round(ready)
+		result["readySeconds"] = math.Round(wait + own)
 	}
 	state, err := s.Store.QueueState(ctx, a.ID)
 	if err != nil {

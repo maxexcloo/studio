@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -110,6 +110,38 @@ func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, boo
 	return seconds, len(history) > 0 && !math.IsInf(seconds, 0) && !math.IsNaN(seconds)
 }
 
+// Ahead lists the local work a new job of the account's own waits behind: what is running, then its
+// waiting work in the order it starts. Cloud work runs beside the rest, and Dream's waiting work
+// starts after a person's.
+func (s *Store) Ahead(ctx context.Context, account int64) ([]Job, error) {
+	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND provider IS NOT ?
+		AND (status='running' OR status='queued' AND origin IS NOT 'dream') ORDER BY status='queued',queue_position,id`,
+		account, ProviderCloud)
+}
+
+// ExpectedTotal totals the expected run time of the jobs whose time is known, and reports whether
+// every job's is.
+func (s *Store) ExpectedTotal(ctx context.Context, account int64, jobs []Job) (float64, bool, error) {
+	history := map[[3]string][]JobTiming{}
+	total, known := 0.0, true
+	for _, job := range jobs {
+		key := [3]string{job.Kind, string(job.Provider), job.Model}
+		if _, ok := history[key]; !ok {
+			timings, err := s.RecentTimings(ctx, account, job.Kind, job.Provider, job.Model)
+			if err != nil {
+				return 0, false, err
+			}
+			history[key] = timings
+		}
+		seconds, ok := ExpectedSeconds(job.Request, history[key])
+		if ok {
+			total += seconds
+		}
+		known = known && ok
+	}
+	return total, known, nil
+}
+
 // workload reads the positive, finite work settings a request names, its size as pixels.
 func workload(raw json.RawMessage) map[string]float64 {
 	var request map[string]json.RawMessage
@@ -128,10 +160,8 @@ func workload(raw json.RawMessage) map[string]float64 {
 	}
 	var size string
 	_ = json.Unmarshal(request["size"], &size)
-	w, h, _ := strings.Cut(size, "x")
-	width, _ := strconv.Atoi(w)
-	height, _ := strconv.Atoi(h)
-	if width > 0 && height > 0 {
+	var width, height int
+	if _, _ = fmt.Sscanf(size, "%dx%d", &width, &height); width > 0 && height > 0 {
 		work["pixels"] = float64(width * height)
 	}
 	return work
