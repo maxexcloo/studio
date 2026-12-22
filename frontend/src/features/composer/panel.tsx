@@ -187,7 +187,7 @@ function Expanded(props: PanelProps) {
     <div
       ref={el}
       class={[
-        "min-h-0 pt-1",
+        "@container min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
         { "px-1": !props.flush, hidden: !props.shown },
       ]}
@@ -214,7 +214,7 @@ function Expanded(props: PanelProps) {
         </div>
       </Show>
       <ReferenceStrip />
-      {/* One wrapping row: the output switch, chips, then actions (right-aligned); phones keep the switch and actions on their own footer row. */}
+      {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, or sit between the two where the composer is wide enough, the model's name cutting short first. */}
       <div class={["flex flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}>
         <Show when={desktop()}>{output()}</Show>
         <div
@@ -222,8 +222,10 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Inputs"
           class={[
             "flex min-w-0 flex-wrap items-center",
-            desktop() ? "gap-1.5" : "gap-1",
-            { "flex-1": iterating() },
+            desktop()
+              ? "order-first basis-full gap-1.5 @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
+              : "gap-1",
+            { "flex-1": iterating() && !desktop() },
           ]}
         >
           <CompactChips value={desktop}>
@@ -233,7 +235,7 @@ function Expanded(props: PanelProps) {
                 <WriterChip />
               </div>
             </Show>
-            <ModelChip />
+            <ModelChip shrink={desktop()} />
             <NextFrame when={props.flush}>
               <ReferencesChip />
               <MaskChip />
@@ -274,7 +276,7 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Actions"
           class={[
             "ml-auto flex shrink-0 items-center gap-1",
-            desktop() ? !iterating() && "grow" : "min-h-11 w-full flex-wrap",
+            desktop() ? "grow" : "min-h-11 w-full flex-wrap",
           ]}
         >
           <NextFrame when={props.flush}>
