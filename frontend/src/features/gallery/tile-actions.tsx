@@ -15,7 +15,7 @@ const stop = () => {
 };
 document.addEventListener("visibilitychange", () => document.hidden && stop());
 
-/** Play over an audio tile, top left: plays the clip in place, and Pause stops it. */
+/** Play over an audio tile, above Like and Dislike and their size: plays the clip in place, and Pause stops it. */
 export function TilePlay(props: { item: StoreMedia }) {
   const on = () => playing() === props.item.id;
   onCleanup(() => on() && stop());
@@ -36,21 +36,23 @@ export function TilePlay(props: { item: StoreMedia }) {
       tabindex="-1"
       title={on() ? "Pause" : "Play"}
       aria-label={on() ? "Pause" : "Play"}
-      class="absolute top-(--tile-inset) left-(--tile-inset) grid size-9 place-items-center rounded-full bg-scrim text-on-media hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:size-11"
+      class="absolute right-0.5 bottom-9.5 grid h-9 w-8 place-items-center rounded-full text-on-media focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:right-0 pointer-coarse:bottom-11 pointer-coarse:size-11 [&>span]:bg-scrim hover:[&>span]:bg-shade/75"
       onClick={(e) => {
         e.stopPropagation();
         toggle();
       }}
     >
-      <Icon of={on() ? Pause : Play} class="size-4 fill-current" />
+      <span class="grid size-7 place-items-center rounded-full">
+        <Icon of={on() ? Pause : Play} class="size-3.5 fill-current" />
+      </span>
     </button>
   );
 }
 
-/** ⋯ over a tile for a pointer that hovers; it opens the grid's context menu at the button. */
+/** ⋯ in a desktop tile's top-right corner; it opens the grid's context menu at the button. */
 export function TileActions() {
   return (
-    <div class="absolute top-(--tile-inset) right-(--tile-inset) hidden opacity-0 transition-opacity duration-(--duration-fast) group-focus-visible:opacity-100 group-hover:opacity-100 starting:opacity-0 [@media(hover:hover)]:flex">
+    <div class="absolute top-(--tile-inset) right-(--tile-inset) flex">
       <button
         type="button"
         tabindex="-1"
@@ -75,7 +77,7 @@ export function TileActions() {
   );
 }
 
-/** Like and Dislike in the bottom-right corner: with a mouse on hover, and the one given stays; quiet, only the given one. */
+/** Like and Dislike in the bottom-right corner; quiet, only the given one. */
 export function TileThumbs(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
@@ -88,7 +90,7 @@ export function TileThumbs(props: {
     `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:size-11 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
       on
         ? `${color} [&_svg]:fill-current`
-        : "text-on-media [&>span]:bg-scrim [@media(hover:hover)]:hidden [@media(hover:hover)]:group-focus-visible:grid [@media(hover:hover)]:group-hover:grid"
+        : "text-on-media [&>span]:bg-scrim hover:[&>span]:bg-shade/75"
     }`;
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";

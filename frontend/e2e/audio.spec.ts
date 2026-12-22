@@ -22,7 +22,8 @@ test("An audio tile and the viewer say what the clip is and play it @shared", as
   const t = tile(page, clip!);
   // Its first words name it, its kind and length follow, and it plays in place.
   await expect(t).toHaveAccessibleName(lyrics);
-  await expect(t).toContainText("Music · 0:01");
+  await expect(t.getByText("0:01", { exact: true })).toBeVisible();
+  await expect(t).toContainText("Music");
   await t.getByRole("button", { name: "Play", exact: true }).click();
   await expect(t.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await t.getByRole("button", { name: "Pause", exact: true }).click();

@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique } from "./fixtures";
+import { action } from "./helpers";
 import { showCard } from "./helpers-dream";
 
 // Dream's cards come from a route: the fake Radiance makes none, and a verdict would change the account.
@@ -222,10 +223,7 @@ for (const kind of ["image", "video"]) {
 test("A double tap likes a card without showing it alone", async ({ page, request }) => {
   const front = await showCard(page, request, "image");
   await front.locator("img").last().dblclick();
-  await expect(page.getByRole("button", { name: "Like", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(action(page, "Like")).toHaveAttribute("aria-pressed", "true");
   // Longer than a single tap waits.
   await page.waitForTimeout(400);
   await expect(page.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
@@ -238,7 +236,7 @@ test("A swipe up on the bar opens Details without judging", async ({ page, reque
     judged = true;
     return route.fulfill({ json: {} });
   });
-  const box = (await page.getByRole("button", { name: "Like", exact: true }).boundingBox())!;
+  const box = (await action(page, "Like").boundingBox())!;
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
