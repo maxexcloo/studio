@@ -58,7 +58,9 @@ func TestALoRAAtZeroStrengthIsLeftOut(t *testing.T) {
 
 func TestModelIDReadsAnUnambiguousName(t *testing.T) {
 	entries := []modelEntry{{ID: "flux-3", name: "Flux 3"}, {ID: "twin-a", name: "Twin"}, {ID: "twin-b", name: "Twin"}}
-	for model, want := range map[string]string{"flux-3": "flux-3", "flux 3": "flux-3", "Twin": "Twin", "unknown": "unknown"} {
+	entries = append(entries, modelEntry{ID: "trio-a", name: "Trio"}, modelEntry{ID: "trio-b", name: "Trio", state: "resident"}, modelEntry{ID: "duo-a", name: "Duo"}, modelEntry{ID: "duo-b", name: "Duo", DefaultFor: []string{"image"}})
+	// A name several share is the account's default, else a loaded one, else the first.
+	for model, want := range map[string]string{"flux-3": "flux-3", "flux 3": "flux-3", "FLUX.3": "flux-3", "flux": "flux-3", "Twin": "twin-a", "trio": "trio-b", "duo": "duo-b", "unknown": "unknown"} {
 		if got := modelID(entries, model); got != want {
 			t.Errorf("%q resolved to %q, want %q", model, got, want)
 		}

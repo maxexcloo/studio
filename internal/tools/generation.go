@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -163,6 +164,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		for i, model := range models {
 			models[i] = modelID(entries, model)
+		}
+		if err := s.served(ctx, a, entries, args.Kind, models); err != nil {
+			return nil, err
 		}
 	}
 	count := max(1, args.Count)
@@ -587,21 +591,86 @@ type modelEntry struct {
 	name string
 }
 
-// modelID is the ID of the one entry people know as model, else model as given.
+// modelID is the ID of the entry people know as model, else model as given: an ID as written,
+// then an ID or name that reads the same without case, spaces and punctuation, then one that
+// holds it. Of several that match, such as a family's, it is the account's default, else a loaded
+// one, else the first.
 func modelID(entries []modelEntry, model string) string {
-	id := ""
-	for _, entry := range entries {
-		if entry.ID == model {
-			return model
-		}
-		if strings.EqualFold(entry.name, model) {
-			if id != "" {
-				return model
+	if slices.ContainsFunc(entries, func(e modelEntry) bool { return e.ID == model }) {
+		return model
+	}
+	want := squash(model)
+	for _, matches := range []func(name string) bool{
+		func(name string) bool { return name == want },
+		func(name string) bool { return len(want) > 2 && strings.Contains(name, want) },
+	} {
+		var found []modelEntry
+		for _, entry := range entries {
+			if matches(squash(entry.ID)) || matches(squash(entry.name)) {
+				found = append(found, entry)
 			}
-			id = entry.ID
+		}
+		for _, prefer := range []func(modelEntry) bool{
+			func(e modelEntry) bool { return len(e.DefaultFor) > 0 },
+			func(e modelEntry) bool { return e.state == "resident" },
+			func(modelEntry) bool { return true },
+		} {
+			if i := slices.IndexFunc(found, prefer); i >= 0 {
+				return found[i].ID
+			}
 		}
 	}
-	return cmp.Or(id, model)
+	return model
+}
+
+// squash is a name's letters and digits in lower case.
+func squash(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, name)
+}
+
+// Model is the ID Radiance serves for a generation model as an assistant named it, or why not,
+// naming the listed models it resembles. A cloud model, and no model, pass as given.
+func Model(ctx context.Context, s plugin.Services, a store.Account, kind, model string) (string, error) {
+	if model == "" || queue.ReusedProvider(kind, model) == store.ProviderCloud {
+		return model, nil
+	}
+	entries, err := services{s}.catalogue(ctx, a, kind)
+	if err != nil {
+		return "", err
+	}
+	id := modelID(entries, model)
+	return id, services{s}.served(ctx, a, entries, kind, []string{id})
+}
+
+// served refuses local models Radiance doesn't list, naming the kind's listed ones they resemble.
+// Admission lets any model through while it can't see Radiance's list, so a name an assistant
+// wrote, or a default since renamed, would otherwise fail only once it ran. A model Radiance
+// lists but hasn't opened yet has no kind, so it passes.
+func (s services) served(ctx context.Context, a store.Account, entries []modelEntry, kind string, models []string) error {
+	listed := func(entries []modelEntry, unopened bool) func(string) bool {
+		return func(model string) bool {
+			return queue.ReusedProvider(kind, model) == store.ProviderCloud || slices.ContainsFunc(entries, func(e modelEntry) bool {
+				return e.ID == model && (!unopened || e.Capabilities.Kind == "unknown")
+			})
+		}
+	}
+	unknown := slices.DeleteFunc(slices.Clone(models), listed(entries, false))
+	if len(unknown) == 0 {
+		return nil
+	}
+	all, err := s.catalogue(ctx, a, "")
+	if err != nil {
+		return err
+	}
+	if unknown = slices.DeleteFunc(unknown, listed(all, true)); len(unknown) == 0 {
+		return nil
+	}
+	return unknownModels(queue.ErrUnknownModel, entries, cmp.Or(kind, "generation"), unknown)
 }
 
 // unknownModels names the models the catalogue doesn't list and the listed ones they resemble, so
@@ -710,22 +779,28 @@ func (s services) defaults(ctx context.Context, a store.Account) (map[string]str
 // Without a chat default, a chat model is a cloud assistant.model, else the assistant's local pick,
 // else the first.
 func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
+	chosen := ""
 	if tier == "" {
 		defaults, err := s.defaults(ctx, a)
 		if err != nil {
 			return "", err
 		}
-		if model := defaults[kind]; model != "" {
-			return model, nil
-		}
+		chosen = defaults[kind]
 	}
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
 	}
+	if chosen != "" && (radiance.CloudModel(chosen) || queue.ReusedProvider(kind, chosen) == store.ProviderCloud) {
+		return chosen, nil
+	}
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
 		return "", err
+	}
+	// A default Radiance no longer serves, such as a renamed model, gives way to one it does.
+	if chosen != "" && s.served(ctx, a, models, kind, []string{chosen}) == nil {
+		return chosen, nil
 	}
 	if edit {
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return !m.Edits })
@@ -997,6 +1072,10 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		Enhance  string         `json:"enhance"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	var err error
+	if args.Model, err = Model(ctx, s.Services, a, args.Kind, args.Model); err != nil {
 		return nil, err
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings, Enhance: args.Enhance}

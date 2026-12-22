@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 func (s *service) tools() map[string]plugin.Tool {
@@ -79,6 +80,20 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 				return nil, plugin.ToolError{Message: "Give 2 to 26 distinct gallery images, without variants, vary or source"}
 			}
 			return out, err
+		}
+		// A model the assistant named is refused here unless Radiance serves it.
+		named := args.Variants
+		if args.Vary != nil {
+			named = []variantInput{args.Vary.Base}
+		}
+		for i := range named {
+			var err error
+			if named[i].Model, err = tools.Model(ctx, s.Services, a, named[i].Kind, named[i].Model); err != nil {
+				return nil, err
+			}
+		}
+		if args.Vary != nil {
+			args.Vary.Base = named[0]
 		}
 		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {

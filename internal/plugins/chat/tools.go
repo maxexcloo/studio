@@ -123,9 +123,12 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		}
 	}
 	if args.GenerationModel == "" {
-		if args.GenerationModel, err = tools.PickModel(ctx, s.Services, a, "video", ""); err != nil {
-			return refused(nil, err)
-		}
+		args.GenerationModel, err = tools.PickModel(ctx, s.Services, a, "video", "")
+	} else {
+		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
+	}
+	if err != nil {
+		return refused(nil, err)
 	}
 	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, Theme: args.Theme,
 		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt}, true))
@@ -144,6 +147,10 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	var err error
+	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "image", args.GenerationModel); err != nil {
+		return nil, err
+	}
 	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,
 		Template: args.Template, Change: args.Change, Mode: args.Mode, Count: args.Count}))
 }
@@ -158,5 +165,8 @@ func (s *service) moreTool(ctx context.Context, a store.Account, raw json.RawMes
 		return refused(nil, err)
 	}
 	args.Model = model
+	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
+		return nil, err
+	}
 	return refused(s.More(ctx, a, args))
 }
