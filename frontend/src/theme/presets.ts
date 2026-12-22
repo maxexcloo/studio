@@ -11,6 +11,7 @@ import type {
   StoreWidth,
 } from "../api/types.gen";
 import { persisted } from "../lib/persisted";
+import { desktop } from "../lib/viewport";
 
 /** The presets A–Z; each swatch is its light page, dark page and brand. */
 export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = [
@@ -91,7 +92,21 @@ export const [theme, paintTheme] = persisted<Theme>("theme", {
 /** What Size and Density make of the gallery's own pixel sizes, as tokens.css does for the rest. */
 export const scaled = (px: number) =>
   Math.round(px * { small: 0.9375, standard: 1, large: 1.125 }[theme.size]);
-export const tileGap = () => ({ theme: 6, compact: 4, standard: 6, comfortable: 8 })[theme.density];
+/** The density in effect: unset, tokens.css spaces each preset, and every phone as Standard. */
+export const density = () =>
+  theme.density !== "theme"
+    ? theme.density
+    : desktop()
+      ? (
+          {
+            bloom: "standard",
+            darkroom: "compact",
+            deepsea: "comfortable",
+            studio: "standard",
+          } as const
+        )[theme.preset]
+      : "standard";
+export const tileGap = () => ({ compact: 4, standard: 6, comfortable: 8 })[density()];
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);

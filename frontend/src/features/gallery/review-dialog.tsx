@@ -102,7 +102,7 @@ export default function ReviewDialog(props: {
       }
     >
       <form id="review-prompt" onSubmit={run} class="flex flex-col gap-4">
-        <p class="text-muted">Edit the assistant's prompt before it runs.</p>
+        <p class="text-sm text-muted">Edit the assistant's prompt before it runs.</p>
         <Failure title="Couldn't Write the Prompt" error={writer.error} />
         <Failure
           title={
