@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw } from "lucide";
+import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw, Undo2 } from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import {
@@ -98,6 +98,15 @@ export function useComparisonMenu() {
             navigate("/create");
           }, noop),
       },
+      ...(c.parentId
+        ? [
+            {
+              label: "Open Earlier Comparison",
+              icon: icon(Undo2),
+              onSelect: () => navigate(`/compare/${c.parentId}`),
+            },
+          ]
+        : []),
       {
         label: "Recreate in Composer",
         icon: icon(Repeat2),
