@@ -6,6 +6,7 @@ import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { Dialogs } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
@@ -49,15 +50,26 @@ export function App(props: { children: JSX.Element }) {
           <Empty
             class="h-dvh justify-center"
             action={
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  refetchFailed();
-                  reset();
-                }}
-              >
-                Try Again
-              </Button>
+              <div class="flex flex-wrap justify-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    refetchFailed();
+                    reset();
+                  }}
+                >
+                  Try Again
+                </Button>
+                {/* The account menu's Report Problem is out of reach here, so the details copy from this screen. */}
+                <CopyButton
+                  label="Copy Details"
+                  variant="secondary"
+                  size="md"
+                  text={`${(error() as Error | undefined)?.stack ?? String(error())}\n${location.pathname}\n${navigator.userAgent}`}
+                >
+                  Copy Details
+                </CopyButton>
+              </div>
             }
           >
             {(error() as Error | undefined)?.message || "Something went wrong."}
