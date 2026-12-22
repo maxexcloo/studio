@@ -624,6 +624,18 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 	if got := ids(t, f, "/api/media?comparison=standalone"); !slices.Equal(got, items[3:]) {
 		t.Fatalf("standalone after comparing media: %v", got)
 	}
+	// The View menu counts the comparisons and runs it lists, and Filters the compared items.
+	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	runs := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?kind=image", "", nil, 200))
+	compared := readJSON[struct{ Count int }](t, request(t, f, "GET", url+"/count?kind=image", "", nil, 200))
+	if counts.Compared != len(ids(t, f, "/api/media?kind=image&comparison=compared")) || counts.Compared != 3 ||
+		counts.Runs != len(runs.Items) || compared.Count != 2 {
+		t.Fatalf("counts: %+v, %d runs listed, %d comparisons", counts, len(runs.Items), compared.Count)
+	}
+	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
+	if left := readJSON[struct{ Count int }](t, request(t, f, "GET", url+"/count?kind=image", "", nil, 200)); left.Count != 1 {
+		t.Fatalf("an archived comparison still counts: %d", left.Count)
+	}
 }
 
 func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {

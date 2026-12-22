@@ -1,5 +1,6 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
+import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
   type FilterFacet,
@@ -20,6 +21,12 @@ export function FilterBody(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
+  const pages = usePageCounts(() => props.kind);
+  // Comparisons narrows only a gallery that holds both compared items and others.
+  const compared = () => {
+    const n = pages.data?.compared ?? 0;
+    return !!c().comparison || (n > 0 && n < pages.data!.all);
+  };
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // The filters mount once the panel has painted, then one facet a frame, so no frame is long.
   const [step, setStep] = createSignal(0, { ownedWrite: true });
@@ -33,7 +40,7 @@ export function FilterBody(props: { kind: Kind }) {
   });
   // A–Z by title; each filter's choices keep their scale's order.
   const singles = (): FilterFacet[] => [
-    ...(hasPlugin(me, "compare")
+    ...(hasPlugin(me, "compare") && compared()
       ? [
           {
             title: "Comparisons",

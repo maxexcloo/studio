@@ -6,6 +6,9 @@ import type { CompareVariantInputInput } from "../api/types.gen";
 import { compareQueries, type ComparisonFilter } from "../data/plugins/compare/queries";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
+/** How many comparisons of a kind there are, read only while `enabled`. */
+export const useComparisonCount = (kind: () => string, enabled: () => boolean) =>
+  useQuery(() => ({ ...compareQueries.count(kind()), enabled: enabled() }));
 const param = (id: number) => ({ id: String(id) });
 export const useCompareAgain = () =>
   useMutation(() => ({

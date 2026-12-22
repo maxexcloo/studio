@@ -860,6 +860,14 @@ export interface StudioRoutes {
     response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
     transport: "json";
   };
+  "GET /api/plugins/compare/comparisons/count": {
+    params: Record<string, never>;
+    query: { "kind"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: { "count": number; };
+    transport: "json";
+  };
   "GET /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3088,7 +3096,7 @@ export type StoreFacetValue = { "count": number; "label"?: string; "value": stri
 
 export type StoreFeature = { "key": string; "label": string; };
 
-export type StoreGalleryCounts = { "all": number; "archived": number; "dream": number; "review": number; "uploads": number; };
+export type StoreGalleryCounts = { "all": number; "archived": number; "compared": number; "dream": number; "review": number; "runs": number; "uploads": number; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 

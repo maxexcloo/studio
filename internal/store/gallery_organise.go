@@ -378,9 +378,13 @@ func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string
 type GalleryCounts struct {
 	All      int `json:"all"`
 	Archived int `json:"archived"`
+	// Compared is how many of All a comparison includes.
+	Compared int `json:"compared"`
 	Dream    int `json:"dream"`
 	Review   int `json:"review"`
-	Uploads  int `json:"uploads"`
+	// Runs is how many runs the Runs view lists.
+	Runs    int `json:"runs"`
+	Uploads int `json:"uploads"`
 }
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
@@ -398,7 +402,14 @@ func (s *Store) CountPages(ctx context.Context, account int64, kind string) (Gal
 	if out.Uploads, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Origins: uploadOrigins}); err != nil {
 		return out, err
 	}
-	out.Archived, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Review: "archived"})
+	if out.Archived, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Review: "archived"}); err != nil {
+		return out, err
+	}
+	if out.Compared, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Comparison: "compared"}); err != nil {
+		return out, err
+	}
+	from, args := setsFrom(account, GalleryFilter{Kind: kind})
+	err = s.read.QueryRowContext(ctx, "SELECT count(*) "+from, args...).Scan(&out.Runs)
 	return out, err
 }
 

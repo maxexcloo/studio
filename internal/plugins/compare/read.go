@@ -119,6 +119,18 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 }
 
+// count is how many comparisons of one kind the list opens on: those not archived.
+func (s *service) count(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var n int
+	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(r.Context(), `SELECT count(*) FROM comparisons c WHERE c.account_id=?1 AND c.archived_at IS NULL
+			AND EXISTS(SELECT 1 FROM comparison_variants v WHERE v.comparison_id=c.id AND v.kind=?2)`, a.ID, r.URL.Query().Get("kind")).Scan(&n)
+	})
+	if plugin.Respond(w, err, notFound) {
+		plugin.JSON(w, http.StatusOK, map[string]int{"count": n})
+	}
+}
+
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {
