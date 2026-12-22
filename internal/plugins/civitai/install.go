@@ -3,6 +3,7 @@ package civitai
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -10,7 +11,7 @@ import (
 )
 
 // install downloads a LoRA version's model file into Radiance's lora-dir, checked against the
-// SHA-256 Civitai publishes. Radiance serves converted models, so checkpoints aren't installed.
+// SHA-256 Civitai publishes; with replaces, as the update of the LoRA record named. Radiance serves converted models, so checkpoints aren't installed.
 func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !s.Downloads(w, a) {
 		return
@@ -36,9 +37,18 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 422, "Civitai's scan flagged this file, so Studio won't install it")
 		return
 	}
-	metadata, _ := json.Marshal(s.loraMetadata(r.Context(), v, file))
+	details, name := s.loraMetadata(r.Context(), v, file), loraFile(v.Model.Name, v.modelVersion)
+	// An update names the record it replaces, which the Library moves to this file once it lands.
+	// Versions that share a file name can't sit side by side, so the new one takes its hash too.
+	if replaces := r.URL.Query().Get("replaces"); replaces != "" {
+		details["studio"].(map[string]any)["replaces"] = replaces
+		if stem := strings.TrimSuffix(name, ".safetensors"); stem == replaces && len(file.Hashes.SHA256) >= 8 {
+			name = stem + "-" + strings.ToLower(file.Hashes.SHA256[:8]) + ".safetensors"
+		}
+	}
+	metadata, _ := json.Marshal(details)
 	d, err := s.Library.Download(r.Context(), agent.Request{URL: file.DownloadURL, Directory: "loras",
-		Name: loraFile(v.Model.Name, v.modelVersion), SHA256: file.Hashes.SHA256, Metadata: metadata})
+		Name: name, SHA256: file.Hashes.SHA256, Metadata: metadata})
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return

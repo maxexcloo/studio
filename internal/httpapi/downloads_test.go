@@ -266,3 +266,64 @@ func TestCivitaiFindsInstalledLoraByHash(t *testing.T) {
 		t.Fatalf("a file Civitai doesn't know got facts: %+v", bySource["unknown"])
 	}
 }
+
+func TestCivitaiUpdateReplacesTheOldLora(t *testing.T) {
+	t.Parallel()
+	const weights = "fixture LoRA weights, version 12"
+	sum := sha256.Sum256([]byte(weights))
+	upstream := httptest.NewUnstartedServer(nil)
+	upstream.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/model-versions/12":
+			fmt.Fprintf(w, `{"id":12,"modelId":42,"model":{"name":"Fixture","type":"LORA","nsfw":false},"files":[
+				{"id":2,"name":"fixture_v12.safetensors","type":"Model","primary":true,"downloadUrl":"http://%s/api/download/models/12","hashes":{"SHA256":"%X"}}]}`,
+				r.Host, sum)
+		case "/api/download/models/12":
+			io.WriteString(w, weights)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	upstream.Start()
+	defer upstream.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	loras := t.TempDir()
+	if err := os.WriteFile(filepath.Join(loras, "fixture_v11.safetensors"), []byte("version 11"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sidecar, err := agent.New(ctx, agent.Config{Key: "fixture-key", MaxBytes: 1 << 20,
+		Directories: map[string]string{"loras": loras, "models": t.TempDir()},
+		Sources:     []agent.Source{{Origin: upstream.URL}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := httptest.NewServer(sidecar.Handler())
+	t.Cleanup(func() { cancel(); sidecar.Wait(); api.Close() })
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "library": library.Plugin{}},
+		map[string]config.Plugin{"library": {Enabled: true},
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL + "/api/v1", "api-key-env": "STUDIO_TEST_CIVITAI"}}},
+		func(s *plugin.Services) { s.Agent = agent.NewClient(api.URL, "fixture-key") })
+	if err := library.Import(t.Context(), f.db, []library.Entry{{Kind: "loras", ID: "fixture_v11", Name: "Fixture LoRA",
+		Data: json.RawMessage(`{"modelId":42,"versionId":11,"strength":0.7,"aliases":["fixture_v10"]}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	request(t, f, "POST", "/api/plugins/civitai/model-versions/12/install?replaces=fixture_v11", "", nil, 202).Body.Close()
+	until(t, events, func(ev event) bool {
+		return ev.kind == "library.download" && bytes.Contains(ev.data, []byte(`"state":"done"`))
+	})
+	list := readJSON[struct{ Items []library.Entry }](t, request(t, f, "GET", "/api/plugins/library/items/loras", "", nil, 200))
+	var data struct {
+		VersionID int64
+		Strength  float64
+		Aliases   []string
+	}
+	if len(list.Items) != 1 || list.Items[0].ID != "fixture_v12" || list.Items[0].Name != "Fixture LoRA" || list.Items[0].Version == 0 ||
+		json.Unmarshal(list.Items[0].Data, &data) != nil || data.VersionID != 12 || data.Strength != 0.7 ||
+		!slices.Equal(data.Aliases, []string{"fixture_v10", "fixture_v11"}) {
+		t.Fatalf("the update did not take the old record's place: %+v", list.Items)
+	}
+	if _, err := os.Stat(filepath.Join(loras, "fixture_v11.safetensors")); !os.IsNotExist(err) {
+		t.Fatalf("the old file stayed: %v", err)
+	}
+}

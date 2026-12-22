@@ -70,14 +70,15 @@ export function CivitaiModel(props: {
   const ref = () => ({ kind: "model" as const, id: data()!.id, name: data()!.name });
   const takers = () => props.mine.takers(current()?.baseModel ?? "").map((t) => t.name);
   const entry = () => props.mine.lora(current()?.libraryId);
-  /** An older version of the same base model is installed. */
-  const outdated = () =>
-    versions().some(
+  /** Another version of the same base model that is installed, which an update replaces. */
+  const older = () =>
+    versions().find(
       (v) =>
         v.id !== current()?.id &&
         v.baseModel === current()?.baseModel &&
         props.mine.lora(v.libraryId)?.installed,
-    );
+    )?.libraryId;
+  const outdated = () => !!older();
   const runs = () => {
     const served = props.mine.served(data()!.id);
     if (served) return `Running here as ${served}`;
@@ -164,7 +165,11 @@ export function CivitaiModel(props: {
                     }
                   >
                     {(v) => (
-                      <InstallButton version={v().id} label={outdated() ? "Update" : "Install"} />
+                      <InstallButton
+                        version={v().id}
+                        replaces={older()}
+                        label={outdated() ? "Update" : "Install"}
+                      />
                     )}
                   </Show>
                 }

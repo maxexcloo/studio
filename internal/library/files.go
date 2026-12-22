@@ -224,6 +224,11 @@ func (l library) download(ctx context.Context, request agent.Request) (agent.Dow
 
 func (l library) follow(id string) {
 	err := l.Agent.Follow(l.Context, id, func(d agent.Download) {
+		if d.State == agent.Done && d.Directory == "loras" {
+			if err := l.replaceLora(l.Context, d.Name); err != nil {
+				slog.Warn("Studio could not replace a LoRA with its update", "file", d.Name, "error", err)
+			}
+		}
 		l.announce(l.Context, d)
 	})
 	if err != nil && l.Context.Err() == nil {
