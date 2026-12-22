@@ -511,3 +511,47 @@ body {
     transparent
   );
 }
+
+/*
+ * Windows High Contrast (forced colours) drops every fill and shadow, so system-colour edges stand
+ * in for surfaces and the system's highlight for what is on, chosen or under the cursor.
+ */
+@media (forced-colors: active) {
+  :root {
+    --field-border: ButtonBorder;
+    --field-border-width: 1px;
+  }
+  .button,
+  .field,
+  .popover,
+  .slider__track,
+  .switch__control,
+  .tabs__list-container,
+  [aria-haspopup="listbox"],
+  [aria-pressed],
+  [role="dialog"],
+  [role="radio"] {
+    border: 1px solid ButtonBorder;
+  }
+  .slider__fill,
+  .slider__thumb,
+  .switch__thumb {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+  .switch[data-checked] :is(.switch__control, .switch__thumb),
+  .tabs__tab:is([data-selected], [data-checked]),
+  button:is([aria-pressed="true"], [aria-checked="true"]),
+  [aria-current="page"],
+  [data-highlighted] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    & * {
+      color: inherit;
+    }
+  }
+  .switch[data-checked] .switch__thumb {
+    background: HighlightText;
+  }
+}
