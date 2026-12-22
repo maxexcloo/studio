@@ -20,7 +20,7 @@ func TestDreamUpscalesKeptResultsAtTheChosenScale(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}, "image-daily-limit": 0,
-			"video-daily-limit": 0, "unseen-limit": 60, "image-idle-minutes": 0, "image-switch-minutes": 0, "video-idle-minutes": 0}},
+			"video-daily-limit": 0, "unseen-limit": 60, "idle-minutes": 0}},
 		"taste": {Enabled: true},
 	})
 	request(t, f, "PUT", dreamAPI+"/settings", `{"upscaleKept":"8x"}`, nil, 400).Body.Close()

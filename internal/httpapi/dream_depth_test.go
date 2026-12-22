@@ -73,7 +73,7 @@ func depthFixture(t *testing.T, url string, limit int, vision string, policy ...
 	t.Helper()
 	settings := map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
 		"video-models": []string{"fixture-video"}, "video-daily-limit": 1, "unseen-limit": 60,
-		"image-idle-minutes": 0, "image-switch-minutes": 0, "video-idle-minutes": 0}
+		"idle-minutes": 0}
 	for _, p := range policy {
 		maps.Copy(settings, p)
 	}
@@ -268,7 +268,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	t.Parallel()
 	url := dreamUpstream(t, "")
-	f := depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "image-idle-minutes": 120})
+	f := depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "idle-minutes": 120})
 	state := readJSON[struct {
 		Settings struct {
 			MixNew                                         int
@@ -307,7 +307,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	}
 
 	// Another account's Dream job does not hold Dream's idle delay.
-	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "image-idle-minutes": 120})
+	f = depthFixture(t, url, 4, "", map[string]any{"unseen-limit": 1, "idle-minutes": 120})
 	other, err = f.db.Account(t.Context(), "other", "Other")
 	if err != nil {
 		t.Fatal(err)

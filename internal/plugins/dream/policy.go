@@ -12,13 +12,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// idle is how long the queue stays idle before Dream makes the kind.
-func (p settings) idle(kind string) time.Duration {
-	if kind == "video" {
-		return time.Duration(p.VideoIdleMinutes) * time.Minute
-	}
-	return time.Duration(p.ImageIdleMinutes) * time.Minute
-}
+// idle is how long the queue stays idle before Dream makes anything.
+func (p settings) idle() time.Duration { return time.Duration(p.IdleMinutes) * time.Minute }
 
 type allocation struct {
 	ImageLimit *int `json:"imageLimit"`
@@ -30,8 +25,6 @@ type quota struct {
 	Ceiling  int `json:"ceiling"`
 	Used     int `json:"used"`
 	Admitted int `json:"admitted"`
-	// Hard makes the ceiling count every admission, so Reset Limit cannot pass it.
-	Hard bool `json:"hard"`
 	// Unlimited is an administrator's No Daily Limit, which passes the limit and the ceiling.
 	Unlimited bool `json:"unlimited"`
 }
@@ -39,9 +32,6 @@ type quota struct {
 func (q quota) available() int {
 	if q.Unlimited {
 		return math.MaxInt32
-	}
-	if !q.Hard {
-		return max(0, q.Limit-q.Used)
 	}
 	return max(0, min(q.Limit-q.Used, q.Ceiling-q.Admitted))
 }
@@ -74,7 +64,7 @@ func (s *service) allowance(ctx context.Context, tx *sql.Tx, account int64, kind
 	if kind == "video" {
 		limit, preferred = rules.VideoLimit, byAccount.VideoLimit
 	}
-	q := quota{Ceiling: limit, Limit: limit, Hard: rules.HardCeiling}
+	q := quota{Ceiling: limit, Limit: limit}
 	if preferred != nil {
 		q.Limit = min(q.Limit, *preferred)
 	}
@@ -137,7 +127,7 @@ func (s *service) resetLimit(w http.ResponseWriter, r *http.Request, a store.Acc
 		if err != nil {
 			return err
 		}
-		if q.Unlimited || q.Limit == 0 || q.Used < q.Limit || (q.Hard && q.Admitted >= q.Ceiling) {
+		if q.Unlimited || q.Limit == 0 || q.Used < q.Limit || q.Admitted >= q.Ceiling {
 			return errConflict
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO dream_quota_resets(account_id,day,kind,last_job_id)

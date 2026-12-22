@@ -6,13 +6,7 @@ import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { useRestart } from "../../../queries/admin";
 import { modelName, useModels, type MediaModel } from "../../../queries/models";
-import {
-  hasPlugin,
-  useAppSettings,
-  useMe,
-  useSaveSetting,
-  useSignInInfo,
-} from "../../../queries/settings";
+import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
@@ -34,7 +28,6 @@ import { EditSetting } from "./config-edit";
 const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
-  "auth.password-sign-in": "Password Sign-In",
 };
 /** The model settings Studio fills by itself while unset; the rest do nothing unset. */
 const AUTOMATIC = new Set(["assistant.model", "assistant.away-model"]);
@@ -70,7 +63,6 @@ const HOMES: Record<string, string> = {
   agent: "workers",
   background: "upkeep",
   gallery: "upkeep",
-  generation: "workers",
   "plugins.civitai": "browse",
   "plugins.reddit": "browse",
   radiance: "workers",
@@ -78,11 +70,8 @@ const HOMES: Record<string, string> = {
 /** The section a setting shows in: model choices in Models, a plugin's only while it runs. */
 function usePlace() {
   const me = useMe();
-  const signIn = useSignInInfo();
   return (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
-    // A password beside single sign-on means nothing in the other modes.
-    if (s.key === "auth.password-sign-in" && signIn.data?.mode !== "oidc") return undefined;
     if (block === "plugins" && field === "enabled") return "configuration";
     if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
     if (s.options?.startsWith("models:")) return "models";

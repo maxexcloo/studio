@@ -35,14 +35,11 @@ type settings struct {
 	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos. With none, Dream uses every video model Radiance offers that a Library model record names once video-daily-limit is set. FastH3 8-Step stays out even when listed, until Radiance confirms its file." example:"[video-model]" app:"true"`
 	ImageLimit       int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
 	VideoLimit       int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
-	HardCeiling      bool     `yaml:"hard-ceiling" doc:"Never pass the daily limits, even when someone resets their limit." default:"true" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
-	Override           string `yaml:"override" options:"values:on,off" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
-	UnseenLimit        int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
-	ImageIdleMinutes   int    `yaml:"image-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes images." default:"0" app:"true"`
-	ImageSwitchMinutes int    `yaml:"image-switch-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream changes the Radiance image model loaded for other work." default:"5" app:"true"`
-	VideoIdleMinutes   int    `yaml:"video-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes videos." default:"5" app:"true"`
-	WriterModel        string `yaml:"writer-model" options:"models:cloud:chat" doc:"The cloud/ chat model that writes Dream's prompts, here or away, through the Cloud plugin's chat gateway; an -uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the assistant model writes them." default:"cloud/deepseek-flash-uncensored" app:"true"`
+	Override    string `yaml:"override" options:"values:on,off" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
+	UnseenLimit int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
+	IdleMinutes int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes anything or changes the Radiance image model loaded for other work." default:"5" app:"true"`
+	WriterModel string `yaml:"writer-model" options:"models:cloud:chat" doc:"The cloud/ chat model that writes Dream's prompts, here or away, through the Cloud plugin's chat gateway; an -uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the assistant model writes them." default:"cloud/deepseek-flash-uncensored" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

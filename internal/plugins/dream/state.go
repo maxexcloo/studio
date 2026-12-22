@@ -222,7 +222,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		_, tomorrow := localDay(now)
 		plugin.JSON(w, 200, map[string]any{"paused": state.Paused, "status": state.Status, "error": state.Error, "resumesAt": state.ResumesAt,
 			"settings": state.Settings, "effective": state.Effective, "locked": locked, "defaults": s.defaults(state),
-			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit, "hardCeiling": rules.HardCeiling},
+			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
 			"resetsAt": tomorrow, "today": today})

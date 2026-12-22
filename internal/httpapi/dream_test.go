@@ -38,7 +38,7 @@ func dreamFixture(t *testing.T, url string, limit int) fixture {
 	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{"fixture-image-a", "fixture-image-b"}, "image-daily-limit": limit,
 			"video-models": []string{"fixture-video"}, "video-daily-limit": 1, "unseen-limit": 60,
-			"image-idle-minutes": 0, "image-switch-minutes": 0, "video-idle-minutes": 0}},
+			"idle-minutes": 0}},
 		"taste": {Enabled: true},
 	})
 }

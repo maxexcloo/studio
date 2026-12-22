@@ -41,7 +41,7 @@
 #   # The environment variable holding the client secret, for oidc.
 #   client-secret-env: STUDIO_OIDC_CLIENT_SECRET
 #   # Lets an administrator with a password, made with studio create-admin, sign in at
-#   # /sign-in?password=1 while single sign-on is out, for oidc. (app)
+#   # /sign-in?password=1 while single sign-on is out, for oidc.
 #   password-sign-in: false
 
 # # The Radiance server that runs local models.
@@ -62,7 +62,7 @@
 #   # chat model, which it may load then. Unset, model writes it. (app)
 #   away-model: text-chat
 #   # The Radiance chat model loaded for next steps a person asks for while the cloud model is out
-#   # and no chat model is resident. (app)
+#   # and no chat model is resident.
 #   fallback-model: text-chat
 
 # # studio-agent, which manages Radiance's model and LoRA files and its fleet file for
@@ -97,25 +97,24 @@
 # # How Studio treats generations that fail.
 # generation:
 #   # How many times Studio runs a failed generation again by itself before it switches to the
-#   # closest working model, which gets as many; 0 leaves retries to people. (app)
+#   # closest working model, which gets as many; 0 leaves retries to people.
 #   retry-attempts: 1
 #   # How long Studio waits before running a failed generation again; each retry on a model waits
-#   # twice as long as the last. (app)
+#   # twice as long as the last.
 #   retry-delay-seconds: 30
 #   # How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order.
-#   # (app)
 #   upscale-runs: 1
 #   # How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in
-#   # order. (app)
+#   # order.
 #   audio-runs: 1
 #   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
-#   # Studio's queue, in order. (app)
+#   # Studio's queue, in order.
 #   cloud-runs: 4
 #   # How many failures in a row pause a model's work for everyone, not counting cancels, refused
-#   # requests or waits for memory; 0 never pauses. (app)
+#   # requests or waits for memory; 0 never pauses.
 #   pause-after-failures: 5
 #   # How long a model stays paused after repeated failures before Studio tries it again; an
-#   # administrator may resume it sooner. (app)
+#   # administrator may resume it sooner.
 #   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
@@ -135,21 +134,21 @@
 #   # The window's time zone. (app)
 #   timezone: UTC
 #   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
-#   # the window too. 0 keeps them to the window. (app)
+#   # the window too. 0 keeps them to the window.
 #   idle-minutes: 15
-#   # The most background requests a minute. (app)
+#   # The most background requests a minute.
 #   max-per-minute: 12
-#   # Caption, title and tag gallery media with the vision model. (app)
+#   # Caption, title and tag gallery media with the vision model.
 #   captions: true
 #   # Title, caption and tag finished results from their prompts with a chat model until captions
-#   # reach them. (app)
+#   # reach them.
 #   titles: true
 #   # Embed gallery media with the embedding model for Similar; Taste embeds what it learns from
-#   # either way. (app)
+#   # either way.
 #   embeddings: true
-#   # Review Dream project results with the vision model. (app)
+#   # Review Dream project results with the vision model.
 #   dream-reviews: true
-#   # Suggest projects to Dream's Inbox; Suggest Now still works. (app)
+#   # Suggest projects to Dream's Inbox; Suggest Now still works.
 #   dream-proposals: true
 
 # # The benchmark tools administrators run on Radiance's chat models from Settings › Admin ›
@@ -177,7 +176,7 @@
 #   civitai:
 #     # Browse Civitai and import its models, LoRAs and media. (app)
 #     enabled: false
-#     # The Civitai API Studio browses and imports from. (app)
+#     # The Civitai API Studio browses and imports from.
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
@@ -261,20 +260,14 @@
 #     image-daily-limit: 12
 #     # Dream's daily videos for each account; 0 makes none. (app)
 #     video-daily-limit: 4
-#     # Never pass the daily limits, even when someone resets their limit. (app)
-#     hard-ceiling: true
 #     # on or off turns Dream on or off for every account; unset leaves each account's choice. (app)
 #     override: off
 #     # The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never
 #     # pauses. (app)
 #     unseen-limit: 1000
-#     # Minutes the queue is idle before Dream makes images. (app)
-#     image-idle-minutes: 0
-#     # Minutes the queue is idle before Dream changes the Radiance image model loaded for other
-#     # work. (app)
-#     image-switch-minutes: 5
-#     # Minutes the queue is idle before Dream makes videos. (app)
-#     video-idle-minutes: 5
+#     # Minutes the queue is idle before Dream makes anything or changes the Radiance image model
+#     # loaded for other work. (app)
+#     idle-minutes: 5
 #     # The cloud/ chat model that writes Dream's prompts, here or away, through the Cloud plugin's
 #     # chat gateway; an -uncensored one only for accounts with uncensored models. Unset,
 #     # unavailable or failing, the assistant model writes them. (app)
@@ -293,7 +286,7 @@
 #     enabled: false
 #     # Redlib instance URL with RSS enabled for listing and media import. (app)
 #     redlib-url: https://redlib.example.org
-#     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com). (app)
+#     # Optional browser-facing Redlib URL for outbound links (defaults to reddit.com).
 #     redlib-link-url: https://redlib.example.org
 #     # Subreddits Studio never lists, suggests, opens or imports from, for every account. (app)
 #     blocked-subreddits: [example]
