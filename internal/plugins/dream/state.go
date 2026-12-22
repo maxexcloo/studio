@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -381,8 +382,65 @@ func (s *service) change(w http.ResponseWriter, r *http.Request, a store.Account
 		return
 	}
 	if replyError(w, err) {
+		if state.off || state.Paused {
+			if err := s.stopWaiting(s.Context, a.ID); err != nil {
+				slog.Warn("Dream could not cancel its waiting jobs", "error", err)
+			}
+		}
 		s.Publish(a.ID, "state", state)
 		s.signal(a.ID)
 		plugin.JSON(w, 200, state)
 	}
+}
+
+// stopWaiting cancels the jobs of the generating cards Studio has sent no job of yet, and puts
+// those cards back to wait for Dream to run again. A card with work already sent finishes.
+func (s *service) stopWaiting(ctx context.Context, account int64) error {
+	waiting := map[int64][]int64{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,j.status FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1`, account)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		started := map[int64]bool{}
+		for rows.Next() {
+			var card, job int64
+			var status string
+			if err := rows.Scan(&card, &job, &status); err != nil {
+				return err
+			}
+			started[card] = started[card] || status != "queued" || s.Queue.Sent(job)
+			waiting[card] = append(waiting[card], job)
+		}
+		for card, yes := range started {
+			if yes {
+				delete(waiting, card)
+			}
+		}
+		return rows.Err()
+	})
+	for card, jobs := range waiting {
+		if err != nil {
+			break
+		}
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_cards SET status='pending' WHERE id=? AND status='generating'", card); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, "UPDATE dream_jobs SET active=0 WHERE card_id=?", card)
+			return err
+		})
+		if err != nil {
+			break
+		}
+		for _, job := range jobs {
+			if _, err := s.Queue.Cancel(ctx, account, job); err != nil {
+				slog.Warn("Dream could not cancel a waiting job", "job", job, "error", err)
+			}
+		}
+		s.Publish(account, "card", map[string]any{"id": card, "status": "pending"})
+	}
+	return err
 }
