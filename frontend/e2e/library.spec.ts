@@ -136,7 +136,7 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
   await expect(reef).toBeVisible();
 });
 
-test("Templates lists a new template and filters it by where it is used @shared", async ({
+test("Templates lists a new template, filters it by where it is used and finds it by its instruction @shared", async ({
   page,
 }) => {
   const name = unique("Harbour template");
@@ -161,6 +161,8 @@ test("Templates lists a new template and filters it by where it is used @shared"
   await page.keyboard.press("Escape");
   await expect(row).toHaveCount(0);
   await page.getByRole("button", { name: "Remove Animate", exact: true }).click();
+  await expect(row).toBeVisible();
+  await search(page, "Templates", "Add harbor light");
   await expect(row).toBeVisible();
 });
 

@@ -27,15 +27,16 @@ import { ROLES } from "./fields";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport, loraLine } from "./parts";
+import { dataOf, ImportExport, loraLine, savedLine } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
-type Sort = "added" | "family" | "name";
+type Sort = "family" | "name" | "updated" | "version";
 const SORTS: SortChoice<Sort>[][] = [
-  [{ value: "added", label: "Added", order: ["Newest First", "Oldest First"] }],
   [{ value: "family", label: "Family" }],
   [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
+  [{ value: "version", label: "Version", order: ["Highest First", "Lowest First"] }],
 ];
 const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
@@ -84,14 +85,16 @@ export function Loras() {
   const role = () => (roles().some((r) => r.value === filter.role) ? filter.role : "");
   const anyUncensored = () => (loras.data ?? []).some((l) => l.uncensored);
   const uncensored = () => (anyUncensored() ? filter.uncensored : "");
-  // Added lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
+  // Updated and Version list the newest first, as their menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
     sign *
-      (by === "added"
+      (by === "updated"
         ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
-        : by === "family"
-          ? collate(familyOf(a) || "", familyOf(b) || "")
-          : byName(a, b)) || byName(a, b);
+        : by === "version"
+          ? b.version - a.version
+          : by === "family"
+            ? collate(familyOf(a) || "", familyOf(b) || "")
+            : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (loras.data ?? [])
       .filter(
@@ -169,6 +172,7 @@ export function Loras() {
     return [
       familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
+      savedLine(l),
       loraLine({ description: l.description, triggers: d.triggers }),
     ]
       .filter(Boolean)
@@ -320,7 +324,7 @@ export function Loras() {
             {(l) => (
               <RecordRow
                 name={l().name}
-                flags={[l().uncensored && "Uncensored"]}
+                flags={[l().installed === false && "Not Installed", l().uncensored && "Uncensored"]}
                 cover={dataOf(l()).cover}
                 meta={meta(l())}
                 onOpen={() => openEditor({ entry: l() })}

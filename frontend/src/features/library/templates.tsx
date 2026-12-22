@@ -16,12 +16,13 @@ import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { blank, openEditor } from "./editor";
 import { TYPES } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport } from "./parts";
+import { dataOf, ImportExport, savedLine } from "./parts";
 
 const MENUS = [
   { value: "animate", label: "Animate" },
@@ -39,6 +40,16 @@ const usedIn = (e: LibraryEntry) => {
   if (d.kind !== "change") return [d.kind ?? "improve"];
   return d.actions?.length ? d.actions : ["edit", "recreate"];
 };
+type Sort = "name" | "updated" | "version";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
+  [{ value: "version", label: "Version", order: ["Highest First", "Lowest First"] }],
+];
+const [sorting, setSorting] = persisted("library-templates-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
 const [filter, setFilter] = persisted("library-templates-filter", { modifier: "", uncensored: "" });
 const labelOf = (list: { value: string; label: string }[], value: string) =>
   list.find((o) => o.value === value)?.label ?? "";
@@ -63,17 +74,25 @@ export function Templates() {
   const modifier = () => (anyModifier() ? filter.modifier : "");
   const anyUncensored = () => (items.data ?? []).some((e) => e.uncensored);
   const uncensored = () => (anyUncensored() ? filter.uncensored : "");
+  // Updated and Version list the newest first, as their menu offers that direction first; names break ties A–Z either way.
+  const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
+    sign *
+      (by === "updated"
+        ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
+        : by === "version"
+          ? b.version - a.version
+          : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (items.data ?? [])
       .filter(
         (e) =>
-          matches(`${e.name} ${e.id} ${e.description}`, q()) &&
+          matches(`${e.name} ${e.id} ${e.description} ${dataOf(e).instruction ?? ""}`, q()) &&
           (!menuOf() || usedIn(e).includes(menuOf())) &&
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&
           (!uncensored() || e.uncensored),
       )
-      .sort(byName),
+      .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
   const groups = createMemo(() =>
     TYPES.map((k) => ({
@@ -88,6 +107,7 @@ export function Templates() {
         .map((m) => m.label)
         .join(" & "),
       dataOf(e).modifier && "Modifier",
+      savedLine(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
     ]
       .filter(Boolean)
@@ -124,6 +144,16 @@ export function Templates() {
               New Template
             </Button>
           </Show>
+        }
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="name"
+          />
         }
         filters={
           <FilterPopup

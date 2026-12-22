@@ -134,6 +134,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           <Versions
             kind={entry.kind}
             id={props.request.entry.id}
+            current={props.request.entry.version}
             onRestore={(v) => {
               setEntry((e) => {
                 Object.assign(e, { name: v.name, description: v.description, data: v.data });
