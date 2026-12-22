@@ -170,25 +170,25 @@ test("Configuration holds Dream's policy, which applies once Studio restarts, an
         r.ok(),
     );
   await open(page, "/settings/configuration");
-  const ceiling = page.getByRole("switch", { name: "Hard Ceiling", exact: true });
-  await expect(ceiling).toBeChecked();
-  // The switch's input is visually hidden, so it is toggled from the keyboard.
+  const limit = page.getByRole("spinbutton", { name: "Unseen Limit", exact: true });
+  const before = await limit.inputValue();
+  await limit.fill("999");
   let saved = save();
-  await ceiling.press("Space");
+  await limit.press("Enter");
   await saved;
   await page.reload();
-  await expect(ceiling).not.toBeChecked();
+  await expect(limit).toHaveValue("999");
   await expect(page.getByText("Applies once Studio restarts.").first()).toBeVisible();
-  // The seed keeps its hard ceiling for the other specs.
+  // The seed keeps its limit for the other specs.
+  await limit.fill(before);
   saved = save();
-  await ceiling.press("Space");
+  await limit.press("Enter");
   await saved;
-  await expect(ceiling).toBeChecked();
   // Settings with a section of their own show there, and search still finds them here.
-  const retries = page.getByText("Retry Attempts", { exact: true }).first();
-  await expect(retries).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Search Settings", exact: true }).fill("retry attempts");
-  await expect(retries).toBeVisible();
+  const window = page.getByText("Window", { exact: true }).first();
+  await expect(window).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Search Settings", exact: true }).fill("window");
+  await expect(window).toBeVisible();
 });
 
 test("A typed number setting saves once, when Enter is pressed @shared", async ({ page }) => {
@@ -205,7 +205,7 @@ test("A typed number setting saves once, when Enter is pressed @shared", async (
         r.ok(),
     );
   await open(page, "/settings/configuration");
-  const minutes = page.getByRole("spinbutton", { name: "Image Switch Minutes", exact: true });
+  const minutes = page.getByRole("spinbutton", { name: "Idle Minutes", exact: true });
   const before = await minutes.inputValue();
   await minutes.press("ControlOrMeta+a");
   await minutes.pressSequentially("25");
@@ -308,7 +308,7 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
   await expect(page.getByText(/Card 0 [\d.]+ GiB Free/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Generation", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
 });
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {

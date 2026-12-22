@@ -51,7 +51,7 @@ type Auth struct {
 	Issuer          string `yaml:"issuer" doc:"The single sign-on issuer, for oidc." example:"https://login.example.org"`
 	ClientID        string `yaml:"client-id" doc:"Studio's single sign-on client ID, for oidc." example:"studio"`
 	ClientSecretEnv string `yaml:"client-secret-env" doc:"The environment variable holding the client secret, for oidc." example:"STUDIO_OIDC_CLIENT_SECRET"`
-	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Lets an administrator with a password, made with studio create-admin, sign in at /sign-in?password=1 while single sign-on is out, for oidc." default:"false" app:"true"`
+	PasswordSignIn  bool   `yaml:"password-sign-in" doc:"Lets an administrator with a password, made with studio create-admin, sign in at /sign-in?password=1 while single sign-on is out, for oidc." default:"false"`
 	ClientSecret    string `yaml:"-"`
 }
 
@@ -64,7 +64,7 @@ type Radiance struct {
 type Assistant struct {
 	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where its card says it can: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
 	AwayModel     string `yaml:"away-model" options:"models:chat+cloud" doc:"Writes Studio's background work (suggestions, outlines and titles, and Dream's prompts where its writer model can't) while nothing but Dream is running or queued: typically a Radiance chat model, which it may load then. Unset, model writes it." example:"text-chat" app:"true"`
-	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat" app:"true"`
+	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat"`
 }
 
 type Agent struct {
@@ -84,13 +84,13 @@ type Models struct {
 }
 
 type Generation struct {
-	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself before it switches to the closest working model, which gets as many; 0 leaves retries to people." default:"1" app:"true"`
-	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again; each retry on a model waits twice as long as the last." default:"30" app:"true"`
-	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
-	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
-	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in Studio's queue, in order." default:"4" app:"true"`
-	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"How many failures in a row pause a model's work for everyone, not counting cancels, refused requests or waits for memory; 0 never pauses." default:"5" app:"true"`
-	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"How long a model stays paused after repeated failures before Studio tries it again; an administrator may resume it sooner." default:"30" app:"true"`
+	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself before it switches to the closest working model, which gets as many; 0 leaves retries to people." default:"1"`
+	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again; each retry on a model waits twice as long as the last." default:"30"`
+	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1"`
+	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1"`
+	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in Studio's queue, in order." default:"4"`
+	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"How many failures in a row pause a model's work for everyone, not counting cancels, refused requests or waits for memory; 0 never pauses." default:"5"`
+	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"How long a model stays paused after repeated failures before Studio tries it again; an administrator may resume it sooner." default:"30"`
 }
 
 type Gallery struct {
@@ -100,14 +100,14 @@ type Gallery struct {
 type Background struct {
 	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"UTC" app:"true"`
-	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15" app:"true"`
-	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12"`
 	// Each switch below turns one background task on or off.
-	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true" app:"true"`
-	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a chat model until captions reach them." default:"true" app:"true"`
-	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true" app:"true"`
-	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with the vision model." default:"true" app:"true"`
-	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true" app:"true"`
+	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true"`
+	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a chat model until captions reach them." default:"true"`
+	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with the vision model." default:"true"`
+	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`
 	Location *time.Location `yaml:"-"`

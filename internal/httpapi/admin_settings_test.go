@@ -83,8 +83,8 @@ models: { vision: from-file }
 	}
 	request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"other"}`, nil, 409).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/server.port", `{"value":1}`, nil, 404).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/background.max-per-minute", `{"value":"many"}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/background.max-per-minute", `{"value":0}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/settings/gallery.archive-unrated-days", `{"value":"many"}`, nil, 400).Body.Close()
+	request(t, f, "PUT", "/api/admin/settings/gallery.archive-unrated-days", `{"value":-1}`, nil, 400).Body.Close()
 	request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"refused"}`, nil, 400).Body.Close()
 
 	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"embed"}`, nil, 200))

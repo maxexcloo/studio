@@ -937,7 +937,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "hardCeiling": boolean; "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+    response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
     transport: "json";
   };
   "GET /api/plugins/library/duplicates/{kind}": {
@@ -2914,7 +2914,7 @@ export type DreamProjectStats = { "discarded": number; "kept": number; "liked": 
 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
 
-export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "unlimited": boolean; "used": number; };
+export type DreamQuota = { "admitted": number; "ceiling": number; "limit": number; "unlimited": boolean; "used": number; };
 
 export type DreamSameness = { "likes": Array<number> | null; "results": Array<number> | null; };
 

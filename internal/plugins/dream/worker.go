@@ -421,7 +421,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// card ahead for each kind, so the next starts as soon as one finishes.
 	ahead := v.generating > 0 && v.generating >= s.slots(ctx)
 	now := time.Now()
-	if err := s.upscaleNext(ctx, a, state, v.idleDue(s.settings.idle("image"), now).IsZero(), now); err != nil {
+	if err := s.upscaleNext(ctx, a, state, v.idleDue(s.settings.idle(), now).IsZero(), now); err != nil {
 		return err
 	}
 	// A pending card whose kind was turned off since, or whose provider can no longer make it, is
@@ -693,7 +693,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	if pending.Provider == store.ProviderRadiance && s.settings.ImageSwitchMinutes > 0 && kind == "image" {
+	if pending.Provider == store.ProviderRadiance && s.settings.IdleMinutes > 0 && kind == "image" {
 		if due, err := s.switchDue(ctx, jobs, s.settings); err != nil {
 			return err
 		} else if now.Before(due) {
@@ -846,7 +846,7 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 	var unavailable, yielding bool
 	limit := "Daily Limit Reached"
 	for _, candidate := range kinds {
-		if due := v.idleDue(s.settings.idle(candidate), now); !due.IsZero() {
+		if due := v.idleDue(s.settings.idle(), now); !due.IsZero() {
 			if until.IsZero() || due.Before(until) {
 				until = due
 			}
@@ -1124,7 +1124,7 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules setting
 	if busy {
 		since = time.Now()
 	}
-	return since.Add(time.Duration(rules.ImageSwitchMinutes) * time.Minute), nil
+	return since.Add(time.Duration(rules.IdleMinutes) * time.Minute), nil
 }
 
 func trimPrompt(prompt string) string {

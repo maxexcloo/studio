@@ -38,7 +38,7 @@ func TestSettingsListAppSettingsOnly(t *testing.T) {
 	for _, s := range config.Settings(map[string]config.PluginType{"fixture": {Settings: &fixturePlugin{}}, "bare": {On: true}}) {
 		keys[s.Key] = s
 	}
-	for _, key := range []string{"assistant.model", "background.max-per-minute", "plugins.bare.enabled", "plugins.fixture.enabled", "plugins.fixture.model", "radiance.url"} {
+	for _, key := range []string{"assistant.model", "gallery.archive-unrated-days", "plugins.bare.enabled", "plugins.fixture.enabled", "plugins.fixture.model", "radiance.url"} {
 		if !keys[key].App {
 			t.Errorf("%s isn't an app setting", key)
 		}
@@ -49,8 +49,8 @@ func TestSettingsListAppSettingsOnly(t *testing.T) {
 			t.Errorf("%s: listed %v, app %v", key, ok, s.App)
 		}
 	}
-	if s := keys["background.max-per-minute"]; s.Kind != "number" || s.Default != float64(12) {
-		t.Errorf("max-per-minute: %+v", s)
+	if s := keys["gallery.archive-unrated-days"]; s.Kind != "number" || s.Default != float64(0) {
+		t.Errorf("archive-unrated-days: %+v", s)
 	}
 }
 
@@ -160,7 +160,7 @@ func TestResolveStaysStrict(t *testing.T) {
 		t.Errorf("a wrong type: %v", err)
 	}
 	f = file(t, "")
-	stored := map[string]json.RawMessage{"background.max-per-minute": json.RawMessage(`"many"`)}
+	stored := map[string]json.RawMessage{"gallery.archive-unrated-days": json.RawMessage(`"many"`)}
 	if _, err := f.Resolve(config.Settings(nil), stored); err == nil {
 		t.Error("a stored value of the wrong type loaded")
 	}

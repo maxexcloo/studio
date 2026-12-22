@@ -121,8 +121,8 @@ func TestDreamPolicyMovesToDreamSettings(t *testing.T) {
 	for key, value := range stored {
 		got[key] = string(value)
 	}
-	want := map[string]string{"plugins.dream.image-daily-limit": "0", "plugins.dream.video-daily-limit": "3", "plugins.dream.hard-ceiling": "false",
-		"plugins.dream.override": `"off"`, "plugins.dream.image-idle-minutes": "10", "plugins.dream.video-idle-minutes": "0"}
+	want := map[string]string{"plugins.dream.image-daily-limit": "0", "plugins.dream.video-daily-limit": "3",
+		"plugins.dream.override": `"off"`, "plugins.dream.idle-minutes": "10"}
 	if !maps.Equal(got, want) {
 		t.Fatalf("the stored policy should carry over as Dream's settings: %v", got)
 	}
