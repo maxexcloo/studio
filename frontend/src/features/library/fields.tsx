@@ -212,11 +212,37 @@ export function Fields(props: {
             }
           />
         </Show>
-        <CommaField
-          label="Trigger Words"
-          values={d().triggers}
-          onChange={(triggers) => props.set({ triggers })}
+        <SwitchRow
+          label="Slider"
+          hint="Adds only the word for the side its strength pulls to."
+          checked={!!d().slider}
+          onChange={(on) => props.set({ slider: on ? { positive: "", negative: "" } : undefined })}
         />
+        <Show
+          when={d().slider}
+          fallback={
+            <CommaField
+              label="Trigger Words"
+              values={d().triggers}
+              onChange={(triggers) => props.set({ triggers })}
+            />
+          }
+        >
+          {(slider) => (
+            <div class="grid grid-cols-2 gap-3">
+              <TextField
+                label="Positive Word"
+                value={slider().positive}
+                onChange={(positive) => props.set({ slider: { ...slider(), positive } })}
+              />
+              <TextField
+                label="Negative Word"
+                value={slider().negative}
+                onChange={(negative) => props.set({ slider: { ...slider(), negative } })}
+              />
+            </div>
+          )}
+        </Show>
         <Slider
           label="Default Strength"
           value={round2(d().strength ?? 0.8)}

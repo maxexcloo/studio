@@ -19,6 +19,8 @@ export type Lora = {
   family: string;
   strength: number;
   triggers: string[];
+  /** A slider's word for each side; only the side its strength pulls to is added. */
+  slider?: { positive: string; negative: string };
   /** The share of Dream's recent liked and discarded results made with it that were liked. */
   liked: number | null;
   description: string;
@@ -37,7 +39,9 @@ export type Lora = {
   hidden: boolean;
 };
 /** What a LoRA's record keeps in its data. */
-type LoraRecord = Partial<Pick<Lora, "family" | "hidden" | "role" | "source" | "strength">> & {
+type LoraRecord = Partial<
+  Pick<Lora, "family" | "hidden" | "role" | "slider" | "source" | "strength">
+> & {
   base?: string;
   strengthRange?: number[];
   triggers?: string[];
@@ -120,7 +124,10 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             name,
             family: data.family || data.base || "",
             strength: data.strength ?? 0.8,
-            triggers: data.triggers ?? [],
+            triggers: data.slider
+              ? [data.slider.positive, data.slider.negative].filter(Boolean)
+              : (data.triggers ?? []),
+            slider: data.slider,
             liked: likedOf(name),
             description: record?.description ?? "",
             source: data.source,

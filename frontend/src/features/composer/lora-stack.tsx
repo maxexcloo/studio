@@ -121,6 +121,12 @@ function Entry(props: {
   // The record's suggested strengths bound the slider, widened to one it already has, as a recreated item's may be.
   const was = untrack(() => props.lora.strength);
   const range = () => props.info?.range;
+  // A slider offers only the word for the side its strength pulls to.
+  const words = () => {
+    const slider = props.info?.slider;
+    if (!slider) return props.info?.triggers ?? [];
+    return [props.lora.strength < 0 ? slider.negative : slider.positive].filter(Boolean);
+  };
   const detail = () =>
     [
       range() && `Suggested ${range()![0]} to ${range()![1]}, default ${props.info!.strength}`,
@@ -197,14 +203,14 @@ function Entry(props: {
         <Show when={!range() && (props.lora.strength > 1.5 || props.lora.strength < 0)}>
           <p class="text-xs text-warning">Strengths outside 0–1.5 often break the picture.</p>
         </Show>
-        <Show when={props.info?.triggers.length}>
+        <Show when={words().length}>
           <div
             role="group"
             aria-label="Trigger Words"
             title="Added to the prompt when you generate"
             class="flex flex-wrap gap-1.5 pointer-coarse:gap-y-2"
           >
-            <For each={props.info!.triggers}>
+            <For each={words()}>
               {(t) => {
                 // Unset, every word is added.
                 const picked = () => props.lora.triggers?.includes(t) ?? true;
