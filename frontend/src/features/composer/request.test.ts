@@ -18,6 +18,7 @@ const draft: Draft = {
   guidance: 4,
   seed: "7",
   sampler: "euler",
+  rebalance: "detail",
   quality: "high",
   resolution: "1080p",
   sound: false,
@@ -56,6 +57,7 @@ const switches: [Partial<QueueCapabilities>, string[]][] = [
   [{ loras: true }, ["loras"]],
   [{ fixedSteps: 4 }, []],
   [{ samplers: ["euler"] }, ["sampler"]],
+  [{ rebalance: [false, true, "detail"] }, ["rebalance"]],
   [{ transparent: true }, ["background"]],
   [{ inpaint: true }, ["mask"]],
 ];

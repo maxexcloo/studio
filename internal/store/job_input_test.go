@@ -11,7 +11,7 @@ import (
 func TestJobInputMapsToRadianceFields(t *testing.T) {
 	var image, video JobInput
 	err := json.Unmarshal([]byte(`{"prompt":"a gum tree","negative":"blur","steps":8,"guidance":3.5,"seed":7,"size":"1024x768",
-		"count":2,"sampler":"euler","served":"fixture-fast","mask":"data:image/png;base64,AA==","upscaleAfter":true,"upscaleModel":"fixture-upscale","upscaleSize":"2048","enhance":"off",
+		"count":2,"sampler":"euler","rebalance":"detail","served":"fixture-fast","mask":"data:image/png;base64,AA==","upscaleAfter":true,"upscaleModel":"fixture-upscale","upscaleSize":"2048","enhance":"off",
 		"loras":[{"name":"ink","strength":0.8,"triggers":["ohwx"]},{"name":"glow","strength":1}],"references":[{"id":3,"role":"reference"}]}`), &image)
 	if err != nil {
 		t.Fatal(err)
@@ -20,10 +20,13 @@ func TestJobInputMapsToRadianceFields(t *testing.T) {
 	var request map[string]any
 	_ = json.Unmarshal(job.Request, &request)
 	want := map[string]any{"prompt": "a gum tree", "negative_prompt": "blur", "num_inference_steps": 8.0, "guidance_scale": 3.5, "seed": 7.0,
-		"size": "1024x768", "n": 2.0, "sampler": "euler", "mask": "data:image/png;base64,AA==", "loras": []any{"ink:0.8", "glow:1"}}
+		"size": "1024x768", "n": 2.0, "sampler": "euler", "rebalance": "detail", "mask": "data:image/png;base64,AA==", "loras": []any{"ink:0.8", "glow:1"}}
 	if !reflect.DeepEqual(request, want) || job.Provider != ProviderRadiance || !reflect.DeepEqual(job.UpscaleAfter, &UpscaleAfter{"fixture-upscale", "2048"}) || job.Enhance != "off" ||
 		!reflect.DeepEqual(job.LoRATriggers, map[string][]string{"ink": {"ohwx"}}) || !reflect.DeepEqual(job.References, []Reference{{3, "reference"}}) {
 		t.Fatalf("image job: %s %+v", job.Request, job)
+	}
+	if got := SettingsOf(job.Request, nil, nil).Rebalance; got != "detail" {
+		t.Fatalf("a job's rebalance reads back as %v", got)
 	}
 	if err := json.Unmarshal([]byte(`{"prompt":"surf","seconds":6,"count":2,"aspect":"16:9"}`), &video); err != nil {
 		t.Fatal(err)

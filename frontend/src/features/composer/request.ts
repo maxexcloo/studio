@@ -48,6 +48,10 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
     guidance: d.guidance,
     seed: d.seed ? Number(d.seed) : undefined,
     sampler: d.sampler && p.caps.samplers?.includes(d.sampler) ? d.sampler : undefined,
+    rebalance:
+      d.rebalance !== undefined && p.caps.rebalance?.includes(d.rebalance)
+        ? d.rebalance
+        : undefined,
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
     seconds: video && seconds ? seconds : undefined,
     loras: loras.length

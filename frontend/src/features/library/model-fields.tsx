@@ -5,6 +5,7 @@ import { useModels } from "../../queries/models";
 import { Labelled } from "../../ui/group";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
+import { rebalanceLabel } from "../composer/profile";
 import { type RecordData } from "./parts";
 
 type Defaults = Record<string, string | number | boolean | undefined>;
@@ -26,8 +27,6 @@ const NUMBERS = [
   ["true_cfg_scale", "True CFG"],
   ["seed", "Seed"],
 ] as const;
-
-const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
 /** A model record: the request defaults Studio applies; Radiance's own defaults stay where a field is empty. */
 export function ModelFields(props: {
@@ -75,7 +74,7 @@ export function ModelFields(props: {
     { value: "", label: "Default" },
     ...(caps()?.rebalance ?? []).map((v) => ({
       value: String(v),
-      label: v === true ? "On" : v === false ? "Off" : titled(String(v)),
+      label: rebalanceLabel(v),
     })),
   ];
   const music = () => caps()?.audioKind === "music";

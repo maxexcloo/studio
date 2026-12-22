@@ -41,6 +41,8 @@ export type Draft = {
   guidance?: number;
   seed: string;
   sampler?: string;
+  /** An image model's rebalance for the run, as its card lists it; unset follows the model's default. */
+  rebalance?: boolean | string;
   quality?: string;
   resolution?: string;
   /** False makes a cloud video model that makes sound silent. */
@@ -265,6 +267,7 @@ export function chooseModel(p: MediaModel) {
     steps: undefined,
     guidance: undefined,
     sampler: undefined,
+    rebalance: undefined,
     size: d && !(own && d.w === own.w && d.h === own.h) ? `${d.w}x${d.h}` : "",
     seconds: 0,
     quality: p.qualities?.[0],
@@ -290,6 +293,7 @@ export function recreate(m: StoreMedia) {
     guidance: p.guidance,
     seed: p.seed ? String(p.seed) : "",
     sampler: p.sampler,
+    rebalance: p.rebalance as Draft["rebalance"],
     resolution: p.resolution,
     sound: p.sound,
     instructions: p.instructions,

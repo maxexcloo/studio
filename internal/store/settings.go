@@ -24,6 +24,8 @@ type Settings struct {
 	Quality    string   `json:"quality,omitempty"`
 	Resolution string   `json:"resolution,omitempty"`
 	Background string   `json:"background,omitempty"`
+	// Rebalance is an image model's rebalance for the run: a boolean or a preset's name.
+	Rebalance any `json:"rebalance,omitempty"`
 	// Instructions shape an audio model's voice or, for music, its style; Voice names the voice
 	// that speaks.
 	Instructions string `json:"instructions,omitempty"`
@@ -89,6 +91,7 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 		Count: integer("n"), Sampler: text("sampler"), Scheduler: text("scheduler"), Quality: text("quality"),
 		Resolution: text("resolution"), Background: text("background"), Instructions: text("instructions"), Voice: text("voice"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
 		LoRAs: lorasOf(r), References: references}
+	_ = json.Unmarshal(r["rebalance"], &s.Rebalance)
 	for i, lora := range s.LoRAs {
 		if words, ok := triggers[lora.Name]; ok {
 			s.LoRAs[i].Triggers = append([]string{}, words...)
@@ -199,8 +202,13 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 	if s.Seed != nil {
 		set("seed", *s.Seed)
 	}
-	if s.Count != nil && kind == "image" {
-		set("n", *s.Count)
+	if kind == "image" {
+		if s.Count != nil {
+			set("n", *s.Count)
+		}
+		if s.Rebalance != nil {
+			set("rebalance", s.Rebalance)
+		}
 	}
 	if s.Seconds != nil {
 		if provider == ProviderCloud || kind == "audio" {
