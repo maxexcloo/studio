@@ -166,8 +166,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var picked struct{ Jobs []struct{ Model string } }
 	ok("generate", `{"prompt":"a gum tree","kind":"video","seconds":4}`, &picked)
-	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel {
-		t.Fatalf("generate without a model did not pick the video model: %+v", picked)
+	// Either fixture video model may win: a loaded one goes first, and earlier steps may load either.
+	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel && picked.Jobs[0].Model != radiancefake.FramesVideoModel {
+		t.Fatalf("generate without a model did not pick a video model: %+v", picked)
 	}
 	// A song goes only to a video model whose card takes one.
 	song, err := f.files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
