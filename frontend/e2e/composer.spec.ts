@@ -330,6 +330,12 @@ test("A small phone shows Generate without scrolling, but not while typing", asy
   await expect(generate).toBeHidden();
   await sheet.getByRole("button", { name: "Done", exact: true }).tap();
   await expect(generate).toBeInViewport({ ratio: 1 });
+  // Android's Back drops the keyboard and leaves focus in the prompt.
+  await prompt.tap();
+  await page.setViewportSize({ width: 375, height: 367 });
+  await expect(generate).toBeHidden();
+  await page.setViewportSize({ width: 375, height: 667 });
+  await expect(generate).toBeInViewport({ ratio: 1 });
 });
 
 test("On a phone, a tap outside the composer returns to the page beneath, from a fresh tab too", async ({

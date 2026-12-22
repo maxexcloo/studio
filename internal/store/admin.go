@@ -135,6 +135,12 @@ func (s *Store) SetDefaultGroup(ctx context.Context, actor int64, id string) err
 }
 
 // ErrInvalidAccount reports an account edit without a name of up to 128 characters or a known role.
+// MaxAccountName bounds an account's name and MaxSubject its sign-in identity, in bytes.
+const (
+	MaxAccountName = 128
+	MaxSubject     = 512
+)
+
 var ErrInvalidAccount = errors.New("Provide a name and a valid role")
 
 // AccountPatch changes only the fields it carries, so a partial edit can never re-enable or
@@ -171,7 +177,7 @@ func (s *Store) EditAdminAccount(ctx context.Context, actor, id int64, p Account
 			a.Disabled = *p.Disabled
 		}
 		a.Subject = p.Subject
-		if a.Name == "" || len(a.Name) > 128 || (a.Role != Administrator && a.Role != User) {
+		if a.Name == "" || len(a.Name) > MaxAccountName || (a.Role != Administrator && a.Role != User) {
 			return ErrInvalidAccount
 		}
 		return saveAccount(ctx, tx, actor, &a, false)

@@ -2792,6 +2792,26 @@ export type StudioEvent = { [K in StudioEventName]: { type: K; payload: StudioEv
 
 export const MAX_IMAGE_COUNT = 100;
 
+export const MAX_ACCOUNT_NAME = 128;
+
+export const MAX_SUBJECT = 512;
+
+export const MAX_GROUP_NAME = 80;
+
+export const MAX_CHAT_INSTRUCTIONS = 16384;
+
+export const MAX_USERNAME = 64;
+
+export const MAX_ENTRY_ID = 256;
+
+export const MAX_ENTRY_NAME = 160;
+
+export const MAX_ENTRY_DESCRIPTION = 16384;
+
+export const MAX_LINK = 2048;
+
+export const MAX_TOKEN_NAME = 100;
+
 export type AgentDisk = { "directory": string; "free": number; "total": number; };
 
 export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };

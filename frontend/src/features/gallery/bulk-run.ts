@@ -45,5 +45,5 @@ export function useBulkRun(kind: () => Kind) {
       if (!failed.length && !keeps) setSelecting(kind(), false);
     }, noop);
   };
-  return { media, run, remove: () => run("delete") };
+  return { media, run, remove: () => run("delete"), busy: () => bulk.isPending };
 }

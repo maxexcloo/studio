@@ -40,6 +40,10 @@ export const standalone =
   matchMedia("(display-mode: standalone)").matches ||
   (navigator as { standalone?: boolean }).standalone === true;
 
+const [keyboard, setKeyboard] = createSignal(false);
+/** The on-screen keyboard is up: it has taken a quarter or more of the tallest the page has been at this width. */
+export { keyboard };
+
 /**
  * Sizes the app to the visual viewport so composers and sheets sit above the iOS keyboard.
  * `--visual-viewport-height` is read by modals, sheets and the shell.
@@ -49,6 +53,8 @@ export function trackKeyboard() {
   const root = document.documentElement.style;
   // Written only when changed: each write restyles the whole page, and the viewport scrolls often.
   let last = "";
+  let width = 0;
+  let full = 0;
   const sync = () => {
     const now = `${vv.height} ${vv.offsetTop} ${innerHeight}`;
     if (now === last) return;
@@ -56,6 +62,11 @@ export function trackKeyboard() {
     root.setProperty("--visual-viewport-height", `${vv.height}px`);
     root.setProperty("--vvtop", `${vv.offsetTop}px`);
     root.setProperty("--kb", `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
+    // Turning the phone starts the measure again.
+    if (vv.width !== width) full = 0;
+    width = vv.width;
+    full = Math.max(full, vv.height);
+    setKeyboard(vv.height < full * 0.75);
   };
   vv.addEventListener("resize", sync, { passive: true });
   vv.addEventListener("scroll", sync, { passive: true });

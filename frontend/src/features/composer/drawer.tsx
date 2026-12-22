@@ -1,6 +1,7 @@
 import { Dynamic } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
+import { keyboard } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -48,6 +49,13 @@ export function ComposerDrawer(props: {
       if (!open) setTyping(false);
     },
   );
+  // Android's Back drops the keyboard and leaves focus in the prompt, so typing ends with it.
+  createEffect(keyboard, (up, was) => {
+    if (was && !up && document.activeElement === prompt) {
+      setTyping(false);
+      prompt.blur();
+    }
+  });
   return (
     <Sheet
       open={props.open}

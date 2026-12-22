@@ -18,6 +18,8 @@ type Ask = {
   action: string;
   placeholder?: string;
   initial?: string;
+  /** The server's limit on the text, where it has one. */
+  maxLength?: number;
   long?: boolean;
   /** Enter sends a long text and Shift+Enter makes a new line, where there is a keyboard. */
   enter?: boolean;
@@ -213,6 +215,7 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
               value={text()}
               onChange={setText}
               placeholder={props.ask.placeholder}
+              maxLength={props.ask.maxLength}
             />
           }
         >
@@ -221,6 +224,7 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
             value={text()}
             onChange={setText}
             placeholder={props.ask.placeholder}
+            maxLength={props.ask.maxLength}
             rows={3}
             onKeyDown={(e) => {
               if (!props.ask.enter || touchOnly) return;

@@ -1,7 +1,13 @@
 import { History } from "lucide";
 import { createMemo, createSignal, createStore, Show, snapshot, untrack } from "solid-js";
 
-import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import {
+  MAX_ENTRY_DESCRIPTION,
+  MAX_ENTRY_ID,
+  MAX_ENTRY_NAME,
+  type JSONValue,
+  type LibraryEntry,
+} from "../../api/types.gen";
 import { useLibraryItems, useSaveItem, type LibraryKind } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -147,6 +153,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
         <fieldset disabled={!editable()} class="contents">
           <TextField
             label="Name"
+            maxLength={MAX_ENTRY_NAME}
             value={entry.name}
             onChange={(name) =>
               setEntry((e) => {
@@ -158,6 +165,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             <div class="space-y-1">
               <TextField
                 label="ID"
+                maxLength={MAX_ENTRY_ID}
                 value={id()}
                 readOnly={!props.request.isNew}
                 error={taken() ? "This ID already exists." : undefined}
@@ -176,6 +184,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           </Show>
           <TextField
             label="Description"
+            maxLength={MAX_ENTRY_DESCRIPTION}
             value={entry.description}
             onChange={(description) =>
               setEntry((e) => {

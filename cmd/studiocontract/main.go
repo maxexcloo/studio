@@ -187,15 +187,27 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // limits are Go constants the browser offers up to, by their TypeScript names.
-var limits = []struct{ pkg, name, ts string }{{module + "/internal/store", "MaxImageCount", "MAX_IMAGE_COUNT"}}
+var limits = []struct{ pkg, name, ts string }{
+	{module + "/internal/store", "MaxImageCount", "MAX_IMAGE_COUNT"},
+	{module + "/internal/store", "MaxAccountName", "MAX_ACCOUNT_NAME"},
+	{module + "/internal/store", "MaxSubject", "MAX_SUBJECT"},
+	{module + "/internal/store", "MaxGroupName", "MAX_GROUP_NAME"},
+	{module + "/internal/store", "MaxChatInstructions", "MAX_CHAT_INSTRUCTIONS"},
+	{module + "/internal/auth", "MaxUsername", "MAX_USERNAME"},
+	{module + "/internal/library", "MaxEntryID", "MAX_ENTRY_ID"},
+	{module + "/internal/library", "MaxEntryName", "MAX_ENTRY_NAME"},
+	{module + "/internal/library", "MaxEntryDescription", "MAX_ENTRY_DESCRIPTION"},
+	{module + "/internal/library", "MaxLink", "MAX_LINK"},
+	{module + "/internal/plugins/mcp", "MaxTokenName", "MAX_TOKEN_NAME"},
+}
 
 func writeLimits(wire *bytes.Buffer, pkgs []*packages.Package) error {
 	for _, limit := range limits {
 		var value types.Object
 		packages.Visit(pkgs, nil, func(pkg *packages.Package) {
-			for _, imported := range pkg.Types.Imports() {
-				if imported.Path() == limit.pkg {
-					value = imported.Scope().Lookup(limit.name)
+			for _, found := range append(pkg.Types.Imports(), pkg.Types) {
+				if found.Path() == limit.pkg {
+					value = found.Scope().Lookup(limit.name)
 				}
 			}
 		})
