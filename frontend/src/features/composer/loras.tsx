@@ -33,13 +33,13 @@ const SORTS = [
     { value: "Name Z–A", label: "Name Z–A" },
   ],
 ];
+/** Liked, then unrated, then disliked. */
+export const liked = (l: LibraryLora) => Number(l.rating === "star") - Number(l.rating === "hide");
 const sorters = (
   titleOf: (name: string) => string,
 ): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
   const byTitle = (a: LibraryLora, b: LibraryLora) =>
     byName({ name: titleOf(a.name) }, { name: titleOf(b.name) });
-  // Liked, then unrated, then disliked.
-  const liked = (l: LibraryLora) => Number(l.rating === "star") - Number(l.rating === "hide");
   return {
     "Liked First": (a, b) => liked(b) - liked(a) || byTitle(a, b),
     "Disliked First": (a, b) => liked(a) - liked(b) || byTitle(a, b),

@@ -249,12 +249,12 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
     if (size) updateDraft({ size });
     return size;
   };
-  // Up and Down step a side by the model's multiple, four of them with Shift.
+  // Up and Down step a side by the model's multiple, ten of them with Shift.
   const step = (side: "w" | "h", e: KeyboardEvent) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     e.preventDefault();
     const m = props.caps.sizeMultiple ?? 16,
-      by = (e.key === "ArrowUp" ? m : -m) * (e.shiftKey ? 4 : 1),
+      by = (e.key === "ArrowUp" ? m : -m) * (e.shiftKey ? 10 : 1),
       next = Math.max(m, Math.round(Number(now()[side]) / m) * m + by);
     if (type({ [side]: String(next) })) setTyped({});
   };

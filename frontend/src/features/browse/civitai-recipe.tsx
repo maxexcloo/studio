@@ -14,7 +14,7 @@ import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton } from "./civitai-install";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
-import { installable, ratingName, showOnly, typeName } from "./civitai-options";
+import { installable, ratingName, reactions, showOnly, typeName } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 
 type RecipeProps = {
@@ -68,10 +68,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     props.onLeave();
   };
   const tab = () => (props.item.kind === "video" ? "videos" : "images");
-  const reactions = () => {
-    const s = props.item.stats;
-    return s ? s.likeCount + s.heartCount + s.laughCount + s.cryCount : 0;
-  };
   return (
     <div class="flex flex-col pb-4 text-sm">
       <Show
@@ -142,7 +138,10 @@ function Made(props: RecipeProps & { reading?: boolean }) {
               ["Seed", made()?.seed],
               ["Made", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
               ["Rating", ratingName(props.item.nsfwLevel)],
-              ["Reactions", reactions() && reactions().toLocaleString("en-AU")],
+              [
+                "Reactions",
+                reactions(props.item.stats) && reactions(props.item.stats).toLocaleString("en-AU"),
+              ],
             ]}
           />
         </div>

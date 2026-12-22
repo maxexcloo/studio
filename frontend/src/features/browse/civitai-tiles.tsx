@@ -21,7 +21,7 @@ import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { CardLink } from "./card-link";
-import { flush, typeName, view } from "./civitai-options";
+import { flush, reactions, typeName, view } from "./civitai-options";
 import { InlineGallery } from "./inline-gallery";
 
 const PILL =
@@ -263,7 +263,7 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
           <Show when={view.facts} fallback={<span />}>
             <span class={PILL}>
               <Icon of={Heart} class="size-3" />
-              {compact((props.item.stats?.likeCount ?? 0) + (props.item.stats?.heartCount ?? 0))}
+              {compact(reactions(props.item.stats))}
             </span>
           </Show>
           <span class="flex items-center gap-1">
@@ -428,11 +428,7 @@ export function FeedCard(
           </Show>
           <span class="flex items-center gap-1" title="Likes">
             <Icon of={model() ? ThumbsUp : Heart} />
-            {compact(
-              model()
-                ? (model()!.stats?.thumbsUpCount ?? 0)
-                : (item()!.stats?.likeCount ?? 0) + (item()!.stats?.heartCount ?? 0),
-            )}
+            {compact(model() ? (model()!.stats?.thumbsUpCount ?? 0) : reactions(item()!.stats))}
           </span>
         </span>
         <span class="ml-auto" />

@@ -1,3 +1,4 @@
+import type { CivitaiMediaStats } from "../../api/types.gen";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
@@ -47,6 +48,9 @@ const TYPE_NAMES: Record<string, string> = {
 };
 export const typeName = (type: string) => TYPE_NAMES[type] ?? type;
 /** Studio installs LoRAs from Civitai; Radiance serves its own converted checkpoints. */
+/** A picture's likes and hearts, as its tile counts them. */
+export const reactions = (stats?: CivitaiMediaStats) =>
+  (stats?.likeCount ?? 0) + (stats?.heartCount ?? 0);
 export const installable = (type: string) => type === "LORA" || type === "LoCon";
 
 export type Tab = "models" | "images" | "videos" | "saved";
