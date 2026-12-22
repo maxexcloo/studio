@@ -32,6 +32,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       size="md"
       ghost
       tall
+      mark={field() === "prompt" ? "recent" : undefined}
       footer={
         <DialogFooter
           leading={
@@ -68,7 +69,7 @@ let onNewest = false;
 export function recentKey(e: KeyboardEvent, prompt: HTMLTextAreaElement, form: HTMLElement) {
   if (e.key !== "ArrowUp" || e.target !== prompt || prompt.value) return false;
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.isComposing) return false;
-  const chip = form.querySelector<HTMLElement>('button[aria-label="Recent"]');
+  const chip = form.querySelector<HTMLElement>('[data-chip="recent"]');
   if (!chip) return false;
   e.preventDefault();
   onNewest = true;

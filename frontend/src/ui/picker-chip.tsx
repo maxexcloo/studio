@@ -36,6 +36,8 @@ type ChipProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
+  /** Names the chip as `data-chip`, so keys can open it. */
+  mark?: string;
   children: (close: () => void) => JSX.Element;
 };
 
@@ -71,6 +73,7 @@ export function PickerChip(props: ChipProps) {
           size={props.size ?? "sm"}
           variant={props.active ? "accent" : props.ghost ? "ghost" : "secondary"}
           disabled={props.disabled}
+          data-chip={props.mark}
           label={named() ? undefined : props.label}
           // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.
           aria-label={props.icon || !props.text ? props.label : undefined}
