@@ -27,7 +27,7 @@ import { droppedFiles, useImport } from "./import";
 import { GalleryKeys } from "./keys";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
-import { selecting, setSelecting } from "./selection-state";
+import { clearSelection, selecting, setSelecting } from "./selection-state";
 import { choices, transient, galleryPage, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
@@ -49,6 +49,20 @@ export function Gallery(props: { kind: Kind }) {
     filterOf(props.kind, c(), { ...transient(props.kind), jump: undefined }),
   );
   const timeline = useTimeline(filter);
+  // A change of search, filters or view empties the selection, so nothing off screen is rated or
+  // deleted. A sort lists the same items, and a date range's start moves by the hour.
+  createEffect(
+    () =>
+      JSON.stringify([
+        c().view,
+        c().date,
+        transient(props.kind).ids,
+        { ...filter(), sort: "", seed: "", from: "" },
+      ]),
+    (now, was) => {
+      if (was !== undefined && now !== was) clearSelection(props.kind);
+    },
+  );
   useNarrowHistory(() => props.kind);
   useScrollMemory(
     view,

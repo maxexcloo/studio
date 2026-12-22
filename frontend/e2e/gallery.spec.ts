@@ -138,6 +138,18 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   await expect(tile(page, second!)).toBeHidden();
 });
 
+test("A change of search empties the selection", async ({ page, request }) => {
+  const prompt = unique("A selected reed");
+  const ids = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const id of ids) await tile(page, id!).click();
+  const bar = selectionBar(page);
+  await expect(bar).toContainText("2 Selected");
+  await searchGallery(page, `${prompt} elsewhere`);
+  await expect(bar).toContainText("0 Selected");
+});
+
 test("Animate on a selection writes every item's motion in one request, named meanwhile @shared", async ({
   page,
   request,
