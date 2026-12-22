@@ -13,20 +13,37 @@ import {
   useRemoveDevice,
   useSaveNotifications,
 } from "../../../queries/account";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
 
-const EVENTS: { key: keyof StorePushPreferences; label: string; hint: string }[] = [
+const EVENTS: {
+  key: keyof StorePushPreferences;
+  label: string;
+  hint: string;
+  plugin?: string;
+}[] = [
   {
     key: "chatReply",
+    plugin: "chat",
     label: "Chat Reply Ready",
     hint: "When a chat reply finishes while Studio is in the background.",
   },
-  { key: "dreamPaused", label: "Dream Paused", hint: "When Dream waits for your review." },
-  { key: "dreamQuota", label: "Dream Quota Reached", hint: "When Dream reaches today's limit." },
+  {
+    key: "dreamPaused",
+    plugin: "dream",
+    label: "Dream Paused",
+    hint: "When Dream waits for your review.",
+  },
+  {
+    key: "dreamQuota",
+    plugin: "dream",
+    label: "Dream Quota Reached",
+    hint: "When Dream reaches today's limit.",
+  },
   { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },
   {
     key: "jobDone",
@@ -69,6 +86,7 @@ const HINTS: Partial<Record<PushStatus, string>> = {
 
 /** Notifications: which devices get Web Push, and for which events. */
 export default function Notifications() {
+  const me = useMe();
   const prefs = useNotifications();
   const save = useSaveNotifications();
   const devices = useDevices();
@@ -106,7 +124,7 @@ export default function Notifications() {
       <Show when={prefs.data}>
         {(p) => (
           <Group title="Events">
-            <For each={EVENTS}>
+            <For each={EVENTS.filter((e) => !e.plugin || hasPlugin(me, e.plugin))}>
               {(e) => (
                 <SwitchRow
                   label={e.label}

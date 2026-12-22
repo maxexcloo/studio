@@ -11,7 +11,16 @@ import { Select } from "../../../ui/select";
 import { TextField } from "../../../ui/text-field";
 
 export type Dialog = {
-  kind: "new" | "rename" | "password" | "settings" | "gallery" | "delete" | "disable" | "taste";
+  kind:
+    | "new"
+    | "rename"
+    | "password"
+    | "settings"
+    | "gallery"
+    | "delete"
+    | "disable"
+    | "role"
+    | "taste";
   account?: StoreAdminAccount;
 };
 /** A readable generated password, shown once. */

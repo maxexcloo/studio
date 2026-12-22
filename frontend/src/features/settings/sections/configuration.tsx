@@ -219,6 +219,14 @@ function Setting(props: {
   const set = (value: HttpapiAppSetting["value"]) => {
     if (value !== (s().value ?? s().default)) save.mutate({ key: s().key, value });
   };
+  // A typed number saves once the field is left or Enter is pressed, within its range; − and + save at once.
+  let typing = false;
+  let typed: number | undefined;
+  const commit = () => {
+    typing = false;
+    if (typed !== undefined) set(Math.min(s().max ?? Infinity, Math.max(s().min ?? 0, typed)));
+    typed = undefined;
+  };
   const hint = () => (
     <>
       {s().description}
@@ -295,14 +303,21 @@ function Setting(props: {
                 </Show>
               }
             >
-              <Stepper
-                label={label()}
-                value={Number(value() ?? 0)}
-                min={s().min ?? 0}
-                max={s().max ?? Number.MAX_SAFE_INTEGER}
-                disabled={locked()}
-                onChange={set}
-              />
+              <div
+                class="contents"
+                onInput={() => (typing = true)}
+                onFocusOut={commit}
+                onKeyDown={(e) => e.key === "Enter" && commit()}
+              >
+                <Stepper
+                  label={label()}
+                  value={Number(value() ?? 0)}
+                  min={s().min ?? 0}
+                  max={s().max ?? Number.MAX_SAFE_INTEGER}
+                  disabled={locked()}
+                  onChange={(v) => (typing ? (typed = v) : set(v))}
+                />
+              </div>
             </Show>
           </Row>
         }

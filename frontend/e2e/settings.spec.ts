@@ -191,6 +191,35 @@ test("Configuration holds Dream's policy, which applies once Studio restarts, an
   await expect(retries).toBeVisible();
 });
 
+test("A typed number setting saves once, when Enter is pressed @shared", async ({ page }) => {
+  const saves: (string | null)[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && new URL(r.url()).pathname.startsWith("/api/admin/settings/"))
+      saves.push(r.postData());
+  });
+  const saved = () =>
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "PUT" &&
+        new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
+        r.ok(),
+    );
+  await open(page, "/settings/configuration");
+  const minutes = page.getByRole("spinbutton", { name: "Image Switch Minutes", exact: true });
+  const before = await minutes.inputValue();
+  await minutes.press("ControlOrMeta+a");
+  await minutes.pressSequentially("25");
+  let landed = saved();
+  await minutes.press("Enter");
+  await landed;
+  expect(saves).toEqual(['{"value":25}']);
+  // The seed keeps its value for the other specs.
+  await minutes.fill(before);
+  landed = saved();
+  await minutes.press("Enter");
+  await landed;
+});
+
 test("Accounts creates, edits and deletes an access group @shared", async ({ page, request }) => {
   const name = unique("Friends");
   // Accounts are for several people, which single-user mode hides; the group routes still answer.
