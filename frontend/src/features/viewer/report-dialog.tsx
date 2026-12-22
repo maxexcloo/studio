@@ -108,8 +108,8 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     >
       <div class="space-y-4">
         <p class="text-sm text-muted">
-          What's wrong with {props.item.title}? Studio learns from reports and can fix it on another
-          run.
+          What's wrong with {props.item.title || `this ${props.item.kind}`}? Studio learns from
+          reports and can fix it on another run.
         </p>
         <div role="radiogroup" aria-label="Reason" class="flex flex-wrap gap-2">
           <For each={[...Object.keys(reasons()).sort(), "Other"]}>

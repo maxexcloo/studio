@@ -50,7 +50,7 @@ export function AddRefs(props: Props) {
       onSelect: () => props.onToggle(i.ref),
     }));
   return (
-    <div class="-mx-1 flex gap-1 overflow-x-auto no-scrollbar px-1">
+    <div class="flex flex-wrap gap-1">
       <PickRefs {...props} kind="loras" name="LoRA" />
       <PickRefs {...props} kind="models" name="Model" />
       <Menu
