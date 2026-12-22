@@ -5,7 +5,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
-import { desktop, wide } from "../../lib/viewport";
+import { desktop } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
@@ -57,7 +57,6 @@ export function ViewerChrome(props: {
   retry?: () => void;
 }) {
   const it = () => props.item;
-  const roomyBar = () => desktop() && (wide() || !props.wide);
   // The bars mount hidden and fade in from the next frame, with the opening zoom, rather than
   // painting over the gallery before PhotoSwipe's own transitions start.
   const [shown, setShown] = createSignal(false, { ownedWrite: true });
@@ -230,38 +229,42 @@ export function ViewerChrome(props: {
               )}
             </Show>
             {/* The actions sit centred; desktop keeps Thumbnails at their left and Upscales and Zoom at their right. */}
-            {/* Beside the panel on a tablet the media is too narrow for both: Zoom goes, keys and pinch still zoom. */}
-            <div
-              class={[
-                "relative flex w-full py-1",
-                desktop() ? (roomyBar() ? "px-42 has-[[data-upscales]]:px-54" : "px-14") : "px-1",
-              ]}
-            >
-              <Show when={desktop() && props.opened && !comparing(it())}>
-                <div class="absolute inset-y-0 left-1 flex items-center">
-                  <ActionButton
-                    label="Thumbnails"
-                    keys={SHORTCUTS.Viewer.strip.keys}
-                    on={props.strip}
-                    class="aria-pressed:bg-on-media/15"
-                    onClick={() => props.onStrip()}
-                  >
-                    <Icon of={GalleryHorizontal} />
-                  </ActionButton>
+            {/* Where the bar is too narrow for both, as beside the panel on a small screen, Zoom goes: keys and pinch still zoom. */}
+            <div class="@container/bar w-full">
+              <div
+                class={[
+                  "relative flex w-full py-1",
+                  desktop() ? "px-14 @3xl/bar:px-42 @3xl/bar:has-[[data-upscales]]:px-54" : "px-1",
+                ]}
+              >
+                <Show when={desktop() && props.opened && !comparing(it())}>
+                  <div class="absolute inset-y-0 left-1 flex items-center">
+                    <ActionButton
+                      label="Thumbnails"
+                      keys={SHORTCUTS.Viewer.strip.keys}
+                      on={props.strip}
+                      class="aria-pressed:bg-on-media/15"
+                      onClick={() => props.onStrip()}
+                    >
+                      <Icon of={GalleryHorizontal} />
+                    </ActionButton>
+                  </div>
+                </Show>
+                {/* The actions' own width decides whether they show by name. */}
+                <div class="@container flex min-w-0 flex-1 justify-center">
+                  <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
                 </div>
-              </Show>
-              {/* The actions' own width decides whether they show by name. */}
-              <div class="@container flex min-w-0 flex-1 justify-center">
-                <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
+                <Show when={desktop() && !comparing(it())}>
+                  <div class="absolute inset-y-0 right-1 flex items-center">
+                    <Upscales item={it()} placement="top-end" />
+                    <Show when={it().kind === "image"}>
+                      <div class="hidden @3xl/bar:contents">
+                        <ZoomControls by={props.zoom} />
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
               </div>
-              <Show when={desktop() && !comparing(it())}>
-                <div class="absolute inset-y-0 right-1 flex items-center">
-                  <Upscales item={it()} placement="top-end" />
-                  <Show when={roomyBar() && it().kind === "image"}>
-                    <ZoomControls by={props.zoom} />
-                  </Show>
-                </div>
-              </Show>
             </div>
           </div>
         </div>
