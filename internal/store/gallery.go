@@ -335,7 +335,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if words := strings.Fields(filter.Search); len(words) > 0 {
 		for i, word := range words {
-			words[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"`
+			// Each word matches as the start of one, so a search finds as it is typed.
+			words[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"*`
 		}
 		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH ?)", strings.Join(words, " AND "))
 	}

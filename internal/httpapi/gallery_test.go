@@ -54,6 +54,9 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
 		t.Fatalf("wrong search result: %+v", search)
 	}
+	if typed := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?q=bottle+riv", "", nil, 200)); len(typed.Items) != 1 || typed.Items[0].ID != ids[0] {
+		t.Fatalf("search misses the start of a word: %+v", typed)
+	}
 	lengths := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?min-duration=5&max-duration=10", "", nil, 200))
 	if len(lengths.Items) != 1 || lengths.Items[0].ID != ids[1] {
 		t.Fatalf("wrong duration result: %+v", lengths)
