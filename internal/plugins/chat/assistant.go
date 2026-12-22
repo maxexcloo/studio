@@ -529,6 +529,7 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 		if pick.Strength <= 0 || pick.Strength > 2 {
 			pick.Strength = 0.8
 		}
+		pick.Strength = cmp.Or(k.Of(pick.Name).Strength, pick.Strength)
 		draft.LoRAs = append(draft.LoRAs, pick)
 		if len(draft.LoRAs) == 3 {
 			break

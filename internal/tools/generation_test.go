@@ -44,8 +44,8 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 }
 
 func TestALoRAAtZeroStrengthIsLeftOut(t *testing.T) {
-	zero, half, over := 0.0, 0.5, 3.0
-	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", nil}}}
+	zero, half, full, over := 0.0, 0.5, 1.0, 3.0
+	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", &full}}}
 	settings, _, err := services{}.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
 	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)

@@ -443,12 +443,19 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if len(args.LoRAs) > 0 {
 		settings.LoRAs = nil
 	}
+	var known library.LoRAs
+	if slices.ContainsFunc(args.LoRAs, func(l loraArgument) bool { return l.Strength == nil }) {
+		var err error
+		if known, err = library.LoadLoRAs(ctx, s.Store); err != nil {
+			return settings, err
+		}
+	}
 	for _, lora := range args.LoRAs {
 		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
 			return settings, nil, invalid("name each LoRA as the loras tool lists it")
 		}
 		// Radiance applies a LoRA at full strength unless told otherwise.
-		strength := 1.0
+		strength := cmp.Or(known.Of(lora.Name).Strength, 1)
 		if lora.Strength != nil {
 			strength = *lora.Strength
 		}
