@@ -273,6 +273,14 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	// Civitai filters models by a mature switch only, where true includes mature models beside
 	// the rest; finer levels apply to their media and version images.
 	allow := levels&^safeLevels != 0
+	var types []string
+	for _, kind := range r.URL.Query()["kind"] {
+		if modelTypes[kind] == "" {
+			plugin.Problem(w, 400, "Choose a kind of Civitai model")
+			return
+		}
+		types = append(types, modelTypes[kind])
+	}
 	var items []model
 	var hasNext bool
 	var nextCursor string
@@ -282,7 +290,15 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			plugin.Problem(w, 400, "Choose valid Civitai model IDs")
 			return
 		}
-		records, err := s.getByIDs(r.Context(), "/models", url.Values{"nsfw": {strconv.FormatBool(allow)}}, ids)
+		// The kinds and base models asked for narrow them, as for what is installed heading a listing.
+		filters := url.Values{"nsfw": {strconv.FormatBool(allow)}}
+		if len(types) > 0 {
+			filters["types"] = types
+		}
+		if bases := r.URL.Query()["baseModel"]; len(bases) > 0 {
+			filters["baseModels"] = bases
+		}
+		records, err := s.getByIDs(r.Context(), "/models", filters, ids)
 		if err != nil {
 			failed(w, err, "Could not load the Civitai models")
 			return
@@ -301,12 +317,8 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 			query.Set("query", q)
 			query.Del("page")
 		}
-		for _, kind := range r.URL.Query()["kind"] {
-			if modelTypes[kind] == "" {
-				plugin.Problem(w, 400, "Choose a kind of Civitai model")
-				return
-			}
-			query.Add("types", modelTypes[kind])
+		if len(types) > 0 {
+			query["types"] = types
 		}
 		query.Set("nsfw", strconv.FormatBool(allow))
 		var list struct {

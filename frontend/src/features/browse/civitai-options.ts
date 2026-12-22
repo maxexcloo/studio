@@ -79,8 +79,8 @@ export type View = {
   /** Base models chosen by name; `mine` narrows to those this Studio's models take instead. */
   bases: string[];
   mine: boolean;
-  /** A rating level, empty for every level the account may see. */
-  rating: string;
+  /** Rating levels, none for every level the account may see. */
+  ratings: string[];
   /** Only images and videos that list their prompt. */
   prompted: boolean;
   /** Hides models in Library and media already imported. */
@@ -108,7 +108,7 @@ const FILTERS = {
   types: [] as string[],
   bases: [] as string[],
   mine: true,
-  rating: "",
+  ratings: [] as string[],
   prompted: false,
   creator: "",
   tag: "",
@@ -182,7 +182,7 @@ export function listingPath(bases: string[]) {
   }
   for (const b of bases) p.append("baseModels", b);
   if (view.creator) p.set("username", view.creator);
-  if (view.rating) p.set("rating", view.rating);
+  for (const r of view.ratings) p.append("rating", r);
   p.set("sort", isMedia() ? view.mediaSort : view.modelSort);
   p.set("period", period());
   return `/${view.tab}?${p}`;
@@ -197,7 +197,7 @@ export function listingName(mine: boolean) {
     view.creator ? `${view.creator}'s ${tab}` : tab,
     view.q && `"${view.q}"`,
     ...(media ? [view.model?.name, view.version?.name, view.mediaTag?.name] : [view.tag]),
-    view.rating && RATINGS[view.rating],
+    ...view.ratings.map((r) => RATINGS[r]),
     ...(media ? [] : view.types.map((t) => TYPES[t])),
     ...(view.bases.length ? view.bases : mine ? ["My Models"] : []),
     sort !== (media ? "Most Reactions" : "Highest Rated") && sort,
@@ -224,7 +224,7 @@ export function openPath(path: string) {
     types: p.getAll("types"),
     bases: p.getAll("baseModels"),
     mine: false,
-    rating: p.get("rating") ?? "",
+    ratings: p.getAll("rating"),
     creator: p.get("username") ?? "",
     ...(media
       ? {

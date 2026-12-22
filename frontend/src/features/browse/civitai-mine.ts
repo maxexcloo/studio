@@ -24,12 +24,15 @@ export function useMine() {
     const have = new Set((ready(loras) ?? []).map((l) => l.source?.baseModel));
     return all().filter((b) => have.has(b) || takers(b).length > 0);
   });
+  const page = (url?: string) => Number(/\/models\/(\d+)/.exec(url ?? "")?.[1]);
+  /** The Civitai models this Studio has: its installed LoRAs' and those Radiance serves. */
   const pages = createMemo(
     () =>
       new Set(
-        (ready(loras) ?? [])
-          .filter((l) => l.installed)
-          .map((l) => Number(/\/models\/(\d+)/.exec(l.source?.url ?? "")?.[1])),
+        [
+          ...(ready(loras) ?? []).filter((l) => l.installed).map((l) => page(l.source?.url)),
+          ...(ready(models) ?? []).map((m) => page(m.civitai)),
+        ].filter(Boolean),
       ),
   );
   const served = (model: number) =>
@@ -47,7 +50,9 @@ export function useMine() {
     /** The name of the model Radiance serves from a Civitai model's page. */
     served,
     /** Whether a version of a Civitai model is installed or served here. */
-    has: (model: number) => pages().has(model) || !!served(model),
+    has: (model: number) => pages().has(model),
+    /** Those models' IDs, once this Studio's models and LoRAs are read. */
+    owned: () => (settled() ? [...pages()] : undefined),
   };
 }
 export type Mine = ReturnType<typeof useMine>;

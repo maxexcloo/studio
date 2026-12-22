@@ -14,7 +14,7 @@ import {
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
-import { compact } from "../../lib/format";
+import { compact, duration } from "../../lib/format";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -247,8 +247,15 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
         <Show when={!props.selecting}>
           <span class={`${badges} top-(--tile-inset) left-(--tile-inset)`}>
             <Show when={props.item.kind === "video"}>
-              <span class="grid size-6 place-items-center rounded-full bg-scrim text-on-media">
+              <span
+                class={
+                  props.item.duration
+                    ? PILL
+                    : "grid size-6 place-items-center rounded-full bg-scrim text-on-media"
+                }
+              >
                 <Icon of={Play} class="size-3" />
+                {props.item.duration ? duration(props.item.duration) : ""}
               </span>
             </Show>
             <Show when={view.badges && props.item.mediaId}>

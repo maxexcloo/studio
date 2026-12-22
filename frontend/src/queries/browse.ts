@@ -149,6 +149,16 @@ export const useCivitaiSavedModels = (ids: () => number[], enabled = () => true)
     ...civitaiQueries.savedModels(ids()),
     enabled: enabled() && ids().length > 0,
   }));
+/** The models this Studio has, of the kinds and base models a listing asks for; read without holding the listing. */
+export const useCivitaiOwnedModels = (
+  ids: () => number[],
+  only: () => Pick<CivitaiModelQuery, "baseModel" | "kind" | "rating">,
+  enabled: () => boolean,
+) =>
+  useObserved(() => ({
+    ...civitaiQueries.savedModels(ids(), only()),
+    enabled: enabled() && ids().length > 0,
+  }));
 export const useCivitaiSavedMedia = (ids: () => number[], enabled = () => true) =>
   useQuery(() => ({
     ...civitaiQueries.savedMedia(ids()),

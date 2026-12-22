@@ -8,12 +8,12 @@ import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chips, ToggleChip } from "../../ui/chips";
 import { CountBadge } from "../../ui/count-badge";
-import { FacetChoices, FilterPopup, FilterSection } from "../../ui/filter-popup";
+import { FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
-import { TextField } from "../../ui/text-field";
+import { SearchField, TextField } from "../../ui/text-field";
 import { Zoom } from "../../ui/zoom";
 import type { Mine } from "./civitai-mine";
 import {
@@ -116,13 +116,20 @@ const Several = (props: {
   />
 );
 
-/** The base models to narrow to: this Studio's own at one tap, then each by name. */
+/** The base models to narrow to: this Studio's own at one tap, then each by name, found by a search. */
 function Bases(props: { mine: Mine }) {
   const [all, setAll] = createSignal(false);
+  const [q, setQ] = createSignal("");
+  const term = () => q().trim().toLowerCase();
   const own = () => props.mine.bases();
   const first = () => [...new Set([...own(), ...view.bases])];
   const rest = () => props.mine.all().filter((b) => !first().includes(b));
-  const shown = () => (all() || !first().length ? [...first(), ...rest()] : first());
+  const shown = () =>
+    term()
+      ? [...first(), ...rest()].filter((b) => b.toLowerCase().includes(term()))
+      : all() || !first().length
+        ? [...first(), ...rest()]
+        : first();
   return (
     <div class="space-y-2">
       <Show when={own().length}>
@@ -133,13 +140,14 @@ function Bases(props: { mine: Mine }) {
           onChange={(mine) => setView({ mine, bases: [] })}
         />
       </Show>
+      <SearchField label="Search Base Models" value={q()} onChange={setQ} />
       <Chips
         label="Base Model"
         options={shown()}
         value={view.bases}
         onChange={(bases) => setView({ bases: [...bases] })}
       />
-      <Show when={own().length && rest().length}>
+      <Show when={own().length && rest().length && !term()}>
         <Button variant="ghost" size="sm" onClick={() => setAll(!all())}>
           {all() ? "Show Less" : `Show More (${rest().length})`}
         </Button>
@@ -152,10 +160,12 @@ function Bases(props: { mine: Mine }) {
 export function Filters(props: { mine: Mine }) {
   const me = useMe();
   const ratings = () =>
-    entries(RATINGS).slice(0, me.data?.access.features?.uncensoredModels ? undefined : 2);
+    Object.fromEntries(
+      Object.entries(RATINGS).slice(0, me.data?.access.features?.uncensoredModels ? undefined : 2),
+    );
   const active = () =>
     +!!(view.bases.length || (view.mine && !scoped() && props.mine.bases().length)) +
-    +!!view.rating +
+    +!!view.ratings.length +
     +!!view.creator +
     (isMedia()
       ? +view.prompted + +!!(view.model || view.version) + +!!view.mediaTag
@@ -179,11 +189,11 @@ export function Filters(props: { mine: Mine }) {
         </FilterSection>
       </Show>
       <FilterSection title="Rating">
-        <FacetChoices
-          title="Rating"
-          value={view.rating}
+        <Several
+          label="Rating"
           options={ratings()}
-          onChange={(rating) => setView({ rating })}
+          value={view.ratings}
+          onChange={(ratings) => setView({ ratings })}
         />
       </FilterSection>
       <Show when={!isMedia()}>
@@ -418,7 +428,10 @@ function ActiveChips(props: { mine: Mine; inline?: boolean }) {
             })),
           ...(view.tag ? [{ label: view.tag, off: () => setView({ tag: "" }) }] : []),
         ]),
-    ...(view.rating ? [{ label: RATINGS[view.rating]!, off: () => setView({ rating: "" }) }] : []),
+    ...view.ratings.map((r) => ({
+      label: RATINGS[r]!,
+      off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
+    })),
     ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
   ];
   return (

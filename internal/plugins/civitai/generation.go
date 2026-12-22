@@ -44,6 +44,32 @@ func loose(raw json.RawMessage) string {
 	return ""
 }
 
+// clipSeconds reads a video's length from its settings: its duration, else its frames over its rate.
+func clipSeconds(kind string, raw json.RawMessage) float64 {
+	if kind != "video" {
+		return 0
+	}
+	var meta map[string]json.RawMessage
+	_ = json.Unmarshal(metaOf(raw), &meta)
+	number := func(names ...string) float64 {
+		for _, name := range names {
+			if n, err := strconv.ParseFloat(loose(meta[name]), 64); err == nil && n > 0 {
+				return n
+			}
+		}
+		return 0
+	}
+	seconds := number("duration")
+	if fps := number("fps", "frameRate"); seconds == 0 && fps > 0 {
+		seconds = number("frames", "frameCount") / fps
+	}
+	// Longer than Civitai hosts is a setting read wrongly.
+	if seconds > 600 {
+		return 0
+	}
+	return seconds
+}
+
 // readGeneration reads an item's settings and the versions its post names; nil when it has neither.
 func readGeneration(raw json.RawMessage, versions []int64) *generation {
 	var meta map[string]json.RawMessage
