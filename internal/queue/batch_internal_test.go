@@ -37,7 +37,9 @@ func TestRequestLoRAsKeepTheCardDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	for sent, want := range map[string]string{
-		`[{"name":"style","weight":0.8}]`:     `[{"name":"lightning","weight":1},{"name":"style","weight":0.8}]`,
+		`["style:0.8"]`:                       `["lightning:1","style:0.8"]`,
+		`["lightning:0.5"]`:                   `["lightning:0.5"]`,
+		`[{"name":"style","weight":0.8}]`:     `["lightning:1",{"name":"style","weight":0.8}]`,
 		`[{"name":"lightning","weight":0.5}]`: `[{"name":"lightning","weight":0.5}]`,
 		``:                                    ``,
 	} {

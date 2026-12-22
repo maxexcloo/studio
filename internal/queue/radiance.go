@@ -149,7 +149,6 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	}
 	var model string
 	_ = json.Unmarshal(request["model"], &model)
-	keepDefaultLoRAs(request, cards[model])
 	n := 1
 	previews := 3
 	_ = json.Unmarshal(request["n"], &n)
@@ -166,6 +165,8 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	refusals := 0
 	for _, size := range batches(n, limit) {
 		chunk := maps.Clone(request)
+		// A result records the LoRAs its job named, not the model's own.
+		keepDefaultLoRAs(chunk, cards[model])
 		chunk["n"] = json.RawMessage(strconv.Itoa(size))
 		var seed int64
 		if saved > 0 && json.Unmarshal(request["seed"], &seed) == nil {
@@ -236,15 +237,30 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 
 // keepDefaultLoRAs adds the LoRAs a model's card fills in by default, such as a 4-step variant's
 // Lightning adapter, to a request naming its own, since Radiance's default yields to a request's.
+// They go in as the "name:strength" text Studio sends its own in.
 func keepDefaultLoRAs(request map[string]json.RawMessage, card radiance.Model) {
-	var own, defaults []map[string]any
+	var own []json.RawMessage
+	var defaults []struct {
+		Name   string
+		Weight float64
+	}
 	if json.Unmarshal(request["loras"], &own) != nil || len(own) == 0 || json.Unmarshal(card.RequestDefaults["loras"], &defaults) != nil {
 		return
 	}
-	var loras []map[string]any
+	var loras []json.RawMessage
 	for _, d := range defaults {
-		if !slices.ContainsFunc(own, func(l map[string]any) bool { return l["name"] == d["name"] }) {
-			loras = append(loras, d)
+		named := slices.ContainsFunc(own, func(raw json.RawMessage) bool {
+			var text string
+			var object struct{ Name string }
+			if json.Unmarshal(raw, &text) == nil {
+				text, _, _ = strings.Cut(text, ":")
+				return text == d.Name
+			}
+			return json.Unmarshal(raw, &object) == nil && object.Name == d.Name
+		})
+		if !named {
+			text, _ := json.Marshal(d.Name + ":" + strconv.FormatFloat(cmp.Or(d.Weight, 1), 'g', -1, 64))
+			loras = append(loras, text)
 		}
 	}
 	request["loras"], _ = json.Marshal(append(loras, own...))
