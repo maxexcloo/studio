@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"math"
 	"net/http"
 	"runtime"
 	"slices"
@@ -201,13 +202,48 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	result := struct {
 		Seconds *float64 `json:"seconds,omitempty"`
-		Samples int      `json:"samples"`
-		Credits int      `json:"credits,omitempty"`
+		// Wait is how long the account's work ahead of the job is expected to run.
+		Wait    float64 `json:"wait,omitempty"`
+		Samples int     `json:"samples"`
+		Credits int     `json:"credits,omitempty"`
 	}{Samples: len(history), Credits: a.Queue.Credits(job) * repeat}
 	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
 	}
+	// Cloud work runs beside the rest; local work waits behind what is running or queued.
+	if job.Provider != store.ProviderCloud {
+		if result.Wait, err = a.wait(r.Context(), session.Account.ID); !lookup(w, err) {
+			return
+		}
+	}
 	plugin.JSON(w, 200, result)
+}
+
+// wait totals the expected run time of the account's running and waiting local work whose time is
+// known. Dream's waiting work runs after a person's, so it is left out.
+func (a API) wait(ctx context.Context, account int64) (float64, error) {
+	ahead, err := a.DB.ListJobs(ctx, account, 0, math.MaxInt64, 25, "running")
+	if err != nil {
+		return 0, err
+	}
+	waiting, err := a.DB.Waiting(ctx, account)
+	if err != nil {
+		return 0, err
+	}
+	total := 0.0
+	for _, job := range append(ahead, slices.DeleteFunc(waiting, store.Job.Background)...) {
+		if job.Provider == store.ProviderCloud {
+			continue
+		}
+		history, err := a.DB.RecentTimings(ctx, account, job.Kind, job.Provider, job.Model)
+		if err != nil {
+			return 0, err
+		}
+		if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
+			total += seconds
+		}
+	}
+	return math.Round(total), nil
 }
 
 func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Session) {

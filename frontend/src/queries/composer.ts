@@ -146,7 +146,7 @@ export const useEstimate = (job: () => Job) =>
     queryFn: () =>
       api
         .request("POST /api/estimate", { body: job() })
-        .catch((): { seconds?: number; credits?: number } => ({})),
+        .catch((): { seconds?: number; wait?: number; credits?: number } => ({})),
     placeholderData: (previous) => previous,
   }));
 export const checkJob = (job: Job) => api.request("POST /api/jobs/check", { body: job });

@@ -1609,7 +1609,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
-    response: { "credits"?: number; "samples": number; "seconds"?: number; };
+    response: { "credits"?: number; "samples": number; "seconds"?: number; "wait"?: number; };
     transport: "json";
   };
   "POST /api/gallery/collections": {

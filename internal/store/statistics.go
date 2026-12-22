@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -89,8 +90,8 @@ func (s *Store) RecentTimings(ctx context.Context, account int64, kind string, p
 	})
 }
 
-// ExpectedSeconds averages recent run times, each scaled by how many more steps and seconds of
-// video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
+// ExpectedSeconds averages recent run times, each scaled by how many more steps, pixels and seconds
+// of video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
 // and Radiance's card does not say how many.
 func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, bool) {
 	want := workload(request)
@@ -109,7 +110,7 @@ func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, boo
 	return seconds, len(history) > 0 && !math.IsInf(seconds, 0) && !math.IsNaN(seconds)
 }
 
-// workload reads the positive, finite work settings a request names.
+// workload reads the positive, finite work settings a request names, its size as pixels.
 func workload(raw json.RawMessage) map[string]float64 {
 	var request map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &request)
@@ -124,6 +125,14 @@ func workload(raw json.RawMessage) map[string]float64 {
 		if value > 0 && !math.IsInf(value, 0) {
 			work[key] = value
 		}
+	}
+	var size string
+	_ = json.Unmarshal(request["size"], &size)
+	w, h, _ := strings.Cut(size, "x")
+	width, _ := strconv.Atoi(w)
+	height, _ := strconv.Atoi(h)
+	if width > 0 && height > 0 {
+		work["pixels"] = float64(width * height)
 	}
 	return work
 }
