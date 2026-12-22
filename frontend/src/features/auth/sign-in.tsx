@@ -88,6 +88,7 @@ function Form() {
   const [search] = useSearchParams<{ next?: string; "sign-in"?: string }>();
   const [name, setName] = createSignal("");
   const [password, setPassword] = createSignal("");
+  const [confirm, setConfirm] = createSignal("");
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const local = () => info.data?.mode === "local";
@@ -157,7 +158,20 @@ function Form() {
             onChange={setPassword}
             error={error()}
           />
-          <Button type="submit" class="w-full" disabled={!name() || !password() || busy()}>
+          <Show when={setUp()}>
+            <TextField
+              label="Confirm Password"
+              type="password"
+              autocomplete="new-password"
+              value={confirm()}
+              onChange={setConfirm}
+            />
+          </Show>
+          <Button
+            type="submit"
+            class="w-full"
+            disabled={!name() || !password() || (setUp() && confirm() !== password()) || busy()}
+          >
             {setUp() ? "Create Account" : "Sign In"}
           </Button>
         </form>
