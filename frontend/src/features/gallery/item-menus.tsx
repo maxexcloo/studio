@@ -189,7 +189,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               m,
               {
                 label: "More Like This",
-                description: "Queues new ideas written from this result.",
                 icon: <Icon of={Sparkles} />,
                 disabled: !m.prompt || !writer(),
               },
@@ -201,7 +200,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
                     m,
                     {
                       label: "More Like This Run",
-                      description: "Queues new ideas written from the whole run.",
                       icon: <Icon of={Sparkles} />,
                       disabled: !m.prompt || !writer(),
                     },
@@ -214,7 +212,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         : []),
       {
         label: "Similar",
-        description: "Shows the gallery items that look most like it.",
         icon: <Icon of={ScanSearch} />,
         // Asked first, so a gallery without an embedding model says so instead of failing to list.
         onSelect: () =>
