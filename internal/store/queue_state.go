@@ -76,6 +76,14 @@ func (s *Store) ImagesWait(ctx context.Context, dream bool) (bool, error) {
 	return waits, err
 }
 
+// ModelWaits reports whether a Radiance job for model waits unheld: anyone's own only when ownOnly.
+func (s *Store) ModelWaits(ctx context.Context, model string, ownOnly bool) (bool, error) {
+	var waits bool
+	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND model=?1
+		AND (NOT ?2 OR origin<>'dream') AND provider='radiance' AND NOT `+heldJob+`)`, model, ownOnly).Scan(&waits)
+	return waits, err
+}
+
 func (s *Store) SetQueuePaused(ctx context.Context, account int64, paused bool) error {
 	_, err := s.write.ExecContext(ctx, `INSERT INTO queue_controls VALUES (?,?) ON CONFLICT(account_id) DO UPDATE SET paused=excluded.paused`, account, paused)
 	return err
