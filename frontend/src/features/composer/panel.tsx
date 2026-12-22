@@ -111,15 +111,19 @@ function Expanded(props: PanelProps) {
     return gen.current() && b && !b.why.startsWith("Write") ? b : undefined;
   };
   // Generate names only its verb, as the chips and the output switch already say what it makes;
-  // its tooltip gives what blocks it, or the key that sends.
+  // its tooltip gives what blocks it, or the key that sends, after the estimate where Iterate's
+  // writer leaves its line no room.
   const enter = useEnterSends();
-  const hint = () => (touchOnly ? undefined : keyName(generateKeys(enter()).split(" or ")[0]!));
-  const send = () => (
+  const hint = (estimate: string) =>
+    [iterating() && estimate, !touchOnly && keyName(generateKeys(enter()).split(" or ")[0]!)]
+      .filter(Boolean)
+      .join(" · ");
+  const send = (estimate: () => string) => (
     <Button
       data-send
       aria-label={sent() ? undefined : label(draft(), gen.current(), false, count())}
       aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
-      title={desktop() ? gen.reasons()[0] || hint() : undefined}
+      title={desktop() ? gen.reasons()[0] || hint(estimate()) : undefined}
       onClick={generate}
       class={[
         "pointer-events-auto! ml-auto shrink-0",
@@ -153,7 +157,7 @@ function Expanded(props: PanelProps) {
           clearDraft();
         }}
       />
-      {send()}
+      {send(estimate)}
     </>
   );
 
@@ -270,7 +274,7 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Actions"
           class={[
             "ml-auto flex shrink-0 items-center gap-1",
-            desktop() ? "grow" : "min-h-11 w-full flex-wrap",
+            desktop() ? !iterating() && "grow" : "min-h-11 w-full flex-wrap",
           ]}
         >
           <NextFrame when={props.flush}>
