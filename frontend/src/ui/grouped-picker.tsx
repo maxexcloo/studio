@@ -13,10 +13,10 @@ export const PickerGroup = (props: {
 }) => (
   <div class="-mx-3">
     <Show when={props.label}>
-      <div class="flex items-center gap-2 px-3 pt-2 pb-1">
-        <p class="min-w-0 flex-1 truncate text-xs text-muted">{props.label}</p>
+      <p class="flex items-center gap-2 px-3 pt-2 pb-1 text-xs text-muted">
+        <span class="min-w-0 flex-1 truncate">{props.label}</span>
         {props.action}
-      </div>
+      </p>
     </Show>
     {props.children}
   </div>
