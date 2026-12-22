@@ -14,6 +14,7 @@ import {
 import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
+import { queries } from "../../data/cache/queries";
 import type { RedditBookmark, RedditPost } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
@@ -27,12 +28,14 @@ import {
   useRedditUnsave,
   useSaveFeeds,
 } from "../../queries/browse";
+import { queryClient } from "../../queries/client";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { draft, switchKind, updateDraft } from "../composer/draft";
+import { GALLERIES, narrow } from "../gallery/state";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
 import { imported, noteImported, open } from "./reddit-state";
@@ -138,12 +141,29 @@ export function useReddit() {
     noteImported(p, index, item.id);
     return item;
   };
+  /** A post's images and videos in the gallery, as the run its import made. */
+  const showRun = (item: StoreMedia, title: string) => {
+    if (!item.setId) return view(item.id, item.kind);
+    const kind = item.kind === "video" ? "video" : "image";
+    setBrowsing(undefined);
+    narrow(kind, { set: { id: item.setId, title } });
+    navigate(GALLERIES[kind]);
+  };
+  const openRun = (p: RedditPost) => {
+    const id = imported(p, 0);
+    if (id) void queryClient.fetchQuery(queries.item(id)).then((item) => showRun(item, p.title));
+  };
   const failed = (e: unknown) => toast.error(e instanceof Error ? e.message : "Couldn't import");
-  const done = (what: string, items: StoreMedia[]) => {
+  /** Says what arrived; a post of several, named by `run`, opens as its run. */
+  const done = (what: string, items: StoreMedia[], run?: string) => {
     const last = items.at(-1);
     const videos = items.length > 0 && items.every((m) => m.kind === "video");
     toast.success(`Imported ${what} to ${videos ? "Videos" : "Images"}`, {
-      action: last && { label: "View", onClick: () => view(last.id, last.kind) },
+      action:
+        last &&
+        (run !== undefined && items.length > 1
+          ? { label: "Open Run", onClick: () => showRun(last, run) }
+          : { label: "View", onClick: () => view(last.id, last.kind) }),
     });
   };
   const importOne = (p: RedditPost, index: number) =>
@@ -155,7 +175,7 @@ export function useReddit() {
     // A lone picture reports its own error.
     if (indexes.length === 1) return importOne(p, 0);
     const { failed: left, items } = await importEach(indexes, "item", (i) => take(p, i));
-    if (!left.length) done(`${items.length}`, items);
+    if (!left.length) done(`${items.length}`, items, p.title);
   };
   /** Imports several posts and returns those that failed. */
   const importPosts = async (posts: RedditPost[]) => {
@@ -341,6 +361,7 @@ export function useReddit() {
     members,
     menu,
     newCollection,
+    openRun,
     redlib: () => site.data?.redlibUrl,
     remove,
     saved,

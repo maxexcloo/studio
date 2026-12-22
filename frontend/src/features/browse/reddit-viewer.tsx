@@ -1,4 +1,4 @@
-import { Bookmark, Check, Download, ExternalLink, Images, Image as ImageIcon } from "lucide";
+import { Bookmark, Download, ExternalLink, Images, Image as ImageIcon } from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
@@ -87,12 +87,14 @@ export function PostsViewer(props: {
           },
       ...(many > 1
         ? [
-            {
-              label: allImported(post) ? "All Imported" : `Import All ${many}`,
-              icon: <Icon of={allImported(post) ? Check : Images} />,
-              busy: busy() || allImported(post),
-              run: guard(() => reddit.importAll(post)),
-            },
+            allImported(post)
+              ? { label: "Open Run", icon: <Icon of={Images} />, run: () => reddit.openRun(post) }
+              : {
+                  label: `Import All ${many}`,
+                  icon: <Icon of={Images} />,
+                  busy: busy(),
+                  run: guard(() => reddit.importAll(post)),
+                },
           ]
         : []),
       {
