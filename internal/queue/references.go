@@ -236,6 +236,12 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 			params["task"] = json.RawMessage(`"ref2va"`)
 			continue
 		}
+		// A picture showing its upscale is read as it is shown.
+		if item.UpscaleID != nil {
+			if shown, err := q.db.Media(ctx, job.AccountID, *item.UpscaleID); err == nil {
+				item = shown
+			}
+		}
 		// Radiance reads no EXIF orientation and needs no more pixels than the model makes.
 		data, err := q.files.PNG(ctx, item, card.Capabilities.ImageMaxPixels)
 		if err != nil {
