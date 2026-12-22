@@ -48,8 +48,8 @@ export const SHORTCUTS = {
   Viewer: {
     previous: { keys: "ArrowLeft", label: "Previous, or the Side Before" },
     next: { keys: "ArrowRight", label: "Next, or the Side After" },
-    side: { keys: SIDES, label: "Show a Side Alone" },
-    sides: { keys: "z", label: "Show One Side, or All Sides" },
+    side: { keys: SIDES, label: "Pick a Side" },
+    sides: { keys: "z", label: "Show the Picked Side Alone, or All Sides" },
     like: { keys: RATING_KEYS.like, label: "Like" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike" },
     edit: { keys: "e", label: "Edit" },

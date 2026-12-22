@@ -19,7 +19,10 @@ const meta = (m: StoreMedia, model: string) =>
     .filter(Boolean)
     .join(" · ");
 
-/** The header's two lines, each truncating: the item's title (else its time), then its origin, model and size. */
+/**
+ * The header's two lines, each truncating: the item's title (else its time), then its origin, model
+ * and size, which the time leads under a title.
+ */
 export function Heading(props: { item: StoreMedia; models: Parameters<typeof modelName>[0] }) {
   const it = () => props.item;
   const model = () => {
@@ -27,15 +30,16 @@ export function Heading(props: { item: StoreMedia; models: Parameters<typeof mod
     const listed = props.models?.find((m) => m.id === id);
     return { id, name: listed ? listed.name : named(id, it().modelName) };
   };
-  const before = () => (it().origin === "composer" ? "" : originName(it().origin));
+  const time = () => `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`;
+  const before = () =>
+    [it().title ? time() : "", it().origin === "composer" ? "" : originName(it().origin)]
+      .filter(Boolean)
+      .join(" · ");
   const after = () => meta(it(), model().name ?? model().id);
   return (
     <p class="min-w-0 flex-1 px-3 text-sm">
       <span class="block truncate font-medium">
-        {it().title ||
-          (it().kind === "audio"
-            ? mediaLabel(it())
-            : `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`)}
+        {it().title || (it().kind === "audio" ? mediaLabel(it()) : time())}
       </span>
       <span class="block truncate text-xs opacity-60 tabular-nums">
         {before()}

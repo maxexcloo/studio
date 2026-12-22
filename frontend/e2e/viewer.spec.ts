@@ -217,7 +217,7 @@ test("Title & Notes sits in Details, and the title shows after saving @shared", 
   await expect(details.getByText(title, { exact: true })).toBeVisible();
 });
 
-test("Compare shows the item's comparison, and choosing a side opens it alone @shared", async ({
+test("Compare keeps both sides in view as one is picked, and Z shows it alone @shared", async ({
   page,
   request,
 }) => {
@@ -236,7 +236,15 @@ test("Compare shows the item's comparison, and choosing a side opens it alone @s
   await expect(sides).toHaveCount(2);
   await sides.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
+  await expect(sides).toHaveCount(2);
+  // The actions follow the picked side.
+  await action(page, "Like").click();
+  const verdict = async () =>
+    (await (await request.get(`/api/media/${results[1]}`)).json()).verdict;
+  await expect.poll(verdict).toBe("star");
+  await page.keyboard.press("z");
   await expect(sides).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/images/${results[1]}$`));
 });
 
 test("The thumbnail strip opens from its handle, and a thumbnail opens its item", async ({
