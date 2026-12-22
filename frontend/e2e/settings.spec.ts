@@ -14,7 +14,7 @@ const SECTIONS = [
   ["workers", "Workers"],
   ["usage", "Usage"],
   ["performance", "Performance"],
-  ["upkeep", "Gallery Upkeep"],
+  ["upkeep", "Upkeep"],
   ["shortcuts", "Keyboard Shortcuts"],
   ["about", "About"],
 ] as const;
