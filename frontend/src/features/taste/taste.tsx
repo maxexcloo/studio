@@ -6,7 +6,7 @@ import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Asks } from "./asks";
-import { KeepRates, Learnt } from "./learnt";
+import { LikeRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
 import { TastePreferences } from "./preferences";
@@ -57,7 +57,7 @@ export default function Taste() {
         />
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Notes notes={taste.data!.notes ?? []} />
-        <KeepRates />
+        <LikeRates />
         <div class="flex flex-wrap gap-2">
           <Button
             variant="secondary"

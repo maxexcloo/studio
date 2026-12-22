@@ -409,7 +409,7 @@ func (c card) unwanted(never []string) bool {
 // Dream's taste is off, only results liked in Dream rather than in the gallery.
 func (b builder) usable(bases []base) []base {
 	return slices.DeleteFunc(bases, func(x base) bool {
-		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamKept)
+		return excluded(x.prompt, b.steering.Phrases()) || (!b.steering.On && !x.dreamLiked)
 	})
 }
 
@@ -798,7 +798,7 @@ func (b builder) comparison() (card, error) {
 		return card{}, nil
 	}
 	clips := b.kind == "video"
-	bases, err := kept(b.ctx, b.tx, b.account.ID, b.kind, "comparison", 20, clips)
+	bases, err := likedBases(b.ctx, b.tx, b.account.ID, b.kind, "comparison", 20, clips)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
@@ -910,7 +910,7 @@ func (b builder) series() (card, error) {
 	if b.kind != "image" || b.settings.MixExisting == 0 || b.available < seriesLength || !turn(b.kindCount, seriesShare) {
 		return card{}, nil
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "series", 20, true)
+	bases, err := likedBases(b.ctx, b.tx, b.account.ID, "image", "series", 20, true)
 	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return card{}, err
 	}
@@ -962,7 +962,7 @@ func (b builder) existing() (card, error) {
 			return c, err
 		}
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "revisit", 20, true)
+	bases, err := likedBases(b.ctx, b.tx, b.account.ID, "image", "revisit", 20, true)
 	if bases = b.usable(bases); err != nil || len(bases) == 0 {
 		return card{}, err
 	}
@@ -997,7 +997,7 @@ func (b builder) change() (card, error) {
 	if err != nil || len(templates) == 0 {
 		return card{}, err
 	}
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "change", 20, false)
+	bases, err := likedBases(b.ctx, b.tx, b.account.ID, "image", "change", 20, false)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}
@@ -1266,7 +1266,7 @@ func (b builder) animate() (card, error) {
 
 // animated is animate's clip from the latest limit images it may animate, or all of them for -1.
 func (b builder) animated(limit int) (card, error) {
-	bases, err := kept(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true)
+	bases, err := likedBases(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true)
 	if bases = b.usable(bases); err != nil {
 		return card{}, err
 	}

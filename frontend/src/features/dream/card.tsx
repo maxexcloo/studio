@@ -15,7 +15,7 @@ const SOURCES: Record<string, string> = {
   change: "Changes a liked image",
   comparison: "Comparison",
   explore: "New ground",
-  extend: "Continues a liked clip",
+  extend: "Continues a clip",
   love: "From a Like",
   project: "Project",
   remaster: "Remasters a liked clip",

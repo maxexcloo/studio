@@ -20,7 +20,7 @@ func draws(n int, pick func(*rand.Rand) string) map[string]int {
 	return out
 }
 
-func TestMixWeighsKeepRateSpreadAndTheLastClip(t *testing.T) {
+func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 	t.Parallel()
 	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {1, 10}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
 	if got := m.weight("model:a"); math.Abs(got-10.0/12*spreadFloor) > 1e-9 {

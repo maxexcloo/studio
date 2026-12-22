@@ -29,13 +29,13 @@ const (
 )
 
 // tally is how many of a model's or LoRA's judged results were liked.
-type tally struct{ kept, total int }
+type tally struct{ liked, total int }
 
 // rate is the like rate by Laplace's rule, so an untried model or LoRA starts at one half.
-func (t tally) rate() float64 { return float64(t.kept+1) / float64(t.total+2) }
+func (t tally) rate() float64 { return float64(t.liked+1) / float64(t.total+2) }
 
 func (t tally) poor() bool {
-	return t.total >= poorAfter && float64(t.kept)/float64(t.total) < poorRate
+	return t.total >= poorAfter && float64(t.liked)/float64(t.total) < poorRate
 }
 
 // mix is what Dream's latest results of one kind say of its models ("model:<id>") and LoRAs
@@ -95,9 +95,9 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 	}
 	for rows.Next() {
 		var model string
-		var kept bool
+		var liked bool
 		var raw []byte
-		if err := rows.Scan(&model, &kept, &raw); err != nil {
+		if err := rows.Scan(&model, &liked, &raw); err != nil {
 			rows.Close()
 			return m, err
 		}
@@ -106,8 +106,8 @@ func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, 
 		for _, key := range append([]string{"model:" + model}, prefixed("lora:", loras)...) {
 			t := m.judged[key]
 			t.total++
-			if kept {
-				t.kept++
+			if liked {
+				t.liked++
 			}
 			m.judged[key] = t
 		}

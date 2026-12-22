@@ -165,7 +165,7 @@ func TestComparePickWinnerTeachesDream(t *testing.T) {
 		t.Fatalf("picking again should replace the earlier pick: %s, winner %d", v, got.WinnerID)
 	}
 	request(t, f, "PUT", path+"/winner", `{"mediaId":999999}`, nil, 404).Body.Close()
-	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200)).Learnt
+	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/like-rates", "", nil, 200)).Learnt
 	cfg := "cfg:" + radiancefake.ImageModel + ":"
 	if learnt[cfg+"5"] <= 0 || learnt[cfg+"3"] >= 0 {
 		t.Fatalf("Dream should learn the picked guidance: %v", learnt)
@@ -302,7 +302,7 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 	}
 	kept := dreamCards(t, f)[0].ID
 	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, kept), `{"action":"keep"}`, nil, 204).Body.Close()
-	request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200).Body.Close()
+	request(t, f, "GET", dreamAPI+"/like-rates", "", nil, 200).Body.Close()
 }
 
 // With no image model where Dream runs, only a change to Make Images is refused.

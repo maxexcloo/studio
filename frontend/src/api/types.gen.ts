@@ -924,12 +924,12 @@ export interface StudioRoutes {
     response: { "proposals": Array<DreamProposal> | null; };
     transport: "json";
   };
-  "GET /api/plugins/dream/keep-rates": {
+  "GET /api/plugins/dream/like-rates": {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "learnt": Record<string, number> | null; "loras": Array<DreamKeepRate> | null; "profiles": Array<DreamKeepRate> | null; };
+    response: { "learnt": Record<string, number> | null; "loras": Array<DreamLikeRate> | null; "profiles": Array<DreamLikeRate> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/past": {
@@ -2904,9 +2904,9 @@ export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "winnerId"?: number; };
 
-export type DreamKeepRate = { "decided": number; "liked": number; "name": string; };
-
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
+
+export type DreamLikeRate = { "decided": number; "liked": number; "name": string; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 

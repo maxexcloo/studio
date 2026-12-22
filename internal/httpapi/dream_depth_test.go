@@ -208,7 +208,7 @@ func TestDreamRatesEachMemberAndKeepsDiscards(t *testing.T) {
 	if mediaVerdict(t, f, a) != "star" || mediaVerdict(t, f, b) != "hide" {
 		t.Fatal("a Super Like and a Not My Taste pass should set the media verdicts")
 	}
-	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/keep-rates", "", nil, 200)).Learnt
+	learnt := readJSON[struct{ Learnt map[string]float64 }](t, request(t, f, "GET", dreamAPI+"/like-rates", "", nil, 200)).Learnt
 	if learnt["model:"+c.Jobs[0].Model] <= 0 || learnt["model:"+c.Jobs[1].Model] >= 0 {
 		t.Fatalf("the answer should teach which model won: %v", learnt)
 	}
