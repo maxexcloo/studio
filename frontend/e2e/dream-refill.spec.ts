@@ -89,15 +89,17 @@ test("Dream suggests what its passes taught to avoid, for Confirm @shared", asyn
 
 test("Dream Status withdraws every failed card after confirming the count @shared", async ({
   page,
+  request,
 }) => {
   await page.route("**/api/plugins/dream/cards?*", (route) =>
     route.fulfill({ json: { cards: [] } }),
   );
-  await page.route("**/api/plugins/dream/state", async (route) => {
-    const json = await (await route.fetch()).json();
-    const failed = (n: number) => ({ comparisons: 0, failed: n, pending: 0, ready: 0 });
-    await route.fulfill({ json: { ...json, counts: { image: failed(2), video: failed(212) } } });
-  });
+  // Read once here: a state fetched inside the route may still be under way as the test ends.
+  const state = await (await request.get("/api/plugins/dream/state")).json();
+  const failed = (n: number) => ({ comparisons: 0, failed: n, pending: 0, ready: 0 });
+  await page.route("**/api/plugins/dream/state", (route) =>
+    route.fulfill({ json: { ...state, counts: { image: failed(2), video: failed(212) } } }),
+  );
   const withdrawn = page.waitForRequest("**/api/plugins/dream/failed/withdraw");
   await page.route("**/api/plugins/dream/failed/withdraw", (route) =>
     route.fulfill({ json: { withdrawn: 214 } }),
