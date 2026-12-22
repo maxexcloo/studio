@@ -39,7 +39,7 @@ export const slide = (m: StoreMedia): SlideData => {
     ? {
         type: "video",
         audio: m.kind === "audio",
-        src: fileUrl(s),
+        src: m.kind === "audio" ? fileUrl(s) : displayUrl(s),
         msrc: posterUrl(m),
         width: s.width,
         height: s.height,

@@ -134,7 +134,8 @@ func TestMakeDisplaysAhead(t *testing.T) {
 	// Stored before Studio made display copies ahead.
 	before := open()
 	older := save(before, "image", "image/png", "older image")
-	video := save(before, "video", "video/mp4", "video")
+	video := save(before, "video", "video/webm", "video")
+	plays := save(before, "video", "video/mp4", "plays")
 	newer := save(before, "image", "image/png", "newer image")
 
 	files := open()
@@ -155,6 +156,12 @@ func TestMakeDisplaysAhead(t *testing.T) {
 		mu.Unlock()
 		return os.WriteFile(output, []byte("fixture display"), 0o600)
 	}
+	files.playback = func(_ context.Context, input, output string) error {
+		if filepath.Base(input) == filepath.Base(plays.Path) {
+			return errPlays
+		}
+		return os.WriteFile(output, []byte("fixture playback"), 0o600)
+	}
 	worker, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -170,8 +177,18 @@ func TestMakeDisplaysAhead(t *testing.T) {
 
 	saved := save(files, "image", "image/png", "saved image")
 	waitFor(files, saved)
-	if _, err := os.Stat(files.derivedPath(video.Path, displaySuffix)); !os.IsNotExist(err) {
-		t.Fatalf("video has a display copy: %v", err)
+	// A video gets a playback copy only when it doesn't play as it is.
+	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(files.derivedPath(video.Path, playbackSuffix)); err == nil {
+			break
+		}
+		if time.Since(start) > 5*time.Second {
+			t.Fatal("no playback copy of the video")
+		}
+	}
+	if file, err := files.Display(ctx, plays); !errors.Is(err, ErrNoDisplay) {
+		file.Close()
+		t.Fatalf("a video that plays as it is has a playback copy: %v", err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -217,7 +234,7 @@ func TestDisplayRequestWaitsForCopyBeingMade(t *testing.T) {
 		return os.WriteFile(output, []byte("fixture display"), 0o600)
 	}
 	background := make(chan error)
-	go func() { background <- files.makeDisplay(ctx, item.Path, false) }()
+	go func() { background <- files.makeDisplay(ctx, item.Path, displaySuffix, false) }()
 	<-started
 
 	requested := make(chan error)
@@ -322,10 +339,10 @@ func TestDisplayWaiterRemakesAfterCancelledMaker(t *testing.T) {
 	}
 	makerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go files.makeDisplay(makerCtx, item.Path, false)
+	go files.makeDisplay(makerCtx, item.Path, displaySuffix, false)
 	<-started
 	waiter := make(chan error)
-	go func() { waiter <- files.makeDisplay(ctx, item.Path, true) }()
+	go func() { waiter <- files.makeDisplay(ctx, item.Path, displaySuffix, true) }()
 	cancel()
 	if err := <-waiter; err != nil {
 		t.Fatal(err)

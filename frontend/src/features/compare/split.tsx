@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js";
 
-import { fileUrl, placeholderOf, posterUrl } from "../../api/media";
+import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { sound } from "../../lib/sound";
 
@@ -29,7 +29,7 @@ export function Fitted(props: {
       }
     >
       <video
-        src={fileUrl(props.item)}
+        src={displayUrl(props.item)}
         poster={posterUrl(props.item)}
         muted={!props.sound}
         loop

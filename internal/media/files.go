@@ -34,15 +34,17 @@ type Files struct {
 	root      string
 	thumbnail func(context.Context, string, string) error
 	display   func(context.Context, string, string) error
+	playback  func(context.Context, string, string) error
 	mu        sync.Mutex
 	// wake and the fields displayMu guards serve MakeDisplays; making holds the paths
 	// whose display copy is being made, each channel closed once it is.
 	wake      chan struct{}
 	displayMu sync.Mutex
 	making    map[string]chan struct{}
-	// failed holds the originals ffmpeg could not make a display copy of, tried once per run.
-	failed   map[string]bool
-	queued   []string
+	// settled holds the originals that get no display copy, decided once per run: nil for a video
+	// that plays as it is, else why ffmpeg could not make the copy.
+	settled  map[string]error
+	queued   []store.Media
 	requests int
 	remote   remoteThumbs
 	// Public fetches URL imports.
@@ -66,8 +68,8 @@ func New(root string, db *store.Store, hub *events.Hub) (*Files, error) {
 			}
 		}
 	}
-	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display,
-		making: map[string]chan struct{}{}, failed: map[string]bool{}, wake: make(chan struct{}, 1),
+	f := &Files{db: db, hub: hub, root: root, thumbnail: thumbnail, display: display, playback: playback,
+		making: map[string]chan struct{}{}, settled: map[string]error{}, wake: make(chan struct{}, 1),
 		remote: remoteThumbs{warming: make(chan struct{}, 4)}, hashing: make(chan struct{}, 2), Public: remote.PublicMediaClient()}
 	return f, nil
 }
@@ -317,7 +319,7 @@ func (f *Files) cleanBlob(ctx context.Context, path string) error {
 	if inUse {
 		return f.db.ClearPendingBlob(ctx, path)
 	}
-	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix), f.derivedPath(path, peaksSuffix), filepath.Join(f.root, path)}
+	names := []string{f.thumbPath(path), f.derivedPath(path, displaySuffix), f.derivedPath(path, playbackSuffix), f.derivedPath(path, peaksSuffix), filepath.Join(f.root, path)}
 	var failures []error
 	for _, name := range names {
 		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
