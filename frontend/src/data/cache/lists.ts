@@ -1,6 +1,12 @@
 // Edits to cursor-paged lists held as infinite query data. Cursors are positions, not offsets,
 // so inserting or removing loaded items never shifts a later page.
-import { type InfiniteData, Query, type QueryClient, type QueryKey } from "@tanstack/query-core";
+import {
+  type InfiniteData,
+  Query,
+  type QueryClient,
+  type QueryFilters,
+  type QueryKey,
+} from "@tanstack/query-core";
 
 import type { Page } from "./queries.ts";
 
@@ -105,18 +111,18 @@ function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unkn
 }
 
 /**
- * Invalidates the queries under `queryKey`. A first load under way can't be restarted and its
+ * Invalidates the queries `filters` match. A first load under way can't be restarted and its
  * answer may predate the change, so it reads again once it lands.
  */
-export function invalidate(client: QueryClient, queryKey: QueryKey) {
-  for (const query of client.getQueryCache().findAll({ queryKey })) {
+export function invalidate(client: QueryClient, filters: QueryFilters) {
+  for (const query of client.getQueryCache().findAll(filters)) {
     const fetching =
       query.state.data === undefined && query.state.fetchStatus === "fetching"
         ? underWay(query)
         : undefined;
     if (fetching) refreshAfter(client, query.queryKey, fetching);
   }
-  void client.invalidateQueries({ queryKey });
+  void client.invalidateQueries(filters);
 }
 
 /** Refetches of lists made beside them, by query hash, while in flight. */

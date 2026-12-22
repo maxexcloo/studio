@@ -5,7 +5,7 @@ import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreMedia, StoreView, StudioEvent, StudioResponse } from "../../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
-import { type Pages, patch, refreshSoon } from "./lists.ts";
+import { invalidate, type Pages, patch, refreshSoon } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
@@ -25,7 +25,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       }
       // Previews exist only as events; running jobs send newer ones. Models join the batch that
       // returning to the page and job events read them in, so they're read once.
-      void client.invalidateQueries({
+      invalidate(client, {
         predicate: ({ queryKey: [key] }) => key !== keys.previewLists[0] && key !== keys.models[0],
       });
       refreshSoon(client, keys.models);
@@ -41,19 +41,18 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       const was = cachedJob(client, event.payload.id)?.status;
       upsertJob(client, event.payload);
       for (const queryKey of affected(was, event.payload.status)) refreshSoon(client, queryKey);
-      if (event.type === "job.failed") void client.invalidateQueries({ queryKey: keys.failedJobs });
+      if (event.type === "job.failed") invalidate(client, { queryKey: keys.failedJobs });
       break;
     }
     case "queue.state":
       client.setQueryData(keys.queue, event.payload);
       // Whether anyone is here follows the queue.
-      void client.invalidateQueries({ queryKey: settingsKeys.assistant });
-      if (queueDrifted(client, event.payload))
-        void client.invalidateQueries({ queryKey: keys.queueJobs });
+      invalidate(client, { queryKey: settingsKeys.assistant });
+      if (queueDrifted(client, event.payload)) invalidate(client, { queryKey: keys.queueJobs });
       break;
     case "queue.cleared":
       for (const queryKey of [keys.failedJobs, keys.queue, keys.queueJobs, settingsKeys.jobs])
-        void client.invalidateQueries({ queryKey });
+        invalidate(client, { queryKey });
       break;
     case "models.paused":
       client.setQueryData(settingsKeys.pausedModels, event.payload.models);
@@ -100,7 +99,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "media.embedded":
       refreshSoon(client, settingsKeys.descriptions);
-      void client.invalidateQueries({
+      invalidate(client, {
         predicate: ({ queryKey }) => {
           if (queryKey[0] !== keys.mediaLists[0]) return false;
           const filter = queryKey[1] as MediaFilter | undefined;
@@ -111,12 +110,12 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "gallery.purged":
       for (const id of event.payload.ids ?? []) purgeMedia(client, id);
       refreshSummaries(client);
-      void client.invalidateQueries({ queryKey: keys.sets });
+      invalidate(client, { queryKey: keys.sets });
       break;
     case "set.updated": {
       // A set's title shows on its card and on each of its items.
       const { id, title } = event.payload;
-      void client.invalidateQueries({ queryKey: keys.sets });
+      invalidate(client, { queryKey: keys.sets });
       const titled = (item: StoreMedia) =>
         item.setId === id ? { ...item, setTitle: title } : item;
       client.setQueriesData<Pages<StoreMedia>>(
@@ -132,7 +131,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "shares.created":
     case "shares.revoked":
-      void client.invalidateQueries({ queryKey: keys.shares(event.payload.mediaId) });
+      invalidate(client, { queryKey: keys.shares(event.payload.mediaId) });
       break;
     case "gallery.view.saved": {
       // A new view's place in the list is the server's to decide.
@@ -143,7 +142,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
           list.map((v) => (v.id === view.id ? view : v)),
         );
       } else {
-        void client.invalidateQueries({ queryKey: keys.views });
+        invalidate(client, { queryKey: keys.views });
       }
       break;
     }
@@ -151,8 +150,8 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "gallery.collection.deleted": {
       // Counts and names live in the list; a changed membership changes that collection's media.
       const { id } = event.payload;
-      void client.invalidateQueries({ queryKey: keys.collections });
-      void client.invalidateQueries({
+      invalidate(client, { queryKey: keys.collections });
+      invalidate(client, {
         predicate: ({ queryKey }) =>
           queryKey[0] === keys.mediaLists[0] &&
           (queryKey[1] as MediaFilter | undefined)?.collection === id,
@@ -176,7 +175,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "group.default":
     case "model.policy.changed":
       for (const queryKey of [keys.me, keys.models, keys.admin, settingsKeys.owners])
-        void client.invalidateQueries({ queryKey });
+        invalidate(client, { queryKey });
       break;
     case "descriptions.progress":
       client.setQueryData(settingsKeys.descriptions, event.payload);

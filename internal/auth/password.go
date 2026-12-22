@@ -78,8 +78,8 @@ func (s *Service) NeedsSetUp(ctx context.Context) (bool, error) {
 	return s.db.NeedsSetUp(ctx)
 }
 
-// passwordIdentity is the stored identity of an account that signs in with a password.
-func passwordIdentity(name string) string { return "user " + name }
+// PasswordIdentity is the stored identity of an account that signs in with a password.
+func PasswordIdentity(name string) string { return "user " + name }
 
 // CreateAdmin makes the first administrator who signs in with a password, once.
 func CreateAdmin(ctx context.Context, db *store.Store, username, password string) (store.Account, error) {
@@ -91,7 +91,7 @@ func CreateAdmin(ctx context.Context, db *store.Store, username, password string
 	if err != nil {
 		return store.Account{}, err
 	}
-	return db.SetUp(ctx, passwordIdentity(name), name, hash)
+	return db.SetUp(ctx, PasswordIdentity(name), name, hash)
 }
 
 // SetUp makes local sign-in's first administrator and signs them in.
@@ -117,7 +117,7 @@ func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, use
 	}
 	checking.Lock()
 	name, _ := Username(username)
-	account, hash, err := s.db.PasswordAccount(r.Context(), passwordIdentity(name))
+	account, hash, err := s.db.PasswordAccount(r.Context(), PasswordIdentity(name))
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && hash == "":
 		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
@@ -171,7 +171,7 @@ func (s *Service) ChangeUsername(ctx context.Context, account int64, current, us
 	if err != nil {
 		return err
 	}
-	return s.db.RenameSignIn(ctx, account, passwordIdentity(name), name)
+	return s.db.RenameSignIn(ctx, account, PasswordIdentity(name), name)
 }
 
 // ChangePassword replaces an account's own password, given its current one, and revokes every

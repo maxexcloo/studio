@@ -55,8 +55,9 @@ type FleetCard struct {
 
 // Fleet is Radiance's fleet as /admin/fleet reports it: its models and its cards.
 type Fleet struct {
-	Models []FleetModel `json:"models"`
-	Cards  []FleetCard  `json:"cards"`
+	Version string       `json:"version"`
+	Models  []FleetModel `json:"models"`
+	Cards   []FleetCard  `json:"cards"`
 }
 
 // Fits reports whether model id would load into free memory, evicting nothing: Radiance knows
@@ -85,15 +86,11 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	return fleet, err
 }
 
-// Version reads the build Radiance reports at /version, answering within a few seconds.
+// Version reads the build Radiance runs from its fleet: a fleet's /version belongs to one model and
+// is refused when none is named.
 func (c *Client) Version(ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	var build struct {
-		Version string `json:"version"`
-	}
-	err := c.json(ctx, http.MethodGet, "/version", nil, &build)
-	return build.Version, err
+	fleet, err := c.FleetLoad(ctx)
+	return fleet.Version, err
 }
 
 // ModelStats are a resident text model's speeds now, in tokens a second.

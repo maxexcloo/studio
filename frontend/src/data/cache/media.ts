@@ -8,6 +8,7 @@ import {
   contains,
   find,
   insert,
+  invalidate,
   patch,
   refreshSoon,
   remove,
@@ -144,7 +145,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
   }
   // A new upscaled copy joins its image's list.
   if (item.action === "upscale" && item.parentId !== undefined)
-    void client.invalidateQueries({ exact: true, queryKey: keys.upscales(item.parentId) });
+    invalidate(client, { exact: true, queryKey: keys.upscales(item.parentId) });
   for (const query of client.getQueryCache().findAll({ queryKey: keys.items })) {
     const [, id, part] = query.queryKey as [string, number, string?];
     if (part !== "versions" && part !== "derived") continue;
@@ -160,7 +161,7 @@ export function upsertMedia(client: QueryClient, item: StoreMedia) {
       );
     else if (member)
       patch(client, query.queryKey, (data: StoreMedia[]) => data.filter((v) => v.id !== item.id));
-    else if (joins) void client.invalidateQueries({ exact: true, queryKey: query.queryKey });
+    else if (joins) invalidate(client, { exact: true, queryKey: query.queryKey });
   }
 }
 

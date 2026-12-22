@@ -1,16 +1,17 @@
 // Library records change on any device; a change refetches the Library queries in use.
 import type { QueryClient } from "@tanstack/query-core";
 
+import { invalidate } from "../../cache/lists.ts";
 import { keys } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
 import { type LibraryFileListing, libraryKeys, withDownload } from "./queries.ts";
 
 const refresh = (_payload: unknown, client: QueryClient) =>
-  void client.invalidateQueries({ queryKey: libraryKeys.all });
+  invalidate(client, { queryKey: libraryKeys.all });
 
 // A finished run or a removed result changes how often each LoRA was used.
 const used = (_payload: unknown, client: QueryClient) =>
-  void client.invalidateQueries({ queryKey: libraryKeys.loraUsage });
+  invalidate(client, { queryKey: libraryKeys.loraUsage });
 
 export default {
   events: {
@@ -27,7 +28,7 @@ export default {
     "library.file.removed": refresh,
     "library.fleet.changed": (payload, client) => {
       refresh(payload, client);
-      void client.invalidateQueries({ queryKey: keys.models });
+      invalidate(client, { queryKey: keys.models });
     },
     "library.item.deleted": refresh,
     "library.item.saved": refresh,

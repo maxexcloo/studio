@@ -132,16 +132,13 @@ func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Se
 		heap = stats.HeapAlloc
 	}
 	var engine radianceDiagnostic
-	if version, err := a.Radiance.Version(ctx); err == nil {
-		engine.Reachable, engine.Version = true, version
+	if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
+		engine.Reachable, engine.Version = true, fleet.Version
 		if admin {
-			// A fleet Radiance can't report now is left out of the copy.
-			if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
-				engine.Cards = fleet.Cards
-				for _, m := range fleet.Models {
-					if !m.Adapter {
-						engine.Models = append(engine.Models, fleetDiagnostic{m.ID, m.State, m.InFlight, m.Waiting})
-					}
+			engine.Cards = fleet.Cards
+			for _, m := range fleet.Models {
+				if !m.Adapter {
+					engine.Models = append(engine.Models, fleetDiagnostic{m.ID, m.State, m.InFlight, m.Waiting})
 				}
 			}
 		}

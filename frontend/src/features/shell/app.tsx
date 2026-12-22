@@ -16,7 +16,7 @@ import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { awayNotice, skipAway, useAwayNotice, useAwayTitle } from "./away";
+import { awayNotice, skipAway, useAwayNotice, useAwayTitle, useReadyNotice } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
@@ -164,6 +164,7 @@ function Shell(props: { children: JSX.Element }) {
   };
   useAwayNotice();
   useAwayTitle();
+  useReadyNotice();
   useReleaseNotice();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));

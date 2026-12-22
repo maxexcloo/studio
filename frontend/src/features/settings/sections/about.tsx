@@ -3,7 +3,7 @@ import { ExternalLink } from "lucide";
 import { Show } from "solid-js";
 
 import { settingsQueries } from "../../../data/core";
-import { release, REPOSITORY } from "../../../lib/release";
+import { release, releaseNotes, REPOSITORY } from "../../../lib/release";
 import { standalone } from "../../../lib/viewport";
 import { update } from "../../../pwa/register";
 import { useDeployment, useMe } from "../../../queries/settings";
@@ -98,6 +98,11 @@ export default function About() {
             </Row>
           )}
         </Show>
+        <Row label="Help">
+          <Link href={`${REPOSITORY}/blob/${build()?.tag ?? "main"}/docs/troubleshooting.md`}>
+            Troubleshooting
+          </Link>
+        </Row>
         <Row label="Licence">
           <Link href={`${REPOSITORY}/blob/main/LICENSE`}>AGPL-3.0</Link>
         </Row>
@@ -112,7 +117,7 @@ export default function About() {
             when={build()}
             fallback={<span class="text-sm text-muted">{me.data?.version}</span>}
           >
-            {(r) => <Link href={`${REPOSITORY}/releases/tag/v${r().tag}`}>{r().tag}</Link>}
+            {(r) => <Link href={releaseNotes(r().tag)}>{r().tag}</Link>}
           </Show>
         </Row>
         <Row label="Copy Diagnostics" hint="For a bug report: no prompts, images or names.">

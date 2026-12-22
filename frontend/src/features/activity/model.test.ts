@@ -70,6 +70,7 @@ test("a run says what it is and its jobs what tells them apart", () => {
 test("a running job shows one state", () => {
   expect(runState(0, 50, undefined, true)).toBe("Loading Model");
   expect(runState(0, 50)).toBe("Starting…");
+  expect(runState(100, 50, undefined, false, "0:42")).toBe("Finishing · 0:42");
   expect(runState(86, 50, "About 10 s Left")).toBe("Step 43 of 50 · About 10 s Left");
 });
 

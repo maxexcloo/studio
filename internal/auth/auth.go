@@ -155,7 +155,7 @@ func (s *Service) Identity(subject string) string {
 	case s.local:
 		return "local " + subject
 	case s.mode == "local":
-		return passwordIdentity(subject)
+		return PasswordIdentity(subject)
 	}
 	return s.issuer + " " + subject
 }

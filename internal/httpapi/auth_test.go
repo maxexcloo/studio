@@ -332,3 +332,22 @@ func TestOIDCTakesAnAdministratorsPasswordOnlyWhenSet(t *testing.T) {
 		request(t, f, "POST", "/api/sign-in", `{"username":"bob","password":"correct horse"}`, nil, 401).Body.Close()
 	}
 }
+
+// Beside single sign-on, an administrator's Rename moves a password account's username with its name.
+func TestAdminRenameMovesAPasswordAccountsUsernameBesideOIDC(t *testing.T) {
+	t.Parallel()
+	f, _, _ := oidcStudio(t, config.Auth{PasswordSignIn: true})
+	if _, err := auth.CreateAdmin(t.Context(), f.db, "ada", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := auth.Hash("correct horse")
+	var bob int64
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRow("INSERT INTO accounts(subject,name,role,password_hash) VALUES ('user bob','bob','administrator',?) RETURNING id", hash).Scan(&bob)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f, "POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, nil, 204).Body.Close()
+	request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", bob), `{"name":"robert"}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/sign-in", `{"username":"robert","password":"correct horse"}`, nil, 204).Body.Close()
+}
