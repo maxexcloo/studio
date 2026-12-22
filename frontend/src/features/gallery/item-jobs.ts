@@ -162,6 +162,7 @@ export function useItemJobs(options: Options) {
   const submit = useSubmit();
   const choices = useItemChoices();
   const cloud = useCloudModels(),
+    models = useMediaModels(),
     upscalers = useUpscalers();
   const me = useMe(),
     writer = useAssistantModel();
@@ -188,7 +189,8 @@ export function useItemJobs(options: Options) {
   };
   const provider = (model: string | undefined) =>
     cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance";
-  // LoRAs belong to the item's model, so another model runs without them.
+  // LoRAs and a voice belong to the item's model, so another model runs without them, and with
+  // instructions only where it takes them. A clip is one a request, so audio has no count.
   const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) =>
     run({
       kind: m.kind,
@@ -198,8 +200,14 @@ export function useItemJobs(options: Options) {
       action: "recreate",
       request: plain({
         ...base(m),
-        ...(model !== m.model && { loras: undefined }),
-        count: choices.count(m),
+        ...(model !== m.model && {
+          loras: undefined,
+          voice: undefined,
+          ...(!models.loaded("audio").find((x) => x.id === model)?.caps.instructions && {
+            instructions: undefined,
+          }),
+        }),
+        count: m.kind === "audio" ? undefined : choices.count(m),
         ...extra,
       }),
     });
@@ -338,7 +346,10 @@ function useRerun() {
     const own = list.find((x) => x.id === m.model);
     // An item with no model, or one whose models are still loading, runs as it is.
     const runsAsIs = !m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess);
-    const others = list.filter((x) => x.id !== m.model && usable(x));
+    // Speech and music take different text, so a clip runs only on models of its own kind.
+    const others = list.filter(
+      (x) => x.id !== m.model && usable(x) && (!own || x.caps.audioKind === own.caps.audioKind),
+    );
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true };
     const items: MenuItem[] = [

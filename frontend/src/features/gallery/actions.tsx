@@ -51,7 +51,7 @@ export const divide = (list: ItemAction[]): ItemAction[] =>
   );
 
 // Audio has no picture to make from or ask about, only the waveform or cover standing in for one.
-const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "recreate", "upscale"];
+const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "upscale"];
 
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
@@ -213,7 +213,7 @@ export function useItemActions(options: Options = {}) {
   };
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
-  // A clip already at the largest size every upscaler makes has no Upscale.
+  // Audio keeps Recreate; a clip already at the largest size every upscaler makes has no Upscale.
   const all = (m: StoreMedia) =>
     m.kind === "audio"
       ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id)))

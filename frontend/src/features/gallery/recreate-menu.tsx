@@ -128,7 +128,7 @@ export function useRecreateMenu(ctx: {
       ),
     ];
     const composer: MenuItem[] = [
-      ...(hasPlugin(me, "compare")
+      ...(hasPlugin(me, "compare") && m.kind !== "audio"
         ? [
             {
               label: "Compare in Composer",
@@ -166,6 +166,8 @@ export function useRecreateMenu(ctx: {
           ]
         : []),
     ];
+    // A clip is one a request, spoken or sung as written, so it has no count and no written change.
+    if (m.kind === "audio") return [...group(runs), ...group(composer)];
     return [
       ...settings,
       ...(m.prompt ? ideaSections(groups, ideas, custom) : group([custom])),

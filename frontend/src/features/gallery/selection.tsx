@@ -81,9 +81,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   // The bulk actions in the shared item-action order, each group its own section; the bar and
   // both menus show them from here.
   const groups = (): Record<"create" | "rate" | "share" | "record" | "delete", MenuItem[]> => ({
-    create:
-      props.kind === "audio" || !loaded()
-        ? []
+    create: !loaded()
+      ? []
+      : props.kind === "audio"
+        ? [{ label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) }]
         : [
             { label: "Animate", icon: icon(Clapperboard), items: animateItems(sel()) },
             ...(compareSelected(sel())
