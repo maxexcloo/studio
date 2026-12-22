@@ -183,13 +183,16 @@ function Expanded(props: PanelProps) {
     </Show>
   );
 
+  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one wrapping row.
+  const split = () => desktop() && !iterating();
+
   return (
     <div
       ref={el}
       class={[
         "min-h-0 pt-1",
         desktop() ? "space-y-2" : "space-y-1",
-        { "px-1": !props.flush, hidden: !props.shown },
+        { "@container": split(), "px-1": !props.flush, hidden: !props.shown },
       ]}
     >
       <Show when={composer.kind === "audio" && caps()?.instructions}>
@@ -214,8 +217,14 @@ function Expanded(props: PanelProps) {
         </div>
       </Show>
       <ReferenceStrip />
-      {/* One wrapping row: the output switch, chips, then actions (right-aligned); phones keep the switch and actions on their own footer row. */}
-      <div class={["flex flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}>
+      {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, or sit between the two where the composer is wide enough, the model's name cutting short first. */}
+      <div
+        class={[
+          "flex flex-wrap items-center",
+          desktop() ? "gap-1.5" : "gap-1",
+          { "@min-[52rem]:flex-nowrap": split() },
+        ]}
+      >
         <Show when={desktop()}>{output()}</Show>
         <div
           role="group"
@@ -223,7 +232,9 @@ function Expanded(props: PanelProps) {
           class={[
             "flex min-w-0 flex-wrap items-center",
             desktop() ? "gap-1.5" : "gap-1",
-            { "flex-1": iterating() },
+            split()
+              ? "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
+              : { "flex-1": iterating() },
           ]}
         >
           <CompactChips value={desktop}>
@@ -233,7 +244,7 @@ function Expanded(props: PanelProps) {
                 <WriterChip />
               </div>
             </Show>
-            <ModelChip />
+            <ModelChip shrink={split()} />
             <NextFrame when={props.flush}>
               <ReferencesChip />
               <MaskChip />

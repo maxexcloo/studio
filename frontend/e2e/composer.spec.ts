@@ -447,3 +447,31 @@ test("Clear turns into Undo, which puts the draft back, and Shift-click clears i
   await actions.getByRole("button", { name: "Clear", exact: true }).click({ modifiers: ["Shift"] });
   await expect(prompt).toHaveValue("");
 });
+
+for (const width of [900, 1100, 1300, 1600])
+  test(`The output switch, Clear and Generate share the composer's foot row at ${width} px @shared`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openComposer(page);
+    const form = page.getByRole("form", { name: "Composer", exact: true });
+    const actions = page.getByRole("group", { name: "Generation Actions", exact: true });
+    const generate = actions.getByRole("button", { name: /^Generate/ });
+    await expect(generate).toBeVisible();
+    await form.screenshot({ path: info.outputPath(`composer-${width}.png`) });
+    const middle = async (of: Locator) => {
+      const box = (await of.boundingBox())!;
+      return Math.round(box.y + box.height / 2);
+    };
+    const row = await middle(generate);
+    expect(await middle(page.getByRole("navigation", { name: "Output", exact: true }))).toBe(row);
+    expect(await middle(actions.getByRole("button", { name: "Clear", exact: true }))).toBe(row);
+    // The chips sit on that row or on one above it, never under it.
+    const chips = await middle(page.getByRole("group", { name: "Generation Inputs", exact: true }));
+    expect(chips).toBeLessThanOrEqual(row);
+    const recent = (await form.getByRole("button", { name: "Recent", exact: true }).boundingBox())!;
+    const copy = (await form
+      .getByRole("button", { name: "Copy Prompt", exact: true })
+      .boundingBox())!;
+    expect(Math.round(recent.y)).toBe(Math.round(copy.y));
+  });
