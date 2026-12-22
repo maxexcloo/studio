@@ -327,8 +327,16 @@ func (q *Queue) Running() []int64 {
 // Dream's waiting work also waits while anyone's own work runs or waits, and a video while an image
 // it starts after waits, as every model shares the GPUs.
 func (q *Queue) launch(job store.Job) *run {
-	var ownWaits, imagesWait bool
+	var ownWaits, imagesWait, turnWaits bool
 	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
+		// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
+		q.mu.Lock()
+		holder := q.turn.model
+		held := holder != job.Model && q.hasTurn(holder)
+		q.mu.Unlock()
+		if held {
+			turnWaits = q.modelWaitsDB(holder, ownWork(job))
+		}
 		if job.Background() {
 			ownWaits = q.ownWorkWaitsDB()
 		}
@@ -359,6 +367,12 @@ func (q *Queue) launch(job store.Job) *run {
 		}
 		if q.modelBusy(job) || imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits) {
 			q.mu.Unlock()
+			return nil
+		}
+		if turnWaits && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
+			why := "Waiting for " + q.modelName(q.turn.model) + " to finish"
+			q.mu.Unlock()
+			q.showWait(job, why)
 			return nil
 		}
 		if why := q.waitsForLoad(job); why != "" {
@@ -483,6 +497,16 @@ func (q *Queue) ownWorkWaitsDB() bool {
 // imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
 // Dream's counting only for Dream's video. Callers must not hold q.mu. When the queue can't be
 // read, the video waits for a later release.
+// modelWaitsDB reports whether model's work waits unheld, its own only when ownOnly; a failed read
+// counts as waiting, so the turn holds.
+func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
+	waits, err := q.db.ModelWaits(q.ctx, model, ownOnly)
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("read the turn's waiting work; the job waits", "model", model, "error", err)
+	}
+	return waits || err != nil
+}
+
 func (q *Queue) imagesWaitDB(dream bool) bool {
 	waits, err := q.db.ImagesWait(q.ctx, dream)
 	if err != nil && q.ctx.Err() == nil {
