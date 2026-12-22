@@ -29,10 +29,12 @@ type Settings struct {
 
 // appSetting is a setting with its value and source (file, app or default; empty while unset).
 // Restart marks a value that differs from the one Studio runs with until it restarts.
+// Effective is what an unset setting runs with where studio-agent reports it.
 type appSetting struct {
 	config.Setting
 	config.Value
-	Restart bool `json:"restart"`
+	Restart   bool   `json:"restart"`
+	Effective string `json:"effective,omitempty"`
 }
 
 // appSettings lists the app settings (GET) and sets or, given null, clears one the file leaves
@@ -102,10 +104,18 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		stored = candidate
 	}
 	values := s.File.Values(s.List, stored)
+	// A studio-agent beside Radiance keeps folders of its own; one too old to report them leaves them unnamed.
+	var folders map[string]string
+	if a.Agent != nil {
+		folders, _ = a.Agent.Folders(ctx)
+	}
 	out := make([]appSetting, len(app))
 	for i, setting := range app {
 		v := values[setting.Key]
-		out[i] = appSetting{setting, v, !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
+		out[i] = appSetting{Setting: setting, Value: v, Restart: !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
+		if folder, ok := strings.CutPrefix(setting.Key, "agent."); ok && v.Source == "" {
+			out[i].Effective = folders[folder]
+		}
 	}
 	plugin.JSON(w, http.StatusOK, out)
 }

@@ -80,16 +80,16 @@ test("The chat list stays beside the thread on desktop and opens it over the lis
   }
 });
 
-test("The message box offers only Attach, Model, Chat Settings and Send @shared", async ({
+test("The message box offers only Model, Attach, Chat Settings and Send, in that order @shared", async ({
   page,
   request,
 }) => {
   await openChat(page, await createChat(request, "Plain Box"));
   const box = page.locator("form").filter({ has: messageBox(page) });
   await expect(box.getByRole("button")).toHaveCount(4);
-  await expect(box.getByRole("button", { name: "Attach Files", exact: true })).toBeVisible();
-  await expect(box.getByRole("button", { name: /^Fixture Chat/ })).toBeVisible();
-  await expect(box.getByRole("button", { name: "Chat Settings", exact: true })).toBeVisible();
+  await expect(box.getByRole("button").nth(0)).toHaveAccessibleName(/^Fixture Chat/);
+  await expect(box.getByRole("button").nth(1)).toHaveAccessibleName("Attach Files");
+  await expect(box.getByRole("button").nth(2)).toHaveAccessibleName("Chat Settings");
   await expect(send(page)).toBeVisible();
 });
 

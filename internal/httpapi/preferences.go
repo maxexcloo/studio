@@ -181,7 +181,7 @@ func (a API) deploymentSettings(w http.ResponseWriter, r *http.Request, session 
 		FFmpeg      bool   `json:"ffmpeg"`
 		RadianceURL string `json:"radianceUrl"`
 	}{
-		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent, hasFFmpeg(), found})
+		a.PublicURL, a.pluginNames, session.Account.Local, connect, a.Auth.Mode(), a.Agent != nil, hasFFmpeg(), found})
 }
 
 func hasFFmpeg() bool {

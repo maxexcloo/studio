@@ -121,8 +121,12 @@ export function useCachedUpscales() {
 export const useDerived = (id: () => number) =>
   useQuery(() => ({ ...queries.derived(id()), select: (items) => items ?? [] }));
 /** Counts for a changed filter replace the last ones when they land, so the sheet never blanks. */
-export const useFacets = (filter: () => MediaFilter) =>
-  useQuery(() => ({ ...queries.facets(filter()), placeholderData: keepPreviousData }));
+export const useFacets = (filter: () => MediaFilter, enabled: () => boolean = () => true) =>
+  useQuery(() => ({
+    ...queries.facets(filter()),
+    enabled: enabled(),
+    placeholderData: keepPreviousData,
+  }));
 /** The gallery's days in the browser's time zone, for the scrubber and day headings. */
 export const timelineQuery = (filter: MediaFilter) =>
   queries.timeline({ ...filter, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });

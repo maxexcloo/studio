@@ -91,3 +91,27 @@ func TestLoRAFitsAreKept(t *testing.T) {
 		t.Fatalf("Radiance was asked %d times", n)
 	}
 }
+
+// A card's default adapter goes to Radiance with a request's own, so it is checked with them.
+func TestLoRAFitsCountTheCardDefaults(t *testing.T) {
+	var checked string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"fast","state":"resident","request_defaults":{"loras":[{"name":"lightning","weight":1}]}}]}`))
+		case "/v1/loras/validate":
+			var body struct{ LoRAs []struct{ Name string } }
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			for _, l := range body.LoRAs {
+				checked += l.Name + " "
+			}
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	defer upstream.Close()
+	if fits, known := New(upstream.URL, "fixture-key").LoRAFits(t.Context(), "fast", "style"); !fits || !known || checked != "lightning style " {
+		t.Errorf("fits %v, known %v, checked %q", fits, known, checked)
+	}
+}

@@ -1,9 +1,10 @@
 import { useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Sparkles, SquarePen } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useChatTools, useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
@@ -20,7 +21,7 @@ import type { useItemActions } from "../gallery/actions";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Results, useJobs } from "./results";
-import { toolArguments, toolOutcome, toolSummary, toolTitle } from "./tools";
+import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
 
 type SharedActions = ReturnType<typeof useItemActions>;
 
@@ -61,9 +62,8 @@ export function Tool(props: {
     const n = found().length;
     return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
   };
-  const args = createMemo(() => (open() ? toolArguments(props.arguments) : []));
+  const asked = createMemo(() => (open() ? toolLine(props.arguments) : ""));
   const read = createMemo(() => (open() && lookup() ? toolSummary(props.result) : []));
-  const failed = () => state() === "failed";
   // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
   const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
   return (
@@ -97,65 +97,53 @@ export function Tool(props: {
             : "max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3"
         }
       >
-        <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
-          <summary
-            class={[
-              "flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm",
-              lookup() ? "text-muted hover:text-foreground" : "font-medium",
-            ]}
-          >
-            <Show when={state() !== "busy"} fallback={<Spinner />}>
-              <Icon
-                of={failed() ? CircleAlert : Sparkles}
-                class={["size-4 shrink-0", failed() ? "text-danger" : "text-muted"]}
-              />
-            </Show>
-            <span class={lookup() ? "min-w-0 truncate" : "shrink-0"}>{title()}</span>
-            <Show when={detail()}>
-              <span
-                class={[
-                  "min-w-0 truncate font-normal",
-                  outcome().error ? "text-danger" : "text-muted",
-                ]}
-                title={detail()}
-              >
-                {detail()}
-              </span>
-            </Show>
-            <Show when={foundLabel()}>
-              <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
-            </Show>
-            <span class={lookup() ? "" : "flex-1"} />
-            <Icon
-              of={ChevronDown}
-              class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
-            />
-          </summary>
-          <Show when={open()}>
-            <div class="space-y-2 pt-2 pl-6">
-              <Lines lines={args()} />
-              <Show when={read().length}>
-                <div class="space-y-0.5">
-                  <p class="text-xs font-medium text-muted">Found</p>
-                  <Lines lines={read()} />
-                </div>
+        <Fold
+          state={state()}
+          title={title()}
+          quiet={lookup()}
+          onToggle={setOpen}
+          extra={
+            <>
+              <Show when={detail()}>
+                <span
+                  class={[
+                    "min-w-0 truncate font-normal",
+                    outcome().error ? "text-danger" : "text-muted",
+                  ]}
+                  title={detail()}
+                >
+                  {detail()}
+                </span>
               </Show>
-              <Show when={found().length}>
-                <Errored fallback={null}>
-                  <Loading fallback={null}>
-                    <Results
-                      media={found()}
-                      jobs={[]}
-                      itemActions={props.itemActions}
-                      followUps={props.followUps}
-                      small
-                    />
-                  </Loading>
-                </Errored>
+              <Show when={foundLabel()}>
+                <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
               </Show>
+            </>
+          }
+        >
+          <Show when={asked()}>
+            <p class="text-xs break-words text-muted">{asked()}</p>
+          </Show>
+          <Show when={read().length}>
+            <div class="space-y-0.5">
+              <p class="text-xs font-medium text-muted">Found</p>
+              <Lines lines={read()} />
             </div>
           </Show>
-        </details>
+          <Show when={found().length}>
+            <Errored fallback={null}>
+              <Loading fallback={null}>
+                <Results
+                  media={found()}
+                  jobs={[]}
+                  itemActions={props.itemActions}
+                  followUps={props.followUps}
+                  small
+                />
+              </Loading>
+            </Errored>
+          </Show>
+        </Fold>
         <Show when={props.chat}>
           {(chat) => (
             <Errored fallback={null}>
@@ -171,6 +159,130 @@ export function Tool(props: {
         </Show>
       </div>
     </Show>
+  );
+}
+
+/**
+ * A reply's tool calls in order. Calls of one tool that follow one another fold into one quiet
+ * line with how many there are, which opens to each; calls that make something keep their cards.
+ */
+export function Tools(props: {
+  calls: RadianceChatCall[];
+  result: (call: string) => string | undefined;
+  /** The call that shows the chat's media for runs whose results weren't kept. */
+  lost?: string;
+  conversation: string;
+  busy: boolean;
+  actions: boolean;
+  itemActions?: SharedActions;
+  followUps?: () => StoreJob[];
+}) {
+  const tools = useChatTools();
+  const listed = (name: string) => (tools.isSuccess ? tools.data?.[name] : undefined);
+  const runs = createMemo(() => {
+    const runs: { calls: RadianceChatCall[]; folds: boolean; failed: boolean }[] = [];
+    for (const call of props.calls) {
+      const name = call.function.name;
+      const outcome = toolOutcome(props.result(call.id));
+      const folds = !listed(name)?.rerun && call.id !== props.lost && !outcome.jobs.length;
+      const last = runs.at(-1);
+      if (folds && last?.folds && last.calls[0]!.function.name === name) {
+        last.calls.push(call);
+        last.failed ||= !!outcome.error;
+      } else runs.push({ calls: [call], folds, failed: !!outcome.error });
+    }
+    return runs;
+  });
+  const one = (call: () => RadianceChatCall) => (
+    <Tool
+      name={call().function.name}
+      arguments={call().function.arguments}
+      result={props.result(call().id)}
+      conversation={props.conversation}
+      callId={call().id}
+      busy={props.busy}
+      chat={props.lost === call().id ? props.conversation : undefined}
+      actions={props.actions}
+      itemActions={props.itemActions}
+      followUps={props.followUps}
+    />
+  );
+  return (
+    <For each={runs()} keyed={(run) => run.calls[0]!.id}>
+      {(run) => (
+        <Show when={run().calls.length > 1} fallback={one(() => run().calls[0]!)}>
+          <Fold
+            state={
+              run().calls.some((call) => props.result(call.id) === undefined)
+                ? "busy"
+                : run().failed
+                  ? "failed"
+                  : "done"
+            }
+            title={
+              listed(run().calls[0]!.function.name)?.title ??
+              toolTitle(run().calls[0]!.function.name)
+            }
+            quiet
+            extra={<span class="shrink-0 tabular-nums">×{run().calls.length}</span>}
+          >
+            <div class="space-y-2 pl-6">
+              <For each={run().calls} keyed={(call) => call.id}>
+                {one}
+              </For>
+            </div>
+          </Fold>
+        </Show>
+      )}
+    </For>
+  );
+}
+
+/**
+ * A call, or several calls of one tool, under its name: its state, what follows the name, and a
+ * body that mounts once it opens. `quiet` is the muted line a lookup shows as.
+ */
+function Fold(props: {
+  state: "busy" | "failed" | "done";
+  title: string;
+  quiet: boolean;
+  extra?: JSX.Element;
+  onToggle?: (open: boolean) => void;
+  children: JSX.Element;
+}) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <details
+      class="min-w-0"
+      onToggle={(e) => {
+        setOpen(e.currentTarget.open);
+        props.onToggle?.(e.currentTarget.open);
+      }}
+    >
+      <summary
+        class={[
+          "flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm",
+          props.quiet ? "text-muted hover:text-foreground" : "font-medium",
+        ]}
+      >
+        <Show when={props.state !== "busy"} fallback={<Spinner />}>
+          <Icon
+            of={props.state === "failed" ? CircleAlert : Sparkles}
+            class={["size-4 shrink-0", props.state === "failed" ? "text-danger" : "text-muted"]}
+          />
+        </Show>
+        <span class={props.quiet ? "min-w-0 truncate" : "shrink-0"}>{props.title}</span>
+        {props.extra}
+        <span class={props.quiet ? "" : "flex-1"} />
+        <Icon
+          of={ChevronDown}
+          class={["size-4 shrink-0 text-muted transition-transform", { "rotate-180": open() }]}
+        />
+      </summary>
+      <Show when={open()}>
+        <div class="space-y-2 pt-2">{props.children}</div>
+      </Show>
+    </details>
   );
 }
 
