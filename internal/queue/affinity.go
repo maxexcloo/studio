@@ -167,11 +167,14 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 			if !paced(job) {
 				continue
 			}
-			tier := 2
-			if q.overdue(job.ID) || q.hasTurn(job.Model) {
+			// The model holding its turn goes before another model's overdue load.
+			tier := 3
+			if q.hasTurn(job.Model) {
 				tier = 0
-			} else if known, warm := q.warm(job.Model); !known || warm || activeModel[job.Model] {
+			} else if q.overdue(job.ID) {
 				tier = 1
+			} else if known, warm := q.warm(job.Model); !known || warm || activeModel[job.Model] {
+				tier = 2
 			}
 			sticky := 2
 			switch {
@@ -191,7 +194,7 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 		}
 		orderOf := func(pos int, job store.Job) rank {
 			if !paced(job) {
-				return rank{tier: 1, sticky: 2, first: pos}
+				return rank{tier: 2, sticky: 2, first: pos}
 			}
 			return modelRank[job.Model]
 		}
