@@ -149,9 +149,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
   const meta = () =>
     [
-      // A run names its model in its heading, unless it compares models; a reason to wait takes the
-      // model's place, so a phone shows it whole.
-      (!props.run || props.run.comparison) && !reason() && name(),
+      // A run names its model in its heading, or in each row's title where it compares models; a
+      // reason to wait takes the model's place, so a phone shows it whole.
+      !props.run && !reason() && name(),
       reason(),
       queued() && held() && "Paused",
       queued() && typical() && `Usually ${elapsed(typical()!)}`,
