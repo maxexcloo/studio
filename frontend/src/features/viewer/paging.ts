@@ -75,10 +75,8 @@ export function drop(viewer: PhotoSwipe, items: StoreMedia[], index: number) {
       if (h.slide && h.slide.index > index) h.slide.index--;
     for (const c of viewer.contentLoader._cachedItems) if (c.index > index) c.index--;
   }
-  // The neighbour on its side still held it.
+  // The neighbour on its side still held it. The refresh also tells the arrows and the address.
   viewer.refreshSlideContent(viewer.currIndex + (before ? -1 : 1));
-  // The arrows and the address follow only a change.
-  viewer.dispatch("change");
 }
 
 /** Adds items at the end of the open viewer, keeping the current slide and its zoom. */
