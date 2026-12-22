@@ -7,13 +7,14 @@ import { Button } from "../../../ui/button";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Placed } from "./configuration";
+import Metadata from "./metadata";
 
 /** What still waits: captions and vectors only count while their pass is on. */
 const left = (u: GalleryStatus) =>
   Math.max(u.captionsOn ? u.captions : 0, u.vectorsOn ? u.vectors : 0) + u.failed;
 const n = (v: number) => v.toLocaleString("en-AU");
 
-/** Gallery Upkeep: the background captions and search vectors that keep search working, then the settings that pace them and the models they use. */
+/** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, and metadata left naming what is gone. */
 export default function Upkeep() {
   const upkeep = useUpkeep();
   const catchUp = useCatchUp();
@@ -68,6 +69,7 @@ export default function Upkeep() {
         )}
       </Show>
       <Placed section="upkeep" titled />
+      <Metadata />
     </>
   );
 }

@@ -12,7 +12,6 @@ import {
   Plug,
   ShieldCheck,
   SlidersHorizontal,
-  Tags,
   User,
   Users,
   Wand,
@@ -117,20 +116,6 @@ export const SECTIONS: Section[] = [
     view: of(defaults, (m) => m.StudioDefaults),
   },
   {
-    id: "upkeep",
-    title: "Gallery Upkeep",
-    group: "Admin",
-    icon: Wrench,
-    view: of(upkeep, (m) => m.default),
-  },
-  {
-    id: "metadata",
-    title: "Metadata",
-    group: "Admin",
-    icon: Tags,
-    view: lazy(() => import("./sections/metadata")),
-  },
-  {
     id: "model-policy",
     title: "Model Policy",
     group: "Admin",
@@ -143,6 +128,13 @@ export const SECTIONS: Section[] = [
     group: "Admin",
     icon: Gauge,
     view: lazy(() => import("./sections/performance")),
+  },
+  {
+    id: "upkeep",
+    title: "Upkeep",
+    group: "Admin",
+    icon: Wrench,
+    view: of(upkeep, (m) => m.default),
   },
   {
     id: "usage",

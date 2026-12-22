@@ -32,6 +32,8 @@ const LABELS: Record<string, string> = {
 };
 /** The model settings Studio fills by itself while unset; the rest do nothing unset. */
 const AUTOMATIC = new Set(["assistant.model", "assistant.away-model"]);
+/** Group titles that say more than a block's key. */
+const BLOCKS: Record<string, string> = { background: "Schedule" };
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
@@ -41,7 +43,7 @@ const names = (key: string) => {
       ? { group: "Plugins", label: title([parts[1]]) }
       : { group: title([parts[1]]), label: title(parts.slice(2)) };
   if (parts.length === 1) return { group: "Studio", label: title(parts) };
-  return { group: title([parts[0]]), label: title(parts.slice(1)) };
+  return { group: BLOCKS[parts[0]] ?? title([parts[0]]), label: title(parts.slice(1)) };
 };
 /** Long text cut in the middle, so both ends stay readable. */
 const middle = (text: string) =>
