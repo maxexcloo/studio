@@ -62,8 +62,6 @@ function Body(props: { item: StoreMedia }) {
       .filter((g) => g.ids.length);
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
-  // The title keeps a line across the family, so stepping between versions moves as little as it can.
-  const titled = () => props.item.title || ready(versions)?.some((v) => v.title);
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
   const detail = useDetail(() => props.item.id);
   const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
@@ -150,20 +148,16 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator select-text">
-      <Show when={titled() || props.item.notes || props.item.caption || props.item.tags?.length}>
+      <Show
+        when={props.item.title || props.item.notes || props.item.caption || props.item.tags?.length}
+      >
         <section class="py-2">
-          <Show when={titled()}>
+          <Show when={props.item.title}>
             <div class="flex min-h-11 items-start justify-between gap-2">
               <p class="mt-2.5 line-clamp-2 text-base font-medium" title={props.item.title}>
                 {props.item.title}
               </p>
-              <Show when={props.item.title}>
-                <CopyButton
-                  text={props.item.title}
-                  label="Copy Title"
-                  class="mt-1 -mr-2 md:mt-1.5"
-                />
-              </Show>
+              <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
             </div>
           </Show>
           <Show when={props.item.notes}>
@@ -188,7 +182,7 @@ function Body(props: { item: StoreMedia }) {
             </Show>
           </Show>
           <Show when={props.item.tags?.length}>
-            <div class="mt-2 flex flex-wrap gap-1.5">
+            <div class="mt-2 flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
               <For each={props.item.tags}>
                 {(t) => (
                   <Chip size="sm" onClick={() => searchTag(t)}>
