@@ -24,7 +24,7 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	if early(v.modelVersion) {
-		plugin.Problem(w, 422, "This version is in early access on Civitai, so Studio can't download it yet")
+		plugin.Problem(w, 422, "This version is in early access on Civitai")
 		return
 	}
 	file := weights(v.modelVersion)

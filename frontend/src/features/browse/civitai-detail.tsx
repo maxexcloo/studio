@@ -199,12 +199,7 @@ export function CivitaiModel(props: {
               )}
             </Show>
             <p class="text-muted">
-              {[
-                typeName(m().type),
-                runs(),
-                current()?.earlyAccess && "In early access on Civitai",
-                outdated() && "An older version is installed",
-              ]
+              {[typeName(m().type), runs(), outdated() && "An older version is installed"]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
