@@ -691,7 +691,10 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 				active.mu.Unlock()
 			}
 			if err == nil {
-				job, err = q.withReferences(ctx, job)
+				// A source that is gone or unreadable stays so.
+				if job, err = q.withReferences(ctx, job); err != nil {
+					err = Permanent{err}
+				}
 			}
 			if err == nil {
 				reporter = &Reporter{queue: q, run: active, batch: batch}
@@ -783,12 +786,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 		return q.ctx.Err()
 	}
 	slog.Warn("generation job failed", "id", job.ID, "error", err)
-	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), radiance.Temporary(err) || memoryWait(err)
-	// Radiance runs out of memory mostly while other models hold it, so a first such failure runs
-	// again once the work ahead of it has had time to finish.
-	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && job.RetryAttempts == 0 && response.Status >= 500 && outOfMemory.MatchString(response.Message) {
-		job.Temporary = true
-	}
+	job.Status, job.Error, job.ErrorDetail, job.Temporary = "failed", userJobError(err), radiance.Truncate(err.Error(), 2000), !permanent(err)
 	return q.fail(active, job, err)
 }
 
@@ -803,7 +801,7 @@ func (q *Queue) fail(active *run, job store.Job, cause error) error {
 		return err
 	}
 	q.failed(failed, cause)
-	failed.RetryAt = q.scheduleRetry(failed)
+	failed.RetryAt = q.scheduleRetry(failed, cause)
 	if failed.RetryAt != 0 {
 		active.mu.Lock()
 		active.job.RetryAt = failed.RetryAt

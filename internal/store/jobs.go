@@ -34,7 +34,7 @@ type Job struct {
 	// GroupID joins jobs admitted together; a lone job is its own group.
 	GroupID   int64 `json:"groupId"`
 	Retryable bool  `json:"retryable"`
-	// Temporary says the failure may not recur: Radiance couldn't take the job yet or Studio lost it.
+	// Temporary says Studio may run the failed job again by itself: it isn't a failure that would only recur.
 	Temporary bool `json:"-"`
 	// RetryAt is when Studio runs a failed job again by itself, in Unix milliseconds; unset when it won't.
 	RetryAt int64 `json:"retryAt,omitempty"`
@@ -441,17 +441,6 @@ func (s *Store) UpdateJob(ctx context.Context, j Job) (Job, error) {
 		j.Status, j.Progress, j.Error, j.ErrorDetail, j.RadianceID, j.Temporary, j.Waiting, j.EnhanceSkipped, time.Now().UnixMilli(), j.ID, j.AccountID))
 	updated.Request, updated.LoRATriggers, updated.UpscaleAfter, updated.Enhance = j.Request, j.LoRATriggers, j.UpscaleAfter, j.Enhance
 	return updated, err
-}
-
-// ScheduleRetry marks a failed job to run again at the given time, unless its lineage has already
-// had limit automatic retries, and returns how many it had.
-func (s *Store) ScheduleRetry(ctx context.Context, id int64, at time.Time, limit int) (attempts int, ok bool, err error) {
-	err = s.write.QueryRowContext(ctx, "UPDATE jobs SET retry_at = ? WHERE id = ? AND retry_attempts < ? RETURNING retry_attempts",
-		at.UnixMilli(), id, limit).Scan(&attempts)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
-	return attempts, err == nil, err
 }
 
 // SetRetry records a job's automatic retries: when it runs again, if it waits to, and how many its

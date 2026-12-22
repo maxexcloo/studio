@@ -21,8 +21,7 @@ type FallbackProvider interface {
 	Fallback(ctx context.Context, a store.Account, job store.Job, reason string) (store.Job, bool)
 }
 
-// fallback prepares a job's local fallback as admission prepares any job, so the local model's
-// Library defaults apply.
+// fallback prepares the local job a cloud job's provider offers in its place.
 func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, reason string) (store.Job, bool) {
 	provider, ok := q.providers[job.Route()].(FallbackProvider)
 	if !ok {
@@ -33,18 +32,24 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
-	local, err := q.prepare(ctx, a, local)
+	return q.fits(ctx, a, local)
+}
+
+// fits prepares a job moved to another model as admission prepares any job, so the model's Library
+// defaults apply, and reports whether the model can take it.
+func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
+	moved, err := q.prepare(ctx, a, job)
 	if err != nil {
 		return job, false
 	}
 	// An image model that doesn't edit would make a picture from the prompt alone.
-	if local.Kind == "image" && len(local.References) > 0 {
-		card, _, err := q.knownCard(ctx, local.Model)
+	if moved.Kind == "image" && len(moved.References) > 0 {
+		card, _, err := q.knownCard(ctx, moved.Model)
 		if err != nil || !card.Capabilities.ImageEdit {
 			return job, false
 		}
 	}
-	return local, true
+	return moved, true
 }
 
 // errFellBack stands for the cloud's refusal in its performance sample.

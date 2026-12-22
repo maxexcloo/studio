@@ -172,18 +172,27 @@ func (q *Queue) Hold(ctx context.Context, held bool) error {
 // Retry submits a fresh attempt of a failed or cancelled job and archives the original, which it
 // claims first so two retries never both run.
 func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job, error) {
-	return q.retry(ctx, a, id, 0)
+	return q.retry(ctx, a, id, 0, false)
 }
 
-func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int) (store.Job, error) {
+// retry runs a finished job again on its model, or on the closest working one when switches is set.
+func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int, switches bool) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" && old.Status != "cancelled" {
 			return old, ErrJobState
 		}
-		return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
+		fresh := store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
 			LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
 			SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action,
-			RetryAttempts: retryAttempts}, nil
+			RetryAttempts: retryAttempts}
+		if !switches {
+			return fresh, nil
+		}
+		moved, ok := q.closest(ctx, a, fresh)
+		if !ok {
+			return old, errNoSwitch
+		}
+		return moved, nil
 	})
 }
 
