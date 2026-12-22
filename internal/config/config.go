@@ -62,8 +62,8 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where its card says it can: a Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat gateway. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
-	AwayModel     string `yaml:"away-model" options:"models:chat+cloud" doc:"Writes Studio's background work (suggestions, outlines and titles, and Dream's prompts where its writer model can't) while nothing but Dream is running or queued: typically a Radiance chat model, which it may load then. Unset, model writes it." example:"text-chat" app:"true"`
+	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where it can: a Radiance chat model, used only while resident, or a cloud chat model. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
+	AwayModel     string `yaml:"away-model" options:"models:chat+cloud" doc:"Writes suggestions, outlines and titles, and Dream's prompts where its writer can't, while nothing but Dream is running or queued. Unset, the While You're Here model writes them." example:"text-chat" app:"true"`
 	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat"`
 }
 
@@ -94,7 +94,7 @@ type Generation struct {
 }
 
 type Gallery struct {
-	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives composer and MCP results nobody has rated, reviewed, collected, compared or used once they are this many days old, hourly; the gallery's Archived view keeps them and rating one brings it back. 0 keeps them." default:"0" app:"true"`
+	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives composer and MCP results nobody has rated or used after this many days; rating one brings it back. 0 keeps them." default:"0" app:"true"`
 }
 
 type Background struct {

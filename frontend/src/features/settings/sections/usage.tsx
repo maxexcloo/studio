@@ -5,9 +5,10 @@ import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { dayLabel, long, resets } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
+import { desktop } from "../../../lib/viewport";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
-import { modelName, useCloudUsage, useModels } from "../../../queries/models";
+import { useCloudUsage } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Group, PageControls } from "../../../ui/group";
@@ -60,12 +61,12 @@ export default function Usage() {
   const me = useMe();
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
-  const models = useModels();
   const rows = createMemo(() => {
     const by = new Map<
       string,
       {
         model: string;
+        name: string;
         kind: string;
         outputs: number;
         starred: number;
@@ -79,6 +80,7 @@ export default function Usage() {
       const key = `${u.kind}\n${u.model}`;
       const t = by.get(key) ?? {
         model: u.model,
+        name: u.name,
         kind: u.kind,
         outputs: 0,
         starred: 0,
@@ -95,9 +97,7 @@ export default function Usage() {
         ms: t.ms + (u.provider === "cloud" ? 0 : u.milliseconds),
       });
     }
-    const name = (id: string) => modelName(models.data, id);
-    const names = (a: { model: string }, b: { model: string }) =>
-      name(a.model).localeCompare(name(b.model));
+    const names = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
     const most = (of: (r: { outputs: number; failed: number; ms: number }) => number) =>
       [...by.values()].sort((a, b) => of(b) - of(a) || names(a, b));
     const sorted = {
@@ -130,6 +130,7 @@ export default function Usage() {
           <Button
             size="sm"
             variant="secondary"
+            label={desktop() ? undefined : "Refresh"}
             onClick={() => {
               void usage.refetch();
               for (const q of [cloudQueries.credits(), cloudQueries.usage()])
@@ -137,7 +138,7 @@ export default function Usage() {
             }}
           >
             <Icon of={RefreshCw} />
-            Refresh
+            {desktop() && "Refresh"}
           </Button>
         }
       >
@@ -176,11 +177,11 @@ export default function Usage() {
         <StatTable
           rows={rows().map((r) => ({
             key: `${r.kind}\n${r.model}`,
-            name: modelName(models.data, r.model),
+            name: r.name,
             flag: KINDS[r.kind] ?? r.kind,
             stats: [
               ["Results", number(r.outputs)],
-              ["Liked", r.marked ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
+              ["Liked", r.starred ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
               ["Failed", number(r.failed)],
               ["GPU Time", r.ms ? long(r.ms) : undefined],
             ],

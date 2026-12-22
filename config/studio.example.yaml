@@ -53,13 +53,12 @@
 
 # # The chat models that write for Studio itself; each is optional.
 # assistant:
-#   # Writes next steps and outlines results, and reads images where its card says it can: a
-#   # Radiance chat model, used only while resident, or a cloud/ model from the Cloud plugin's chat
-#   # gateway. Unset, any resident Radiance chat model writes them. (app)
+#   # Writes next steps and outlines results, and reads images where it can: a Radiance chat model,
+#   # used only while resident, or a cloud chat model. Unset, any resident Radiance chat model
+#   # writes them. (app)
 #   model: cloud/text-model
-#   # Writes Studio's background work (suggestions, outlines and titles, and Dream's prompts where
-#   # its writer model can't) while nothing but Dream is running or queued: typically a Radiance
-#   # chat model, which it may load then. Unset, model writes it. (app)
+#   # Writes suggestions, outlines and titles, and Dream's prompts where its writer can't, while
+#   # nothing but Dream is running or queued. Unset, the While You're Here model writes them. (app)
 #   away-model: text-chat
 #   # The Radiance chat model loaded for next steps a person asks for while the cloud model is out
 #   # and no chat model is resident.
@@ -119,8 +118,7 @@
 
 # # How the gallery keeps results nobody rates.
 # gallery:
-#   # Archives composer and MCP results nobody has rated, reviewed, collected, compared or used once
-#   # they are this many days old, hourly; the gallery's Archived view keeps them and rating one
+#   # Archives composer and MCP results nobody has rated or used after this many days; rating one
 #   # brings it back. 0 keeps them. (app)
 #   archive-unrated-days: 0
 
@@ -249,14 +247,13 @@
 #     cloud-image-models: [cloud-image-model]
 #     # Cloud video models Dream may use. (app)
 #     cloud-video-models: [cloud-video-model]
-#     # Radiance image models Dream may use; with none, Dream uses every image model Radiance offers
-#     # that a Library model record names once image-daily-limit is set. MiniMax H3 Image stays out
-#     # even when listed, as Radiance hasn't confirmed it for Dream. Dream needs Taste. (app)
+#     # Radiance image models Dream may use. With none, Dream uses every image model with a Library
+#     # record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms
+#     # it for Dream. (app)
 #     image-models: [image-model]
 #     # Radiance video models Dream may use, best first; the first remasters kept videos. With none,
-#     # Dream uses every video model Radiance offers that a Library model record names once
-#     # video-daily-limit is set. FastH3 8-Step stays out even when listed, until Radiance confirms
-#     # its file. (app)
+#     # Dream uses every video model with a Library record once a daily video limit is set. FastH3
+#     # 8-Step stays out until Radiance confirms its file. (app)
 #     video-models: [video-model]
 #     # Dream's daily images for each account; 0 makes none. (app)
 #     image-daily-limit: 12
@@ -270,9 +267,8 @@
 #     # Minutes the queue is idle before Dream makes anything or changes the Radiance image model
 #     # loaded for other work. (app)
 #     idle-minutes: 5
-#     # The cloud/ chat model that writes Dream's prompts, here or away, through the Cloud plugin's
-#     # chat gateway; an -uncensored one only for accounts with uncensored models. Unset,
-#     # unavailable or failing, the assistant model writes them. (app)
+#     # The cloud chat model that writes Dream's prompts; an uncensored one only for accounts with
+#     # uncensored models. Unset, unavailable or failing, the assistant model writes them. (app)
 #     writer-model: cloud/deepseek-flash-uncensored
 #   mcp:
 #     # Let MCP clients make and manage media with a token from Settings. (app)

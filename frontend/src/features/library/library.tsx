@@ -22,7 +22,7 @@ import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
-import { page } from "../shell/pages";
+import { beneath } from "../shell/pages";
 import { Editor } from "./editor";
 import { Files } from "./files";
 import { Loras } from "./loras";
@@ -139,7 +139,7 @@ export default function Library() {
           <SectionMenu name="Library" sections={visible()} current={current().id} onSelect={open} />
         )
       }
-      onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
+      onClose={() => leave(() => navigate(beneath(), { replace: true }))}
       scroller={() => bodies.get(current().id)}
       place={() => current().id}
     >

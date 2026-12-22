@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 
 import { useNormalise } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
-import { Group, ListFooter } from "../../../ui/group";
+import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 
 const n = (v: number) => v.toLocaleString("en-AU");
@@ -24,19 +24,8 @@ export default function Metadata() {
     </For>
   );
   return (
-    <Group
-      title="Orphaned Metadata"
-      hint="Maps what no longer exists to the one model, LoRA, guide or template that matches it; the rest keep their ID. Studio does this itself whenever Radiance's models change."
-    >
-      <Show
-        when={normalise.data}
-        fallback={
-          <Row
-            label="Not Checked"
-            hint="Preview lists what would change; nothing does until Normalise."
-          />
-        }
-      >
+    <Group title="Orphaned Metadata">
+      <Show when={normalise.data}>
         {(r) => (
           <>
             <Row
@@ -49,28 +38,31 @@ export default function Metadata() {
           </>
         )}
       </Show>
-      <ListFooter
-        action={
-          <>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={normalise.isPending}
-              onClick={() => normalise.mutate(false)}
-            >
-              Preview
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={normalise.isPending}
-              onClick={() => normalise.mutate(true)}
-            >
-              Normalise
-            </Button>
-          </>
-        }
-      />
+      <Row label="Preview" hint="Lists what would change, without changing anything.">
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label="Run Preview"
+          disabled={normalise.isPending}
+          onClick={() => normalise.mutate(false)}
+        >
+          Run
+        </Button>
+      </Row>
+      <Row
+        label="Normalise"
+        hint="Maps what no longer exists to its one current match. Studio does this itself when models change."
+      >
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label="Run Normalise"
+          disabled={normalise.isPending}
+          onClick={() => normalise.mutate(true)}
+        >
+          Run
+        </Button>
+      </Row>
     </Group>
   );
 }

@@ -28,8 +28,8 @@ export function Side(props: {
   const refs = () => props.side.refs ?? [];
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
   return (
-    <Group title={props.title}>
-      <div class="space-y-3 py-3">
+    <Group title={props.title} plain>
+      <div class="space-y-3">
         <TextArea
           label={props.title}
           value={text()}
