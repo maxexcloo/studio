@@ -34,7 +34,7 @@ test("Every settings section opens at its own address, administrators included @
 test("A link to Defaults, which Models took in, opens Models @shared", async ({ page }) => {
   await open(page, "/settings/defaults");
   await expect(page).toHaveURL(/\/settings\/models$/);
-  await expect(page.getByText("Image Count", { exact: true })).toBeVisible();
+  await expect(page.getByText("Image Count", { exact: true }).first()).toBeVisible();
   await open(page, "/settings?section=studio-defaults");
   await expect(page).toHaveURL(/\/settings\/studio-models$/);
 });
