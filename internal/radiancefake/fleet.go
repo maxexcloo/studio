@@ -120,7 +120,7 @@ func (f *Fleet) status(w http.ResponseWriter, _ *http.Request) {
 	if twoCard {
 		models = append(models, map[string]any{"id": "fixture-two-card", "state": "resident", "tp": 2, "in_flight": 0, "waiting": 0})
 	}
-	respond(w, http.StatusOK, map[string]any{"models": models, "cards": []map[string]any{{"card": 0, "free_bytes": free}, {"card": 1, "free_bytes": 0}}})
+	respond(w, http.StatusOK, map[string]any{"version": "fake", "models": models, "cards": []map[string]any{{"card": 0, "free_bytes": free}, {"card": 1, "free_bytes": 0}}})
 }
 
 func (f *Fleet) admit(next http.HandlerFunc) http.HandlerFunc {

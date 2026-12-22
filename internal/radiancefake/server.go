@@ -99,9 +99,6 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	mux.HandleFunc("DELETE /v1/videos/{id}", videos.cancel)
 	mux.HandleFunc("POST /v1/audio/speech", speech)
 	mux.HandleFunc("GET /v1/audio/voices", voices)
-	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
-		respond(w, 200, map[string]any{"version": "fake", "engine": "radiance"})
-	})
 	mux.HandleFunc("GET /v1/loras", adapters.list)
 	mux.HandleFunc("POST /v1/loras/validate", adapters.validate)
 	mux.HandleFunc("POST /v1/load_lora_adapter", func(w http.ResponseWriter, r *http.Request) {
