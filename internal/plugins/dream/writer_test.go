@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
@@ -213,12 +214,17 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	db, a := dreamStore(t)
 	w := writing{project: &project{ID: 1}}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
-		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge", "Kite", "Glitch"} {
+		for i, title := range []string{"Harbour", "Clown", "Harbour", "Pier", "Market", "Bridge", "Kite", "Glitch", "Echo", "Twin"} {
 			var card, job, media int64
-			// Not My Taste and plain dislikes (skip) steer the writer away; glitches say nothing of taste.
-			reason := map[string]string{"Clown": "taste", "Kite": "skip", "Glitch": "glitch"}[title]
+			// Not My Taste and plain dislikes (skip) steer the writer away, as does a recent Too Similar;
+			// glitches say nothing of taste.
+			reason := map[string]string{"Clown": "taste", "Kite": "skip", "Glitch": "glitch", "Echo": "similar", "Twin": "similar"}[title]
+			decided := int64(i)
+			if title == "Twin" {
+				decided = time.Now().UnixMilli()
+			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,decided_at,source,pass_reason)
-				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore',?) RETURNING id`, a.ID, "idea "+title, i, reason).Scan(&card); err != nil {
+				VALUES (?,'single','image','decided',?,'fixture',0,?,'explore',?) RETURNING id`, a.ID, "idea "+title, decided, reason).Scan(&card); err != nil {
 				return err
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
@@ -233,7 +239,7 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 				return err
 			}
 			choice := "keep"
-			if title == "Clown" || title == "Kite" || title == "Glitch" {
+			if reason != "" {
 				choice = "pass"
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO dream_members(card_id,media_id,choice) VALUES (?,?,?)", card, media, choice); err != nil {
@@ -245,10 +251,10 @@ func TestWriterHistoryLeavesOutDislikedTitlesAndKeepsRepeatedTags(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(w.disliked, ",") != "Kite,Clown" || strings.Join(w.subjects, ",") != "Glitch,Bridge,Market,Pier,Harbour" {
+	if strings.Join(w.disliked, ",") != "Twin,Kite,Clown" || strings.Join(w.subjects, ",") != "Echo,Glitch,Bridge,Market,Pier,Harbour" {
 		t.Errorf("subjects should be the latest distinct titles without disliked ones: %v, %v", w.subjects, w.disliked)
 	}
-	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 8 {
+	if strings.Join(w.motifs, ",") != "fog" || len(w.captions) != shownCaptions || len(w.recent) != 10 {
 		t.Errorf("history should hold repeated tags, the latest captions and recent ideas: %+v", w)
 	}
 }

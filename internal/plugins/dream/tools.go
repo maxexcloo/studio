@@ -48,7 +48,7 @@ func (s *service) tools() map[string]plugin.Tool {
 			InputSchema: plugin.Schema(`
 "action":{"enum":["keep","like","dislike","tie","neither","winner","rate","more","undo","notes","pause","resume","accept","dismiss","clear_inbox","settings"],"description":"Judge a card, keep it and steer Dream's next ideas toward it (more), undo a verdict, write notes, pause or resume Dream, decide an Inbox suggestion or clear the Inbox, or change the user's Dream settings."},
 `+card+`,
-"reason":{"enum":["taste","similar","glitch","skip"],"description":"dislike or neither: why. taste and skip teach taste; similar and glitch only discard."},
+"reason":{"enum":["taste","similar","glitch","skip"],"description":"dislike or neither: why. taste and skip teach taste; similar steers the next ideas away for two weeks; glitch only discards."},
 "settings":{"type":"object","description":"settings: the fields of status's settings to change; others keep their value."},
 "media":{"type":"integer","description":"more: the kept member of a pair or set to steer toward."},
 "winner":{"type":"integer","description":"winner: the preferred media ID of a pair."},
