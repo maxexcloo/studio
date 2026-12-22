@@ -255,7 +255,7 @@ func brief(m store.Media) map[string]any {
 	media := map[string]any{"id": m.ID, "kind": m.Kind, "width": m.Width, "height": m.Height, "title": m.Title, "verdict": m.Verdict,
 		"prompt": radiance.Truncate(m.Prompt, 240), "model": m.Model}
 	if len(m.Settings.LoRAs) > 0 {
-		media["loras"] = m.Settings.LoRAs
+		media["settings"] = map[string]any{"loras": m.Settings.LoRAs}
 	}
 	if m.Duration > 0 {
 		media["duration"] = m.Duration
