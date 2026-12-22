@@ -37,6 +37,7 @@ import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
+  listingName,
   listingPath,
   openPlace,
   period,
@@ -97,7 +98,10 @@ export default function Civitai() {
   const mine = useMine(),
     saved = useSaved(),
     handoff = useHandoff(mine),
-    saveSearch = useSaveSearch(() => listingPath(mine.asked()));
+    saveSearch = useSaveSearch(() => {
+      const path = listingPath(mine.asked());
+      return path ? { name: listingName(mine.asked().length > 0), path } : undefined;
+    });
   const [model, setModel] = createSignal<Opened>();
   const [viewer, setViewer] = createSignal<{
     items: () => CivitaiItem[];
@@ -428,13 +432,13 @@ export default function Civitai() {
         </Show>
       }
       zoom={
-        <Show when={view.tab === "saved"} fallback={<ViewOptions onSave={saveSearch} />}>
+        <Show when={view.tab === "saved"} fallback={<ViewOptions save={saveSearch} />}>
           <ViewOptions />
         </Show>
       }
       tools={
         <Show when={view.tab !== "saved"}>
-          <SaveSearch onSave={saveSearch} />
+          <SaveSearch save={saveSearch} />
         </Show>
       }
       selecting={!!selected()}

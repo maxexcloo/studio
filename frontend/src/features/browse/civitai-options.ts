@@ -26,6 +26,10 @@ export const TYPES: Record<string, string> = {
 };
 /** Civitai's rating levels; accounts without uncensored models see PG and PG-13 only. */
 export const RATINGS: Record<string, string> = { 1: "PG", 2: "PG-13", 4: "R", 8: "X", 16: "XXX" };
+/** An item's rating by name: Civitai gives its level, or on older records a name of its own. */
+export const ratingName = (level: string) =>
+  RATINGS[level] ??
+  RATINGS[({ None: 1, Soft: 2, Mature: 4, X: 8 } as Record<string, number>)[level]!];
 
 // Civitai's model types in plain words; the rest read as Civitai names them.
 const TYPE_NAMES: Record<string, string> = {
@@ -178,6 +182,26 @@ export function listingPath(bases: string[]) {
   p.set("sort", isMedia() ? view.mediaSort : view.modelSort);
   p.set("period", period());
   return `/${view.tab}?${p}`;
+}
+
+/** What a saved search of the listing on screen is called: whose or what it is, then what narrows it. */
+export function listingName(mine: boolean) {
+  const tab = TABS.find((t) => t.value === view.tab)!.label;
+  const media = isMedia();
+  const sort = media ? view.mediaSort : view.modelSort;
+  return [
+    view.creator ? `${view.creator}'s ${tab}` : tab,
+    view.q && `"${view.q}"`,
+    ...(media ? [view.model?.name, view.version?.name, view.mediaTag?.name] : [view.tag]),
+    view.rating && RATINGS[view.rating],
+    ...(media ? [] : view.types.map((t) => TYPES[t])),
+    ...(view.bases.length ? view.bases : mine ? ["My Models"] : []),
+    sort !== (media ? "Most Reactions" : "Highest Rated") && sort,
+    period() !== (scoped() || !media ? "AllTime" : "Month") && PERIODS[period()],
+  ]
+    .filter(Boolean)
+    .join(" · ")
+    .slice(0, 80);
 }
 
 /** Opens a saved search's path in place of the current filters. */
