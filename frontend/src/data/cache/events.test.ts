@@ -264,11 +264,14 @@ test("a viewed mark reaches the item's own record but leaves lists as they were"
 test("media changes refresh gallery facets once they settle", () => {
   vi.useFakeTimers();
   const client = new QueryClient();
-  client.setQueryData(keys.facets({}), { aspects: [] });
+  client.setQueryData(keys.facets({ kind: "image" }), { aspects: [] });
+  client.setQueryData(keys.facets({ kind: "video" }), { aspects: [] });
   send(client, { payload: media(5, { title: "Marked" }), type: "media.marked" });
-  expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(false);
+  expect(client.getQueryState(keys.facets({ kind: "image" }))?.isInvalidated).toBe(false);
   vi.advanceTimersByTime(500).useRealTimers();
-  expect(client.getQueryState(keys.facets({}))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(keys.facets({ kind: "image" }))?.isInvalidated).toBe(true);
+  // A mark counts only among the item's own kind.
+  expect(client.getQueryState(keys.facets({ kind: "video" }))?.isInvalidated).toBe(false);
 });
 
 test("a saved collection refreshes its own media and the collection list, not other lists", () => {
