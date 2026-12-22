@@ -28,7 +28,8 @@ import { GalleryKeys } from "./keys";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { clearSelection, selecting, setSelecting } from "./selection-state";
-import { choices, transient, galleryPage, type Kind } from "./state";
+import { Skeleton } from "./skeleton";
+import { byDay, choices, columnsOf, transient, galleryPage, type Kind } from "./state";
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
@@ -167,7 +168,22 @@ export function Gallery(props: { kind: Kind }) {
           <Switch
             fallback={
               <Guard what="the gallery">
-                <Loading fallback={<LoadingState label="Loading Gallery" />}>
+                <Loading
+                  fallback={
+                    <Show
+                      when={c().view !== "review"}
+                      fallback={<LoadingState label="Loading Review" />}
+                    >
+                      <Skeleton
+                        columns={columnsOf(c())}
+                        days={byDay(c())}
+                        // Until the timeline says how many days there are, a gallery is taken to
+                        // be long enough for the scrubber.
+                        scrubber={byDay(c()) && (days()?.length ?? 4) > 3}
+                      />
+                    </Show>
+                  }
+                >
                   <Show when={pane()}>
                     {(el) => (
                       <Results
