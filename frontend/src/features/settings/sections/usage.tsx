@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
-import { count, dayLabel, resets } from "../../../lib/format";
+import { count, dayLabel, long, resets } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
@@ -33,13 +33,6 @@ const KINDS: Record<string, string> = {
   upscale: "Upscales",
   video: "Videos",
 };
-/** "2 h 5 min", "4 min" or "12 s". */
-function long(ms: number) {
-  const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
 
 const [sorting, setSorting] = persisted("settings-usage-sort", {
   by: "results" as Sort,
