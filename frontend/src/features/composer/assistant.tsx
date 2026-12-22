@@ -112,7 +112,7 @@ function Tools() {
         {(close) => (
           <div class={CHOICES}>
             <Choice on={review.first()} onClick={review.toggle}>
-              Review Prompt
+              Review Prompt First
             </Choice>
             <hr class="my-1 border-separator" />
             <Show when={me.data?.access.features?.promptAssistant}>

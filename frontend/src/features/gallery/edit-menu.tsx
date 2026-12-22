@@ -34,6 +34,35 @@ const VIDEO_EDITS = [
   ["Smooth Motion", "smooth", Waves],
 ] as const;
 
+/** The settings an image is edited with, as its Edit menu's rows: Model, where there are several. */
+export function useEditSettings() {
+  const choices = useItemChoices(),
+    models = useModels(),
+    media = useMediaModels();
+  return (): MenuItem[] => {
+    const editors = media.loaded("image").filter((x) => x.caps.edit);
+    const rows =
+      editors.length > 1
+        ? [
+            choice(
+              "Model",
+              <Icon of={FileCog} />,
+              [
+                { label: choices.editUnset(), value: "" },
+                ...byFamily(
+                  editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
+                  (x) => ({ label: x.name, value: x.id }),
+                ),
+              ],
+              choices.editChoice(),
+              choices.setEditModel,
+            ),
+          ]
+        : [];
+    return rows;
+  };
+}
+
 /**
  * An item's Edit menu. An image: Model; the change templates A–Z and Custom…; the assistant's
  * suggestions and Refresh; then the composer. A video: new versions of
@@ -51,7 +80,7 @@ export function useEditMenu(ctx: {
   referenceInComposer: (m: StoreMedia) => void;
 }) {
   const choices = useItemChoices(),
-    models = useModels(),
+    settings = useEditSettings(),
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
     saveFrame = useSaveFrame();
@@ -94,23 +123,7 @@ export function useEditMenu(ctx: {
         )
       : [];
     return [
-      ...(editors.length > 1
-        ? [
-            choice(
-              "Model",
-              icon(FileCog),
-              [
-                { label: choices.editUnset(), value: "" },
-                ...byFamily(
-                  editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
-                  (x) => ({ label: x.name, value: x.id }),
-                ),
-              ],
-              choices.editChoice(),
-              choices.setEditModel,
-            ),
-          ]
-        : []),
+      ...settings(),
       ...ideaSections(groups, ideas, {
         label: "Custom…",
         icon: icon(PenLine),

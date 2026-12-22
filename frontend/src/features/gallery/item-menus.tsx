@@ -23,9 +23,9 @@ import {
 import { askMask } from "../composer/mask-ask";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
-import { useEditMenu } from "./edit-menu";
+import { useEditMenu, useEditSettings } from "./edit-menu";
 import { useItemChoices, whileWriting, type Options, type useItemJobs } from "./item-jobs";
-import { useRecreateMenu } from "./recreate-menu";
+import { useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { GALLERIES, showSimilar, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
@@ -55,6 +55,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     writer = useAssistantModel(),
     review = useReviewFirst(),
     choices = useItemChoices(),
+    editing = useEditSettings(),
+    recreating = useRecreateSettings(),
     templates = useTemplates("change");
   const more = useMoreLikeThis();
   const compose = (fill: () => void) => {
@@ -85,6 +87,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       kind: m.kind,
       write: () => proposeChange(m, ask, model, context),
       run: (prompt) => again(m, { prompt, seed: m.settings.seed, enhance: "off" }),
+      settings: () => recreating(m),
     });
   };
   // An edit the assistant writes runs on the Edit menu's model, keeping the image; with Review
@@ -98,6 +101,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         write: () =>
           proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel(m) }),
         run: (prompt) => edit(m, prompt),
+        settings: editing,
       });
     void whileWriting(
       m.id,

@@ -26,6 +26,22 @@ import { allows, templateGroups } from "./template-menu";
 
 const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 
+/** The settings an item recreates with, as its Recreate menu's rows: Count, the item's own joining the quick choices. */
+export function useRecreateSettings() {
+  const choices = useItemChoices();
+  return (m: StoreMedia): MenuItem[] => [
+    choice(
+      "Count",
+      <Icon of={Hash} />,
+      [...new Set([...COUNTS, choices.count(m)])]
+        .sort((a, b) => a - b)
+        .map((n) => ({ label: String(n), value: n })),
+      choices.count(m),
+      (n) => choices.setCount(m, n),
+    ),
+  ];
+}
+
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
  * the assistant's suggestions and Refresh; then the runs (Run Again on any model, and Same
@@ -45,7 +61,7 @@ export function useRecreateMenu(ctx: {
 }) {
   const { again, rerun } = ctx.jobs;
   const me = useMe(),
-    choices = useItemChoices(),
+    recreating = useRecreateSettings(),
     review = useReviewFirst(),
     ai = useRecreateWithAI();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -61,20 +77,11 @@ export function useRecreateMenu(ctx: {
         )
       : [];
     const settings: MenuItem[] = [
-      // The item's own count joins the quick choices.
-      choice(
-        "Count",
-        icon(Hash),
-        [...new Set([...COUNTS, choices.count(m)])]
-          .sort((a, b) => a - b)
-          .map((n) => ({ label: String(n), value: n })),
-        choices.count(m),
-        (n) => choices.setCount(m, n),
-      ),
+      ...recreating(m),
       ...(ctx.writing()
         ? [
             {
-              label: "Review Prompt",
+              label: "Review Prompt First",
               icon: icon(ScanText),
               checked: review.first(),
               toggle: true,

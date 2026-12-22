@@ -13,7 +13,7 @@ test("A toggle keeps its menu open @shared", async ({ page, request }) => {
   await open(page, `/images/${id}`);
   await viewerReady(page);
   await viewerAction(page, "Animate");
-  const review = page.getByRole("menuitemcheckbox", { name: "Review Prompt", exact: true });
+  const review = page.getByRole("menuitemcheckbox", { name: "Review Prompt First", exact: true });
   const was = await review.getAttribute("aria-checked");
   await review.click();
   await expect(review).not.toHaveAttribute("aria-checked", was!);
