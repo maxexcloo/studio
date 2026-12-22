@@ -3108,9 +3108,9 @@ export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null;
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 
-export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "corners"?: StoreCorners; "density"?: StoreDensity; "motion"?: StoreMotion; "preset"?: StorePreset; "size"?: StoreSize; "trueBlack"?: boolean; "width"?: StoreWidth; };
+export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "density"?: StoreDensity; "motion"?: StoreMotion; "preset"?: StorePreset; "size"?: StoreSize; "width"?: StoreWidth; };
 
-export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
+export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "width"?: StoreWidth | null; };
 
 export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
@@ -3126,9 +3126,7 @@ export type StoreChatReadInput = { "at": number; "message": number; };
 
 export type StoreCollection = { "count": number; "id": string; "name": string; };
 
-export type StoreColourScheme = "auto" | "dark" | "light";
-
-export type StoreCorners = "round" | "soft" | "square" | "theme";
+export type StoreColourScheme = "auto" | "black" | "dark" | "light";
 
 export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
@@ -3170,7 +3168,7 @@ export type StoreMediaMarksInput = { "review"?: string | null; "viewed"?: boolea
 
 export type StoreModelPerformance = { "averageMs"?: number; "decodeTps"?: number; "errorRate": number; "kind": string; "loadMs"?: number; "medianMs"?: number; "model": string; "outputTokens": number; "p95Ms"?: number; "prefillTps"?: number; "promptTokens": number; "provider": StoreProvider; "samples": number; "ttftMs"?: number; };
 
-export type StoreMotion = "fast" | "off" | "relaxed" | "standard";
+export type StoreMotion = "fast" | "off" | "standard";
 
 export type StoreOwnerStats = { "accountId": number; "bytes": number; "images": number; "items": number; "name": string; "recent": StoreRecent; "removed"?: boolean; "videos": number; };
 

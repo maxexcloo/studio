@@ -87,11 +87,11 @@ test("Appearance saves the theme to the account at once", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Light", exact: true })).toBeChecked();
   await page.getByRole("radio", { name: "Dark", exact: true }).click({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  // True Black turns the dark page black and back.
-  const black = page.getByRole("switch", { name: "True Black", exact: true });
-  await black.click({ force: true });
+  // Black is the dark scheme on a black page.
+  await page.getByRole("radio", { name: "Black", exact: true }).click({ force: true });
   await expect(page.locator("html")).toHaveAttribute("data-black");
-  await black.click({ force: true });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("radio", { name: "Dark", exact: true }).click({ force: true });
   await expect(page.locator("html")).not.toHaveAttribute("data-black");
 });
 

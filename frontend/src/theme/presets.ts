@@ -1,9 +1,9 @@
-import { Monitor, Moon, Sun, type IconNode } from "lucide";
+import { Monitor, Moon, MoonStar, Sun, type IconNode } from "lucide";
 import { createEffect, createRoot, createSignal } from "solid-js";
 
 import type {
   StoreAccent,
-  StoreCorners,
+  StoreColourScheme,
   StoreDensity,
   StoreMotion,
   StorePreset,
@@ -25,27 +25,21 @@ export const PRESETS: { value: StorePreset; label: string; swatch: string }[] = 
     swatch: `linear-gradient(135deg, ${light} 0 38%, ${dark} 38% 72%, ${brand} 72%)`,
   } as { value: StorePreset; label: string; swatch: string };
 });
-/** Accents beside Theme, which keeps the preset's brand; presets.css holds their colours. */
+/** Accents by hue after Theme, which keeps the preset's brand; presets.css holds their colours. */
 export const ACCENTS: { value: StoreAccent; label: string }[] = [
   { value: "studio", label: "Theme" },
-  { value: "blue", label: "Blue" },
-  { value: "cyan", label: "Cyan" },
-  { value: "grape", label: "Grape" },
-  { value: "green", label: "Green" },
-  { value: "orange", label: "Orange" },
-  { value: "pink", label: "Pink" },
   { value: "red", label: "Red" },
+  { value: "orange", label: "Orange" },
+  { value: "green", label: "Green" },
   { value: "teal", label: "Teal" },
+  { value: "cyan", label: "Cyan" },
+  { value: "blue", label: "Blue" },
   { value: "violet", label: "Violet" },
+  { value: "grape", label: "Grape" },
+  { value: "pink", label: "Pink" },
 ];
-export const CORNERS: { value: StoreCorners; label: string }[] = [
-  { value: "theme", label: "Theme" },
-  { value: "square", label: "Square" },
-  { value: "soft", label: "Soft" },
-  { value: "round", label: "Round" },
-];
-export const DENSITIES: { value: StoreDensity; label: string }[] = [
-  { value: "theme", label: "Theme" },
+/** Density's choices; unset, it is `theme`, the preset's own. */
+export const DENSITIES: { value: Exclude<StoreDensity, "theme">; label: string }[] = [
   { value: "compact", label: "Compact" },
   { value: "standard", label: "Standard" },
   { value: "comfortable", label: "Roomy" },
@@ -54,7 +48,6 @@ export const MOTIONS: { value: StoreMotion; label: string }[] = [
   { value: "off", label: "Off" },
   { value: "fast", label: "Fast" },
   { value: "standard", label: "Standard" },
-  { value: "relaxed", label: "Relaxed" },
 ];
 export const SIZES: { value: StoreSize; label: string }[] = [
   { value: "small", label: "Small" },
@@ -62,18 +55,16 @@ export const SIZES: { value: StoreSize; label: string }[] = [
   { value: "large", label: "Large" },
 ];
 export const WIDTHS: { value: StoreWidth; label: string }[] = [
-  { value: "full", label: "Full Width" },
-  { value: "fixed", label: "Fixed Width" },
+  { value: "full", label: "Full" },
+  { value: "fixed", label: "Fixed" },
 ];
 export type Theme = {
   accent: StoreAccent;
-  corners: StoreCorners;
   density: StoreDensity;
-  mode: "auto" | "light" | "dark";
+  mode: StoreColourScheme;
   motion: StoreMotion;
   preset: StorePreset;
   size: StoreSize;
-  trueBlack: boolean;
   width: StoreWidth;
 };
 /** The colour schemes, in one order wherever they are offered. */
@@ -81,6 +72,7 @@ export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = 
   { value: "auto", label: "System", icon: Monitor },
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },
+  { value: "black", label: "Black", icon: MoonStar },
 ];
 /**
  * The account's theme, which Studio keeps; this device's copy for each account only tells index.html
@@ -88,13 +80,11 @@ export const MODES: { value: Theme["mode"]; label: string; icon: IconNode }[] = 
  */
 export const [theme, paintTheme] = persisted<Theme>("theme", {
   accent: "studio",
-  corners: "theme",
   density: "theme",
   mode: "auto",
   motion: "standard",
   preset: "studio",
   size: "standard",
-  trueBlack: false,
   width: "full",
 });
 
@@ -106,13 +96,13 @@ export const tileGap = () => ({ theme: 6, compact: 4, standard: 6, comfortable: 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const [prefersDark, setPrefersDark] = createSignal(systemDark.matches);
 systemDark.addEventListener("change", () => setPrefersDark(systemDark.matches));
-const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode === "dark");
+const dark = () => (theme.mode === "auto" ? prefersDark() : theme.mode !== "light");
 
 /** Keeps the root's theme attributes in step; index.html sets them before first paint. */
 createRoot(() => {
   const root = document.documentElement;
   createEffect(
-    () => [dark(), theme.preset, theme.trueBlack] as const,
+    () => [dark(), theme.preset, theme.mode === "black"] as const,
     ([on, preset, black]) => {
       root.dataset.theme = on ? "dark" : "light";
       root.classList.toggle("dark", on);
@@ -126,7 +116,6 @@ createRoot(() => {
   createEffect(
     () => ({
       accent: theme.accent,
-      corners: theme.corners,
       density: theme.density,
       motion: theme.motion,
       size: theme.size,

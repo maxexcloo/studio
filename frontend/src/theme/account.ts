@@ -12,13 +12,11 @@ export function useThemeSync() {
       const a = preferences.data?.appearance;
       return {
         accent: a?.accent ?? "studio",
-        corners: a?.corners ?? "theme",
         density: a?.density ?? "theme",
         mode: a?.colourScheme ?? "auto",
         motion: a?.motion ?? "standard",
         preset: a?.preset ?? "studio",
         size: a?.size ?? "standard",
-        trueBlack: a?.trueBlack ?? false,
         width: a?.width ?? "full",
       };
     },

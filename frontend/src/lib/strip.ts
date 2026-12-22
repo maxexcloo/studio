@@ -28,7 +28,7 @@ export function springAt(from: Motion, to: number, s: Spring, t: number): Motion
   };
 }
 
-/** The same spring taking `scale` times as long, for Animations set to Fast or Relaxed. */
+/** The same spring taking `scale` times as long, for Animations set to Fast. */
 export const paced = (s: Spring, scale: number): Spring => ({
   stiffness: s.stiffness / scale ** 2,
   damping: s.damping / scale,
