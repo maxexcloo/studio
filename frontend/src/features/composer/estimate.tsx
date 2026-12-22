@@ -16,7 +16,8 @@ export function Estimate(props: {
     if (!e) return "";
     const c = draft().compare,
       n = c ? variantCount(c) : 1,
-      s = (e.seconds ?? 0) * n;
+      // The run's own time, after what is ahead of it.
+      s = e.seconds ? e.seconds * n + (e.wait ?? 0) : 0;
     return [
       s && `≈ ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`,
       e.credits && `${e.credits * n} Credits`,

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"time"
@@ -89,8 +90,8 @@ func (s *Store) RecentTimings(ctx context.Context, account int64, kind string, p
 	})
 }
 
-// ExpectedSeconds averages recent run times, each scaled by how many more steps and seconds of
-// video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
+// ExpectedSeconds averages recent run times, each scaled by how many more steps, pixels and seconds
+// of video the request asks for. Results are not scaled: a model makes a batch in parallel lanes,
 // and Radiance's card does not say how many.
 func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, bool) {
 	want := workload(request)
@@ -109,7 +110,39 @@ func ExpectedSeconds(request json.RawMessage, history []JobTiming) (float64, boo
 	return seconds, len(history) > 0 && !math.IsInf(seconds, 0) && !math.IsNaN(seconds)
 }
 
-// workload reads the positive, finite work settings a request names.
+// Ahead lists the local work a new job of the account's own waits behind: what is running, then its
+// waiting work in the order it starts. Cloud work runs beside the rest, and Dream's waiting work
+// starts after a person's.
+func (s *Store) Ahead(ctx context.Context, account int64) ([]Job, error) {
+	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND provider IS NOT ?
+		AND (status='running' OR status='queued' AND origin IS NOT 'dream') ORDER BY status='queued',queue_position,id`,
+		account, ProviderCloud)
+}
+
+// ExpectedTotal totals the expected run time of the jobs whose time is known, and reports whether
+// every job's is.
+func (s *Store) ExpectedTotal(ctx context.Context, account int64, jobs []Job) (float64, bool, error) {
+	history := map[[3]string][]JobTiming{}
+	total, known := 0.0, true
+	for _, job := range jobs {
+		key := [3]string{job.Kind, string(job.Provider), job.Model}
+		if _, ok := history[key]; !ok {
+			timings, err := s.RecentTimings(ctx, account, job.Kind, job.Provider, job.Model)
+			if err != nil {
+				return 0, false, err
+			}
+			history[key] = timings
+		}
+		seconds, ok := ExpectedSeconds(job.Request, history[key])
+		if ok {
+			total += seconds
+		}
+		known = known && ok
+	}
+	return total, known, nil
+}
+
+// workload reads the positive, finite work settings a request names, its size as pixels.
 func workload(raw json.RawMessage) map[string]float64 {
 	var request map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &request)
@@ -124,6 +157,12 @@ func workload(raw json.RawMessage) map[string]float64 {
 		if value > 0 && !math.IsInf(value, 0) {
 			work[key] = value
 		}
+	}
+	var size string
+	_ = json.Unmarshal(request["size"], &size)
+	var width, height int
+	if _, _ = fmt.Sscanf(size, "%dx%d", &width, &height); width > 0 && height > 0 {
+		work["pixels"] = float64(width * height)
 	}
 	return work
 }

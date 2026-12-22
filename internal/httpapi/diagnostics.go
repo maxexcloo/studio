@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"math"
 	"net/http"
 	"runtime"
 	"slices"
@@ -201,11 +202,25 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	}
 	result := struct {
 		Seconds *float64 `json:"seconds,omitempty"`
-		Samples int      `json:"samples"`
-		Credits int      `json:"credits,omitempty"`
+		// Wait is how long the account's work ahead of the job is expected to run.
+		Wait    float64 `json:"wait,omitempty"`
+		Samples int     `json:"samples"`
+		Credits int     `json:"credits,omitempty"`
 	}{Samples: len(history), Credits: a.Queue.Credits(job) * repeat}
 	if seconds, ok := store.ExpectedSeconds(job.Request, history); ok {
 		result.Seconds = &seconds
+	}
+	// Cloud work runs beside the rest; local work waits behind what is running or queued.
+	if job.Provider != store.ProviderCloud {
+		ahead, err := a.DB.Ahead(r.Context(), session.Account.ID)
+		if !lookup(w, err) {
+			return
+		}
+		wait, _, err := a.DB.ExpectedTotal(r.Context(), session.Account.ID, ahead)
+		if !lookup(w, err) {
+			return
+		}
+		result.Wait = math.Round(wait)
 	}
 	plugin.JSON(w, 200, result)
 }
