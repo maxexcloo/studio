@@ -1,0 +1,72 @@
+{
+  "rewrite": [
+    {
+      "name": "cabin",
+      "prompt": "a cosy cabin in snow at night",
+      "keep": ["cabin", "snow", "night"],
+      "before": "Here is the rewritten prompt: {\"text\": \"A cosy cottage by a grey lake at dusk.\"}",
+      "beforeFails": ["dropped", "spelling"],
+      "after": "{\"text\": \"A cozy wooden cabin half-buried in fresh snow at night, warm amber light spilling from its small square windows, smoke curling from the stone chimney, snow-laden pines around it under a clear starry sky.\"}"
+    },
+    {
+      "name": "bakery sign",
+      "prompt": "a bakery storefront with a sign reading \"Fresh Bread Daily\"",
+      "keep": ["bakery", "sign"],
+      "before": "{\"text\": \"A narrow corner bakery storefront in the morning with a hand-painted sign promising fresh bread every day, loaves stacked in the window.\"}",
+      "beforeFails": ["quote"],
+      "after": "<think>Keep the sign's words as they are.</think>```json\n{\"text\": \"A narrow corner bakery storefront in the morning, a hand-painted wooden sign above the door reading \\\"Fresh Bread Daily\\\", loaves and pastries stacked in the window, a chalk menu board by the entrance and soft early light on the brick facade.\"}\n```"
+    },
+    {
+      "name": "detailed fox",
+      "prompt": "A red fox standing alert in a wildflower meadow at golden hour, its thick russet coat lit from behind, tall grasses and yellow buttercups around it, soft hills fading into haze in the distance, shot on a 200mm lens.",
+      "keep": ["red fox", "meadow", "golden hour", "200mm"],
+      "maxWords": 60,
+      "before": "A red fox standing alert in a wildflower meadow at golden hour.",
+      "beforeFails": ["unreadable"],
+      "after": "{\"text\": \"A red fox stands alert in a wildflower meadow at golden hour, its thick russet coat rim-lit from behind, tall grasses and yellow buttercups around it and soft hills fading into haze, shot on a 200mm lens.\"}"
+    }
+  ],
+  "negative": [
+    {
+      "name": "portrait",
+      "prompt": "studio portrait of an elderly fisherman in a yellow raincoat, soft window light",
+      "avoid": ["fisherman", "raincoat", "window light"],
+      "include": ["blurry"],
+      "before": "{\"text\": \"The image should not be blurry, and the fisherman should not wear a raincoat that looks fake.\"}",
+      "beforeFails": ["subject", "list"],
+      "after": "{\"text\": \"blurry, out of focus, distorted hands, extra fingers, plastic skin, harsh flash, oversaturated colors, watermark, text\"}"
+    },
+    {
+      "name": "illustration",
+      "prompt": "flat vector illustration of a lighthouse on a cliff, limited palette",
+      "avoid": ["lighthouse", "vector", "cliff"],
+      "include": ["photorealistic"],
+      "before": "{\"text\": \"\"}",
+      "beforeFails": ["unreadable"],
+      "after": "```\n{\"text\": \"photorealistic, 3d render, gradients, noisy texture, cluttered background, muddy colors, signature\"}\n```"
+    }
+  ],
+  "loras": [
+    {
+      "name": "film grain",
+      "prompt": "35mm film photo of a diner at night, heavy grain",
+      "candidates": ["film-grain", "watercolor-wash", "neon-city", "pixel-art", "anime-lines"],
+      "expected": ["film-grain"],
+      "forbidden": ["watercolor-wash", "pixel-art", "anime-lines"],
+      "strengths": {"film-grain": 0.65},
+      "before": "{\"loras\": [{\"name\": \"Film Grain\", \"strength\": 0.8, \"reason\": \"Adds grain.\"}, {\"name\": \"pixel-art\", \"strength\": 0.6, \"reason\": \"Retro.\"}]}",
+      "beforeFails": ["missing", "forbidden"],
+      "after": "{\"loras\": [{\"name\": \"film-grain\", \"strength\": 0.8, \"reason\": \"Adds the analogue grain the prompt asks for.\"}, {\"name\": \"film-grain\", \"strength\": 1, \"reason\": \"Again.\"}, {\"name\": \"neon-city\", \"strength\": 7, \"reason\": \"Suits the diner's signs at night.\"}]}"
+    },
+    {
+      "name": "nothing fits",
+      "prompt": "a plain product photo of a white mug on a white table",
+      "candidates": ["film-grain", "watercolor-wash", "neon-city", "pixel-art", "anime-lines"],
+      "expected": [],
+      "forbidden": ["film-grain", "watercolor-wash", "neon-city", "pixel-art", "anime-lines"],
+      "before": "I would not pick any of these.",
+      "beforeFails": ["unreadable"],
+      "after": "<think>None of these help a plain product photo.</think>{\"loras\": []}"
+    }
+  ]
+}
