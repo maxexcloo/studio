@@ -156,6 +156,7 @@ export function useAnimateMenu(
               action: "Animate",
               placeholder: "What should happen, like “she turns and smiles”",
               long: true,
+              enter: true,
               run: (t) => animating.motion(m, t),
             }),
         },

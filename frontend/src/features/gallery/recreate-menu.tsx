@@ -94,6 +94,7 @@ export function useRecreateMenu(ctx: {
           action: "Recreate",
           placeholder: "Make it night, keep the framing",
           long: true,
+          enter: true,
           run: (change) => ctx.change(m, { change }),
         }),
     };

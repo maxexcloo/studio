@@ -68,7 +68,12 @@ export function useAttachments(
           );
         upload.mutate([file]).then(
           (r) => {
-            if (!r?.[0]?.media) toast.error(r?.[0]?.error || `${file.name} couldn't be uploaded.`);
+            if (!r?.[0]?.media)
+              toast.error(
+                r?.[0]?.error
+                  ? `${file.name}: ${r[0].error}`
+                  : `${file.name} couldn't be uploaded.`,
+              );
             settle(r?.[0]?.media?.id);
           },
           () => settle(),

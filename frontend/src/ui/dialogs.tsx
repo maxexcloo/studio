@@ -3,6 +3,7 @@
 // one thing and hands it to the action that asked.
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
+import { touchOnly } from "../lib/viewport";
 import { Button } from "./button";
 import { Checkbox } from "./checkbox";
 import { Confirm } from "./confirm";
@@ -18,6 +19,8 @@ type Ask = {
   placeholder?: string;
   initial?: string;
   long?: boolean;
+  /** Enter sends a long text and Shift+Enter makes a new line, where there is a keyboard. */
+  enter?: boolean;
   hint?: string;
   /** The text may be left empty, as clearing it is the answer. */
   optional?: boolean;
@@ -219,6 +222,12 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
             onChange={setText}
             placeholder={props.ask.placeholder}
             rows={3}
+            onKeyDown={(e) => {
+              if (!props.ask.enter || touchOnly) return;
+              if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+              e.preventDefault();
+              (e.target as HTMLTextAreaElement).form!.requestSubmit();
+            }}
           />
         </Show>
         <Show when={refused()}>

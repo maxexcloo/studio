@@ -4,7 +4,7 @@ import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
+import { desktop, touchOnly } from "../../lib/viewport";
 import {
   type ChatChange,
   createChat,
@@ -30,7 +30,6 @@ import { ChatModelChip } from "./model-chip";
 import { ChatSettingsChip } from "./settings-chip";
 
 export type Failure = { message: string; retry: () => void };
-const touch = matchMedia("(pointer: coarse)");
 
 /**
  * The message box: grows in place above the keyboard. While the model replies, Stop joins Send,
@@ -172,7 +171,7 @@ export function Composer(props: {
   createEffect(
     () => props.id,
     () => {
-      if (!touch.matches) focus(box);
+      if (!touchOnly) focus(box);
     },
   );
   const keyDown = (e: KeyboardEvent) => {
@@ -187,7 +186,7 @@ export function Composer(props: {
         askEdit(last.id);
       }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch.matches) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touchOnly) {
       e.preventDefault();
       void send(e.altKey && replying());
     }

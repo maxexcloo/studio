@@ -116,6 +116,7 @@ export function useEditMenu(ctx: {
             action: "Edit",
             placeholder: "Make it night, keep the framing",
             long: true,
+            enter: true,
             run: (change) => ctx.change(m, { change }),
           }),
       }),

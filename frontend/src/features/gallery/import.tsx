@@ -23,7 +23,7 @@ export function useImport(kind: () => Kind) {
   const done = (failed: string[]) => {
     if (failed.length)
       toast.error(
-        `${failed.length === 1 ? failed[0] : `${failed.length} files`} couldn't be imported.`,
+        failed.length === 1 ? failed[0]! : `${failed.length} files couldn't be imported.`,
       );
     setTransient(kind(), {});
     choose(kind(), { view: "uploads" });
@@ -34,7 +34,7 @@ export function useImport(kind: () => Kind) {
     for (const file of list) {
       try {
         const results = await upload.mutate([file]);
-        if (results?.[0]?.error) failed.push(file.name);
+        if (results?.[0]?.error) failed.push(`${file.name}: ${results[0].error}`);
       } catch {
         // The request itself failed, which the default notification reports; the rest would too.
         return;

@@ -1,18 +1,15 @@
 import { CircleMinus, WandSparkles } from "lucide";
-import { createSignal, flush, For, Show } from "solid-js";
+import { flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { undoable } from "../../lib/undo";
-import { touchOnly } from "../../lib/viewport";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
+import { askText } from "../../ui/dialogs";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { DialogFooter, Modal } from "../../ui/modal";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
-import { TextArea } from "../../ui/text-field";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, draftContext, Ideas, Suggested, Templates } from "./assistant-parts";
 import { draft, updateDraft } from "./draft";
@@ -37,8 +34,6 @@ function Tools() {
   const review = useReviewFirst();
   const current = gen.current;
   const model = useAssistantModel();
-  const [custom, setCustom] = createSignal(false);
-  const [change, setChange] = createSignal("");
   const mode = () =>
     current()?.caps.kind === "video" ? undefined : draft().references.length ? "edit" : "recreate";
   const input = (action: string, extra: Partial<ChatAssistantInputInput> = {}) => ({
@@ -152,7 +147,15 @@ function Tools() {
               <Choice
                 onClick={() => {
                   close();
-                  setCustom(true);
+                  askText({
+                    title: "Custom",
+                    label: "Change",
+                    action: "Change Prompt",
+                    placeholder: "Make it a winter scene at dusk",
+                    long: true,
+                    enter: true,
+                    run: (change) => void askChange({ change }),
+                  });
                 }}
               >
                 Custom…
@@ -163,46 +166,6 @@ function Tools() {
           </div>
         )}
       </PickerChip>
-      <Modal
-        open={custom()}
-        onOpenChange={setCustom}
-        title="Custom"
-        size="md"
-        footer={
-          <DialogFooter>
-            <Button variant="tertiary" onClick={() => setCustom(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" form="custom-change-form" disabled={!change().trim()}>
-              Change Prompt
-            </Button>
-          </DialogFooter>
-        }
-      >
-        <form
-          id="custom-change-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setCustom(false);
-            void askChange({ change: change() });
-            setChange("");
-          }}
-        >
-          <TextArea
-            label="Change"
-            value={change()}
-            onChange={setChange}
-            placeholder="Make it a winter scene at dusk"
-            rows={3}
-            // Enter sends and Shift+Enter makes a new line, where there is a keyboard.
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.shiftKey || e.isComposing || touchOnly) return;
-              e.preventDefault();
-              if (change().trim()) (e.target as HTMLTextAreaElement).form!.requestSubmit();
-            }}
-          />
-        </form>
-      </Modal>
     </>
   );
 }
