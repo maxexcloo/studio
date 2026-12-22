@@ -218,7 +218,7 @@ export function ViewerChrome(props: {
             <div
               class={[
                 "relative flex w-full py-1",
-                desktop() ? (roomyBar() ? "px-36" : "px-14") : "px-1",
+                desktop() ? (roomyBar() ? "px-42" : "px-14") : "px-1",
               ]}
             >
               <Show when={desktop() && props.opened && !comparing(it())}>

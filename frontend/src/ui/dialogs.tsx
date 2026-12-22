@@ -73,7 +73,11 @@ export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
       action,
       options: rows
         .filter((r) => r.onSelect && !r.disabled)
-        .map((r) => ({ label: r.label, section: r.section, run: r.onSelect! })),
+        .map((r) => ({
+          label: r.hint ? `${r.label} · ${r.hint}` : r.label,
+          section: r.section,
+          run: r.onSelect!,
+        })),
     }),
 });
 

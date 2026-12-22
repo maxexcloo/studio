@@ -7,7 +7,7 @@ import { Guard } from "../../ui/guard";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
-import { draft, type Kind } from "./draft";
+import { composer, draft, type Kind } from "./draft";
 import { FieldClear } from "./field-clear";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
 import { usePromptText } from "./submit";
@@ -94,7 +94,9 @@ export function ComposerDrawer(props: {
             class="flex shrink-0 items-center gap-1 border-t border-separator pt-2"
             onMouseDown={(e) => e.currentTarget.contains(e.target as Node) && e.preventDefault()}
           >
-            <AssistantChip />
+            <Show when={composer.kind !== "audio"}>
+              <AssistantChip />
+            </Show>
             <PromptTools />
             <span class="flex-1" />
             <FieldClear label="Prompt" value={draft().prompt} onChange={changePrompt} />

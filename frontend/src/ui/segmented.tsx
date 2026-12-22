@@ -22,7 +22,8 @@ export function Segmented<T extends string>(props: {
   class?: string;
   href?: (v: T) => string;
 }) {
-  const TAB = "tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5";
+  const TAB =
+    "tabs__tab w-auto min-w-0 flex-auto gap-1.5 px-3 max-md:px-1.5 pointer-coarse:min-w-11";
   const LABEL = "inline-flex cursor-[inherit] items-center gap-1.5 whitespace-nowrap";
   const list = (item: (o: () => Option<T>) => JSX.Element) => (
     <div class="tabs__list w-full! min-w-0!" data-orientation="horizontal">
