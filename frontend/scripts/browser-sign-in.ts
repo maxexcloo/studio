@@ -1,12 +1,12 @@
-// Signs agent-browser in to live Studio as this checkout's Git user (`git config user.email`),
-// with no passkey. Pocket ID mints a one-time access token inside its pod through kubectl
+// Signs agent-browser in to live Studio as the account with the email given, or else this
+// checkout's Git user (`git config user.email`), with no passkey. Pocket ID mints a one-time access token inside its pod through kubectl
 // exec; this process exchanges it for a Pocket ID session, lets a private agent-browser
 // session complete Studio's normal OIDC sign-in with it (confirming Pocket ID's prompt), keeps
 // only Studio's cookies, then signs the Pocket ID session out. Tokens and cookies go only into
 // private files and are never printed. Each sign-in gets its own file, which
 // `mise run browser-sign-out <file>` signs out and deletes once the agent is done.
 //
-//   mise run browser-sign-in
+//   mise run browser-sign-in [email]
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -62,7 +62,8 @@ function cookie(header: string, domain: string): Cookie {
   };
 }
 
-const email = execFileSync("git", ["config", "user.email"], { encoding: "utf8" }).trim();
+const email =
+  process.argv[2] || execFileSync("git", ["config", "user.email"], { encoding: "utf8" }).trim();
 const config = run("kubectl", [
   "get",
   "configmap",
