@@ -3,7 +3,6 @@ import { GalleryHorizontal, Info, Maximize, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide } from "../../lib/viewport";
 import { modelName } from "../../queries/models";
@@ -151,7 +150,6 @@ export function ViewerChrome(props: {
                 <Upscales item={it()} placement="bottom-end" />
                 <ActionButton
                   label="Thumbnails"
-                  keys={SHORTCUTS.Viewer.strip.keys}
                   on={props.strip}
                   class="aria-pressed:bg-on-media/15"
                   onClick={() => props.onStrip()}
@@ -161,17 +159,12 @@ export function ViewerChrome(props: {
               </Show>
             }
           >
-            <ActionButton
-              label="Full Screen"
-              keys={SHORTCUTS.Viewer.alone.keys}
-              onClick={() => props.onFullScreen()}
-            >
+            <ActionButton label="Full Screen" onClick={() => props.onFullScreen()}>
               <Icon of={Maximize} />
             </ActionButton>
           </Show>
           <ActionButton
             label="Details"
-            keys={SHORTCUTS.Viewer.details.keys}
             on={desktop() ? props.wide : undefined}
             class="aria-pressed:bg-on-media/15"
             onClick={() => props.onDetails()}
@@ -204,6 +197,7 @@ export function ViewerChrome(props: {
                       // Sound on also plays a video autoplay held back.
                       if (!muted) void v.play().catch(() => {});
                     }}
+                    keys={SHORTCUTS.Viewer.play.keys}
                     class="pointer-events-auto right-3 bottom-8"
                   />
                 </div>
@@ -240,7 +234,6 @@ export function ViewerChrome(props: {
                 <div class="absolute inset-y-0 left-1 flex items-center">
                   <ActionButton
                     label="Thumbnails"
-                    keys={SHORTCUTS.Viewer.strip.keys}
                     on={props.strip}
                     class="aria-pressed:bg-on-media/15"
                     onClick={() => props.onStrip()}
