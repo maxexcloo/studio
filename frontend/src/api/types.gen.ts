@@ -201,7 +201,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Record<string, string> | null;
+    response: { "directory": string; "name": string; };
     transport: "json";
   };
   "DELETE /api/plugins/library/fleet/models/{name}": {

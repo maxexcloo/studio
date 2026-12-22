@@ -171,12 +171,6 @@ func named(why, name string) string {
 	return loadingLine(name)
 }
 
-// modelName names a Radiance model as /api/models and the picker do: its card's display name, then
-// the Library's, then its ID read as words.
-func modelName(m radiance.Model, names map[string]string) string {
-	return cmp.Or(m.Metadata.Name, names[m.ID], radiance.ModelName(m.ID))
-}
-
 // modelName names the Radiance model id as the picker does, or by its ID read as words when
 // Radiance or the Library can't say.
 func (s *service) modelName(ctx context.Context, id string) string {
@@ -190,7 +184,7 @@ func (s *service) modelName(ctx context.Context, id string) string {
 		}
 	}
 	names, _ := library.ModelNames(ctx, s.Store)
-	return modelName(model, names)
+	return library.ModelName(model, names[model.ID])
 }
 
 // wait shows on the conversation what its reply waits for, or clears it.

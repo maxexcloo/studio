@@ -1,7 +1,6 @@
 package library
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -104,35 +103,26 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 	case http.MethodDelete:
 		version, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
-		// A LoRA's file goes with its record, or it would be listed again as an unsaved row,
-		// which has no record version.
-		lora := kind == "loras" && owner == 0 && l.Agent != nil
-		if err != nil || version < 0 || version == 0 && !lora {
+		if err != nil || version <= 0 {
 			plugin.Problem(w, 400, "Provide the record version")
 			return
 		}
 		e := Entry{Owner: owner, Kind: kind, ID: id, Version: version}
-		if version > 0 {
-			err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-				err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
-					AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
-				if errors.Is(err, sql.ErrNoRows) {
-					return errConflict
-				}
-				return err
-			})
-			if !plugin.Respond(w, err, notFound) {
-				return
+		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+			err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
+				AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				return errConflict
 			}
+			return err
+		})
+		if !plugin.Respond(w, err, notFound) {
+			return
 		}
-		if lora {
-			name := id + ".safetensors"
+		// A LoRA's file goes with its record, or it would be listed again as an unsaved row.
+		if kind == "loras" && owner == 0 && l.Agent != nil {
 			var missing *agent.Error
-			if err = l.Agent.Remove(ctx, "loras", name); err == nil {
-				for _, account := range l.administrators(ctx) {
-					l.Publish(account, "file.removed", map[string]string{"directory": "loras", "name": name})
-				}
-			} else if errors.As(err, &missing) && missing.Status == 404 {
+			if err = l.dropFile(ctx, "loras", id+".safetensors"); errors.As(err, &missing) && missing.Status == 404 {
 				err = nil
 			}
 		}
@@ -166,7 +156,7 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 		if m.Member || records[m.ID].Uncensored && !a.Access.Features["uncensoredModels"] {
 			continue
 		}
-		out = append(out, summary{Model: m.Card, Name: cmp.Or(m.Metadata.Name, records[m.ID].Name, radiance.ModelName(m.ID))})
+		out = append(out, summary{Model: m.Card, Name: ModelName(m, records[m.ID].Name)})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": out})
 }

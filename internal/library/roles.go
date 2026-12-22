@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -271,6 +272,12 @@ func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, model
 }
 
 // ModelNames are the names the Library's shared model records give Radiance models, by model ID.
+// ModelName names a Radiance model as /api/models and the pickers do: its card's display name,
+// then the Library record's (saved, from ModelNames), then its ID read as words.
+func ModelName(m radiance.Model, saved string) string {
+	return cmp.Or(m.Metadata.Name, saved, radiance.ModelName(m.ID))
+}
+
 func ModelNames(ctx context.Context, db *store.Store) (map[string]string, error) {
 	names := map[string]string{}
 	err := db.Read(ctx, func(tx *sql.Tx) error {

@@ -58,7 +58,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if model.Member {
 			continue
 		}
-		name := cmp.Or(model.Metadata.Name, names[model.ID], radiance.ModelName(model.ID))
+		name := library.ModelName(model, names[model.ID])
 		var familyName string
 		if model.Metadata.FamilyName != "" {
 			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))

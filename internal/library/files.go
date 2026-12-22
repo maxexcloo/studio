@@ -180,15 +180,23 @@ func (l library) removeFile(w http.ResponseWriter, r *http.Request, a store.Acco
 		return
 	}
 	directory, name := r.PathValue("directory"), r.PathValue("name")
-	if err := l.Agent.Remove(r.Context(), directory, name); err != nil {
+	if err := l.dropFile(r.Context(), directory, name); err != nil {
 		plugin.DownloadFailed(w, err)
 		return
 	}
+	plugin.JSON(w, 200, map[string]string{"directory": directory, "name": name})
+}
+
+// dropFile removes a file beside Radiance and tells every administrator it went.
+func (l library) dropFile(ctx context.Context, directory, name string) error {
+	if err := l.Agent.Remove(ctx, directory, name); err != nil {
+		return err
+	}
 	removed := map[string]string{"directory": directory, "name": name}
-	for _, id := range l.administrators(r.Context()) {
+	for _, id := range l.administrators(ctx) {
 		l.Publish(id, "file.removed", removed)
 	}
-	plugin.JSON(w, 200, removed)
+	return nil
 }
 
 // cancelDownload stops a download in flight, or clears a finished one from the list.

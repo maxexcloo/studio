@@ -81,7 +81,7 @@ func HoldReason(client *radiance.Client, model string) func(context.Context) str
 		for _, m := range rows {
 			switch m.State {
 			case "loading":
-				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, m.ID) + loadDetail(m.LoadProgress)
+				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, radiance.ModelName(m.ID)) + loadDetail(m.LoadProgress)
 			case "waiting":
 				return WaitingForMemory
 			case "failed":
@@ -159,7 +159,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	reporter.Submitted()
 	ctx = radiance.WithLoading(ctx, func(loading string) {
 		reporter.Loading(loading)
-		_ = reporter.hold("Loading " + cmp.Or(cards[loading].Metadata.Name, loading))
+		_ = reporter.hold("Loading " + cmp.Or(cards[loading].Metadata.Name, radiance.ModelName(loading)))
 	})
 	defer reporter.watchHold(ctx, stop, HoldReason(p.client, model))()
 	first := time.Now()
