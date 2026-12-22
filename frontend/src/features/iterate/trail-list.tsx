@@ -63,7 +63,7 @@ const [shown, setShown] = persisted("iterate-list", { sort: "", ...NO_FILTERS })
 
 /**
  * A trail's menu, shared by its row (which adds Select at the top and Pin) and the open trail's
- * header, ordered as Chat's: Select, organising, the gallery, then Delete. All but Select and Delete
+ * header, ordered as Chat's: Select, the gallery, organising, then Delete. All but Select and Delete
  * wait for the trail's first result; Delete waits for a step being written, which can't be stopped
  * before it has a job.
  */
@@ -83,6 +83,16 @@ export function useTrailMenu() {
               setSelecting(true);
             },
           },
+        ]
+      : []),
+    {
+      label: "Show in Gallery",
+      icon: <Icon of={Images} />,
+      disabled: !t.first,
+      onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
+    },
+    ...(row
+      ? [
           {
             label: t.pinned ? "Unpin" : "Pin",
             divider: true,
@@ -94,6 +104,7 @@ export function useTrailMenu() {
       : []),
     {
       label: "Rename…",
+      divider: !row,
       icon: <Icon of={Pencil} />,
       disabled: !t.first,
       onSelect: () =>
@@ -104,13 +115,6 @@ export function useTrailMenu() {
           initial: t.name,
           run: (title) => rename.mutate({ id: t.first!, title }),
         }),
-    },
-    {
-      label: "Show in Gallery",
-      divider: true,
-      icon: <Icon of={Images} />,
-      disabled: !t.first,
-      onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
     },
     {
       label: "Delete",
