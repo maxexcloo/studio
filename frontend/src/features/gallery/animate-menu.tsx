@@ -120,7 +120,7 @@ export function useAnimateMenu(
               "Model",
               <Icon of={FileCog} />,
               [
-                { label: "Automatic", value: "" },
+                { label: choices.videoUnset(), value: "" },
                 ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
               ],
               choices.videoChoice(),

@@ -98,7 +98,7 @@ export function useEditMenu(ctx: {
               "Model",
               icon(FileCog),
               [
-                { label: "Automatic", value: "" },
+                { label: choices.editUnset(), value: "" },
                 ...byFamily(
                   editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
                   (x) => ({ label: x.name, value: x.id }),

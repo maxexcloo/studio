@@ -14,12 +14,19 @@ import { ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import { type MediaModel, useCloudModels, useMediaModels, useModels } from "../../queries/models";
+import {
+  type MediaModel,
+  modelName,
+  useCloudModels,
+  useMediaModels,
+  useModels,
+} from "../../queries/models";
 import {
   hasPlugin,
   useMe,
   usePreferences,
   useSavePreferences,
+  useStudioDefaults,
   useWorkDefaults,
 } from "../../queries/settings";
 import { chooseModels } from "../../ui/dialogs";
@@ -77,6 +84,7 @@ const [counts, setCounts] = createSignal<Readonly<Record<number, number>>>({});
  */
 export function useItemChoices() {
   const work = useWorkDefaults(),
+    studio = useStudioDefaults(),
     preferences = usePreferences(),
     save = useSavePreferences(),
     local = useModels(),
@@ -85,6 +93,11 @@ export function useItemChoices() {
   const editors = () => models.loaded("image").filter((m) => !!m.caps.edit);
   const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
   const saved = (id: string | undefined, list: MediaModel[]) => list.find((m) => m.id === id);
+  // An unset model names Studio's default where it has one, as Settings does.
+  const unset = (id: string | undefined, list: MediaModel[]) => {
+    const m = saved(id, list);
+    return m ? `Default: ${m.name || modelName(local.data, m.id)}` : "Automatic";
+  };
   const editModel = (m: StoreMedia) =>
     (
       saved(work.isSuccess ? work.data.editModel : undefined, editors()) ??
@@ -100,6 +113,7 @@ export function useItemChoices() {
     editModel,
     /** The account's own Edit model, empty on Automatic. */
     editChoice: () => saved(preferences.data?.editModel, editors())?.id ?? "",
+    editUnset: () => unset(studio.data?.editModel, editors()),
     /** The source's LoRAs, which an editor of its family runs with. */
     editLoras: (m: StoreMedia) => {
       const editor = editors().find((x) => x.id === editModel(m));
@@ -122,6 +136,7 @@ export function useItemChoices() {
       )?.id,
     /** The account's own video model, empty on Automatic. */
     videoChoice: () => saved(preferences.data?.videoModel, models.loaded("video"))?.id ?? "",
+    videoUnset: () => unset(studio.data?.videoModel, models.loaded("video")),
     setEditModel: (editModel: string) => save.mutate({ editModel }),
     setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
     setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),
