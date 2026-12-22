@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
+import { matches } from "../../../lib/search";
 import { useRestart } from "../../../queries/admin";
 import { modelName, useModels, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
@@ -379,7 +380,7 @@ function ZoneSelect(props: {
     const find = q.trim().toLowerCase();
     const regions = new Map<string, Choice[]>();
     for (const z of props.zones) {
-      if (!z.label.toLowerCase().includes(find)) continue;
+      if (!matches(z.label, find)) continue;
       const region = z.value.includes("/") ? z.value.split("/")[0] : "Other";
       regions.set(region, [...(regions.get(region) ?? []), z]);
     }

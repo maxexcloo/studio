@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useFacets } from "../../queries/media";
@@ -65,7 +66,6 @@ function Values(props: {
   );
 }
 
-const collate = new Intl.Collator(undefined, { numeric: true }).compare;
 const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
   collate(l.get(a.value)!, l.get(b.value)!);
 

@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 
 import { elapsed } from "../../lib/format";
+import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { type MediaModel, modelName, useModelTimes, useModels } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
@@ -36,10 +37,7 @@ export function ModelList(props: {
         out.set(p.family, [...(out.get(p.family) ?? []), p]);
     return [...out]
       .sort(([a], [b]) => familyOrder(a, b))
-      .map(
-        ([f, items]) =>
-          [f, items.sort((a, b) => name(a, all).localeCompare(name(b, all)))] as const,
-      );
+      .map(([f, items]) => [f, items.sort((a, b) => collate(name(a, all), name(b, all)))] as const);
   };
   /** How long it usually takes here, then what it can do. */
   const details = (p: MediaModel) => {

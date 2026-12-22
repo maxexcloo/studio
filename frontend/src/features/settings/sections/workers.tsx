@@ -119,7 +119,7 @@ export default function Workers() {
             <>
               <Row
                 label={KINDS[s().id] ?? s().id}
-                hint={`${s().running} running · ${s().queued} queued${s().failed ? ` · ${s().failed} failed` : ""}${s().models ? ` · ${s().resident} of ${s().models} models loaded` : ""}`}
+                hint={`${s().running} running · ${s().queued} waiting${s().failed ? ` · ${s().failed} failed` : ""}${s().models ? ` · ${s().resident} of ${s().models} models loaded` : ""}`}
               >
                 <span class="text-sm text-muted">
                   <ServiceState service={s()} />
@@ -272,7 +272,7 @@ function Unfinished() {
   );
   return (
     <Group
-      title={status() === "failed" ? "Failed & Cancelled" : "Running & Queued"}
+      title={status() === "failed" ? "Failed & Cancelled" : "Running & Waiting"}
       hint={
         maintenance.data &&
         `${count(maintenance.data.unfinished, "item")} waiting or running for everyone`
@@ -316,7 +316,7 @@ function Unfinished() {
                         {j.status === "running"
                           ? "Running"
                           : j.status === "queued"
-                            ? "Queued"
+                            ? "Waiting"
                             : j.status === "cancelled"
                               ? "Cancelled"
                               : j.error}{" "}

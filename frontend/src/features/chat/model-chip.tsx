@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { chatLine } from "../../lib/record-line";
+import { byName } from "../../lib/sort";
 import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
@@ -21,7 +22,7 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
     // Recent repeats its models under their families, so each family stays whole.
     const recentList = [...recent].flatMap((id) => byId.get(id) ?? []).filter((m) => !m.member);
     const families = new Map<string, ChatModel[]>();
-    for (const m of all.toSorted((a, b) => a.name.localeCompare(b.name)))
+    for (const m of all.toSorted(byName))
       if (!m.member && `${m.name} ${family(m)}`.toLowerCase().includes(find))
         families.set(family(m), [...(families.get(family(m)) ?? []), m]);
     return [
