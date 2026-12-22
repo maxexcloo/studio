@@ -65,10 +65,10 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   const compare = page.getByRole("dialog", { name: "Compare Upscale", exact: true });
   // The original sits left of the shown upscale, and either side takes any other.
   const side = (name: string) => compare.getByRole("button", { name: new RegExp(`^${name}`) });
-  // Each names its upscaler and size, as the label under its side does.
+  // Each names its upscaler and size, standing in for its side's label.
   await expect(side("Left Side")).toHaveText(/^Original · \d+×\d+$/);
   await expect(side("Right Side")).toHaveText(/^Fixture ImageSR · \d+×\d+/);
-  await expect(compare.getByText(/^Fixture ImageSR · /)).toHaveCount(2);
+  await expect(compare.getByText(/^Fixture ImageSR · /)).toHaveCount(1);
   await side("Left Side").click();
   const other = page.getByRole("option", { name: /^Fixture SeedVR2/ });
   await (isPhone(page) ? other.tap() : other.click());

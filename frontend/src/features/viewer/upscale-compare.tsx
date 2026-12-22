@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
-import { createSignal, Loading, Show } from "solid-js";
+import { createSignal, Loading } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
@@ -38,6 +39,25 @@ export default function UpscaleCompareScreen(props: {
       { value: "0", label: label(0, props.original) },
       ...all().map((u) => ({ value: String(u.id), label: names.name(u, all()) })),
     ].filter((o) => o.value !== String(other));
+  /** A side's label: its dropdown, sized to its choice, while there are several upscales. */
+  const side = (
+    name: string,
+    id: () => number,
+    set: (v: number) => void,
+    other: () => number,
+    item: { data?: StoreMedia },
+  ): JSX.Element =>
+    all().length > 1 ? (
+      <Select
+        label={name}
+        class="max-w-full"
+        value={String(id())}
+        onChange={(v) => set(Number(v))}
+        options={options(other())}
+      />
+    ) : (
+      label(id(), media(id(), item))
+    );
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
     { ...SHORTCUTS["Compare Upscale"].zoomIn, run: zoomIn },
@@ -59,31 +79,13 @@ export default function UpscaleCompareScreen(props: {
           <Icon of={X} />
         </ActionButton>
       </div>
-      <Show when={all().length > 1}>
-        <div class="flex justify-between gap-2 px-2 pb-2">
-          <Select
-            label="Left Side"
-            class="min-w-0 flex-1 md:max-w-72"
-            value={String(left())}
-            onChange={(v) => setLeft(Number(v))}
-            options={options(right())}
-          />
-          <Select
-            label="Right Side"
-            class="min-w-0 flex-1 md:max-w-72"
-            value={String(right())}
-            onChange={(v) => setRight(Number(v))}
-            options={options(left())}
-          />
-        </div>
-      </Show>
       <div class="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
         <Loading fallback={<LoadingState label="Loading Upscale" />}>
           <Split
             left={media(left(), leftItem)}
             right={media(right(), rightItem)}
-            leftLabel={label(left(), media(left(), leftItem))}
-            rightLabel={label(right(), media(right(), rightItem))}
+            leftLabel={side("Left Side", left, setLeft, right, leftItem)}
+            rightLabel={side("Right Side", right, setRight, left, rightItem)}
           />
         </Loading>
       </div>
