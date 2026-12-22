@@ -37,8 +37,9 @@ const tier = (job: StoreJob) =>
       : isDream(job)
         ? 3
         : 0;
-/** Where the server places a waiting job whatever its line position: by origin, images before videos. */
-const lane = (job: StoreJob) => tier(job) * 2 + Number(job.kind === "video");
+/** Where the server places a waiting job whatever its line position: your own before Dream's, images before videos, then by origin. */
+const lane = (job: StoreJob) =>
+  Number(isDream(job)) * 8 + Number(job.kind === "video") * 4 + tier(job);
 /** Whether waiting jobs in this order stay in the server's lanes, so a move within them holds. */
 export const inLanes = (order: StoreJob[]) =>
   order.every((j, i) => !i || lane(order[i - 1]) <= lane(j));
@@ -48,8 +49,8 @@ export const stale = (j: StoreJob) =>
   j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
 
 /**
- * Running first, then waiting as the server dispatches (by origin, images before videos, then line
- * order), then failed newest first. Jobs at one position run oldest first.
+ * Running first, then waiting as the server dispatches (images before videos, then by origin
+ * and line order), then failed newest first. Jobs at one position run oldest first.
  */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
   RANK[a.status] - RANK[b.status] ||

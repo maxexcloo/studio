@@ -116,6 +116,66 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	}
 }
 
+func TestWaitingVideoStartsAfterWaitingImages(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := held{started: make(chan store.Job, 8), finish: map[string]chan struct{}{"image": make(chan struct{}), "video": make(chan struct{})}}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider, "video": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admit := func(kind, origin string) store.Job {
+		job, err := q.Admit(ctx, account, store.Job{Kind: kind, Model: kind, Origin: origin, Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job
+	}
+	next := func() store.Job {
+		select {
+		case job := <-provider.started:
+			return job
+		case <-time.After(10 * time.Second):
+			t.Fatal("no job started")
+			return store.Job{}
+		}
+	}
+	first := admit("image", "")
+	if next().ID != first.ID {
+		t.Fatal("the first job should start at once")
+	}
+	// The video is direct work on a free model, but Chat's image waits for its own model.
+	image := admit("image", "chat")
+	video := admit("video", "")
+	select {
+	case job := <-provider.started:
+		t.Fatalf("job %d started while an image waited", job.ID)
+	case <-time.After(50 * time.Millisecond):
+	}
+	provider.finish["image"] <- struct{}{}
+	if got := next(); got.ID != image.ID {
+		t.Fatalf("job %d started next, want the image %d ahead of the video %d", got.ID, image.ID, video.ID)
+	}
+	if got := next(); got.ID != video.ID {
+		t.Fatalf("job %d started, want the video %d once no image waited", got.ID, video.ID)
+	}
+}
+
 // yielding runs images until the test finishes their model's run and follows videos until stopped,
 // recording what Radiance is asked to cancel.
 type yielding struct {

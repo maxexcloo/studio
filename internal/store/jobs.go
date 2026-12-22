@@ -125,16 +125,22 @@ func (j Job) Tier() int {
 	return 0
 }
 
-// Jumps reports whether the job starts before a waiting one however long that has waited: an earlier
-// tier, or an image against a video of its own tier.
+// Jumps reports whether the job starts before a waiting one however long that has waited: a
+// person's before Dream's, then an image before a video, then an earlier tier. jobLine is the same
+// order in SQL.
 func (j Job) Jumps(waiting Job) bool {
-	if j.Tier() != waiting.Tier() {
-		return j.Tier() < waiting.Tier()
+	if j.Background() != waiting.Background() {
+		return waiting.Background()
 	}
-	return j.Kind != "video" && waiting.Kind == "video"
+	if video := j.Kind == "video"; video != (waiting.Kind == "video") {
+		return !video
+	}
+	return j.Tier() < waiting.Tier()
 }
 
 const jobTier = `CASE WHEN origin='composer' AND origin_ref<>'' THEN 1 WHEN origin IN ('chat','mcp') THEN 2 WHEN origin='dream' THEN 3 ELSE 0 END`
+
+const jobLine = `origin='dream',kind='video',` + jobTier
 
 // JobResult is a result a job made, with what a thumbnail needs to show it.
 type JobResult struct {

@@ -93,7 +93,7 @@ export default function QueuePanel(props: { close: () => void }) {
     const byId = new Map(base().map((e) => [e.id, e]));
     // A refused move changes no job, so the rows return to the queue's order here.
     const waiting = ids.flatMap((id) => byId.get(id)!.jobs.filter((j) => j.status === "queued"));
-    // The server runs direct work before Chat's and images before videos, so a drop across those returns.
+    // The server runs images before videos and direct work before Chat's, so a drop across those returns.
     if (!inLanes(waiting)) return reorder.reset();
     move.mutate(newPositions(waiting)).catch(reorder.reset);
   });

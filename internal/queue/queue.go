@@ -323,12 +323,17 @@ func (q *Queue) Running() []int64 {
 // request is rewritten or another request on its model is in flight: Radiance renders every
 // request it holds for a model together, so a second would make both finish late rather than the
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
-// and Dream's waiting work also waits while anyone's own work runs or waits, as every model shares
-// the GPUs.
+// Dream's waiting work also waits while anyone's own work runs or waits, and a video while an image
+// it starts after waits, as every model shares the GPUs.
 func (q *Queue) launch(job store.Job) *run {
-	var ownWaits bool
-	if job.Status == "queued" && job.RadianceID == "" && paced(job) && job.Background() {
-		ownWaits = q.ownWorkWaitsDB()
+	var ownWaits, imagesWait bool
+	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
+		if job.Background() {
+			ownWaits = q.ownWorkWaitsDB()
+		}
+		if job.Kind == "video" {
+			imagesWait = q.imagesWaitDB(job.Background())
+		}
 	}
 	q.mu.Lock()
 	if _, paused := q.paused[job.Model]; paused && job.Status == "queued" && job.RadianceID == "" {
@@ -351,7 +356,7 @@ func (q *Queue) launch(job store.Job) *run {
 				return nil
 			}
 		}
-		if q.modelBusy(job) || job.Background() && (q.ownWorkInFlight() || ownWaits) {
+		if q.modelBusy(job) || imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits) {
 			q.mu.Unlock()
 			return nil
 		}
@@ -470,6 +475,17 @@ func (q *Queue) ownWorkWaitsDB() bool {
 	waits, err := q.db.OwnWorkWaits(q.ctx)
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting work; Dream's waits", "error", err)
+	}
+	return waits || err != nil
+}
+
+// imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
+// Dream's counting only for Dream's video. Callers must not hold q.mu. When the queue can't be
+// read, the video waits for a later release.
+func (q *Queue) imagesWaitDB(dream bool) bool {
+	waits, err := q.db.ImagesWait(q.ctx, dream)
+	if err != nil && q.ctx.Err() == nil {
+		slog.Error("read waiting images; the video waits", "error", err)
 	}
 	return waits || err != nil
 }

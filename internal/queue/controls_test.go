@@ -318,7 +318,7 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 	}
 }
 
-func TestWaitingJobsLineUpByOriginThenImagesBeforeVideos(t *testing.T) {
+func TestWaitingJobsLineUpImagesBeforeVideosThenByOrigin(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -345,6 +345,7 @@ func TestWaitingJobsLineUpByOriginThenImagesBeforeVideos(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, job := range []store.Job{
+		{Kind: "video", Model: "dream-video", Origin: "dream"},
 		{Kind: "image", Model: "dream-image", Origin: "dream"},
 		{Kind: "image", Model: "chat-image", Origin: "chat"},
 		{Kind: "video", Model: "own-video"},
@@ -364,7 +365,7 @@ func TestWaitingJobsLineUpByOriginThenImagesBeforeVideos(t *testing.T) {
 	for _, job := range waiting {
 		models = append(models, job.Model)
 	}
-	if want := []string{"own-image", "own-video", "iterate-image", "chat-image", "dream-image"}; !slices.Equal(models, want) {
+	if want := []string{"own-image", "iterate-image", "chat-image", "own-video", "dream-image", "dream-video"}; !slices.Equal(models, want) {
 		t.Fatalf("waiting %v, want %v", models, want)
 	}
 }
