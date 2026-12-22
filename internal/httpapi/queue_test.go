@@ -29,9 +29,14 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("hold not reported apart from the account pause: %+v", state)
 	}
 	// The fixture refuses this prompt, so the job fails without making media.
-	failing := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:fail"}}`, radiancefake.ImageModel), nil, 202))
+	failing := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"fixture:fail","guidance":3.5}}`, radiancefake.ImageModel), nil, 202))
 	if failing.Status != "queued" || failing.GroupID != failing.ID {
 		t.Fatalf("held job started or has no group: %+v", failing)
+	}
+	// Edit in Composer reads the settings the job's lists leave out.
+	asked := readJSON[struct{ Settings store.Settings }](t, request(t, f, "GET", fmt.Sprint("/api/jobs/", failing.ID, "/settings"), "", nil, 200))
+	if asked.Settings.Guidance == nil || *asked.Settings.Guidance != 3.5 {
+		t.Fatalf("job settings lost the guidance: %+v", asked.Settings)
 	}
 	group := fmt.Sprint("/api/queue/groups/", failing.GroupID)
 	state = readJSON[store.QueueState](t, request(t, f, "POST", group+"/pause", "", nil, 200))

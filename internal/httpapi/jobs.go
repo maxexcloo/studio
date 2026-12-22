@@ -210,6 +210,27 @@ func (a API) job(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	}
 }
 
+// jobSettings answers what a job asked for, by Studio's names and with its mask, for Edit in
+// Composer to restore.
+func (a API) jobSettings(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := plugin.PathID(w, r, "id", "job")
+	if !ok {
+		return
+	}
+	job, err := a.DB.JobRequest(r.Context(), session.Account.ID, n)
+	if !lookup(w, err) {
+		return
+	}
+	var request struct {
+		Mask string `json:"mask"`
+	}
+	_ = json.Unmarshal(job.Request, &request)
+	plugin.JSON(w, http.StatusOK, struct {
+		Settings store.Settings `json:"settings"`
+		Mask     string         `json:"mask,omitempty"`
+	}{store.SettingsOf(job.Request, job.References, job.LoRATriggers), request.Mask})
+}
+
 func (a API) cancelJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {

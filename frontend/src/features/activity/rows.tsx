@@ -32,6 +32,7 @@ import { RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { type MenuItem } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
+import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
 import { Grip, type Drag } from "./drag";
 import {
@@ -157,11 +158,14 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     ]
       .filter(Boolean)
       .join(" · ");
-  const edit = () => {
-    fromJob(job());
-    props.ctx.close();
-    navigate("/create");
-  };
+  const edit = () =>
+    void fromJob(job()).then(
+      () => {
+        props.ctx.close();
+        navigate("/create");
+      },
+      () => toast.error("Couldn't open the job in the composer."),
+    );
   const editItem = (): MenuItem[] =>
     composerKind(job().kind)
       ? [{ label: "Edit in Composer", icon: <Icon of={Pencil} />, onSelect: edit }]

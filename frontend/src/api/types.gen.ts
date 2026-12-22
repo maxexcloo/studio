@@ -556,6 +556,14 @@ export interface StudioRoutes {
     response: Blob;
     transport: "binary";
   };
+  "GET /api/jobs/{id}/settings": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "mask"?: string; "settings": StoreSettings; };
+    transport: "json";
+  };
   "GET /api/maintenance": {
     params: Record<string, never>;
     query: Record<string, never>;
