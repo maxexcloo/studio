@@ -28,6 +28,7 @@ import { openShortcuts } from "../shell/sheets";
 import { useComparisonMenu } from "./menu";
 import { useContinue } from "./side";
 import { firstResults, sidesOf } from "./sides";
+import { zoomSplit } from "./split";
 import { Stage } from "./stage";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
@@ -127,10 +128,24 @@ function Workspace(props: { id: number; back: () => void }) {
         }),
       noop,
     );
+  const canPick = () => c().archivedAt === undefined && sides().filter((s) => s.media).length > 1;
+  const clearWinner = () => void pick.mutate({ id: props.id }).catch(noop);
+  // Picking the winner again clears it.
+  const toggleWinner = (m: StoreMedia) => (m.id === c().winnerId ? clearWinner() : pickWinner(m));
 
   const k = SHORTCUTS.Compare;
   // A screen takes every key, so it answers ? itself.
   useShortcuts("Compare", [
+    {
+      ...k.pick,
+      run: (e) => {
+        const m = sides()[Number(e.key) - 1]?.media;
+        if (m && canPick()) toggleWinner(m);
+      },
+    },
+    { ...k.clear, run: () => c().winnerId && canPick() && clearWinner() },
+    { ...k.zoomIn, run: () => zoomSplit(1.5) },
+    { ...k.zoomOut, run: () => zoomSplit(1 / 1.5) },
     { ...k.back, run: () => props.back() },
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
   ]);
@@ -180,7 +195,7 @@ function Workspace(props: { id: number; back: () => void }) {
         sides={sides()}
         layout={layout()}
         winnerId={c().winnerId}
-        onPick={c().archivedAt === undefined ? pickWinner : undefined}
+        onPick={canPick() ? toggleWinner : undefined}
         onRetry={(s) => retry.mutate({ id: props.id, position: s.variant.position })}
       />
     </>

@@ -10,14 +10,17 @@ import {
   Volume2,
   VolumeX,
 } from "lucide";
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { saveSound, sound } from "../../lib/sound";
+import { ready } from "../../queries/client";
+import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { useRating } from "../../queries/media";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { GeneratingPreview } from "../../ui/generating-preview";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
@@ -31,43 +34,54 @@ import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
 import { Fitted, LABEL, Split } from "./split";
 
-/** Two sides over each other; with more than two, pickers choose which. */
-export function SplitView(props: { items: { label: string; m?: StoreMedia }[] }) {
-  const ready = () => props.items.filter((x): x is { label: string; m: StoreMedia } => !!x.m);
-  const [a, setA] = createSignal(0),
-    [b, setB] = createSignal(1);
-  const names = () => ready().map((x) => x.label);
+/**
+ * Two sides over each other, starting with the selected one; with more than two, pickers choose
+ * which, each leaving out the other's side.
+ */
+export function SplitView(props: {
+  items: { label: string; m?: StoreMedia }[];
+  /** The selected side's place in `items`. */
+  selected: number;
+}) {
+  const sides = () => props.items.filter((x): x is { label: string; m: StoreMedia } => !!x.m);
+  const start = untrack(() =>
+    props.items[props.selected]?.m
+      ? props.items.slice(0, props.selected).filter((x) => x.m).length
+      : 0,
+  );
+  const [a, setA] = createSignal(start),
+    [b, setB] = createSignal(start ? 0 : 1);
+  const options = (other: number) =>
+    sides().flatMap((x, i) =>
+      i === other
+        ? []
+        : [{ value: String(i), label: <span class="whitespace-nowrap">{x.label}</span> }],
+    );
   return (
-    <Show when={ready().length > 1} fallback={<Empty>Split needs two finished sides.</Empty>}>
+    <Show when={sides().length > 1} fallback={<Empty>Split needs two finished sides.</Empty>}>
       <div class="flex h-full flex-col">
-        <Show when={ready().length > 2}>
+        <Show when={sides().length > 2}>
           <div class="flex flex-wrap justify-between gap-2 pb-2">
             <Segmented
               label="Left Side"
               value={String(a())}
               onChange={(v) => setA(Number(v))}
-              options={names().map((n, i) => ({
-                value: String(i),
-                label: <span class="whitespace-nowrap">{n}</span>,
-              }))}
+              options={options(b())}
             />
             <Segmented
               label="Right Side"
               value={String(b())}
               onChange={(v) => setB(Number(v))}
-              options={names().map((n, i) => ({
-                value: String(i),
-                label: <span class="whitespace-nowrap">{n}</span>,
-              }))}
+              options={options(a())}
             />
           </div>
         </Show>
         <div class="min-h-0 flex-1">
           <Split
-            left={ready()[a()].m}
-            right={ready()[b()]?.m ?? ready()[0].m}
-            leftLabel={ready()[a()].label}
-            rightLabel={ready()[b()]?.label ?? ""}
+            left={sides()[a()].m}
+            right={sides()[b()]?.m ?? sides()[0].m}
+            leftLabel={sides()[a()].label}
+            rightLabel={sides()[b()]?.label ?? ""}
           />
         </div>
       </div>
@@ -93,6 +107,15 @@ export function Side(props: {
   const openViewer = useOpenViewer();
   const [retrying, setRetrying] = createSignal(false);
   const v = () => props.side.variant;
+  // The queue's job is live; the comparison is read again only once it settles.
+  const jobs = useQueueJobs(
+    (jobs) => jobs.find((j) => j.id === v().jobId),
+    () => !props.item,
+  );
+  const job = () => ready(jobs);
+  const status = () => job()?.status ?? v().status;
+  const progress = () => Math.round(job()?.progress ?? v().progress);
+  const previews = usePreviews(() => v().jobId ?? 0);
   return (
     <section aria-label={props.side.label} class="flex min-h-0 flex-col">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
@@ -116,21 +139,30 @@ export function Side(props: {
           fallback={
             <div class="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-sm text-on-media/70">
               <Show
-                when={v().status === "failed"}
+                when={["failed", "cancelled", "cleared"].includes(status())}
                 fallback={
                   <>
-                    <span>
-                      {v().status === "running"
-                        ? `Running · ${Math.round(v().progress)}%`
-                        : "Unavailable"}
+                    <GeneratingPreview src={previews()[0]} showSpinner={false} />
+                    <span class="relative">
+                      {status() === "running"
+                        ? `Running · ${progress()}%`
+                        : status() === "cancelling"
+                          ? "Stopping"
+                          : "Waiting"}
                     </span>
-                    <Show when={v().status === "running"}>
-                      <Progress value={Math.round(v().progress)} label="Progress" class="w-40" />
+                    <Show when={status() === "running"}>
+                      <Progress value={progress()} label="Progress" class="relative w-40" />
                     </Show>
                   </>
                 }
               >
-                <span class="text-on-media">{failure(v())}</span>
+                <span class="text-on-media">
+                  {status() === "failed"
+                    ? failure(v())
+                    : status() === "cancelled"
+                      ? "Cancelled"
+                      : "Cleared From the Queue"}
+                </span>
                 <Show when={props.onRetry}>
                   <Button
                     size="sm"
@@ -169,7 +201,7 @@ export function Side(props: {
   );
 }
 
-/** The selected side's actions: Like, Dislike, Pick Winner and More. */
+/** The selected side's actions: Like, Dislike, Pick Winner (Clear Winner on the winner) and More. */
 export function SideBar(props: {
   item?: StoreMedia;
   /** The sides' items, which its viewer pages through. */
@@ -204,7 +236,11 @@ export function SideBar(props: {
             />
           </ActionButton>
           <Show when={props.onPick}>
-            <ActionButton label="Pick Winner" on={props.winner} onClick={() => props.onPick!(m())}>
+            <ActionButton
+              label={props.winner ? "Clear Winner" : "Pick Winner"}
+              on={props.winner}
+              onClick={() => props.onPick!(m())}
+            >
               <Icon of={Trophy} class={{ "pop text-star": props.winner }} />
             </ActionButton>
           </Show>
