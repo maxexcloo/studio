@@ -140,7 +140,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
               ["Scheduler", made()?.scheduler],
               ["Guidance", made()?.guidance],
               ["Seed", made()?.seed],
-              ["Date", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
+              ["Made", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
               ["Rating", ratingName(props.item.nsfwLevel)],
               ["Reactions", reactions() && reactions().toLocaleString("en-AU")],
             ]}

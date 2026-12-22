@@ -1,4 +1,4 @@
-import { BookmarkCheck, BookmarkPlus, LayoutGrid, X } from "lucide";
+import { Bookmark, LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import { columnsOn, withColumns } from "../../lib/columns";
@@ -340,12 +340,12 @@ export const ListingSort = () => (
 export const SaveSearch = (props: { save: Saving }) => (
   <Show when={desktop()}>
     <Button
-      variant={props.save.saved() ? "secondary" : "ghost"}
+      variant="ghost"
       label="Save Search"
       aria-pressed={props.save.saved() ? "true" : "false"}
       onClick={() => props.save.toggle()}
     >
-      <Icon of={props.save.saved() ? BookmarkCheck : BookmarkPlus} />
+      <Icon of={Bookmark} class={{ "fill-current": props.save.saved() }} />
     </Button>
   </Show>
 );

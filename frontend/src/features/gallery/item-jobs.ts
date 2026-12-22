@@ -300,11 +300,9 @@ function useRerun() {
     const runsAsIs = !m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess);
     const others = list.filter((x) => x.id !== m.model && usable(x));
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
-    if (!others[0]) return { ...row, disabled: true, description: `No ${m.kind} models available` };
+    if (!others[0]) return { ...row, disabled: true };
     const items: MenuItem[] = [
-      runsAsIs
-        ? { label: "Original Model", hint: own?.name, onSelect: () => run() }
-        : { label: "Original model unavailable", disabled: true },
+      { label: "Original Model", hint: own?.name, disabled: !runsAsIs, onSelect: () => run() },
       ...byFamily(
         others,
         (x) => ({ label: x.name, onSelect: () => run(x.id) }),
@@ -313,10 +311,7 @@ function useRerun() {
     ];
     return {
       ...row,
-      items:
-        pick && (runsAsIs || others[1])
-          ? [...items, { ...chooseModels("Run", items), divider: true }]
-          : items,
+      items: pick && (runsAsIs || others[1]) ? [...items, chooseModels("Run", items)] : items,
     };
   };
 }

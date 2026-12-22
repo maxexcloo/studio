@@ -39,7 +39,7 @@ test("a version's note names its LoRA and reference changes after what else it c
       }),
       parent,
     ),
-  ).toBe("Edited: sunset glow · Film Grain 0.6 → 0.8 · Removed Soft Glow · References Changed");
+  ).toBe("Edited: sunset glow · Film Grain 0.6 → 0.8 · Removed Soft Glow · References changed");
   // The parent as the only reference is what an edit is made from, not a change.
   expect(
     change(

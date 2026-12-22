@@ -33,7 +33,10 @@ test("More Like This runs at once on its model, and offers others once it's gone
   const other = page.getByRole("menuitem", { name: "Fixture Inpaint", exact: true });
   await more.click();
   await expect(other).toBeVisible();
-  await expect(page.getByText("Original model unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Original Model" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   await expect(page.getByRole("menuitem", { name: "Fixture Image", exact: true })).toHaveCount(0);
   await other.click();
   expect((await sent).postDataJSON()).toMatchObject({

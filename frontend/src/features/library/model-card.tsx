@@ -1,18 +1,12 @@
 import { Show } from "solid-js";
 
 import { modelState } from "../../data/models";
-import { count } from "../../lib/format";
 import { useLibraryModels } from "../../queries/library";
 import { useModels, type Model } from "../../queries/models";
 import { Labelled } from "../../ui/group";
 import { Facts } from "../../ui/row";
+import { KINDS } from "./model-view";
 
-const MADE: Record<string, string> = {
-  audio: "Audio",
-  chat: "Text",
-  image: "Images",
-  video: "Videos",
-};
 const yes = (v: unknown) => (v ? "Yes" : "No");
 
 /** What Radiance's card says of a model, read-only above the defaults Studio keeps. */
@@ -29,15 +23,16 @@ export function ModelCard(props: { id: string }) {
     const steps = c.fixedSteps || c.defaultSteps;
     const length = c.length;
     return [
-      ["Makes", MADE[c.kind]],
-      ["State", modelState(m.state)[0]],
+      ["Type", KINDS[c.kind]],
+      ["Status", modelState(m.state)[0]],
       ...((c.kind === "image"
         ? [
-            ["Edits", c.references ? `Up to ${count(c.references, "Picture")}` : yes(c.edit)],
+            ["Edit", yes(c.edit)],
+            ["References", c.references ? String(c.references) : undefined],
             ["Steps", steps ? `${steps}${c.fixedSteps ? " (Fixed)" : ""}` : undefined],
             ["Guidance", c.guidance ? String(c.guidance) : "None"],
             ["Negative Prompt", yes(c.negative)],
-            ["Transparent Background", c.transparent ? "Yes" : undefined],
+            ["Transparent", c.transparent ? "Yes" : undefined],
           ]
         : c.kind === "video"
           ? [
@@ -47,7 +42,7 @@ export function ModelCard(props: { id: string }) {
                   ? `${(length.minFrames / length.fps).toFixed(1)}–${(length.maxFrames / length.fps).toFixed(1)} s at ${Math.round(length.fps)} fps`
                   : undefined,
               ],
-              ["Starts From a Picture", yes(c.startFrame)],
+              ["Start Frame", yes(c.startFrame)],
             ]
           : c.kind === "chat"
             ? [

@@ -13,7 +13,7 @@ export type Card = {
   capabilities?: Record<string, unknown>;
   pinned?: boolean;
 };
-const KINDS: Record<string, string> = {
+export const KINDS: Record<string, string> = {
   chat: "Text",
   embedding: "Embedding",
   video: "Video",

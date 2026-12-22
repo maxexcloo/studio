@@ -59,7 +59,7 @@ const references = (m: StoreMedia, parent: StoreMedia) =>
 
 /**
  * What a version changed from its parent, in plain words: "Recreated on Kromafine",
- * "Edited: sunset glow · Added Film Grain · References Changed".
+ * "Edited: sunset glow · Added Film Grain · References changed".
  */
 export function change(m: StoreMedia, parent: StoreMedia) {
   // An upscale, a frame and a cut clip carry no settings of their own to compare.
@@ -75,7 +75,7 @@ export function change(m: StoreMedia, parent: StoreMedia) {
     : [
         // Another model takes its own LoRAs, so only the same model's are compared.
         ...(model ? [] : loraChanges(m, parent)),
-        references(m, parent) === references(parent, parent) ? "" : "References Changed",
+        references(m, parent) === references(parent, parent) ? "" : "References changed",
       ].filter(Boolean);
   const first = verb
     ? `${verb}${model ? ` on ${model}` : ""}${prompt ? `: ${prompt}` : ""}`
