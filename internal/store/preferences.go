@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-// Preferences are the account's own settings; a patch changes only the fields it sets.
+// Preferences are the account's own settings; a patch changes only the fields it sets. A field
+// with a tool tag is one Chat and MCP may change, described by the tag.
 type Preferences struct {
 	// Appearance holds the header's Appearance settings; a patch changes only the settings it sets.
 	Appearance *Appearance `json:"appearance,omitempty"`
@@ -28,22 +29,22 @@ type Preferences struct {
 	ChatReadFrom int64 `json:"chatReadFrom,omitempty"`
 	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
 	// unset means off.
-	CompactDays *bool `json:"compactDays,omitempty"`
+	CompactDays *bool `json:"compactDays,omitempty" tool:"Let short gallery days share a row."`
 	// EnterToGenerate sends the composer's prompt on Enter, with Shift+Enter for a new line; unset
 	// means on.
-	EnterToGenerate *bool `json:"enterToGenerate,omitempty"`
+	EnterToGenerate *bool `json:"enterToGenerate,omitempty" tool:"Enter sends the composer's prompt."`
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
-	Enhance string `json:"enhance,omitempty"`
+	Enhance string `json:"enhance,omitempty" tool:"Improve Prompt style ID for prompts typed in Studio; off sends them as written."`
 	// WorkOverrides are the account's own Settings › Defaults.
 	WorkOverrides
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
 	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 2x.
-	Modifiers     *[]string `json:"modifiers,omitempty"`
-	UpscaleEngine *string   `json:"upscaleEngine,omitempty"`
-	UpscaleSize   *string   `json:"upscaleSize,omitempty"`
+	Modifiers     *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
+	UpscaleEngine *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
+	UpscaleSize   *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
 	// PromptHistory records submitted prompts for Recent; unset means on.
-	PromptHistory *bool `json:"promptHistory,omitempty"`
+	PromptHistory *bool `json:"promptHistory,omitempty" tool:"Keep submitted prompts in Recent."`
 	// SeenAudio, SeenImages and SeenVideos are when each gallery's newest items were last in view,
 	// in milliseconds; later items are unseen.
 	SeenAudio  *int64 `json:"seenAudio,omitempty"`
@@ -52,8 +53,8 @@ type Preferences struct {
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
 	// review before it runs; unset means yes.
-	ReviewFirst  *bool `json:"reviewFirst,omitempty"`
-	TileCaptions *bool `json:"tileCaptions,omitempty"`
+	ReviewFirst  *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes for review before it runs."`
+	TileCaptions *bool `json:"tileCaptions,omitempty" tool:"Show captions on gallery tiles."`
 }
 
 // ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.

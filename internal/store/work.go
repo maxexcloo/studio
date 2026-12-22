@@ -81,12 +81,12 @@ func (w WorkDefaults) DreamProvider(kind string) Provider {
 // WorkOverrides are an account's own values for the fields of WorkDefaults that suit one
 // account; unset, blank or 0 takes Settings › Defaults.
 type WorkOverrides struct {
-	EditModel    *string `json:"editModel,omitempty"`
-	ImageCount   *int    `json:"imageCount,omitempty"`
-	ImageModel   *string `json:"imageModel,omitempty"`
-	TextModel    *string `json:"textModel,omitempty"`
-	VideoModel   *string `json:"videoModel,omitempty"`
-	VideoSeconds *int    `json:"videoSeconds,omitempty"`
+	EditModel    *string `json:"editModel,omitempty" tool:"Own default model ID for image edits; empty takes Studio's."`
+	ImageCount   *int    `json:"imageCount,omitempty" tool:"Own starting image count; 0 takes Studio's."`
+	ImageModel   *string `json:"imageModel,omitempty" tool:"Own default image model ID."`
+	TextModel    *string `json:"textModel,omitempty" tool:"Own default chat model ID for prompt writing."`
+	VideoModel   *string `json:"videoModel,omitempty" tool:"Own default video model ID."`
+	VideoSeconds *int    `json:"videoSeconds,omitempty" tool:"Own starting video length: 0, 5, 8, 10 or 15."`
 }
 
 // For is the defaults an account sees: its own overrides over these.
