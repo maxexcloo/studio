@@ -5,6 +5,7 @@ import { createEffect, Loading } from "solid-js";
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { recordVisit } from "../../queries/dream";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -21,6 +22,7 @@ import { lastJudged, prefs, setDiscardsOpen, setSettingsOpen, setStatusOpen } fr
 
 function DreamMenu() {
   const navigate = useNavigate();
+  const me = useMe();
   return (
     <Menu
       label="Dream"
@@ -47,11 +49,15 @@ function DreamMenu() {
           icon: <Icon of={Gauge} />,
           onSelect: () => setStatusOpen(true),
         },
-        {
-          label: "Taste",
-          icon: <Icon of={Sparkles} />,
-          onSelect: () => navigate("/library/taste"),
-        },
+        ...(hasPlugin(me, "taste")
+          ? [
+              {
+                label: "Taste",
+                icon: <Icon of={Sparkles} />,
+                onSelect: () => navigate("/library/taste"),
+              },
+            ]
+          : []),
         // The deck's bar, with its own Undo, hides once every card is reviewed.
         {
           label: "Undo",

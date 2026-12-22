@@ -4,11 +4,12 @@ import { Chips } from "../../ui/chips";
 import { Group } from "../../ui/group";
 import { Side } from "./side";
 
-const AREAS: [string, string][] = [
-  ["chats", "Chats"],
-  ["dream", "Dream"],
-  ["suggestions", "Suggestions"],
-  ["writing", "Prompt Writing"],
+/** Each area's ID, label and the plugin it belongs to. */
+const AREAS: [string, string, string][] = [
+  ["chats", "Chats", "chat"],
+  ["dream", "Dream", "dream"],
+  ["suggestions", "Suggestions", "chat"],
+  ["writing", "Prompt Writing", "chat"],
 ];
 
 /** Likes and dislikes in the person's words, with their models and LoRAs, and where Studio uses them. */
@@ -17,8 +18,8 @@ export function TastePreferences(props: {
   onSave: (patch: TastePreferenceEditInput) => void;
 }) {
   const me = useMe();
-  // Dream is offered only where it runs; an area not offered keeps its saved choice.
-  const areas = () => AREAS.filter(([a]) => a !== "dream" || hasPlugin(me, "dream"));
+  // An area is offered only where its plugin runs; one not offered keeps its saved choice.
+  const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
   return (
     <>
       <Side

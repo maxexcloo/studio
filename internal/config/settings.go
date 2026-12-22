@@ -12,7 +12,7 @@ import (
 )
 
 // Setting is one key of studio.yaml, defined by the field that holds it: its key from the yaml
-// tag, its kind from the type, and doc, default, example, app, options, min and max from its tags.
+// tag, its kind from the type, and doc, default, example, app, options, needs, min and max from its tags.
 // App settings (text, number, switch or list) may also be set in the app; a value in the file wins.
 type Setting struct {
 	Key         string `json:"key"`
@@ -23,6 +23,8 @@ type Setting struct {
 	// timezone (IANA zones), values:<a>,<b>… (a fixed set) or models:<kind>, where kind is chat,
 	// vision, embedding, image or video, cloud:<kind> takes only cloud models and <kind>+cloud takes both.
 	Options string `json:"options,omitempty"`
+	// Needs names the plugin a setting means nothing without; the app hides it while that plugin is off.
+	Needs string `json:"needs,omitempty"`
 	// Min and Max bound a number.
 	Min     *int   `json:"min,omitempty"`
 	Max     *int   `json:"max,omitempty"`
@@ -104,7 +106,7 @@ func leaves(prefix string, t reflect.Type) []Setting {
 		if s.App && !slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind) {
 			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
 		}
-		s.Options = f.Tag.Get("options")
+		s.Options, s.Needs = f.Tag.Get("options"), f.Tag.Get("needs")
 		s.Min, s.Max = bound(s.Key, f.Tag, "min"), bound(s.Key, f.Tag, "max")
 		if (s.Options != "" && s.Kind != "text" && s.Kind != "list") || ((s.Min != nil || s.Max != nil) && s.Kind != "number") {
 			panic("config: " + s.Key + "'s options or bounds don't fit a " + s.Kind)

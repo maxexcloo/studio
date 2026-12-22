@@ -12,6 +12,7 @@ import {
   useProposals,
   useSaveProject,
 } from "../../queries/dream-projects";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -64,6 +65,7 @@ function Detail(props: { id: number; onEdit: (p: DreamProject) => void }) {
 
 function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void }) {
   const navigate = useNavigate();
+  const me = useMe();
   const openViewer = useOpenViewer();
   const save = useSaveProject();
   const names = useLimitNames();
@@ -110,12 +112,14 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
           checked={p().favoured}
           onChange={(favoured) => set({ favoured })}
         />
-        <SwitchRow
-          label="Contribute to Taste"
-          hint="Future ratings shape your account's Taste. The project keeps them either way."
-          checked={!p().localTaste}
-          onChange={(on) => set({ localTaste: !on })}
-        />
+        <Show when={hasPlugin(me, "taste")}>
+          <SwitchRow
+            label="Contribute to Taste"
+            hint="Future ratings shape your account's Taste. The project keeps them either way."
+            checked={!p().localTaste}
+            onChange={(on) => set({ localTaste: !on })}
+          />
+        </Show>
       </section>
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Creative Brief</h3>
