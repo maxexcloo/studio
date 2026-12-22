@@ -20,6 +20,8 @@ import {
   useDrafts,
   useRegenerate,
 } from "../../queries/chat";
+import { ready } from "../../queries/client";
+import { useThreadRuns } from "../../queries/runs";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
 import { Modal } from "../../ui/modal";
@@ -119,6 +121,18 @@ export function Messages(props: {
     }
     return { results, turnText, turnEnd, versionsOf, lost };
   });
+  // Each turn's run in the gallery, for its reply's Show in Gallery.
+  const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
+  const made = (turn: string) => {
+    const run = ready(runs)?.find((r) => r.run === `${props.id}:${turn}`);
+    const title = encodeURIComponent(chat.data.conversation.title);
+    return (
+      run && {
+        count: run.members,
+        href: `/${run.hasVideo ? "videos" : "images"}?origin=chat&origin-ref=${props.id}&title=${title}&set=${run.id}`,
+      }
+    );
+  };
   // The first message the model still sees, when earlier ones fell outside its context.
   const contextStart = createMemo(() => {
     const from = chat.data.conversation.contextFrom ?? 0;
@@ -304,6 +318,7 @@ export function Messages(props: {
                     last={m().turn === lastTurn()}
                     busy={running()}
                     versions={derived().versionsOf.get(m().id)}
+                    made={made(m().turn)}
                     lost={derived().lost}
                     itemActions={itemActions}
                     followUps={followUps}
