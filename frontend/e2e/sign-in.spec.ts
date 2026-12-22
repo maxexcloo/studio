@@ -14,7 +14,7 @@ test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ pag
   await expect(page.getByRole("navigation", { name: "Pages", exact: true })).toHaveCount(0);
 });
 
-test("An unreachable Studio offers Retry, which leaves the error once it answers @shared", async ({
+test("An unreachable Studio offers Try Again, which leaves the error once it answers @shared", async ({
   page,
 }) => {
   test.slow();
@@ -26,7 +26,7 @@ test("An unreachable Studio offers Retry, which leaves the error once it answers
   // Studio rides out a restart for 20 s before saying so.
   await expect(heading).toBeVisible({ timeout: 30_000 });
   await page.unroute("**/api/sign-in");
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Try Again", exact: true }).click();
   await expect(heading).toBeHidden();
 });
 

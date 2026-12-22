@@ -53,6 +53,11 @@ export const askText = (a: Ask) => {
   setAsking(true);
 };
 /** A consequential action's confirmation. */
+/** An `askText` refusal for a name another of `names` has; `but` is the name being renamed. */
+export const taken =
+  (names: { name: string }[] | null | undefined, but?: string) => (name: string) =>
+    name !== but && names?.some((x) => x.name === name) ? `${name} is already used.` : undefined;
+
 export const confirmAction = (c: ConfirmAction) => {
   setConfirm(() => c);
   setConfirming(true);

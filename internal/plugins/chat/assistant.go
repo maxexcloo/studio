@@ -466,19 +466,11 @@ func written(instruction, text string) []radiance.ChatMessage {
 
 // generation returns what Studio can send to a Radiance generation model the account may use.
 func (s *service) generation(ctx context.Context, models []radiance.Model, id string) (queue.Capabilities, error) {
-	cards, err := library.Capabilities(ctx, s.Store, models)
-	if err != nil {
-		return queue.Capabilities{}, err
+	c, ok, err := library.Generation(ctx, s.Store, s.Cloud, models, id)
+	if err == nil && !ok {
+		err = errGeneration
 	}
-	if c := cards[id]; c.Generates() {
-		return c, nil
-	}
-	if s.Cloud.Generation != nil {
-		if c, ok := s.Cloud.Generation(id); ok {
-			return c, nil
-		}
-	}
-	return queue.Capabilities{}, errGeneration
+	return c, err
 }
 
 func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assistantInput) (assistantDraft, error) {

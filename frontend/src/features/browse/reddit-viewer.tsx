@@ -75,7 +75,7 @@ export function PostsViewer(props: {
       }),
       item
         ? {
-            label: "View in Gallery",
+            label: "Show in Gallery",
             icon: <Icon of={ImageIcon} />,
             run: () => reddit.view(item, media.kind),
           }

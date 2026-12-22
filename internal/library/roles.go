@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -249,6 +250,24 @@ func Capabilities(ctx context.Context, db *store.Store, models []radiance.Model)
 		out[m.ID] = queue.ModelCapabilities(m).WithLibrary(m, defaults[m.ID].Guidance, defaults[m.ID].Steps, defaults[m.ID].Size)
 	}
 	return out, nil
+}
+
+// Generation is what Studio can send to a generation model, local or cloud, and whether id names
+// one among models and the Cloud plugin's.
+func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, models []radiance.Model, id string) (queue.Capabilities, bool, error) {
+	cards, err := Capabilities(ctx, db, models)
+	if err != nil {
+		return queue.Capabilities{}, false, err
+	}
+	if c := cards[id]; c.Generates() {
+		return c, true, nil
+	}
+	if cloud != nil && cloud.Generation != nil {
+		if c, ok := cloud.Generation(id); ok {
+			return c, true, nil
+		}
+	}
+	return queue.Capabilities{}, false, nil
 }
 
 // ModelNames are the names the Library's shared model records give Radiance models, by model ID.

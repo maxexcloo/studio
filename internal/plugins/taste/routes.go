@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -100,21 +101,17 @@ func ideasInstruction(kind string, references int, offered []string) string {
 // draftKind is what the draft's generation model makes, image or video, or "" when it names
 // neither; reads says whether writer, when a local chat model, reads images.
 func (s *service) draftKind(ctx context.Context, a store.Account, generation, writer string) (kind string, reads bool, err error) {
-	if s.Cloud != nil && s.Cloud.Generation != nil {
-		if c, ok := s.Cloud.Generation(generation); ok {
-			kind = c.Kind
-		}
-	}
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return "", false, err
+	}
+	c, _, err := library.Generation(ctx, s.Store, s.Cloud, models, generation)
 	for _, m := range models {
-		switch m.ID {
-		case generation:
-			kind = queue.ModelCapabilities(m).Kind
-		case writer:
+		if m.ID == writer {
 			reads = m.Capabilities.ImageInput
 		}
 	}
-	return kind, reads, err
+	return c.Kind, reads, err
 }
 
 func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Account) {

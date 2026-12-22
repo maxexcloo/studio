@@ -77,7 +77,7 @@ function Offline(props: { retry: () => void }) {
         <p class="text-sm text-muted">Check your connection, or that Studio is running.</p>
       </div>
       <Button class="w-full" onClick={() => props.retry()}>
-        Retry
+        Try Again
       </Button>
     </Card>
   );
