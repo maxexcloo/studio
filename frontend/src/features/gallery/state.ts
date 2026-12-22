@@ -188,6 +188,8 @@ export const RUN_SORTS = {
 } as const;
 /** The grid's columns on this device. */
 export const columnsOf = (c: Choices) => columnsOn(c.columns);
+/** Whether the grid heads each day, as it does sorted by date. */
+export const byDay = (c: Choices) => c.sort === "newest" || c.sort === "oldest";
 /** Sets the grid's columns on this device, within its range. */
 export const setColumns = (kind: Kind, n: number) =>
   choose(kind, { columns: withColumns(choices(kind).columns, n) });

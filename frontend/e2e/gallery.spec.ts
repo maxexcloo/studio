@@ -57,6 +57,15 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   await expect(viewButton(page)).toHaveText(/^Matches\s*1$/);
   await page.getByRole("button", { name: "Remove Liked", exact: true }).click();
   await expect(tile(page, other!)).toBeVisible();
+
+  // Desktop's toolbar makes the same choice in one click.
+  if (isPhone(page)) return;
+  const liked = page.getByRole("button", { name: "Liked", exact: true });
+  await liked.click();
+  await expect(liked).toHaveAttribute("aria-pressed", "true");
+  await expect(tile(page, other!)).toBeHidden();
+  await liked.click();
+  await expect(tile(page, other!)).toBeVisible();
 });
 
 test("Dislike takes an item out of the gallery and Undo Dislike brings it back", async ({

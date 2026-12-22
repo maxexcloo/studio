@@ -28,7 +28,9 @@ import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
 import { Scrubber } from "./scrubber";
 import { selecting } from "./selection-state";
+import { Skeleton } from "./skeleton";
 import {
+  byDay,
   choices,
   clearFilters,
   columnsOf,
@@ -104,8 +106,7 @@ export function Results(props: {
     () => new Map(desktop() ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const) : []),
   );
   let grid: GridApi | undefined;
-  const scrubbing = () =>
-    (props.days?.length ?? 0) > 3 && (c().sort === "newest" || c().sort === "oldest");
+  const scrubbing = () => (props.days?.length ?? 0) > 3 && byDay(c());
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
@@ -201,7 +202,19 @@ export function Results(props: {
         }
       >
         {/* The grid waits for the timeline: the scrubber it may bring narrows the grid. */}
-        <Show when={props.days} fallback={<LoadingState label="Loading Gallery" />}>
+        <Show
+          when={props.days}
+          fallback={
+            <Skeleton
+              columns={columnsOf(c())}
+              days={byDay(c())}
+              scrubber={byDay(c())}
+              compactDays={prefs.data?.compactDays === true}
+              cells={cells()}
+              lines={lines()}
+            />
+          }
+        >
           <div
             ref={(el) =>
               el.addEventListener("load", () => setThumbs(true), { capture: true, once: true })
@@ -217,7 +230,7 @@ export function Results(props: {
             <Grid
               kind={props.kind}
               cells={cells()}
-              days={c().sort === "newest" || c().sort === "oldest"}
+              days={byDay(c())}
               columns={columnsOf(c())}
               captions={!desktop() && prefs.data?.tileCaptions === true}
               compactDays={prefs.data?.compactDays === true}

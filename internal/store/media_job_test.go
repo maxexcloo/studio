@@ -33,6 +33,10 @@ func TestCompletedJobRecordsItsResults(t *testing.T) {
 	if err != nil || timing == nil || timing.QueuedAt != 1000 || *timing.StartedAt != 2000 {
 		t.Fatalf("a result's timing does not come from its job: %+v %v", timing, err)
 	}
+	listed, err := db.Gallery(ctx, a.ID, GalleryFilter{Kind: "image"}, nil, 1)
+	if err != nil || len(listed) != 1 || listed[0].RunTime <= 0 {
+		t.Fatalf("a listed result does not carry its job's run time: %+v %v", listed, err)
+	}
 }
 
 // databaseBefore makes a database migrated only up to the core migration named before, holding

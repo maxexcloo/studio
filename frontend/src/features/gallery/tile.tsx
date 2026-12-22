@@ -5,7 +5,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { dayLabel, duration, timeLabel } from "../../lib/format";
+import { dayLabel, duration, elapsed, timeLabel } from "../../lib/format";
 import { ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
@@ -37,12 +37,17 @@ const DAY_MIN_WIDTH = 240;
 const hovers = matchMedia("(hover: hover)").matches;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
-/** A tile caption's second line: a clip's kind and length, else its model's name; none until the models load. */
+/** A tile caption's second line: a clip's kind and length, else its model's name and, on the hover caption, how long its run took; none until the models load. */
 export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
   if (!models) return "";
   const model = models.get(m.model);
   if (m.kind !== "audio")
-    return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
+    return (
+      <>
+        <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />
+        {desktop() && m.runTime ? ` · ${elapsed(m.runTime)}` : ""}
+      </>
+    );
   const kind = { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""];
   return [kind, m.duration ? duration(m.duration) : ""].filter(Boolean).join(" · ");
 }
