@@ -43,7 +43,7 @@ const KINDS: Record<string, string> = {
 };
 const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
-  media: "Media Test",
+  media: "Smoke Test",
   mediabench: "MediaBench",
   qualitybench: "QualityBench",
 };
