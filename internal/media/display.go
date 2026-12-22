@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -19,20 +21,41 @@ const DisplayEdge = 2560
 
 const displaySuffix = ".display.webp"
 
-// ErrNoDisplay says ffmpeg could not make an image's display copy, so the viewer shows its original.
+// playbackSuffix names a video's display copy: an H.264 MP4 of a video some browsers can't play.
+const playbackSuffix = ".playback.mp4"
+
+// ErrNoDisplay says an item has no display copy, so the viewer shows its original.
 var ErrNoDisplay = errors.New("Studio could not make a display copy")
 
-// HasDisplay reports whether an item gets a display copy; videos and animated GIFs show the original.
-func HasDisplay(item store.Media) bool { return item.Kind == "image" && item.MIME != "image/gif" }
+// errPlays says a video plays everywhere as it is, so it gets no playback copy.
+var errPlays = errors.New("video plays as it is")
 
-// Display opens an image's display copy, kept until its original goes. MakeDisplays usually
-// made it already; otherwise the request makes it, or waits for the copy being made.
+// HasDisplay reports whether an item gets a display copy; animated GIFs and audio show the original.
+func HasDisplay(item store.Media) bool { return displayName(item) != "" }
+
+func displayName(item store.Media) string {
+	switch {
+	case item.Kind == "video":
+		return playbackSuffix
+	case item.Kind == "image" && item.MIME != "image/gif":
+		return displaySuffix
+	}
+	return ""
+}
+
+// Display opens an item's display copy, kept until its original goes. MakeDisplays usually
+// made it already; otherwise the request makes an image's, or waits for the copy being made.
+// A video's is too heavy to make while a request waits, so only MakeDisplays makes it.
 func (f *Files) Display(ctx context.Context, record store.Media) (*os.File, error) {
-	cached := f.derivedPath(record.Path, displaySuffix)
+	suffix := displayName(record)
+	cached := f.derivedPath(record.Path, suffix)
 	if file, err := os.Open(cached); !errors.Is(err, os.ErrNotExist) {
 		return file, err
 	}
-	if err := f.makeDisplay(ctx, record.Path, true); err != nil {
+	if suffix == playbackSuffix {
+		return nil, ErrNoDisplay
+	}
+	if err := f.makeDisplay(ctx, record.Path, suffix, true); err != nil {
 		return nil, err
 	}
 	return os.Open(cached)
@@ -42,20 +65,38 @@ func display(ctx context.Context, input, output string) error {
 	return webp(ctx, input, output, DisplayEdge, 80)
 }
 
+// playback writes a video's playback copy, at most 1920 pixels a side with AAC sound, unless
+// iPhones play the original: H.264 or HEVC at 8-bit 4:2:0 in MP4 or QuickTime.
+func playback(ctx context.Context, input, output string) error {
+	probed, err := probeMedia(ctx, input)
+	if err != nil {
+		return err
+	}
+	if strings.Contains(probed.container, "mp4") && (probed.codec == "h264" || probed.codec == "hevc") &&
+		(probed.pixels == "yuv420p" || probed.pixels == "yuvj420p") {
+		return errPlays
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", input, "-filter_threads", "2",
+		"-vf", "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"}, h264...)
+	return exec.CommandContext(ctx, "ffmpeg", append(args, "-map", "0:a:0?", "-c:a", "aac", output)...).Run()
+}
+
 // makeDisplay makes the display copy of the original at path unless it exists or is being made,
 // in which case it waits for that copy.
-func (f *Files) makeDisplay(ctx context.Context, path string, request bool) error {
+func (f *Files) makeDisplay(ctx context.Context, path, suffix string, request bool) error {
 	f.displayMu.Lock()
-	if f.failed[path] {
+	if err, ok := f.settled[path]; ok {
 		f.displayMu.Unlock()
-		return ErrNoDisplay
+		return err
 	}
 	if done, ok := f.making[path]; ok {
 		f.displayMu.Unlock()
 		select {
 		case <-done:
 			// The maker may have been cancelled; this call finds the copy or makes it.
-			return f.makeDisplay(ctx, path, request)
+			return f.makeDisplay(ctx, path, suffix, request)
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -76,9 +117,13 @@ func (f *Files) makeDisplay(ctx context.Context, path string, request bool) erro
 		close(done)
 	}()
 
-	cached := f.derivedPath(path, displaySuffix)
+	cached := f.derivedPath(path, suffix)
 	if _, err := os.Stat(cached); !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	maker := f.display
+	if suffix == playbackSuffix {
+		maker = f.playback
 	}
 	source := f.original(store.Media{Path: path})
 	dir, err := os.MkdirTemp(f.root, ".staging-")
@@ -86,15 +131,20 @@ func (f *Files) makeDisplay(ctx context.Context, path string, request bool) erro
 		return err
 	}
 	defer os.RemoveAll(dir)
-	staged := filepath.Join(dir, "display.webp")
-	if err := f.display(ctx, source, staged); err != nil {
+	staged := filepath.Join(dir, "display"+filepath.Ext(suffix))
+	if err := maker(ctx, source, staged); err != nil {
 		if ctx.Err() != nil {
 			return err
 		}
+		if errors.Is(err, errPlays) {
+			err = nil
+		} else {
+			err = fmt.Errorf("%w: %w", ErrNoDisplay, err)
+		}
 		f.displayMu.Lock()
-		f.failed[path] = true
+		f.settled[path] = err
 		f.displayMu.Unlock()
-		return fmt.Errorf("%w: %w", ErrNoDisplay, err)
+		return err
 	}
 	return f.keepDisplay(ctx, path, staged, cached)
 }
@@ -117,7 +167,7 @@ func (f *Files) queueDisplays(records ...store.Media) {
 	f.displayMu.Lock()
 	for _, record := range records {
 		if HasDisplay(record) {
-			f.queued = append(f.queued, record.Path)
+			f.queued = append(f.queued, record)
 		}
 	}
 	f.displayMu.Unlock()
@@ -127,8 +177,8 @@ func (f *Files) queueDisplays(records ...store.Media) {
 	}
 }
 
-// MakeDisplays makes display copies ahead of the viewer: those of new images first, then,
-// newest first, any stored image's that is missing. It makes one at a time, rests as long as
+// MakeDisplays makes display copies ahead of the viewer: those of new media first, then,
+// newest first, any stored item's that is missing. It makes one at a time, rests as long as
 // each took, and waits while a request makes one or other heavy work runs.
 func (f *Files) MakeDisplays(ctx context.Context) {
 	before, backfill := int64(math.MaxInt64), true
@@ -136,7 +186,7 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 	made := 0
 	slog.Info("Start making display copies")
 	for ctx.Err() == nil {
-		path, ok := f.nextQueued()
+		item, ok := f.nextQueued()
 		if !ok && backfill {
 			if len(page) == 0 {
 				var err error
@@ -153,9 +203,7 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 				}
 				before = page[len(page)-1].ID
 			}
-			if HasDisplay(page[0]) {
-				path, ok = page[0].Path, true
-			}
+			item, ok = page[0], HasDisplay(page[0])
 			page = page[1:]
 		}
 		if !ok {
@@ -167,7 +215,8 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 			}
 			continue
 		}
-		if _, err := os.Stat(f.derivedPath(path, displaySuffix)); !errors.Is(err, os.ErrNotExist) {
+		path, suffix := item.Path, displayName(item)
+		if _, err := os.Stat(f.derivedPath(path, suffix)); !errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		for f.displaysBusy() {
@@ -176,7 +225,7 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 			}
 		}
 		start := time.Now()
-		if err := f.makeDisplay(ctx, path, false); err != nil {
+		if err := f.makeDisplay(ctx, path, suffix, false); err != nil {
 			if ctx.Err() == nil {
 				slog.Warn("make display copy", "path", path, "error", err)
 			}
@@ -187,15 +236,15 @@ func (f *Files) MakeDisplays(ctx context.Context) {
 	}
 }
 
-func (f *Files) nextQueued() (string, bool) {
+func (f *Files) nextQueued() (store.Media, bool) {
 	f.displayMu.Lock()
 	defer f.displayMu.Unlock()
 	if len(f.queued) == 0 {
-		return "", false
+		return store.Media{}, false
 	}
-	path := f.queued[0]
+	item := f.queued[0]
 	f.queued = f.queued[1:]
-	return path, true
+	return item, true
 }
 
 func (f *Files) displaysBusy() bool {

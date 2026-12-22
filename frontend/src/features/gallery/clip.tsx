@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { fileUrl } from "../../api/media";
+import { displayUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 
 /** The corner pill a tile shows its length (a clip's) and time in. */
@@ -12,7 +12,7 @@ export function HoverClip(props: { item: StoreMedia; playing: boolean }) {
   return (
     <Show when={props.playing}>
       <video
-        src={fileUrl(props.item)}
+        src={displayUrl(props.item)}
         autoplay
         muted
         loop

@@ -73,9 +73,8 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	}
 	defer os.RemoveAll(dir)
 	target := filepath.Join(dir, "edit.mp4")
-	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", source,
-		"-filter_threads", "2", "-filter_complex_threads", "2", "-vf", filter + ",pad=ceil(iw/2)*2:ceil(ih/2)*2",
-		"-map", "0:v:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "veryfast", "-movflags", "+faststart"}
+	args := append([]string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", source,
+		"-filter_threads", "2", "-filter_complex_threads", "2", "-vf", filter + ",pad=ceil(iw/2)*2:ceil(ih/2)*2"}, h264...)
 	if audio != "" {
 		args = append(args, "-map", "0:a:0?", "-af", audio, "-c:a", "aac")
 	}
@@ -95,6 +94,9 @@ func (f *Files) EditVideo(ctx context.Context, item store.Media, edit string) (s
 	return resultMedia, err
 }
 
+// h264 encodes a file's first video stream as an MP4 every browser plays from its first bytes.
+var h264 = []string{"-map", "0:v:0", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "veryfast", "-movflags", "+faststart"}
+
 func interpolate(fps, duration float64) string {
 	return fmt.Sprintf("pad=max(32\\,ceil(iw/2)*2):max(32\\,ceil(ih/2)*2),tpad=stop_mode=clone:stop=3,minterpolate=fps=%.0f:mi_mode=mci,trim=duration=%.6f", math.Round(fps), duration)
 }
@@ -103,6 +105,9 @@ type videoInfo struct {
 	duration, fps float64
 	width, height int
 	sound         bool
+	// container, codec and pixels are ffprobe's names for the file's format and its video stream's
+	// codec and pixel format.
+	container, codec, pixels string
 }
 
 // FrameRate is a video's frames a second, as ffprobe reads its file the first time, kept after.
@@ -117,20 +122,25 @@ func (f *Files) FrameRate(ctx context.Context, item store.Media) (float64, error
 	return probed.fps, f.db.SetFrameRate(ctx, item.Path, probed.fps)
 }
 
-// probeMedia reads an image or video's length, frame rate, size and whether it has sound with ffprobe.
+// probeMedia reads an image or video's length, frame rate, size, encoding and whether it has sound with ffprobe.
 func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-protocol_whitelist", "file",
-		"-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", path)
+		"-show_entries", "stream=codec_type,codec_name,pix_fmt,width,height,r_frame_rate:format=duration,format_name", "-of", "json", path)
 	result, err := cmd.Output()
 	if err != nil {
 		return videoInfo{}, err
 	}
 	var info struct {
-		Format  struct{ Duration string }
+		Format struct {
+			Duration string
+			Name     string `json:"format_name"`
+		}
 		Streams []struct {
 			Kind      string `json:"codec_type"`
+			Codec     string `json:"codec_name"`
+			Pixels    string `json:"pix_fmt"`
 			Width     int
 			Height    int
 			FrameRate string `json:"r_frame_rate"`
@@ -139,7 +149,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	if err := json.Unmarshal(result, &info); err != nil {
 		return videoInfo{}, err
 	}
-	out := videoInfo{}
+	out := videoInfo{container: info.Format.Name}
 	out.duration, _ = strconv.ParseFloat(info.Format.Duration, 64)
 	for _, stream := range info.Streams {
 		out.sound = out.sound || stream.Kind == "audio"
@@ -147,6 +157,7 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 	for _, stream := range info.Streams {
 		if stream.Kind == "video" {
 			out.width, out.height = stream.Width, stream.Height
+			out.codec, out.pixels = stream.Codec, stream.Pixels
 			a, b, _ := strings.Cut(stream.FrameRate, "/")
 			n, _ := strconv.ParseFloat(a, 64)
 			d, _ := strconv.ParseFloat(b, 64)

@@ -126,7 +126,7 @@ func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 // serveMedia sends an item's original, its "thumb", its "display" copy, or its original "clean" of
 // the prompt and settings its file holds.
 func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media, size string) {
-	name, mime := filepath.Base(item.Path), item.MIME
+	name, mime, cache := filepath.Base(item.Path), item.MIME, "private, max-age=31536000, immutable"
 	var file *os.File
 	var err error
 	switch {
@@ -136,9 +136,16 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 	case size == "display" && media.HasDisplay(item):
 		file, err = a.Media.Display(r.Context(), item)
 		name, mime = name+".display.webp", "image/webp"
+		if item.Kind == "video" {
+			name, mime = filepath.Base(item.Path)+".playback.mp4", "video/mp4"
+		}
 		if errors.Is(err, media.ErrNoDisplay) {
 			file, err = a.Media.Open(item, false)
 			name, mime = filepath.Base(item.Path), item.MIME
+			// A video's copy may come later, so the browser asks again rather than keeping the original.
+			if item.Kind == "video" {
+				cache = "private, no-cache"
+			}
 		}
 	default:
 		file, err = a.Media.Open(item, false)
@@ -160,7 +167,7 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 		}
 	}
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("Cache-Control", cache)
 	w.Header().Set("Vary", "Cookie")
 	w.Header().Set("ETag", `"`+name+`"`)
 	http.ServeContent(w, r, name, time.Time{}, content)
