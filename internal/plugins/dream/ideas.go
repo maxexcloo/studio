@@ -138,11 +138,11 @@ func turn(n int, share float64) bool {
 }
 
 // exploreShare is how often new ideas explore, following how well explored ideas are liked against
-// learnt ones (accepted ideas count for neither): most ideas build on liked work, and fewer are new
-// concepts. Familiar and
-// exploratory levels meet the balanced share halfway from its low and high bounds.
+// learnt ones (accepted ideas count for neither): most ideas build on what they made and liked, and
+// a minority are new concepts. Familiar and exploratory levels meet the balanced share halfway
+// from its low and high bounds.
 func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration string) (float64, error) {
-	const start, low, high = .45, .35, .70
+	const start, low, high = .2, .1, .4
 	rates := map[bool][2]float64{}
 	rows, err := tx.QueryContext(ctx, `SELECT c.source='explore',
 		count(CASE WHEN EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='like') THEN 1 END),count(*)
@@ -510,6 +510,8 @@ func (b builder) idea() (card, error) {
 	}
 	fixedModel := onCloud
 	params := map[string]any{}
+	// made is a taste idea made as its basis was: on its model, at its size, with its LoRAs.
+	var made bool
 	loraLean := b.steering.TraitLean("loras")
 	var c card
 	var aim string
@@ -521,6 +523,13 @@ func (b builder) idea() (card, error) {
 		c = card{Source: "taste", Reason: "Learnt from your taste",
 			Prompt: trimPrompt(basis) + "\nTry " + framing[b.count%len(framing)] + "."}
 		in.Likes = []string{basis}
+		source, err := b.source(basis)
+		if err != nil {
+			return card{}, err
+		}
+		if made = slices.Contains(b.models, source.model); made {
+			in.Model, params, onCloud = source.model, carried(source.params), false
+		}
 	} else {
 		c = card{Source: "explore"}
 		var open []string
@@ -550,7 +559,7 @@ func (b builder) idea() (card, error) {
 	}
 	// What comparisons taught steers ideas only while Dream's taste is on.
 	var offered []lora
-	if b.steering.On && !onCloud {
+	if b.steering.On && !onCloud && !made {
 		_, exploring := params["loras"]
 		b.prefer(in.Model, params)
 		// A learnt LoRA, with a few others for the model, is only offered to the writer, which loads
@@ -561,13 +570,20 @@ func (b builder) idea() (card, error) {
 		}
 	}
 	// Taste leaning away from LoRAs loads none; leaning to them offers some of the model's.
-	if loraLean < 1 {
+	if made {
+		// A LoRA Taste never wants, or no longer installed, is left off.
+		if kept := slices.DeleteFunc(stackOf(params["loras"]), func(l lora) bool { return !slices.Contains(b.catalogue[in.Model], l.Name) }); len(kept) > 0 {
+			params["loras"] = kept
+		} else {
+			delete(params, "loras")
+		}
+	} else if loraLean < 1 {
 		offered = nil
 		delete(params, "loras")
 	} else if catalogue := b.catalogue[in.Model]; loraLean > 1 && !onCloud && len(offered) == 0 && params["loras"] == nil && len(catalogue) > 0 {
 		offered = b.offer(in.Model, []lora{recorded(b.learnt.loras, catalogue[b.rng.IntN(len(catalogue))])})
 	}
-	if !onCloud {
+	if !onCloud && !made {
 		b.aspect(in.Model, params)
 	}
 	if len(params) > 0 {
@@ -578,8 +594,26 @@ func (b builder) idea() (card, error) {
 	}
 	*b.draft = writing{template: c.Prompt, kind: b.kind, model: in.Model, loras: names(stackOf(params["loras"])),
 		aim: aim, basis: basis, liked: b.liked(c.Source == "explore", basis), offered: offered, known: b.learnt.loras,
-		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, withLoRAs: loraLean > 1}
+		shape: b.shapes[in.Model], card: b.cards[in.Model], lean: b.steering, onCloud: onCloud, sized: made, withLoRAs: loraLean > 1 && !made}
 	return withInputs(c, in), nil
+}
+
+// source is the liked result a taste idea's basis came from, with its model and settings; empty
+// for a basis that is no liked prompt of theirs.
+func (b builder) source(basis string) (base, error) {
+	i := slices.IndexFunc(b.prompts, func(l taste.Liked) bool { return l.Prompt == basis })
+	if i < 0 || b.prompts[i].ID == 0 {
+		return base{}, nil
+	}
+	var source base
+	var settings []byte
+	err := b.tx.QueryRowContext(b.ctx, "SELECT model,settings FROM media WHERE id=? AND account_id=? AND kind=?", b.prompts[i].ID, b.account.ID, b.kind).
+		Scan(&source.model, &settings)
+	if errors.Is(err, sql.ErrNoRows) {
+		return base{}, nil
+	}
+	source.params = requestOf(settings, b.kind)
+	return source, err
 }
 
 // newConcept is what an idea explores when it tries neither another model nor a LoRA.

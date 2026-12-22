@@ -28,13 +28,14 @@ func creations(ctx context.Context, tx *sql.Tx, account int64) ([]sample, error)
 	rows, err := tx.QueryContext(ctx, `WITH since AS (SELECT coalesce((SELECT reset_at FROM taste_resets WHERE account_id=?1),0) AS at),
 		latest AS (SELECT * FROM media WHERE account_id=?1 AND (deleted_at IS NOT NULL)=0 AND hidden=0 AND verdict='neutral' AND kind<>'audio'
 			AND origin IN ('composer','chat') AND action IN ('','edit','recreate','animate','extend') AND prompt<>''
-			AND created_at>(SELECT at FROM since) ORDER BY created_at DESC,id DESC LIMIT ?3),
+			AND created_at>(SELECT at FROM since)),
 		made AS (SELECT *,EXISTS(SELECT 1 FROM media c WHERE c.account_id=?1 AND c.parent_id=m.id AND c.action<>'upscale' AND c.origin<>'dream')
-				OR EXISTS(SELECT 1 FROM gallery_collection_media g WHERE g.media_id=m.id) AS reused FROM latest m)
+				OR EXISTS(SELECT 1 FROM gallery_collection_media g WHERE g.media_id=m.id) AS reused FROM latest m
+			WHERE NOT EXISTS (SELECT 1 FROM taste_choices c WHERE c.media_id=m.id)),
+		taught AS (SELECT * FROM made WHERE reused OR created_at<?2 ORDER BY created_at DESC,id DESC LIMIT ?3)
 		SELECT id,prompt,title,model,created_at,iif(reused,?4,?5) AS weight,kind,path,width,height,
-			(SELECT json_group_array(name) FROM media_loras WHERE media_id=made.id),caption,tags FROM made WHERE (reused OR created_at<?2)
-			AND NOT EXISTS (SELECT 1 FROM taste_choices c WHERE c.media_id=made.id)
-		UNION ALL SELECT 0,prompt,title,model,created_at,?6,kind,'',width,height,loras,caption,tags FROM taste_discards
+			(SELECT json_group_array(name) FROM media_loras WHERE media_id=taught.id),caption,tags,origin FROM taught
+		UNION ALL SELECT 0,prompt,title,model,created_at,?6,kind,'',width,height,loras,caption,tags,'' FROM taste_discards
 			WHERE account_id=?1 AND created_at>(SELECT at FROM since)
 		ORDER BY weight DESC,id DESC`, account, time.Now().Add(-24*time.Hour).UnixMilli(), maxCreations, reusedWeight, keptWeight, discardedWeight)
 	if err != nil {

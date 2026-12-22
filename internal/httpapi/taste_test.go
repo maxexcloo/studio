@@ -280,7 +280,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	}
 	patch(`{"areas":["suggestions","writing"],"dislikes":{"text":"Busy scenes","refs":[{"kind":"words","id":"Clown","never":true}]}}`)
 	if prompts, err := taste.Inspiration(t.Context(), f.db, 1, "dream"); err != nil || len(prompts) != 0 {
-		t.Fatalf("Dream used taste with its area off: %q %v", prompts, err)
+		t.Fatalf("Dream used taste with its area off: %+v %v", prompts, err)
 	}
 	if steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream"); err != nil || steering.Likes.Text != "" || steering.Dislikes.Text != "" || fmt.Sprint(steering.Phrases()) != "[Clown]" {
 		t.Fatalf("an area off still needs only what must never appear: %+v %v", steering, err)
@@ -294,7 +294,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	request(t, f, "POST", fmt.Sprintf("%s/accounts/%d/reset", base, other.ID), "", nil, 204).Body.Close()
 	request(t, f, "POST", base+"/accounts/999/reset", "", nil, 404).Body.Close()
 	if prompts, err := taste.Inspiration(t.Context(), f.db, other.ID, "dream"); err != nil || len(prompts) != 0 {
-		t.Fatalf("administrator reset kept the account's learning: %q %v", prompts, err)
+		t.Fatalf("administrator reset kept the account's learning: %+v %v", prompts, err)
 	}
 	if p := read(); p.Learnt.Samples != 3 {
 		t.Fatalf("resetting another account touched this one: %+v", p)

@@ -40,7 +40,7 @@ type settings struct {
 	ImageIdleMinutes   int    `yaml:"image-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes images." default:"0" app:"true"`
 	ImageSwitchMinutes int    `yaml:"image-switch-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream changes the Radiance image model loaded for other work." default:"5" app:"true"`
 	VideoIdleMinutes   int    `yaml:"video-idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes videos." default:"5" app:"true"`
-	WriterModel        string `yaml:"writer-model" options:"models:cloud:chat" doc:"The cloud/ chat model that writes Dream's prompts, through the Cloud plugin's chat gateway; an -uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the assistant model writes them." default:"cloud/deepseek-flash-uncensored" app:"true"`
+	WriterModel        string `yaml:"writer-model" options:"models:cloud:chat" doc:"The cloud/ chat model that writes Dream's prompts, here or away, through the Cloud plugin's chat gateway; an -uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the assistant model writes them." default:"cloud/deepseek-flash-uncensored" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

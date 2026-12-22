@@ -384,6 +384,13 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 	if err != nil || len(inspired) < 2 || inspired[0].Prompt != "starred cliff" || inspired[1].Prompt != "reused lagoon" {
 		t.Errorf("Dream should build on ratings first, then creations: %+v %v", inspired[:min(2, len(inspired))], err)
 	}
+	// What Dream made, however many liked results share its prompt, comes after what they made.
+	add("dreamt ridge", "rated", "dream", "star", now, nil)
+	add("dreamt ridge", "rated", "dream", "star", now, nil)
+	inspired, err = Inspiration(ctx, s.Store, a.ID, "dream")
+	if err != nil || inspired[0].Prompt != "starred cliff" || inspired[len(inspired)-1].Prompt != "dreamt ridge" {
+		t.Errorf("Dream should build on their own work before its own: %+v %v", inspired, err)
+	}
 
 	// A busy day of new ratings keeps older likes beside them, dealt in among the new.
 	add("starred harbour", "rated", "composer", "star", now-60*day, nil)
