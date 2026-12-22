@@ -62,6 +62,8 @@ type Services struct {
 	Switches config.Background
 	// Posts is filled in when the Reddit plugin loads; its function stays nil otherwise.
 	Posts *Posts
+	// Shares is filled in when the Shares plugin loads; its function stays nil otherwise.
+	Shares *Shares
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
 	// Gallery describes and compares media; nil without gallery models.
@@ -109,6 +111,12 @@ type Posts struct {
 	Import func(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error)
 }
 
+// Shares lets core tools link a run's results for people who aren't signed in.
+type Shares struct {
+	// Run is a public link to the page that shows what a group of jobs has made so far.
+	Run func(ctx context.Context, account, group int64) (string, error)
+}
+
 // Library is what the Library plugin offers other plugins.
 type Library struct {
 	// Download starts a file download and tells administrators how it goes.
@@ -133,6 +141,7 @@ type Contribution struct {
 	Library    *Library
 	Cloud      *Cloud
 	Posts      *Posts
+	Shares     *Shares
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -203,6 +212,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	services.Library = &Library{}
 	services.Cloud = &Cloud{}
 	services.Posts = &Posts{}
+	services.Shares = &Shares{}
 	services.Enabled = func(id string) bool { return configs[id].Enabled }
 	services.Tools = core(services)
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
@@ -232,6 +242,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		}
 		if part.Posts != nil {
 			*services.Posts = *part.Posts
+		}
+		if part.Shares != nil {
+			*services.Shares = *part.Shares
 		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {

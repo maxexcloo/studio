@@ -379,6 +379,12 @@ func WithOrigin(ctx context.Context, from store.Origin, run string) context.Cont
 	return context.WithValue(ctx, originKey{}, jobOrigin{from, run})
 }
 
+// From is who WithOrigin said asked under ctx, its Kind empty for Studio's own screens.
+func From(ctx context.Context) store.Origin {
+	from, _ := ctx.Value(originKey{}).(jobOrigin)
+	return from.Origin
+}
+
 // Run is the run WithOrigin gave ctx, such as a conversation's turn, or "".
 func Run(ctx context.Context) string {
 	from, _ := ctx.Value(originKey{}).(jobOrigin)

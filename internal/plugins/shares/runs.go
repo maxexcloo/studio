@@ -1,0 +1,127 @@
+package shares
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"html/template"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// runLink makes a public link to the page of what a group of the account's jobs has made so far.
+func (s *service) runLink(ctx context.Context, account, group int64) (string, error) {
+	token := rand.Text() + rand.Text()
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO shares_runs(token_hash,account_id,group_id,created_at) VALUES (?,?,?,?)`,
+			store.TokenHash(token), account, group, time.Now().UnixMilli())
+		return err
+	})
+	return s.url(token), err
+}
+
+// run reads the results a run's link shows, oldest first, while their owner's account is
+// available, and whether the run still has work to finish. only names one result, or 0 for all.
+func (s *service) run(ctx context.Context, token string, only int64) (items []store.Media, running bool, err error) {
+	var account, group int64
+	var ids []int64
+	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `SELECT account_id,group_id FROM shares_runs WHERE token_hash=?
+			AND EXISTS (SELECT 1 FROM accounts WHERE id=shares_runs.account_id AND disabled=0 AND deleted=0)`, store.TokenHash(token)).Scan(&account, &group); err != nil {
+			return err
+		}
+		const jobs = `(SELECT id FROM jobs WHERE account_id=?1 AND coalesce(group_id,id)=?2)`
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status IN ('queued','running','cancelling') AND id IN `+jobs+`)`,
+			account, group).Scan(&running); err != nil {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM media WHERE account_id=?1 AND deleted_at IS NULL AND hidden=0
+			AND (?3=0 OR id=?3) AND job_id IN `+jobs+` ORDER BY id`, account, group, only)
+		if err != nil {
+			return err
+		}
+		ids, err = store.Collect(rows, func(rows *sql.Rows) (int64, error) {
+			var id int64
+			return id, rows.Scan(&id)
+		})
+		return err
+	})
+	for _, id := range ids {
+		if err != nil {
+			break
+		}
+		var item store.Media
+		if item, err = s.Store.Media(ctx, account, id); err == nil {
+			items = append(items, item)
+		}
+	}
+	if err == nil && len(items) == 0 && (!running || only != 0) {
+		err = sql.ErrNoRows
+	}
+	return items, running, err
+}
+
+var runPage = template.Must(template.New("run").Parse(`<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Results · Studio</title>
+<meta name="referrer" content="no-referrer">
+{{if .Running}}<meta http-equiv="refresh" content="10">{{end}}
+</head>
+<body><main><h1>Results</h1>
+{{if .Running}}<p>Still Generating</p>{{end}}
+{{range .Items}}{{if eq .Kind "video"}}<video controls playsinline preload="metadata" poster="{{.Thumb}}" src="{{.File}}" style="max-width:100%"></video>
+{{else}}<a href="{{.File}}"><img src="{{.Thumb}}" alt="" loading="lazy" style="max-width:100%"></a>
+{{end}}{{end}}</main></body></html>`))
+
+// showRun writes a run's page, which reloads itself until the run finishes.
+func (s *service) showRun(w http.ResponseWriter, r *http.Request, token string) {
+	items, running, err := s.run(r.Context(), token, 0)
+	if !plugin.Respond(w, err, notFound) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Method == http.MethodHead {
+		return
+	}
+	type shown struct{ Kind, File, Thumb string }
+	list := make([]shown, len(items))
+	for i, item := range items {
+		id := strconv.FormatInt(item.ID, 10)
+		list[i] = shown{item.Kind, fmt.Sprintf("/api/shares/%s/file/%s", token, id), fmt.Sprintf("/api/shares/%s/thumb/%s", token, id)}
+	}
+	_ = runPage.Execute(w, struct {
+		Running bool
+		Items   []shown
+	}{running, list})
+}
+
+// runFile serves one result of a run's page, or its thumbnail.
+func (s *service) runFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	part := r.PathValue("part")
+	id, err := strconv.ParseInt(r.PathValue("media"), 10, 64)
+	if err != nil || id <= 0 || part != "file" && part != "thumb" {
+		plugin.Problem(w, http.StatusNotFound, "Share route not found")
+		return
+	}
+	items, _, err := s.run(r.Context(), r.PathValue("token"), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, http.StatusNotFound, notFound)
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.serve(w, r, items[0], part == "thumb")
+}

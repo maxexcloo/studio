@@ -1,4 +1,4 @@
-// Package shares gives a gallery item public links to a page that shows it.
+// Package shares gives a gallery item, or a run's results, public links to a page that shows them.
 package shares
 
 import (
@@ -7,9 +7,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"embed"
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,6 +47,9 @@ type service struct {
 
 const notFound = "Item not found"
 
+//go:embed migrations/*.sql
+var schema embed.FS
+
 func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin.Contribution, error) {
 	var cfg settings
 	if err := config.Decode(values, &cfg); err != nil {
@@ -61,8 +66,11 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		}
 		s.key = []byte(key)
 	}
+	files, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
-		Events: []string{"created", "revoked"},
+		Migrations: files,
+		Shares:     &plugin.Shares{Run: s.runLink},
+		Events:     []string{"created", "revoked"},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/media/{id}", Handler: s.shares},
 			{Method: "POST", Path: "/media/{id}", Handler: s.shares},
@@ -72,6 +80,7 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 			{Pattern: "GET /share/{token}", Handler: http.HandlerFunc(s.page)},
 			{Pattern: "GET /api/shares/{token}", Handler: http.HandlerFunc(s.public)},
 			{Pattern: "GET /api/shares/{token}/{part}", Handler: http.HandlerFunc(s.public)},
+			{Pattern: "GET /api/shares/{token}/{part}/{media}", Handler: http.HandlerFunc(s.runFile)},
 		},
 	}, nil
 }
@@ -190,24 +199,7 @@ func (s *service) public(w http.ResponseWriter, r *http.Request) {
 	base := "/api/shares/" + token
 	switch r.PathValue("part") {
 	case "file", "thumb":
-		thumb := r.PathValue("part") == "thumb"
-		file, err := s.Media.Open(item, thumb)
-		if errors.Is(err, os.ErrNotExist) {
-			plugin.Problem(w, http.StatusNotFound, "Media file not found")
-			return
-		}
-		if err != nil {
-			plugin.Internal(w, err)
-			return
-		}
-		defer file.Close()
-		name, mime := filepath.Base(item.Path), item.MIME
-		if thumb {
-			name, mime = name+".webp", "image/webp"
-		}
-		w.Header().Set("Content-Type", mime)
-		w.Header().Set("ETag", `"`+name+`"`)
-		http.ServeContent(w, r, name, time.Time{}, file)
+		s.serve(w, r, item, r.PathValue("part") == "thumb")
 	case "":
 		plugin.JSON(w, http.StatusOK, map[string]any{
 			"title": title(item), "kind": item.Kind, "width": item.Width, "height": item.Height, "duration": item.Duration,
@@ -217,6 +209,27 @@ func (s *service) public(w http.ResponseWriter, r *http.Request) {
 	default:
 		plugin.Problem(w, http.StatusNotFound, "Share route not found")
 	}
+}
+
+// serve writes a shared item's file, or its thumbnail.
+func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media, thumb bool) {
+	file, err := s.Media.Open(item, thumb)
+	if errors.Is(err, os.ErrNotExist) {
+		plugin.Problem(w, http.StatusNotFound, "Media file not found")
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	defer file.Close()
+	name, mime := filepath.Base(item.Path), item.MIME
+	if thumb {
+		name, mime = name+".webp", "image/webp"
+	}
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("ETag", `"`+name+`"`)
+	http.ServeContent(w, r, name, time.Time{}, file)
 }
 
 var page = template.Must(template.New("share").Parse(`<!doctype html>
@@ -239,6 +252,10 @@ func (s *service) page(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	token := r.PathValue("token")
 	item, err := s.shared(r, token)
+	if errors.Is(err, sql.ErrNoRows) {
+		s.showRun(w, r, token)
+		return
+	}
 	if !plugin.Respond(w, err, notFound) {
 		return
 	}
