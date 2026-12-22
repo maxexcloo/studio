@@ -91,6 +91,7 @@ export default function Viewer() {
   const openMenu = (name: string) =>
     document.querySelector<HTMLElement>(`[data-menu="${name}"]`)?.click();
   const star = (m: StoreMedia, x = innerWidth / 2, y = innerHeight / 2) => {
+    if (actions.held(m)) return;
     actions.star(m);
     burst(x, y, m.verdict !== "star");
   };

@@ -2,9 +2,7 @@ import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { queueStatuses } from "../../data/core";
 import { desktop } from "../../lib/viewport";
-import { useQueueJobs } from "../../queries/jobs";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -25,7 +23,7 @@ const NAMED = [
 // Details offers.
 const PHONE_BAR = ["dislike", "like"];
 /** Set apart at the end of the desktop bar. */
-const END = ["report", "delete"];
+const END = ["report", "delete", "revoke-links"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
@@ -89,16 +87,6 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     const kept = [...creates().map(([, key]) => key as string), ...PHONE_BAR];
     return divide(all().filter((a) => !kept.includes(a.id)));
   };
-  // Verdicts wait while an edit makes a new version of this result; other jobs make items of their own.
-  const queue = useQueueJobs((list) =>
-    list.some(
-      (j) =>
-        j.parentId === props.item.id &&
-        j.action === "edit" &&
-        queueStatuses.slice(0, 3).includes(j.status),
-    ),
-  );
-  const making = () => queue.isSuccess && queue.data;
   // Each action keeps its button while its rows and state change, so an open menu stays open.
   const byId = createMemo(() => new Map(all().map((a) => [a.id, a])));
   const action = (id: string) => {
@@ -114,8 +102,8 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
           <ActionButton
             label={label()}
             on={verdict ? given() : undefined}
-            disabled={a().disabled || (!!verdict && making())}
-            title={verdict && making() ? "Waiting for the new version" : undefined}
+            disabled={a().disabled}
+            title={verdict && a().disabled ? "Waiting for the new version" : undefined}
             onClick={() => (id === "like" ? props.onStar() : a().onSelect?.())}
           >
             <Show when={given()} fallback={a().icon}>
