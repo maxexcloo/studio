@@ -19,6 +19,8 @@ export const Dot = (props: { state: string }) => (
 export function ModelList(props: {
   list: MediaModel[];
   current?: string;
+  /** Several chosen at once, where the list toggles. */
+  chosen?: string[];
   onPick: (p: MediaModel) => void;
 }) {
   const models = useModels(),
@@ -55,7 +57,10 @@ export function ModelList(props: {
       empty={props.list.length ? "No models match." : "No models yet."}
     >
       {(p) => (
-        <Choice on={props.current === p().id} onClick={() => props.onPick(p())}>
+        <Choice
+          on={props.current === p().id || !!props.chosen?.includes(p().id)}
+          onClick={() => props.onPick(p())}
+        >
           <span class="flex items-center gap-2">
             <Dot state={p().state} />
             <span class="truncate">{name(p(), props.list)}</span>
