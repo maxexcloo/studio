@@ -122,7 +122,7 @@ test("Review opens while its timeline is still loading @shared", async ({ page, 
   });
   await open(page, "/images");
   await chooseView(page, "Review");
-  await expect(page.getByRole("button", { name: "Like", exact: true })).toBeVisible();
+  await expect(action(page, "Like")).toBeVisible();
 });
 
 test("Select deletes a selection after asking", async ({ page, request }) => {

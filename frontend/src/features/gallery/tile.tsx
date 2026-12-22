@@ -14,7 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
 import { viewerPath } from "../viewer/link";
-import { CORNER, HoverClip, PILL } from "./clip";
+import { HoverClip, PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
@@ -33,11 +33,9 @@ const THUMB_REACH = 640;
 const RETRIES = 3;
 /** Tiles narrower than this show only the time, not the day. */
 const DAY_MIN_WIDTH = 240;
-/** With a pointer that hovers, a tile's buttons show on hover or focus, so they mount the first time either happens. */
-const hovers = matchMedia("(hover: hover)").matches;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
-/** A tile caption's second line: a clip's kind and length, else its model's name and, on the hover caption, how long its run took; none until the models load. */
+/** A tile caption's second line: a sound's kind, else its model's name and, on the hover caption, how long its run took; none until the models load. */
 export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
   if (!models) return "";
   const model = models.get(m.model);
@@ -48,8 +46,7 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
         {desktop() && m.runTime ? ` · ${elapsed(m.runTime)}` : ""}
       </>
     );
-  const kind = { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""];
-  return [kind, m.duration ? duration(m.duration) : ""].filter(Boolean).join(" · ");
+  return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
 const place = (box: Box) => ({
   left: `${box.left}px`,
@@ -59,9 +56,10 @@ const place = (box: Box) => ({
 });
 
 /**
- * A result: thumbnail on its ThumbHash, its time then its origin top left, and a caption (pinned,
- * or on hover with a mouse) in its verdict's row. A phone tile keeps only a given verdict, its
- * badge and a video's length; its menu's Details holds the rest.
+ * A result of any kind, laid out one way (DESIGN.md): info pills top left, ⋯ top right, Like and
+ * Dislike bottom right with a sound's Play above them, and the caption (pinned, or on hover with a
+ * mouse) bottom left. A phone tile keeps only a given verdict, its badge and a clip's length; its
+ * menu's Details holds the rest.
  */
 export function Tile(props: {
   item: StoreMedia;
@@ -85,7 +83,6 @@ export function Tile(props: {
   onHide: (m: StoreMedia) => void;
 }) {
   const [hover, setHover] = createSignal(false);
-  const [near, setNear] = createSignal(!hovers);
   const [broken, setBroken] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [attempt, setAttempt] = createSignal(0);
@@ -95,7 +92,6 @@ export function Tile(props: {
   let retry: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(retry));
   const image = () => props.item.kind === "image";
-  // A clip has no picture to tell it by, so its caption always shows.
   const audio = () => props.item.kind === "audio";
   // A tile wider than the thumbnail covers shows the display copy.
   const large = () => image() && props.box.width * devicePixelRatio > THUMB_REACH;
@@ -160,11 +156,9 @@ export function Tile(props: {
       }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
       onPointerEnter={(e) => {
-        setNear(true);
         if (props.item.kind === "video" && e.pointerType === "mouse") setHover(true);
       }}
       onPointerLeave={() => setHover(false)}
-      onFocusIn={() => setNear(true)}
     >
       <Show
         when={!broken()}
@@ -204,10 +198,11 @@ export function Tile(props: {
             ? "bg-linear-to-t from-surface via-surface/90 to-transparent text-foreground"
             : "bg-linear-to-t from-shade/50 to-transparent text-on-media"
         } ${
-          // Unpinned, the caption shows only on hover or focus, and never stays after a touch.
-          props.captions || audio()
+          // Unpinned, the caption shows only on hover or focus, and never stays after a touch;
+          // without a hover, a sound keeps its caption, having no picture to tell it by.
+          props.captions
             ? ""
-            : "opacity-0 [@media(hover:hover)]:group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100"
+            : `opacity-0 [@media(hover:hover)]:group-focus-visible:opacity-100 [@media(hover:hover)]:group-hover:opacity-100 ${audio() ? "[@media(hover:none)]:opacity-100" : ""}`
         }`}
       >
         {/* Title and detail share the thumbs' row. */}
@@ -226,7 +221,7 @@ export function Tile(props: {
           !props.upscale &&
           !props.held &&
           // A phone shows only a given verdict.
-          (desktop() ? near() || props.item.verdict : props.item.verdict !== "neutral")
+          (desktop() || props.item.verdict !== "neutral")
         }
       >
         <TileThumbs
@@ -245,37 +240,32 @@ export function Tile(props: {
           </span>
         )}
       </Show>
-      <Show when={desktop() && !props.selecting}>
-        <span
-          class={`absolute top-(--tile-inset) left-(--tile-inset) flex items-center gap-1 ${
-            // It leaves room for ⋯ top right, and sits beside an audio tile's Play.
-            audio()
-              ? "ml-10 max-w-[calc(100%-5.75rem)] pointer-coarse:ml-12"
-              : "max-w-[calc(100%-2.75rem)]"
-          }`}
-        >
-          <time datetime={new Date(props.item.createdAt).toISOString()} class={`${PILL} min-w-0`}>
-            <span class="truncate">
-              {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
-              {timeLabel(props.item.createdAt)}
-              {props.byDay || props.box.width < DAY_MIN_WIDTH
-                ? ""
-                : `, ${dayLabel(props.item.createdAt)}`}
-            </span>
-          </time>
-          <Show when={mark()}>
-            {(m) => (
-              <span class={`${PILL} px-1.5`}>
-                <Icon of={m()} class="size-3.5 shrink-0" />
+      <Show when={!props.selecting && (desktop() || props.item.duration)}>
+        {/* It leaves room for ⋯ top right. */}
+        <span class="absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1">
+          <Show when={props.item.duration}>
+            <span class={PILL}>{duration(props.item.duration)}</span>
+          </Show>
+          <Show when={desktop()}>
+            <time datetime={new Date(props.item.createdAt).toISOString()} class={`${PILL} min-w-0`}>
+              <span class="truncate">
+                {timeLabel(props.item.createdAt)}
+                {props.byDay || props.box.width < DAY_MIN_WIDTH
+                  ? ""
+                  : `, ${dayLabel(props.item.createdAt)}`}
               </span>
-            )}
+            </time>
+            <Show when={mark()}>
+              {(m) => (
+                <span class={`${PILL} px-1.5`}>
+                  <Icon of={m()} class="size-3.5 shrink-0" />
+                </span>
+              )}
+            </Show>
           </Show>
         </span>
       </Show>
-      <Show when={!desktop() && !props.selecting && props.item.kind === "video"}>
-        <span class={CORNER}>{duration(props.item.duration)}</span>
-      </Show>
-      <Show when={hovers && near() && !props.selecting && !props.upscale}>
+      <Show when={desktop() && !props.selecting && !props.upscale}>
         <TileActions />
       </Show>
       <Show when={audio() && !props.selecting}>

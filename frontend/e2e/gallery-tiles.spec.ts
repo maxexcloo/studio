@@ -69,14 +69,14 @@ test("A phone's tiles are even squares edge to edge, and a desktop's keep their 
   for (const b of boxes) expect(Math.abs(b.width - b.height)).toBeLessThanOrEqual(1);
 });
 
-test("A video's tile shows its length, alone on a phone", async ({ page, request }) => {
+test("A video's tile shows its length in a pill of its own", async ({ page, request }) => {
   const clip = { kind: "video", model: "fixture-video" };
   const [made] = (await generate(request, { prompt: unique("A timed clip") }, "done", clip))
     .results;
   await open(page, "/videos");
-  await expect(
-    tile(page, made!).getByText(isPhone(page) ? /^\d+:\d\d$/ : /^\d+:\d\d · /),
-  ).toBeVisible();
+  // The length leads; a desktop's time follows in its own pill.
+  const lengths = tile(page, made!).getByText(/^\d+:\d\d$/);
+  await expect(lengths.first()).toBeVisible();
 });
 
 test("A result arriving above leaves the tiles in view where they are", async ({
