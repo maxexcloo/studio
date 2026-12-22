@@ -207,7 +207,7 @@ export function Models() {
         ? [
             {
               label: "Use in Composer",
-              description: "Starts a draft on this model.",
+              description: "Applies it to your draft.",
               icon: <Icon of={WandSparkles} />,
               onSelect: use,
             },

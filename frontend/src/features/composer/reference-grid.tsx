@@ -9,6 +9,7 @@ import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL } from "../gallery/clip";
 import { SCROLLS } from "./picker";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */
@@ -186,7 +187,9 @@ export function Grid(props: {
                 </Show>
               </button>
               <Show when={m().kind === "video" && m().duration}>
-                <span class="pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 font-medium text-on-media tabular-nums">
+                <span
+                  class={`pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) ${PILL}`}
+                >
                   {duration(m().duration)}
                 </span>
               </Show>

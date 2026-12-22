@@ -36,7 +36,7 @@ export function TastePreferences(props: {
       />
       <Group
         title="Use Taste In"
-        hint="Where your likes, dislikes and learnt taste apply. Never and learnt avoidances apply everywhere."
+        hint="Where likes, dislikes and learnt taste apply. Never and learnt avoidances apply everywhere."
       >
         <div class="py-4">
           <Chips
