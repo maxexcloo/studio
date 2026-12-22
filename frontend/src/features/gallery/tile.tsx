@@ -14,7 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
 import { viewerPath } from "../viewer/link";
-import { CORNER, HoverClip } from "./clip";
+import { CORNER, HoverClip, PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
@@ -246,24 +246,31 @@ export function Tile(props: {
         )}
       </Show>
       <Show when={desktop() && !props.selecting}>
-        <time
-          datetime={new Date(props.item.createdAt).toISOString()}
-          class={`${CORNER} ${
+        <span
+          class={`absolute top-(--tile-inset) left-(--tile-inset) flex items-center gap-1 ${
             // It leaves room for ⋯ top right, and sits beside an audio tile's Play.
             audio()
               ? "ml-10 max-w-[calc(100%-5.75rem)] pointer-coarse:ml-12"
               : "max-w-[calc(100%-2.75rem)]"
           }`}
         >
-          <span class="truncate">
-            {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
-            {timeLabel(props.item.createdAt)}
-            {props.byDay || props.box.width < DAY_MIN_WIDTH
-              ? ""
-              : `, ${dayLabel(props.item.createdAt)}`}
-          </span>
-          <Show when={mark()}>{(m) => <Icon of={m()} class="size-3.5 shrink-0" />}</Show>
-        </time>
+          <time datetime={new Date(props.item.createdAt).toISOString()} class={`${PILL} min-w-0`}>
+            <span class="truncate">
+              {props.item.kind === "video" ? `${duration(props.item.duration)} · ` : ""}
+              {timeLabel(props.item.createdAt)}
+              {props.byDay || props.box.width < DAY_MIN_WIDTH
+                ? ""
+                : `, ${dayLabel(props.item.createdAt)}`}
+            </span>
+          </time>
+          <Show when={mark()}>
+            {(m) => (
+              <span class={`${PILL} px-1.5`}>
+                <Icon of={m()} class="size-3.5 shrink-0" />
+              </span>
+            )}
+          </Show>
+        </span>
       </Show>
       <Show when={!desktop() && !props.selecting && props.item.kind === "video"}>
         <span class={CORNER}>{duration(props.item.duration)}</span>
