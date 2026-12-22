@@ -2,8 +2,12 @@ import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { MAX_LINK } from "../../api/types.gen";
+import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes } from "../../lib/format";
+import { useCivitaiInstall } from "../../queries/browse";
+import { queryClient, reportError } from "../../queries/client";
 import { useDownload, useUploadFile } from "../../queries/library";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -11,25 +15,55 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { FOLDERS } from "../activity/transfers";
+import { civitaiLink, civitaiVersion } from "../browse/civitai-link";
+import { useMine } from "../browse/civitai-mine";
+import { installable } from "../browse/civitai-options";
 
 /** New File's dialog, which downloads a link or uploads a file onto Radiance's disks. */
 export function AddFile(props: { open: boolean; onClose: () => void }) {
   const download = useDownload();
   const upload = useUploadFile();
+  const install = useCivitaiInstall();
+  const me = useMe();
+  const mine = useMine();
   const [url, setUrl] = createSignal("");
   const [file, setFile] = createSignal<File | null>(null);
   const [folder, setFolder] = createSignal("loras");
   const [name, setName] = createSignal("");
   const form = createUniqueId();
   const valid = () => file() !== null || /^https?:\/\/\S+$/.test(url());
-  // Either carries on in Activity, which shows its progress and any failure.
+  // The version a Civitai link installs: the one Civitai's own sheet opens on, where it offers Install.
+  const civitaiInstall = async () => {
+    const link = hasPlugin(me, "civitai") && folder() === "loras" && !name() && civitaiLink(url());
+    if (!link) return;
+    const of =
+      "model" in link
+        ? { modelId: link.model, versionId: link.version }
+        : "version" in link
+          ? (await queryClient.fetchQuery(civitaiQueries.resources([String(link.version)], [])))
+              .items?.[0]
+          : undefined;
+    if (!of) return;
+    const model = await queryClient.fetchQuery(civitaiQueries.model(of.modelId));
+    const version = civitaiVersion(model.modelVersions ?? [], mine.takers, of.versionId);
+    return installable(model.type) && version && !version.earlyAccess ? version.id : undefined;
+  };
+  // Each carries on in Activity, which shows its progress and any failure. A Civitai LoRA installs
+  // as from Civitai's own page, with its checksum and details.
   const submit = () => {
     const chosen = file();
     if (chosen)
       upload
         .mutate({ directory: folder(), name: name() || chosen.name, file: chosen })
         .catch(() => {});
-    else download.mutate({ url: url(), directory: folder(), name: name() || undefined });
+    else
+      void civitaiInstall().then(
+        (version) =>
+          version
+            ? install.mutate(version).catch(() => {})
+            : download.mutate({ url: url(), directory: folder(), name: name() || undefined }),
+        reportError,
+      );
     props.onClose();
   };
   return (

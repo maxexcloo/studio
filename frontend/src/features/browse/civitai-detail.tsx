@@ -19,6 +19,7 @@ import { Sheet } from "../../ui/sheet";
 import { toast } from "../../ui/toast";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, useInstall } from "./civitai-install";
+import { civitaiVersion } from "./civitai-link";
 import { openLists, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
@@ -63,13 +64,7 @@ export function CivitaiModel(props: {
     (opened) => void setVersion(opened?.version),
   );
   const versions = () => data()?.modelVersions ?? [];
-  // Opens on the version asked for, else the newest one this Studio runs, else the newest.
-  // One in early access can't be downloaded yet, so it opens only when asked for.
-  const current = () =>
-    versions().find((v) => v.id === version()) ??
-    versions().find((v) => !v.earlyAccess && props.mine.takers(v.baseModel).length) ??
-    versions().find((v) => !v.earlyAccess) ??
-    versions()[0];
+  const current = () => civitaiVersion(versions(), props.mine.takers, version());
   const file = () => current()?.files?.find((f) => f.install);
   const install = useInstall(() => current()?.id);
   const ref = () => ({ kind: "model" as const, id: data()!.id, name: data()!.name });
