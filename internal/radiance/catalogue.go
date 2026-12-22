@@ -461,10 +461,8 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 	if time.Since(basis.read) < fitFresh {
 		return basis, nil
 	}
-	var build struct {
-		Version string `json:"version"`
-	}
-	if err := c.json(ctx, http.MethodGet, "/version", nil, &build); err != nil {
+	version, err := c.Version(ctx)
+	if err != nil {
 		return basis, err
 	}
 	raw, err := c.Models(ctx)
@@ -482,7 +480,7 @@ func (c *Client) fitBasis(ctx context.Context) (fitBasis, error) {
 		_ = json.Unmarshal(card["state"], &state)
 		delete(card, "state")
 		listed, _ := json.Marshal(card)
-		sum := sha256.Sum256(append([]byte(build.Version+"\x00"), listed...))
+		sum := sha256.Sum256(append([]byte(version+"\x00"), listed...))
 		basis.stamps[id], basis.open[id] = hex.EncodeToString(sum[:]), state == "resident"
 	}
 	c.mu.Lock()

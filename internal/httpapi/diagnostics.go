@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -100,22 +101,56 @@ func (a API) servicesStatus(w http.ResponseWriter, r *http.Request, session auth
 	plugin.JSON(w, 200, rows)
 }
 
+// radianceDiagnostic says whether Radiance answered and which build it runs; an administrator's
+// copy adds its fleet: each card's free memory and what each model is doing.
+type radianceDiagnostic struct {
+	Reachable bool                 `json:"reachable"`
+	Version   string               `json:"version,omitempty"`
+	Cards     []radiance.FleetCard `json:"cards,omitempty"`
+	Models    []fleetDiagnostic    `json:"models,omitempty"`
+}
+
+type fleetDiagnostic struct {
+	ID       string `json:"id"`
+	State    string `json:"state"`
+	InFlight int    `json:"inFlight,omitempty"`
+	Waiting  int    `json:"waiting,omitempty"`
+}
+
 func (a API) diagnostics(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	state, err := a.DB.QueueState(r.Context(), session.Account.ID)
+	ctx := r.Context()
+	state, err := a.DB.QueueState(ctx, session.Account.ID)
 	if !lookup(w, err) {
 		return
 	}
+	admin := session.Account.Role == store.Administrator
 	var heap uint64
-	if session.Account.Role == store.Administrator {
+	if admin {
 		var stats runtime.MemStats
 		runtime.ReadMemStats(&stats)
 		heap = stats.HeapAlloc
 	}
+	var engine radianceDiagnostic
+	if version, err := a.Radiance.Version(ctx); err == nil {
+		engine.Reachable, engine.Version = true, version
+		if admin {
+			// A fleet Radiance can't report now is left out of the copy.
+			if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
+				engine.Cards = fleet.Cards
+				for _, m := range fleet.Models {
+					if !m.Adapter {
+						engine.Models = append(engine.Models, fleetDiagnostic{m.ID, m.State, m.InFlight, m.Waiting})
+					}
+				}
+			}
+		}
+	}
 	plugin.JSON(w, 200, struct {
-		Queue     store.QueueState `json:"queue"`
-		Plugins   []string         `json:"plugins"`
-		HeapBytes uint64           `json:"heapBytes,omitempty"`
-	}{state, a.pluginNames, heap})
+		Queue     store.QueueState   `json:"queue"`
+		Plugins   []string           `json:"plugins"`
+		Radiance  radianceDiagnostic `json:"radiance"`
+		HeapBytes uint64             `json:"heapBytes,omitempty"`
+	}{state, a.pluginNames, engine, heap})
 }
 
 func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session) {

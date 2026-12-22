@@ -489,7 +489,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; };
+    response: { "heapBytes"?: number; "plugins": Array<string> | null; "queue": StoreQueueState; "radiance": HttpapiRadianceDiagnostic; };
     transport: "json";
   };
   "GET /api/events": {
@@ -2986,6 +2986,8 @@ export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": n
 
 export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
+export type HttpapiFleetDiagnostic = { "id": string; "inFlight"?: number; "state": string; "waiting"?: number; };
+
 export type HttpapiFleetPerformance = { "decodeTps"?: number; "loadSeconds"?: number; "model": string; "parkSeconds"?: number; "prefillTps"?: number; "restoreSeconds"?: number; "state": string; };
 
 export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<PluginTraffic> | null; };
@@ -2993,6 +2995,8 @@ export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<
 export type HttpapiMediaSelectionInput = { "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
 export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
+
+export type HttpapiRadianceDiagnostic = { "cards"?: Array<RadianceFleetCard>; "models"?: Array<HttpapiFleetDiagnostic>; "reachable": boolean; "version"?: string; };
 
 export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
 
@@ -3077,6 +3081,8 @@ export type RadianceAssistantStatus = { "away": boolean; "done": number; "model"
 export type RadianceChatCall = { "function": RadianceChatFunction; "id": string; "type": string; };
 
 export type RadianceChatFunction = { "arguments": string; "name": string; };
+
+export type RadianceFleetCard = { "card": number; "free_bytes": number; };
 
 export type RedditBookmark = { "id": string; "kind": string; "list": string; "post"?: RedditPost; "savedAt": number; };
 

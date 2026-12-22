@@ -85,6 +85,17 @@ func (c *Client) FleetLoad(ctx context.Context) (Fleet, error) {
 	return fleet, err
 }
 
+// Version reads the build Radiance reports at /version, answering within a few seconds.
+func (c *Client) Version(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var build struct {
+		Version string `json:"version"`
+	}
+	err := c.json(ctx, http.MethodGet, "/version", nil, &build)
+	return build.Version, err
+}
+
 // ModelStats are a resident text model's speeds now, in tokens a second.
 type ModelStats struct {
 	PrefillTPS float64 `json:"prefill_tps"`
