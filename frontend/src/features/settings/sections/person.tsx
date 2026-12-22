@@ -45,7 +45,7 @@ export function PersonSettings(props: {
               <Group title="Dream">
                 <SwitchRow
                   label="Dream"
-                  hint="Make new media from this person's taste."
+                  hint="Makes new media from this person's taste."
                   checked={!state().paused}
                   onChange={(on) => setDream.mutate(on)}
                 />

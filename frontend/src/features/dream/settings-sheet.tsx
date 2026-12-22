@@ -176,7 +176,7 @@ function Fields() {
         />
         <SwitchRow
           label="Never Pause"
-          hint="Keep making cards, even with many unseen."
+          hint="Keeps making cards, even with many unseen."
           checked={value("neverPause")}
           onChange={(neverPause) => save.mutate({ neverPause })}
         />
@@ -200,7 +200,7 @@ function Fields() {
         <Show when={admin()}>
           <SwitchRow
             label="No Daily Limit"
-            hint="Keep making cards past the daily limits."
+            hint="Keeps making cards past the daily limits."
             checked={value("noDailyLimit")}
             onChange={(noDailyLimit) => save.mutate({ noDailyLimit })}
           />

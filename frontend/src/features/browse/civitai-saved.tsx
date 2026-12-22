@@ -87,7 +87,7 @@ function ListMenu(props: { saved: Saved }) {
     askText({
       title: list ? "Rename List" : "New List",
       label: "Name",
-      action: list ? "Save" : "Create",
+      action: list ? "Rename" : "Create",
       initial: list?.name,
       run: (name) =>
         void save

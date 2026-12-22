@@ -15,7 +15,7 @@ test("only enabled plugins load, and their handlers receive their events", async
   const client = new QueryClient();
   const payload = {
     kind: "image",
-    quota: { admitted: 1, ceiling: 3, hard: true, limit: 3, unlimited: false, used: 1 },
+    quota: { admitted: 1, ceiling: 3, limit: 3, unlimited: false, used: 1 },
   };
   registry.handle(client, { payload, type: "dream.quota" });
   registry.handle(client, { payload: {}, type: "reset" });

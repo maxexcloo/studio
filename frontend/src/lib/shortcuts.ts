@@ -65,6 +65,12 @@ export const SHORTCUTS = {
     fit: { keys: "0", label: "Fit, in Split" },
     back: { keys: "Escape", label: "Back" },
   },
+  // Core, so its keys list while the Compare plugin is off.
+  "Compare Upscale": {
+    zoomIn: { keys: "+ or =", label: "Zoom In" },
+    zoomOut: { keys: "-", label: "Zoom Out" },
+    fit: { keys: "0", label: "Fit" },
+  },
   Viewer: {
     previous: { keys: "ArrowLeft", label: "Previous, or the Side Before" },
     next: { keys: "ArrowRight", label: "Next, or the Side After" },
@@ -75,7 +81,7 @@ export const SHORTCUTS = {
     edit: { keys: "e", label: "Edit in Composer, or a Video's Edit Menu" },
     upscale: { keys: RATING_KEYS.upscale, label: "Show the Original or the Upscale, or Upscale" },
     again: { keys: "r", label: "Run Again" },
-    composer: { keys: "p", label: "Open in Composer" },
+    composer: { keys: "p", label: "Recreate in Composer" },
     play: { keys: "k or  ", label: "Play or Pause" },
     back: { keys: "Shift+ArrowLeft", label: "Back 5 Seconds" }, // gitleaks:allow (not a secret)
     forward: { keys: "Shift+ArrowRight", label: "Forward 5 Seconds" },

@@ -93,7 +93,7 @@ export default function Appearance() {
         />
         <SwitchRow
           label="Tile Captions"
-          hint="Pin each tile's title under it. When off, desktop shows it on hover."
+          hint="Pins each tile's title under it. When off, desktop shows it on hover."
           checked={preferences.data?.tileCaptions ?? false}
           onChange={(tileCaptions) => save.mutate({ tileCaptions })}
         />
