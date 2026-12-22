@@ -1,4 +1,4 @@
-import { Maximize2, X } from "lucide";
+import { X } from "lucide";
 import { createSignal, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -11,7 +11,6 @@ import { Icon } from "../../ui/icon";
 import { closeScreen, Screen } from "../../ui/screen";
 import { Select } from "../../ui/select";
 import { Split, zoomSplit } from "../compare/split";
-import { useOpenViewer } from "./link";
 import { useUpscaleNames } from "./upscale";
 
 /** Compare Upscale's screen, loaded when it first opens. */
@@ -27,7 +26,6 @@ export default function UpscaleCompareScreen(props: {
   const rightItem = useItem(right, () => right() > 0);
   const upscales = useUpscales(() => props.original.id);
   const names = useUpscaleNames();
-  const openViewer = useOpenViewer();
   const all = () => ready(upscales) ?? [];
   const media = (id: number, item: { data?: StoreMedia }) => (id ? item.data! : props.original);
   const label = (id: number, m: StoreMedia) => {
@@ -61,16 +59,6 @@ export default function UpscaleCompareScreen(props: {
           <p class="truncate text-sm font-medium">Compare Upscale</p>
           <p class="truncate text-xs text-on-media/60">{props.original.title}</p>
         </div>
-        <ActionButton
-          label="View Upscale"
-          onClick={() => {
-            const m = props.original;
-            props.onClose();
-            openViewer({ id: right() || left(), kind: m.kind });
-          }}
-        >
-          <Icon of={Maximize2} />
-        </ActionButton>
         <ActionButton label="Close" onClick={() => closeScreen(props.onClose)}>
           <Icon of={X} />
         </ActionButton>
