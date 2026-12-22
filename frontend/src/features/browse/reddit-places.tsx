@@ -78,9 +78,10 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
             label: f.name,
             icon: whole.icon,
             hint: whole.hint,
+            checked: whole.checked,
             items: [
               { ...whole, label: "Open Feed", icon: undefined, hint: undefined },
-              ...subs.map((name, i) => ({
+              ...subs.toSorted().map((name, i) => ({
                 ...row(`/r/${name}`, `r/${name}`, Rss),
                 icon: undefined,
                 divider: !i,

@@ -146,6 +146,8 @@ export function useReddit() {
     if (!item.setId) return view(item.id, item.kind);
     const kind = item.kind === "video" ? "video" : "image";
     setBrowsing(undefined);
+    // Reddit's history entry goes first, so the run's takes the gallery's address, not Reddit's.
+    flush();
     narrow(kind, { set: { id: item.setId, title } });
     navigate(GALLERIES[kind]);
   };
@@ -162,7 +164,7 @@ export function useReddit() {
       action:
         last &&
         (run !== undefined && items.length > 1
-          ? { label: "Open Run", onClick: () => showRun(last, run) }
+          ? { label: "Show Run", onClick: () => showRun(last, run) }
           : { label: "View", onClick: () => view(last.id, last.kind) }),
     });
   };

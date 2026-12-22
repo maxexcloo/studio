@@ -88,7 +88,7 @@ export function PostsViewer(props: {
       ...(many > 1
         ? [
             allImported(post)
-              ? { label: "Open Run", icon: <Icon of={Images} />, run: () => reddit.openRun(post) }
+              ? { label: "Show Run", icon: <Icon of={Images} />, run: () => reddit.openRun(post) }
               : {
                   label: `Import All ${many}`,
                   icon: <Icon of={Images} />,

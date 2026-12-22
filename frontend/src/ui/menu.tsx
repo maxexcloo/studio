@@ -265,6 +265,9 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     <Show when={item().hint}>
                       <span class="truncate text-xs text-muted">{item().hint}</span>
                     </Show>
+                    <Show when={item().checked}>
+                      <Icon of={Check} class="shrink-0" />
+                    </Show>
                     <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
