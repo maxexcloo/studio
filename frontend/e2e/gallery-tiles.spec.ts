@@ -41,7 +41,7 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
         .locator("[role=menuitem], [role=separator], hr")
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
-    .toContain("— Add to Collection Chat About This More Like This Similar —");
+    .toContain("— Add to Collection Chat About This More Like This More Like This Run Similar —");
   if (isPhone(page)) return;
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
