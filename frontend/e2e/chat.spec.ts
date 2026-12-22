@@ -156,6 +156,25 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   await expect(page.getByRole("button", { name: `Chat: ${title}`, exact: true })).toBeVisible();
 });
 
+test("A chat attaches to a project from its menu, and the project lists it with Detach @shared", async ({
+  page,
+  request,
+  seeded,
+}) => {
+  const { id, title } = await createChat(request, "Attached");
+  await openChat(page, { id, title });
+  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await pick(page, "Project");
+  await page.getByRole("menuitemradio", { name: "Coastal Light", exact: true }).click();
+
+  await open(page, `/library/projects?project=${seeded.project}`);
+  const sheet = page.getByRole("dialog", { name: "Project", exact: true });
+  const row = sheet.getByRole("listitem").filter({ hasText: title });
+  await expect(row.getByRole("link", { name: title, exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Detach", exact: true }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test("A chat's Copy Chat Link copies its address @shared", async ({ context, page, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, title } = await createChat(request, "Linked");
