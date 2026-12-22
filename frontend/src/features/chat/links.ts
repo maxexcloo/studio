@@ -14,5 +14,24 @@ export const [handover, setHandover] = createSignal<{
   files?: { name: string; text: string }[];
   send?: boolean;
 }>();
+/** Hands Chat a gallery item: which result it is and how it was made, with the picture when it is one. */
 export const chatAbout = (m: StoreMedia) =>
-  setHandover({ text: "", placeholder: "What would make this better?", images: [m.id] });
+  setHandover({
+    text: "",
+    placeholder: "What would make this better?",
+    images: m.kind === "image" ? [m.id] : [],
+    files: [
+      {
+        name: `Gallery item ${m.id}`,
+        text: JSON.stringify({
+          mediaId: m.id,
+          kind: m.kind,
+          title: m.title || undefined,
+          prompt: m.prompt,
+          model: m.model,
+          settings: m.settings,
+          notes: m.notes || undefined,
+        }),
+      },
+    ],
+  });
