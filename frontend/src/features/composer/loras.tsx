@@ -163,12 +163,12 @@ function Picker(props: {
       .sort(sorters(titleOf)[browse.sort]);
   });
   // The stacked LoRA the next choice takes the place of, keeping its strength and switch.
-  const [swap, setSwap] = createSignal<string>();
-  const swapping = () => stack().find((s) => s.name === swap());
+  const [replace, setReplace] = createSignal<string>();
+  const replacing = () => stack().find((s) => s.name === replace());
   const toggle = (l: LibraryLora) => {
-    const from = swapping();
+    const from = replacing();
     if (from) {
-      setSwap(undefined);
+      setReplace(undefined);
       props.onAdding(false);
       if (!chosen(l.name))
         updateDraft({
@@ -320,10 +320,10 @@ function Picker(props: {
           usable={props.usable}
           titleOf={titleOf}
           warning={props.warning}
-          swap={swapping()?.name}
-          onSwap={(name) => {
-            const arm = name !== swap();
-            setSwap(arm ? name : undefined);
+          replace={replacing()?.name}
+          onReplace={(name) => {
+            const arm = name !== replace();
+            setReplace(arm ? name : undefined);
             props.onAdding(arm);
           }}
         />

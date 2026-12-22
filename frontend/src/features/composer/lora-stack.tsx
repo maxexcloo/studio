@@ -25,8 +25,8 @@ export function LoraStack(props: {
   titleOf: (name: string) => string;
   warning?: string;
   /** The LoRA the next choice replaces, and arming or disarming that. */
-  swap?: string;
-  onSwap: (name: string) => void;
+  replace?: string;
+  onReplace: (name: string) => void;
 }) {
   const stack = () => draft().loras.filter((l) => props.usable(l.name));
   const enabled = () => stack().filter((l) => l.enabled).length;
@@ -77,14 +77,20 @@ export function LoraStack(props: {
           <ul data-reorder aria-label="LoRA Stack" class="space-y-2">
             <For each={stack()} keyed={(l) => l.name}>
               {(l, i) => (
-                <li data-order={i()} class="rounded-md bg-default/60 px-3 pb-3">
+                <li
+                  data-order={i()}
+                  class={[
+                    "rounded-md bg-default/60 px-3 pb-3",
+                    { "ring-2 ring-foreground": props.replace === l().name },
+                  ]}
+                >
                   <Entry
                     lora={l()}
                     info={props.all.find((a) => a.name === l().name)}
                     title={props.titleOf(l().name)}
                     full={enabled() >= MAX}
-                    swapping={props.swap === l().name}
-                    onSwap={() => props.onSwap(l().name)}
+                    replacing={props.replace === l().name}
+                    onReplace={() => props.onReplace(l().name)}
                     grip={(el) => reorder(el, { at: i, move: shift })}
                   />
                 </li>
@@ -103,8 +109,8 @@ function Entry(props: {
   title: string;
   /** As many are on as a run takes, so this one can't be turned on. */
   full: boolean;
-  swapping: boolean;
-  onSwap: () => void;
+  replacing: boolean;
+  onReplace: () => void;
   grip: (el: HTMLElement) => void;
 }) {
   const loras = () => draft().loras;
@@ -136,11 +142,11 @@ function Entry(props: {
         </Button>
         <Button
           size="sm"
-          variant={props.swapping ? "secondary" : "ghost"}
-          aria-label={`Swap ${props.title}`}
-          aria-pressed={props.swapping}
+          variant="ghost"
+          aria-label={`Replace ${props.title}`}
+          aria-pressed={props.replacing}
           title={props.title}
-          onClick={() => props.onSwap()}
+          onClick={() => props.onReplace()}
           class="min-w-0 flex-1 justify-start px-2"
         >
           <span class="truncate">{props.title}</span>

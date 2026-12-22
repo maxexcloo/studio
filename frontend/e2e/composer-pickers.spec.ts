@@ -81,7 +81,7 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   await expect(ink).toHaveAttribute("aria-pressed", "false");
 });
 
-test("A stacked LoRA swaps for another in its place, and All Off switches the stack off", async ({
+test("A stacked LoRA is replaced by another in its place, and All Off switches the stack off", async ({
   page,
   seeded,
 }) => {
@@ -96,9 +96,9 @@ test("A stacked LoRA swaps for another in its place, and All Off switches the st
   const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
   await stack.getByRole("switch", { name: "Enable Ink Wash", exact: true }).press("Space");
   // The next choice takes the armed LoRA's place, strength and switch; a phone shows the choices for it.
-  await stack.getByRole("button", { name: "Swap Ink Wash", exact: true }).click();
+  await stack.getByRole("button", { name: "Replace Ink Wash", exact: true }).click();
   await choices.getByRole("button", { name: /^Soft Light/ }).click();
-  await expect(stack.getByRole("button", { name: /^Swap / })).toHaveText([
+  await expect(stack.getByRole("button", { name: /^Replace / })).toHaveText([
     "Soft Light",
     "Film Grain",
   ]);
