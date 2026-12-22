@@ -198,6 +198,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return card{}, err
 		}
 	}
+	var modifiers []string
+	if kind == "video" {
+		if modifiers, err = s.modifiers(ctx, a); err != nil {
+			return card{}, err
+		}
+	}
 	distilled, guidance := map[string]bool{}, map[string]float64{}
 	for model, sh := range shapes {
 		distilled[model] = sh.distilled
@@ -222,8 +228,8 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return errConflict
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, catalogue: catalogue, shapes: shapes, steering: lean.steering,
-				learnt: learnt{families: families, distilled: distilled, guidance: guidance}, dropSteers: &dropSteers, draft: &draft,
+				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, modifiers: modifiers, catalogue: catalogue, shapes: shapes, steering: lean.steering,
+				learnt: learnt{families: families, distilled: distilled, guidance: guidance, reword: s.Assistant != nil}, dropSteers: &dropSteers, draft: &draft,
 				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 				Scan(&b.count, &b.kindCount); err != nil {
@@ -305,7 +311,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 					return err
 				}
 				if c.Prompt != "" && c.Members <= available {
-					if c.Source == "change" || c.Source == "series" {
+					if c.Source == "change" || c.Source == "series" || c.Axis == "wording" {
 						draft.excluded = b.steering.Phrases()
 					} else if c.Source == "comparison" && c.Axis == "model" && c.Kind == "image" {
 						draft.excluded = b.steering.Phrases()
@@ -327,7 +333,15 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return card{}, err
 		}
 		// The writer runs between the read and the write, before the card claims a model.
-		if draft.change != "" {
+		if c.Axis == "wording" {
+			// Without new wording there is nothing to compare.
+			if !s.writeWording(ctx, a, &c, draft) {
+				if skipNew {
+					return card{}, errUnwritten
+				}
+				continue
+			}
+		} else if draft.change != "" {
 			s.writeChange(ctx, a, &c, draft)
 		} else if len(draft.shots) > 0 {
 			s.writeSeries(ctx, a, &c, draft)
@@ -389,6 +403,8 @@ type builder struct {
 	cards     map[string]queue.Capabilities
 	available int
 	prompts   []taste.Liked
+	// modifiers are the instructions of the Animate modifiers the account ticked.
+	modifiers []string
 	catalogue map[string][]string
 	shapes    map[string]shape
 	learnt    learnt
@@ -862,7 +878,7 @@ func (b builder) comparison() (card, error) {
 		}
 		axes := comparisonAxes(source, models, b.catalogue, p, b.learnt, b.rng)
 		if clips {
-			axes = slices.DeleteFunc(axes, func(x axis) bool { return x.name == "cfg" })
+			axes = slices.DeleteFunc(axes, func(x axis) bool { return x.name == "cfg" || x.name == "wording" })
 		}
 		if len(axes) == 0 {
 			continue
@@ -884,6 +900,8 @@ func (b builder) comparison() (card, error) {
 		} else if x.name == "model" {
 			// Remember the source model so the writer adapts each other model's side to its own guide.
 			b.draft.source = source.model
+		} else if x.name == "wording" {
+			*b.draft = writing{kind: b.kind, model: source.model, source: c.Prompt, change: reworded}
 		}
 		return withInputs(c, in), nil
 	}
@@ -1298,6 +1316,25 @@ func (b builder) extend(target int) (card, error) {
 // had judged.
 const untriedShare = .5
 
+// modifierShare of the clips animated without a project's theme try a ticked Animate modifier.
+const modifierShare = .25
+
+// modifiers are the instructions of the Animate modifiers the account ticked.
+func (s *service) modifiers(ctx context.Context, a store.Account) ([]string, error) {
+	p, err := s.Store.Preferences(ctx, a.ID)
+	if err != nil || p.Modifiers == nil {
+		return nil, err
+	}
+	styles, err := library.Templates(ctx, s.Store, a, "animate")
+	var out []string
+	for _, t := range styles {
+		if t.Modifier && slices.Contains(*p.Modifiers, t.ID) {
+			out = append(out, t.Instruction)
+		}
+	}
+	return out, err
+}
+
 // animate turns a liked image into a clip, with its project's animation theme, on a
 // video model its project allows; an image whose project allows none is left. Without a writer the
 // clip keeps the image's prompt and the theme's video line.
@@ -1349,6 +1386,10 @@ func (b builder) animated(limit int) (card, error) {
 			c.ProjectID = &p.ID
 		}
 		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
+		// A clip without a project's theme sometimes tries a modifier ticked in the Animate menu.
+		if theme.Instruction == "" && len(b.modifiers) > 0 && b.rng.Float64() < modifierShare {
+			c.clip.modifier = b.modifiers[b.rng.IntN(len(b.modifiers))]
+		}
 		in := inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}
 		params := map[string]any{}
 		// What comparisons taught steers the clip only while Dream's taste is on.

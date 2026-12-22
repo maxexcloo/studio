@@ -551,6 +551,25 @@ func (s *service) writeChange(ctx context.Context, a store.Account, c *card, w w
 	}
 }
 
+// writeWording gives a wording comparison's New Wording side its base's prompt as the writer
+// rewords it, and reports false without a chat model or a usable reply.
+func (s *service) writeWording(ctx context.Context, a store.Account, c *card, w writing) bool {
+	var in inputs
+	prompt := s.changed(ctx, a, w)
+	if prompt == "" || json.Unmarshal(c.Inputs, &in) != nil {
+		return false
+	}
+	in.Prompts = make([]string, len(in.Sides))
+	for i, side := range in.Sides {
+		in.Prompts[i] = c.Prompt
+		if side.Label == newWording {
+			in.Prompts[i] = prompt
+		}
+	}
+	*c = withInputs(*c, in)
+	return true
+}
+
 // writeSeries replaces each series shot's prompt with its source prompt as the writer moves it to
 // the shot's place; a shot the writer can't write keeps its own.
 func (s *service) writeSeries(ctx context.Context, a store.Account, c *card, w writing) {
@@ -767,7 +786,9 @@ func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, s
 type clipWriting struct {
 	opening, closing int64
 	theme            string
-	excluded         []string
+	// modifier is an Animate modifier's instruction the clip tries, folded into its motion.
+	modifier string
+	excluded []string
 }
 
 // writeClip fixes a video card's length and replaces its prompt with a motion prompt a chat model
@@ -787,6 +808,9 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		return
 	}
 	brief := motion.Brief{Model: in.Model, Theme: w.theme, Scene: c.Prompt, Never: w.excluded}
+	if w.modifier != "" {
+		brief.Modifiers = []string{w.modifier}
+	}
 	brief.Seconds, _ = number(in.Params["seconds"])
 	// A new clip takes a plan that varies it from Dream's latest; a theme decides a project's clips,
 	// and a continuation follows its clip.
