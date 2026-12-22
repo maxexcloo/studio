@@ -3,7 +3,10 @@ package dream
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -125,17 +128,27 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 }
 
-// likeRate is how many of a model's or LoRA's liked and passed results were liked. Accepted
-// results count for neither.
+// likeRate is how many of a model's, LoRA's or caption tag's liked and passed results were liked.
+// Accepted results count for neither.
 type likeRate struct {
 	Name    string `json:"name"`
 	Liked   int    `json:"liked"`
 	Decided int    `json:"decided"`
+	// Strength is the strength comparisons favour for a LoRA, 0 without one.
+	Strength float64 `json:"strength,omitempty"`
+}
+
+// sameness holds the most repeated of an account's latest liked and made images, where each has
+// come to look more alike than those before.
+type sameness struct {
+	Likes   []int64 `json:"likes"`
+	Results []int64 `json:"results"`
 }
 
 func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Account) {
-	profiles, loras := []likeRate{}, []likeRate{}
+	profiles, loras, tags := []likeRate{}, []likeRate{}, []likeRate{}
 	var learnt map[string]float64
+	var same sameness
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -163,15 +176,46 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 			}
 			if category == "model" {
 				profiles = append(profiles, item)
-			} else {
-				loras = append(loras, item)
+				continue
 			}
+			top := 0.0
+			for attr, score := range learnt {
+				if strength, found := strings.CutPrefix(attr, "strength:"+item.Name+"@"); found && score > top {
+					top = score
+					item.Strength, _ = strconv.ParseFloat(strength, 64)
+				}
+			}
+			loras = append(loras, item)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// The most judged caption tags.
+		rated, err := tx.QueryContext(ctx, `SELECT t.tag,sum(o.liked),count(*) FROM (
+			SELECT m.id,dm.choice='like' AS liked FROM dream_cards c
+			 JOIN dream_members dm ON dm.card_id=c.id JOIN media m ON m.id=dm.media_id
+			WHERE c.account_id=?1 AND m.account_id=?1 AND c.status='decided' AND dm.choice IN ('like','pass')
+			ORDER BY c.decided_at DESC LIMIT 500
+		) o JOIN media_tags t ON t.media_id=o.id GROUP BY t.tag ORDER BY 3 DESC,1 LIMIT 100`, a.ID)
+		if err != nil {
+			return err
+		}
+		if tags, err = store.Collect(rated, func(rows *sql.Rows) (item likeRate, err error) {
+			return item, rows.Scan(&item.Name, &item.Liked, &item.Decided)
+		}); err != nil {
+			return err
+		}
+		latest := `SELECT m.id,v.vector FROM media m JOIN media_vectors v ON v.media_id=m.id
+			WHERE m.account_id=? AND m.kind='image' AND m.deleted_at IS NULL AND %s ORDER BY m.id DESC LIMIT ?`
+		if same.Likes, err = alike(ctx, tx, fmt.Sprintf(latest, "m.verdict='star'"), a.ID, 2*sameWindow); err != nil {
+			return err
+		}
+		same.Results, err = alike(ctx, tx, fmt.Sprintf(latest, "m.origin NOT IN ('upload','share','import','civitai','reddit')"), a.ID, 2*sameWindow)
+		return err
 	})
 	if replyError(w, err) {
 		// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.
-		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "learnt": learnt})
+		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "tags": tags, "learnt": learnt, "alike": same})
 	}
 }
 

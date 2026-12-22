@@ -10,6 +10,7 @@ import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Row } from "../../ui/row";
+import { ThumbStrip } from "../viewer/thumb-strip";
 import { KIND, useRefName } from "./names";
 
 const MIN_VERDICTS = 10;
@@ -80,6 +81,7 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
           {(r) => (
             <Row label={name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
+                {r.strength ? `Best at ${r.strength} · ` : ""}
                 {r.decided >= MIN_VERDICTS
                   ? `${Math.round((100 * r.liked) / r.decided)}% of ${r.decided}`
                   : "Too few verdicts"}
@@ -92,7 +94,16 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
   );
 }
 
-/** How often Dream's liked and discarded results with each LoRA and model were liked. */
+/** The most repeated of the latest likes or results, shown once they come to look alike. */
+const Alike = (props: { label: string; ids: number[] }) => (
+  <Show when={props.ids.length}>
+    <Row stack label={props.label}>
+      <ThumbStrip ids={props.ids} size="sm" />
+    </Row>
+  </Show>
+);
+
+/** Whether recent likes and results look alike, and how often Dream's liked and discarded results with each LoRA, model and tag were liked. */
 export function LikeRates() {
   const me = useMe();
   const rates = useLikeRates(() => hasPlugin(me, "dream"));
@@ -100,8 +111,15 @@ export function LikeRates() {
     <Show when={rates.isSuccess && rates.data}>
       {(r) => (
         <>
+          <Show when={r().alike.likes?.length || r().alike.results?.length}>
+            <Group title="Variety">
+              <Alike label="Recent Likes Look Alike" ids={r().alike.likes ?? []} />
+              <Alike label="Recent Results Look Alike" ids={r().alike.results ?? []} />
+            </Group>
+          </Show>
           <Rates title="Dream LoRAs" kind="loras" rates={r().loras ?? []} />
           <Rates title="Dream Models" kind="models" rates={r().profiles ?? []} />
+          <Rates title="Dream Tags" kind="tags" rates={r().tags ?? []} />
         </>
       )}
     </Show>

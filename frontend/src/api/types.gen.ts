@@ -929,7 +929,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "learnt": Record<string, number> | null; "loras": Array<DreamLikeRate> | null; "profiles": Array<DreamLikeRate> | null; };
+    response: { "alike": DreamSameness; "learnt": Record<string, number> | null; "loras": Array<DreamLikeRate> | null; "profiles": Array<DreamLikeRate> | null; "tags": Array<DreamLikeRate> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/past": {
@@ -2946,7 +2946,7 @@ export type DreamFeedbackInput = { "action": string; "members"?: Record<string, 
 
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 
-export type DreamLikeRate = { "decided": number; "liked": number; "name": string; };
+export type DreamLikeRate = { "decided": number; "liked": number; "name": string; "strength"?: number; };
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
@@ -2969,6 +2969,8 @@ export type DreamProjectStats = { "discarded": number; "kept": number; "liked": 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
 
 export type DreamQuota = { "admitted": number; "ceiling": number; "hard": boolean; "limit": number; "unlimited": boolean; "used": number; };
+
+export type DreamSameness = { "likes": Array<number> | null; "results": Array<number> | null; };
 
 export type DreamSizes = { "image"?: Array<string>; "video"?: Array<string>; };
 
