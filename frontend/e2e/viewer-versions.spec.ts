@@ -17,11 +17,6 @@ test("Choosing a version in Details marks it in place without moving the panel @
         })
       ).results[0]!,
     );
-  // Only the starting version has a title: its line stays reserved for the untitled one.
-  const titled = await request.patch(`/api/media/${versions[1]}`, {
-    data: { title: "Lighthouse in Fog" },
-  });
-  expect(titled.ok()).toBe(true);
   // Short enough that Details scrolls.
   await page.setViewportSize({ width: 1440, height: 640 });
   await open(page, `/images/${versions[1]}`);
@@ -42,7 +37,6 @@ test("Choosing a version in Details marks it in place without moving the panel @
   await expect(page).toHaveURL(new RegExp(`/images/${versions[3]}$`));
   await expect(sibling).toHaveAttribute("aria-current", "true");
   await expect(details.getByRole("link", { name: /^This/ })).toContainText("Recreated: rain");
-  await expect(details.getByRole("button", { name: "Copy Title" })).toHaveCount(0);
   expect(await details.evaluate((el) => el.scrollTop)).toBe(before.top);
   expect((await sibling.boundingBox())!.y).toBe(before.y);
 });

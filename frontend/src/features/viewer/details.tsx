@@ -32,7 +32,7 @@ export const EditDetails = (props: { item: StoreMedia }) => (
   </Button>
 );
 
-/** The item's details, once its versions first land: they sit near the top, so nothing moves down when they do. */
+/** The item's details, once its versions first land, so nothing moves down when they do. */
 export function Details(props: { item: StoreMedia }) {
   const versions = useVersions(() => props.item.id);
   const settled = createMemo<boolean>((was) => !!was || !versions.isPending);
@@ -43,7 +43,7 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
-/** Title, versions and origin, notes, prompt, model, settings, file and timing. */
+/** Title, notes, caption and tags, then prompt, generation, timing, versions and origin, and file. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -62,8 +62,6 @@ function Body(props: { item: StoreMedia }) {
       .filter((g) => g.ids.length);
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
-  // The title keeps one line across the family, so stepping between versions moves nothing below it.
-  const titled = () => props.item.title || ready(versions)?.some((v) => v.title);
   // A list's copy of the item lacks its file size and timing, which only its own read carries.
   const detail = useDetail(() => props.item.id);
   const full = (): StoreMedia => ({ ...props.item, ...ready(detail) });
@@ -150,19 +148,18 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator select-text">
-      <Show when={titled()}>
-        <div class="flex h-11 items-center justify-between gap-2">
-          <p class="h-lh truncate text-base font-medium" title={props.item.title}>
-            {props.item.title}
-          </p>
-          <Show when={props.item.title}>
-            <CopyButton text={props.item.title} label="Copy Title" class="-mr-2" />
-          </Show>
-        </div>
-      </Show>
-      <Lineage item={props.item} />
-      <Show when={props.item.notes || props.item.caption || props.item.tags?.length}>
+      <Show
+        when={props.item.title || props.item.notes || props.item.caption || props.item.tags?.length}
+      >
         <section class="py-2">
+          <Show when={props.item.title}>
+            <div class="flex min-h-11 items-start justify-between gap-2">
+              <p class="mt-2.5 line-clamp-2 text-base font-medium" title={props.item.title}>
+                {props.item.title}
+              </p>
+              <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
+            </div>
+          </Show>
           <Show when={props.item.notes}>
             <div class="flex items-start justify-between gap-2">
               <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
@@ -185,9 +182,13 @@ function Body(props: { item: StoreMedia }) {
             </Show>
           </Show>
           <Show when={props.item.tags?.length}>
-            <div class="mt-3 flex flex-wrap gap-1.5">
+            <div class="mt-2 flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
               <For each={props.item.tags}>
-                {(t) => <Chip onClick={() => searchTag(t)}>{t}</Chip>}
+                {(t) => (
+                  <Chip size="sm" onClick={() => searchTag(t)}>
+                    {t}
+                  </Chip>
+                )}
               </For>
             </div>
           </Show>
@@ -281,9 +282,6 @@ function Body(props: { item: StoreMedia }) {
           </Section>
         )}
       </Show>
-      <Section title="Output" copy={{ text: text(output()), label: "Copy Output" }}>
-        {rows(output())}
-      </Section>
       <Show when={full().timing}>
         <Section
           title="Timing"
@@ -292,7 +290,11 @@ function Body(props: { item: StoreMedia }) {
           {rows(timingRows(full()), true)}
         </Section>
       </Show>
+      <Lineage item={props.item} />
       <MadeWith item={props.item} />
+      <Section title="File" copy={{ text: text(output()), label: "Copy File" }}>
+        {rows(output())}
+      </Section>
     </div>
   );
 }
