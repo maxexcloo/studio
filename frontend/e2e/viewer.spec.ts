@@ -59,6 +59,20 @@ test("Escape closes the viewer and returns to its tile @shared", async ({ page, 
   await expect(tile(page, media)).toBeFocused();
 });
 
+test("An image that fails to load says so, and Retry loads it @shared", async ({
+  page,
+  request,
+}) => {
+  const display = /\/api\/media\/\d+\/file\?size=display/;
+  await page.route(display, (route) => route.abort());
+  await viewNew(page, request);
+  await expect(page.getByText("Couldn't Load Image", { exact: true })).toBeVisible();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await page.unroute(display);
+  await retry.click();
+  await expect(retry).toBeHidden();
+});
+
 test("Copy copies the prompt and the details @shared", async ({ context, page, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { prompt } = await viewNew(page, request);
