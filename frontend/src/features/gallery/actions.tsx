@@ -2,7 +2,6 @@ import { useNavigate } from "@solidjs/router";
 import {
   Clapperboard,
   Compass,
-  Copy,
   Download,
   Flag,
   FolderPlus,
@@ -30,7 +29,7 @@ import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
 import { noop, useItemJobs, writingMotion, type Options } from "./item-jobs";
 import { useCollectionItems } from "./selection-menus";
-import { download, downloadGif, makingGif, shareOne } from "./share";
+import { copyActions, download, downloadGif, makingGif, shareOne } from "./share";
 
 export { noop };
 
@@ -60,7 +59,8 @@ export function useItemActions(options: Options = {}) {
   const { menus, prepare, want } = useItemMenus(options, jobs);
   const rating = useRating(),
     del = useDelete(),
-    collections = useCollectionItems();
+    collections = useCollectionItems(),
+    copy = copyActions();
 
   const star = (m: StoreMedia) => rating.star(m);
   const hide = (m: StoreMedia) => rating.hide(m);
@@ -127,6 +127,15 @@ export function useItemActions(options: Options = {}) {
         onSelect: () => hide(m),
       },
       {
+        id: "collection",
+        group: "discover",
+        label: "Add to Collection",
+        icon: icon(FolderPlus),
+        get items() {
+          return collections({ ids: [m.id] });
+        },
+      },
+      {
         id: "chat",
         group: "discover",
         label: "Chat About This",
@@ -145,24 +154,7 @@ export function useItemActions(options: Options = {}) {
           return menus.discover(m);
         },
       },
-      {
-        id: "collection",
-        group: "share",
-        label: "Add to Collection",
-        icon: icon(FolderPlus),
-        get items() {
-          return collections({ ids: [m.id] });
-        },
-      },
-      {
-        id: "copy",
-        group: "share",
-        label: "Copy",
-        icon: icon(Copy),
-        get items() {
-          return menus.copy(m);
-        },
-      },
+      ...copy(m).map((c) => ({ ...c, group: "share" as const })),
       {
         id: "download",
         group: "share",

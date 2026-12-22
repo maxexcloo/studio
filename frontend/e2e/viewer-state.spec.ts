@@ -151,8 +151,7 @@ test("A click on an action or on the media neither closes nor zooms the viewer @
   const { media } = await viewNew(page, request);
   const level = page.getByRole("button", { name: /^(Fit|Fill|Actual Size|Zoom)$/ });
   await action(page, "Like").click();
-  await action(page, "Copy").click();
-  await page.keyboard.press("Escape");
+  await action(page, "Copy Prompt").click();
   const before = await level.textContent();
   // The middle of the media, left of the Details panel.
   const { width, height } = page.viewportSize()!;

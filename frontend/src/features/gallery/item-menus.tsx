@@ -26,7 +26,6 @@ import { useEditMenu } from "./edit-menu";
 import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
-import { copyActions } from "./share";
 import { GALLERIES, showSimilar, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
@@ -43,7 +42,7 @@ const withChange = (prompt: string, change: string) => {
 };
 
 /**
- * The submenus of an item's actions: Animate, Edit, Recreate, Upscale, Discover and Copy, one
+ * The submenus of an item's actions: Animate, Edit, Recreate, Upscale and Discover, one
  * definition for tiles, the viewer, the selection and Dream's deck. `want` asks for an item's
  * suggestions as its Animate, Edit or Recreate menu is about to open.
  */
@@ -56,8 +55,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     review = useReviewFirst(),
     choices = useItemChoices(),
     templates = useTemplates("change");
-  const copy = copyActions(),
-    more = useMoreLikeThis();
+  const more = useMoreLikeThis();
   const compose = (fill: () => void) => {
     fill();
     navigate("/create");
@@ -200,7 +198,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ),
       },
     ],
-    copy,
   };
 
   return { menus, prepare: suggestions.prepare, want: suggestions.want };

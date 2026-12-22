@@ -161,7 +161,7 @@ export function shareOne(m: StoreMedia) {
   return () => void shareFiles([m]);
 }
 
-/** Copy's rows: Details, Link and Prompt, then Revoke Links while the item has a link. */
+/** Copy Details, Copy Link and Copy Prompt, then Revoke Links while the item has a link. */
 export function copyActions() {
   const me = useMe();
   const models = useModels();
@@ -169,11 +169,12 @@ export function copyActions() {
     void Promise.resolve(text)
       .then((t) => copy(t))
       .catch(() => toast.error(`Couldn't copy the ${what.toLowerCase()}.`));
-  return (m: StoreMedia): MenuItem[] => {
+  return (m: StoreMedia): (MenuItem & { id: string })[] => {
     const shares = hasPlugin(me, "shares");
     return [
       {
-        label: "Details",
+        id: "copy-details",
+        label: "Copy Details",
         icon: <Icon of={FileText} />,
         // The item's own read adds its file size and timing, which a list's copy lacks.
         onSelect: () =>
@@ -187,14 +188,16 @@ export function copyActions() {
       ...(shares
         ? [
             {
-              label: "Link",
+              id: "copy-link",
+              label: "Copy Link",
               icon: <Icon of={Link} />,
               onSelect: () => copied("Link", shareLink(m.id)),
             },
           ]
         : []),
       {
-        label: "Prompt",
+        id: "copy-prompt",
+        label: "Copy Prompt",
         icon: <Icon of={TextQuote} />,
         disabled: !m.prompt,
         onSelect: () => copied("Prompt", m.prompt),
@@ -202,7 +205,7 @@ export function copyActions() {
       ...(shares && hasLinks(m.id)
         ? [
             {
-              divider: true,
+              id: "revoke-links",
               label: "Revoke Links",
               icon: <Icon of={Link2Off} />,
               danger: true,

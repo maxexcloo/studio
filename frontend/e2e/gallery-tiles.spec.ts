@@ -41,7 +41,7 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
         .locator("[role=menuitem], [role=separator], hr")
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
-    .toContain("— Chat About This More Like This Similar —");
+    .toContain("— Add to Collection Chat About This More Like This Similar —");
   if (isPhone(page)) return;
   await page.setViewportSize({ width: 1280, height: 800 });
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
@@ -239,20 +239,14 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links onc
   await open(page, "/images");
   await searchFor(page, prompt, 1);
   const like = page.getByRole("menuitem", { name: /^Like/ });
-  const copy = page.getByRole("menuitem", { name: "Copy", exact: true });
   const revoke = page.getByRole("menuitem", { name: "Revoke Links", exact: true });
   // Escape closes one menu level at a time.
   const close = async () => {
     while (await page.getByRole("menu").count()) await page.keyboard.press("Escape");
   };
-  // A tap the menu scrolls Copy into view for picks nothing, so it taps again until Copy's rows show.
   const copyMenu = async () => {
     await tile(page, made!).click({ button: "right" });
-    const link = page.getByRole("menuitem", { name: "Link", exact: true });
-    await expect(async () => {
-      if (!(await link.isVisible())) await copy.click();
-      await expect(link).toBeVisible({ timeout: 1000 });
-    }).toPass();
+    await expect(page.getByRole("menuitem", { name: "Copy Link", exact: true })).toBeVisible();
   };
   await tile(page, made!).click({ button: "right" });
   await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
