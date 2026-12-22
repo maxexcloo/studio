@@ -2,18 +2,22 @@ import type { JSX } from "@solidjs/web";
 import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
 import { useImportUrl, useUpload } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { civitaiLink } from "../browse/civitai-link";
 import { useBrowseItems } from "../browse/entries";
+import { openLink } from "../browse/open";
 import { noop } from "./actions";
 import { choose, setTransient, type Kind } from "./state";
 
 /** Uploads files and folders; only failures are reported, and the gallery moves to Uploads. */
 export function useImport(kind: () => Kind) {
   const upload = useUpload(),
-    fromUrl = useImportUrl();
+    fromUrl = useImportUrl(),
+    me = useMe();
   const done = (failed: string[]) => {
     if (failed.length)
       toast.error(
@@ -28,7 +32,15 @@ export function useImport(kind: () => Kind) {
       .mutate(list)
       .then((results) => done((results ?? []).filter((r) => r.error).map((r) => r.name)), noop);
   };
-  return { files, url: (url: string) => void fromUrl.mutate(url).then(() => done([]), noop) };
+  const url = (url: string) => {
+    // A link to a Reddit or Civitai page isn't a file: it opens there, where its media imports.
+    const source = /^https?:\/\/(?:(?:[\w-]+\.)?reddit\.com|redd\.it)\//i.test(url)
+      ? "reddit"
+      : civitaiLink(url) && "civitai";
+    if (source && hasPlugin(me, source)) return openLink(source, url);
+    void fromUrl.mutate(url).then(() => done([]), noop);
+  };
+  return { files, url };
 }
 
 /** Every file in a drop, walking into dropped folders. */

@@ -156,8 +156,8 @@ export function useBack(on: () => boolean, close: () => void, at?: () => string 
       if (!to || layer === undefined) return;
       const { pathname, search, hash } = new URL(to, location.href);
       addresses.set(layer, pathname + search + hash);
-      // Under another layer, such as the menu that picked it, it shows once that one's entry goes.
-      if (history.state?.layer === layer) history.replaceState(history.state, "", to);
+      // On an entry that is leaving, such as the menu's that picked it, it shows once that one goes.
+      if (history.state?.layer === entries.at(-1)) sync();
     },
   );
 }
