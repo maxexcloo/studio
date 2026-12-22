@@ -302,7 +302,7 @@ test("A feed renames from its page, and Places edits it", async ({ page }) => {
   await browser(page).locator("header").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Rename Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${feed} Renamed`);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(
     browser(page).getByRole("button", { name: `Places: ${feed} Renamed`, exact: true }),
   ).toBeVisible();

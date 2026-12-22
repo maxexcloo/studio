@@ -76,13 +76,6 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
   v.addEventListener("click", () => (v.paused ? void v.play().catch(() => {}) : v.pause()));
   onSettled(() => {
     void v.play().catch(() => {});
-    // Half out of sight, as a card scrolls away or its gallery pages on, it stops.
-    const watch = new IntersectionObserver(
-      ([e]) => e && e.intersectionRatio < 0.5 && playing() === props.key && setPlaying(undefined),
-      { threshold: 0.5 },
-    );
-    watch.observe(v);
-    return () => watch.disconnect();
   });
   // The player goes with it, so a scrolled-past video holds no connection.
   onCleanup(() => {

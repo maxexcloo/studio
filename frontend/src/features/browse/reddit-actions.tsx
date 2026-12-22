@@ -30,7 +30,7 @@ import {
   useSaveFeeds,
 } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
-import { askText } from "../../ui/dialogs";
+import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
@@ -239,12 +239,9 @@ export function useReddit() {
     askText({
       title: "Rename Feed",
       label: "Name",
-      action: "Save",
+      action: "Rename",
       initial: feed.name,
-      refuse: (name) =>
-        feeds().some((f) => f.id !== feed.id && f.name.toLowerCase() === name.toLowerCase())
-          ? "A feed already uses this name"
-          : undefined,
+      refuse: taken(feeds(), feed.name),
       run: (name) => void saveFeeds(feeds().map((f) => (f.id === feed.id ? { ...f, name } : f))),
     });
   /** Asks a new collection's name, then saves the posts in it. */

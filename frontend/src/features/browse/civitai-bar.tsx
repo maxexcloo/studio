@@ -338,19 +338,7 @@ export function ListingSort() {
             onSelect: () => setSort(s, p),
           })),
     );
-  return (
-    <Show when={desktop()} fallback={<SortButton items={menu()} />}>
-      <Menu
-        label="Sort"
-        items={menu}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" menu aria-label={`Sort: ${label()}`} class="shrink-0 px-2">
-            {label()}
-          </Button>
-        )}
-      />
-    </Show>
-  );
+  return <SortButton items={menu()} label={label()} />;
 }
 
 /** Save Search, where desktop has room for it; a phone's is in View. */
