@@ -230,22 +230,6 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	plugin.JSON(w, 200, result)
 }
 
-func (a API) maintenance(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if session.Account.Role != store.Administrator {
-		plugin.Problem(w, 403, "Administrator access required")
-		return
-	}
-	version, err := a.DB.SchemaVersions(r.Context())
-	if !lookup(w, err) {
-		return
-	}
-	waiting, err := a.DB.UnfinishedCount(r.Context())
-	if !lookup(w, err) {
-		return
-	}
-	plugin.JSON(w, 200, map[string]any{"schema": version, "unfinished": waiting})
-}
-
 type cloudUsage struct {
 	Used     int       `json:"used"`
 	Limit    int       `json:"limit"`
