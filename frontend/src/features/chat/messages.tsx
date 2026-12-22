@@ -44,6 +44,12 @@ export const NEW_CHAT = "Ask anything, or describe an image to make.";
 // avoids one-by-one synchronous layout loops.
 const OPENING = 6;
 const MORE = 6;
+/** Where the batch before `at` starts: up to MORE messages, ending at the first that ran tools, whose results are a card of tiles. */
+function batchStart(list: ChatMessage[], at: number) {
+  let first = at;
+  while (first > 0 && at - first < MORE) if (list[--first]!.tool_calls?.length) break;
+  return first;
+}
 
 /** A conversation's messages, the reply being written, any failure, and the line where the model's memory starts. */
 export function Messages(props: {
@@ -181,7 +187,7 @@ export function Messages(props: {
       const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;
       setMounted({
         id: props.id,
-        first: untrack(messages)[Math.max(0, at - MORE)]!.id,
+        first: untrack(messages)[batchStart(untrack(messages), at)]!.id,
       });
       flush();
       if (below !== undefined && el.scrollTop >= 0) el.scrollTop = el.scrollHeight - below;

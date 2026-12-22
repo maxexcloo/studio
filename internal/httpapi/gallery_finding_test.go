@@ -232,8 +232,16 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 	}
 	exec(t, f, `UPDATE media SET tags = (WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<250)
 		SELECT json_group_array('tag-' || i) FROM n) WHERE id = ?`, items[1])
-	if facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) < 250 {
-		t.Fatalf("listed %d tags of 250", len(facets.Tags))
+	// A gallery of many tags lists the most used, the chosen beside them, and finds the rest by name.
+	if facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters", "", nil, 200)); len(facets.Tags) != store.TagLimit || !facets.MoreTags {
+		t.Fatalf("listed %d tags of 250: more %v", len(facets.Tags), facets.MoreTags)
+	}
+	last := store.FacetValue{Value: "tag-99", Count: 1}
+	if facets = readJSON[store.GalleryFacets](t, request(t, f, "GET", "/api/gallery/filters?tag=tag-99", "", nil, 200)); len(facets.Tags) != store.TagLimit+1 || facets.Tags[store.TagLimit] != last {
+		t.Fatalf("a chosen tag outside the most used: %d tags, last %+v", len(facets.Tags), facets.Tags[len(facets.Tags)-1])
+	}
+	if found := readJSON[[]store.FacetValue](t, request(t, f, "GET", "/api/gallery/tags?search=AG-24", "", nil, 200)); len(found) != 11 || found[0].Value != "tag-24" {
+		t.Fatalf("searched tags: %+v", found)
 	}
 }
 

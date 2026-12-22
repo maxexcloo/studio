@@ -30,6 +30,9 @@ import { CardActions, without } from "./card-actions";
 const height = () => (desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
+// Tiles a card mounts a frame once their items are read; the rest hold their place until their
+// turn, so a run of many never makes a long frame.
+const STEP = 8;
 const settled = (job: StoreJob) =>
   job.status === "done" || job.status === "cancelled" || (job.status === "failed" && !job.retryAt);
 
@@ -216,6 +219,18 @@ export function Results(props: {
     ),
   ]);
   const hydrated = useBatchMedia(() => made().map((m) => m.id));
+  const [mounted, setMounted] = createSignal(STEP, { ownedWrite: true });
+  createEffect(
+    () => {
+      const next = made()[mounted()];
+      return !!next && hydrated(next.id);
+    },
+    (more) => {
+      if (!more) return;
+      const frame = requestAnimationFrame(() => setMounted((n) => n + STEP));
+      return () => cancelAnimationFrame(frame);
+    },
+  );
   useExtendViewer(() => made().map((m) => m.id));
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const [pointed, setPointed] = createSignal<number>();
@@ -282,22 +297,31 @@ export function Results(props: {
           }}
         >
           <For each={made()} keyed={(m) => m.id}>
-            {(m) => (
-              <Made
-                id={m().id}
-                ratio={m().ratio}
-                small={props.small}
-                ready={hydrated(m().id)}
-                marked={!props.small && made().length > 1 && target() === m().id}
-                star={actions.star}
-                hide={actions.hide}
-                href={(m) =>
-                  openViewer.href(
-                    m,
-                    made().map((x) => x.id),
-                  )
+            {(m, i) => (
+              <Show
+                when={i() < mounted()}
+                fallback={
+                  <Slot ratio={m().ratio} small={props.small}>
+                    <div class="size-full rounded-tile bg-default" />
+                  </Slot>
                 }
-              />
+              >
+                <Made
+                  id={m().id}
+                  ratio={m().ratio}
+                  small={props.small}
+                  ready={hydrated(m().id)}
+                  marked={!props.small && made().length > 1 && target() === m().id}
+                  star={actions.star}
+                  hide={actions.hide}
+                  href={(m) =>
+                    openViewer.href(
+                      m,
+                      made().map((x) => x.id),
+                    )
+                  }
+                />
+              </Show>
             )}
           </For>
           <For each={jobs()} keyed={false}>

@@ -95,7 +95,12 @@ export function FilterBody(props: { kind: Kind }) {
       <For each={facets.shown().slice(0, step() - 1)}>
         {(f) => (
           <FilterSection title={TITLES[f]}>
-            <FacetValues kind={props.kind} facet={f} values={facets.values(f)} />
+            <FacetValues
+              kind={props.kind}
+              facet={f}
+              values={facets.values(f)}
+              more={f === "tag" && facets.moreTags()}
+            />
           </FilterSection>
         )}
       </For>

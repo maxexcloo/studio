@@ -115,6 +115,12 @@ export const queries = {
       queryFn: () => api.request("GET /api/gallery/filters", { query: filter }),
       queryKey: keys.facets(filter),
     }),
+  /** The filter's tags whose name holds the search, most used first; keyed under the facets, so the same events refresh it. */
+  tags: (filter: FacetFilter, search: string) =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/gallery/tags", { query: { ...filter, search } }),
+      queryKey: [...keys.facets(filter), search],
+    }),
   /** How many items each page of the gallery holds. */
   pageCounts: (kind: string) =>
     queryOptions({

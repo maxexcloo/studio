@@ -19,6 +19,7 @@ import {
 import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
 import { useQueueJobs } from "./jobs";
+import { useObserved } from "./observed";
 import { sendUpload } from "./uploads";
 
 export function useMediaList(filter: () => MediaFilter) {
@@ -125,6 +126,16 @@ export const useFacets = (filter: () => MediaFilter, enabled: () => boolean = ()
   useQuery(() => ({
     ...queries.facets(filter()),
     enabled: enabled(),
+    placeholderData: keepPreviousData,
+  }));
+/**
+ * A gallery's tags by name, for one with more than the filters list. Read as plain signals, so
+ * clearing the search isn't held behind a read that never runs.
+ */
+export const useTags = (filter: () => MediaFilter, search: () => string) =>
+  useObserved(() => ({
+    ...queries.tags(filter(), search()),
+    enabled: !!search(),
     placeholderData: keepPreviousData,
   }));
 /** The gallery's days in the browser's time zone, for the scrubber and day headings. */
