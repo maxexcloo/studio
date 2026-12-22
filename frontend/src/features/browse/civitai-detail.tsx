@@ -3,7 +3,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModelFile } from "../../api/types.gen";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
-import { bytes, count } from "../../lib/format";
+import { bytes, count, dayLabel } from "../../lib/format";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/browse";
 import { queryClient, ready, reportError } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -92,6 +92,9 @@ export function CivitaiModel(props: {
         : "No model here runs it";
     return "Studio installs LoRAs only";
   };
+  /** A version this Studio already has, as its tiles say it. */
+  const inLibrary = (v: { libraryId?: string; imported: boolean }) =>
+    props.mine.lora(v.libraryId)?.installed ? "Installed" : v.imported && "In Library";
   const sampleList = () => current()?.images ?? [];
   // The first sample's shape holds the box, so paging and loading move nothing.
   const shape = () => {
@@ -153,7 +156,7 @@ export function CivitaiModel(props: {
                 value={String(current()?.id ?? "")}
                 options={versions().map((v) => ({
                   value: String(v.id),
-                  label: [v.name, v.baseModel].filter(Boolean).join(" · "),
+                  label: [v.name, v.baseModel, inLibrary(v)].filter(Boolean).join(" · "),
                 }))}
                 onChange={(v) => setVersion(Number(v))}
               />
@@ -283,6 +286,10 @@ export function CivitaiModel(props: {
                         .join(" · "),
                   ],
                   ["Licence", m().licence ?? "No restrictions listed"],
+                  [
+                    "Published",
+                    current()?.publishedAt && dayLabel(Date.parse(current()!.publishedAt!)),
+                  ],
                   ["Downloads", m().stats?.downloadCount.toLocaleString("en-AU")],
                   ["Likes", m().stats?.thumbsUpCount.toLocaleString("en-AU")],
                 ]}
