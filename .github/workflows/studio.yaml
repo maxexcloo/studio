@@ -106,7 +106,7 @@ jobs:
     needs: due
     if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
