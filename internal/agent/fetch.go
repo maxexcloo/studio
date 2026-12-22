@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"os"
@@ -68,6 +69,8 @@ func headerSHA256(value string) string {
 }
 
 // fetch streams the file into a temp file beside its target, checks it and renames it into place.
+// A temp file left by an interrupted attempt is resumed with a Range request when the result can
+// still be checked against a checksum.
 func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	root := s.roots[d.Directory]
 	if dir := path.Dir(d.Name); dir != "." {
@@ -76,18 +79,32 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 		}
 	}
 	temp := path.Join(path.Dir(d.Name), "."+path.Base(d.Name)+tempSuffix)
-	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	file, err := root.OpenFile(temp, os.O_RDWR|os.O_CREATE, 0o644)
 	if err != nil {
 		return errors.New("could not create the file")
 	}
+	// keep leaves the temp file for a later attempt to resume.
+	keep := false
 	defer func() {
 		if file != nil {
 			file.Close()
 		}
-		if err != nil {
+		if err != nil && !keep {
 			root.Remove(temp)
 		}
 	}()
+	hash := sha256.New()
+	offset, err := io.Copy(hash, file)
+	if err != nil {
+		return errors.New("could not read the partly downloaded file")
+	}
+	resumable := d.SHA256 != "" || d.source.HuggingFace
+	if !resumable && offset > 0 {
+		if err := restart(file, hash); err != nil {
+			return err
+		}
+		offset = 0
+	}
 
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
@@ -97,6 +114,9 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	}
 	if d.source.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+d.source.Token)
+	}
+	if offset > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 	}
 	// Hugging Face answers LFS files with a redirect that names the file's SHA-256 and size.
 	var linked http.Header
@@ -114,6 +134,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	}}
 	res, err := client.Do(req)
 	if err != nil {
+		keep = s.ctx.Err() != nil || ctx.Err() == nil
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
@@ -125,7 +146,16 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 		return errors.New("the source refused access; check its token")
 	case res.StatusCode == http.StatusNotFound:
 		return errors.New("the source has no such file")
-	case res.StatusCode != http.StatusOK:
+	case res.StatusCode == http.StatusPartialContent && offset > 0 && rangeStart(res.Header.Get("Content-Range")) == offset:
+	case res.StatusCode == http.StatusOK:
+		if offset > 0 {
+			if err := restart(file, hash); err != nil {
+				return err
+			}
+			offset = 0
+		}
+	default:
+		keep = res.StatusCode >= 500
 		return fmt.Errorf("the source answered HTTP %d", res.StatusCode)
 	}
 	if linked == nil {
@@ -145,7 +175,13 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 			expected = published
 		}
 	}
+	if offset > 0 && expected == "" {
+		return errors.New("the resumed download has no checksum to check; try again")
+	}
 	total := res.ContentLength
+	if total >= 0 {
+		total += offset
+	}
 	if size, err := strconv.ParseInt(linked.Get("X-Linked-Size"), 10, 64); err == nil && size > 0 {
 		total = size
 	}
@@ -158,18 +194,22 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 
 	watchdog := time.AfterFunc(s.stall, func() { stop(errStalled) })
 	defer watchdog.Stop()
-	hash := sha256.New()
-	progress := &progress{s: s, d: d, watchdog: watchdog, stall: s.stall}
-	n, err := io.Copy(io.MultiWriter(file, hash, progress), io.LimitReader(res.Body, s.cfg.MaxBytes+1))
+	progress := &progress{s: s, d: d, watchdog: watchdog, stall: s.stall, received: offset}
+	n, err := io.Copy(io.MultiWriter(file, hash, progress), io.LimitReader(res.Body, s.cfg.MaxBytes-offset+1))
+	n += offset
 	progress.publish()
 	switch {
 	case ctx.Err() != nil:
+		// A user's cancel drops the partial file; a stall or shutdown keeps it.
+		keep = s.ctx.Err() != nil || errors.Is(context.Cause(ctx), errStalled)
 		return context.Cause(ctx)
 	case err != nil:
+		keep = true
 		return errors.New("the download was interrupted")
 	case n > s.cfg.MaxBytes:
 		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
 	case total > 0 && n != total:
+		keep = n < total
 		return errors.New("the download ended early")
 	}
 	if err := file.Sync(); err != nil {
@@ -198,6 +238,29 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 		}
 	}
 	return nil
+}
+
+// restart empties a partly downloaded file to download it afresh.
+func restart(file *os.File, h hash.Hash) error {
+	h.Reset()
+	if err := file.Truncate(0); err != nil {
+		return errors.New("could not write the file")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return errors.New("could not write the file")
+	}
+	return nil
+}
+
+// rangeStart reads the first byte's offset from a Content-Range header, or -1.
+func rangeStart(value string) int64 {
+	value, ok := strings.CutPrefix(value, "bytes ")
+	start, _, found := strings.Cut(value, "-")
+	n, err := strconv.ParseInt(start, 10, 64)
+	if !ok || !found || err != nil {
+		return -1
+	}
+	return n
 }
 
 // progress counts bytes, resets the stall watchdog and publishes the count at most once an

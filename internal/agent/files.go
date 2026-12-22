@@ -120,7 +120,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	temp := path.Join(path.Dir(name), "."+path.Base(name)+tempSuffix)
+	temp := path.Join(path.Dir(name), "."+path.Base(name)+uploadSuffix)
 	file, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		problem(w, http.StatusConflict, "The file is already being written")
