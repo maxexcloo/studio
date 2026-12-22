@@ -92,6 +92,8 @@ export function Activity(props: { class: string }) {
     state = useQueueState();
   // Status reads don't wait for data, so the tooltip never holds up the top bar.
   const list = () => (jobs.isSuccess ? jobs.data : []);
+  const services = useServices();
+  const unwell = () => services.isSuccess && services.data.some((s) => UNHEALTHY.includes(s.state));
   return (
     <Popup
       title="Activity"
@@ -110,7 +112,7 @@ export function Activity(props: { class: string }) {
           variant="ghost"
           label="Activity"
           data-activity
-          title={summary(state.isSuccess ? state.data : undefined, list())}
+          title={summary(state.isSuccess ? state.data : undefined, list(), unwell())}
           class={props.class}
         >
           <Errored fallback={<Icon of={ListOrdered} class="size-5" />}>

@@ -172,19 +172,19 @@ export function timeLeft(job: StoreJob, at: number, typical?: number) {
 export const runTime = (job: StoreJob, at: number) =>
   job.startedAt ? duration(Math.max(0, at - job.startedAt) / 1000) : undefined;
 
-/** "Paused · Generating · 2 Waiting · 1 Failed". */
-export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
+/** "Paused · Generating · 2 Waiting · 1 Failed", a pause being the account's or an administrator's. */
+export function summary(state: StoreQueueState | undefined, jobs: StoreJob[], unwell = false) {
   const waiting = jobs.filter((j) => j.status === "queued").length,
     failed = jobs.filter((j) => j.status === "failed").length;
   return (
     [
-      state?.paused && "Paused",
+      (state?.paused || state?.held) && "Paused",
       jobs.some((j) => j.status === "running") && "Generating",
       waiting && `${waiting} Waiting`,
       failed && `${failed} Failed`,
     ]
       .filter(Boolean)
-      .join(" · ") || "No Activity"
+      .join(" · ") || (unwell ? "Unavailable" : "No Activity")
   );
 }
 

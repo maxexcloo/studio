@@ -165,7 +165,7 @@ export default function QueuePanel(props: { close: () => void }) {
   const drag = (e: Entry) => (movable(e) ? reorder.drag(e.id) : undefined);
   return (
     <>
-      <Notices />
+      <Notices close={props.close} />
       <Transfers />
       <Show
         when={(jobs.data?.length ?? 0) > 0}
