@@ -60,7 +60,7 @@ export default function Usage() {
   // Names only the plugins that are on.
   const started = () => {
     const names = ["Chat", "Dream"].filter((name) => hasPlugin(me, name.toLowerCase()));
-    return names.length ? `the composer, ${names.join(" or ")}` : "the composer";
+    return new Intl.ListFormat("en-AU", { type: "disjunction" }).format(["the composer", ...names]);
   };
   const usage = useUsage(() => Number(days()), owner);
   const rows = createMemo(() => {

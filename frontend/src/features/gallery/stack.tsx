@@ -18,6 +18,12 @@ export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
 /** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
 export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
 
+/** The chat an item came from, as the gallery narrows to it; none for Iterate's or another origin's. */
+export const chatOf = (m: StoreMedia) =>
+  m.origin === "chat" && m.originRef && !m.originRef.startsWith("trail:")
+    ? { origin: ["chat"], ref: m.originRef, title: m.originDetail }
+    : undefined;
+
 /**
  * Deals a stacked run or chat out: its items show in the gallery's grid, and Back folds it again.
  * A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
@@ -25,9 +31,9 @@ export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chat
 export function dealOut(m: StoreMedia) {
   const kind = m.kind as Kind;
   const from = ofChats(m) ? "chats" : "runs";
-  const chat = m.origin === "chat" && m.originRef && !m.originRef.startsWith("trail:");
+  const chat = chatOf(m);
   const narrowing = {
-    ...(chat && { thread: { origin: ["chat"], ref: m.originRef!, title: m.originDetail, from } }),
+    ...(chat && { thread: { ...chat, from } }),
     ...(!ofChats(m) && { set: { id: m.setId!, title: runTitle(m), from } }),
   };
   choose(kind, { view: "all" });

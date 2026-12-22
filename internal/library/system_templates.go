@@ -14,7 +14,7 @@ var systemTemplates = []Template{
 		Instruction: `Resolve ambiguities that image models mishandle: exact counts, which hand holds or touches what, left-and-right placement, clear spatial separation, and clean silhouettes. Quote any text meant to appear verbatim and state where and how it is rendered. Leave the subject, style, and mood unchanged.`},
 
 	// Animate
-	{ID: "animate:living", Name: "Come Alive", Description: "Turn the still into a lively moment.", Kind: "animate",
+	{ID: "animate:living", Name: "Come Alive", Description: "Turns the still into a lively moment.", Kind: "animate",
 		Instruction: `Turn the opening frame into a vivid, watchable real-life moment with 2 to 3 connected beats that fill the clip's duration—real movement through the space, purposeful interaction with props and the environment, and genuine human expression—adapting naturally to the picture's story and context rather than a tiny idle fidget. Carry the moment with an active, motivated camera move and rich environmental sound at crisp real-time speed.`,
 		Video:       `The subject moves briskly out of stillness through a vivid, physically grounded real-life moment using the space and props around them, with genuine expression and an active camera move at real-time speed, carried by natural sound.`},
 	{ID: "animate:action", Name: "Dynamic Action", Description: "Kinetic movement with weight and impact.", Kind: "animate",
@@ -38,9 +38,9 @@ var systemTemplates = []Template{
 		Instruction: `Play the clip in lush slow motion instead of real-time speed. Let the key movement unfold slowly enough to feel every detail: hair and fabric lifting and folding, light sliding across surfaces, and droplets, dust, or sparks hanging in the air. Keep the motion fluid and weighty, choose an action that fits the clip's length at this speed, and slow the sound to match.`},
 
 	// Edit & Recreate
-	{ID: "change:repair-detail", Name: "Fix Flaws", Description: "Repair one visible flaw.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
+	{ID: "change:repair-detail", Name: "Fix Flaws", Description: "Repairs one visible flaw.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
 		Instruction: `Find the most noticeable rendering flaw—such as malformed hands, distorted faces, broken reflections, doubled edges, or garbled text—and describe the smallest fix that makes it look natural. Preserve identity, pose, lighting, framing, surrounding details, and any intended wording verbatim.`},
-	{ID: "change:clean-up", Name: "Clean Up", Description: "Remove clutter from the background.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
+	{ID: "change:clean-up", Name: "Clean Up", Description: "Removes clutter from the background.", Kind: "change", Actions: []string{"edit"}, Group: GroupCleanUp,
 		Instruction: `Remove the secondary objects or background clutter that compete with the main subject, rebuilding the covered surfaces to match the surrounding texture, perspective, and light. Keep everything that defines the location, every prop in use, and the subject, framing, and lighting untouched.`},
 	{ID: "change:relight", Name: "Dramatic Light", Description: "A new light source and shadow mood.", Kind: "change", Group: GroupLighting,
 		Instruction: `Overhaul the lighting with one distinct, motivated scheme tailored to this specific location and mood. State the new light source, its direction and color temperature, and how it shapes faces, clothing, and surfaces with clear highlights and depth. Make the shift unmistakable while keeping the subject's identity, pose, outfit, and composition.`},

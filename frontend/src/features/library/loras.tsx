@@ -9,7 +9,7 @@ import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
 import { useCivitaiInstall } from "../../queries/browse";
-import { useCheckUpdates, useLibraryItems } from "../../queries/library";
+import { useCheckUpdates, useLibraryItems, wordsOf } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
@@ -28,7 +28,7 @@ import { ROLES } from "./fields";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, loraLine, savedLine, wordsOf } from "./parts";
+import { dataOf, loraLine, savedLine } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
