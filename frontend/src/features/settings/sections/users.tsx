@@ -13,7 +13,7 @@ import {
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen";
-import { bytes, count } from "../../../lib/format";
+import { bytes, count, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
@@ -37,8 +37,7 @@ const usage = (o?: StoreOwnerStats) =>
         o.bytes && bytes(o.bytes),
         o.recent.images + o.recent.videos && `${o.recent.images + o.recent.videos} in 30 days`,
         o.recent.cloudJobs && count(o.recent.cloudJobs, "Cloud Job"),
-        o.recent.gpuMilliseconds &&
-          `${Math.max(1, Math.round(o.recent.gpuMilliseconds / 60_000))} GPU min`,
+        o.recent.gpuMilliseconds && `${long(o.recent.gpuMilliseconds)} GPU`,
       ]
         .filter(Boolean)
         .join(" · ")
