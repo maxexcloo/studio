@@ -56,12 +56,6 @@ func (l *lora) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// recorded is a LoRA at the strength its Library record gives, else at full strength, held to the
-// record's range.
-func recorded(k library.LoRAs, name string) lora {
-	return lora{Name: name, Weight: within(k, name, cmp.Or(k.Of(name).Strength, 1))}
-}
-
 // within holds a LoRA's strength to its record's range, where the record gives one.
 func within(k library.LoRAs, name string, w float64) float64 {
 	if r := k.Of(name).StrengthRange; r != nil {
@@ -236,8 +230,10 @@ type learnt struct {
 	scores   map[string]float64
 	subjects map[string]subjectRecord
 	// spread is how far apart each axis's next comparison reaches (subjectRecords).
-	spread   map[string]int
-	loras    library.LoRAs
+	spread map[string]int
+	loras  library.LoRAs
+	// own is how the account's own work loads each LoRA (ownLoRAs).
+	own      map[string]loraUse
 	families map[string]string
 	// distilled names the models run only at the guidance they were trained for (shape.distilled),
 	// and guidance is each model's default guidance, as its card states.
@@ -325,13 +321,14 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 	trials := slices.Clone(stack)
 	for _, name := range catalogue[b.model] {
 		if c.allows(name) && !in(name) {
-			trials = append(trials, recorded(k.loras, name))
+			trials = append(trials, k.recorded(name))
 		}
 	}
-	// LoRAs whose comparisons showed a preference without settling it go first; untried ones count
-	// as showing one, so comparisons cover the catalogue.
+	// LoRAs whose comparisons showed a preference without settling it go first, those the account
+	// loads on the base's model ahead; untried ones count as showing one, so comparisons cover the
+	// catalogue.
 	rank := func(l lora) float64 {
-		return k.subjects["lora:"+l.Name].priority() / (1 + math.Abs(k.scores["lora:"+l.Name]))
+		return k.subjects["lora:"+l.Name].priority() * k.paired(l.Name, b.model) / (1 + math.Abs(k.scores["lora:"+l.Name]))
 	}
 	slices.SortStableFunc(trials, func(x, y lora) int { return cmpFloat(rank(y), rank(x)) })
 	// A LoRA tried on the base must suit its model and prompt; one doing the job of a LoRA in the
@@ -789,13 +786,14 @@ func fitLoRAs(params map[string]any, k library.LoRAs, prompt, family string, fit
 const loraShare = .4
 
 // prefer steers a new idea's request by what comparisons taught: a favoured LoRA at its favoured
-// strength for loraShare of ideas, one making much of the latest images weighing less, else one
-// the person likes or stars at its recorded strength, and the model's favoured guidance.
-func prefer(params map[string]any, model string, scores map[string]float64, catalogue []string, k library.LoRAs, roll float64, m mix, distilled bool) {
+// strength for loraShare of ideas, one making much of the latest images weighing less and one the
+// account loads on the model more, else one the person likes or stars at the strength Dream starts
+// it from (recorded), and the model's favoured guidance.
+func prefer(params map[string]any, model string, catalogue []string, k learnt, roll float64, m mix) {
 	best := func(prefix string) (string, float64) {
 		var name string
 		top := 0.0
-		for attr, score := range scores {
+		for attr, score := range k.scores {
 			if !strings.HasPrefix(attr, prefix) {
 				continue
 			}
@@ -803,7 +801,7 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 				if !slices.Contains(catalogue, strings.TrimPrefix(attr, prefix)) {
 					continue
 				}
-				score *= m.spread(attr)
+				score *= m.spread(attr) * k.paired(strings.TrimPrefix(attr, prefix), model)
 			}
 			if score > top {
 				name, top = strings.TrimPrefix(attr, prefix), score
@@ -814,19 +812,19 @@ func prefer(params map[string]any, model string, scores map[string]float64, cata
 	if _, set := params["loras"]; !set && roll < loraShare {
 		name, _ := best("lora:")
 		if name == "" {
-			name = m.favourite(catalogue)
+			name = m.favourite(catalogue, func(name string) float64 { return k.paired(name, model) })
 		}
 		if name != "" {
-			l := recorded(k, name)
+			l := k.recorded(name)
 			if strength, _ := best("strength:" + name + "@"); strength != "" {
 				l.Weight, _ = strconv.ParseFloat(strength, 64)
-				l.Weight = within(k, name, l.Weight)
+				l.Weight = within(k.loras, name, l.Weight)
 			}
 			params["loras"] = []lora{l}
 		}
 	}
 	// A distilled model keeps the guidance it was trained for, whatever comparisons taught.
-	if distilled {
+	if k.distilled[model] {
 		return
 	}
 	if cfg, _ := best("cfg:" + model + ":"); cfg != "" {

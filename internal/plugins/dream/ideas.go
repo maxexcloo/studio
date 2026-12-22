@@ -244,6 +244,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			if b.learnt.loras, err = library.ReadLoRAs(ctx, tx); err != nil {
 				return err
 			}
+			if b.learnt.own, err = ownLoRAs(ctx, tx, a.ID); err != nil {
+				return err
+			}
 			b.catalogue = suited(catalogue, b.learnt.loras)
 			if b.mix, err = readMix(ctx, tx, a.ID, kind); err != nil {
 				return err
@@ -578,7 +581,7 @@ func (b builder) idea() (card, error) {
 		case "model":
 			in.Model, c.Reason, aim = other, "Exploring another model", "another model, so show what it does well"
 		case "lora":
-			params["loras"], c.Reason, aim = []lora{recorded(b.learnt.loras, fresh)}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
+			params["loras"], c.Reason, aim = []lora{b.learnt.recorded(fresh)}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
 		default:
 			c.Reason, aim = "Exploring a new concept", newConcept
 		}
@@ -609,7 +612,7 @@ func (b builder) idea() (card, error) {
 		offered = nil
 		delete(params, "loras")
 	} else if catalogue := b.catalogue[in.Model]; loraLean > 1 && !onCloud && len(offered) == 0 && params["loras"] == nil && len(catalogue) > 0 {
-		offered = b.offer(in.Model, []lora{recorded(b.learnt.loras, catalogue[b.rng.IntN(len(catalogue))])})
+		offered = b.offer(in.Model, []lora{b.learnt.recorded(catalogue[b.rng.IntN(len(catalogue))])})
 	}
 	if !onCloud && !made {
 		b.aspect(in.Model, params)
@@ -666,21 +669,21 @@ func (b builder) basis() (string, error) {
 
 // prefer sets what the account's comparisons and Taste favour on a new card for model (prefer).
 func (b builder) prefer(model string, params map[string]any) {
-	prefer(params, model, b.learnt.scores, b.catalogue[model], b.learnt.loras, b.rng.Float64(), b.mix, b.learnt.distilled[model])
+	prefer(params, model, b.catalogue[model], b.learnt, b.rng.Float64(), b.mix)
 }
 
 // offeredLoRAs is how many LoRAs a writer is offered: the learnt one and others for the model.
 const offeredLoRAs = 3
 
 // offer is the learnt LoRA stack's first and up to offeredLoRAs-1 others of the model's catalogue,
-// drawn by their weight in the mix, each at its recorded strength.
+// drawn by their weight in the mix and on the model, each at the strength Dream starts it from.
 func (b builder) offer(model string, learnt []lora) []lora {
 	out := learnt[:1]
 	others := slices.DeleteFunc(slices.Clone(b.catalogue[model]), func(name string) bool { return name == out[0].Name })
 	for len(out) < offeredLoRAs && len(others) > 0 {
-		name := drawn(b.rng, others, func(name string) float64 { return b.mix.weight("lora:" + name) })
+		name := drawn(b.rng, others, func(name string) float64 { return b.mix.weight("lora:"+name) * b.learnt.paired(name, model) })
 		others = slices.DeleteFunc(others, func(n string) bool { return n == name })
-		out = append(out, recorded(b.learnt.loras, name))
+		out = append(out, b.learnt.recorded(name))
 	}
 	return out
 }
@@ -1393,7 +1396,7 @@ func (b builder) animated(limit int) (card, error) {
 				return p != nil && !p.Constraints.allows(name) || b.learnt.loras.Conflict(nil, name, prompt) != ""
 			})
 			if fresh := b.mix.untried(fitting, b.rng); fresh != "" {
-				params["loras"] = []lora{recorded(b.learnt.loras, fresh)}
+				params["loras"] = []lora{b.learnt.recorded(fresh)}
 				c.Reason = "Animating an image you liked with the " + fresh + " LoRA"
 			}
 		}

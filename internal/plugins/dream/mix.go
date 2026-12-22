@@ -234,14 +234,14 @@ func (m mix) untried(catalogue []string, rng *rand.Rand) string {
 	return fresh[rng.IntN(len(fresh))]
 }
 
-// favourite is the catalogue's LoRA the person favours most, less its share of the latest images;
-// "" without one they favour.
-func (m mix) favourite(catalogue []string) string {
+// favourite is the catalogue's LoRA the person favours most, less its share of the latest images
+// and by paired, its weight on the model; "" without one they favour.
+func (m mix) favourite(catalogue []string, paired func(string) float64) string {
 	var name string
 	var top float64
 	for _, candidate := range catalogue {
 		lean := m.lean.of("lora:" + candidate)
-		if w := lean * m.spread("lora:"+candidate); lean > 1 && w > top {
+		if w := lean * m.spread("lora:"+candidate) * paired(candidate); lean > 1 && w > top {
 			name, top = candidate, w
 		}
 	}
