@@ -196,7 +196,7 @@ export const useDeleteItem = () =>
 /** Starts a download, or retries or resumes one with the same name. */
 export const useDownload = () =>
   useMutation(() => ({
-    mutationFn: (body: { url: string; directory: string; name?: string }) =>
+    mutationFn: (body: { url: string; directory: string; name?: string; sha256?: string }) =>
       api.request("POST /api/plugins/library/files", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));

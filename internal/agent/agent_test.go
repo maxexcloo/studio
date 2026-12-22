@@ -383,3 +383,41 @@ func TestResume(t *testing.T) {
 		noTemps(t, f.loras)
 	}
 }
+
+func TestStopKeepsProgressAndNameFromSource(t *testing.T) {
+	source := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Disposition", `attachment; filename="named.safetensors"`)
+		if r.Header.Get("Range") == "bytes=0-0" {
+			return
+		}
+		w.Header().Set("Content-Length", "23")
+		w.Write([]byte(content[:10]))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}
+	f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), source)
+	// A link that names no file takes the name its source gives.
+	d, err := f.client.Start(t.Context(), Request{URL: f.civitai.URL + "/api/download/models/7", Directory: "loras", SHA256: checksum(content)})
+	if err != nil || d.Name != "named.safetensors" {
+		t.Fatalf("expected the source's name, got %+v %v", d, err)
+	}
+	ctx, done := context.WithTimeout(t.Context(), 5*time.Second)
+	defer done()
+	f.client.Follow(ctx, d.ID, func(state Download) {
+		if state.Received == 10 {
+			done()
+		}
+	})
+	// Stopping a download that can resume keeps its partial file until the download is discarded.
+	temp := filepath.Join(f.loras, tempName(d.Name))
+	if stopped, err := f.client.Cancel(t.Context(), d.ID); err != nil || stopped.State != Cancelled {
+		t.Fatalf("expected a cancelled download, got %+v %v", stopped, err)
+	}
+	if info, err := os.Stat(temp); err != nil || info.Size() != 10 {
+		t.Fatalf("expected the partial file kept: %v", err)
+	}
+	if _, err := f.client.Cancel(t.Context(), d.ID); err != nil {
+		t.Fatal(err)
+	}
+	noTemps(t, f.loras)
+}

@@ -355,6 +355,12 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusBadRequest, "Give an HTTPS download link")
 		return
 	}
+	if req.Name == "" {
+		if req.Name = sourceName(r.Context(), source, req.URL); req.Name == "" {
+			problem(w, http.StatusBadRequest, "Name the file; its link doesn't say what it is called")
+			return
+		}
+	}
 	if err := checkName(req.Directory, req.Name); err != nil {
 		problem(w, http.StatusBadRequest, err.Error())
 		return
@@ -469,11 +475,15 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 	current := d.Download
 	if !current.Active() {
 		delete(s.downloads, d.ID)
+		// Forgetting an unfinished download discards what it kept to resume from.
+		if current.State != Done && !s.busy(current.Directory, current.Name) {
+			_ = s.roots[current.Directory].Remove(tempName(current.Name))
+		}
 	}
 	s.mu.Unlock()
 	if current.Active() {
 		d.cancel()
-		// The worker records the cancellation once it has removed its temp file.
+		// The worker records the cancellation once it has let go of its temp file.
 		<-s.ended(d)
 		current, _ = s.snapshot(d)
 	}

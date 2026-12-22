@@ -28,7 +28,9 @@ export function DownloadRow(props: { download: AgentDownload }) {
   const d = () => props.download;
   const pct = () => Math.round((d().received / (d().total || 1)) * 100);
   const active = () => d().state === "downloading" || d().state === "queued";
-  const again = () => retry.mutate({ url: d().url, directory: d().directory, name: d().name });
+  // The checksum lets studio-agent pick a stopped download up where it left off.
+  const again = () =>
+    retry.mutate({ url: d().url, directory: d().directory, name: d().name, sha256: d().sha256 });
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
       <div class="min-w-0 flex-1 space-y-1.5">
