@@ -101,9 +101,9 @@ export function Details(props: {
         <Show when={props.media}>
           {(m) => (
             <Menu
-              label="Card Actions"
+              label="More"
               trigger={(p) => (
-                <Button {...p} variant="ghost" size="sm" label="Card Actions">
+                <Button {...p} variant="ghost" size="sm" label="More">
                   <Icon of={Ellipsis} />
                 </Button>
               )}

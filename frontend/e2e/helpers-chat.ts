@@ -81,3 +81,10 @@ export async function withActions(page: Page, text: string) {
   if (isPhone(page)) await message.getByText(text, { exact: true }).tap();
   return message;
 }
+
+/** The ⋯ menu of the open chat or Iterate, in the header that names it. */
+export const headerMore = (page: Page, title: string) =>
+  page
+    .getByRole("heading", { name: title, exact: true, level: 2 })
+    .locator("..")
+    .getByRole("button", { name: "More", exact: true });

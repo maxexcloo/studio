@@ -170,10 +170,15 @@ export function Templates() {
           >
             <FilterFacets
               facets={[
-                { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-                // One menu leaves nothing to narrow to.
-                ...(menus().length > 1
-                  ? [{ title: "Used In", value: menuOf(), options: menus(), onChange: setMenuOf }]
+                ...(anyUncensored()
+                  ? [
+                      {
+                        title: "Content",
+                        value: uncensored(),
+                        options: [{ value: "yes", label: "Uncensored" }],
+                        onChange: (uncensored: string) => setFilter({ uncensored }),
+                      },
+                    ]
                   : []),
                 ...(anyModifier()
                   ? [
@@ -185,15 +190,10 @@ export function Templates() {
                       },
                     ]
                   : []),
-                ...(anyUncensored()
-                  ? [
-                      {
-                        title: "Content",
-                        value: uncensored(),
-                        options: [{ value: "yes", label: "Uncensored" }],
-                        onChange: (uncensored: string) => setFilter({ uncensored }),
-                      },
-                    ]
+                { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
+                // One menu leaves nothing to narrow to.
+                ...(menus().length > 1
+                  ? [{ title: "Used In", value: menuOf(), options: menus(), onChange: setMenuOf }]
                   : []),
               ]}
             />

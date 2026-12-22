@@ -175,11 +175,11 @@ const name = (e: SavedEntry) => (e.kind === "model" ? e.model.name : mediaName(e
 const likes = (e: SavedEntry) =>
   e.kind === "model" ? (e.model.stats?.thumbsUpCount ?? 0) : reactions(e.item.stats);
 const SORTS = [
-  { value: "popular", label: "Most Liked" },
+  { value: "newest", label: "Newest Saved" },
+  { value: "oldest", label: "Oldest Saved" },
+  { value: "popular", label: "Most Liked", divider: true },
   { value: "name", label: "Name A–Z", divider: true },
   { value: "nameReverse", label: "Name Z–A" },
-  { value: "newest", label: "Newest Saved", divider: true },
-  { value: "oldest", label: "Oldest Saved" },
 ];
 const KINDS = [
   { value: "", label: "Everything" },
@@ -300,23 +300,19 @@ const sort = () => ({
   onChange: (v: string) => setView({ savedSort: v as typeof view.savedSort }),
 });
 
-/** Saved's line beside the tabs: the list shown and, on desktop, its kind and sort. */
+/** Saved's line beside the tabs: the list shown and, on desktop, its kind. */
 export const SavedStrip = (props: { saved: Saved }) => (
   <>
     <ListMenu saved={props.saved} />
     <Show when={desktop()}>
       <Choice {...kind()} />
-      <Choice {...sort()} />
     </Show>
   </>
 );
 
-/** Saved's controls: a phone's kind and sort, then View. */
-/** A phone's sort of what is saved; desktop's is in the strip. */
+/** The sort of what is saved, as a listing's is. */
 export const SavedSort = () => (
-  <Show when={!desktop()}>
-    <SortButton items={rows(sort())} />
-  </Show>
+  <SortButton items={rows(sort())} label={SORTS.find((s) => s.value === view.savedSort)?.label} />
 );
 
 /** A phone's choice of kind of what is saved; desktop's is in the strip. */

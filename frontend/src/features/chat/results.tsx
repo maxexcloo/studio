@@ -443,7 +443,7 @@ function Made(props: {
 
 const statusLabel = (job: StoreJob) => {
   const { progress, queuePosition, retryAt, status, waiting } = job;
-  if (status === "failed") return retryAt ? "Retrying Soon" : "Failed";
+  if (status === "failed") return retryAt ? "Retrying…" : "Failed";
   if (status === "cancelled") return "Stopped";
   if (status === "cancelling") return "Stopping";
   if (status === "running")

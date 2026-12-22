@@ -168,7 +168,7 @@ export function StepView(props: {
             }
           >
             <Menu
-              label="Step Actions"
+              label="More"
               items={stepActions()}
               lone={(item) => (
                 <Button
@@ -186,7 +186,7 @@ export function StepView(props: {
                   {...p}
                   variant="ghost"
                   size="sm"
-                  label="Step Actions"
+                  label="More"
                   class="-my-2 -mr-2 shrink-0 md:-my-1.5"
                 >
                   <Icon of={Ellipsis} />

@@ -56,6 +56,8 @@ export type RowContext = {
   held: number[];
   line: Map<number, number>;
   shift: (id: number, by: -1 | 1) => void;
+  /** Whether that move changes anything: not past a lane's end, nor for a Dream job. */
+  shifts: (id: number, by: -1 | 1) => boolean;
   close: () => void;
   /** Which rows are open, kept by the panel so a row its group remounts stays open. */
   open: (id: number) => boolean;
@@ -188,12 +190,13 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             label: "Move Earlier",
             icon: <Icon of={ArrowUp} />,
             divider: editItem().length > 0,
-            disabled: place() === 1,
+            disabled: !props.ctx.shifts(job().id, -1),
             onSelect: () => props.ctx.shift(job().id, -1),
           },
           {
             label: "Move Later",
             icon: <Icon of={ArrowDown} />,
+            disabled: !props.ctx.shifts(job().id, 1),
             onSelect: () => props.ctx.shift(job().id, 1),
           },
           {
@@ -203,7 +206,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },
           {
-            label: "Cancel",
+            label: "Stop",
             icon: <Icon of={X} />,
             danger: true,
             divider: true,

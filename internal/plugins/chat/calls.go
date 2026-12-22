@@ -37,7 +37,7 @@ func (s *service) callTool(ctx context.Context, a store.Account, c Conversation,
 		if ctx.Err() != nil {
 			return nil, err
 		}
-		return map[string]string{"error": "Tool call was cancelled"}, nil
+		return map[string]string{"error": "Tool call was stopped"}, nil
 	}
 	return map[string]string{"error": plugin.ToolRefusal(err)}, nil
 }

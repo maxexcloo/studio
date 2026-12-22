@@ -80,7 +80,7 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
     return route.continue();
   });
   const openStepAction = async (name: string) => {
-    await step.getByRole("button", { name: "Step Actions", exact: true }).click();
+    await step.getByRole("button", { name: "More", exact: true }).click();
     await pick(page, name);
   };
   const field = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
@@ -138,7 +138,7 @@ test("A change that asks to vary makes one step of pictures with their own promp
   await expect(pictures(page, change)).toHaveCount(2);
   await expect(regions).toHaveCount(2);
   // No one prompt is the step's, so each picture's menu edits its own and the step keeps only Delete Step, as its own button.
-  await expect(step.getByRole("button", { name: "Step Actions", exact: true })).toHaveCount(0);
+  await expect(step.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
   await expect(step.getByRole("button", { name: "Delete Step", exact: true })).toBeVisible();
   await expect(page.getByRole("menu")).toBeHidden();
   // The next change builds on the prompt that was varied, not on a variation.
@@ -172,7 +172,7 @@ test("Vary makes variations of a step's prompt, or of one picture's", async ({ p
   const closed = () => expect(page.getByRole("dialog", { name: "Composer" })).toBeHidden();
   // Cancel goes back to typing a change.
   const openVary = async () => {
-    await step.getByRole("button", { name: "Step Actions", exact: true }).click();
+    await step.getByRole("button", { name: "More", exact: true }).click();
     await pick(page, "Vary");
   };
   await openVary();
@@ -314,7 +314,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   if (isPhone(page)) await backToTrails(page);
   const search = page.getByRole("textbox", { name: "Search Iterate", exact: true });
   await search.fill("no such trail");
-  await expect(trailList(page).getByText("No Matching Iterates")).toBeVisible();
+  await expect(trailList(page).getByText("No iterates match.")).toBeVisible();
   await search.fill(first.toUpperCase());
   await expect(trailList(page).locator("[data-trail]")).toHaveCount(1);
   const menu = row(page, first).getByRole("button", { name: `More for ${first}`, exact: true });

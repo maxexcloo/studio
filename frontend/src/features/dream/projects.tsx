@@ -17,12 +17,13 @@ import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
 import { limitBadges } from "./limits";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
-import { ProjectSheet } from "./project-sheet";
+import { projectStats, ProjectSheet } from "./project-sheet";
 
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
@@ -161,14 +162,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
       </div>
       <p class="line-clamp-2 text-sm text-muted">{p().brief.description}</p>
       <Thumbs ids={p().coverIds ?? []} />
-      <p class="truncate text-xs text-muted tabular-nums">
-        Kept {p().stats.kept} · Liked {p().stats.liked} · Missed Brief {p().stats.missed}
-        {p().stats.review === null ? "" : ` · Brief Score ${p().stats.review!.toFixed(1)}/10`}
-        {/* A share says nothing of a project that takes every turn or none. */}
-        {p().enabled && p().stats.share < 1
-          ? ` · ${Math.round(p().stats.share * 100)}% of turns`
-          : ""}
-      </p>
+      <Stats stats={projectStats(p())} />
       <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
       <Confirm
         open={confirming()}

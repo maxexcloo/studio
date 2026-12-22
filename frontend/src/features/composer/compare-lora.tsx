@@ -1,6 +1,7 @@
 import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { collate } from "../../lib/sort";
 import type { Lora as LibraryLora } from "../../queries/library";
 import { useLoraTitle } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
@@ -58,7 +59,7 @@ export function LoraAxis(props: {
         (a, b) =>
           familyOrder(family(a), family(b)) ||
           liked(b) - liked(a) ||
-          titleOf(a.name).localeCompare(titleOf(b.name)),
+          collate(titleOf(a.name), titleOf(b.name)),
       );
     return sorted.map((l, i) => ({
       lora: l,

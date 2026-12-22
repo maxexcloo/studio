@@ -356,7 +356,7 @@ export default function Civitai() {
             ]
           : []),
         {
-          label: saved.of(ref) ? "Remove from Saved" : "Save",
+          label: saved.of(ref) ? "Remove From Saved" : "Save",
           icon: <Icon of={saved.of(ref) ? BookmarkX : Bookmark} />,
           onSelect: () => saved.toggle(ref),
         },

@@ -241,32 +241,6 @@ export function Loras() {
           >
             <FilterFacets
               facets={[
-                {
-                  title: "Status",
-                  value: status(),
-                  options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
-                  onChange: (v) => setStatus(v as Status | ""),
-                },
-                ...(families().length > 1
-                  ? [
-                      {
-                        title: "Family",
-                        value: family(),
-                        options: families(),
-                        onChange: (family: string) => setFilter({ family }),
-                      },
-                    ]
-                  : []),
-                ...(roles().length
-                  ? [
-                      {
-                        title: "Role",
-                        value: role(),
-                        options: roles(),
-                        onChange: (role: string) => setFilter({ role }),
-                      },
-                    ]
-                  : []),
                 ...(anyUncensored()
                   ? [
                       {
@@ -274,6 +248,16 @@ export function Loras() {
                         value: uncensored(),
                         options: [{ value: "yes", label: "Uncensored" }],
                         onChange: (uncensored: string) => setFilter({ uncensored }),
+                      },
+                    ]
+                  : []),
+                ...(families().length > 1
+                  ? [
+                      {
+                        title: "Family",
+                        value: family(),
+                        options: families(),
+                        onChange: (family: string) => setFilter({ family }),
                       },
                     ]
                   : []),
@@ -287,6 +271,22 @@ export function Loras() {
                       },
                     ]
                   : []),
+                ...(roles().length
+                  ? [
+                      {
+                        title: "Role",
+                        value: role(),
+                        options: roles(),
+                        onChange: (role: string) => setFilter({ role }),
+                      },
+                    ]
+                  : []),
+                {
+                  title: "Status",
+                  value: status(),
+                  options: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
+                  onChange: (v) => setStatus(v as Status | ""),
+                },
               ]}
             />
           </FilterPopup>

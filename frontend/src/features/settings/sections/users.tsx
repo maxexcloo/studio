@@ -22,7 +22,7 @@ import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
-import { Group, ListFooter, RecordRow } from "../../../ui/group";
+import { Group, ListFooter, PageControls, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
 import { SearchField } from "../../../ui/text-field";
@@ -46,14 +46,10 @@ const usage = (o?: StoreOwnerStats) =>
 
 type Sort = "group" | "name" | "recent" | "storage";
 const SORTS: SortChoice<Sort>[][] = [
-  [
-    { value: "group", label: "Group" },
-    { value: "name", label: "Name" },
-  ],
-  [
-    { value: "recent", label: "Last 30 Days", order: ["Most First", "Fewest First"] },
-    { value: "storage", label: "Storage", order: ["Largest First", "Smallest First"] },
-  ],
+  [{ value: "name", label: "Name" }],
+  [{ value: "group", label: "Group" }],
+  [{ value: "recent", label: "Last 30 Days", order: ["Most First", "Fewest First"] }],
+  [{ value: "storage", label: "Storage", order: ["Largest First", "Smallest First"] }],
 ];
 const [sorting, setSorting] = persisted("settings-users-sort", {
   by: "name" as Sort,
@@ -94,7 +90,7 @@ const confirmations = (
           run: () => change.mutate({ op: "update", id: a.id, account: { role: "administrator" } }),
         },
   taste: {
-    title: "Reset Taste",
+    title: "Reset Learnt Taste",
     body: `What Studio has learnt of ${a.name}'s taste is cleared.`,
     run: () => change.mutate({ op: "taste", id: a.id }),
   },
@@ -150,9 +146,10 @@ export default function Users() {
     confirmations(d.account, change, items(d.account.id))[d.kind as keyof Confirmations];
   return (
     <>
-      <div class="flex items-center gap-2">
+      <PageControls>
         <SearchField class="min-w-0 flex-1" label="Search Users" value={q()} onChange={setQ} />
         <SortMenu
+          labelled
           groups={SORTS}
           value={sorting.by}
           onChange={(by) => setSorting({ by })}
@@ -160,7 +157,7 @@ export default function Users() {
           onDescending={(descending) => setSorting({ descending })}
           fallback="name"
         />
-      </div>
+      </PageControls>
       <Group title={count(admin.data?.accounts?.length ?? 0, "User")}>
         <For each={accounts()} fallback={q().trim() && <Empty>No users match.</Empty>}>
           {(a) => (
@@ -235,7 +232,7 @@ export default function Users() {
                       ...(hasPlugin(me, "taste")
                         ? [
                             {
-                              label: "Reset Taste",
+                              label: "Reset Learnt Taste",
                               description: "Forgets what Studio learnt of their taste.",
                               icon: <Icon of={RotateCcw} />,
                               onSelect: () => setDialog({ kind: "taste", account: a }),

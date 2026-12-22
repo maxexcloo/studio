@@ -167,7 +167,7 @@ export function Models() {
           ...(entryOf(m.id)
             ? [
                 {
-                  label: "Remove from Radiance",
+                  label: "Remove From Radiance",
                   icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,
@@ -315,7 +315,7 @@ export function Models() {
       <Confirm
         open={!!removing()}
         onOpenChange={() => setRemoving(undefined)}
-        title="Remove from Radiance"
+        title="Remove From Radiance"
         action="Remove"
         danger
         onConfirm={() => removeEntry.mutate({ name: removing()!, version: fleet()!.version })}

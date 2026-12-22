@@ -89,7 +89,7 @@ type Generation struct {
 	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1"`
 	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1"`
 	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in Studio's queue, in order." default:"4"`
-	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"How many failures in a row pause a model's work for everyone, not counting cancels or refused requests; 0 never pauses." default:"5"`
+	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"How many failures in a row pause a model's work for everyone, not counting stops or refused requests; 0 never pauses." default:"5"`
 	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"How long a model stays paused after repeated failures before Studio tries it again; an administrator may resume it sooner." default:"30"`
 }
 

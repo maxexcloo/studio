@@ -14,7 +14,7 @@ test("Continue From Here branches an earlier step into a trail of its own that o
   await expect(pictures(page, second)).toHaveCount(1, { timeout: 15_000 });
   await page
     .getByRole("region", { name: first, exact: true })
-    .getByRole("button", { name: "Step Actions", exact: true })
+    .getByRole("button", { name: "More", exact: true })
     .click();
   await pick(page, "Continue From Here");
   // Phones open the composer's drawer to type the change in.

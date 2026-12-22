@@ -109,7 +109,7 @@
 #   # How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in
 #   # Studio's queue, in order.
 #   cloud-runs: 4
-#   # How many failures in a row pause a model's work for everyone, not counting cancels or refused
+#   # How many failures in a row pause a model's work for everyone, not counting stops or refused
 #   # requests; 0 never pauses.
 #   pause-after-failures: 5
 #   # How long a model stays paused after repeated failures before Studio tries it again; an
@@ -251,9 +251,9 @@
 #     # record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms
 #     # it for Dream. (app)
 #     image-models: [image-model]
-#     # Radiance video models Dream may use, best first; the first remasters kept videos. With none,
-#     # Dream uses every video model with a Library record once a daily video limit is set. FastH3
-#     # 8-Step stays out until Radiance confirms its file. (app)
+#     # Radiance video models Dream may use, best first; a liked video is remastered on the first
+#     # that improves on it. With none, Dream uses every video model with a Library record once a
+#     # daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file. (app)
 #     video-models: [video-model]
 #     # Where Dream makes its images: on Radiance or in the cloud. (app)
 #     images: radiance

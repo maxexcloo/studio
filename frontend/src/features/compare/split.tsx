@@ -58,7 +58,10 @@ const within = (r: DOMRect, v: View): View => ({
 
 let zoomShown: ((by: number) => void) | undefined;
 /** Zooms the split on screen about its centre by a factor; 0 fits it again. */
-export const zoomSplit = (by: number) => zoomShown?.(by);
+const zoomSplit = (by: number) => zoomShown?.(by);
+export const zoomIn = () => zoomSplit(1.5),
+  zoomOut = () => zoomSplit(1 / 1.5),
+  zoomFit = () => zoomSplit(0);
 
 /**
  * Two items over each other with a draggable divider, zoomed and panned as one. The left side is a
@@ -145,7 +148,7 @@ export function Split(props: {
               keys={SHORTCUTS.Compare.zoomOut.keys}
               disabled={view().z === 1}
               class="text-current"
-              onClick={() => zoomSplit(1 / 1.5)}
+              onClick={zoomOut}
             >
               <Icon of={Minus} />
             </Button>
@@ -155,7 +158,7 @@ export function Split(props: {
               label="Fit"
               keys={SHORTCUTS.Compare.fit.keys}
               class="w-14 text-current tabular-nums"
-              onClick={() => zoomSplit(0)}
+              onClick={zoomFit}
             >
               {Math.round(view().z * 100)}%
             </Button>
@@ -166,7 +169,7 @@ export function Split(props: {
               keys={SHORTCUTS.Compare.zoomIn.keys}
               disabled={view().z === 16}
               class="text-current"
-              onClick={() => zoomSplit(1.5)}
+              onClick={zoomIn}
             >
               <Icon of={Plus} />
             </Button>

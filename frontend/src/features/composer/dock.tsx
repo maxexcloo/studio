@@ -351,7 +351,7 @@ export function Dock() {
                 }
               >
                 {/* A failure takes a line of its own above the prompt. */}
-                <Guard compact what="models" class="order-first basis-full py-0.5 pr-1 pl-3">
+                <Guard compact what="the models" class="order-first basis-full py-0.5 pr-1 pl-3">
                   <FirstReference open={() => navigate("/create")} />
                   <Send expand={() => navigate("/create")} />
                 </Guard>
@@ -365,7 +365,7 @@ export function Dock() {
                 <Show when={hasPlugin(me, "chat")}>
                   <WriterChip />
                 </Show>
-                <Guard compact what="models">
+                <Guard compact what="the models">
                   <CurrentModel value={readCurrent()}>
                     <ModelChip shrink />
                   </CurrentModel>
@@ -388,7 +388,7 @@ export function Dock() {
                   </span>
                 }
               >
-                <Guard compact what="models">
+                <Guard compact what="the models">
                   <Send expand={() => navigate("/create")} />
                 </Guard>
               </Loading>

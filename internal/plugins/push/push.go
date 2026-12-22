@@ -146,9 +146,9 @@ func (s *Service) job(account int64, kind string, value any) {
 	if job.Kind == "video" {
 		gallery = "/videos"
 	}
-	msg := Notification{Title: "Generation failed", Body: "Open Studio to review this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
+	msg := Notification{Title: "Generation Failed", Body: "Open Studio to review this job.", URL: gallery, Tag: fmt.Sprintf("%s-%d", kind, job.GroupID)}
 	if kind == "job.done" {
-		msg.Title, msg.Body = "Generation finished", "Your generation is ready in Studio."
+		msg.Title, msg.Body = "Generation Finished", "Your generation is ready in Studio."
 		if len(job.ResultIDs) > 0 {
 			msg.URL = fmt.Sprintf("%s/%d", gallery, job.ResultIDs[0])
 			msg.ThumbnailURL = fmt.Sprintf("/api/media/%d/thumb", job.ResultIDs[0])
@@ -175,9 +175,9 @@ func (s *Service) dream(account int64, value any) {
 	}
 	switch state.Status {
 	case "quota_reached":
-		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream quota reached", Body: "Open Dream to check your daily allowance.", URL: "/dream"}})
+		s.enqueue(pending{account, "dream.quota_reached", Notification{Title: "Dream Limit Reached", Body: "Dream reached today's limit. More tomorrow.", URL: "/dream"}})
 	case "paused":
-		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream paused", Body: "Open Dream to review or resume your stream.", URL: "/dream"}})
+		s.enqueue(pending{account, "dream.paused", Notification{Title: "Dream Paused", Body: "Open Dream to review or resume it.", URL: "/dream"}})
 	}
 }
 
@@ -192,7 +192,7 @@ func (s *Service) chat(account int64, value any) {
 		return
 	}
 	body := cmp.Or(turn.Title, "Your chat has a new reply.")
-	s.enqueue(pending{account, "chat.reply", Notification{Title: "Reply ready", Body: body, URL: "/chat/" + turn.ConversationID, Tag: "chat-" + turn.ConversationID}})
+	s.enqueue(pending{account, "chat.reply", Notification{Title: "Reply Ready", Body: body, URL: "/chat/" + turn.ConversationID, Tag: "chat-" + turn.ConversationID}})
 }
 
 // paused tells an administrator of a model just paused after repeated failures.
@@ -201,7 +201,7 @@ func (s *Service) paused(account int64, value any) {
 	if !ok || state.Tripped == "" {
 		return
 	}
-	s.enqueue(pending{account, "models.paused", Notification{Title: "Model paused",
+	s.enqueue(pending{account, "models.paused", Notification{Title: "Model Paused",
 		Body: state.Tripped + " kept failing, so its work waits. Resume it in Settings › Admin › Workers.", URL: "/settings/workers", Tag: "models-paused"}})
 }
 

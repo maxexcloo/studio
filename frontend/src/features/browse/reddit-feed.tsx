@@ -206,7 +206,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
         value={name()}
         onChange={setName}
         autofocus={desktop()}
-        error={clash() ? "A feed already uses this name" : undefined}
+        error={clash() ? `${name().trim()} is already used.` : undefined}
       />
       <TextField
         label="Add Subreddits"

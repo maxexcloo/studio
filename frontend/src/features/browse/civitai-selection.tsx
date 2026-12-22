@@ -100,7 +100,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
         </Show>
         {/* Inside a list, Remove takes them out of that list alone; they stay in Saved. */}
         <NamedAction
-          label={list() ? "Remove from List" : "Remove"}
+          label={list() ? "Remove From List" : "Remove"}
           icon={<Icon of={BookmarkX} />}
           onClick={() => {
             const from = list()?.id,
@@ -110,7 +110,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
             else {
               void props.saved.list(taken, { from }).catch(() => {});
               undoable(
-                `Removed ${count(taken.length, "Item")} from ${list()!.name}`,
+                `Removed ${count(taken.length, "Item")} From ${list()!.name}`,
                 () => void relist(taken, { add: from }).catch(() => {}),
               );
             }

@@ -10,7 +10,7 @@ import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { closeScreen, Screen } from "../../ui/screen";
 import { Select } from "../../ui/select";
-import { Split, zoomSplit } from "../compare/split";
+import { Split, zoomFit, zoomIn, zoomOut } from "../compare/split";
 import { useUpscaleNames } from "./upscale";
 
 /** Compare Upscale's screen, loaded when it first opens. */
@@ -40,9 +40,9 @@ export default function UpscaleCompareScreen(props: {
     ].filter((o) => o.value !== String(other));
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
-    { ...SHORTCUTS["Compare Upscale"].zoomIn, run: () => zoomSplit(1.5) },
-    { ...SHORTCUTS["Compare Upscale"].zoomOut, run: () => zoomSplit(1 / 1.5) },
-    { ...SHORTCUTS["Compare Upscale"].fit, run: () => zoomSplit(0) },
+    { ...SHORTCUTS["Compare Upscale"].zoomIn, run: zoomIn },
+    { ...SHORTCUTS["Compare Upscale"].zoomOut, run: zoomOut },
+    { ...SHORTCUTS["Compare Upscale"].fit, run: zoomFit },
   ]);
   return (
     <Screen

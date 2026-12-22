@@ -1,4 +1,4 @@
-// Recreate with AI: for an image Studio has no prompt for, the assistant describes it and writes a
+// Recreate With AI: for an image Studio has no prompt for, the assistant describes it and writes a
 // prompt for the image model. Studio writes it in the background; its `chat.recreation` event
 // brings it, so this watches the answer rather than polling.
 import { useNavigate } from "@solidjs/router";

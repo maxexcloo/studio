@@ -4,7 +4,8 @@ import { createSignal } from "solid-js";
 import { upload } from "../api/client";
 
 export type Upload = { id: number; name: string; sent: number; error?: string; stop: () => void };
-export const [uploads, setUploads] = createSignal<Upload[]>([]);
+const [uploads, setUploads] = createSignal<Upload[]>([]);
+export { uploads };
 export const clearUpload = (id: number) => setUploads((l) => l.filter((u) => u.id !== id));
 const patch = (id: number, change: Partial<Upload>) =>
   setUploads((l) => l.map((u) => (u.id === id ? { ...u, ...change } : u)));

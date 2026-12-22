@@ -7,7 +7,6 @@ import (
 	"errors"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -29,18 +28,15 @@ func (l library) expand(ctx context.Context, a store.Account, job *store.Job, pa
 // none when empty; a LoRA it leaves out adds all of its words.
 func (l library) triggers(ctx context.Context, chosen map[string][]string, params map[string]json.RawMessage) error {
 	var prompt string
-	var loras []json.RawMessage
-	if json.Unmarshal(params["prompt"], &prompt) != nil || json.Unmarshal(params["loras"], &loras) != nil || len(loras) == 0 {
+	loras := store.LoRAsOf(params)
+	if json.Unmarshal(params["prompt"], &prompt) != nil || len(loras) == 0 {
 		return nil
 	}
 	prompt = strings.TrimSpace(prompt)
 	var lead []string
-	for _, raw := range loras {
-		name, strength := loraOf(raw)
-		if name == "" {
-			continue
-		}
-		words, err := l.triggerWords(ctx, name, strength)
+	for _, lora := range loras {
+		name := lora.Name
+		words, err := l.triggerWords(ctx, name, lora.Strength)
 		if err != nil {
 			return err
 		}
@@ -59,35 +55,6 @@ func (l library) triggers(ctx context.Context, chosen map[string][]string, param
 		params["prompt"], _ = json.Marshal(strings.Join(append(lead, prompt), ", "))
 	}
 	return nil
-}
-
-// loraName reads a request's LoRA name (loraOf).
-func loraName(raw json.RawMessage) string {
-	name, _ := loraOf(raw)
-	return name
-}
-
-// loraOf reads a request's LoRA: Radiance's "name:strength", or an object with a name and
-// strength. Radiance runs one without a strength at 1.
-func loraOf(raw json.RawMessage) (string, float64) {
-	var text string
-	if json.Unmarshal(raw, &text) == nil {
-		name, scale, _ := strings.Cut(text, ":")
-		strength, err := strconv.ParseFloat(strings.TrimSpace(scale), 64)
-		if err != nil {
-			strength = 1
-		}
-		return strings.TrimSpace(name), strength
-	}
-	adapter := struct {
-		Name     string
-		Strength *float64
-	}{}
-	_ = json.Unmarshal(raw, &adapter)
-	if adapter.Strength == nil {
-		return strings.TrimSpace(adapter.Name), 1
-	}
-	return strings.TrimSpace(adapter.Name), *adapter.Strength
 }
 
 // triggerWords are the words a LoRA's record adds at a strength (triggersOf).

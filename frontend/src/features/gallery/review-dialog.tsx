@@ -106,7 +106,7 @@ export default function ReviewDialog(props: {
         <Failure title="Couldn't Write the Prompt" error={writer.error} />
         <Failure
           title={
-            props.review.kind === "video" ? "Couldn't Queue the Video" : "Couldn't Queue the Image"
+            props.review.kind === "video" ? "Couldn't Start the Video" : "Couldn't Start the Image"
           }
           error={queue.error}
         />

@@ -184,6 +184,9 @@ func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session)
 	}
 	stats, err := a.DB.Stats(r.Context(), session.Account.ID, zone)
 	if lookup(w, err) {
+		if stats.Model != "" {
+			stats.ModelName = library.NameOfModel(r.Context(), a.DB, stats.Model)
+		}
 		plugin.JSON(w, 200, stats)
 	}
 }

@@ -279,7 +279,6 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
             <LoadingState label="Loading Iterate" />
           ) : q().trim() || filters() ? (
             <Empty
-              title="No Matching Iterates"
               action={
                 filters() ? (
                   <Button variant="secondary" onClick={() => setShown(NO_FILTERS)}>
@@ -287,9 +286,11 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                   </Button>
                 ) : undefined
               }
-            />
+            >
+              No iterates match.
+            </Empty>
           ) : (
-            <Empty>No iterates.</Empty>
+            <Empty>No iterates yet.</Empty>
           )
         }
       >

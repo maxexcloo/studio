@@ -3,6 +3,7 @@ import { chooseView, pick, searchGallery } from "./helpers";
 import {
   chatWithReply,
   createChat,
+  headerMore,
   log,
   messageBox,
   openChat,
@@ -56,7 +57,7 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
   // A row shows its chat's last line.
   await expect(chats.getByRole("link").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(1);
   await search.fill(`${word} nowhere`);
-  await expect(chats.getByText("No Matching Chats", { exact: true })).toBeVisible();
+  await expect(chats.getByText("No chats match.", { exact: true })).toBeVisible();
 });
 
 test("The chat list stays beside the thread on desktop and opens it over the list on phones", async ({
@@ -114,7 +115,7 @@ test("A chat's Show in Gallery leads to what it made", async ({ page, request })
   const [first, second] = [unique("A red kite"), unique("A blue kite")];
   const id = await chatRuns(request, title, [first, second]);
   await openChat(page, { id, title });
-  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await headerMore(page, title).click();
   await expect(page.getByRole("menuitem", { name: "Show in Gallery" })).toContainText("2");
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
@@ -163,7 +164,7 @@ test("A chat attaches to a project from its menu, and the project lists it with 
 }) => {
   const { id, title } = await createChat(request, "Attached");
   await openChat(page, { id, title });
-  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Project");
   await page.getByRole("menuitemradio", { name: "Coastal Light", exact: true }).click();
 
@@ -179,7 +180,7 @@ test("A chat's Copy Chat Link copies its address @shared", async ({ context, pag
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, title } = await createChat(request, "Linked");
   await openChat(page, { id, title });
-  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Copy Chat Link");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))

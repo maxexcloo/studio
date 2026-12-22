@@ -1,7 +1,6 @@
 import { Show } from "solid-js";
 
 import { count, long, shortDate } from "../../../lib/format";
-import { useModelName } from "../../../queries/models";
 import { useStats } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Facts } from "../../../ui/row";
@@ -14,7 +13,6 @@ const number = (n: number) => n.toLocaleString("en-AU", { maximumFractionDigits:
 /** Stats: what this account has made, at a glance. */
 export default function Stats() {
   const stats = useStats();
-  const modelName = useModelName();
   return (
     <Show when={stats.data}>
       {(s) => (
@@ -43,7 +41,7 @@ export default function Stats() {
                 ["Current Streak", count(s().streak, "day")],
                 ["First Result", day(s().firstDay)],
                 ["Longest Streak", count(s().longestStreak, "day")],
-                ["Most-Used Model", s().model && modelName(s().model!)],
+                ["Most-Used Model", s().modelName],
               ]}
             />
           </Group>

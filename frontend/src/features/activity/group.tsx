@@ -75,9 +75,9 @@ export function RunGroup(props: {
             <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
             <Show when={!props.entry.dream}>
               <Menu
-                label="Run Actions"
+                label="More"
                 trigger={(p) => (
-                  <Button {...p} variant="ghost" size="sm" label="Run Actions">
+                  <Button {...p} variant="ghost" size="sm" label="More">
                     <Icon of={Ellipsis} />
                   </Button>
                 )}
@@ -102,16 +102,16 @@ export function RunGroup(props: {
                     onSelect: () => retry.mutate(id()),
                   },
                   {
-                    label: "Cancel Waiting",
-                    description: "Cancels what hasn't started; the rest carries on.",
+                    label: "Stop Waiting",
+                    description: "Stops what hasn't started; the rest carries on.",
                     icon: <Icon of={CircleX} />,
                     danger: true,
                     divider: true,
                     disabled: !has("queued"),
                     onSelect: () =>
                       confirmAction({
-                        title: "Cancel Waiting",
-                        action: "Cancel Waiting",
+                        title: "Stop Waiting",
+                        action: "Stop Waiting",
                         body: "This run's waiting generations won't start. What's running carries on.",
                         danger: true,
                         run: () => cancelWaiting.mutate(id()),

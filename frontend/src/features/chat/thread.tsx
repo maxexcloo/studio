@@ -203,7 +203,7 @@ export function Thread(props: { id: string }) {
           fallback={
             // Holds the menu's place until the chat loads, so New Chat doesn't move aside.
             <Show when={props.id !== "new"}>
-              <Button variant="ghost" label="Chat Menu" class="invisible -mr-2">
+              <Button variant="ghost" label="More" class="invisible -mr-2">
                 <Icon of={Ellipsis} />
               </Button>
             </Show>
@@ -213,7 +213,7 @@ export function Thread(props: { id: string }) {
             <Menu
               label="Chat Actions"
               trigger={(t) => (
-                <Button {...t} variant="ghost" label="Chat Menu" class="-mr-2">
+                <Button {...t} variant="ghost" label="More" class="-mr-2">
                   <Icon of={Ellipsis} />
                 </Button>
               )}

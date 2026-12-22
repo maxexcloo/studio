@@ -42,7 +42,7 @@ const EVENTS: {
   {
     key: "dreamQuota",
     plugin: "dream",
-    label: "Dream Quota Reached",
+    label: "Dream Limit Reached",
     hint: "When Dream reaches today's limit.",
   },
   { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },

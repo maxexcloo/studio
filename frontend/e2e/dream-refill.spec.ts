@@ -105,7 +105,7 @@ test("Dream Status withdraws every failed card after confirming the count @share
     route.fulfill({ json: { withdrawn: 214 } }),
   );
   await open(page, "/dream");
-  await page.getByRole("button", { name: "Dream Menu" }).click();
+  await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Status…" }).click();
   await page.getByRole("button", { name: "Withdraw Failed" }).click();
   await expect(page.getByRole("dialog", { name: "Withdraw Failed Cards" })).toContainText(

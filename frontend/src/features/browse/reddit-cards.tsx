@@ -128,7 +128,7 @@ function Badges(props: { post: RedditPost; madeWith?: string }) {
         <Show
           when={props.madeWith === "ComfyUI"}
           fallback={
-            <span class={BADGE} role="img" aria-label="Has a Prompt" title="Has a Prompt">
+            <span class={BADGE} role="img" aria-label="Has Prompt" title="Has Prompt">
               <Icon of={Sparkles} />
             </span>
           }

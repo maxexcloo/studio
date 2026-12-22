@@ -162,7 +162,7 @@ func chat(w http.ResponseWriter, r *http.Request, chatLoad *loader) {
 	parts := []string{"A deterministic ", "Studio fixture reply."}
 	var system string
 	_ = json.Unmarshal(input.Messages[0].Content, &system)
-	// Recreate with AI's writer replies with a prompt for the picture it was told of.
+	// Recreate With AI's writer replies with a prompt for the picture it was told of.
 	if strings.Contains(string(input.Messages[0].Content), "prompt that recreates a picture") {
 		parts = []string{`{"prompt":"A small synthetic landscape with a bright foreground, soft daylight","negative":"blurry"}`}
 	}

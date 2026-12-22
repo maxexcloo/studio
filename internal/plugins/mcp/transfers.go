@@ -108,7 +108,9 @@ func (s *service) uploadLink(ctx context.Context, a store.Account, raw json.RawM
 	if !ok || p.account.ID != a.ID {
 		return nil, store.ErrForbidden
 	}
-	var args struct{ Upload string }
+	var args struct {
+		Upload string `json:"upload"`
+	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}

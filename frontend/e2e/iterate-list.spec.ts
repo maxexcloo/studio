@@ -25,7 +25,7 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
   await pickFilter(panel, "Videos", "Has Videos");
   await closeFilters(panel);
-  await expect(list.getByText("No Matching Iterates")).toBeVisible();
+  await expect(list.getByText("No iterates match.")).toBeVisible();
   await list.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText(`${tag} apple`);

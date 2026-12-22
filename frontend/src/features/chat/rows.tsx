@@ -209,7 +209,6 @@ export function Rows(props: { view: ChatView; onReset?: () => void }) {
             fallback={
               props.view.q || props.onReset ? (
                 <Empty
-                  title="No Matching Chats"
                   action={
                     props.onReset && (
                       <Button variant="secondary" onClick={() => props.onReset?.()}>
@@ -217,9 +216,11 @@ export function Rows(props: { view: ChatView; onReset?: () => void }) {
                       </Button>
                     )
                   }
-                />
+                >
+                  No chats match.
+                </Empty>
               ) : (
-                <Empty>No chats.</Empty>
+                <Empty>No chats yet.</Empty>
               )
             }
           >
@@ -342,7 +343,7 @@ function Row(props: {
       <Show when={!selecting()}>
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
           <Menu
-            label="Chat Menu"
+            label="More"
             items={() => chatMenu(c(), props.navigate, props.project, true)}
             trigger={(t) => (
               <Button {...t} variant="ghost" size="sm" label={`More for ${c().title}`}>

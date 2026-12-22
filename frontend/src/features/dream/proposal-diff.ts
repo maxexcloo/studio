@@ -18,6 +18,7 @@ export function fieldChanges(
   before: DreamProject | undefined,
   after: DreamProjectInput,
   names: LimitNames,
+  template: (saved: string) => string,
 ): FieldChange[] {
   const text = (label: string, field: TextField) => ({
     label,
@@ -30,11 +31,15 @@ export function fieldChanges(
     text("Brief", "description"),
     text("Avoid", "avoid"),
     text("Styles", "styles"),
-    text("Animation", "animationTheme"),
     {
-      label: "LoRAs",
-      before: (before?.brief.loras ?? []).join(", "),
-      after: (after.brief.loras ?? []).join(", "),
+      label: "Animate Template",
+      before: template(textOf(before, "animationTheme")),
+      after: template(textOf(after, "animationTheme")),
+    },
+    {
+      label: "Preferred LoRAs",
+      before: (before?.brief.loras ?? []).map(names.lora).join(", "),
+      after: (after.brief.loras ?? []).map(names.lora).join(", "),
     },
     { label: "Turns", before: turns(before), after: turns(after) },
     { label: "Limits", before: limits(before), after: limits(after) },
