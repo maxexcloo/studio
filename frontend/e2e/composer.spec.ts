@@ -28,6 +28,9 @@ test("The reference picker keeps its search, sort and filters on one line @share
   const search = picker.getByRole("textbox", { name: "Search", exact: true });
   const sort = picker.getByRole("button", { name: "Sort", exact: true });
   const filters = picker.getByRole("button", { name: "Filters", exact: true });
+  // Upload shows on Uploads alone.
+  const upload = picker.getByRole("button", { name: "Upload", exact: true });
+  await expect(upload).toBeHidden();
   const middle = async (l: Locator) => {
     const box = (await l.boundingBox())!;
     return box.y + box.height / 2;
@@ -46,6 +49,9 @@ test("The reference picker keeps its search, sort and filters on one line @share
   await expect(filters).toContainText("2");
   await filters.click();
   await pickFilter(panel, "Source", "Uploads");
+  await closeFilters(panel);
+  await expect(upload).toBeVisible();
+  await filters.click();
   // Type applies to the gallery alone.
   await expect(panel.getByRole("radiogroup", { name: "Type", exact: true })).toBeHidden();
   await reset.click();

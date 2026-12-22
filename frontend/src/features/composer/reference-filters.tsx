@@ -41,7 +41,7 @@ export const listOf = (f: PickerFilter, q: string, only?: string) => ({
 
 /**
  * A picker's one line of search and controls; Filters choose the gallery or uploads, pictures or
- * videos where `types`, and rating.
+ * videos where `types`, and rating. Upload shows on uploads alone.
  */
 export function PickerBar(props: {
   q: string;
@@ -118,16 +118,18 @@ export function PickerBar(props: {
           </FilterPopup>
         }
         imports={
-          <Button
-            variant="ghost"
-            label="Upload"
-            disabled={props.uploading}
-            onClick={() => input.click()}
-          >
-            <Show when={props.uploading} fallback={<Icon of={Upload} />}>
-              <Spinner />
-            </Show>
-          </Button>
+          <Show when={props.filters.source === "uploads"}>
+            <Button
+              variant="ghost"
+              label="Upload"
+              disabled={props.uploading}
+              onClick={() => input.click()}
+            >
+              <Show when={props.uploading} fallback={<Icon of={Upload} />}>
+                <Spinner />
+              </Show>
+            </Button>
+          </Show>
         }
       />
       <input

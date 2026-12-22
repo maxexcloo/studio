@@ -58,13 +58,15 @@ export function ReferencesChip() {
   const { current } = useCurrent();
   // A phone's sheet shows the slots or the choices.
   const [adding, setAdding] = createSignal(false, { ownedWrite: true });
-  // What the picker browses outlives its popup, so reopening it keeps the tab, search and filters.
+  // What the picker browses outlives its popup, so reopening it keeps the tab, search, filters and
+  // each list's place.
   const [filters, setFilters] = createSignal<PickerFilter>(fresh);
   const [target, setTarget] = createSignal<ReferenceField>("references");
   const browse: Browse = {
     search: createSearch(),
     filters: [filters, setFilters],
     target: [target, setTarget],
+    tops: new Map(),
   };
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
@@ -146,6 +148,8 @@ type Browse = {
   search: ReturnType<typeof createSearch>;
   filters: Signal<PickerFilter>;
   target: Signal<ReferenceField>;
+  /** How far each list was scrolled, by the kind and source it shows. */
+  tops: Map<string, number>;
 };
 
 function Picker(props: {
@@ -164,6 +168,7 @@ function Picker(props: {
     search: [typed, q, setQ],
     filters: [filters, setFilters],
     target: [target, setTarget],
+    tops,
   } = untrack(() => props.browse);
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<{ id: number; kind: "image" | "video" | "audio" }>();
@@ -313,6 +318,8 @@ function Picker(props: {
                         picked={on() ? refs() : []}
                         numbered={roles().length > 1}
                         full={on() && full()}
+                        top={tops.get(key())}
+                        onTop={(top) => tops.set(key(), top)}
                         onPick={(items, add) => void pick(items, add).catch(referenceFailed)}
                         onPreview={(m) =>
                           setPreview({ id: m.id, kind: m.kind as "image" | "video" | "audio" })

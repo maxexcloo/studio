@@ -40,6 +40,9 @@ export function Grid(props: {
   numbered?: boolean;
   /** Every slot is filled, so an item not yet picked can't be. */
   full?: boolean;
+  /** Where the list was last scrolled to, which it returns to, and what hears of its scrolling. */
+  top?: number;
+  onTop?: (top: number) => void;
   /** Picks the items, or takes them back. */
   onPick: (items: StoreMedia[], add: boolean) => void;
   /** Shows an item at full size, from its tile's corner or with Space. */
@@ -108,11 +111,16 @@ export function Grid(props: {
       return () => watch.disconnect();
     },
   );
+  // The place is taken up once the items the list already held are back.
+  createEffect(framed, (on) => {
+    if (on && props.top) grid.scrollTop = props.top;
+  });
   return (
     <div
       ref={grid}
       role="group"
       aria-label={props.label}
+      onScroll={(e) => props.onTop?.(e.currentTarget.scrollTop)}
       onPointerDown={(e) => {
         const i = indexOf(e);
         if (e.pointerType === "touch" || e.button || e.shiftKey || i < 0) return;
