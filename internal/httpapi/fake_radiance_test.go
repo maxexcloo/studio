@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -51,9 +52,14 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 			t.Fatalf("job result: %s %v", done.data, err)
 		}
 		response := request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.Results[0].ID), "", nil, 200)
+		// A generated picture's file holds its prompt and settings as other tools read them.
+		written, has := media.ReadAIMetadata(response.Body)
 		response.Body.Close()
 		if response.Header.Get("Content-Type") != fixture.mime {
 			t.Fatalf("media type: %v", response.Header)
+		}
+		if has != (fixture.kind == "image") || has && (written.Prompt != "Recorded fixture" || written.Seed != "42" || written.Model == "") {
+			t.Fatalf("%s metadata: %+v %v", fixture.kind, written, has)
 		}
 	}
 	listed, err := upstream.Client().Get(upstream.URL + "/v1/videos")

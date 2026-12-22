@@ -45,6 +45,13 @@ func (s *Store) MediaSpellings(ctx context.Context) ([]LibraryName, error) {
 	})
 }
 
+// LibraryName is a model or LoRA as its record names it, else as given.
+func (s *Store) LibraryName(ctx context.Context, kind, alias string) string {
+	name := alias
+	_ = s.read.QueryRowContext(ctx, "SELECT coalesce(nullif(name,''), id) FROM library_names WHERE kind=? AND alias=?", kind, alias).Scan(&name)
+	return name
+}
+
 // resolved is the record a stored model or LoRA spelling names, else the spelling as stored.
 func resolved(kind, column string) string {
 	return fmt.Sprintf("coalesce((SELECT id FROM library_names WHERE kind='%s' AND alias=%s), %s)", kind, column, column)

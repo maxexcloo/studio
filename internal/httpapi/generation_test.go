@@ -120,11 +120,18 @@ func TestImageWorkflowAndDelete(t *testing.T) {
 	}
 	path := fmt.Sprintf("/api/media/%d", item.ID)
 	want, _ := base64.StdEncoding.DecodeString(png)
-	if described := readJSON[store.Media](t, request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize != int64(len(want)) {
+	// The file is Radiance's picture with its prompt and settings written in, so it is larger.
+	if described := readJSON[store.Media](t, request(t, f, "GET", path, "", nil, 200)); described.FileName != fmt.Sprintf("studio-%d.png", item.ID) || described.FileSize <= int64(len(want)) {
 		t.Fatalf("generated file described as %q, %d bytes", described.FileName, described.FileSize)
 	}
+	clean := request(t, f, "GET", path+"/file?size=clean", "", nil, 200)
+	data, _ := io.ReadAll(clean.Body)
+	clean.Body.Close()
+	if string(data) != string(want) {
+		t.Fatalf("the clean file is not the picture Radiance made: %q", data)
+	}
 	file := request(t, f, "GET", path+"/file", "", map[string]string{"Range": "bytes=0-7"}, 206)
-	data, _ := io.ReadAll(file.Body)
+	data, _ = io.ReadAll(file.Body)
 	file.Body.Close()
 	if string(data) != string(want[:8]) || !strings.Contains(file.Header.Get("Cache-Control"), "immutable") || file.Header.Get("Vary") != "Cookie" {
 		t.Fatalf("unexpected ranged response: %x %v", data, file.Header)

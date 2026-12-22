@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -60,7 +61,16 @@ func pngText(r io.Reader) map[string]string {
 		}
 		switch kind {
 		case "tEXt":
-			texts[string(keyword)] = string(rest)
+			// The standard is Latin-1, though some tools write UTF-8.
+			if utf8.Valid(rest) {
+				texts[string(keyword)] = string(rest)
+			} else {
+				runes := make([]rune, len(rest))
+				for i, b := range rest {
+					runes[i] = rune(b)
+				}
+				texts[string(keyword)] = string(runes)
+			}
 		case "zTXt":
 			if len(rest) > 0 {
 				if text, err := inflate(rest[1:]); err == nil {
@@ -135,7 +145,12 @@ func ReadAIMetadata(r io.Reader) (AIMetadata, bool) {
 	return AIMetadata{}, false
 }
 
-var a1111Setting = regexp.MustCompile(`(?:^|, )(Seed|Model): ([^,]+)`)
+// a1111Settings is a line of settings, which starts with the first the writer has; a1111Setting is
+// one this reads, quoted when it holds a comma or colon.
+var (
+	a1111Settings = regexp.MustCompile(`^(?:Steps|Sampler|Schedule type|CFG scale|Seed|Size|Model): `)
+	a1111Setting  = regexp.MustCompile(`(?:^|, )(Seed|Model): ("(?:[^"\\]|\\.)*"|[^,]+)`)
+)
 
 // a1111 reads Automatic1111's `parameters`: the prompt, a `Negative prompt:` line, then a last
 // line of settings such as `Steps: 20, Seed: 42, Model: name`.
@@ -143,7 +158,7 @@ func a1111(text string) AIMetadata {
 	meta := AIMetadata{Tool: "Automatic1111"}
 	lines := strings.Split(strings.TrimSpace(text), "\n")
 	settings := ""
-	if last := lines[len(lines)-1]; strings.HasPrefix(last, "Steps: ") {
+	if last := lines[len(lines)-1]; a1111Settings.MatchString(last) {
 		settings, lines = last, lines[:len(lines)-1]
 	}
 	prompt, negative := []string{}, []string{}
@@ -157,10 +172,14 @@ func a1111(text string) AIMetadata {
 	meta.Prompt = strings.TrimSpace(strings.Join(prompt, "\n"))
 	meta.Negative = strings.TrimSpace(strings.Join(negative, "\n"))
 	for _, setting := range a1111Setting.FindAllStringSubmatch(settings, -1) {
+		value := strings.TrimSpace(setting[2])
+		if quoted, err := strconv.Unquote(value); err == nil {
+			value = quoted
+		}
 		if setting[1] == "Seed" {
-			meta.Seed = strings.TrimSpace(setting[2])
+			meta.Seed = value
 		} else {
-			meta.Model = strings.TrimSpace(setting[2])
+			meta.Model = value
 		}
 	}
 	return meta
