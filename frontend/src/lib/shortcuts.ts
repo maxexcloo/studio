@@ -91,6 +91,7 @@ export const SHORTCUTS = {
     paint: { keys: "b", label: "Paint" },
     erase: { keys: "e", label: "Erase" },
     hand: { keys: "h", label: "Hand" },
+    pan: { keys: " ", label: "Pan While Held" },
     smaller: { keys: "[", label: "Smaller Brush" },
     larger: { keys: "]", label: "Larger Brush" },
     reset: { keys: "0", label: "Reset View" },
