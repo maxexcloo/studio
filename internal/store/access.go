@@ -15,21 +15,22 @@ const User = "user"
 var ErrForbidden = errors.New("Administrator access required")
 var ErrAccountConflict = errors.New("Account or group conflicts with existing access settings")
 
-// Feature is a capability a group can grant: Label names it in the app, Refusal in the error shown
-// to someone without it.
+// Feature is a capability a group can grant: Label names it in the app, Description says what it
+// allows, Refusal names it in the error shown to someone without it.
 type Feature struct {
-	Key     string `json:"key"`
-	Label   string `json:"label"`
-	Refusal string `json:"-"`
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Refusal     string `json:"-"`
 }
 
 // Features lists every feature a group can grant.
 var Features = []Feature{
-	{"cloudModels", "Cloud Models", "cloud models"},
-	{"dream", "Dream", "Dream"},
-	{"loras", "LoRAs", "LoRAs"},
-	{"promptAssistant", "Prompt Assistant", "the prompt assistant"},
-	{"uncensoredModels", "Uncensored Models", "uncensored models"},
+	{"cloudModels", "Cloud Models", "Image, video and chat models that run in the cloud.", "cloud models"},
+	{"dream", "Dream", "Studio makes new work by itself for them to judge.", "Dream"},
+	{"loras", "LoRAs", "The LoRA library and LoRAs in the composer.", "LoRAs"},
+	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant"},
+	{"uncensoredModels", "Uncensored Models", "Models marked uncensored in Model Policy.", "uncensored models"},
 }
 
 // features indexes Features by key.

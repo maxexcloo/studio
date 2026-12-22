@@ -148,7 +148,7 @@ export default function Usage() {
           />
         }
       >
-        <Row label="Account" stack>
+        <Row label="Account" hint="Whose work By Model and By Origin count." stack>
           <Select
             label="Account"
             value={owner()}
@@ -193,7 +193,10 @@ export default function Usage() {
         </For>
       </Group>
       <Show when={origins().length}>
-        <Group title="By Origin">
+        <Group
+          title="By Origin"
+          hint="Where the work was started, such as the composer, Chat or Dream."
+        >
           <For each={origins()} keyed={(o) => o.origin}>
             {(o) => (
               <Row label={originName(o().origin)}>

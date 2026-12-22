@@ -49,6 +49,7 @@ export default function Groups() {
                 { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => setEditing(g) },
                 {
                   label: "Make Default",
+                  description: "New accounts join this group.",
                   icon: <Icon of={Check} />,
                   disabled: admin.data?.defaultGroup === g.id,
                   onSelect: () => change.mutate({ op: "defaultGroup", group: g.id }),
@@ -161,6 +162,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             {(f) => (
               <SwitchRow
                 label={f.label}
+                hint={f.description}
                 checked={!!group.features?.[f.key]}
                 onChange={(on) =>
                   setGroup((g) => {
@@ -176,6 +178,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
         >
           <SwitchRow
             label="All Local Models"
+            hint="Off, the group uses only the models picked below."
             checked={group.allModels}
             onChange={(on) =>
               setGroup((g) => {

@@ -154,6 +154,7 @@ export function AccountForm(props: {
                     options={props.groups}
                     onChange={setGroup}
                   />
+                  <p class="text-xs text-muted">Sets the models and features they can use.</p>
                 </Labelled>
               </Show>
               <Show when={kind() === "password" || (kind() === "new" && local())}>

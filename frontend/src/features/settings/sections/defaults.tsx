@@ -91,8 +91,13 @@ export function StudioDefaults() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
   const set = (patch: Partial<StoreWorkDefaults>) => save.mutate({ ...work.data!, ...patch });
-  const provider = (label: string, value: StoreProvider, onChange: (v: StoreProvider) => void) => (
-    <Row label={label} stack>
+  const provider = (
+    label: string,
+    hint: string,
+    value: StoreProvider,
+    onChange: (v: StoreProvider) => void,
+  ) => (
+    <Row label={label} hint={hint} stack>
       <Segmented<StoreProvider>
         label={label}
         value={value}
@@ -116,11 +121,17 @@ export function StudioDefaults() {
           </Group>
           <Show when={hasPlugin(me, "dream") && hasPlugin(me, "cloud")}>
             <Group title="Dream">
-              {provider("Images", w().dreamImageProvider, (dreamImageProvider) =>
-                set({ dreamImageProvider }),
+              {provider(
+                "Images",
+                "Where Dream makes its images: on Radiance or in the cloud.",
+                w().dreamImageProvider,
+                (dreamImageProvider) => set({ dreamImageProvider }),
               )}
-              {provider("Videos", w().dreamVideoProvider, (dreamVideoProvider) =>
-                set({ dreamVideoProvider }),
+              {provider(
+                "Videos",
+                "Where Dream makes its videos: on Radiance or in the cloud.",
+                w().dreamVideoProvider,
+                (dreamVideoProvider) => set({ dreamVideoProvider }),
               )}
             </Group>
           </Show>

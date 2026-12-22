@@ -37,15 +37,23 @@ export default function Upkeep() {
               </Button>
             }
           >
-            <Row label="Captions" hint={u().captionsOn ? "Written for every new result." : "Off"}>
+            <Row
+              label="Captions"
+              hint={u().captionsOn ? "Results still waiting for a description." : "Off"}
+            >
               <span class="text-sm text-muted tabular-nums">{n(u().captions)}</span>
             </Row>
-            <Row label="Couldn't Describe">
+            <Row
+              label="Couldn't Describe"
+              hint="Results a description failed for. Catch Up tries them again."
+            >
               <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
             </Row>
             <Row
               label="Search Vectors"
-              hint={u().vectorsOn ? "Power search by description." : "Off"}
+              hint={
+                u().vectorsOn ? "Results still waiting to be searchable by description." : "Off"
+              }
             >
               <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
             </Row>
