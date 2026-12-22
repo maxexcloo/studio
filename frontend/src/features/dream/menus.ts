@@ -105,8 +105,8 @@ export function useCardAsks() {
 }
 
 /** The deck's create menus for the result shown: the gallery's own, which Studio gives the card's context. */
-export function useDeckMenus() {
-  const { menus, prepare, upscale, want } = useItemActions({});
+export function useDeckMenus(options: { onCompose?: () => void } = {}) {
+  const { menus, prepare, upscale, want } = useItemActions(options);
   const choices = useItemChoices();
   return (media: StoreMedia): DeckMenus => ({
     animate: media.kind === "image" ? () => menus.animate(media) : undefined,

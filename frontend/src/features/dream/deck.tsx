@@ -1,11 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useDismiss } from "../../lib/back";
 import { drag, flung } from "../../lib/drag";
 import { burst } from "../../lib/taps";
 import { NoticeSlot } from "../../ui/notice-slot";
+import { useOpenViewer } from "../viewer/link";
 import { openReport } from "../viewer/report";
 import { CardFace, Still } from "./card";
 import { Corners, type Sides } from "./corners";
@@ -53,6 +54,8 @@ export type Judged = {
 
 /** How long (ms) a tap waits for a second one, which likes, before it turns Full Screen on or off. */
 const DOUBLE_TAP = 250;
+/** How far (px) two fingers spread before the picture opens to zoom. */
+const PINCH = 40;
 
 /**
  * The deck shared by Dream and gallery Review: judge the top card with Dislike, Like or Accept. The
@@ -77,7 +80,10 @@ export function Deck(props: {
   onShown?: (media: StoreMedia) => void;
   /** Verdicts wait, as while a new version of the card is being made. */
   hold?: boolean;
+  /** Hands back Accept for the top card, as taking its result to the composer does. */
+  control?: (c: { accept: () => void }) => void;
 }) {
+  const openViewer = useOpenViewer();
   const card = () => props.cards[0];
   const [liked, setLiked] = createSignal(false);
   const [bare, setBare] = createSignal(false);
@@ -127,6 +133,43 @@ export function Deck(props: {
     stack?.fly(FLINGS[action]);
     reset();
     props.onJudge(c, action, judged);
+  };
+  onSettled(() => props.control?.({ accept: () => judge("accept") }));
+  /** A picture zooms in the viewer, which opens over the deck. */
+  const zoom = () => {
+    const m = media();
+    if (m?.kind === "image") openViewer(m);
+  };
+  /** Two fingers spreading on the card zoom it. */
+  const pinch = (el: HTMLDivElement) => {
+    const fingers = new Map<number, { x: number; y: number }>();
+    let span = 0;
+    const gap = () => {
+      const [a, b] = [...fingers.values()];
+      return Math.hypot(a!.x - b!.x, a!.y - b!.y);
+    };
+    const at = (e: PointerEvent) => fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    el.addEventListener("pointerdown", (e) => {
+      // A finger lifted off the card is never heard, so a new touch starts afresh.
+      if (e.isPrimary) fingers.clear();
+      at(e);
+      if (fingers.size === 2) span = gap();
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      at(e);
+      if (fingers.size !== 2 || gap() - span < PINCH) return;
+      fingers.clear();
+      zoom();
+    });
+    for (const end of ["pointerup", "pointercancel"] as const)
+      el.addEventListener(end, (e) => fingers.delete(e.pointerId));
+  };
+  /** Shows the comparison's unjudged side before or after the one shown, stopping at the ends. */
+  const side = (by: number) => {
+    const s = card()?.sides;
+    if (!s) return;
+    for (let i = s.shown + by; s.all[i]; i += by) if (!s.all[i]!.judged) return s.pick(i);
   };
   createEffect(
     () => card()?.id,
@@ -229,6 +272,7 @@ export function Deck(props: {
     <div class={["mx-auto flex min-h-0 w-full flex-1 flex-col", { "max-w-5xl": !props.review }]}>
       {/* Media Alone takes the whole screen, over Studio's own bars. */}
       <div
+        ref={pinch}
         class={[
           "flex min-h-0 flex-1 flex-col",
           bare() && card()
@@ -315,6 +359,8 @@ export function Deck(props: {
           back={() => setBare(false)}
           chrome={() => setBare((b) => !b)}
           details={props.details ? () => setDetails(true) : undefined}
+          side={side}
+          zoom={zoom}
         />
       </Show>
     </div>

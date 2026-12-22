@@ -1,6 +1,7 @@
 import { useNavigate } from "@solidjs/router";
 import { Match, onCleanup, Show, Switch } from "solid-js";
 
+import { count as plural } from "../../lib/format";
 import { useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -11,7 +12,8 @@ import { prefs, setResumeInDeck } from "./state";
 
 /**
  * An empty deck says why, and a paused one offers Resume. While Studio still counts ready cards,
- * the deck is fetching them, so it says nothing else; the daily limit and why Dream waits are only a quiet line.
+ * the deck is fetching them, so it says nothing else; how many are on the way, the daily limit and
+ * why Dream waits are only a quiet line.
  */
 export function DeckEmpty() {
   const state = useDreamState();
@@ -21,6 +23,13 @@ export function DeckEmpty() {
     navigate = useNavigate();
   const quota = () => state.data[prefs.kind];
   const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
+  /** How many are being made, with today's use of the daily limit, in place of the status. */
+  const onTheWay = () => {
+    const n = count.data[prefs.kind].pending;
+    if (!n) return;
+    const making = `${plural(n, prefs.kind)} on the way`;
+    return quota().unlimited ? making : `${making} · ${quota().used} of ${quota().limit} today`;
+  };
   return (
     <Switch>
       <Match when={state.data.paused && state.data.locked?.includes("paused")}>
@@ -58,7 +67,7 @@ export function DeckEmpty() {
         </Empty>
       </Match>
       <Match when>
-        <Empty title={`No More ${label()}`}>{statusOf(state.data)}</Empty>
+        <Empty title={`No More ${label()}`}>{onTheWay() ?? statusOf(state.data)}</Empty>
       </Match>
     </Switch>
   );
