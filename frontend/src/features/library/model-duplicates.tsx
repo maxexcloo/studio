@@ -1,5 +1,5 @@
 import { Copy } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { useDuplicates, useMerge } from "../../queries/library";
@@ -9,6 +9,7 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
+import { Select } from "../../ui/select";
 
 /** Models' Duplicates, shown only while some models share a name. */
 export function Duplicates() {
@@ -24,10 +25,36 @@ export function Duplicates() {
   );
 }
 
-/** Models that share a name, merged one group at a time into its first record. */
+/** One group of same-named records: the one to keep, whose settings win, and Merge. */
+function DuplicateGroup(props: {
+  name: string;
+  list: LibraryEntry[];
+  onMerge: (kept: string) => void;
+}) {
+  const [kept, setKept] = createSignal(untrack(() => props.list[0]!.id));
+  return (
+    <Group>
+      <div class="flex min-h-row items-center gap-3 py-2">
+        <p class="min-w-0 flex-1 truncate text-sm">{props.name}</p>
+        <Select
+          label={`Keep for ${props.name}`}
+          value={kept()}
+          options={props.list.map((e) => ({ value: e.id, label: `${e.id} · v${e.version}` }))}
+          onChange={setKept}
+        />
+        <Button size="sm" variant="secondary" onClick={() => props.onMerge(kept())}>
+          Merge
+        </Button>
+      </div>
+    </Group>
+  );
+}
+
+/** Models that share a name, merged one group at a time into the record chosen to keep. */
 function Dialog(props: { open: boolean; onClose: () => void }) {
   const dupes = useDuplicates(() => "models");
   const merge = useMerge();
+  // The group being merged, the record to keep first.
   const [merging, setMerging] = createSignal<LibraryEntry[]>();
   const groups = () => Object.entries(dupes.data ?? {});
   return (
@@ -44,21 +71,17 @@ function Dialog(props: { open: boolean; onClose: () => void }) {
     >
       <div class="space-y-3">
         <p class="text-sm text-muted">
-          Merging keeps the first record, fills in any settings it lacks and deletes the others.
+          Merging keeps the chosen record, fills in any settings it lacks and deletes the others.
         </p>
         <For each={groups()} fallback={<Empty compact>No duplicates.</Empty>}>
           {([name, list]) => (
-            <Group>
-              <div class="flex min-h-row items-center gap-3 py-2">
-                <div class="min-w-0 flex-1">
-                  <p class="text-sm">{name}</p>
-                  <p class="truncate text-xs text-muted">{list?.map((e) => e.id).join(", ")}</p>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => setMerging(list!)}>
-                  Merge
-                </Button>
-              </div>
-            </Group>
+            <DuplicateGroup
+              name={name}
+              list={list!}
+              onMerge={(kept) =>
+                setMerging([...list!].sort((a, b) => +(b.id === kept) - +(a.id === kept)))
+              }
+            />
           )}
         </For>
       </div>

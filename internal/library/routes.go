@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -103,23 +104,44 @@ func (l library) item(w http.ResponseWriter, r *http.Request, a store.Account) {
 		}
 	case http.MethodDelete:
 		version, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64)
-		if err != nil || version <= 0 {
+		// A LoRA's file goes with its record, or it would be listed again as an unsaved row,
+		// which has no record version.
+		lora := kind == "loras" && owner == 0 && l.Agent != nil
+		if err != nil || version < 0 || version == 0 && !lora {
 			plugin.Problem(w, 400, "Provide the record version")
 			return
 		}
 		e := Entry{Owner: owner, Kind: kind, ID: id, Version: version}
-		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-			err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
-				AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				return errConflict
+		if version > 0 {
+			err = l.Store.Write(ctx, func(tx *sql.Tx) error {
+				err := tx.QueryRowContext(ctx, `DELETE FROM library_items WHERE owner_id=? AND kind=? AND id=?
+					AND version=? AND (uncensored=0 OR ?) RETURNING id`, owner, kind, id, version, a.Access.Features["uncensoredModels"]).Scan(&id)
+				if errors.Is(err, sql.ErrNoRows) {
+					return errConflict
+				}
+				return err
+			})
+			if !plugin.Respond(w, err, notFound) {
+				return
 			}
-			return err
-		})
-		if plugin.Respond(w, err, notFound) {
-			l.changed(ctx, "item.deleted", e)
-			w.WriteHeader(204)
 		}
+		if lora {
+			name := id + ".safetensors"
+			var missing *agent.Error
+			if err = l.Agent.Remove(ctx, "loras", name); err == nil {
+				for _, account := range l.administrators(ctx) {
+					l.Publish(account, "file.removed", map[string]string{"directory": "loras", "name": name})
+				}
+			} else if errors.As(err, &missing) && missing.Status == 404 {
+				err = nil
+			}
+		}
+		l.changed(ctx, "item.deleted", e)
+		if err != nil {
+			plugin.DownloadFailed(w, err)
+			return
+		}
+		w.WriteHeader(204)
 	}
 }
 

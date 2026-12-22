@@ -6,7 +6,9 @@ import { copy } from "../../lib/clipboard";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
-import { byName } from "../../lib/sort";
+import { matches } from "../../lib/search";
+import { byName, collate } from "../../lib/sort";
+import { useCivitaiInstall } from "../../queries/browse";
 import { useCheckUpdates, useLibraryItems } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -18,6 +20,7 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
+import { useInstalls } from "../browse/civitai-actions";
 import { useBrowseItems } from "../browse/entries";
 import { openEditor } from "./editor";
 import { ROLES } from "./fields";
@@ -56,6 +59,8 @@ export function Loras() {
   const ratings = useLoraRatings();
   const me = useMe();
   const check = useCheckUpdates();
+  const install = useCivitaiInstall();
+  const installs = useInstalls();
   const menu = useRecordMenu();
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
@@ -69,7 +74,7 @@ export function Loras() {
     [...new Set((loras.data ?? []).map((l) => dataOf(l).family))]
       .filter((f): f is string => !!f)
       .map((value) => ({ value, label: familyName(value) }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+      .sort((a, b) => collate(a.label, b.label)),
   );
   // A family no LoRA is for any longer filters nothing.
   const family = () => (families().some((f) => f.value === filter.family) ? filter.family : "");
@@ -85,23 +90,23 @@ export function Loras() {
       (by === "added"
         ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
         : by === "family"
-          ? (familyOf(a) || "").localeCompare(familyOf(b) || "")
+          ? collate(familyOf(a) || "", familyOf(b) || "")
           : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (loras.data ?? [])
       .filter(
         (l) =>
-          [
-            l.name,
-            l.id,
-            l.description,
-            familyOf(l),
-            ...(dataOf(l).triggers ?? []),
-            ...(dataOf(l).tags ?? []),
-          ]
-            .join(" ")
-            .toLowerCase()
-            .includes(q().trim().toLowerCase()) &&
+          matches(
+            [
+              l.name,
+              l.id,
+              l.description,
+              familyOf(l),
+              ...(dataOf(l).triggers ?? []),
+              ...(dataOf(l).tags ?? []),
+            ].join(" "),
+            q(),
+          ) &&
           (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
           (!family() || dataOf(l).family === family()) &&
           (!role() || dataOf(l).role === role()) &&
@@ -125,6 +130,17 @@ export function Loras() {
                 label: "Copy Trigger Words",
                 icon: <Icon of={Copy} />,
                 onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+              },
+            ]
+          : []),
+        // The version the last check found: the record's own while it isn't installed, else a newer one.
+        ...(installs() && l.latest && (l.outdated || !l.installed)
+          ? [
+              {
+                label: l.outdated ? "Update" : "Install",
+                hint: l.outdated ? l.latest.name : undefined,
+                icon: <Icon of={Download} />,
+                onSelect: () => void install.mutate(l.latest!.versionId).catch(() => {}),
               },
             ]
           : []),

@@ -15,8 +15,9 @@ import {
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { undoable } from "../../lib/undo";
-import { useDeleteItem, useSaveItem } from "../../queries/library";
+import { loadedIds, type LibraryKind, useDeleteItem, useSaveItem } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
+import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { save as saveFile } from "../gallery/share";
@@ -95,7 +96,13 @@ export function useRecordMenu() {
       own.push({
         label: "Duplicate…",
         icon: <Icon of={CopyPlus} />,
-        onSelect: () => openEditor({ entry: blank(e.kind, e), isNew: true }),
+        onSelect: () => {
+          // The first of id-copy, id-copy-2 and so on that no record has.
+          const taken = loadedIds(e.kind as LibraryKind);
+          let id = `${e.id}-copy`;
+          for (let n = 2; taken.has(id); n++) id = `${e.id}-copy-${n}`;
+          openEditor({ entry: { ...blank(e.kind, e), id }, isNew: true });
+        },
       });
     if (edit && e.version > 1)
       own.push({
@@ -136,6 +143,15 @@ export function useRecordMenu() {
                 icon: <Icon of={Trash2} />,
                 danger: true,
                 onSelect: () => {
+                  // An installed LoRA's file goes with it, which no Undo brings back.
+                  if (e.kind === "loras" && e.installed)
+                    return confirmAction({
+                      title: "Delete LoRA",
+                      action: "Delete",
+                      danger: true,
+                      body: `${e.name} is deleted from the Library and its file is removed from disk.`,
+                      run: () => void remove.mutate(e).catch(() => {}),
+                    });
                   void remove
                     .mutate(e)
                     .then(() =>
