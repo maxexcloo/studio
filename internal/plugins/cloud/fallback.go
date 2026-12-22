@@ -15,14 +15,16 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Fallback offers the kind's local model for a limited cloud job, when the settings name one the
-// account may use, so Dream, chats and MCP keep running past the daily limit, a refusal or Grok's
-// weekly credits. A person may also ask for any failed cloud job again locally. The job keeps its
-// references; the queue declines a model that can't take them.
+// Fallback offers the kind's local model for a cloud job, when the settings name one the account
+// may use, so work keeps running past the daily limit, the provider's account or billing limit, a
+// refusal or Grok's weekly credits. What a person starts keeps the cloud model they chose through
+// a refused prompt and Grok's low credits. A person, or the queue once a job's retries are spent,
+// may also ask for any failed cloud job again locally. The job keeps its references; the queue
+// declines a model that can't take them.
 func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
-	asked := reason == queue.FallbackAsked
-	if !limited(j) && !asked || model == "" || p.db.CheckModel(ctx, a, model) != nil {
+	offered := limited(j) || reason == queue.FallbackAsked || reason == "quota"
+	if !offered || model == "" || p.db.CheckModel(ctx, a, model) != nil {
 		return j, false
 	}
 	request, err := localRequest(j)
@@ -89,7 +91,12 @@ func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporte
 	}
 	moved, fallback := r.Fallback(ctx, j, reason)
 	if !moved {
-		return refunded{errors.Join(clean, fallback)}
+		failure := errors.Join(clean, fallback)
+		if reason == "moderation" {
+			// The provider would refuse the prompt again.
+			failure = queue.Permanent{Err: failure}
+		}
+		return refunded{failure}
 	}
 	if fallback != nil {
 		return refunded{fallback}

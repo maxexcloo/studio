@@ -2,6 +2,7 @@ package queue_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -29,15 +30,17 @@ func (f *failing) Run(_ context.Context, _ store.Job, reporter *queue.Reporter) 
 
 func (*failing) Cancel(context.Context, store.Job) error { return nil }
 
-func TestFailedJobsRunAgainOnlyWhenRadianceMayServeThem(t *testing.T) {
+func TestFailedJobsRunAgainUnlessTheFailureWouldRecur(t *testing.T) {
 	for name, test := range map[string]struct {
 		err        error
 		runs       int32
 		firstRetry bool
 	}{
-		"temporary": {&radiance.HTTPError{Status: 503}, 2, true},
-		"refused":   {&radiance.HTTPError{Status: 400, Message: "bad size"}, 1, false},
-		"no memory": {&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, 2, true},
+		"temporary":      {&radiance.HTTPError{Status: 503}, 2, true},
+		"failed":         {&radiance.HTTPError{Status: 500, Message: "the run failed"}, 2, true},
+		"refused":        {&radiance.HTTPError{Status: 400, Message: "bad size"}, 1, false},
+		"refused prompt": {queue.Permanent{Err: errors.New("the provider refused the prompt")}, 1, false},
+		"no memory":      {&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}, 2, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())

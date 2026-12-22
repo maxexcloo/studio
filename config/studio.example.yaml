@@ -93,10 +93,11 @@
 
 # # How Studio treats generations that fail.
 # generation:
-#   # How many times Studio runs a failed generation again by itself, when Radiance may serve it
-#   # later; 0 leaves retries to people. (app)
+#   # How many times Studio runs a failed generation again by itself before it switches to the
+#   # closest working model, which gets as many; 0 leaves retries to people. (app)
 #   retry-attempts: 1
-#   # How long Studio waits before running a failed generation again. (app)
+#   # How long Studio waits before running a failed generation again; each retry on a model waits
+#   # twice as long as the last. (app)
 #   retry-delay-seconds: 30
 #   # How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order.
 #   # (app)

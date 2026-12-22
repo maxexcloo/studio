@@ -83,8 +83,8 @@ type Models struct {
 }
 
 type Generation struct {
-	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself, when Radiance may serve it later; 0 leaves retries to people." default:"1" app:"true"`
-	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again." default:"30" app:"true"`
+	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"How many times Studio runs a failed generation again by itself before it switches to the closest working model, which gets as many; 0 leaves retries to people." default:"1" app:"true"`
+	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"How long Studio waits before running a failed generation again; each retry on a model waits twice as long as the last." default:"30" app:"true"`
 	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many upscales Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
 	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many audio generations Studio sends Radiance at once; the rest wait in Studio's queue, in order." default:"1" app:"true"`
 	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many cloud images, and separately cloud videos, Studio runs at once; the rest wait in Studio's queue, in order." default:"4" app:"true"`

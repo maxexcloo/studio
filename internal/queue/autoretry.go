@@ -1,16 +1,53 @@
 package queue
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"net/http"
+	"slices"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// AutoRetry has Studio run a failed job again after delay, up to attempts times per job, when the
-// failure may not recur. Zero attempts leaves retries to people.
+// Permanent marks a failure no rerun gets past, such as a prompt a provider's moderation refused.
+type Permanent struct{ Err error }
+
+func (e Permanent) Error() string { return e.Err.Error() }
+func (e Permanent) Unwrap() error { return e.Err }
+
+// permanent reports the failures Studio never runs again by itself, as they would only recur: a
+// prompt a provider refused or a source it can't read (Permanent), and a request Studio or the
+// generator refused as asked. Every other failure runs again.
+func permanent(err error) bool {
+	response, ok := errors.AsType[*radiance.HTTPError](err)
+	return errors.As(err, new(Permanent)) || Refusal(err) ||
+		ok && (response.Status == http.StatusBadRequest || response.Status == http.StatusUnprocessableEntity)
+}
+
+// unserved reports a request Radiance refused because it serves no such model, which no retry on
+// that model gets past.
+func unserved(job store.Job, err error) bool {
+	response, ok := errors.AsType[*radiance.HTTPError](err)
+	return ok && response.Status == http.StatusNotFound && paced(job) && job.RadianceID == ""
+}
+
+// errNoSwitch says no other model can take a job whose retries on its own are spent.
+var errNoSwitch = errors.New("no other model can take this job")
+
+// tuned are the request settings chosen for one model, which a job leaves behind when it switches
+// so the new model's defaults apply.
+var tuned = []string{"guidance_scale", "latent_upscale", "num_inference_steps", "rebalance", "sampler", "scheduler", "true_cfg_scale",
+	"upscale_refine_steps"}
+
+// AutoRetry has Studio run a failed job again after delay, which doubles each time, up to attempts
+// times, then once more on the closest working model, which gets as many retries. Zero attempts
+// leaves retries to people.
 func (q *Queue) AutoRetry(delay time.Duration, attempts int) {
 	q.retryMu.Lock()
 	defer q.retryMu.Unlock()
@@ -27,28 +64,34 @@ func (q *Queue) resumeRetries() error {
 }
 
 // scheduleRetry arranges a failed job's automatic retry and returns when it is due, or zero when
-// the failure is permanent, the job can't run again or its attempts are spent.
-func (q *Queue) scheduleRetry(job store.Job) int64 {
+// the failure is permanent, the job can't run again or its attempts are spent. A lineage's
+// attempts count its retries on the first model up to the maximum, then its switch and its retries
+// on the model it switched to.
+func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	if !job.Retryable || !job.Temporary {
 		return 0
 	}
 	q.retryMu.Lock()
 	delay, maximum := q.delay, q.maximum
 	q.retryMu.Unlock()
-	if maximum <= 0 {
+	if maximum <= 0 || job.RetryAttempts > 2*maximum {
 		return 0
 	}
-	// Each retry in a lineage waits twice as long as the last, as a model that couldn't load may need a while.
-	delay <<= min(job.RetryAttempts, 5)
+	if job.RetryAttempts < maximum && unserved(job, cause) {
+		job.RetryAttempts = maximum
+	}
+	if job.RetryAttempts == maximum {
+		// Another model has nothing to wait for.
+		delay = 0
+	} else {
+		// Each retry on a model waits twice as long as the last, as a model that couldn't load may need a while.
+		delay <<= min(job.RetryAttempts%(maximum+1), 5)
+	}
 	due := time.Now().Add(delay)
-	attempts, ok, err := q.db.ScheduleRetry(context.WithoutCancel(q.ctx), job.ID, due, maximum)
-	if err != nil {
+	if err := q.db.SetRetry(context.WithoutCancel(q.ctx), job.ID, due.UnixMilli(), job.RetryAttempts); err != nil {
 		slog.Warn("schedule a failed job to run again automatically", "job", job.ID, "error", err)
-	}
-	if !ok {
 		return 0
 	}
-	job.RetryAttempts = attempts
 	q.wg.Go(func() { q.retryAfter(job, delay) })
 	return due.UnixMilli()
 }
@@ -57,13 +100,16 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 	if wait(q.ctx, delay) != nil {
 		return
 	}
+	q.retryMu.Lock()
+	switches := q.maximum > 0 && job.RetryAttempts == q.maximum
+	q.retryMu.Unlock()
 	ctx := context.WithoutCancel(q.ctx)
 	err := q.db.SetRetry(ctx, job.ID, 0, job.RetryAttempts)
 	if err == nil {
 		var account store.Account
 		if account, err = q.db.EnabledAccount(ctx, job.AccountID); err == nil {
 			// A job a person already retried or cleared is archived, so its claim fails.
-			if _, err = q.retry(ctx, account, job.ID, job.RetryAttempts+1); err == nil {
+			if _, err = q.retry(ctx, account, job.ID, job.RetryAttempts+1, switches); err == nil {
 				return
 			}
 		}
@@ -71,7 +117,87 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 	if errors.Is(err, ErrJobState) {
 		return
 	}
-	slog.Warn("run a failed job again automatically", "job", job.ID, "error", err)
+	if !errors.Is(err, errNoSwitch) {
+		slog.Warn("run a failed job again automatically", "job", job.ID, "error", err)
+	}
 	job.RetryAt = 0
 	q.hub.Publish(job.AccountID, "job.failed", job)
+}
+
+// closest moves a job to the working model nearest its own that can take it: a cloud job's local
+// fallback, else a Radiance model of its family, then any of its kind, a resident one first. It
+// skips a model paused after repeated failures or that failed to load, keeps the job's LoRAs within
+// its family, and says on the job where it went.
+func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
+	if _, cloud := q.providers[job.Route()].(FallbackProvider); cloud {
+		local, ok := q.fallback(ctx, a, job, FallbackAsked)
+		return q.switched(local), ok
+	}
+	var request map[string]json.RawMessage
+	if !paced(job) || json.Unmarshal(job.Request, &request) != nil {
+		return job, false
+	}
+	q.ensureFleet(ctx)
+	q.mu.Lock()
+	view, paused := q.view, maps.Clone(q.paused)
+	q.mu.Unlock()
+	if view == nil {
+		return job, false
+	}
+	// A pool's member takes only requests that name it.
+	members := map[string]bool{}
+	for _, card := range view.cards {
+		for _, id := range card.Pool {
+			members[id] = true
+		}
+	}
+	family := view.cards[job.Model].Metadata.FamilyName
+	related := func(card radiance.Model) bool { return family != "" && card.Metadata.FamilyName == family }
+	var candidates []radiance.Model
+	for id, card := range view.cards {
+		_, held := paused[id]
+		if id != job.Model && card.Parent == "" && !members[id] && !held && card.State != "failed" && ModelCapabilities(card).Kind == job.Kind {
+			candidates = append(candidates, card)
+		}
+	}
+	slices.SortFunc(candidates, func(x, y radiance.Model) int {
+		rank := func(m radiance.Model) int {
+			switch {
+			case related(m) && m.State == "resident":
+				return 0
+			case related(m):
+				return 1
+			case m.State == "resident":
+				return 2
+			}
+			return 3
+		}
+		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(x.ID, y.ID))
+	})
+	for _, key := range tuned {
+		delete(request, key)
+	}
+	for _, card := range candidates {
+		moved := job
+		moved.Model = card.ID
+		params := maps.Clone(request)
+		if !related(card) {
+			delete(params, "lora")
+			delete(params, "loras")
+			moved.LoRATriggers = nil
+		}
+		moved.Request, _ = json.Marshal(params)
+		if moved, ok := q.fits(ctx, a, moved); ok {
+			return q.switched(moved), true
+		}
+	}
+	return job, false
+}
+
+// switched says on a job which model it switched to, by the name its card gives it.
+func (q *Queue) switched(job store.Job) store.Job {
+	q.mu.Lock()
+	job.Fallback = "Switched to " + q.modelName(job.Model)
+	q.mu.Unlock()
+	return job
 }

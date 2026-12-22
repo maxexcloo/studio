@@ -197,10 +197,10 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 }
 func (provider) Credits(store.Job) int { return 1 }
 
-// limited reports whether the daily limit and the fallbacks apply to a job: they do to work Chat,
-// MCP and Dream start, but what a person starts from Studio's screens (the composer, an item's
-// Animate or Recreate, Compare) runs on the cloud model they chose, uncounted, or fails with the
-// provider's reason.
+// limited reports whether the daily limit applies to a job, and every local fallback: they do to
+// work Chat, MCP and Dream start. What a person starts from Studio's screens (the composer, an
+// item's Animate or Recreate, Compare) runs on the cloud model they chose, uncounted, and falls
+// back only when the provider's account or billing limit is reached or its retries are spent.
 func limited(j store.Job) bool { return slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin) }
 func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["cloudModels"] {

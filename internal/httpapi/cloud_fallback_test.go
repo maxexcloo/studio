@@ -22,9 +22,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// What a person starts runs on the cloud model they chose and fails with its reason; what an agent
-// starts (here MCP) falls back to the local model when the cloud refuses or the day's limit is used.
-func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
+// A cloud job the provider's limit refuses runs on the local model instead, whoever started it; only
+// what an agent starts (here MCP) counts against the day's limit and queues locally once it is used.
+func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	t.Parallel()
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/images/generations" {
@@ -54,15 +54,15 @@ func TestCloudFallsBackToLocalModelOnlyForAgents(t *testing.T) {
 	ev := stream(t, f, "")
 	body := `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","seed":7,"aspect":"1:1"}}`
 	own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
-	var failed store.Job
-	if err := json.Unmarshal(eventOf(t, ev, "job.failed").data, &failed); err != nil || failed.ID != own.ID ||
-		failed.Model != "grok-imagine-image" || failed.Fallback != "" || failed.Error != "The provider refused this: usage limit reached" {
-		t.Fatalf("a person's refused cloud job should fail on its model with the provider's own text: %+v %v", failed, err)
+	var moved store.Job
+	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &moved); err != nil || moved.ID != own.ID ||
+		moved.Model != radiancefake.ImageModel || moved.Fallback != "Cloud limit reached, so it ran locally" {
+		t.Fatalf("a person's cloud job the provider's limit refused did not rerun locally: %+v %v", moved, err)
 	}
 	if used := usage(); used != 0 {
 		t.Fatalf("a person's cloud jobs should not count against the daily limit: %d", used)
 	}
-	// Only a failed cloud video may be made again locally.
+	// Only a failed cloud video may be asked for again locally.
 	request(t, f, "POST", fmt.Sprintf("/api/jobs/%d/local", own.ID), "", nil, 409).Body.Close()
 
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
