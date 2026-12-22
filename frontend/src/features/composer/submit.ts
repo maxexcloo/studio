@@ -300,15 +300,11 @@ export function useGenerate() {
         });
       } else {
         // Studio checks the request as it admits it, so a refusal comes back as this call's error.
-        const one = {
+        await submit.mutate({
           ...body,
           parentId: d.parentId ?? null,
           action: d.parentId ? "recreate" : undefined,
-        };
-        // A cloud model makes one image a request, so several go as jobs of one run.
-        const jobs = body.provider === "cloud" && body.kind === "image" ? count() : 1;
-        const run = jobs > 1 ? crypto.randomUUID() : undefined;
-        for (let i = 0; i < jobs; i++) await submit.mutate({ ...one, run });
+        });
         if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
       }
       return true;

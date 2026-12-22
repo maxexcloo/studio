@@ -61,16 +61,15 @@ test("A cloud image model makes several images as jobs of one run @shared", asyn
   await inputs.getByRole("button", { name: "1 Image", exact: true }).click();
   await page.getByRole("button", { name: "3 Images", exact: true }).click();
   await page.getByRole("button", { name: "Generate 3 Images", exact: true }).click();
-  let jobs: { id: number; provider: string; setId?: number }[] = [];
+  let jobs: { id: number; provider: string; groupId: number }[] = [];
   await expect(async () => {
     const all = (await (await request.get("/api/jobs")).json()) as {
-      items: { id: number; prompt?: string; provider: string; setId?: number }[];
+      items: { id: number; prompt?: string; provider: string; groupId: number }[];
     };
     jobs = all.items.filter((j) => j.prompt === prompt);
     expect(jobs.map((j) => j.provider)).toEqual(["cloud", "cloud", "cloud"]);
   }).toPass();
-  expect(new Set(jobs.map((j) => j.setId)).size).toBe(1);
-  expect(jobs[0]!.setId).toBeTruthy();
+  expect(new Set(jobs.map((j) => j.groupId)).size).toBe(1);
   // The fake gateway holds them running; cancelling keeps them out of other specs' queue counts.
   for (const job of jobs) await request.delete(`/api/jobs/${job.id}`);
 });

@@ -152,7 +152,7 @@ func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session)
 }
 
 func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, ok := jobInput(w, r)
+	job, _, ok := jobInput(w, r)
 	if !ok {
 		return
 	}

@@ -18,7 +18,7 @@ type submitProblem struct {
 // checkJob runs the same admission checks as submitting, the cloud daily limit included, and
 // names the request field each problem concerns, so the composer can block Generate inline.
 func (a API) checkJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, ok := jobInput(w, r)
+	job, _, ok := jobInput(w, r)
 	if !ok {
 		return
 	}

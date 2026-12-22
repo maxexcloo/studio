@@ -279,7 +279,7 @@ function Expanded(props: PanelProps) {
         >
           <NextFrame when={props.flush}>
             <Show when={gen.current()} fallback={actions(() => "")}>
-              <Estimate job={gen.job()} runs={gen.current()!.cloud ? count() : 1}>
+              <Estimate job={gen.job()} count={gen.current()!.cloud ? count() : 1}>
                 {actions}
               </Estimate>
             </Show>
