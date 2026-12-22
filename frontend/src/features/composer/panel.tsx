@@ -35,7 +35,7 @@ import { ClearUndoButton } from "./undo";
 
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio
- * (Model, mode inputs such as References, Mask, LoRAs, Size & Aspect or Voice, then Count or
+ * (the output switch on desktop, Model, mode inputs such as References, Mask, LoRAs, Size & Aspect or Voice, then Count or
  * Length, then Settings, Seed, AI Tools and Compare), with panel chips icon-only on desktop and
  * value chips always labelled.
  */
@@ -191,8 +191,9 @@ function Expanded(props: PanelProps) {
         </div>
       </Show>
       <ReferenceStrip />
-      {/* One wrapping row of chips and actions (right-aligned); phones keep actions on their own footer row. */}
+      {/* One wrapping row: the output switch, chips, then actions (right-aligned); phones keep the switch and actions on their own footer row. */}
       <div class={["flex flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}>
+        <Show when={desktop()}>{output()}</Show>
         <div
           role="group"
           aria-label="Generation Inputs"
@@ -247,8 +248,8 @@ function Expanded(props: PanelProps) {
           ]}
         >
           <NextFrame when={props.flush}>
-            {output()}
             <Show when={!desktop()}>
+              {output()}
               <span class="flex-1" />
             </Show>
             <ClearUndoButton

@@ -71,7 +71,7 @@ export function EditStatus(props: { class: string }) {
   );
 }
 
-/** Copy for the prompt, at Recent's size beside it; Clear in the actions row clears the draft. */
+/** Copy for the prompt, at Recent's size; Clear in the actions row clears the draft. */
 export function PromptTools() {
   return (
     <CopyButton
