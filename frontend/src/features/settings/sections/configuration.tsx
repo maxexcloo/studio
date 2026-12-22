@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
@@ -7,7 +6,7 @@ import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { matches } from "../../../lib/search";
 import { useRestart } from "../../../queries/admin";
-import { modelName, useModels, type MediaModel } from "../../../queries/models";
+import { useModelNameOrId, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -70,6 +69,8 @@ const HOMES: Record<string, string> = {
   gallery: "upkeep",
   radiance: "workers",
 };
+/** Where Dream makes each kind, which shows with Dream's models. */
+const WITH_MODELS = new Set(["plugins.dream.images", "plugins.dream.videos"]);
 /** The section a setting shows in: model choices in Models, a plugin's only while it runs. */
 function usePlace() {
   const me = useMe();
@@ -78,7 +79,7 @@ function usePlace() {
     if (block === "plugins" && field === "enabled") return "configuration";
     if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
     if (s.needs && !hasPlugin(me, s.needs)) return undefined;
-    if (s.options?.startsWith("models:")) return "models";
+    if (s.options?.startsWith("models:") || WITH_MODELS.has(s.key)) return "models";
     return HOMES[block] ?? "configuration";
   };
 }
@@ -111,7 +112,6 @@ export function Placed(props: {
   titled?: boolean;
   hint?: string;
   groupOf?: (key: string) => string;
-  rows?: (group: string) => JSX.Element;
 }) {
   const place = usePlace();
   return (
@@ -119,7 +119,6 @@ export function Placed(props: {
       titled={props.titled}
       hint={props.hint}
       groupOf={props.groupOf}
-      rows={props.rows}
       match={(s) => place(s) === props.section}
     />
   );
@@ -134,8 +133,6 @@ function Settings(props: {
   hint?: string;
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
-  /** The section's own rows that end a group. */
-  rows?: (group: string) => JSX.Element;
 }) {
   const settings = useAppSettings();
   const restart = useRestart();
@@ -184,7 +181,6 @@ function Settings(props: {
             <Show when={g().group === "Assistant"}>
               <AssistantNow />
             </Show>
-            {props.rows?.(g().group)}
           </Group>
         )}
       </For>
@@ -427,11 +423,11 @@ function ZoneSelect(props: {
 /** Whether anyone is here, and the model Studio's background work uses now. */
 function AssistantNow() {
   const status = useQuery(() => ({ ...settingsQueries.assistant(), refetchInterval: 60_000 }));
-  const models = useModels();
+  const modelName = useModelNameOrId();
   const line = () => {
     const now = status.data;
     if (!now?.model) return undefined;
-    const name = now.name || modelName(models.data, now.model);
+    const name = now.name || modelName(now.model);
     return now.away
       ? `Now: Away · ${name} · ${now.done} ${now.done === 1 ? "task" : "tasks"} done today`
       : `Now: Here · ${name}`;

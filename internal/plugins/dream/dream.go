@@ -33,6 +33,8 @@ type settings struct {
 	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" needs:"cloud" doc:"Cloud video models Dream may use." example:"[cloud-video-model]" app:"true"`
 	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use. With none, Dream uses every image model with a Library record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms it for Dream." example:"[image-model]" app:"true"`
 	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos. With none, Dream uses every video model with a Library record once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file." example:"[video-model]" app:"true"`
+	Images           string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
+	Videos           string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
 	ImageLimit       int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
 	VideoLimit       int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
@@ -77,6 +79,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
+	}
+	for _, where := range []string{cfg.Images, cfg.Videos} {
+		if where != string(store.ProviderRadiance) && where != string(store.ProviderCloud) {
+			return plugin.Contribution{}, errors.New("images and videos must be radiance or cloud")
+		}
 	}
 	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
 		return plugin.Contribution{}, errors.New("override must be on or off")

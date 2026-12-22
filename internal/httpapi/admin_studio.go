@@ -63,7 +63,7 @@ func (a API) accountWork(w http.ResponseWriter, r *http.Request, session auth.Se
 
 func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if r.Method == http.MethodPut {
-		work := store.DefaultWork()
+		var work store.WorkDefaults
 		if !plugin.Decode(w, r, &work) {
 			return
 		}

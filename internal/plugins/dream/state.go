@@ -130,21 +130,24 @@ type accountState struct {
 	work      store.WorkDefaults
 	// own is the account's saved pause; off is whether the override turns Dream off.
 	own, off bool
-	// cloud is whether cloud generation is available to the account.
-	cloud bool
+	// cloud is whether cloud generation is available to the account; placed is where Dream's
+	// settings say each kind is made.
+	cloud  bool
+	placed map[string]string
 }
 
-// provider is where Dream makes kind for this account: where Settings › Models says, or
-// Radiance when cloud generation isn't available to the account.
+// provider is where Dream makes kind for this account: where Dream's settings say, or Radiance
+// when cloud generation isn't available to the account.
 func (a accountState) provider(kind string) store.Provider {
-	if a.cloud && a.work.DreamProvider(kind) == store.ProviderCloud {
+	if a.cloud && a.placed[kind] == string(store.ProviderCloud) {
 		return store.ProviderCloud
 	}
 	return store.ProviderRadiance
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
-	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
+	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"],
+		placed: map[string]string{"image": s.Images, "video": s.Videos}}
 	var saved []byte
 	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,resumes_at,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.ResumesAt, &a.Version, &saved)

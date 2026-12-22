@@ -332,7 +332,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Models' default, and the Edit menu's own model, pick the model when none is named.
-	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":%q}`,
+	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"imageModel":%q}`,
 		radiancefake.ColdModel), nil, 200).Body.Close()
 	request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"editModel":%q}`, radiancefake.PoolModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ColdModel,
