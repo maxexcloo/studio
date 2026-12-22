@@ -70,6 +70,7 @@ export const chooseMany = (c: Choose) => {
  */
 export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
   label: "Choose Models…",
+  divider: true,
   onSelect: () =>
     chooseMany({
       title: "Choose Models",
