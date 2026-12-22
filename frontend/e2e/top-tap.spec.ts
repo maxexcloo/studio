@@ -44,6 +44,18 @@ test("A tap on the top bar's empty space scrolls a layer to the top", async ({ p
   await expect.poll(offset).toBe(0);
 });
 
+test("A tap in the gap beside Activity doesn't open it", async ({ page }) => {
+  test.skip(!isPhone(page), "The bar's tap is for phones");
+  await open(page, "/images");
+  // Between the tabs and Activity, where touch adjustment would send the tap's click to the button.
+  const activity = page.getByRole("button", { name: "Activity", exact: true });
+  const box = (await activity.boundingBox())!;
+  await page.touchscreen.tap(box.x - 1, box.y + box.height / 2);
+  // Long enough for the click a tap brings.
+  await page.waitForTimeout(400);
+  await expect(activity).toHaveAttribute("aria-expanded", "false");
+});
+
 test("A tap on the active tab returns to the default subpage, then scrolls to the top", async ({
   page,
   request,
