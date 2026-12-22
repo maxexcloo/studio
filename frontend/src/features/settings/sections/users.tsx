@@ -19,8 +19,11 @@ import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { hasPlugin, useMe, useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
+import { Empty } from "../../../ui/empty";
 import { Group, ListFooter, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
+import { SearchField } from "../../../ui/text-field";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -39,6 +42,18 @@ const usage = (o?: StoreOwnerStats) =>
         .filter(Boolean)
         .join(" · ")
     : "";
+
+type Sort = "group" | "name" | "recent" | "storage";
+const SORTS: SortChoice<Sort>[][] = [
+  [
+    { value: "group", label: "Group" },
+    { value: "name", label: "Name" },
+  ],
+  [
+    { value: "recent", label: "Last 30 Days", order: ["Most First", "Fewest First"] },
+    { value: "storage", label: "Storage", order: ["Largest First", "Smallest First"] },
+  ],
+];
 
 /** The account actions that ask first. */
 const confirmations = (
@@ -96,8 +111,31 @@ export default function Users() {
     icon: <Icon of={SlidersHorizontal} />,
     onSelect: () => setDialog({ kind: "settings", account: a }),
   });
+  const [q, setQ] = createSignal("");
+  const [sort, setSort] = createSignal<Sort>("name");
+  const [descending, setDescending] = createSignal(false);
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
+  const access = (a: StoreAdminAccount) =>
+    a.role === "administrator" ? "Administrator" : groupName(a.groupId);
+  const accounts = createMemo(() => {
+    const words = q().trim().toLowerCase();
+    const by = sort();
+    const amount = (a: StoreAdminAccount) => {
+      const o = stats(a.id);
+      return by === "storage" ? (o?.bytes ?? 0) : (o?.recent.images ?? 0) + (o?.recent.videos ?? 0);
+    };
+    const list = sortedBy(admin.data?.accounts, (a) => a.name)
+      .filter((a) => `${a.name} ${a.identity} ${access(a)}`.toLowerCase().includes(words))
+      .sort((a, b) =>
+        by === "name"
+          ? 0
+          : by === "group"
+            ? access(a).localeCompare(access(b))
+            : amount(b) - amount(a),
+      );
+    return descending() ? list.reverse() : list;
+  });
   const close = () => setDialog(undefined);
   // Kept while its dialog closes.
   const shown = createMemo((prev?: Dialog) => dialog() ?? prev);
@@ -106,8 +144,19 @@ export default function Users() {
     confirmations(d.account, change, items(d.account.id))[d.kind as keyof Confirmations];
   return (
     <>
+      <div class="flex items-center gap-2">
+        <SearchField class="min-w-0 flex-1" label="Search Users" value={q()} onChange={setQ} />
+        <SortMenu
+          groups={SORTS}
+          value={sort()}
+          onChange={setSort}
+          descending={descending()}
+          onDescending={setDescending}
+          fallback="name"
+        />
+      </div>
       <Group title={count(admin.data?.accounts?.length ?? 0, "User")}>
-        <For each={sortedBy(admin.data?.accounts, (a) => a.name)}>
+        <For each={accounts()} fallback={q().trim() && <Empty>No users match.</Empty>}>
           {(a) => (
             <RecordRow
               name={a.name}
@@ -115,8 +164,7 @@ export default function Users() {
               lead={<span class="avatar">{a.name.slice(0, 1)}</span>}
               meta={
                 <>
-                  {a.identity} ·{" "}
-                  {a.role === "administrator" ? "Administrator" : groupName(a.groupId)}
+                  {a.identity} · {access(a)}
                   <Show when={usage(stats(a.id))}>
                     {(line) => <span class="block truncate">{line()}</span>}
                   </Show>
