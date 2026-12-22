@@ -21,6 +21,7 @@ const NAMES: Record<string, string> = {
   ArrowLeft: "←",
   ArrowRight: "→",
   ArrowUp: "↑",
+  Delete: "Del",
   Escape: "Esc",
   Mod: mac ? "⌘" : "Ctrl",
 };
