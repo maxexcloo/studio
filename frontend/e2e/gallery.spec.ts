@@ -137,7 +137,7 @@ test("Select deletes a selection after asking", async ({ page, request }) => {
   // Phones keep Delete as the last row of ⋯, away from Dislike.
   if (isPhone(page)) {
     await expect(bar.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
-    await bar.getByRole("button", { name: "More Actions", exact: true }).click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
     await expect(page.getByRole("menuitem").last()).toHaveText("Delete");
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   } else await bar.getByRole("button", { name: "Delete", exact: true }).click();

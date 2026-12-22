@@ -182,6 +182,25 @@ export function Messages(props: {
         }
         return;
       }
+      // A thread resting at its end shows the newest messages alone, however near its top is (a
+      // result card is short until its tiles load); earlier ones wait for a scroll away from it.
+      if (
+        el.scrollHeight > el.clientHeight &&
+        el.scrollHeight - el.scrollTop - el.clientHeight < 2
+      ) {
+        if (!waiting) {
+          waiting = () => {
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 2) return;
+            stopWaiting();
+            if (!top) return;
+            watch.unobserve(top);
+            watch.observe(top);
+          };
+          waitingOn = desktop() ? el : window;
+          waitingOn.addEventListener("scroll", waiting, { passive: true });
+        }
+        return;
+      }
       // A reader already at the very top (a tap on the tab, a long fling) stays there as the
       // earlier rows arrive, so it reaches the start; anyone else keeps their place.
       const below = el.scrollTop > 0 ? el.scrollHeight - el.scrollTop : undefined;

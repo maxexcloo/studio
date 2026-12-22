@@ -156,6 +156,20 @@ const sideFor = (trigger: HTMLElement, parent: Side): Side => {
   return room[parent] >= SUB_WIDTH || room[parent] >= room[other] ? parent : other;
 };
 
+/**
+ * Where a phone's submenu opens: over its own menu, whose place it takes, from the corner that menu
+ * hangs from.
+ */
+const over = (trigger: HTMLElement | undefined) => {
+  const r = trigger?.closest("[role=menu]")?.getBoundingClientRect();
+  if (!r) return undefined;
+  const up = r.top + r.height / 2 > innerHeight / 2;
+  return {
+    placement: `${up ? "top" : "bottom"}-${r.left + r.width / 2 > innerWidth / 2 ? "end" : "start"}`,
+    rect: { x: r.left, y: up ? r.bottom : r.top, width: r.width, height: 0 },
+  };
+};
+
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
 export function Items(props: { items: MenuItem[]; side?: Side }) {
   return (
@@ -164,6 +178,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
     <For each={props.items} keyed={(m) => `${m.section ?? ""}\n${m.label}`}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
+        const [corner, setCorner] = createSignal("bottom-start");
         const [subOpen, setSubOpen] = createSignal(false);
         let trigger: HTMLElement | undefined;
         let backdrop: HTMLElement | undefined;
@@ -237,16 +252,23 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                 // A phone has no room beside the menu, so the submenu takes its place: the menu hides while one is open (`PANEL`).
                 <DropdownMenu.Sub
                   open={subOpen()}
-                  gutter={4}
+                  gutter={desktop() ? 4 : 0}
                   overlap
-                  // Kobalte's submenus take a placement, though its types leave it out.
+                  // Kobalte's submenus take a placement and an anchor, though its types leave them out.
                   {...({
-                    placement: side() === "left" ? "left-start" : "right-start",
+                    placement: desktop()
+                      ? side() === "left"
+                        ? "left-start"
+                        : "right-start"
+                      : corner(),
+                    getAnchorRect: (anchor?: HTMLElement) =>
+                      (!desktop() && over(trigger)?.rect) || anchor?.getBoundingClientRect(),
                   } as object)}
                   onOpenChange={(open) => {
                     setSubOpen(open);
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
+                    setCorner((was) => over(trigger)?.placement ?? was);
                     item().onOpen?.();
                   }}
                 >
