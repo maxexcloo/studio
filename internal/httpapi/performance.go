@@ -107,6 +107,29 @@ func (a API) fleetPerformance(ctx context.Context) []FleetPerformance {
 	return rows
 }
 
+// Card is one of Radiance's accelerators and the memory it has free.
+type Card struct {
+	Card      int   `json:"card"`
+	FreeBytes int64 `json:"freeBytes"`
+}
+
+// cards answers each accelerator's free memory for Settings › Admin › Workers, empty while Radiance
+// doesn't answer.
+func (a API) cards(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	if !administrator(w, session) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	cards := []Card{}
+	if fleet, err := a.Radiance.FleetLoad(ctx); err == nil {
+		for _, c := range fleet.Cards {
+			cards = append(cards, Card{c.Card, c.FreeBytes})
+		}
+	}
+	plugin.JSON(w, http.StatusOK, cards)
+}
+
 // Benchmarks is every stored result, newest first, with what the runner offers and is doing.
 type Benchmarks struct {
 	Results []store.Benchmark `json:"results"`

@@ -7,6 +7,7 @@ import { ago, count, timeLabel } from "../../../lib/format";
 import {
   useAdminJobAction,
   useAdminJobs,
+  useCards,
   useHoldQueue,
   useMaintenance,
   useModelAction,
@@ -35,6 +36,7 @@ const MODEL_KINDS: Record<string, string> = { ...JOB_KINDS, text: "chat" };
 export default function Workers() {
   const navigate = useNavigate();
   const services = useServices();
+  const cards = useCards();
   const queue = useQueueState();
   const hold = useHoldQueue();
   const jobs = useAdminJobs();
@@ -98,7 +100,14 @@ export default function Workers() {
           </>
         }
         action={
-          <Button size="sm" variant="secondary" onClick={() => void services.refetch()}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              void services.refetch();
+              void cards.refetch();
+            }}
+          >
             <Icon of={RefreshCw} />
             Refresh
           </Button>
@@ -180,6 +189,18 @@ export default function Workers() {
             </>
           )}
         </For>
+        <Show when={cards.data?.length}>
+          <Row label="GPU Memory">
+            <span class="text-sm text-muted tabular-nums">
+              {cards
+                .data!.map(
+                  (c) =>
+                    `${cards.data!.length > 1 ? `Card ${c.card} ` : ""}${(c.freeBytes / 2 ** 30).toFixed(1)} GiB Free`,
+                )
+                .join(" · ")}
+            </span>
+          </Row>
+        </Show>
       </Group>
       <Placed section="workers" titled />
     </>

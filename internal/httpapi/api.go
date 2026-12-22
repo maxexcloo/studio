@@ -137,6 +137,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/admin/services/{service}/pause", a.authenticated(a.pauseService))
 	mux.HandleFunc("POST /api/admin/services/{service}/resume", a.authenticated(a.resumeService))
 	mux.HandleFunc("POST /api/admin/services/{service}/stop", a.authenticated(a.stopService))
+	mux.HandleFunc("GET /api/admin/cards", a.authenticated(a.cards))
 	mux.HandleFunc("GET /api/admin/performance", a.authenticated(a.performance))
 	mux.HandleFunc("GET /api/admin/benchmarks", a.authenticated(a.listBenchmarks))
 	mux.HandleFunc("POST /api/admin/benchmarks", a.authenticated(a.addBenchmark))
