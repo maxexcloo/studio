@@ -1,11 +1,14 @@
 import { Show } from "solid-js";
 
+import { SHORTCUTS } from "../../lib/shortcuts";
+import { touchOnly } from "../../lib/viewport";
 import { likePrompt } from "../../queries/composer";
+import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/empty";
 import { cancelEdit, cancelVary, editingPrompt, iterating, varyingPrompt } from "../iterate/trail";
-import { draft, updateDraft } from "./draft";
+import { composer, draft, updateDraft } from "./draft";
 import { busy, proposal, settleProposal, stopAssistance, undoProposal } from "./proposal";
 
 /** Typing over a proposal keeps it, as Undo no longer applies. */
@@ -84,11 +87,34 @@ export function PromptTools() {
   );
 }
 
-/** Cmd or Ctrl+Enter presses the form's send button, and Cmd or Ctrl+S pins the prompt in Recent; true when one did. */
-export function sendKey(e: KeyboardEvent, form: HTMLElement) {
-  if (!(e.metaKey || e.ctrlKey)) return false;
-  if (e.key === "Enter") form.querySelector<HTMLElement>("[data-send]")?.click();
-  else if (e.key.toLowerCase() === "s" && !e.shiftKey) {
+/** Whether Enter alone sends the prompt: the account's choice, on unless turned off, never without a keyboard and never in lyrics or speech. */
+export function useEnterSends() {
+  const preferences = usePreferences();
+  return () =>
+    !touchOnly && composer.kind !== "audio" && (preferences.data?.enterToGenerate ?? true);
+}
+
+/** Generate's keys as the shortcut list writes them, the one its tooltip names first. */
+export const generateKeys = (enter: boolean) =>
+  enter ? `Enter or ${SHORTCUTS.Composer.generate.keys}` : SHORTCUTS.Composer.generate.keys;
+
+/**
+ * Cmd or Ctrl+Enter presses the form's send button, as does Enter alone in a prompt where `enter`
+ * says so (Shift+Enter makes a new line), and Cmd or Ctrl+S pins the prompt in Recent; true when
+ * one did.
+ */
+export function sendKey(e: KeyboardEvent, form: HTMLElement, enter: boolean) {
+  if (e.isComposing) return false;
+  const mod = e.metaKey || e.ctrlKey;
+  const plain =
+    enter &&
+    !mod &&
+    !e.shiftKey &&
+    !e.altKey &&
+    e.target instanceof HTMLTextAreaElement &&
+    form.contains(e.target);
+  if (e.key === "Enter" && (mod || plain)) form.querySelector<HTMLElement>("[data-send]")?.click();
+  else if (mod && e.key.toLowerCase() === "s" && !e.shiftKey) {
     if (draft().prompt.trim()) void likePrompt(draft().prompt.trim());
   } else return false;
   e.preventDefault();

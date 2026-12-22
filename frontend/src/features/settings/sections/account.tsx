@@ -1,6 +1,7 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { api } from "../../../api/client";
+import { touchOnly } from "../../../lib/viewport";
 import {
   changePassword,
   hasPlugin,
@@ -58,6 +59,13 @@ export default function Account() {
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
         />
+        <Show when={!touchOnly}>
+          <SwitchRow
+            label="Enter to Generate"
+            checked={preferences.data?.enterToGenerate ?? true}
+            onChange={(enterToGenerate) => save.mutate({ enterToGenerate })}
+          />
+        </Show>
         <SwitchRow
           label="Uncensored"
           hint="Offer uncensored models and allow explicit prompt ideas and Dream themes."
