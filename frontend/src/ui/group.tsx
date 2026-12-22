@@ -37,7 +37,8 @@ export const Group = (props: {
 }) => (
   <section>
     <Show when={props.title}>
-      <div class="flex min-h-8 items-center gap-3 px-4 pt-3 pb-2">
+      {/* Beside a menu the title sits level with it; alone it sits on the card. */}
+      <div class={["flex min-h-8 gap-3 px-4 pt-3 pb-2", props.menu ? "items-center" : "items-end"]}>
         <h3 class="min-w-0 grow truncate text-xs text-muted">{props.title}</h3>
         {props.menu}
       </div>
