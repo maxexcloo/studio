@@ -39,11 +39,14 @@ export const selection = (kind: Kind) => selections[kind][0]();
 export const setSelection = (kind: Kind, ids: Iterable<number>) =>
   selections[kind][1](new Set(ids));
 export const selecting = (kind: Kind) => modes[kind][0]();
-export function setSelecting(kind: Kind, on: boolean) {
-  modes[kind][1](on);
-  if (on) return;
+/** Selects nothing, staying in selection mode. */
+export function clearSelection(kind: Kind) {
   setSelection(kind, []);
   everything[kind][1](undefined);
+}
+export function setSelecting(kind: Kind, on: boolean) {
+  modes[kind][1](on);
+  if (!on) clearSelection(kind);
 }
 export function toggleSelected(kind: Kind, id: number) {
   const next = new Set(selection(kind));
