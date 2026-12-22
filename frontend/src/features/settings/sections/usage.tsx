@@ -279,7 +279,7 @@ function CloudCredits() {
                             `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
                         )
                         .join(", ")
-                    : `${Math.max(0, 100 - Math.round(p().used!))}% of Weekly Credits Left`}
+                    : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly credits left`}
                 </span>
               </Show>
               <Show when={p().url}>

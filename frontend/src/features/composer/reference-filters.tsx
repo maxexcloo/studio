@@ -86,8 +86,8 @@ export function PickerBar(props: {
             title: "Type",
             value: props.filters.kind,
             options: [
-              { value: "image", label: "Images" },
-              { value: "video", label: "Videos" },
+              { value: "image", label: "Image" },
+              { value: "video", label: "Video" },
             ],
             onChange: (kind: string) => set({ kind }),
             required: true,

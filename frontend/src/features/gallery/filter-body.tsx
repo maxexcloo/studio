@@ -1,5 +1,6 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 
+import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -24,8 +25,8 @@ export function FilterBody(props: { kind: Kind }) {
   const pages = usePageCounts(() => props.kind);
   // Comparisons narrows only a gallery that holds both compared items and others.
   const compared = () => {
-    const n = pages.data?.compared ?? 0;
-    return !!c().comparison || (n > 0 && n < pages.data!.all);
+    const counts = ready(pages);
+    return !!c().comparison || (!!counts && counts.compared > 0 && counts.compared < counts.all);
   };
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // The filters mount once the panel has painted, then one facet a frame, so no frame is long.

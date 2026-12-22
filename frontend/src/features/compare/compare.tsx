@@ -147,6 +147,7 @@ function Workspace(props: { id: number; back: () => void }) {
     { ...k.clear, run: () => c().winnerId && canPick() && clearWinner() },
     { ...k.zoomIn, run: () => zoomSplit(1.5) },
     { ...k.zoomOut, run: () => zoomSplit(1 / 1.5) },
+    { ...k.fit, run: () => zoomSplit(0) },
     { ...k.back, run: () => props.back() },
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
   ]);
