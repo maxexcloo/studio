@@ -10,7 +10,8 @@ const NAMES: Record<string, string> = {
   Escape: "Esc",
   Mod: mac ? "⌘" : "Ctrl",
 };
-const cap = (key: string) =>
+/** A key combination as its caps read, such as Ctrl+Enter. */
+export const keyName = (key: string) =>
   key
     .split("+")
     .map((part) => NAMES[part] ?? (part.length === 1 ? part.toUpperCase() : part))
@@ -26,7 +27,7 @@ export const Keys = (props: { keys: string }) => (
     >
       {(k) => (
         <kbd class="inline-flex h-6 items-center rounded-lg bg-default px-2 text-sm font-medium whitespace-nowrap text-muted">
-          {k === " " ? "Space" : cap(k)}
+          {k === " " ? "Space" : keyName(k)}
         </kbd>
       )}
     </For>

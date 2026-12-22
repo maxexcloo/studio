@@ -29,6 +29,9 @@ type Preferences struct {
 	// CompactDays lets gallery days too small for a row share one, each keeping its heading;
 	// unset means off.
 	CompactDays *bool `json:"compactDays,omitempty"`
+	// EnterToGenerate sends the composer's prompt on Enter, with Shift+Enter for a new line; unset
+	// means on.
+	EnterToGenerate *bool `json:"enterToGenerate,omitempty"`
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty"`

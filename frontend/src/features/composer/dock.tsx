@@ -47,7 +47,14 @@ import {
 import { ComposerDrawer } from "./drawer";
 import { ModelChip } from "./model-chip";
 import { clipSlots, slots } from "./profile";
-import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
+import {
+  AssistStatus,
+  changePrompt,
+  EditStatus,
+  PromptTools,
+  sendKey,
+  useEnterSends,
+} from "./prompt-tools";
 import { undoProposal } from "./proposal";
 import { RecentChip } from "./recent";
 import { Send } from "./send";
@@ -73,6 +80,7 @@ export function Dock() {
   const upload = useUploadReferences();
   const me = useMe();
   const text = usePromptText();
+  const enter = useEnterSends();
   const [dragging, setDragging] = createSignal(false);
   useSharedImage();
   const open = () => location.pathname.startsWith("/create");
@@ -210,7 +218,7 @@ export function Dock() {
   const onKeyDown = (e: KeyboardEvent) => {
     // Keys from portalled popups bubble here through Solid's delegation; those popups handle their own Escape.
     if (!form.contains(e.target as Node)) return;
-    if (sendKey(e, form) || undoKey(e)) return;
+    if (sendKey(e, form, enter()) || undoKey(e)) return;
     if (e.key !== "Escape") return;
     if (undoProposal()) return e.preventDefault();
     if (!open() || held()) return;

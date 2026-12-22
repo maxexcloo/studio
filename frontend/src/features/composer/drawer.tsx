@@ -9,7 +9,14 @@ import { TextArea } from "../../ui/text-field";
 import { AssistantChip } from "./assistant";
 import { composer, draft, type Kind } from "./draft";
 import { FieldClear } from "./field-clear";
-import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
+import {
+  AssistStatus,
+  changePrompt,
+  EditStatus,
+  PromptTools,
+  sendKey,
+  useEnterSends,
+} from "./prompt-tools";
 import { RecentChip } from "./recent";
 import { usePromptText } from "./submit";
 
@@ -33,6 +40,7 @@ export function ComposerDrawer(props: {
 }) {
   let prompt!: HTMLTextAreaElement;
   const text = usePromptText();
+  const enter = useEnterSends();
   const [typing, setTyping] = createSignal(false);
   createEffect(
     () => props.open,
@@ -52,7 +60,7 @@ export function ComposerDrawer(props: {
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
-        onKeyDown={(e) => sendKey(e, e.currentTarget)}
+        onKeyDown={(e) => sendKey(e, e.currentTarget, enter())}
         class={["flex flex-col gap-1", { "h-full": typing() }]}
       >
         <EditStatus class="pb-1" />

@@ -132,6 +132,24 @@ test("Cmd or Ctrl+Enter in the prompt sends the draft @shared", async ({ page })
   await sent;
 });
 
+test("Enter in the prompt sends the draft and Shift+Enter makes a new line @shared", async ({
+  page,
+}) => {
+  const posts = jobPosts(page);
+  await open(page, "/create");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  const text = unique("A tide pool");
+  await prompt.fill(text);
+  await page.keyboard.press("Shift+Enter");
+  await expect(prompt).toHaveValue(`${text}\n`);
+  expect(posts).toHaveLength(0);
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
+  );
+  await page.keyboard.press("Enter");
+  await sent;
+});
+
 test("A double tap on the compact Send queues one job", async ({ page }) => {
   const posts = jobPosts(page);
   await (await openComposer(page)).fill(unique("A red kite"));

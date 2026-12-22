@@ -3,7 +3,7 @@ import { ArrowUp, AudioLines, Check, Film, Image } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
-import { desktop } from "../../lib/viewport";
+import { desktop, touchOnly } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { animate, reducedMotion, SLIDE } from "../../theme/motion";
@@ -16,6 +16,7 @@ import { TextArea } from "../../ui/text-field";
 import { GALLERIES } from "../gallery/state";
 import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
+import { keyName } from "../shell/shortcut-keys";
 import { AssistantChip } from "./assistant";
 import { Instructions, VoiceChip } from "./audio";
 import { CompareChip } from "./compare-chip";
@@ -25,6 +26,7 @@ import { FieldClear } from "./field-clear";
 import { LorasChip } from "./loras";
 import { MaskChip } from "./mask";
 import { ModelChip } from "./model-chip";
+import { generateKeys, useEnterSends } from "./prompt-tools";
 import { RecentChip } from "./recent";
 import { ReferenceStrip } from "./reference-strip";
 import { ReferencesChip } from "./references";
@@ -109,13 +111,18 @@ function Expanded(props: PanelProps) {
     return gen.current() && b && !b.why.startsWith("Write") ? b : undefined;
   };
   // Generate names only its verb, as the chips and the output switch already say what it makes;
-  // its tooltip gives the estimate or what blocks it.
+  // its tooltip gives what blocks it, or the estimate and the key that sends.
+  const enter = useEnterSends();
+  const hint = (estimate: string) =>
+    [estimate, !touchOnly && keyName(generateKeys(enter()).split(" or ")[0]!)]
+      .filter(Boolean)
+      .join(" · ");
   const send = (estimate: () => string) => (
     <Button
       data-send
       aria-label={sent() ? undefined : label(draft(), gen.current(), false, count())}
       aria-disabled={gen.reasons().length || gen.pending() ? "true" : undefined}
-      title={desktop() ? gen.reasons()[0] || estimate() || undefined : undefined}
+      title={desktop() ? gen.reasons()[0] || hint(estimate()) : undefined}
       onClick={generate}
       class={[
         "pointer-events-auto! ml-auto shrink-0",
