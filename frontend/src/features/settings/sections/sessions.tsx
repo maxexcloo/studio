@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import { dayLabel } from "../../../lib/format";
+import { dateTime, dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -11,7 +11,8 @@ import { Row } from "../../../ui/row";
 export function Sessions() {
   const sessions = useSessions();
   const signOut = useSignOutSession();
-  const [confirming, setConfirming] = createSignal(false);
+  // The session being signed out, or "others" for every one but this.
+  const [ending, setEnding] = createSignal<string>();
   const sorted = () =>
     [...(sessions.data ?? [])].sort(
       // A session's end moves out as it is used, so the latest end is the latest use.
@@ -25,7 +26,7 @@ export function Sessions() {
           items={sorted()}
           action={
             others() ? (
-              <Button size="sm" variant="secondary" onClick={() => setConfirming(true)}>
+              <Button size="sm" variant="secondary" onClick={() => setEnding("others")}>
                 Sign Out Others
               </Button>
             ) : undefined
@@ -33,13 +34,13 @@ export function Sessions() {
         >
           {(s) => (
             <Row
-              label={s.current ? "This Device" : `Signed in ${dayLabel(s.createdAt)}`}
-              hint={`${s.current ? `Signed in ${dayLabel(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt * 1000)}`}
+              label={s.current ? "This Device" : `Signed in ${dateTime(s.createdAt)}`}
+              hint={`${s.current ? `Signed in ${dateTime(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt * 1000)}`}
             >
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => (s.current ? void signOutHere() : signOut.mutate(s.id))}
+                onClick={() => (s.current ? void signOutHere() : setEnding(s.id))}
               >
                 Sign Out
               </Button>
@@ -48,14 +49,18 @@ export function Sessions() {
         </Preview>
       </Group>
       <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title="Sign Out Others"
-        action="Sign Out Others"
+        open={!!ending()}
+        onOpenChange={(open) => !open && setEnding(undefined)}
+        title={ending() === "others" ? "Sign Out Others" : "Sign Out Session"}
+        action={ending() === "others" ? "Sign Out Others" : "Sign Out"}
         danger
-        onConfirm={() => signOut.mutate(undefined)}
+        onConfirm={() => signOut.mutate(ending() === "others" ? undefined : ending())}
       >
-        <p>Every other device signs out now. This one stays signed in.</p>
+        <p>
+          {ending() === "others"
+            ? "Every other device signs out now. This one stays signed in."
+            : "That device signs out now."}
+        </p>
       </Confirm>
     </>
   );
