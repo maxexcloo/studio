@@ -37,9 +37,9 @@ export const placed = (list: number[], roles: string[], at: number, ref: number)
       ? move([...list, ref], list.length, at)
       : [...list, ref];
 
-/** A dropped item as a clip or sound, only a video, or as a song, only audio. */
-const droppedMedia = async (id: number, kind: string) =>
-  (await fetchItem(id)).kind === kind ? id : 0;
+/** A dropped item as a clip or sound, only a video, or as a song, audio or a video for its sound. */
+const droppedMedia = async (id: number, kinds: string[]) =>
+  kinds.includes((await fetchItem(id)).kind) ? id : 0;
 
 /** The model's numbered slots by role, each with its picture's or video's actions. */
 export function Slots(props: {
@@ -79,7 +79,7 @@ export function Slots(props: {
               void (
                 props.field === "references" || props.field === "pictures"
                   ? droppedReference(id)
-                  : droppedMedia(id, props.field === "song" ? "audio" : "video")
+                  : droppedMedia(id, props.field === "song" ? ["audio", "video"] : ["video"])
               ).then((ref) => ref && set(placed(refs(), props.roles, i(), ref)));
             }}
           >

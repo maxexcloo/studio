@@ -5,6 +5,7 @@ import { For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import { reorder } from "../../lib/drag";
 import { desktop } from "../../lib/viewport";
+import { cachedMedia } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { viewerPath } from "../viewer/link";
@@ -49,7 +50,8 @@ export function ReferenceStrip() {
             const view = (id: number) =>
               navigate(
                 viewerPath(
-                  { id, kind: kind() },
+                  // A song may be a video, for its sound.
+                  { id, kind: cachedMedia(id)?.kind ?? kind() },
                   { from: "/create", ids: entries().map((e) => e.id) },
                 ),
               );

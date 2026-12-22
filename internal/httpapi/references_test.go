@@ -205,8 +205,26 @@ func TestASongReachesRadianceAsTheGuideAudio(t *testing.T) {
 		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
 	})
 	fields, parts := rec.sent("/v1/videos")
-	if len(parts) != 1 || string(parts["guide_audio"]) != "song fixture soundtrack" || fields["task"] != nil {
+	if len(parts) != 1 || string(parts["guide_audio"]) != "song fixture soundtrack" || fields["task"] != nil || fields["guide_frame"] != nil {
 		t.Fatalf("a song reached Radiance as file parts %v and fields %v", parts, fields)
+	}
+	// A video's soundtrack is a song too, placed at the frame the request names.
+	clip, err := f.files.Ingest(t.Context(), "clip", media.Input{Record: store.Media{AccountID: 1, Kind: "video", MIME: "video/mp4",
+		Width: 32, Height: 18, Duration: 1, Prompt: "clip"}, Body: io.NopCloser(strings.NewReader("clip fixture soundtrack"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job = readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
+		`{"kind":"video","model":%q,"request":{"prompt":"x","guideFrame":48,"references":[{"id":%d,"role":"song"}]}}`, radiancefake.FramesVideoModel, clip.ID), nil, 202))
+	until(t, events, func(ev event) bool {
+		if ev.kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		return ev.kind == "job.done" && strings.Contains(string(ev.data), fmt.Sprintf(`"id":%d,`, job.ID))
+	})
+	fields, parts = rec.sent("/v1/videos")
+	if string(parts["guide_audio"]) != "clip fixture soundtrack" || string(fields["guide_frame"]) != `"48"` {
+		t.Fatalf("a video's song reached Radiance as file parts %v and fields %v", parts, fields)
 	}
 }
 

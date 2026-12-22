@@ -20,6 +20,7 @@ import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
+import { Stepper } from "../../ui/stepper";
 import { TabList } from "../../ui/tabs";
 import {
   addItemReference,
@@ -31,8 +32,16 @@ import {
   type ReferenceField,
 } from "./draft";
 import { ChosenHeading, PickerColumns, PickerSwitch, SCROLLS } from "./picker";
-import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
-import { fresh, listOf, type PickerFilter, PickerBar } from "./reference-filters";
+import { clipSlots, lengths, slots, takesBoth, type VideoMode } from "./profile";
+import {
+  fresh,
+  listOf,
+  type PickerFilter,
+  PickerBar,
+  PICTURE_TYPES,
+  SONG_TYPES,
+  typeOf,
+} from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { ReferencePreview } from "./reference-preview";
 import { placed, Slots, withoutAt } from "./reference-slots";
@@ -140,7 +149,7 @@ export const FIELDS = {
   song: {
     label: "Songs",
     want: "audio",
-    note: "The song plays as the video's soundtrack, from its start.",
+    note: "The song plays as the video's soundtrack.",
   },
 } as const;
 
@@ -188,7 +197,18 @@ function Picker(props: {
   const field = (): ReferenceField =>
     kinds().some((k) => k.value === target()) ? target() : (kinds()[0]?.value ?? "references");
   const clip = () => field() !== "references" && field() !== "pictures";
-  const want = () => FIELDS[field()].want;
+  // A song is audio, or a video for its sound, whichever Type shows.
+  const want = () => (field() === "song" ? typeOf(filters(), SONG_TYPES) : FIELDS[field()].want);
+  // The frame rate a song's start is counted at, and the last whole second it can start on.
+  const songLength = () => {
+    const caps = current()?.caps,
+      fps = caps?.length?.fps;
+    return caps && fps && draft().song[0]
+      ? { fps, last: Math.max(0, (draft().seconds || lengths(caps).choices.at(-1) || 1) - 1) }
+      : undefined;
+  };
+  const takes = (f: ReferenceField, kind: string) =>
+    kind === FIELDS[f].want || (f === "song" && kind === "video");
   const label = () => (field() === "references" && video() ? "Frames" : FIELDS[field()].label);
   const roles = () => rolesOf(field());
   const refs = () => draft()[field()];
@@ -205,7 +225,7 @@ function Picker(props: {
     const at = replacing();
     if (at !== null) {
       const m = items[0]!;
-      if (clip() && m.kind !== want()) return;
+      if (clip() && !takes(field(), m.kind)) return;
       const id = clip() ? m.id : await referenceOf(m);
       set(placed(refs(), roles(), at, id));
       setReplacing(null);
@@ -218,7 +238,7 @@ function Picker(props: {
     }
     for (const m of items) {
       if (full()) break;
-      if (refs().includes(m.id) || (clip() && m.kind !== want())) continue;
+      if (refs().includes(m.id) || (clip() && !takes(field(), m.kind))) continue;
       if (clip()) set([...refs(), m.id]);
       else if (field() === "pictures") set([...refs(), await referenceOf(m)]);
       else await addItemReference(m);
@@ -231,13 +251,12 @@ function Picker(props: {
   // Uploads go to the tab shown, into the slot being replaced or the next free ones; files dropped
   // on a slot go to it.
   const files = async (list: Iterable<File>, to = field(), at = replacing()) => {
-    const kind = FIELDS[to].want;
     // A file without a type is sent too, for Studio to tell what it is.
-    const wanted = [...list].filter((f) => !f.type || f.type.startsWith(`${kind}/`));
+    const wanted = [...list].filter((f) => !f.type || takes(to, f.type.split("/")[0]!));
     if (!wanted.length) return;
     const results = (await upload.mutate(wanted)) ?? [];
     setRefused(results.filter((r) => r.error));
-    const ids = results.flatMap((r) => (r.media?.kind === kind ? [r.media.id] : []));
+    const ids = results.flatMap((r) => (r.media && takes(to, r.media.kind) ? [r.media.id] : []));
     if (!ids.length) return;
     const held = draft()[to];
     const next = at === null ? held : placed(held, rolesOf(to), at, ids.shift()!);
@@ -283,8 +302,8 @@ function Picker(props: {
               onSearch={setQ}
               filters={filters()}
               onFilters={setFilters}
-              types={!clip()}
-              accept={`${want()}/*`}
+              types={clip() ? (field() === "song" ? SONG_TYPES : undefined) : PICTURE_TYPES}
+              accept={field() === "song" ? "audio/*,video/*" : `${want()}/*`}
               uploading={upload.isPending}
               onFiles={sent}
             />
@@ -369,6 +388,20 @@ function Picker(props: {
                       onPreview={(id) => setPreview({ id, kind: FIELDS[k().value].want })}
                       onFiles={(list, at) => sent(list, [k().value, at])}
                     />
+                    <Show when={k().value === "song" ? songLength() : undefined}>
+                      {(length) => (
+                        <Stepper
+                          label="Song Starts At"
+                          format={{ style: "unit", unit: "second", unitDisplay: "narrow" }}
+                          value={Math.round((draft().guideFrame ?? 0) / length().fps)}
+                          min={0}
+                          max={length().last}
+                          onChange={(s) =>
+                            updateDraft({ guideFrame: Math.round(s * length().fps) })
+                          }
+                        />
+                      )}
+                    </Show>
                     <Show when={FIELDS[k().value].note}>
                       {(note) => <p class="text-xs text-muted">{note()}</p>}
                     </Show>

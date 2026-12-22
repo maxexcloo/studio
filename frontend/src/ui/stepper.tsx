@@ -15,6 +15,8 @@ export function Stepper(props: {
   onChange: (v: number) => void;
   min: number;
   max: number;
+  /** How the value reads, such as with its unit. */
+  format?: Intl.NumberFormatOptions;
   disabled?: boolean;
 }) {
   return (
@@ -23,6 +25,7 @@ export function Stepper(props: {
       onRawValueChange={(v) => !Number.isNaN(v) && v !== props.value && props.onChange(v)}
       minValue={props.min}
       maxValue={props.max}
+      formatOptions={props.format}
       disabled={props.disabled}
       data-slot="stepper"
       class="flex flex-row items-center gap-3"

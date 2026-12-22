@@ -90,10 +90,18 @@ test("A video model whose card takes a song sends one from the Audio gallery as 
     .first()
     .click();
   await expect(page.getByRole("button", { name: "Preview Song", exact: true })).toBeVisible();
+  const more = page
+    .locator("[data-slot=stepper]", { hasText: "Song Starts At" })
+    .getByRole("button", { name: "More", exact: true });
+  await more.click();
+  await more.click();
   await page.keyboard.press("Escape");
   const sent = page.waitForRequest(
     (r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/jobs",
   );
   await page.getByRole("button", { name: /^Generate/ }).click();
-  expect((await sent).postDataJSON().request.references).toEqual([{ id: song, role: "song" }]);
+  const body = (await sent).postDataJSON().request;
+  expect(body.references).toEqual([{ id: song, role: "song" }]);
+  // 2 s at the card's 23.976 frames a second.
+  expect(body.guideFrame).toBe(48);
 });

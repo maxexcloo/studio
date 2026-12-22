@@ -55,6 +55,11 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
         : undefined,
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
     seconds: video && seconds ? seconds : undefined,
+    // A song starts within the video, whose last frame is its length at the card's frame rate.
+    guideFrame:
+      d.guideFrame && refs.some((r) => r.role === "song")
+        ? Math.min(d.guideFrame, Math.round(seconds * (p.caps.length?.fps ?? 0)) || d.guideFrame)
+        : undefined,
     loras: loras.length
       ? loras.map(({ name, strength, triggers }) => ({
           name,

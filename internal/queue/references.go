@@ -41,7 +41,7 @@ func roleReferences(job *store.Job) error {
 
 // videoInputs is what a video model's card says it reads: keyframes (first_frame and last_frame
 // file parts), reference media under ref2va (pictures as ref_image_N, clips as ref_video_N and
-// sounds as ref_audio_N), a song as its soundtrack (guide_audio) and, unless the card says
+// sounds as ref_audio_N), a song or a video's sound as its soundtrack (guide_audio) and, unless the card says
 // otherwise, a start picture (input_reference).
 type videoInputs struct {
 	images, videos, audios int
@@ -183,14 +183,14 @@ func (q *Queue) validateReferences(ctx context.Context, account int64, job store
 }
 
 // reference reads a reference's media when it is the account's and of the kind its role takes: a
-// video for a clip or sound, audio for a song, else a picture.
+// video for a clip or sound, audio or a video's soundtrack for a song, else a picture.
 func (q *Queue) reference(ctx context.Context, account int64, ref store.Reference) (store.Media, bool) {
 	item, err := q.db.Media(ctx, account, ref.ID)
 	want := "image"
 	switch {
-	case ref.Role == "song":
+	case ref.Role == "song" && item.Kind == "audio":
 		want = "audio"
-	case clipRole(ref.Role):
+	case ref.Role == "song" || clipRole(ref.Role):
 		want = "video"
 	}
 	return item, err == nil && item.Kind == want
@@ -227,6 +227,9 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 			}
 			params[fields[i]], _ = json.Marshal("data:" + item.MIME + ";base64," + base64.StdEncoding.EncodeToString(data))
 			if ref.Role == "song" {
+				if item.Kind == "video" && !sound {
+					return job, fmt.Errorf("Studio could not read reference %d: the video has no sound", i+1)
+				}
 				continue
 			}
 			// A clip's soundtrack goes with it to a model that reads sounds.
