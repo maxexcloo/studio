@@ -9,23 +9,31 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
-import { firstReady, modelState } from "../../data/models";
+import { modelState } from "../../data/models";
 import { ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
-import { type MediaModel, useCloudModels, useMediaModels, useModels } from "../../queries/models";
+import {
+  type MediaModel,
+  modelName,
+  useCloudModels,
+  useMediaModels,
+  useModels,
+} from "../../queries/models";
 import {
   hasPlugin,
   useMe,
   usePreferences,
   useSavePreferences,
+  useStudioDefaults,
   useWorkDefaults,
 } from "../../queries/settings";
 import { chooseModels } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
+import { automaticEditor, automaticVideo } from "./item-models";
 import { itemContext } from "./suggestions";
 import { imageSizes, type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
 
@@ -66,25 +74,51 @@ export const writingLabel = (menu: string, id: number) =>
         : "Writing Change…"
       : undefined;
 
-/** The length, video model, edit model, count and upscaler an item's menus act with, and the setters that keep them on the account. */
+/** The count picked in an item's Recreate menu, which lasts the session. */
+const [counts, setCounts] = createSignal<Readonly<Record<number, number>>>({});
+
+/**
+ * The length, video model, edit model, count and upscaler an item's menus act with, and the setters
+ * that keep them on the account. An unset model is Automatic: Studio's default, else one that
+ * suits the item.
+ */
 export function useItemChoices() {
   const work = useWorkDefaults(),
+    studio = useStudioDefaults(),
     preferences = usePreferences(),
     save = useSavePreferences(),
+    local = useModels(),
     models = useMediaModels(),
     upscalers = useUpscalers();
-  const dflt = (id: string | undefined, list: MediaModel[]) =>
-    (list.find((m) => m.id === id) ?? firstReady(list))?.id;
+  const editors = () => models.loaded("image").filter((m) => !!m.caps.edit);
+  const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
+  const saved = (id: string | undefined, list: MediaModel[]) => list.find((m) => m.id === id);
+  // An unset model names Studio's default where it has one, as Settings does.
+  const unset = (id: string | undefined, list: MediaModel[]) => {
+    const m = saved(id, list);
+    return m ? `Default: ${m.name || modelName(local.data, m.id)}` : "Automatic";
+  };
+  const editModel = (m: StoreMedia) =>
+    (
+      saved(work.isSuccess ? work.data.editModel : undefined, editors()) ??
+      automaticEditor(editors(), family(m))
+    )?.id;
   return {
-    count: () => (work.isSuccess && work.data.imageCount) || 1,
+    /** The item's own count, unless its Recreate menu picked another. */
+    count: (m: StoreMedia) => counts()[m.id] ?? m.settings.count ?? 1,
+    setCount: (m: StoreMedia, count: number) => setCounts((all) => ({ ...all, [m.id]: count })),
     modifiers: () => preferences.data?.modifiers ?? [],
     size: () => sizeKey(sizeOf(preferences.data?.upscaleSize)),
     sizeRequest: () => sizeOf(preferences.data?.upscaleSize),
-    editModel: () =>
-      dflt(
-        work.isSuccess ? work.data.editModel : undefined,
-        models.loaded("image").filter((m) => !!m.caps.edit),
-      ),
+    editModel,
+    /** The account's own Edit model, empty on Automatic. */
+    editChoice: () => saved(preferences.data?.editModel, editors())?.id ?? "",
+    editUnset: () => unset(studio.data?.editModel, editors()),
+    /** The source's LoRAs, which an editor of its family runs with. */
+    editLoras: (m: StoreMedia) => {
+      const editor = editors().find((x) => x.id === editModel(m));
+      return editor && editor.family === family(m) ? m.settings.loras : undefined;
+    },
     engine: (video: boolean) => {
       const list = (upscalers.isSuccess ? upscalers.data : []).filter((e) => !video || e.videos);
       return list.find((e) => e.id === preferences.data?.upscaleEngine)?.id ?? list[0]?.id;
@@ -95,9 +129,14 @@ export function useItemChoices() {
         (e) => e.videos && videoFits(m, e).length > 0,
       ),
     length: () => (work.isSuccess ? work.data.videoSeconds : 0),
-    videoModel: () =>
-      dflt(work.isSuccess ? work.data.videoModel : undefined, models.loaded("video")),
-    setCount: (imageCount: number) => save.mutate({ imageCount }),
+    videoModel: (m: StoreMedia) =>
+      (
+        saved(work.isSuccess ? work.data.videoModel : undefined, models.loaded("video")) ??
+        automaticVideo(models.loaded("video"), m.model)
+      )?.id,
+    /** The account's own video model, empty on Automatic. */
+    videoChoice: () => saved(preferences.data?.videoModel, models.loaded("video"))?.id ?? "",
+    videoUnset: () => unset(studio.data?.videoModel, models.loaded("video")),
     setEditModel: (editModel: string) => save.mutate({ editModel }),
     setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
     setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),
@@ -160,28 +199,29 @@ export function useItemJobs(options: Options) {
       request: plain({
         ...base(m),
         ...(model !== m.model && { loras: undefined }),
-        count: choices.count(),
+        count: choices.count(m),
         ...extra,
       }),
     });
   const edit = (m: StoreMedia, prompt: string) =>
     run({
       kind: "image",
-      model: choices.editModel(),
-      provider: provider(choices.editModel()),
+      model: choices.editModel(m),
+      provider: provider(choices.editModel(m)),
       parentId: m.id,
       action: "edit",
-      request: {
+      request: plain({
         prompt,
         references: [{ id: m.id, role: "reference" }],
         count: 1,
-      },
+        loras: choices.editLoras(m),
+      }),
     });
   const local = (m: StoreMedia, prompt: string) =>
     run({
       kind: "video",
-      model: choices.videoModel(),
-      provider: provider(choices.videoModel()),
+      model: choices.videoModel(m),
+      provider: provider(choices.videoModel(m)),
       parentId: m.id,
       action: "animate",
       request: plain({
@@ -192,7 +232,7 @@ export function useItemJobs(options: Options) {
     });
   const animateBody = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) => ({
     context: itemContext(m.id) || undefined,
-    generationModel: choices.videoModel()!,
+    generationModel: choices.videoModel(m)!,
     ids: [m.id],
     model: writer(),
     modifiers: choices.modifiers(),
