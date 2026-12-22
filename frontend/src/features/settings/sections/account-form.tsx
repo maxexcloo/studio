@@ -55,6 +55,8 @@ export function AccountForm(props: {
   const [password, setPassword] = createSignal<string>();
   const info = useSignInInfo();
   const local = () => info.data?.mode === "local";
+  // A password account's name is the username it signs in with.
+  const username = () => kind() === "rename" && !!props.dialog.account?.password;
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
     const d = props.dialog,
@@ -119,13 +121,13 @@ export function AccountForm(props: {
               <Show when={kind() !== "password"}>
                 <div class="space-y-1.5">
                   <TextField
-                    label={kind() === "rename" && local() ? "Username" : "Name"}
+                    label={username() ? "Username" : "Name"}
                     hideLabel={kind() === "rename"}
-                    maxLength={kind() === "rename" && local() ? MAX_USERNAME : MAX_ACCOUNT_NAME}
+                    maxLength={username() ? MAX_USERNAME : MAX_ACCOUNT_NAME}
                     value={name()}
                     onChange={setName}
                   />
-                  <Show when={kind() === "rename" && local()}>
+                  <Show when={username()}>
                     <p class="text-xs text-muted">
                       Letters, digits, dots, dashes or underscores. {props.dialog.account!.name}{" "}
                       signs in with it.

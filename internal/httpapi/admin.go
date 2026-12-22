@@ -76,25 +76,27 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 			return
 		}
 		local := a.Auth.Mode() == "local"
-		if local && r.Method == http.MethodPatch && form.Name != nil {
-			// A local account's name is the username it signs in with, so a rename moves both.
+		// Beside single sign-on, only an account that already signs in with a password has a
+		// username and takes a password.
+		passwords := local
+		if !local && r.Method == http.MethodPatch && (form.Name != nil || form.Password != nil) {
+			if passwords, err = a.Auth.HasPassword(r.Context(), target.ID); !adminResult(w, err) {
+				return
+			}
+		}
+		// A password account's name is the username it signs in with, so a rename moves both.
+		rename := passwords && r.Method == http.MethodPatch && form.Name != nil
+		if rename {
 			form.Subject = *form.Name
 		}
-		if local && form.Subject != "" {
+		if (local || rename) && form.Subject != "" {
 			if form.Subject, err = auth.Username(form.Subject); err != nil {
 				plugin.Problem(w, http.StatusBadRequest, err.Error())
 				return
 			}
 		}
-		if local && r.Method == http.MethodPatch && form.Name != nil {
+		if rename {
 			*form.Name = form.Subject
-		}
-		// Beside single sign-on, only an account that already signs in with a password takes one.
-		passwords := local
-		if !local && r.Method == http.MethodPatch && form.Password != nil {
-			if passwords, err = a.Auth.HasPassword(r.Context(), target.ID); !adminResult(w, err) {
-				return
-			}
 		}
 		if passwords && (form.Password != nil || r.Method == http.MethodPost) {
 			if hash, err = auth.Hash(ptrValue(form.Password)); err != nil {
@@ -107,6 +109,9 @@ func (a API) adminAccount(w http.ResponseWriter, r *http.Request, session auth.S
 		}
 		patch := store.AccountPatch{Name: form.Name, Role: form.Role, GroupID: form.GroupID, Disabled: form.Disabled,
 			Subject: a.Auth.Identity(strings.TrimSpace(form.Subject))}
+		if rename {
+			patch.Subject = auth.PasswordIdentity(form.Subject)
+		}
 		if (form.Subject != "" && patch.Subject == "") || len(form.Subject) > store.MaxSubject || (r.Method == http.MethodPost && patch.Subject == "") {
 			plugin.Problem(w, http.StatusBadRequest, "Provide a username or single sign-on subject for new accounts")
 			return
