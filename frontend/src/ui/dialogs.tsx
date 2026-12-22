@@ -6,6 +6,7 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 import { Button } from "./button";
 import { Checkbox } from "./checkbox";
 import { Confirm } from "./confirm";
+import { ErrorMessage } from "./error-message";
 import type { MenuItem } from "./menu";
 import { DialogFooter, Modal } from "./modal";
 import { TextArea, TextField } from "./text-field";
@@ -20,6 +21,8 @@ type Ask = {
   hint?: string;
   /** The text may be left empty, as clearing it is the answer. */
   optional?: boolean;
+  /** Why the text can't be used, such as a name already taken; shown under the field. */
+  refuse?: (text: string) => string | undefined;
   run: (text: string) => void;
 };
 type ConfirmAction = {
@@ -165,7 +168,8 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
   const form = createUniqueId();
   // Each ask starts from its own text.
   const [text, setText] = createSignal(() => props.ask.initial ?? "");
-  const ready = () => !!text().trim() || !!props.ask.optional;
+  const refused = () => props.ask.refuse?.(text().trim());
+  const ready = () => (!!text().trim() || !!props.ask.optional) && !refused();
   const close = () => setAsking(false);
   const submit = (e: Event) => {
     e.preventDefault();
@@ -210,6 +214,9 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
             placeholder={props.ask.placeholder}
             rows={3}
           />
+        </Show>
+        <Show when={refused()}>
+          <ErrorMessage>{refused()}</ErrorMessage>
         </Show>
         <Show when={props.ask.hint}>
           <p class="text-xs text-muted">{props.ask.hint}</p>

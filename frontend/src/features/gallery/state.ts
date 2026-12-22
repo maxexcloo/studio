@@ -39,8 +39,12 @@ export type Choices = Record<Facet, string[]> & {
   columns: Columns;
   /** How the Runs view orders its cards. */
   runSort: keyof typeof RUN_SORTS;
+  /** How alike Similar's items are. */
+  similar: keyof typeof SIMILAR;
   /** The saved view these filters came from, until they change. */
   saved?: string;
+  /** The saved view the filters have since moved away from, which Update can still save them to. */
+  edited?: string;
 };
 
 const fresh = (): Choices => ({
@@ -56,6 +60,7 @@ const fresh = (): Choices => ({
   length: "any",
   columns: [2, 5],
   runSort: "newest",
+  similar: "similar",
   model: [],
   lora: [],
   aspect: [],
@@ -85,9 +90,10 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "view" in patch ||
     "sort" in patch ||
     "columns" in patch ||
-    "runSort" in patch
+    "runSort" in patch ||
+    "similar" in patch
       ? {}
-      : { saved: undefined }),
+      : { saved: undefined, edited: choices(kind).saved ?? choices(kind).edited }),
     ...("sort" in patch ? { seed: String(Math.floor(Math.random() * 2 ** 31)) } : {}),
     ...patch,
   });
@@ -108,7 +114,7 @@ const unfiltered = (kind: Kind) => {
 };
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
-  choose(kind, { q, ...unfiltered(kind), saved: undefined });
+  choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
 /** Whether any filter differs from how the page starts. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);
@@ -169,6 +175,8 @@ export const SORTS: SortChoice<Sort>[][] = [
   ],
 ];
 
+/** How alike Similar's items are, closest first. */
+export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
 /** Labels for the single-choice filters beside Date. */
 export const RUN_SORTS = {
   newest: "Newest First",

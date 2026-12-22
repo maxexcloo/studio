@@ -54,6 +54,9 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 	if len(search.Items) != 1 || search.Items[0].ID != ids[0] {
 		t.Fatalf("wrong search result: %+v", search)
 	}
+	if typed := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?q=bottle+riv", "", nil, 200)); len(typed.Items) != 1 || typed.Items[0].ID != ids[0] {
+		t.Fatalf("search misses the start of a word: %+v", typed)
+	}
 	lengths := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?min-duration=5&max-duration=10", "", nil, 200))
 	if len(lengths.Items) != 1 || lengths.Items[0].ID != ids[1] {
 		t.Fatalf("wrong duration result: %+v", lengths)
@@ -80,6 +83,12 @@ func TestGalleryFiltersAndLineage(t *testing.T) {
 		t.Fatalf("view ignores duration: %+v", views)
 	}
 	request(t, f, "DELETE", "/api/gallery/views/"+mid.ID, "", nil, 204).Body.Close()
+	// The fixtures are decades old, so a view of the past week counts only what is made now.
+	week := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Week","filters":{"days":7}}`, nil, 201))
+	if week.Count != 0 {
+		t.Fatalf("view ignores its days: %+v", week)
+	}
+	request(t, f, "DELETE", "/api/gallery/views/"+week.ID, "", nil, 204).Body.Close()
 	view := readJSON[store.View](t, request(t, f, "POST", "/api/gallery/views", `{"name":"Creek","filters":{"q":"Bottlebrush"}}`, nil, 201))
 	request(t, f, "PUT", "/api/gallery/views/"+view.ID, `{"name":"Streams","filters":{"kind":"video"}}`, nil, 200).Body.Close()
 	views := readJSON[[]store.View](t, request(t, f, "GET", "/api/gallery/views", "", nil, 200))

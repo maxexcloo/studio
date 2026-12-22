@@ -1,6 +1,7 @@
 import { BookmarkPlus, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
+import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
@@ -19,6 +20,7 @@ import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
+import { noop } from "./actions";
 import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
@@ -50,7 +52,16 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     setTransient(props.kind, {});
     choose(props.kind, { view });
   };
-  const saved = () => ready(views)?.find((v) => v.id === c().saved);
+  // Each gallery lists the views saved in it.
+  const mine = () =>
+    ready(views)?.filter(
+      (v) => ((v.filters as StoreGalleryFilterInput).kind ?? props.kind) === props.kind,
+    );
+  const saved = () => mine()?.find((v) => v.id === c().saved);
+  // The view Update saves to: the open one, or the one the filters have since moved away from.
+  const updating = () => saved() ?? mine()?.find((v) => v.id === c().edited);
+  const taken = (names: { name: string }[] | null | undefined, but?: string) => (name: string) =>
+    name !== but && names?.some((x) => x.name === name) ? `${name} is already used.` : undefined;
   const noun = () => TABS[galleryPage(props.kind)].label;
   const total = () => {
     const v = c().view;
@@ -105,7 +116,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       checked: c().view === `collection:${x.id}`,
       onSelect: () => go(`collection:${x.id}`),
     })),
-    ...sortedBy(ready(views), (v) => v.name).map((v, i) => ({
+    ...sortedBy(mine(), (v) => v.name).map((v, i) => ({
       section: i ? undefined : "Saved Views",
       label: v.name,
       hint: String(v.count),
@@ -125,6 +136,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
                 label: "Name",
                 action: "Rename",
                 initial: collection()!.name,
+                refuse: taken(ready(collections), collection()!.name),
                 run: (name) => void renameCollection.mutate({ id: collection()!.id, name }),
               }),
           },
@@ -142,6 +154,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
                 label: "Name",
                 action: "Rename",
                 initial: saved()!.name,
+                refuse: taken(mine(), saved()!.name),
                 run: (name) =>
                   void saveView.mutate({
                     id: saved()!.id,
@@ -156,31 +169,30 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       divider: !collection() && !saved(),
       label: "Save View…",
       icon: <Icon of={BookmarkPlus} />,
-      disabled: !activeCount(c()) && !c().q,
+      disabled: !activeCount(c()) && !c().q && c().sort === "newest" && c().view !== "uploads",
       onSelect: () =>
         askText({
           title: "Save View",
           label: "Name",
           action: "Save",
           initial: autoName(),
+          refuse: taken(mine()),
           run: (name) =>
-            void saveView.mutate({
-              name,
-              filters: viewFilters(props.kind, c()),
-            }),
+            void saveView
+              .mutate({ name, filters: viewFilters(props.kind, c()) })
+              .then((v) => choose(props.kind, { saved: v.id, edited: undefined }), noop),
         }),
     },
-    ...(saved()
+    ...(updating()
       ? [
           {
-            label: "Update View",
+            label: saved() ? "Update View" : `Update ${updating()!.name}`,
             icon: <Icon of={Save} />,
-            onSelect: () =>
-              void saveView.mutate({
-                id: saved()!.id,
-                name: saved()!.name,
-                filters: viewFilters(props.kind, c()),
-              }),
+            onSelect: () => {
+              const { id, name } = updating()!;
+              void saveView.mutate({ id, name, filters: viewFilters(props.kind, c()) });
+              choose(props.kind, { saved: id, edited: undefined });
+            },
           },
         ]
       : []),

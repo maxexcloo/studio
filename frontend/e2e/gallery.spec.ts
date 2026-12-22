@@ -299,6 +299,12 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   page,
 }) => {
   const name = `${unique("harbour")}.png`;
+  // More files than one request may hold; the last lands first in Uploads.
+  const more = Array.from({ length: 16 }, () => ({
+    name: `${unique("pier")}.png`,
+    mimeType: "image/png",
+    buffer: solidPng(4, 4),
+  }));
   await open(page, "/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
@@ -306,6 +312,7 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   await (
     await chooser
   ).setFiles([
+    ...more,
     { name, mimeType: "image/png", buffer: solidPng(4, 4) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
   ]);

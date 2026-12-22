@@ -7,7 +7,7 @@ import { RATINGS } from "../../ui/filter-popup";
 import { TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { originName } from "./origins";
-import { choices, choose, setTransient, transient, type Facet, type Kind } from "./state";
+import { choices, choose, setTransient, SIMILAR, transient, type Facet, type Kind } from "./state";
 
 /** Active filters as chips: in the toolbar's row on desktop, under it on phones. */
 export function FilterChips(props: { kind: Kind; inline?: boolean }) {
@@ -58,6 +58,11 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         {(s) => (
           <FilterChip
             label={`Similar to ${s().title}`}
+            menu={(Object.keys(SIMILAR) as (keyof typeof SIMILAR)[]).map((k) => ({
+              label: SIMILAR[k],
+              checked: c().similar === k,
+              onSelect: () => choose(props.kind, { similar: k }),
+            }))}
             onRemove={() => setTransient(props.kind, { ...t(), similar: undefined })}
           />
         )}
