@@ -64,8 +64,22 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   await pickInMenu(page, "Compare");
   const compare = page.getByRole("dialog", { name: "Compare Upscale", exact: true });
   await expect(compare.getByText(/^Fixture ImageSR · /)).toBeVisible();
+  // The original sits left of the shown upscale, and either side takes any other.
+  const side = (name: string) => compare.getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(side("Left Side")).toHaveText("Original");
+  await expect(side("Right Side")).toHaveText("Fixture ImageSR");
+  await side("Left Side").click();
+  const other = page.getByRole("option", { name: /^Fixture SeedVR2/ });
+  await (isPhone(page) ? other.tap() : other.click());
+  await expect(side("Left Side")).toHaveText("Fixture SeedVR2");
+  await expect(compare.locator(`img[src*="/api/media/${seedvr!.id}/file"]`)).toBeVisible();
   await compare.getByRole("button", { name: "Close", exact: true }).click();
   await expect(compare).toHaveCount(0);
+  // Closing leaves the viewer on what it showed, whatever the sides picked.
+  await expect(shownFile(page)).toHaveAttribute(
+    "src",
+    new RegExp(`/api/media/${imagesr!.id}/file`),
+  );
 
   // Recreate Upscale runs the shown one again, and its result shows.
   await pickInMenu(page, "Recreate Upscale");
@@ -76,6 +90,15 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
 
   await pickInMenu(page, "Original", true);
   await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${image}/file`));
+  await pickInMenu(page, "Compare");
+  await expect(compare.getByRole("slider", { name: "Divider" })).toBeVisible();
+  await compare.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(compare).toHaveCount(0);
+  await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${image}/file`));
+  await upscaleMenu(page).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Original", exact: true, checked: true }),
+  ).toBeVisible();
 });
 
 test("The viewer's Upscales menu and U switch between the original and its upscale @shared", async ({
