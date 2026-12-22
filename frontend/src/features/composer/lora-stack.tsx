@@ -153,7 +153,8 @@ function Entry(props: {
           min={Math.min(range()?.[0] ?? -1, was)}
           max={Math.max(range()?.[1] ?? 2, was)}
           step={0.05}
-          format={(v) => `${v.toFixed(2)}${v === props.info?.strength ? " · Default" : ""}`}
+          typed={0.01}
+          initial={props.info?.strength}
         />
         <Show when={!range() && (props.lora.strength > 1.5 || props.lora.strength < 0)}>
           <p class="text-xs text-warning">Strengths outside 0–1.5 often break the picture.</p>

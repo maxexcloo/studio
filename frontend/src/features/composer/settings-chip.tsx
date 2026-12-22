@@ -230,7 +230,8 @@ export function SettingsChip() {
                   min={caps().guidanceRange?.[0] ?? 1}
                   max={caps().guidanceRange?.[1] ?? 10}
                   step={0.5}
-                  format={(v) => (draft().guidance === undefined ? `${v} · Default` : String(v))}
+                  typed={0.1}
+                  initial={caps().guidance}
                 />
               </Show>
               <Show when={caps().kind !== "audio" && !caps().fixedSteps && open(caps().stepRange)}>
@@ -244,7 +245,8 @@ export function SettingsChip() {
                     caps().stepRange?.[1] ?? caps().maxSteps ?? 60,
                     caps().defaultSteps ?? 0,
                   )}
-                  format={(v) => (draft().steps === undefined ? `${v} · Default` : String(v))}
+                  typed={1}
+                  initial={steps()}
                 />
               </Show>
               <Show when={(caps().samplers?.length ?? 0) > 1}>

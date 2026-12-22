@@ -64,6 +64,18 @@ test("The LoRA picker finds by trigger word and keeps a pick in place, stacked",
   const stack = picker.getByRole("list", { name: "LoRA Stack", exact: true });
   await expect(stack).toContainText("Suggested 0.4 to 1.1, default 0.7 · Loose brush lines");
   await expect(stack.getByRole("slider")).toHaveAttribute("aria-valuemax", "1.1");
+  // A typed strength keeps its hundredths and stays within the slider's bounds.
+  const strength = stack.getByRole("textbox", { name: "Strength", exact: true });
+  await strength.selectText();
+  await strength.pressSequentially("0.73");
+  await strength.press("Enter");
+  await expect(stack.getByRole("slider")).toHaveAttribute("aria-valuenow", "0.73");
+  await strength.press("Shift+ArrowUp");
+  await expect(strength).toHaveValue("0.83");
+  await strength.fill("5");
+  await strength.blur();
+  await expect(strength).toHaveValue("1.10");
+  await expect(stack.getByRole("slider")).toHaveAttribute("aria-valuenow", "1.1");
   if (isPhone(page)) await picker.getByRole("button", { name: "Add LoRAs", exact: true }).click();
   await ink.click();
   await expect(ink).toHaveAttribute("aria-pressed", "false");
