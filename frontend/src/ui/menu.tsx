@@ -1,7 +1,7 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, ExternalLink } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
@@ -172,10 +172,20 @@ const over = (trigger: HTMLElement | undefined) => {
 
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
 export function Items(props: { items: MenuItem[]; side?: Side }) {
+  const key = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
+  // While a submenu is open its menu's other rows hold still: rows arriving or going (suggestions
+  // being written) would move its trigger from under the pointer, which closes it.
+  const [held, setHeld] = createSignal<string>();
+  const rows = createMemo<MenuItem[]>((was) => {
+    const open = held();
+    if (!open || !was) return props.items;
+    const now = props.items.find((m) => key(m) === open);
+    return was.map((m) => (now && key(m) === open ? now : m));
+  });
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
-    <For each={props.items} keyed={(m) => `${m.section ?? ""}\n${m.label}`}>
+    <For each={rows()} keyed={key}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
         const [corner, setCorner] = createSignal("bottom-start");
@@ -266,6 +276,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   } as object)}
                   onOpenChange={(open) => {
                     setSubOpen(open);
+                    setHeld((was) => (open ? key(item()) : was === key(item()) ? undefined : was));
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
                     setCorner((was) => over(trigger)?.placement ?? was);

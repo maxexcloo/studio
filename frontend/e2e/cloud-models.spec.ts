@@ -17,15 +17,14 @@ test.describe("Animate on a cloud model", () => {
     await open(page, `/images/${id}`);
     await viewerReady(page);
     await viewerAction(page, "Animate");
-    // Suggestions landing move the menu's rows under a resting pointer, and a mouse then heading
-    // for the submenu closes it, so the keyboard picks the model.
+    // Suggestions landing meanwhile leave the menu's rows still while the submenu is open.
     const menu = page.getByRole("menu", { name: "Animate", exact: true });
-    await menu.getByRole("menuitem", { name: "Model" }).press("Enter");
+    await pick(page, "Model");
     const model = page.getByRole("menuitemradio", {
       name: "Grok Imagine Video 1.5 Lite",
       exact: true,
     });
-    await model.press("Enter");
+    await model.click();
     await expect(model).toBeChecked();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
