@@ -299,6 +299,16 @@
   --field-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 1px 2px 0 rgb(0 0 0 / 0.4);
 }
 
+/* Reduce Transparency makes the frosted surfaces solid, with nothing blurred behind them. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme] {
+    --surface-translucent: var(--background);
+    --overlay-translucent: var(--overlay);
+    --blur-surface: 0px;
+  }
+}
+
 /* Each preset's corners and density; Corners and Density below replace them. */
 [data-preset="darkroom"] {
   --radius-xs: 0.1875rem;
