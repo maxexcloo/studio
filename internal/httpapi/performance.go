@@ -145,20 +145,6 @@ func (a API) listBenchmarks(w http.ResponseWriter, r *http.Request, session auth
 	}
 }
 
-func (a API) getBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	if !administrator(w, session) {
-		return
-	}
-	id, ok := plugin.PathID(w, r, "id", "benchmark")
-	if !ok {
-		return
-	}
-	result, err := a.DB.Benchmark(r.Context(), id)
-	if adminResult(w, err) {
-		plugin.JSON(w, http.StatusOK, result)
-	}
-}
-
 // maxBenchmark bounds a results file; BetterBench records every request it made.
 const maxBenchmark = 8 << 20
 

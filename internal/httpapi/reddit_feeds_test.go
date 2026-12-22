@@ -36,7 +36,6 @@ func TestRedditFeeds(t *testing.T) {
 	if len(replaced.Items) != 1 || replaced.Items[0].ID != "plants" {
 		t.Fatalf("saving feeds should replace the old set: %+v", replaced)
 	}
-	request(t, f, "DELETE", r+"/feeds/plants", "", nil, 204).Body.Close()
 }
 
 func TestRedditSavedPostsAndCollections(t *testing.T) {

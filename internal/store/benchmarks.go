@@ -97,13 +97,6 @@ func (s *Store) Benchmarks(ctx context.Context, suite Suite, model string) ([]Be
 	return Collect(rows, func(rows *sql.Rows) (Benchmark, error) { return scanBenchmark(rows) })
 }
 
-// Benchmark reads one result with the tool's own results file.
-func (s *Store) Benchmark(ctx context.Context, id int64) (BenchmarkDetails, error) {
-	var details string
-	b, err := scanBenchmark(s.read.QueryRowContext(ctx, "SELECT "+benchmarkColumns+",details FROM benchmarks WHERE id=?", id), &details)
-	return BenchmarkDetails{Benchmark: b, Details: json.RawMessage(details)}, err
-}
-
 func scanBenchmark(row interface{ Scan(...any) error }, more ...any) (Benchmark, error) {
 	var b Benchmark
 	var metrics, tasks string

@@ -86,17 +86,6 @@ func TestLibraryHistoryMergeAndAdapterActivation(t *testing.T) {
 	if len(history.Versions) != 2 || history.Versions[0].Version != 2 || history.Versions[1].Version != 1 || history.Versions[0].SavedBy != "Studio" {
 		t.Fatalf("unexpected history %+v", history)
 	}
-	revert := readJSON[struct {
-		libraryItem
-		Data map[string]any
-	}](t, request(t, f, "POST", base+"/versions/models/image-fixture", `{"version":2,"from":1}`, nil, 200))
-	if revert.Version != 3 || revert.Data["fromSource"] != nil {
-		t.Fatalf("revert did not restore original model: %+v", revert)
-	}
-	restored := readJSON[libraryItem](t, request(t, f, "POST", base+"/versions/models/vision-fixture", `{"from":1}`, nil, 200))
-	if restored.Version != 2 {
-		t.Fatalf("restored model recycled its version: %+v", restored)
-	}
 	ev := stream(t, f, "")
 	request(t, f, "POST", base+"/loras/activation", `{"id":"fixture-adapter"}`, nil, 200).Body.Close()
 	eventOf(t, ev, "library.adapter.changed")

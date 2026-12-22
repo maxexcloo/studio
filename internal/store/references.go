@@ -38,7 +38,3 @@ func (s *Store) Reference(ctx context.Context, account, id int64) (Media, error)
 	return scanMedia(s.read.QueryRowContext(ctx, "SELECT "+mediaColumns+` FROM media WHERE account_id=?1 AND id=?2
 	 AND deleted_at IS NULL AND EXISTS(SELECT 1 FROM reference_assets WHERE account_id=?1 AND media_id=?2)`, account, id))
 }
-
-func (s *Store) DeleteReference(ctx context.Context, account, id int64) error {
-	return s.write.QueryRowContext(ctx, `DELETE FROM reference_assets WHERE account_id=? AND media_id=? RETURNING media_id`, account, id).Scan(&id)
-}

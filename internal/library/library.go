@@ -74,7 +74,6 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "PUT", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "DELETE", Path: "/items/{kind}/{id...}", Handler: l.item},
 			{Method: "GET", Path: "/versions/{kind}/{id...}", Handler: l.versions},
-			{Method: "POST", Path: "/versions/{kind}/{id...}", Handler: l.revert},
 			{Method: "GET", Path: "/export/{kind}", Handler: l.export},
 			{Method: "GET", Path: "/duplicates/{kind}", Handler: l.duplicates},
 			{Method: "POST", Path: "/merge/{kind}", Handler: l.merge},

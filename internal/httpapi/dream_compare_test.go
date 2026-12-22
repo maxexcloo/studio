@@ -117,7 +117,7 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	}
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	paused := readJSON[submitted](t, request(t, f, "POST", path+"/again", "", nil, 202))
-	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel-waiting", "", nil, 200))
+	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", "/api/queue/cancel", "", nil, 200))
 	if len(cancelled) != 3 || cancelled[0].Status != "cancelled" || cancelled[0].Retryable {
 		t.Fatalf("comparison jobs should not be retryable: %+v", cancelled)
 	}
@@ -250,10 +250,9 @@ func TestDreamProjectInboxAndDailyCeiling(t *testing.T) {
 		Status    string
 		AppliedID *int64
 	}
-	p := readJSON[inboxItem](t, request(t, f, "POST", dreamAPI+"/inbox", `{"draft":{
-		"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef","styles":"documentary","avoid":"boats"}}}`, nil, 201))
-	decision := fmt.Sprintf("%s/inbox/%d/decision", dreamAPI, p.ID)
-	p = readJSON[inboxItem](t, request(t, f, "PUT", decision, `{"action":"dismiss"}`, nil, 200))
+	decision := fmt.Sprintf("%s/inbox/%d/decision", dreamAPI, dreamProposal(t, f,
+		`{"name":"Reef","enabled":true,"brief":{"description":"a moonlit reef","styles":"documentary","avoid":"boats"}}`))
+	p := readJSON[inboxItem](t, request(t, f, "PUT", decision, `{"action":"dismiss"}`, nil, 200))
 	if p.Status != "dismissed" {
 		t.Fatalf("proposal was not dismissed: %+v", p)
 	}

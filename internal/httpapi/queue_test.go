@@ -59,8 +59,8 @@ func TestQueueGroupsRetryHoldAndBulkMedia(t *testing.T) {
 		t.Fatalf("failed filter wrong: %+v", failed)
 	}
 	request(t, f, "GET", "/api/jobs?status=broken", "", nil, 400).Body.Close()
-	outcomes := readJSON[[]queue.RetryOutcome](t, request(t, f, "POST", "/api/queue/retry", fmt.Sprintf(`{"ids":[%d,999999]}`, failing.ID), nil, 202))
-	if len(outcomes) != 2 || outcomes[0].Job == nil || outcomes[0].Job.GroupID != failing.GroupID || outcomes[1].Error != "Job not found" {
+	outcomes := readJSON[[]queue.RetryOutcome](t, request(t, f, "POST", "/api/queue/retry-failed", "", nil, 202))
+	if len(outcomes) != 1 || outcomes[0].Job == nil || outcomes[0].Job.GroupID != failing.GroupID {
 		t.Fatalf("retry outcomes wrong: %+v", outcomes)
 	}
 	// Another job's failure event can arrive first, so each retry waits for its own.

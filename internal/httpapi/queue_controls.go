@@ -30,13 +30,6 @@ func (a API) pauseQueue(w http.ResponseWriter, r *http.Request, session auth.Ses
 	}
 }
 
-func (a API) cancelWaiting(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	jobs, err := a.Queue.CancelWaiting(r.Context(), session.Account.ID)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, jobs)
-	}
-}
-
 func (a API) clearFailed(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	a.archiveFailed(w, r, session.Account.ID, 0)
 }
@@ -103,23 +96,6 @@ func (a API) clearFailedGroup(w http.ResponseWriter, r *http.Request, session au
 	group, ok := plugin.PathID(w, r, "group", "job group")
 	if ok {
 		a.archiveFailed(w, r, session.Account.ID, group)
-	}
-}
-
-func (a API) retryJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		IDs []int64 `json:"ids"`
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if !store.ValidSelection(form.IDs) {
-		plugin.Problem(w, 400, "Choose up to 100 unique job IDs")
-		return
-	}
-	outcomes, err := a.Queue.RetryEach(r.Context(), session.Account, form.IDs)
-	if lookup(w, err) {
-		plugin.JSON(w, 202, outcomes)
 	}
 }
 
