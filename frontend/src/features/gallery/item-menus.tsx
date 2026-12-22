@@ -58,6 +58,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const more = useMoreLikeThis();
   const compose = (fill: () => void) => {
     fill();
+    options.onCompose?.();
     navigate("/create");
   };
 

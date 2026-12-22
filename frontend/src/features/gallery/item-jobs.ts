@@ -96,6 +96,8 @@ export type Options = {
   frameAt?: () => number;
   /** Where the menus show, so they hint only the keys bound there: F and D in the gallery, R and P too in the viewer. */
   keys?: "gallery" | "viewer";
+  /** Called as an action takes the item to the composer. */
+  onCompose?: () => void;
 };
 
 /** The generation requests an item's actions make. */

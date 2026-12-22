@@ -84,7 +84,9 @@ export function DreamDeck() {
   const modelList = () => (models.isSuccess ? models.data : undefined);
   const projectOf = (id?: number) =>
     projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
-  const menus = useDeckMenus();
+  // Taking a result to the composer accepts its card.
+  let accept = () => {};
+  const menus = useDeckMenus({ onCompose: () => accept() });
   const marks = useMarks();
   const activeParents = useQueueJobs(
     (list) =>
@@ -172,6 +174,7 @@ export function DreamDeck() {
         </Show>
       }
       hold={making(entries()[0]?.card)}
+      control={(c) => (accept = c.accept)}
       menus={menus}
       onShown={(m) => {
         if (m.viewedAt || sent.has(m.id)) return;
