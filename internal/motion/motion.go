@@ -79,8 +79,8 @@ var (
 	oneTakeAsk   = regexp.MustCompile(`(?i)\b(one continuous (?:shot|take)|no (?:\w+ )?cuts?|without cuts?|single[- ]take|unbroken (?:shot|take))\b`)
 	proseCut     = regexp.MustCompile(`(?i)\b(cuts? to (?:a |an |the )?|hard cut|jump cut|over-the-shoulder)\b`)
 	offscreenRef = regexp.MustCompile(`(?i)\b(off[- ]?(?:screen|frame) voice|voice (?:from )?off[- ]?(?:screen|frame)|from off[- ]?(?:screen|frame)[^.,;]{0,25}voice|second voice (?:answers|replies))\b`)
-	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
-	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind))\b`)
+	slowAsk      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|slow down|slowly|speed ramp|bullet[- ]?time)\b`)
+	slowCue      = regexp.MustCompile(`(?i)\b(slow[- ]?mo(?:tion)?|at slow speed|(?:soft|slight|gentle|subtle) lag|lags? (?:a beat|behind)|lagging (?:a beat|behind))\b`)
 )
 
 func wantsCut(theme string) bool {

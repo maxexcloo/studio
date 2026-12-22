@@ -364,7 +364,7 @@ func TestWriteSeriesMovesEachShotOnItsOwn(t *testing.T) {
 }
 
 // h3Prompt is a motion prompt as the writer writes it for MiniMax H3, and h3Reply the writer's reply.
-const h3Prompt = `integrated_multimodal_description: [Shot 1] Live-action, handheld, a medium shot of the woman in black leggings and a cropped gray hoodie shown in <Picture 1>, mid-stride on a wet beach boardwalk at dawn; the camera tracks beside her with small amplitude at slow speed as she slows to a stop at the railing. [Shot 2] At 00:04.000, the camera cuts to a close-up of her face as she catches her breath and turns to someone just out of frame; the woman with a bright, breathless voice (S1) says: <d>[English] One more lap, then coffee.</d>
+const h3Prompt = `integrated_multimodal_description: [Shot 1] Live-action, handheld, a medium shot of the woman in black leggings and a cropped gray hoodie shown in <Picture 1>, mid-stride on a wet beach boardwalk at dawn; the camera tracks beside her with small amplitude at medium speed as she slows to a stop at the railing. [Shot 2] At 00:04.000, the camera cuts to a close-up of her face as she catches her breath and turns to someone just out of frame; the woman with a bright, breathless voice (S1) says: <d>[English] One more lap, then coffee.</d>
 
 overall_soundscape: Waves break below the boardwalk, her trainers slap the wet boards and gulls call overhead.
 

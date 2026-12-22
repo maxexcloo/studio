@@ -73,6 +73,7 @@ function usePlace() {
     const [block, plugin, field] = s.key.split(".");
     if (block === "plugins" && field === "enabled") return "configuration";
     if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
+    if (s.needs && !hasPlugin(me, s.needs)) return undefined;
     if (s.options?.startsWith("models:")) return "models";
     return HOMES[block] ?? "configuration";
   };

@@ -3,6 +3,7 @@ import { Plus } from "lucide";
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { GroupedPicker } from "../../ui/grouped-picker";
@@ -41,6 +42,10 @@ const AddButton = (props: { name: string }) => (p: object) => (
  * screen the row scrolls rather than wraps.
  */
 export function AddRefs(props: Props) {
+  const me = useMe();
+  // Local and Cloud mean something only where the Cloud plugin runs.
+  const traits = () =>
+    TRAITS.filter((t) => hasPlugin(me, "cloud") || !["local", "cloud"].includes(t.id));
   const on = (ref: TasteRef) => props.refs.some((x) => sameRef(x, ref));
   const menu = (items: { ref: TasteRef; label: string; icon?: MenuItem["icon"] }[]) =>
     items.map((i): MenuItem => ({
@@ -89,7 +94,7 @@ export function AddRefs(props: Props) {
         trigger={AddButton({ name: "Trait" })}
         items={() =>
           menu(
-            TRAITS.map((t, i) => ({
+            traits().map((t, i) => ({
               ref: { kind: "traits", id: t.id },
               label: t.name,
               divider: i > 0 && i % 2 === 0,

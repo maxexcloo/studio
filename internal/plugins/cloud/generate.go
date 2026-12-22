@@ -245,7 +245,7 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				case radiance.IsBillingError(0, detail, ""):
 					reason = "quota"
 				case strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety"):
-					reason = "moderation"
+					reason = queue.FallbackRefused
 				}
 				return p.rerunReason(ctx, j, r, reason, pollError(response.Status, response.Error))
 			case "pending", "queued", "running", "in_progress", "processing":

@@ -154,13 +154,17 @@ export function Loras() {
               },
             ]
           : []),
-        {
-          label: "Test…",
-          description: "Sets up a comparison of its strengths in the composer.",
-          icon: <Icon of={FlaskConical} />,
-          disabled: !l.installed,
-          onSelect: () => setTesting(l),
-        },
+        ...(hasPlugin(me, "compare")
+          ? [
+              {
+                label: "Test…",
+                description: "Sets up a comparison of its strengths in the composer.",
+                icon: <Icon of={FlaskConical} />,
+                disabled: !l.installed,
+                onSelect: () => setTesting(l),
+              },
+            ]
+          : []),
         ...(dataOf(l).source
           ? [
               {
