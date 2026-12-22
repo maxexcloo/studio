@@ -138,20 +138,21 @@ func (s *Store) WaitingAccounts(ctx context.Context) ([]int64, error) {
 	})
 }
 
-// dispatchOrder starts the account's own work before Dream's, then in queue order.
-const dispatchOrder = ` ORDER BY origin='dream',queue_position,id`
+// dispatchOrder starts the account's work by tier (direct runs, Iterate, Chat, then Dream), images
+// before videos within each, then in queue order.
+const dispatchOrder = ` ORDER BY ` + jobTier + `,kind='video',queue_position,id`
 
 // Waiting lists the account's queued jobs in dispatch order.
 func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='queued'`+dispatchOrder, account)
 }
 
-// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting: own work
-// before Dream's, then the accounts in turn, each in its own queue order, the account served least
-// recently first. Positions are per account, so one account's backlog never holds back another's.
+// ReleasableAll lists every account's queued jobs that no pause or hold keeps waiting: by tier,
+// then the accounts in turn, each in its own dispatch order, the account served least recently
+// first. Positions are per account, so one account's backlog never holds back another's.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY origin='dream',
-		row_number() OVER (PARTITION BY account_id, origin='dream' ORDER BY queue_position,id),
+	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+jobTier+`,
+		row_number() OVER (PARTITION BY account_id, `+jobTier+` ORDER BY kind='video',queue_position,id),
 		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, queue_position, id`)
 }
 

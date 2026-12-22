@@ -216,6 +216,7 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		if !lookup(w, err) {
 			return
 		}
+		ahead = slices.DeleteFunc(ahead, func(waiting store.Job) bool { return waiting.Status == "queued" && job.Jumps(waiting) })
 		wait, _, err := a.DB.ExpectedTotal(r.Context(), session.Account.ID, ahead)
 		if !lookup(w, err) {
 			return
