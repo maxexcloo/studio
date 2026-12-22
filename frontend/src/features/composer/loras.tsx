@@ -26,7 +26,7 @@ import { editing, useCurrent } from "./submit";
 
 const sort = (value: string): SortChoice<string> => ({ value, label: value });
 const SORTS = [
-  [sort("Liked First")],
+  [sort("Liked First"), sort("Disliked First")],
   [sort("Most Used"), sort("Least Used")],
   [
     { value: "Name", label: "Name A–Z" },
@@ -38,9 +38,11 @@ const sorters = (
 ): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
   const byTitle = (a: LibraryLora, b: LibraryLora) =>
     byName({ name: titleOf(a.name) }, { name: titleOf(b.name) });
+  // Liked, then unrated, then disliked.
+  const liked = (l: LibraryLora) => Number(l.rating === "star") - Number(l.rating === "hide");
   return {
-    "Liked First": (a, b) =>
-      Number(b.rating === "star") - Number(a.rating === "star") || byTitle(a, b),
+    "Liked First": (a, b) => liked(b) - liked(a) || byTitle(a, b),
+    "Disliked First": (a, b) => liked(a) - liked(b) || byTitle(a, b),
     "Most Used": (a, b) => b.uses - a.uses || byTitle(a, b),
     "Least Used": (a, b) => a.uses - b.uses || byTitle(a, b),
     Name: byTitle,
