@@ -5,6 +5,7 @@ import { For, Loading, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
 import { follow } from "../../lib/link";
+import { desktop } from "../../lib/viewport";
 import { mediaOf } from "../../queries/dream";
 import {
   useProject,
@@ -37,7 +38,7 @@ export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => 
       onOpenChange={(o) => !o && close()}
       title="Project"
       placement="right"
-      tall
+      tall={!desktop()}
       routed
     >
       <Show when={props.id}>

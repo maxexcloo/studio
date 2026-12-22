@@ -120,7 +120,8 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
     >
       <form
         id="record-editor"
-        class="space-y-4"
+        // A gap rather than margins, which the fieldset's `contents` would keep from its fields.
+        class="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (editable()) submit();

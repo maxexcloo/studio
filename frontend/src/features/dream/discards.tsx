@@ -3,6 +3,7 @@ import { createSignal, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { follow } from "../../lib/link";
+import { desktop } from "../../lib/viewport";
 import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -21,7 +22,7 @@ export function Discards() {
       onOpenChange={setDiscardsOpen}
       title={`Discarded ${KINDS.find((k) => k.value === prefs.kind)!.label}`}
       placement="right"
-      tall
+      tall={!desktop()}
       actions={
         <Show when={discardsOpen()}>
           <Loading fallback={null}>
