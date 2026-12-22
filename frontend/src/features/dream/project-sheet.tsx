@@ -147,7 +147,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
                     size="sm"
                     onClick={() => attach.mutate({ chat: c.chatId })}
                   >
-                    Detach
+                    Remove
                   </Button>
                 </div>
               )}

@@ -561,7 +561,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	for _, m := range misses {
 		key, fallback, instruction := "brief", fmt.Sprintf("%d results missed the brief", len(m.ids)), missed(m.project, m.notes)
 		if m.kept {
-			key, fallback, instruction = "kept", fmt.Sprintf("%d results you liked share it", len(m.ids)), kept(m.project, m.notes)
+			key, fallback, instruction = "kept", fmt.Sprintf("%d results you liked share something the brief leaves out", len(m.ids)), kept(m.project, m.notes)
 		}
 		if before := declined[m.project.ID]; len(before) > 0 {
 			instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(before, "\n- ")
