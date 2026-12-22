@@ -455,5 +455,7 @@ func countWithin(count int, c constraints) int {
 	return max(1, min(8, count))
 }
 
-// aspectRatios are a project's orientations as width:height.
-var aspectRatios = map[string]float64{"landscape": 3.0 / 2, "portrait": 2.0 / 3, "square": 1}
+// aspectRatios are the shapes a project may keep to, as width:height: an orientation, or one of the
+// composer's ratios.
+var aspectRatios = map[string]float64{"landscape": 3.0 / 2, "portrait": 2.0 / 3, "square": 1,
+	"2:3": 2.0 / 3, "3:2": 3.0 / 2, "3:4": 3.0 / 4, "4:3": 4.0 / 3, "4:5": 4.0 / 5, "9:16": 9.0 / 16, "16:9": 16.0 / 9}

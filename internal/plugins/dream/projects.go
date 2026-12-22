@@ -66,7 +66,6 @@ func (s sizes) of(kind string) []string {
 // a Dream card's job always makes one result.
 var rangeParams = map[string]string{"steps": "num_inference_steps", "cfg": "guidance_scale", "seconds": "seconds", "count": "n"}
 
-var aspects = []string{"landscape", "portrait", "square"}
 var resolution = regexp.MustCompile(`^[1-9][0-9]{1,4}x[1-9][0-9]{1,4}$`)
 
 // options are the project settings beyond its name and brief text.
@@ -142,7 +141,7 @@ func (f *projectInput) valid() bool {
 		len(f.Brief.Description) <= maxDescription && len(f.Brief.Styles) <= 2048 && len(f.Brief.Avoid) <= 2048 &&
 		validNames(f.Brief.LoRAs, 256) && validNames(c.Models, 256) && validNames(c.LoRAs, 256) &&
 		!(c.NoLoRAs && len(c.LoRAs) > 0) && validSizes(c.Resolutions.Image) && validSizes(c.Resolutions.Video) &&
-		!slices.ContainsFunc(c.Aspects, func(v string) bool { return !slices.Contains(aspects, v) }) &&
+		!slices.ContainsFunc(c.Aspects, func(v string) bool { return aspectRatios[v] == 0 }) &&
 		len(f.AnimationTheme) <= 2048
 }
 

@@ -1,9 +1,11 @@
 import type { DreamConstraints } from "../../api/types.gen";
 
+/** The shapes a project may keep to: the orientations, then the composer's ratios. */
 export const ASPECTS: Record<string, string> = {
   landscape: "Landscape",
   portrait: "Portrait",
   square: "Square",
+  ...Object.fromEntries(["4:5", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9"].map((a) => [a, a])),
 };
 export const RANGES = [
   ["cfg", "CFG"],

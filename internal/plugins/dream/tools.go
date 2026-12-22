@@ -27,7 +27,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "loras":{"type":"array","items":{"type":"string"},"description":"Favourite LoRAs, best first."}},"required":["description"]},
 "constraints":{"type":"object","additionalProperties":false,"description":"Limits the project's cards keep to; an empty list allows any.","properties":{
 "models":{"type":"array","items":{"type":"string"},"description":"Allowed model IDs."},
-"aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Allowed orientations."},
+"aspects":{"type":"array","items":{"enum":["landscape","portrait","square","2:3","3:2","3:4","4:3","4:5","9:16","16:9"]},"description":"Allowed shapes."},
 "resolutions":{"type":"object","additionalProperties":false,"description":"Allowed sizes as WIDTHxHEIGHT for each kind.","properties":{
 "image":{"type":"array","items":{"type":"string"},"description":"Allowed image sizes."},
 "video":{"type":"array","items":{"type":"string"},"description":"Allowed video sizes."}}},
