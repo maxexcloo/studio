@@ -12,7 +12,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
-import { Progress } from "../../ui/progress";
+import { ProgressRing } from "../../ui/progress";
 import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
@@ -25,7 +25,7 @@ const Health = lazy(() => import("./health").then((m) => ({ default: m.Health })
 export const preloadActivity = () =>
   [QueuePanel, Actions, Health].forEach((part) => void part.preload());
 
-/** The Activity button: an orange dot while busy, a red count once something fails, and health when idle. */
+/** The Activity button: a ring of the progress around it, an orange dot while otherwise busy, a red count once something fails, and health when idle. */
 function Glyph() {
   const jobs = useQueueJobs(),
     services = useServices(),
@@ -41,7 +41,7 @@ function Glyph() {
     downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
     uploads().filter((u) => !u.error).length;
   // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
-  const bar = () => {
+  const ring = () => {
     const job = list().find((j) => j.status === "running");
     if (job) return { value: Math.round(job.progress), label: "Generating" };
     let received = 0,
@@ -65,19 +65,11 @@ function Glyph() {
       <Show when={downloads().length}>
         <DownloadNotices downloads={downloads()} />
       </Show>
-      <Show when={bar()}>
-        {(b) => (
-          <Progress
-            value={b().value}
-            label={b().label}
-            class="pointer-events-none absolute inset-x-2 bottom-1 w-auto"
-          />
-        )}
-      </Show>
+      <Show when={ring()}>{(b) => <ProgressRing value={b().value} label={b().label} />}</Show>
       <Show
         when={failed()}
         fallback={
-          <Show when={active()}>
+          <Show when={active() && !ring()}>
             <span
               aria-hidden="true"
               class="pointer-events-none absolute top-[calc(50%-0.75rem)] right-[calc(50%-0.75rem)] size-2 rounded-full bg-brand ring-2 ring-background"

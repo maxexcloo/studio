@@ -15,6 +15,27 @@ export function Progress(props: { value: number; label: string; class?: string }
   );
 }
 
+/** Progress as a ring around a round control, which is `relative`; its icon and badge keep the middle. */
+export function ProgressRing(props: { value: number; label: string }) {
+  return (
+    <KProgress value={props.value} class="pointer-events-none absolute inset-0">
+      <KProgress.Label class="sr-only">{props.label}</KProgress.Label>
+      <svg viewBox="0 0 40 40" fill="none" stroke-width="2" class="size-full -rotate-90">
+        <circle cx="20" cy="20" r="19" class="stroke-default" />
+        <circle
+          cx="20"
+          cy="20"
+          r="19"
+          pathLength="100"
+          stroke-dasharray={`${props.value} 100`}
+          stroke-linecap="round"
+          class="stroke-brand"
+        />
+      </svg>
+    </KProgress>
+  );
+}
+
 /** How full something is, such as a disk: a neutral bar whose fill scales by transform. */
 export function Meter(props: { value: number; max: number; label: string; class?: string }) {
   const ratio = () => (props.max > 0 ? Math.min(1, Math.max(0, props.value / props.max)) : 0);
