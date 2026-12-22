@@ -15,7 +15,7 @@ type Group = { label: string; options: Choice[] };
 const named = (o: string | Choice): Choice => (typeof o === "string" ? { value: o, label: o } : o);
 
 const TRIGGER =
-  "relative isolate inline-flex min-h-9 w-full items-center justify-between rounded-field bg-field py-2 ps-3 pe-8 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-(--duration-fast) ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:min-h-11 pointer-coarse:pe-9";
+  "relative isolate inline-flex min-h-9 w-full touch-target items-center justify-between rounded-field bg-field py-2 ps-3 pe-8 text-sm text-field-foreground outline-none select-none no-highlight cursor-(--cursor-interactive) transition-[background-color,box-shadow] duration-(--duration-fast) ease-(--ease-smooth) motion-reduce:transition-none hover:bg-field-hover focus-visible:status-focused focus-visible:bg-(--field-focus) disabled:status-disabled pointer-coarse:pe-9";
 
 export function Select(props: {
   value: string;

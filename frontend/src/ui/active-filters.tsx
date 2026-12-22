@@ -8,7 +8,7 @@ import { Menu, type MenuItem } from "./menu";
 /** One active filter, which its ✕ removes; with a `menu`, its label opens the filter's choices. */
 export function FilterChip(props: { label: string; onRemove: () => void; menu?: MenuItem[] }) {
   return (
-    <span class="flex h-9 max-w-full shrink-0 items-center rounded-md bg-default text-sm md:h-8 pointer-coarse:h-11">
+    <span class="flex h-9 max-w-full shrink-0 items-center rounded-md bg-default text-sm md:h-8">
       <Show when={props.menu} fallback={<span class="truncate pl-3">{props.label}</span>}>
         <Menu
           label={props.label}
@@ -18,7 +18,7 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
             <button
               {...p}
               type="button"
-              class="h-full min-w-0 cursor-pointer truncate rounded-md pl-3 outline-none focus-visible:status-focused"
+              class="h-full min-w-0 touch-target cursor-pointer truncate rounded-md pl-3 outline-none focus-visible:status-focused"
             >
               {props.label}
             </button>
@@ -30,7 +30,7 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
         aria-label={`Remove ${props.label}`}
         title={`Remove ${props.label}`}
         onClick={() => props.onRemove()}
-        class="grid h-full w-9 cursor-pointer place-items-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused md:w-8 pointer-coarse:w-11"
+        class="grid h-full w-9 cursor-pointer place-items-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused md:w-8 touch-target"
       >
         <Icon of={X} class="size-3.5" />
       </button>

@@ -15,6 +15,20 @@
   box-shadow: var(--raised-shadow);
   padding: var(--nest-inset);
 }
+/* A filled control keeps its own height on a touch screen: its tap target reaches past it on
+   every side to 44px, so rows of controls sit apart rather than as slabs. */
+@utility touch-target {
+  @media (pointer: coarse) {
+    position: relative;
+    isolation: isolate;
+    &::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      inset: min(0px, calc((100% - var(--spacing-11)) / 2));
+    }
+  }
+}
 /* Where a bar docks at the screen's bottom edge, holding a `dock-bar`. */
 @utility dock-area {
   padding-inline: var(--dock-inset);

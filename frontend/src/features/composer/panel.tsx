@@ -221,7 +221,7 @@ function Expanded(props: PanelProps) {
       <div
         class={[
           "flex flex-wrap items-center",
-          desktop() ? "gap-1.5" : "gap-1",
+          desktop() ? "gap-1.5" : "gap-2",
           { "@min-[52rem]:flex-nowrap": split() },
         ]}
       >
@@ -231,7 +231,7 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Inputs"
           class={[
             "flex min-w-0 flex-wrap items-center",
-            desktop() ? "gap-1.5" : "gap-1",
+            desktop() ? "gap-1.5" : "gap-x-1.5 gap-y-2",
             split()
               ? "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
               : { "flex-1": iterating() },

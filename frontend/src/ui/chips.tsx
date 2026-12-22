@@ -6,9 +6,9 @@ import { For, Show } from "solid-js";
 
 import { Icon } from "./icon";
 
-/** An on/off chip: grey, a step darker with a check when on, 44 px tall on touch screens. */
+/** An on/off chip: grey, a step darker with a check when on; its tap target reaches to 44 px on touch screens. */
 const TOGGLE = [
-  "relative isolate inline-flex h-10 w-fit max-w-full items-center justify-center gap-1.5 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight cursor-(--cursor-interactive) pointer-coarse:min-h-11 md:h-9",
+  "relative isolate inline-flex h-9 w-fit max-w-full touch-target items-center justify-center gap-1.5 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight cursor-(--cursor-interactive) ",
   "bg-default text-current [transition:background-color_var(--duration-fast)_var(--ease-out),box-shadow_var(--duration-fast)_var(--ease-out)] motion-reduce:transition-none focus-visible:status-focused disabled:status-disabled",
   "hover:bg-default-hover active:bg-default-hover data-pressed:bg-(--selected) aria-[pressed=true]:bg-(--selected) aria-[checked=true]:bg-(--selected)",
   "[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:my-1 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:self-center pointer-coarse:[&_svg]:my-0.5 pointer-coarse:[&_svg]:size-5",
@@ -42,12 +42,8 @@ export function Chip(props: {
     TONES[props.tone ?? "default"],
     // A small chip sits inline in a line of text, so it adds no height.
     props.size !== "sm" && "py-0.5",
-    // A small chip that acts, as a tag does, stays compact on touch screens: its 44 px target
-    // reaches past it, so rows of them sit 12 px apart.
-    (props.onClick || props.onRemove) &&
-      (props.size === "sm"
-        ? "relative pointer-coarse:min-h-8 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5"
-        : "pointer-coarse:min-h-11"),
+    // A chip that acts stays compact on touch screens: its 44 px target reaches past it.
+    (props.onClick || props.onRemove) && "touch-target pointer-coarse:min-h-8",
   ];
   const action = (cls?: JSX.ClassValue) => (
     <KButton
@@ -74,7 +70,7 @@ export function Chip(props: {
           {action("flex min-h-6 items-center gap-1")}
         </Show>
         <KButton
-          class="-mr-1 grid size-6 place-items-center rounded-full hover:bg-default pointer-coarse:-mr-2 pointer-coarse:size-11"
+          class="-mr-1 grid size-6 touch-target place-items-center rounded-full hover:bg-default"
           aria-label={props.removeLabel}
           onClick={() => props.onRemove?.()}
         >
