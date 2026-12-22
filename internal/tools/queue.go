@@ -94,7 +94,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 	}
 	needIDs := func() error {
 		if !store.ValidSelection(args.IDs) {
-			return invalid(args.Action + " needs job IDs")
+			return invalid("give " + args.Action + " job IDs")
 		}
 		return nil
 	}

@@ -112,9 +112,10 @@ export default function Users() {
   const [dialog, setDialog] = createSignal<Dialog>();
   const settings = (a: StoreAdminAccount) => ({
     label: "Settings…",
-    description: `Their generation settings${hasPlugin(me, "dream") ? ", Dream" : ""}${
-      hasPlugin(me, "taste") ? " and Taste" : ""
-    }.`,
+    description: `Their ${new Intl.ListFormat("en-AU").format([
+      "generation settings",
+      ...["Dream", "Taste"].filter((name) => hasPlugin(me, name.toLowerCase())),
+    ])}.`,
     icon: <Icon of={SlidersHorizontal} />,
     onSelect: () => setDialog({ kind: "settings", account: a }),
   });
