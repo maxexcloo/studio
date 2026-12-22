@@ -69,8 +69,7 @@ export function useItemActions(options: Options = {}) {
   const every = (m: StoreMedia): ItemAction[] => {
     const share = shareOne(m);
     // Revoke Links is destructive, so it leaves the copies for Delete's group.
-    const copies = copy(m),
-      revokes = (c: { id: string }) => c.id === "revoke-links";
+    const { copies, revoke } = copy(m);
     return divide([
       {
         id: "animate",
@@ -159,7 +158,7 @@ export function useItemActions(options: Options = {}) {
           return menus.discover(m);
         },
       },
-      ...copies.filter((c) => !revokes(c)).map((c) => ({ ...c, group: "share" as const })),
+      ...copies.map((c) => ({ ...c, group: "share" as const })),
       {
         id: "download",
         group: "share",
@@ -208,7 +207,7 @@ export function useItemActions(options: Options = {}) {
         danger: true,
         onSelect: () => remove(m),
       },
-      ...copies.filter(revokes).map((c) => ({ ...c, group: "delete" as const })),
+      ...(revoke ? [{ ...revoke, group: "delete" as const }] : []),
     ]);
   };
 

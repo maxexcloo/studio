@@ -11,6 +11,7 @@ import {
   cachedVersions,
   marksMutation,
   queries,
+  queueStatuses,
   reportMutation,
   verdictMutation,
   type MediaFilter,
@@ -168,7 +169,7 @@ export function useRating() {
   // Ratings wait while an edit makes a new version of the item; other jobs make items of their own.
   const edited = useQueueJobs((list) =>
     list
-      .filter((j) => j.action === "edit" && ["queued", "running", "cancelling"].includes(j.status))
+      .filter((j) => j.action === "edit" && queueStatuses.slice(0, 3).includes(j.status))
       .map((j) => j.parentId),
   );
   const held = (m: StoreMedia) => edited.isSuccess && edited.data.includes(m.id);
