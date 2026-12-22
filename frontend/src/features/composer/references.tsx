@@ -1,5 +1,14 @@
 import { ImagePlus } from "lucide";
-import { createMemo, createSignal, flush, For, Loading, Show, untrack } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  flush,
+  For,
+  Loading,
+  Show,
+  untrack,
+  type Signal,
+} from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -48,6 +57,14 @@ export function ReferencesChip() {
   const { current } = useCurrent();
   // A phone's sheet shows the slots or the choices.
   const [adding, setAdding] = createSignal(false, { ownedWrite: true });
+  // What the picker browses outlives its popup, so reopening it keeps the tab, search and filters.
+  const [filters, setFilters] = createSignal<PickerFilter>(fresh);
+  const [target, setTarget] = createSignal<ReferenceField>("references");
+  const browse: Browse = {
+    search: createSearch(),
+    filters: [filters, setFilters],
+    target: [target, setTarget],
+  };
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
   const media = () => clipSlots(caps(), draft().videoMode);
@@ -96,6 +113,7 @@ export function ReferencesChip() {
           setAdding(untrack(() => !refs().length));
           return (
             <Picker
+              browse={browse}
               roles={roles()}
               media={media()}
               count={refs().length}
@@ -123,7 +141,14 @@ export const FIELDS = {
   },
 } as const;
 
+type Browse = {
+  search: ReturnType<typeof createSearch>;
+  filters: Signal<PickerFilter>;
+  target: Signal<ReferenceField>;
+};
+
 function Picker(props: {
+  browse: Browse;
   roles: string[];
   media: Media;
   count: number;
@@ -133,11 +158,14 @@ function Picker(props: {
 }) {
   const { current } = useCurrent();
   const upload = useUploadReferences();
-  const [typed, q, setQ] = createSearch();
-  const [filters, setFilters] = createSignal<PickerFilter>(fresh);
+  // The same signals for the chip's life, so reading them once loses nothing.
+  const {
+    search: [typed, q, setQ],
+    filters: [filters, setFilters],
+    target: [target, setTarget],
+  } = untrack(() => props.browse);
   const [replacing, setReplacing] = createSignal<number | null>(null);
   const [preview, setPreview] = createSignal<{ id: number; kind: "image" | "video" | "audio" }>();
-  const [target, setTarget] = createSignal<ReferenceField>("references");
   // Frames/image references, video reference pictures, clips, sounds, or song.
   const rolesOf = (f: ReferenceField) => (f === "references" ? props.roles : props.media[f]);
   const video = () => (current()?.caps.kind ?? composer.kind) === "video";
