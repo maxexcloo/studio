@@ -57,6 +57,9 @@ type service struct {
 	batching sync.Map
 	// judging holds the models whose LoRAs judgeLoRAs is asking Radiance about.
 	judging sync.Map
+	// unjudged holds, by model, a LoRA stack a comparison wanted that Radiance hasn't confirmed, for
+	// judgeLoRAs to ask about once the model is open.
+	unjudged sync.Map
 	// screened holds the ready comparisons screen has measured, so each is measured once.
 	screened screenedCards
 	// picks is whether Compare runs, whose picked winners Dream learns from.
@@ -194,7 +197,7 @@ func (s *service) jobFinished(account int64, value any) {
 
 // judgeLoRAs asks Radiance which of a model's LoRAs it applies. Radiance says so only of an open
 // model, and Dream mostly writes while its models are closed, so it asks here and the kept answers
-// serve loraCatalogue later. A LoRA it can't judge now ends the pass.
+// serve loraCatalogue and the comparisons' planner later. A LoRA it can't judge now ends the pass.
 func (s *service) judgeLoRAs(ctx context.Context, model string) {
 	if _, busy := s.judging.LoadOrStore(model, struct{}{}); busy {
 		return
@@ -208,6 +211,15 @@ func (s *service) judgeLoRAs(ctx context.Context, model string) {
 	for _, entry := range list.Data {
 		if _, known := s.Radiance.LoRAFits(ctx, model, entry.ID); !known {
 			return
+		}
+	}
+	// A stack is asked about as makeJobs fits it: each LoRA beside those before it.
+	if stack, wanted := s.unjudged.LoadAndDelete(model); wanted {
+		names := stack.([]string)
+		for i := range names {
+			if _, known := s.Radiance.LoRAFits(ctx, model, names[:i+1]...); !known {
+				return
+			}
 		}
 	}
 }

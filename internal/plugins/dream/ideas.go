@@ -182,7 +182,8 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
-	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool, before card) (card, error) {
+	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string,
+	fits func(model string, stack []string) bool, shapes map[string]shape, lean leaning, full func(source string) bool, before card) (card, error) {
 	// before is the card written ahead that a new one would run in place of: only the cards that go
 	// first are drafted then, and of those only More Like This builds on liked prompts.
 	firstOnly := before.ID != 0
@@ -232,7 +233,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
 				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, modifiers: modifiers, catalogue: catalogue, shapes: shapes, steering: lean.steering,
-				learnt: learnt{families: families, distilled: distilled, guidance: guidance, reword: s.Assistant != nil && !skipNew}, dropSteers: &dropSteers, draft: &draft,
+				learnt: learnt{families: families, fits: fits, distilled: distilled, guidance: guidance, reword: s.Assistant != nil && !skipNew}, dropSteers: &dropSteers, draft: &draft,
 				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
 				Scan(&b.count, &b.kindCount); err != nil {

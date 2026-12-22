@@ -385,3 +385,36 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 		t.Fatalf("a comparison losing its LoRA should not be made: %v", err)
 	}
 }
+
+// A mix is compared only once Radiance has confirmed its LoRAs together; until then the first is
+// compared with and without it, and no side loads a stack Radiance hasn't confirmed.
+func TestComparisonsLoadOnlyConfirmedLoRAStacks(t *testing.T) {
+	t.Parallel()
+	source := base{model: "a", params: map[string]any{}}
+	catalogue := map[string][]string{"a": {"ink", "glow"}}
+	mixes := func(pairs bool) (mixed, plain int) {
+		k := learnt{fits: func(_ string, stack []string) bool { return pairs || len(stack) == 1 }}
+		rng := seeded()
+		for range 50 {
+			for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, k, rng) {
+				for _, s := range x.sides {
+					if !k.fits(s.Model, names(stackOf(s.Params["loras"]))) && len(stackOf(s.Params["loras"])) > 0 {
+						t.Fatalf("a side loads an unconfirmed stack: %+v", s)
+					}
+				}
+				if x.name == "lora" && x.question == "Which LoRA mix?" {
+					mixed++
+				} else if x.name == "lora" {
+					plain++
+				}
+			}
+		}
+		return mixed, plain
+	}
+	if mixed, _ := mixes(true); mixed == 0 {
+		t.Fatal("a confirmed mix should be compared")
+	}
+	if mixed, plain := mixes(false); mixed != 0 || plain == 0 {
+		t.Fatalf("an unconfirmed mix should stay a comparison with and without its first LoRA: %d mixes, %d plain", mixed, plain)
+	}
+}
