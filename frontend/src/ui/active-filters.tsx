@@ -18,7 +18,7 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
             <button
               {...p}
               type="button"
-              class="flex h-full min-w-0 touch-target cursor-pointer rounded-md pl-3 outline-none focus-visible:status-focused"
+              class="flex h-full min-w-0 touch-target cursor-pointer items-center rounded-md pl-3 outline-none focus-visible:status-focused"
             >
               <span class="truncate">{props.label}</span>
             </button>

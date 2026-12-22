@@ -195,6 +195,16 @@ test("Newest shows once the thread is scrolled up, hides while it scrolls, and j
   const jump = page.getByRole("button", { name: "Newest", exact: true });
   await expect(jump).toBeHidden();
 
+  // A little way up it would only cover the end being read, so it waits.
+  await log(page).evaluate((element) => {
+    const pane = element.closest<HTMLElement>(".pane")!;
+    const scroller =
+      getComputedStyle(pane).overflowY === "visible" ? document.scrollingElement! : pane;
+    scroller.scrollTop -= 150;
+  });
+  await expect(newest).not.toBeInViewport();
+  await expect(jump).toBeHidden();
+
   await toTop(page);
   await expect(jump).toBeVisible();
   // Scrolling puts it away until the scroll stops.

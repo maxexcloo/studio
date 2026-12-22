@@ -1,5 +1,5 @@
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { pick } from "./helpers";
+import { chooseView, pick } from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -120,6 +120,39 @@ test("A chat's Show in Gallery leads to what it made", async ({ page, request })
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
   const tiles = page.locator('a[data-id]:not([role="log"] *, [inert] *)');
+  await expect(tiles).toHaveCount(2);
+});
+
+test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat, and Chats lists the chat @shared", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Kite Turns");
+  const [first, second] = [unique("A grey kite"), unique("A pink kite")];
+  const id = await chatRuns(request, title, [first, second]);
+  await openChat(page, { id, title });
+  const reply = log(page).locator("[data-message]").last();
+  await reply.hover();
+  await reply.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Show in Gallery" })).toContainText("1");
+  await pick(page, "Show in Gallery");
+  await expect(page).toHaveURL(/\/images$/);
+  const tiles = page.locator('a[data-id]:not([role="log"] *, [inert] *)');
+  await expect(tiles).toHaveCount(1);
+  // The run's chip lists the chat's runs, and widens to the whole chat.
+  await page.getByRole("button", { name: `Run: ${second}`, exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: first })).toBeVisible();
+  await pick(page, "Whole Chat");
+  await page.keyboard.press("Escape");
+  await expect(tiles).toHaveCount(2);
+  await page.getByRole("button", { name: `Remove Chat: ${title}`, exact: true }).click();
+
+  await chooseView(page, "Chats");
+  await page.getByRole("textbox", { name: "Search Images", exact: true }).fill(first);
+  const card = page.getByRole("button", { name: `Open ${title}`, exact: true });
+  await expect(card).toBeVisible();
+  await card.click();
+  await expect(page.getByRole("button", { name: `Chat: ${title}`, exact: true })).toBeVisible();
   await expect(tiles).toHaveCount(2);
 });
 

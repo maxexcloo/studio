@@ -42,7 +42,8 @@ export function Thread(props: { id: string }) {
   const navigate = useNavigate();
   const results = useChatResults(() => props.id);
   const [failure, setFailure] = createSignal<Failure>();
-  // Scrolled up from the newest message, which then shows Newest.
+  // Scrolled well up from the newest message, which then shows Newest. Within half a screen of the
+  // end the pill would only cover the last of what is being read.
   const [away, setAway] = createSignal(false, { ownedWrite: true });
   let pane!: HTMLDivElement,
     header!: HTMLDivElement,
@@ -63,6 +64,10 @@ export function Thread(props: { id: string }) {
     s.scrollTop = s.scrollHeight;
     lastTop = s.scrollTop;
     lastHeight = s.clientHeight;
+  };
+  const markAway = () => {
+    const s = scroller();
+    setAway(!atEnd && s.scrollHeight - s.scrollTop - s.clientHeight > s.clientHeight / 2);
   };
   const firstUnread = () => pane.querySelector<HTMLElement>(`[data-message="${unread()?.first}"]`);
   // The pill goes once the first new message has scrolled into view.
@@ -87,7 +92,7 @@ export function Thread(props: { id: string }) {
     else if (top < lastTop && s.clientHeight <= lastHeight && !clamped) atEnd = false;
     lastTop = top;
     lastHeight = s.clientHeight;
-    setAway(!atEnd);
+    markAway();
     seenUnread();
   };
   createEffect(
@@ -139,6 +144,7 @@ export function Thread(props: { id: string }) {
     // A reader who leaves the end, or jumps to the top as earlier rows mount, stays where they went.
     const follow = new ResizeObserver(() => {
       if (atEnd) toEnd();
+      else if (live()) markAway();
       seenUnread();
     });
     follow.observe(content);
