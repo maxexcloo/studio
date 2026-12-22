@@ -254,9 +254,6 @@ export function Tile(props: {
       <Show when={!props.selecting && (desktop() || props.item.duration || stacked(props.item))}>
         {/* It leaves room for ⋯ top right. */}
         <span class="absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1">
-          <Show when={stacked(props.item)}>
-            <StackCount item={props.item} />
-          </Show>
           <Show when={props.item.duration}>
             <span class={PILL}>{duration(props.item.duration)}</span>
           </Show>
@@ -276,6 +273,9 @@ export function Tile(props: {
                 </span>
               )}
             </Show>
+          </Show>
+          <Show when={stacked(props.item)}>
+            <StackCount item={props.item} />
           </Show>
         </span>
       </Show>

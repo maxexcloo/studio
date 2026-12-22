@@ -24,14 +24,6 @@ import { Lineage, MadeWith } from "./lineage";
 import { useOpenViewer } from "./link";
 import { useUpscaleNames } from "./upscale";
 
-/** Edits the title and notes; it sits in the header of wherever Details show. */
-export const EditDetails = (props: { item: StoreMedia }) => (
-  <Button size="sm" variant="ghost" onClick={() => openRename(props.item)}>
-    <Icon of={PenLine} />
-    Title & Notes
-  </Button>
-);
-
 /** The item's details, once its versions first land, so nothing moves down when they do. */
 export function Details(props: { item: StoreMedia }) {
   const versions = useVersions(() => props.item.id);
@@ -43,7 +35,7 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
-/** Title, notes, caption and tags, then prompt, generation, timing, versions and origin, and file. */
+/** Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -147,52 +139,58 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator select-text">
-      <Show
-        when={props.item.title || props.item.notes || props.item.caption || props.item.tags?.length}
-      >
-        <section class="py-2">
+      <section class="py-2">
+        {/* The title's row stays without a title, for the button that edits it. */}
+        <div class="flex min-h-11 items-start gap-2">
+          <p class="mt-2.5 line-clamp-2 flex-1 text-base font-medium" title={props.item.title}>
+            {props.item.title}
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            label="Title & Notes"
+            class={["mt-1 md:mt-1.5", { "-mr-2": !props.item.title }]}
+            onClick={() => openRename(props.item)}
+          >
+            <Icon of={PenLine} />
+          </Button>
           <Show when={props.item.title}>
-            <div class="flex min-h-11 items-start justify-between gap-2">
-              <p class="mt-2.5 line-clamp-2 text-base font-medium" title={props.item.title}>
-                {props.item.title}
-              </p>
-              <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
-            </div>
+            <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
           </Show>
-          <Show when={props.item.notes}>
-            <div class="flex items-start justify-between gap-2">
-              <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
-              <CopyButton text={props.item.notes} label="Copy Notes" class="-my-1 -mr-2" />
-            </div>
+        </div>
+        <Show when={props.item.notes}>
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
+            <CopyButton text={props.item.notes} label="Copy Notes" class="-my-1 -mr-2" />
+          </div>
+        </Show>
+        <Show when={props.item.caption}>
+          <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !expanded() }]}>
+            {props.item.caption}
+          </p>
+          <Show when={props.item.caption.length > 240}>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="-ml-2"
+              onClick={() => setMore(expanded() ? undefined : props.item.id)}
+            >
+              {expanded() ? "Show Less" : "Show More"}
+            </Button>
           </Show>
-          <Show when={props.item.caption}>
-            <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !expanded() }]}>
-              {props.item.caption}
-            </p>
-            <Show when={props.item.caption.length > 240}>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="-ml-2"
-                onClick={() => setMore(expanded() ? undefined : props.item.id)}
-              >
-                {expanded() ? "Show Less" : "Show More"}
-              </Button>
-            </Show>
-          </Show>
-          <Show when={props.item.tags?.length}>
-            <div class="mt-2 flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
-              <For each={props.item.tags}>
-                {(t) => (
-                  <Chip size="sm" onClick={() => searchTag(t)}>
-                    {t}
-                  </Chip>
-                )}
-              </For>
-            </div>
-          </Show>
-        </section>
-      </Show>
+        </Show>
+        <Show when={props.item.tags?.length}>
+          <div class="mt-2 flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
+            <For each={props.item.tags}>
+              {(t) => (
+                <Chip size="sm" onClick={() => searchTag(t)}>
+                  {t}
+                </Chip>
+              )}
+            </For>
+          </div>
+        </Show>
+      </section>
       <Show when={props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
@@ -281,6 +279,11 @@ function Body(props: { item: StoreMedia }) {
           </Section>
         )}
       </Show>
+      <Lineage item={props.item} />
+      <MadeWith item={props.item} />
+      <Section title="File" copy={{ text: text(output()), label: "Copy File" }}>
+        {rows(output())}
+      </Section>
       <Show when={full().timing}>
         <Section
           title="Timing"
@@ -289,11 +292,6 @@ function Body(props: { item: StoreMedia }) {
           {rows(timingRows(full()), true)}
         </Section>
       </Show>
-      <Lineage item={props.item} />
-      <MadeWith item={props.item} />
-      <Section title="File" copy={{ text: text(output()), label: "Copy File" }}>
-        {rows(output())}
-      </Section>
     </div>
   );
 }

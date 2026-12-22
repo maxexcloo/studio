@@ -1,4 +1,5 @@
 import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { plainModelName } from "./facts";
 
 const DONE: Record<string, string> = {
@@ -64,12 +65,14 @@ const references = (m: StoreMedia, parent: StoreMedia) =>
 export function change(m: StoreMedia, parent: StoreMedia) {
   // An upscale, a frame and a cut clip carry no settings of their own to compare.
   const copy = m.action === "upscale" || m.action === "frame" || m.action === "video-edit";
-  const model = m.model !== parent.model ? plainModelName(m.modelName) : "";
+  const moved = m.model !== parent.model;
+  // A model nothing names any more goes unnamed, never by its ID.
+  const model = moved ? plainModelName(named(m.model, m.modelName) ?? "") : "";
   // A clip's prompt describes motion, not a change to the picture's.
   const prompt = copy || m.kind !== parent.kind ? "" : promptChange(m.prompt, parent.prompt);
   // A long list of scattered words says nothing, so a prompt reworded throughout is only named.
   const listed = prompt === m.prompt || prompt.split(" ").length <= 6 ? prompt : "";
-  const verb = m.action ? (DONE[m.action] ?? "Remade") : model ? "Remade" : prompt && "Reworded";
+  const verb = m.action ? (DONE[m.action] ?? "Remade") : moved ? "Remade" : prompt && "Reworded";
   const changed = SETTINGS.filter(
     (k) => m.settings[k] !== undefined && m.settings[k] !== parent.settings[k],
   );
@@ -77,7 +80,7 @@ export function change(m: StoreMedia, parent: StoreMedia) {
     ? []
     : [
         // Another model takes its own LoRAs, so only the same model's are compared.
-        ...(model ? [] : loraChanges(m, parent)),
+        ...(moved ? [] : loraChanges(m, parent)),
         references(m, parent) === references(parent, parent) ? "" : "References changed",
       ].filter(Boolean);
   const first = verb

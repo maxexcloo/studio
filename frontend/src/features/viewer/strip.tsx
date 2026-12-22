@@ -13,6 +13,7 @@ import { useQueueJobs } from "../../queries/jobs";
 import { useVersions } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { reducedMotion } from "../../theme/motion";
+import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -189,19 +190,16 @@ export function Strip(props: {
             }))
           }
           trigger={(p) => (
-            <button
+            <Button
               {...p}
-              type="button"
+              size="sm"
+              variant="ghost"
+              label={LABELS[source()!]}
               aria-label={`Show: ${LABELS[source()!]}`}
-              title={LABELS[source()!]}
-              class="flex h-(--thumb) shrink-0 items-center gap-0.5 rounded-sm bg-chrome px-1.5 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media [&_svg]:size-4.5"
+              class="bg-chrome! text-on-media!"
             >
               <Icon of={ICONS[source()!]} />
-              <span
-                aria-hidden="true"
-                class="size-0 border-x-[3px] border-t-[4px] border-x-transparent border-t-current opacity-60"
-              />
-            </button>
+            </Button>
           )}
         />
       </Show>
