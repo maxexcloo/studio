@@ -188,6 +188,7 @@ export function DeckBar(props: {
             <Light to="right" class="-inset-1 bg-(--brand-orange)/40" />
             <NamedAction
               label={props.review ? "Skip" : "Accept"}
+              keys={props.review ? SHORTCUTS.Deck.skip.keys : SHORTCUTS.Deck.accept.keys}
               icon={<Icon of={props.review ? SkipForward : Check} />}
               variant="primary"
               class={ACCEPT}

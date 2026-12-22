@@ -41,7 +41,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
               variant="secondary"
               size="sm"
               disabled={!current().trim()}
-              title={withKeys("Pins the prompt you are writing", SHORTCUTS.Composer.pin.keys)}
+              title={withKeys("Pin Current", SHORTCUTS.Composer.pin.keys)}
               onClick={() => void likePrompt(current().trim(), field())}
             >
               <Icon of={Pin} />

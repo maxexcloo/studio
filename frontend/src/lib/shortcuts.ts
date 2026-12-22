@@ -34,7 +34,7 @@ export const keyName = (key: string) =>
 export const withKeys = (label: string, keys?: string) =>
   keys && !touchOnly ? `${label} (${keyName(keys.split(/(?<=\S) or /)[0]!)})` : label;
 /** A menu row's key hint, left off where there is no keyboard to press it. */
-export const keyHint = (key: string) => (touchOnly ? undefined : key.toUpperCase());
+export const keyHint = (key: string) => (touchOnly ? undefined : keyName(key));
 
 type Key = { keys: string; label: string };
 /** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */

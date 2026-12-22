@@ -23,8 +23,9 @@ export function Button(props: ButtonProps) {
   return (
     <KButton
       aria-label={props.label}
-      title={props.label && withKeys(props.label, props.keys)}
       {...rest}
+      // A title of its own wins; one left undefined keeps the name.
+      title={props.title ?? (props.label && withKeys(props.label, props.keys))}
       class={[
         "button",
         `button--${variant() === "accent" ? "primary" : variant()}`,
