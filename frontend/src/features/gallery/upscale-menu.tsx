@@ -16,9 +16,9 @@ import { resultSize, videoFits } from "./upscale-sizes";
 const edgeLabel = (edge: number) => (edge % 1024 ? `${edge} px` : `${edge / 1024}K`);
 
 /**
- * An item's Upscale menu: a scale or size, then a model that upscales at once; then the original
- * and each upscale, ticking the one shown in the item's place; then Compare and Recreate Upscale on
- * the upscale shown, else the latest.
+ * An item's Upscale menu: a model that upscales at once, or Choose Models… for several; the size
+ * they upscale to; the original and each upscale, ticking the one shown in the item's place; then
+ * Compare and Recreate Upscale on the upscale shown, else the latest.
  */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
   const choices = useItemChoices(),
@@ -27,28 +27,31 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     upscaleNames = useUpscaleNames(),
     show = useShowUpscale();
   const dims = (d: { width: number; height: number }) => `${d.width}×${d.height}`;
-  const sizeItems = (section: string, sizes: [string, string, string?][]): MenuItem[] =>
+  const sizeItems = (sizes: [string, string, string?][]): MenuItem[] =>
     sizes.map(([key, label, hint], i) => ({
-      section: i ? undefined : section,
+      section: i ? undefined : "Size",
       label,
       hint,
       checked: choices.size() === key,
       keepOpen: true,
       onSelect: () => choices.setSize(key),
     }));
-  // An image's scales and the long sides the engine reaches, as "To 2K", each with what it makes.
-  const imageSizes = (m: StoreMedia): MenuItem[] => [
-    ...sizeItems(
-      "Scale",
-      [2, 4].map((scale) => [`${scale}x`, `${scale}×`, dims(resultSize(m, { scale }))]),
-    ),
-    ...sizeItems(
-      "Size",
-      (ready(upscalers)?.find((e) => e.id === choices.engine(false))?.targets ?? [])
+  // An image's scales, then the long sides the engine reaches, as "To 2K", each with what it makes.
+  const imageSizes = (m: StoreMedia): MenuItem[] =>
+    sizeItems([
+      ...[2, 4].map((scale): [string, string, string] => [
+        `${scale}x`,
+        `${scale}×`,
+        dims(resultSize(m, { scale })),
+      ]),
+      ...(ready(upscalers)?.find((e) => e.id === choices.engine(false))?.targets ?? [])
         .filter((t) => t > Math.max(m.width, m.height))
-        .map((t) => [String(t), `To ${edgeLabel(t)}`, dims(resultSize(m, { target: t }))]),
-    ),
-  ];
+        .map((t): [string, string, string] => [
+          String(t),
+          `To ${edgeLabel(t)}`,
+          dims(resultSize(m, { target: t })),
+        ]),
+    ]);
   // A clip's sizes on its upscaler: Largest, then each whole scale that fits, as "2× · 1024×576".
   // Largest is chosen while the remembered size doesn't fit.
   const videoSizes = (m: StoreMedia): MenuItem[] => {
@@ -138,8 +141,8 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>) {
     return [...rows, chooseModels("Upscale", runs)];
   };
   const menu = (m: StoreMedia): MenuItem[] => [
-    ...(m.kind === "video" ? videoSizes(m) : imageSizes(m)),
     ...models(m),
+    ...(m.kind === "video" ? videoSizes(m) : imageSizes(m)),
     ...versions(m),
     ...results(m),
   ];
