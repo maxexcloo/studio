@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { Play, RotateCw, Trash2, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
@@ -7,11 +8,12 @@ import { useDownload, useFiles, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
+import { Icon } from "../../ui/icon";
 import { Progress } from "../../ui/progress";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
-/** A download or upload: its name and state over a progress bar and a detail line, then its actions. */
+/** A download or upload: its name and state over a progress bar and a detail line, then its icon actions, as a job's row has. */
 function TransferRow(props: {
   name: string;
   state: string;
@@ -83,23 +85,33 @@ export function DownloadRow(props: { download: AgentDownload }) {
             when={d().state === "done"}
             fallback={
               <>
-                <Button size="sm" variant="secondary" onClick={again}>
-                  {d().state === "failed" ? "Retry" : "Resume"}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label={d().state === "failed" ? "Retry" : "Resume"}
+                  onClick={again}
+                >
+                  <Icon of={d().state === "failed" ? RotateCw : Play} />
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => stop.mutate(d().id)}>
-                  {d().state === "failed" ? "Clear" : "Discard"}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  label={d().state === "failed" ? "Clear" : "Discard"}
+                  onClick={() => stop.mutate(d().id)}
+                >
+                  <Icon of={d().state === "failed" ? X : Trash2} />
                 </Button>
               </>
             }
           >
-            <Button size="sm" variant="ghost" onClick={() => stop.mutate(d().id)}>
-              Clear
+            <Button size="sm" variant="ghost" label="Clear" onClick={() => stop.mutate(d().id)}>
+              <Icon of={X} />
             </Button>
           </Show>
         }
       >
-        <Button size="sm" variant="secondary" onClick={() => stop.mutate(d().id)}>
-          Stop
+        <Button size="sm" variant="ghost" label="Stop" onClick={() => stop.mutate(d().id)}>
+          <Icon of={X} />
         </Button>
       </Show>
     </TransferRow>
@@ -119,13 +131,13 @@ function UploadRow(props: { upload: Upload }) {
       <Show
         when={u().error}
         fallback={
-          <Button size="sm" variant="secondary" onClick={() => u().stop()}>
-            Stop
+          <Button size="sm" variant="ghost" label="Stop" onClick={() => u().stop()}>
+            <Icon of={X} />
           </Button>
         }
       >
-        <Button size="sm" variant="ghost" onClick={() => clearUpload(u().id)}>
-          Clear
+        <Button size="sm" variant="ghost" label="Clear" onClick={() => clearUpload(u().id)}>
+          <Icon of={X} />
         </Button>
       </Show>
     </TransferRow>
