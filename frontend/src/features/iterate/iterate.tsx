@@ -25,6 +25,7 @@ import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
+import { ABOUT } from "./about";
 import { useDiscard } from "./discard";
 import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
@@ -278,13 +279,13 @@ export default function Iterate() {
     return [
       {
         label: "Continue From Here",
-        description: "Starts a new iterate from this picture.",
+        description: ABOUT.fork,
         icon: <Icon of={GitBranch} />,
         onSelect: () => branch(m),
       },
       {
         label: "Edit Prompt",
-        description: "Runs the prompt as you rewrite it.",
+        description: ABOUT.rewrite,
         icon: <Icon of={Pencil} />,
         onSelect: () => edit(m.prompt),
       },
@@ -292,7 +293,7 @@ export default function Iterate() {
         ? [
             {
               label: "Vary",
-              description: "Makes several takes on one change you describe.",
+              description: ABOUT.vary,
               icon: <Icon of={Shuffle} />,
               onSelect: () => vary(m.prompt),
             },

@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily, group } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
+import { ABOUT } from "../gallery/about";
 import { noop } from "../gallery/actions";
 import { GALLERIES, narrow } from "../gallery/state";
 import { comparisonDraft } from "./draft";
@@ -117,7 +118,7 @@ export function useComparisonMenu() {
         : []),
       {
         label: "Recreate in Composer",
-        description: "Loads the first result into the composer.",
+        description: ABOUT.toComposer,
         icon: icon(Repeat2),
         disabled: !first,
         onSelect: () => {
