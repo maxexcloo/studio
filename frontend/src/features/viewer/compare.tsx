@@ -11,20 +11,18 @@ import { LoadingState, Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
 import { bars } from "./layout";
-import { showSides } from "./strip";
+import { showResults, showSides } from "./strip";
 
 const sides = () => [...document.querySelectorAll<HTMLButtonElement>("[data-side]")];
-const current = () => sides().findIndex((b) => b === document.activeElement || b.ariaCurrent);
 
-/** Moves focus to the neighbouring side; ← and → while the sides show together. */
-const stepSide = (by: number) =>
-  sides()
-    .at(Math.max(0, Math.min(sides().length - 1, current() + by)))
-    ?.focus();
-/** Shows the nth side alone, as a click on it does. */
-const pickSide = (n: number) => sides()[n - 1]?.click();
-/** Shows the focused side, or the current one, alone. */
-const soloSide = () => sides()[current()]?.click();
+/** Picks the nth side, as a click on it does; focus resting on a side follows the pick. */
+const pickSide = (n: number) => {
+  const side = sides()[n];
+  side?.click();
+  if (document.activeElement?.matches("[data-side]")) side?.focus();
+};
+/** Picks the neighbouring side; ← and → while the sides show together. */
+const stepSide = (by: number) => pickSide(sides().findIndex((b) => b.ariaCurrent) + by);
 
 /** The sides' keys: ← →, 1 – 9 and Z while the item has a comparison, else paging by `step`. */
 export const sideShortcuts = (
@@ -42,17 +40,18 @@ export const sideShortcuts = (
   },
   {
     ...SHORTCUTS.Viewer.side,
-    run: (e: KeyboardEvent) => together() && pickSide(Number(e.key)),
+    run: (e: KeyboardEvent) => together() && pickSide(Number(e.key) - 1),
   },
   {
     ...SHORTCUTS.Viewer.sides,
-    run: () => (together() ? soloSide() : offered() && showSides()),
+    run: () => (together() ? showResults() : offered() && showSides()),
   },
 ];
 
 /**
  * The item's comparison over the media: its sides side by side at equal height on desktop, a
- * swipe on phones, each named. Choosing a side opens it alone.
+ * swipe on phones, each named. A click picks a side, which the actions and Details then follow; a
+ * double click shows it alone.
  */
 export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) => void }) {
   const models = useModels();
@@ -78,9 +77,10 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                 type="button"
                 data-side
                 disabled={!s.media}
-                aria-label={`Show ${s.label}`}
+                aria-label={`Pick ${s.label}`}
                 aria-current={s.media?.id === props.item.id ? "true" : undefined}
                 onClick={() => s.media && props.onPick(s.media)}
+                onDblClick={showResults}
                 class="group flex h-full w-full shrink-0 snap-center flex-col gap-1 rounded-lg p-1 text-on-media outline-none focus-visible:ring-2 focus-visible:ring-on-media md:w-auto md:min-w-0 md:flex-1 md:shrink"
               >
                 <span class="self-center truncate rounded-full px-2.5 py-0.5 text-sm font-medium group-aria-[current=true]:bg-on-media/20">

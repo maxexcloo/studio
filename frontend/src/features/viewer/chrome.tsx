@@ -24,7 +24,7 @@ import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
 import { bars, trackBar, VIDEO_CONTROLS } from "./layout";
 import { loadState, zoomed, type zoomShortcuts } from "./slides";
-import { comparing, showResults, Strip } from "./strip";
+import { comparing, Strip } from "./strip";
 import { ZoomControls } from "./zoom";
 
 export const PANEL = 384;
@@ -131,13 +131,7 @@ export function ViewerChrome(props: {
       >
         <Show when={comparing(it())}>
           <div class="absolute inset-y-0 left-0" style={{ right: props.wide ? `${PANEL}px` : 0 }}>
-            <CompareSides
-              item={it()}
-              onPick={(m) => {
-                showResults();
-                props.onPick(m);
-              }}
-            />
+            <CompareSides item={it()} onPick={props.onPick} />
           </div>
         </Show>
         <header
