@@ -67,7 +67,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "archived":{"type":"boolean","description":"list: archived projects instead."}`, `"action"`),
 			Description: "List the user's Dream projects, read one with its brief and limits, or read its results."},
 		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo"), InputSchema: plugin.Schema(`
-"action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read with only the fields to change, or undo its last change."},
+"action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
 `+project+`,
 `+fields, `"action"`),
 			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; or undo its last change."},

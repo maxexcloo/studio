@@ -93,7 +93,7 @@ func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMes
 		return nil, store.ErrForbidden
 	}
 	return map[string]string{"url": s.transferLink(p, "upload", rand.Text(), 15*time.Minute),
-		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body. Once they say it's uploaded, find the item with search, origins upload, newest first, and pass its ID in references."}, nil
+		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body; search with origins upload finds it."}, nil
 }
 
 // uploadPage answers the upload link opened in a browser, without script: a line of what happened

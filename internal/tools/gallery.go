@@ -45,7 +45,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "sort":{"enum":["newest","oldest","starred","shuffle"],"description":"Order; defaults to newest. shuffle takes a seed."},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
-"sets":{"type":"boolean","description":"List the result sets (runs) holding a matching item instead of items, by newest or oldest."},
+"sets":{"type":"boolean","description":"List result sets instead of items."},
 "similar":{"type":"integer","description":"Rank items by how alike they look to this gallery item, closest first; other filters still apply."},
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
