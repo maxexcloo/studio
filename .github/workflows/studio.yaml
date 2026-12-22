@@ -273,9 +273,11 @@ jobs:
             ~/.cache/go-build
             ~/.npm
             ~/go/pkg/mod
+      # A spec that fails then passes on its retry leaves the job green, and its trace is the evidence.
       - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         with:
+          if-no-files-found: ignore
           name: browser-${{ strategy.job-index }}
           path: frontend/test-results/
 
