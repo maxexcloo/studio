@@ -61,8 +61,8 @@ export const zoomSplit = (by: number) => zoomShown?.(by);
 export function Split(props: {
   left: StoreMedia;
   right: StoreMedia;
-  /** Each side's name, shown above it; left out where the screen names the sides itself. */
-  labels?: [left: string, right: string];
+  leftLabel: string;
+  rightLabel: string;
 }) {
   const [at, setAt] = createSignal(0.5);
   const [view, setView] = createSignal<View>({ z: 1, x: 0, y: 0 });
@@ -126,12 +126,10 @@ export function Split(props: {
   const zoomed = () => `translate(${view().x}px, ${view().y}px) scale(${view().z})`;
   return (
     <div class="flex size-full flex-col">
-      <Show when={props.labels}>
-        <div class={[LABEL, "justify-between px-2"]}>
-          <span class="truncate">{props.labels![0]}</span>
-          <span class="truncate">{props.labels![1]}</span>
-        </div>
-      </Show>
+      <div class={[LABEL, "justify-between px-2"]}>
+        <span class="truncate">{props.leftLabel}</span>
+        <span class="truncate">{props.rightLabel}</span>
+      </div>
       <div
         ref={box}
         onWheel={wheel}

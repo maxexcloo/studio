@@ -23,14 +23,18 @@ export function useUpscaleNames() {
     all.some((o) => o.id !== u.id && base(o) === base(u))
       ? `${base(u)} · ${dateTime(u.createdAt)}`
       : base(u);
+  /** An upscale's row in a list of them, in a menu or a dropdown. */
+  const row = (u: StoreUpscale) => ({
+    label: model(u),
+    description: `${size(u)} · ${ago(u.createdAt)}`,
+  });
   const rows = (all: StoreUpscale[], pick: (id: number) => void, picked?: number): MenuItem[] =>
     all.map((u) => ({
-      label: model(u),
-      description: `${size(u)} · ${ago(u.createdAt)}`,
+      ...row(u),
       checked: picked === undefined ? undefined : u.id === picked,
       onSelect: () => pick(u.id),
     }));
-  return { name, rows };
+  return { name, row, rows };
 }
 
 const [shown, setShown] = createSignal<{ original: StoreMedia; upscale: number }>();

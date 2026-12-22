@@ -37,8 +37,12 @@ export default function UpscaleCompareScreen(props: {
   /** Every choice for one side, leaving out the other's. */
   const options = (other: number) =>
     [
-      { value: "0", label: label(0, props.original) },
-      ...all().map((u) => ({ value: String(u.id), label: names.name(u, all()) })),
+      {
+        value: "0",
+        label: "Original",
+        description: `${props.original.width}×${props.original.height}`,
+      },
+      ...all().map((u) => ({ value: String(u.id), ...names.row(u) })),
     ].filter((o) => o.value !== String(other));
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
@@ -94,14 +98,8 @@ export default function UpscaleCompareScreen(props: {
           <Split
             left={media(left(), leftItem)}
             right={media(right(), rightItem)}
-            labels={
-              all().length > 1
-                ? undefined
-                : [
-                    label(left(), media(left(), leftItem)),
-                    label(right(), media(right(), rightItem)),
-                  ]
-            }
+            leftLabel={label(left(), media(left(), leftItem))}
+            rightLabel={label(right(), media(right(), rightItem))}
           />
         </Loading>
       </div>
