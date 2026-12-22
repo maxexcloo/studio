@@ -144,12 +144,18 @@ export const importRedditMedia = (p: RedditPost, index: number) => {
 };
 
 /** Records read by ID, whatever listing they came from. */
-export const useCivitaiSavedModels = (
-  ids: () => number[],
-  enabled = () => true,
-  only: () => Pick<CivitaiModelQuery, "baseModel" | "kind" | "rating"> = () => ({}),
-) =>
+export const useCivitaiSavedModels = (ids: () => number[], enabled = () => true) =>
   useQuery(() => ({
+    ...civitaiQueries.savedModels(ids()),
+    enabled: enabled() && ids().length > 0,
+  }));
+/** The models this Studio has, of the kinds and base models a listing asks for; read without holding the listing. */
+export const useCivitaiOwnedModels = (
+  ids: () => number[],
+  only: () => Pick<CivitaiModelQuery, "baseModel" | "kind" | "rating">,
+  enabled: () => boolean,
+) =>
+  useObserved(() => ({
     ...civitaiQueries.savedModels(ids(), only()),
     enabled: enabled() && ids().length > 0,
   }));

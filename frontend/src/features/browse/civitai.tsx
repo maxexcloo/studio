@@ -17,7 +17,7 @@ import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civit
 import { copy } from "../../lib/clipboard";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
-import { useCivitaiMedia, useCivitaiModels, useCivitaiSavedModels } from "../../queries/browse";
+import { useCivitaiMedia, useCivitaiModels, useCivitaiOwnedModels } from "../../queries/browse";
 import { queryClient, ready } from "../../queries/client";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -192,13 +192,13 @@ export default function Civitai() {
   // The Models landing opens with what this Studio has, of the kinds and base models asked for.
   const landing = () =>
     view.tab === "models" && !view.q && !view.tag && !view.creator && !view.hideOwned;
-  const owned = useCivitaiSavedModels(
+  const owned = useCivitaiOwnedModels(
     () => (mine.owned() ?? []).slice(0, 100),
-    landing,
     () => {
       const { baseModel, kind, rating }: CivitaiModelQuery = modelQuery();
       return { ...(baseModel && { baseModel }), ...(kind && { kind }), ...(rating && { rating }) };
     },
+    landing,
   );
   /** Those models, nothing where the listing takes none, and undefined until they are known. */
   const heading = () => {

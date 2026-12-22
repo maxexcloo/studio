@@ -200,6 +200,7 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
     (list ?? []).map((b) => b.id).sort((a, b) => a - b);
   const modelIds = createMemo(() => ids(saved.all()?.models)),
     mediaIds = createMemo(() => ids(saved.all()?.media));
+  const [refreshing, setRefreshing] = createSignal(false);
   const models = useCivitaiSavedModels(modelIds, on),
     media = useCivitaiSavedMedia(mediaIds, on);
   // The last answer stays up while one saved or removed since is read.
@@ -270,10 +271,13 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
         ...(mediaIds().length ? [media] : []),
       ].find((q) => q.isError),
     refresh: () => {
-      if (modelIds().length) void models.refetch();
-      if (mediaIds().length) void media.refetch();
+      setRefreshing(true);
+      void Promise.allSettled([
+        modelIds().length && models.refetch(),
+        mediaIds().length && media.refetch(),
+      ]).then(() => setRefreshing(false));
     },
-    refreshing: () => models.isRefetching || media.isRefetching,
+    refreshing,
     /** Saved things Civitai no longer lists, or lists above the account's rating. */
     missing: () =>
       (models.isSuccess ? modelIds().length - models.data.length : 0) +
