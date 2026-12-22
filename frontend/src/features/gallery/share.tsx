@@ -185,7 +185,7 @@ async function png(m: StoreMedia) {
   return canvas.convertToBlob({ type: "image/png" });
 }
 
-/** The copy rows (Copy Details, Copy Image, Copy Link, Copy Prompt) and, apart from them, Revoke Links while the item has a link. */
+/** The copy rows (Copy Details, Copy Image, Copy Link, Copy Prompt) and Revoke Links, greyed until the item has a link. */
 export function copyActions() {
   const me = useMe();
   const modelName = useModelName();
@@ -245,20 +245,20 @@ export function copyActions() {
     ];
     return {
       copies,
-      revoke:
-        shares && hasLinks(m.id)
-          ? {
-              id: "revoke-links",
-              label: "Revoke Links",
-              icon: <Icon of={Link2Off} />,
-              danger: true,
-              onSelect: () =>
-                void revokeShares(m.id).then(
-                  () => toast.success("Links revoked."),
-                  () => toast.error("Couldn't revoke the links."),
-                ),
-            }
-          : undefined,
+      revoke: shares
+        ? {
+            id: "revoke-links",
+            label: "Revoke Links",
+            icon: <Icon of={Link2Off} />,
+            danger: true,
+            disabled: !hasLinks(m.id),
+            onSelect: () =>
+              void revokeShares(m.id).then(
+                () => toast.success("Links revoked."),
+                () => toast.error("Couldn't revoke the links."),
+              ),
+          }
+        : undefined,
     };
   };
 }
