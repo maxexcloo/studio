@@ -106,7 +106,7 @@ func noTemps(t *testing.T, dirs ...string) {
 	t.Helper()
 	for _, dir := range dirs {
 		filepath.WalkDir(dir, func(p string, _ os.DirEntry, _ error) error {
-			if strings.HasSuffix(p, tempSuffix) {
+			if strings.HasSuffix(p, tempSuffix) || strings.HasSuffix(p, uploadSuffix) {
 				t.Errorf("temp file left behind: %s", p)
 			}
 			return nil
@@ -345,5 +345,41 @@ func TestKeyRequired(t *testing.T) {
 	var refusal *Error
 	if _, err := f.client.List(t.Context()); !errors.As(err, &refusal) || refusal.Status != 401 {
 		t.Fatalf("expected a refusal, got %v", err)
+	}
+}
+
+func TestResume(t *testing.T) {
+	var ranges []string
+	honour := true
+	source := func(w http.ResponseWriter, r *http.Request) {
+		ranges = append(ranges, r.Header.Get("Range"))
+		switch {
+		case len(ranges) == 1:
+			// Promise the whole file, send part of it and drop the connection.
+			w.Header().Set("Content-Length", "23")
+			w.Write([]byte(content[:10]))
+		case r.Header.Get("Range") == "bytes=10-" && honour:
+			w.Header().Set("Content-Range", "bytes 10-22/23")
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write([]byte(content[10:]))
+		default:
+			w.Write([]byte(content))
+		}
+	}
+	for _, supported := range []bool{true, false} {
+		ranges, honour = nil, supported
+		f := newFixture(t, 1<<20, huggingFace(t, content, checksum(content)), source)
+		r := Request{URL: f.civitai.URL + "/file", Directory: "loras", Name: "resumed.safetensors", SHA256: checksum(content)}
+		if d := finished(t, f, r); d.State != Failed {
+			t.Fatalf("expected an interrupted download, got %+v", d)
+		}
+		d := finished(t, f, r)
+		if d.State != Done || !d.Verified || d.Received != 23 || ranges[1] != "bytes=10-" {
+			t.Fatalf("range support %v: unexpected download %+v after requests %q", supported, d, ranges)
+		}
+		if data, err := os.ReadFile(filepath.Join(f.loras, "resumed.safetensors")); err != nil || string(data) != content {
+			t.Fatalf("range support %v: file not written: %v %q", supported, err, data)
+		}
+		noTemps(t, f.loras)
 	}
 }

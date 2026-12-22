@@ -79,8 +79,11 @@ const MaxBytes = 256 << 30
 const (
 	running = 2
 	// kept bounds how many finished downloads stay listed.
-	kept       = 50
-	tempSuffix = ".studio-download"
+	kept         = 50
+	tempSuffix   = ".studio-download"
+	uploadSuffix = ".studio-upload"
+	// stale is how long a partly downloaded file waits to be resumed.
+	stale = 7 * 24 * time.Hour
 )
 
 type Server struct {
@@ -107,8 +110,8 @@ type download struct {
 	changed chan struct{}
 }
 
-// New opens the directories and removes temp files a previous run left. Downloads stop when ctx
-// ends.
+// New opens the directories and removes upload temp files a previous run left, and download temp
+// files too stale to resume. Downloads stop when ctx ends.
 func New(ctx context.Context, cfg Config) (*Server, error) {
 	s := &Server{cfg: cfg, roots: map[string]*os.Root{}, ctx: ctx, slots: make(chan struct{}, running),
 		interval: time.Second, stall: 2 * time.Minute, downloads: map[string]*download{}}
@@ -120,10 +123,18 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 		}
 		s.roots[name] = root
 		err = fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
-			if err == nil && entry.Type().IsRegular() && strings.HasSuffix(p, tempSuffix) {
-				err = root.Remove(p)
+			if err != nil || !entry.Type().IsRegular() {
+				return err
 			}
-			return err
+			remove := strings.HasSuffix(p, uploadSuffix)
+			if strings.HasSuffix(p, tempSuffix) {
+				info, err := entry.Info()
+				remove = err != nil || time.Since(info.ModTime()) > stale
+			}
+			if remove {
+				return root.Remove(p)
+			}
+			return nil
 		})
 		if err != nil {
 			return nil, err
