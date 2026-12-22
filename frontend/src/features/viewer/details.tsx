@@ -153,12 +153,16 @@ function Body(props: { item: StoreMedia }) {
       <Show when={titled() || props.item.notes || props.item.caption || props.item.tags?.length}>
         <section class="py-2">
           <Show when={titled()}>
-            <div class="flex items-start justify-between gap-2">
-              <p class="line-clamp-2 min-h-lh py-1 text-base font-medium" title={props.item.title}>
+            <div class="flex min-h-11 items-start justify-between gap-2">
+              <p class="mt-2.5 line-clamp-2 text-base font-medium" title={props.item.title}>
                 {props.item.title}
               </p>
               <Show when={props.item.title}>
-                <CopyButton text={props.item.title} label="Copy Title" class="-mr-2" />
+                <CopyButton
+                  text={props.item.title}
+                  label="Copy Title"
+                  class="mt-1 -mr-2 md:mt-1.5"
+                />
               </Show>
             </div>
           </Show>
