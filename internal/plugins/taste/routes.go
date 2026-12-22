@@ -173,6 +173,8 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		reply, err := s.Radiance.Chat(ctx, input.Model, messages, nil, nil)
 		return reply.Content, err
 	}
+	// An idea naming what they never include is dropped, unless their own prompt names it.
+	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return Mentions(input.Prompt, e) })
 	var kept []promptIdea
 	_, err = radiance.Write(ctx, messages, ask, func(parsed *struct{ Ideas []promptIdea }) string {
 		kept = []promptIdea{}
@@ -184,7 +186,8 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 				Prompt: strings.TrimSpace(idea.Prompt),
 			}
 			key := prompts.MenuKey(idea.Label)
-			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] {
+			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] ||
+				slices.ContainsFunc(never, func(e string) bool { return Mentions(idea.Prompt, e) }) {
 				continue
 			}
 			seen[key] = true
