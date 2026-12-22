@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -197,8 +198,18 @@ func (r *Reporter) Resubmit() (bool, error) {
 	return r.queue.db.ClaimResubmit(context.WithoutCancel(r.queue.ctx), id)
 }
 
+// Save stores a result, a PNG with its prompt and settings written into it as other tools read them.
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 	r.run.hear()
+	if input.Record.MIME == "image/png" && input.Record.Prompt != "" {
+		input.Body = media.WithParameters(input.Body, media.Parameters(input.Record, func(kind, id string) string {
+			// A cloud model is named from its ID, as the Library names it once an item holds it.
+			if kind == "model" && strings.HasPrefix(id, radiance.CloudFamily+"-") {
+				return radiance.CloudModelName(id)
+			}
+			return r.queue.db.LibraryName(ctx, kind, id)
+		}))
+	}
 	return r.batch.Add(ctx, input)
 }
 

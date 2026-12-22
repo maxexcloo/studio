@@ -14,9 +14,12 @@ export const shown = (m: StoreMedia) =>
     : { id: m.id, width: m.width, height: m.height };
 export const fileUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", params(m));
-/** The picture sized for the screen; videos and GIFs get their original. Zoom, download and share use `fileUrl`. */
+/** The picture sized for the screen; videos and GIFs get their original. Zoom and download use `fileUrl`. */
 export const displayUrl = (m: Pick<StoreMedia, "id">) =>
   api.url("GET /api/media/{id}/file", { ...params(m), query: { size: "display" } });
+/** The file without the prompt and settings written into it, for what leaves Studio by a share or a copy. */
+export const cleanFileUrl = (m: Pick<StoreMedia, "id">) =>
+  api.url("GET /api/media/{id}/file", { ...params(m), query: { size: "clean" } });
 /** The still a video or audio item shows before it plays: a video's first frame, audio's thumbnail. */
 export const posterUrl = (m: Pick<StoreMedia, "id" | "kind">) =>
   m.kind === "audio"
