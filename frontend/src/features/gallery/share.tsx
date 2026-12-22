@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
 import { fileUrl, shown } from "../../api/media";
-import type { StoreMedia } from "../../api/types.gen";
+import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
 import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
@@ -32,22 +32,30 @@ export const download = async (m: StoreMedia) =>
       `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`,
   );
 
-/** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
-export function downloadAll(list: StoreMedia[]) {
-  if (list.length === 1) return download(list[0]);
-  for (let i = 0; i < list.length; i += MAX_SELECTION)
+/**
+ * One item downloads as itself; several, as a ZIP Studio streams, upscales in place. A selection
+ * reaching past the loaded items is given as the bulk actions take it and saves as one archive;
+ * IDs past what a request may name save a hundred an archive.
+ */
+export function downloadAll(
+  list: StoreMedia[],
+  chosen: HttpapiMediaSelectionInput = { ids: list.map((m) => m.id) },
+) {
+  const ids = chosen.ids ?? [];
+  if (!chosen.query && ids.length === 1 && list[0]) return download(list[0]);
+  const zip = (query: { ids?: string; query?: string; upTo?: string; except?: string }) =>
     save(
-      api.url("GET /api/gallery/export", {
-        query: {
-          ids: list
-            .slice(i, i + MAX_SELECTION)
-            .map((m) => m.id)
-            .join(","),
-          upscaled: "true",
-        },
-      }),
+      api.url("GET /api/gallery/export", { query: { ...query, upscaled: "true" } }),
       "Studio Export.zip",
     );
+  if (chosen.query)
+    return zip({
+      query: chosen.query,
+      ...(chosen.upTo && { upTo: String(chosen.upTo) }),
+      ...(chosen.except?.length && { except: chosen.except.join(",") }),
+    });
+  for (let i = 0; i < ids.length; i += MAX_SELECTION)
+    zip({ ids: ids.slice(i, i + MAX_SELECTION).join(",") });
 }
 const MAX_SELECTION = 100;
 

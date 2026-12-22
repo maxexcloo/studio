@@ -8,6 +8,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
 import { askText, chooseModels } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
+import { addItemReference, referenceFailed } from "../composer/draft";
 import type { useItemActions } from "./actions";
 import { noop } from "./item-jobs";
 import { selection, setSelection } from "./selection-state";
@@ -54,14 +55,32 @@ export const animateItems = (sel: Applied): MenuItem[] =>
     .animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep })
     .filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
-export const editItems = (sel: Applied): MenuItem[] =>
+/** Edit's choices, each run on every selected image; Reference in Composer takes them all at once. */
+export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] =>
   applied(
     sel,
     (m) => sel.actions.menus.edit(m, false),
     (i) => i.checked !== undefined || !!i.section?.includes("Model"),
-  ).filter(
-    (i) => !i.label.includes("Composer") && i.label !== "Custom…" && i.label !== "Paint Mask…",
-  );
+  )
+    .filter(
+      (i) =>
+        i.label === REFERENCE ||
+        (!i.label.includes("Composer") && i.label !== "Custom…" && i.label !== "Paint Mask…"),
+    )
+    .map((i) => (i.label === REFERENCE ? { ...i, onSelect: () => reference(sel) } : i));
+const REFERENCE = "Reference in Composer";
+
+/** Opens the composer once and adds each selected image as a reference, in order. */
+export function useReferenceSelected() {
+  const navigate = useNavigate();
+  return (sel: Applied) => {
+    void (async () => {
+      for (const m of sel.picked) await addItemReference(m);
+    })().catch(referenceFailed);
+    sel.keep([]);
+    navigate("/create");
+  };
+}
 
 export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
   { label: "2×", onSelect: each((m) => actions.upscale(m, { scale: 2 })) },

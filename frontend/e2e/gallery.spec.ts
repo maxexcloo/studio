@@ -212,6 +212,8 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
   await expect(bar).toContainText("3 Selected");
+  // The item past the loaded page is read, so the actions that run on each item stay.
+  await expect(bar.getByRole("button", { name: "Recreate", exact: true })).toBeVisible();
   const starred = page.waitForRequest(
     (sent) => sent.method() === "POST" && new URL(sent.url()).pathname === "/api/media/bulk",
   );
@@ -256,16 +258,20 @@ test("Select All's Like reaches every match, past what one request may name @sha
     .toBe(101);
 });
 
-test("Select All downloads every matching item as one ZIP @shared", async ({ page, request }) => {
+test("Select All downloads every matching item as one ZIP, loaded or not @shared", async ({
+  page,
+  request,
+}) => {
   const prompt = unique("An exported pebble");
-  await generate(request, { prompt, count: 2 });
+  await generate(request, { prompt, count: 3 });
+  await onePage(page);
   await open(page, "/images");
   await searchGallery(page, prompt);
   await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
-  await expect(bar).toContainText("2 Selected");
+  await expect(bar).toContainText("3 Selected");
   const download = page.waitForEvent("download");
   await bar.getByRole("button", { name: "Download", exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Export\.zip$/);

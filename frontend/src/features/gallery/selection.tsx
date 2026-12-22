@@ -17,6 +17,7 @@ import { For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import { useItems } from "../../queries/media";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -34,6 +35,7 @@ import {
   upscaleItems,
   useCollectionItems,
   useCompareSelected,
+  useReferenceSelected,
 } from "./selection-menus";
 import { chosen, selection, setSelecting, setSelection, setSelectionMenu } from "./selection-state";
 import { downloadAll, shareItem } from "./share";
@@ -48,8 +50,18 @@ const icon = (of: IconNode) => <Icon of={of} />;
 export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
   const { media, run, remove } = useBulkRun(() => props.kind);
-  const picked = () => props.items.filter((m) => selection(props.kind).has(m.id));
-  // What runs on each item, rather than on Studio, needs them all loaded; Select All may reach past.
+  // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
+  // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
+  const beyond = () => {
+    const have = new Set(props.items.map((m) => m.id));
+    const ids = [...selection(props.kind)].filter((id) => !have.has(id));
+    return ids.length <= 100 ? ids : [];
+  };
+  const read = useItems(beyond);
+  const picked = () =>
+    [...props.items, ...(read.isSuccess ? (read.data ?? []) : [])].filter((m) =>
+      selection(props.kind).has(m.id),
+    );
   const loaded = () => picked().length === selection(props.kind).size;
   const keep = (failed: number[]) => setSelection(props.kind, failed);
   const each = (fn: (m: StoreMedia) => void) => () => {
@@ -61,6 +73,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
   const collectionItems = useCollectionItems();
   const compareSelected = useCompareSelected();
+  const referenceSelected = useReferenceSelected();
   const sel = () => ({ picked: picked(), actions, keep });
   const like = () => (all("star") ? "Undo Like" : "Like"),
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
@@ -77,7 +90,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
               ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
               : []),
             ...(props.kind === "image"
-              ? [{ label: "Edit", icon: icon(Pencil), items: editItems(sel()) }]
+              ? [{ label: "Edit", icon: icon(Pencil), items: editItems(sel(), referenceSelected) }]
               : []),
             { label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) },
             { label: "Upscale", icon: icon(Maximize2), items: upscaleItems(each, actions) },
@@ -86,19 +99,17 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       { label: like(), icon: icon(LIKE), onSelect: rate("star") },
       { label: dislike(), icon: icon(DISLIKE), onSelect: rate("hide") },
     ],
-    share: !loaded()
-      ? []
-      : [
-          {
-            label: "Download",
-            icon: icon(Download),
-            onSelect: () => {
-              downloadAll(picked());
-              keep([]);
-            },
-          },
-          ...shareItem(picked, keep),
-        ],
+    share: [
+      {
+        label: "Download",
+        icon: icon(Download),
+        onSelect: () => {
+          downloadAll(picked(), chosen(props.kind));
+          keep([]);
+        },
+      },
+      ...(loaded() ? shareItem(picked, keep) : []),
+    ],
     record: [
       {
         label: "Add to Collection",
