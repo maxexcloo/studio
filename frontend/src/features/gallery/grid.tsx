@@ -260,14 +260,17 @@ export function Grid(props: GridProps) {
       s.scrollTo({ top: Math.max(0, top + height / 2 + margin() - seen / 2), behavior: "instant" });
     return true;
   };
-  // Follows a tile, then focuses it once it is rendered.
+  // Follows a tile, then focuses it once it is rendered. A repeated reveal replaces the one waiting,
+  // so the tile takes focus once and never back from where it has since moved.
+  let focusing = 0;
   const reveal = (id: number) => {
     if (!follow(id)) return false;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
+    cancelAnimationFrame(focusing);
+    focusing = requestAnimationFrame(() => {
+      focusing = requestAnimationFrame(() =>
         grid.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true }),
-      ),
-    );
+      );
+    });
     return true;
   };
   createEffect(
