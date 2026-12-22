@@ -228,7 +228,8 @@ export function Composer(props: {
           class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
         />
         <div class="flex items-center gap-1.5 p-1">
-          <Loading fallback={null}>
+          {/* The gap holds the chip's place, so the buttons after it don't move as it loads. */}
+          <Loading fallback={<span class="flex-1" />}>
             <ChatModelChip
               model={model()}
               disabled={replying()}
