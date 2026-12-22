@@ -1,10 +1,12 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -36,21 +38,82 @@ func (l library) tools() map[string]plugin.Tool {
 `+queryField+`,
 "id":{"type":"string","description":"Read one record with its version history."}`, `"kind"`)
 	}
-	return map[string]plugin.Tool{
+	tools := map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds),
 			Description: "Search Studio Library or read one record with its history: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","delete","revert"`, "save or delete a record at the version you read, or restore an older version.")+`,
+			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","duplicates","merge","export"`, "save, patch or delete a record at the version you read; revert restores an older version; duplicates lists models sharing a name and merge folds sources into the record; export links a collection's records as a file.")+`,
 "kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
-"from":{"type":"integer","description":"revert: the older version to restore."}`, `"action"`),
-			Description: "Change Library records for everyone. Only when the user asks, after reading the record."},
+"from":{"type":"integer","description":"revert: the older version to restore."},
+"sources":{"type":"array","maxItems":20,"description":"merge: the duplicates to fold in.","items":{"type":"object","additionalProperties":false,"properties":{`+recordID+`,`+recordVersion+`},"required":["id","version"]}}`, `"action"`),
+			Description: "Change Library records for everyone. Only when the user asks, after reading the record. patch merges data into the record's (null removes a key) and returns what changed."},
 		"loras": {Title: "LoRAs", Call: l.lorasTool, InputSchema: plugin.Schema(readAction(`"list","info"`, "list a model's LoRAs or read one.")+`,
 "model":{"type":"string","description":"list and info: the generation model."},
 "name":{"type":"string","description":"info: the LoRA."}`, `"action"`),
 			Description: "List the LoRAs a model can use or read one."},
 	}
+	// Model and LoRA files are managed only where Studio runs beside Radiance's files.
+	if l.Agent != nil {
+		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, MCPOnly: true, Call: l.filesTool,
+			InputSchema: plugin.Schema(readAction(`"list","download","cancel"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download.")+`,
+`+queryField+`,
+"url":{"type":"string","description":"download: an HTTPS link, such as a Hugging Face or Civitai file's."},
+"directory":{"enum":["loras","models"],"description":"download: where the file goes."},
+"name":{"type":"string","description":"download: the file's name, when the link doesn't end in one."},
+"sha256":{"type":"string","description":"download: the checksum its source publishes."},
+"id":{"type":"string","description":"cancel: the download."}`, `"action"`),
+			Description: "Install model and LoRA files and follow their downloads. Only when the user asks; never poll."}
+	}
+	return tools
+}
+
+func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action    string `json:"action"`
+		Query     string `json:"query"`
+		URL       string `json:"url"`
+		Directory string `json:"directory"`
+		Name      string `json:"name"`
+		SHA256    string `json:"sha256"`
+		ID        string `json:"id"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	switch args.Action {
+	case "list":
+		listed, err := plugin.Invoke(ctx, l.files, a, http.MethodGet, "/", nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		encoded, err := json.Marshal(listed)
+		if err != nil {
+			return nil, err
+		}
+		var listing fileListing
+		if err := json.Unmarshal(encoded, &listing); err != nil {
+			return nil, err
+		}
+		// Every file would flood the reply, so only the ones asked for are listed.
+		query := strings.ToLower(strings.TrimSpace(args.Query))
+		files := []listedFile{}
+		for _, file := range listing.Files {
+			if query != "" && strings.Contains(strings.ToLower(file.Name), query) {
+				file.Metadata = nil
+				files = append(files, file)
+			}
+		}
+		listing.Files = files
+		return listing, nil
+	case "download":
+		return plugin.Invoke(ctx, l.addFile, a, http.MethodPost, "/", nil,
+			map[string]string{"url": args.URL, "directory": args.Directory, "name": args.Name, "sha256": args.SHA256})
+	case "cancel":
+		return plugin.Invoke(ctx, l.cancelDownload, a, http.MethodDelete, "/", map[string]string{"id": args.ID}, nil)
+	}
+	return nil, plugin.ToolError{Message: "Choose list, download or cancel"}
 }
 
 type recordArgs struct {
@@ -64,6 +127,7 @@ type recordArgs struct {
 	Version     int64           `json:"version"`
 	Uncensored  bool            `json:"uncensored"`
 	From        int64           `json:"from"`
+	Sources     []mergeEntry    `json:"sources"`
 }
 
 // tool reads a record tool's arguments. A tool limited to one action implies it; nil allows any.
@@ -122,12 +186,118 @@ func (l library) record(ctx context.Context, a store.Account, kind string, args 
 }
 
 func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (any, error) {
+	kind := map[string]string{"kind": args.Kind}
 	switch args.Action {
+	case "patch":
+		return l.patch(ctx, a, args)
+	case "duplicates":
+		return plugin.Invoke(ctx, l.duplicates, a, http.MethodGet, "/", kind, nil)
+	case "merge":
+		return plugin.Invoke(ctx, l.merge, a, http.MethodPost, "/", kind,
+			map[string]any{"target": mergeEntry{ID: args.ID, Version: args.Version}, "sources": args.Sources})
+	case "export":
+		if _, ok := l.scope(args.Kind, a); !ok {
+			return nil, store.ErrForbidden
+		}
+		// An MCP client receives this as a link it can open without signing in.
+		return map[string]string{"file": exportPath + args.Kind}, nil
 	case "revert":
 		return plugin.Invoke(ctx, l.revert, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID},
 			map[string]int64{"version": args.Version, "from": args.From})
 	}
 	return l.record(ctx, a, args.Kind, args)
+}
+
+// exportPath is where a collection's export is served, before its kind.
+const exportPath = "/api/plugins/library/export/"
+
+// patch merges changes into a record's data, as a JSON merge patch, and saves it at the version
+// read, answering with the saved record and what changed.
+func (l library) patch(ctx context.Context, a store.Account, args recordArgs) (any, error) {
+	values := map[string]string{"kind": args.Kind, "id": args.ID}
+	read, err := plugin.Invoke(ctx, l.item, a, http.MethodGet, "/", values, nil)
+	if err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(read)
+	if err != nil {
+		return nil, err
+	}
+	var current Entry
+	if err := json.Unmarshal(encoded, &current); err != nil {
+		return nil, err
+	}
+	var before, changes any
+	if err := json.Unmarshal(current.Data, &before); err != nil {
+		return nil, err
+	}
+	if len(args.Data) > 0 {
+		if err := json.Unmarshal(args.Data, &changes); err != nil {
+			return nil, err
+		}
+	}
+	after := before
+	if changes != nil {
+		after = mergePatch(before, changes)
+	}
+	data, err := json.Marshal(after)
+	if err != nil {
+		return nil, err
+	}
+	saved, err := plugin.Invoke(ctx, l.item, a, http.MethodPut, "/", values, Entry{Name: cmp.Or(args.Name, current.Name),
+		Description: cmp.Or(args.Description, current.Description), Data: data, Uncensored: current.Uncensored, Version: args.Version})
+	if err != nil {
+		return nil, err
+	}
+	was, now := map[string]string{}, map[string]string{}
+	flatten("", before, was)
+	flatten("", after, now)
+	diff := []string{}
+	for _, key := range slices.Sorted(maps.Keys(was)) {
+		if now[key] != was[key] {
+			diff = append(diff, "- "+key+": "+was[key])
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(now)) {
+		if now[key] != was[key] {
+			diff = append(diff, "+ "+key+": "+now[key])
+		}
+	}
+	return map[string]any{"record": saved, "diff": diff}, nil
+}
+
+// mergePatch applies a JSON merge patch (RFC 7386): objects merge key by key, null removes a key
+// and any other value replaces what was there.
+func mergePatch(target, patch any) any {
+	changes, ok := patch.(map[string]any)
+	if !ok {
+		return patch
+	}
+	merged := map[string]any{}
+	if current, ok := target.(map[string]any); ok {
+		maps.Copy(merged, current)
+	}
+	for key, value := range changes {
+		if value == nil {
+			delete(merged, key)
+		} else {
+			merged[key] = mergePatch(merged[key], value)
+		}
+	}
+	return merged
+}
+
+// flatten lists a JSON value's leaves by dotted path, each as JSON.
+func flatten(path string, value any, out map[string]string) {
+	object, ok := value.(map[string]any)
+	if !ok || len(object) == 0 {
+		leaf, _ := json.Marshal(value)
+		out[path] = string(leaf)
+		return
+	}
+	for key, child := range object {
+		flatten(strings.TrimPrefix(path+"."+key, "."), child, out)
+	}
 }
 
 func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

@@ -87,6 +87,22 @@ func (s *service) export(w http.ResponseWriter, r *http.Request) {
 	s.Media.Export(r.Context(), w, "Studio Export", media.Items(items))
 }
 
+// libraryExport serves a Library collection's records to the account whose token signed the link.
+func (s *service) libraryExport(w http.ResponseWriter, r *http.Request) {
+	kind := r.URL.Query().Get("object")
+	id, _, ok := s.verifyTransfer(w, r, "library", kind)
+	if !ok {
+		return
+	}
+	account, err := s.Store.EnabledAccount(r.Context(), id)
+	if err != nil || s.Library.Export == nil {
+		http.NotFound(w, r)
+		return
+	}
+	r.SetPathValue("kind", kind)
+	s.Library.Export(w, r, account)
+}
+
 func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
 	p, ok := ctx.Value(authKey{}).(principal)
 	if !ok || p.account.ID != a.ID {
