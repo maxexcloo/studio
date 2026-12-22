@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -189,6 +190,11 @@ func TestMakeDisplaysAhead(t *testing.T) {
 	if file, err := files.Display(ctx, plays); !errors.Is(err, ErrNoDisplay) {
 		file.Close()
 		t.Fatalf("a video that plays as it is has a playback copy: %v", err)
+	}
+	// The next start leaves it out rather than probing it again.
+	stored, err := db.MediaBefore(ctx, math.MaxInt64, 10)
+	if err != nil || len(stored) != 4 || slices.ContainsFunc(stored, func(item store.Media) bool { return item.ID == plays.ID }) {
+		t.Fatalf("stored media to make display copies of: %v %v", stored, err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
