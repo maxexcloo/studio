@@ -64,8 +64,6 @@ const HOMES: Record<string, string> = {
   agent: "workers",
   background: "upkeep",
   gallery: "upkeep",
-  "plugins.civitai": "browse",
-  "plugins.reddit": "browse",
   radiance: "workers",
 };
 /** The section a setting shows in: model choices in Models, a plugin's only while it runs. */
@@ -76,7 +74,7 @@ function usePlace() {
     if (block === "plugins" && field === "enabled") return "configuration";
     if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
     if (s.options?.startsWith("models:")) return "models";
-    return HOMES[block === "plugins" ? `plugins.${plugin}` : block] ?? "configuration";
+    return HOMES[block] ?? "configuration";
   };
 }
 
@@ -101,9 +99,6 @@ export default function Configuration() {
     </>
   );
 }
-
-/** Browse: the settings of Civitai and Reddit, whichever run. */
-export const Browse = () => <Placed section="browse" />;
 
 /** The settings that show in a section, under a heading for each block. */
 export function Placed(props: {

@@ -3,7 +3,6 @@ import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { api } from "../../../api/client";
 import { firstLine, recordLine } from "../../../lib/record-line";
 import { touchOnly } from "../../../lib/viewport";
-import { useForgetRecent, usePromptCount } from "../../../queries/composer";
 import {
   changePassword,
   changeUsername,
@@ -33,8 +32,6 @@ export default function Account() {
   const save = useSavePreferences();
   const enhance = useEnhance();
   const uncensored = useSetUncensored();
-  const recent = usePromptCount();
-  const forget = useForgetRecent();
   const reset = useResetPreferences();
   const [changing, setChanging] = createSignal(false);
   const [renaming, setRenaming] = createSignal(false);
@@ -65,30 +62,11 @@ export default function Account() {
           </Row>
         </Show>
         <SwitchRow
-          label="Keep Recent Prompts"
-          hint="Offer your recent prompts in the composer."
+          label="Recent Prompts"
+          hint="Keep your prompts for the composer's Recent, where Clear All forgets them."
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
         />
-        <Row label="Recent Prompts" hint="How many are kept. Clearing leaves pinned ones.">
-          <span class="text-sm text-muted tabular-nums">{recent.data?.count}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!recent.data?.count}
-            onClick={() =>
-              confirmAction({
-                title: "Clear Recent Prompts",
-                action: "Clear All",
-                body: "Your recent prompts are forgotten. Pinned ones stay.",
-                danger: true,
-                run: () => forget.mutate(),
-              })
-            }
-          >
-            Clear All
-          </Button>
-        </Row>
         <Show when={!touchOnly}>
           <SwitchRow
             label="Enter to Generate"

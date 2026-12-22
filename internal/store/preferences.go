@@ -359,13 +359,6 @@ func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
 	return s.write.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-// PromptCount counts the account's recent prompts and negative prompts that Clear would forget.
-func (s *Store) PromptCount(ctx context.Context, account int64) (int, error) {
-	var n int
-	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM prompt_history WHERE account_id=? AND pinned=0`, account).Scan(&n)
-	return n, err
-}
-
 func (s *Store) ClearPrompts(ctx context.Context, account int64, field string) error {
 	_, err := s.write.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND pinned=0`, account, field)
 	return err
