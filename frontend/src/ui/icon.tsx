@@ -20,6 +20,9 @@ function shapes(of: IconNode) {
 
 /** A Lucide icon from the framework-free `lucide` package (lucide-solid supports Solid 1 only). */
 export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
+  // Kept while `of` recomputes to the same icon, as on each key typed, rather than cloned again.
+  let of: IconNode | undefined,
+    drawn: Element[] = [];
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -32,7 +35,7 @@ export function Icon(props: { of: IconNode; class?: JSX.ClassValue }) {
       aria-hidden="true"
       class={["icon", props.class]}
     >
-      {shapes(props.of)}
+      {of === props.of ? drawn : (drawn = shapes((of = props.of)))}
     </svg>
   );
 }
