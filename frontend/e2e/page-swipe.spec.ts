@@ -25,9 +25,13 @@ const across = (page: Page, name: string) =>
 const tall = (page: Page) =>
   page.addStyleTag({ content: ".page-view > * { min-height: 3000px !important }" });
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
-/** Nothing a swipe sets stays behind it. */
+/** Nothing a swipe sets stays on the shown page, and the pages drawn beside it wait out of view. */
 const clean = (page: Page) =>
-  expect(page.locator('[data-peek], [data-slide], .page-view[style*="translate"]')).toHaveCount(0);
+  expect(
+    page.locator(
+      '.page-view:not([inert]):is([data-peek], [data-slide]), .page-view[style*="translate"]',
+    ),
+  ).toHaveCount(0);
 
 test.beforeEach(({ page }) => {
   test.skip(!isPhone(page), "Swipes between pages are a touch screen's");
