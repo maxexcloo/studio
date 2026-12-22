@@ -7,6 +7,7 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { away } from "../../queries/events";
 import { lastCreated } from "../../queries/media";
 import { browsing } from "../browse/open";
@@ -106,7 +107,10 @@ export function useReadyNotice() {
     if (!m || document.hidden || m.hidden || m.origin !== "composer" || m.originRef) return;
     if (!(m.kind in READY) || browsing()) return;
     const kind = m.kind as Kind;
-    if (location.pathname === GALLERIES[kind]) return;
+    // The desktop composer stays docked over its page, so a gallery under it shows the result itself.
+    const shown =
+      desktop() && location.pathname.startsWith("/create") ? `/${page()}` : location.pathname;
+    if (shown === GALLERIES[kind]) return;
     tell(READY[kind], [{ ...m, kind }]);
   });
 }
