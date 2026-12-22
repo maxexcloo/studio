@@ -447,7 +447,9 @@ function Pending(props: { job: StoreJob; index: number }) {
         data-job={props.job.status === "cancelled" ? undefined : props.job.id}
         aria-label={`${statusLabel(props.job)} · Show in Activity`}
         title="Show in Activity"
-        class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        // Out of view its sheen, glow and spinner rest: a run's tiles each animate, and every one
+        // still in the thread restyled on each frame of a scroll.
+        class="absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default text-left text-xs outline-none [content-visibility:auto] focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Show when={active()}>
           {/* The status holds the spinner. */}
