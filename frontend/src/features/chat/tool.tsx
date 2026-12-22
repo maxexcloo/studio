@@ -21,7 +21,7 @@ import type { useItemActions } from "../gallery/actions";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Results, useJobs } from "./results";
-import { toolArguments, toolOutcome, toolSummary, toolTitle } from "./tools";
+import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
 
 type SharedActions = ReturnType<typeof useItemActions>;
 
@@ -62,7 +62,7 @@ export function Tool(props: {
     const n = found().length;
     return n ? `${n}${outcome().more ? "+" : ""} ${n === 1 ? "Item" : "Items"}` : "";
   };
-  const args = createMemo(() => (open() ? toolArguments(props.arguments) : []));
+  const asked = createMemo(() => (open() ? toolLine(props.arguments) : ""));
   const read = createMemo(() => (open() && lookup() ? toolSummary(props.result) : []));
   // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
   const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
@@ -121,7 +121,9 @@ export function Tool(props: {
             </>
           }
         >
-          <Lines lines={args()} />
+          <Show when={asked()}>
+            <p class="text-xs break-words text-muted">{asked()}</p>
+          </Show>
           <Show when={read().length}>
             <div class="space-y-0.5">
               <p class="text-xs font-medium text-muted">Found</p>
@@ -224,9 +226,11 @@ export function Tools(props: {
             quiet
             extra={<span class="shrink-0 tabular-nums">×{run().calls.length}</span>}
           >
-            <For each={run().calls} keyed={(call) => call.id}>
-              {one}
-            </For>
+            <div class="space-y-2 pl-6">
+              <For each={run().calls} keyed={(call) => call.id}>
+                {one}
+              </For>
+            </div>
           </Fold>
         </Show>
       )}
@@ -276,7 +280,7 @@ function Fold(props: {
         />
       </summary>
       <Show when={open()}>
-        <div class="space-y-2 pt-2 pl-6">{props.children}</div>
+        <div class="space-y-2 pt-2">{props.children}</div>
       </Show>
     </details>
   );
