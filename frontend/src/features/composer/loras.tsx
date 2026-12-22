@@ -105,6 +105,7 @@ export function LorasChip() {
             usable={usable}
             warning={trimmed()}
             adding={adding()}
+            onAdding={setAdding}
           />
         );
       }}
@@ -118,6 +119,7 @@ function Picker(props: {
   usable: (name: string) => boolean;
   warning?: string;
   adding: boolean;
+  onAdding: (adding: boolean) => void;
 }) {
   const { current } = useCurrent();
   const me = useMe();
@@ -160,7 +162,22 @@ function Picker(props: {
       )
       .sort(sorters(titleOf)[browse.sort]);
   });
-  const toggle = (l: LibraryLora) =>
+  // The stacked LoRA the next choice takes the place of, keeping its strength and switch.
+  const [replace, setReplace] = createSignal<string>();
+  const replacing = () => stack().find((s) => s.name === replace());
+  const toggle = (l: LibraryLora) => {
+    const from = replacing();
+    if (from) {
+      setReplace(undefined);
+      props.onAdding(false);
+      if (!chosen(l.name))
+        updateDraft({
+          loras: stack().map((s) =>
+            s.name === from.name ? { ...s, name: l.name, triggers: l.triggers } : s,
+          ),
+        });
+      return;
+    }
     updateDraft({
       loras: chosen(l.name)
         ? stack().filter((s) => s.name !== l.name)
@@ -169,6 +186,7 @@ function Picker(props: {
             { name: l.name, strength: l.strength, enabled: enabled() < MAX, triggers: l.triggers },
           ],
     });
+  };
   const suggest = async () => {
     const prompt = draft().prompt.trim();
     setFinding(true);
@@ -302,6 +320,12 @@ function Picker(props: {
           usable={props.usable}
           titleOf={titleOf}
           warning={props.warning}
+          replace={replacing()?.name}
+          onReplace={(name) => {
+            const arm = name !== replace();
+            setReplace(arm ? name : undefined);
+            props.onAdding(arm);
+          }}
         />
       }
     />

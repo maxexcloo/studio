@@ -51,13 +51,14 @@ export function PickerColumns(props: {
   );
 }
 
-/** The chosen part's heading: its name, how many of the most it takes, and Clear. */
+/** The chosen part's heading: its name, how many of the most it takes, an action of its own and Clear. */
 export const ChosenHeading = (props: {
   title: string;
   count: number;
   most: number;
   onClear: () => void;
   empty: boolean;
+  action?: JSX.Element;
 }) => (
   <div class="flex min-h-9 shrink-0 items-center gap-2">
     <h3 class="flex-1 text-sm font-medium">
@@ -67,6 +68,7 @@ export const ChosenHeading = (props: {
       </span>
     </h3>
     <Show when={!props.empty}>
+      {props.action}
       <Button size="sm" variant="ghost" class="-mr-3" onClick={() => props.onClear()}>
         Clear
       </Button>
