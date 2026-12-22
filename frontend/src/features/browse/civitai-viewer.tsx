@@ -1,4 +1,4 @@
-import { Bookmark, Download, ExternalLink, Image, Paperclip, WandSparkles } from "lucide";
+import { Bookmark, Download, ExternalLink, Image, ImagePlus, WandSparkles } from "lucide";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -69,8 +69,8 @@ export function CivitaiViewer(props: {
           ]
         : []),
       {
-        label: "Use as Reference",
-        icon: <Icon of={Paperclip} />,
+        label: "Reference in Composer",
+        icon: <Icon of={ImagePlus} />,
         busy: props.handoff.busy(),
         run: () => props.handoff.use(item, "reference"),
       },

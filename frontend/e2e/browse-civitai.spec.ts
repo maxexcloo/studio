@@ -146,7 +146,7 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
   await page
     .getByRole("toolbar")
-    .getByRole("button", { name: "Use as Reference", exact: true })
+    .getByRole("button", { name: "Reference in Composer", exact: true })
     .click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Clapperboard, Download, Paperclip, RefreshCw, type IconNode } from "lucide";
+import { Clapperboard, Download, ImagePlus, RefreshCw, type IconNode } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { toast } from "../../ui/toast";
@@ -11,7 +11,7 @@ export const USES: { use: Use; label: string; icon: IconNode }[] = [
   { use: "import", label: "Import", icon: Download },
   { use: "animate", label: "Animate", icon: Clapperboard },
   { use: "recreate", label: "Recreate", icon: RefreshCw },
-  { use: "reference", label: "Reference", icon: Paperclip },
+  { use: "reference", label: "Reference in Composer", icon: ImagePlus },
 ];
 
 /** What happens after an import: stay and say so, or carry the item into the composer. */

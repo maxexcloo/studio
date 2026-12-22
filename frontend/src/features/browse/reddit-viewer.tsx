@@ -5,7 +5,7 @@ import {
   Images,
   Image as ImageIcon,
   MessageSquare,
-  Paperclip,
+  ImagePlus,
   Pencil,
 } from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
@@ -103,8 +103,8 @@ export function PostsViewer(props: {
           ]
         : []),
       {
-        label: "Use as Reference",
-        icon: <Icon of={Paperclip} />,
+        label: "Reference in Composer",
+        icon: <Icon of={ImagePlus} />,
         busy: busy(),
         run: guard(() => reddit.use(post, index, "reference")),
       },

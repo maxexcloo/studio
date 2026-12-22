@@ -272,7 +272,7 @@ test("The viewer keeps one row of Reddit's own actions, and Comments opens them 
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
   await expect(bar.getByRole("button")).toHaveCount(5);
   // Another test may have imported or saved this post already.
-  const names = [/^(Import|Show in Gallery)$/, "Use as Reference", /^Saved?$/, "Comments"];
+  const names = [/^(Import|Show in Gallery)$/, "Reference in Composer", /^Saved?$/, "Comments"];
   for (const name of [...names, "Open on Reddit"])
     await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
   // One row: every action sits on the same line.
