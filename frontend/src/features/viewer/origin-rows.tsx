@@ -60,6 +60,15 @@ export function OriginRows(props: { item: StoreMedia }) {
                 // oxlint-disable-next-line solid/reactivity -- a click calls it
                 follow(e, () =>
                   inGallery({
+                    // A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
+                    ...(props.item.origin === "chat" &&
+                      props.item.originRef && {
+                        thread: {
+                          origin: ["chat"],
+                          ref: props.item.originRef,
+                          title: props.item.originDetail,
+                        },
+                      }),
                     set: { id: id(), title: props.item.setTitle || props.item.prompt || "Run" },
                   }),
                 )

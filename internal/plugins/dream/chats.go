@@ -112,7 +112,7 @@ func ChatBrief(ctx context.Context, db *store.Store, account int64, chat string)
 	}
 	add("Style", p.Brief.Styles)
 	add("Avoid", p.Brief.Avoid)
-	add("Favourite LoRAs, best first", strings.Join(p.Brief.LoRAs, ", "))
+	add("Preferred LoRAs, best first", strings.Join(p.Brief.LoRAs, ", "))
 	add("Use only these models", strings.Join(p.Constraints.Models, ", "))
 	add("Use only these aspect ratios", strings.Join(p.Constraints.Aspects, ", "))
 	add("Use only these image sizes", strings.Join(p.Constraints.Resolutions.Image, ", "))
