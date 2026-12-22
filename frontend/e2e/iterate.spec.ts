@@ -351,13 +351,14 @@ test("On a phone the list and the open trail scroll with the window, each to its
   await backToTrails(page);
   await openFromList(page, first);
   await expect(pictures(page, first).first()).toBeVisible();
-  // Taller than the screen whatever either holds; settle its resize before scrolling up.
+  // Taller than the screen whatever either holds.
   await page.addStyleTag({ content: ".page-stack { min-height: 3000px !important }" });
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-  await frame();
-  await frame();
   const scrollY = () => page.evaluate(() => window.scrollY);
+  // A view's place is restored a frame after it shows; a scroll the frame after counts as its own.
   const down = async (to: number) => {
+    await frame();
+    await frame();
     await page.evaluate((y) => scrollTo(0, y), to);
     await expect.poll(scrollY).toBe(to);
     await frame();
