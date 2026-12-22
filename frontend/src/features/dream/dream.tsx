@@ -32,6 +32,7 @@ function DreamMenu() {
       items={[
         {
           label: "Discards…",
+          description: "This week's discarded cards, to take back.",
           icon: <Icon of={ArchiveRestore} />,
           onSelect: () => setDiscardsOpen(true),
         },
@@ -42,6 +43,7 @@ function DreamMenu() {
         },
         {
           label: "Status…",
+          description: "What Dream is doing and today's use.",
           icon: <Icon of={Gauge} />,
           onSelect: () => setStatusOpen(true),
         },

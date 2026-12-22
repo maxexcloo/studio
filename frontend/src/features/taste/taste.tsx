@@ -46,7 +46,7 @@ export default function Taste() {
         />
         <Asks
           title="Learnt Avoidances"
-          hint="Things you often ask to leave out. Chat and Dream avoid them until you remove them."
+          hint="Things you often ask to leave out. Studio avoids them everywhere until you remove them."
           asks={asks("avoid").filter((a) => !a.suggested)}
         />
         <Learnt
@@ -62,6 +62,7 @@ export default function Taste() {
           <Button
             variant="secondary"
             disabled={action.isPending}
+            title="Learns again from everything you've made and rated."
             onClick={() => action.mutate("refresh")}
           >
             Refresh

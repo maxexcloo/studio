@@ -217,6 +217,7 @@ export function Files() {
                         ? [
                             {
                               label: "Add to Radiance…",
+                              description: "Has Radiance load and serve this file as a model.",
                               icon: <Icon of={Plus} />,
                               onSelect: () =>
                                 setFleetEdit({
@@ -230,6 +231,7 @@ export function Files() {
                         ? [
                             {
                               label: "Edit Radiance…",
+                              description: "Changes how Radiance loads and serves it.",
                               icon: <Icon of={SlidersHorizontal} />,
                               onSelect: () =>
                                 setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
@@ -243,6 +245,7 @@ export function Files() {
                       },
                       {
                         label: "Verify",
+                        description: "Checks the file against its source's checksum.",
                         icon: <Icon of={ShieldCheck} />,
                         disabled: verifying(f),
                         onSelect: () => check(f),

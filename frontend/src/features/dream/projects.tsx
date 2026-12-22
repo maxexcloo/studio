@@ -142,6 +142,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
           items={[
             {
               label: "Higher Priority",
+              description: "Gives the project twice its share of Dream's turns.",
               checked: p().favoured,
               toggle: true,
               onSelect: () => set({ favoured: !p().favoured }),

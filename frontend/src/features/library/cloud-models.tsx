@@ -49,7 +49,14 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
                 .filter(Boolean)
                 .join(" · ")}
               onOpen={() => guide(m())}
-              menu={[{ label: "Guide…", icon: <Icon of={BookOpen} />, onSelect: () => guide(m()) }]}
+              menu={[
+                {
+                  label: "Guide…",
+                  description: "How prompts are written for this model's family.",
+                  icon: <Icon of={BookOpen} />,
+                  onSelect: () => guide(m()),
+                },
+              ]}
             />
           )}
         </For>

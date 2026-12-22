@@ -149,6 +149,7 @@ export function Loras() {
           : []),
         {
           label: "Test…",
+          description: "Sets up a comparison of its strengths in the composer.",
           icon: <Icon of={FlaskConical} />,
           disabled: !l.installed,
           onSelect: () => setTesting(l),
@@ -200,6 +201,7 @@ export function Loras() {
                     {
                       section: "Updates",
                       label: "Check for Updates",
+                      description: "Looks for newer versions on Civitai.",
                       icon: <Icon of={RefreshCw} />,
                       hint: checked()
                         ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`

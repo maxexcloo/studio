@@ -189,6 +189,7 @@ function Proposal(props: {
           items={() => [
             {
               label: "Decline With Reason…",
+              description: "Says why, so later suggestions take it into account.",
               onSelect: () =>
                 askText({
                   title: "Decline With Reason",

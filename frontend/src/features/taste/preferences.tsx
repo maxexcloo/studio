@@ -33,7 +33,10 @@ export function TastePreferences(props: {
         placeholder="Oversaturated colour, text in images…"
         onSave={(dislikes) => props.onSave({ dislikes })}
       />
-      <Group title="Use Taste In">
+      <Group
+        title="Use Taste In"
+        hint="Where your likes, dislikes and learnt taste apply. Never and learnt avoidances apply everywhere."
+      >
         <div class="py-4">
           <Chips
             label="Use Taste In"

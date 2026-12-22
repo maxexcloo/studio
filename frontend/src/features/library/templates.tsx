@@ -248,6 +248,7 @@ export function Templates() {
                       ? [
                           {
                             label: "Restore Built-In Wording",
+                            description: "Saves Studio's own wording as its next version.",
                             icon: <Icon of={RotateCcw} />,
                             onSelect: () => void restore.mutate(e()).catch(() => {}),
                           },

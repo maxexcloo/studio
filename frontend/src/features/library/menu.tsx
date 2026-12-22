@@ -57,6 +57,7 @@ export function useImportRecord(kind: string): () => MenuItem[] {
   const item: MenuItem = {
     section: "Import",
     label: "Import Record…",
+    description: "Opens a downloaded record to check and create.",
     icon: <Icon of={FileUp} />,
     onSelect: () => {
       const input = Object.assign(document.createElement("input"), {
@@ -95,6 +96,7 @@ export function useRecordMenu() {
     if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",
+        description: "Opens a copy to save as a new record.",
         icon: <Icon of={CopyPlus} />,
         onSelect: () => {
           // The first of id-copy, id-copy-2 and so on that no record has.
@@ -107,6 +109,7 @@ export function useRecordMenu() {
     if (edit && e.version > 1)
       own.push({
         label: "Versions…",
+        description: "Shows its earlier versions, each restorable.",
         icon: <Icon of={History} />,
         onSelect: () => openEditor({ entry: e, versions: true }),
       });
@@ -125,7 +128,14 @@ export function useRecordMenu() {
         onSelect: () => openEditor({ entry: e }),
       },
       ...(compose
-        ? [{ label: "Use in Composer", icon: <Icon of={WandSparkles} />, onSelect: compose }]
+        ? [
+            {
+              label: "Use in Composer",
+              description: "Applies it to your draft.",
+              icon: <Icon of={WandSparkles} />,
+              onSelect: compose,
+            },
+          ]
         : []),
       ...own
         .sort((a, b) => a.label.localeCompare(b.label))
