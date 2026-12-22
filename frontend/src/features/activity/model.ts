@@ -220,7 +220,7 @@ export const origin = (job: StoreJob) =>
     ? ""
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
-/** The heading a job of its own sits under: who asked for it, as the run order tells them apart. */
+/** The heading a job of its own sits under: who asked for it. Neighbours share one, so it comes again wherever the list's order returns to them. */
 export const heading = (job: StoreJob) =>
   job.origin === "composer" && job.originRef ? "Iterate" : originName(job.origin);
 

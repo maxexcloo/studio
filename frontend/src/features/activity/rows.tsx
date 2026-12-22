@@ -25,13 +25,7 @@ import {
   useRetrySmaller,
   useRunLocally,
 } from "../../queries/jobs";
-import {
-  modelName,
-  useCloudFallbacks,
-  useModelName,
-  useModels,
-  useModelTimes,
-} from "../../queries/models";
+import { useCloudFallbacks, useModelName, useModels, useModelTimes } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
@@ -330,7 +324,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
                 <Button
                   size="sm"
                   variant="secondary"
-                  title={`Make it again with ${modelName(models.data, local())}`}
+                  title={`Make it again with ${named(local())}`}
                   onClick={() => runLocally.mutate(job().id)}
                 >
                   Make With Local Video

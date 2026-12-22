@@ -151,8 +151,8 @@ export default function QueuePanel(props: { close: () => void }) {
     return () => cancelAnimationFrame(frame);
   });
   // Every job sits in a headed group: a run of several jobs in its own, and the single jobs between
-  // runs in one for each origin, keyed by the group above it, so a job listing at its top keeps the
-  // rows below (and an open one) in place.
+  // runs in one for each neighbouring origin, in the list's order, keyed by the group above it, so a
+  // job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     if (!ready()) return [];
     const out: { id: string; run?: Entry; rows: number; title?: string; singles: Entry[] }[] = [];
