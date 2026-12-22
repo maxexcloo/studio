@@ -33,6 +33,8 @@ export const Group = (props: {
   /** The ⋯ menu of what the heading names, as a run's in Activity; never a button or a filter. */
   menu?: JSX.Element;
   empty?: JSX.Element;
+  /** The children stand on the page without the card, as a text field does with what belongs to it. */
+  plain?: boolean;
   children?: JSX.Element;
 }) => (
   <section>
@@ -44,7 +46,11 @@ export const Group = (props: {
       </div>
     </Show>
     <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
-      <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+      <div
+        class={
+          props.plain ? undefined : "divide-y divide-separator rounded-lg bg-(--card-surface) px-4"
+        }
+      >
         {props.children}
       </div>
     </Show>
