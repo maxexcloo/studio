@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { originName } from "../gallery/origins";
@@ -13,6 +14,7 @@ const link = "underline underline-offset-2";
 /** Details' origin rows: where the item came from, linking to its chat, run and comparison. */
 export function OriginRows(props: { item: StoreMedia }) {
   const navigate = useNavigate();
+  const me = useMe();
   const originThread = useOriginThread();
   const thread = () => originThread(props.item);
   const kind = () => props.item.kind as Kind;
@@ -62,7 +64,7 @@ export function OriginRows(props: { item: StoreMedia }) {
           </Row>
         )}
       </Show>
-      <Show when={props.item.origin === "chat" && props.item.originRef}>
+      <Show when={hasPlugin(me, "chat") && props.item.origin === "chat" && props.item.originRef}>
         {(ref) => (
           <Row dense label="Chat">
             <Button
@@ -76,7 +78,7 @@ export function OriginRows(props: { item: StoreMedia }) {
           </Row>
         )}
       </Show>
-      <Show when={props.item.comparisonId}>
+      <Show when={hasPlugin(me, "compare") && props.item.comparisonId}>
         {(id) => (
           <Row dense label="Comparison">
             <Button as="a" href={`/compare/${id()}`} size="sm" variant="secondary">

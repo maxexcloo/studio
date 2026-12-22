@@ -2,6 +2,7 @@ import { For } from "solid-js";
 
 import { allShortcuts, SHORTCUTS } from "../../../lib/shortcuts";
 import { sortedBy } from "../../../lib/sort";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { generateKeys, useEnterSends } from "../../composer/prompt-tools";
@@ -10,8 +11,14 @@ import { Keys } from "../../shell/shortcut-keys";
 /** Keyboard Shortcuts: every surface's keys, A–Z; ? shows the surface in front. */
 export default function Shortcuts() {
   const enter = useEnterSends();
+  const me = useMe();
+  // A plugin's surface lists only while the plugin runs.
+  const scopes = () =>
+    allShortcuts().filter(
+      ({ name }) => !["Chat", "Compare"].includes(name) || hasPlugin(me, name.toLowerCase()),
+    );
   return (
-    <For each={sortedBy(allShortcuts(), (scope) => scope.name)}>
+    <For each={sortedBy(scopes(), (scope) => scope.name)}>
       {(scope) => (
         <Group title={scope.name}>
           <For each={sortedBy(scope.list, (s) => s.label)}>

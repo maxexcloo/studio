@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 
 import { words } from "../../lib/format";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Labelled } from "../../ui/group";
 import { Segmented } from "../../ui/segmented";
 import { Select } from "../../ui/select";
@@ -122,6 +123,7 @@ export function Fields(props: {
   data: RecordData;
   set: (patch: Partial<RecordData>) => void;
 }) {
+  const me = useMe();
   const d = () => props.data;
   const kind = () => d().kind ?? "improve";
   return (
@@ -200,14 +202,16 @@ export function Fields(props: {
             onChange={(role) => props.set({ role: role || undefined })}
           />
         </Labelled>
-        <SwitchRow
-          label="Compare As On/Off"
-          hint="Dream only compares results with and without it. On by default for enhancers."
-          checked={d().compareOnOff ?? d().role === "enhancer"}
-          onChange={(on) =>
-            props.set({ compareOnOff: on === (d().role === "enhancer") ? undefined : on })
-          }
-        />
+        <Show when={hasPlugin(me, "dream")}>
+          <SwitchRow
+            label="Compare As On/Off"
+            hint="Dream only compares results with and without it. On by default for enhancers."
+            checked={d().compareOnOff ?? d().role === "enhancer"}
+            onChange={(on) =>
+              props.set({ compareOnOff: on === (d().role === "enhancer") ? undefined : on })
+            }
+          />
+        </Show>
         <CommaField
           label="Trigger Words"
           values={d().triggers}

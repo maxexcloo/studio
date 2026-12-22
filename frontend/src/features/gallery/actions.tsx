@@ -20,6 +20,7 @@ import {
 import type { StoreMedia } from "../../api/types.gen";
 import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
 import { useDelete, useRating } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -55,6 +56,7 @@ const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "recreate", "upscal
 
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
+  const me = useMe();
   const jobs = useItemJobs(options);
   const { menus, prepare, want } = useItemMenus(options, jobs);
   const rating = useRating(),
@@ -139,16 +141,20 @@ export function useItemActions(options: Options = {}) {
           return collections({ ids: [m.id] });
         },
       },
-      {
-        id: "chat",
-        group: "discover",
-        label: "Chat About This",
-        icon: icon(MessageSquare),
-        onSelect: () => {
-          chatAbout(m);
-          navigate("/chat");
-        },
-      },
+      ...(hasPlugin(me, "chat")
+        ? [
+            {
+              id: "chat",
+              group: "discover" as const,
+              label: "Chat About This",
+              icon: icon(MessageSquare),
+              onSelect: () => {
+                chatAbout(m);
+                navigate("/chat");
+              },
+            },
+          ]
+        : []),
       {
         id: "discover",
         group: "discover",
