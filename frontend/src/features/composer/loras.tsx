@@ -282,7 +282,7 @@ function Picker(props: {
                     detail={[
                       l().family && familyOf(l().family),
                       loraLine(l()),
-                      l().liked !== null && `Liked ${l().liked}%`,
+                      l().liked !== null && `${l().liked}% Liked`,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

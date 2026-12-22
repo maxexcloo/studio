@@ -26,7 +26,7 @@ export default {
         ...(decided ? [] : [dreamKeys.cards]),
         ...(status ? [dreamKeys.projects, dreamKeys.count, dreamKeys.state] : []),
         ...(verdict || !status ? [dreamKeys.past] : []),
-        ...(verdict ? [dreamKeys.keepRates] : []),
+        ...(verdict ? [dreamKeys.likeRates] : []),
       ])
         void client.invalidateQueries({ queryKey });
       // Keeping or withdrawing a verdict shows or hides its media, which no media event reports.

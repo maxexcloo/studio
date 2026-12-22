@@ -4,10 +4,10 @@ import { createEffect, createMemo } from "solid-js";
 import { api } from "../api/client";
 import type { LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
-import { keepRateMinimum } from "../data/plugins/dream/queries";
+import { likeRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
 import { queryClient, ready } from "./client";
-import { useKeepRates } from "./dream";
+import { useLikeRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
 import { useLoraRatings } from "./taste";
@@ -89,10 +89,10 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
     ...libraryQueries.loraUsage(),
     select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
-  const rates = useKeepRates(() => hasPlugin(me, "dream"));
+  const rates = useLikeRates(() => hasPlugin(me, "dream"));
   const likedOf = (name: string) => {
     const r = ready(rates)?.loras?.find((l) => l.name === name);
-    return r && r.decided >= keepRateMinimum ? Math.round((100 * r.liked) / r.decided) : null;
+    return r && r.decided >= likeRateMinimum ? Math.round((100 * r.liked) / r.decided) : null;
   };
   return useQuery(() => {
     const chosen = model();

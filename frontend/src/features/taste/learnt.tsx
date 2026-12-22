@@ -1,8 +1,8 @@
 import { Ban, Ellipsis } from "lucide";
 import { createMemo, Show } from "solid-js";
 
-import type { DreamKeepRate, TasteRef, TasteTrait } from "../../api/types.gen";
-import { useKeepRates } from "../../queries/dream";
+import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
+import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -66,7 +66,7 @@ export function Learnt(props: { title: string; traits: TasteTrait[]; hint?: stri
   );
 }
 
-function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
+function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
   const name = useRefName();
   // A–Z by the names shown, not the IDs behind them.
   const sorted = createMemo(() => {
@@ -93,9 +93,9 @@ function Rates(props: { title: string; kind: string; rates: DreamKeepRate[] }) {
 }
 
 /** How often Dream's liked and discarded results with each LoRA and model were liked. */
-export function KeepRates() {
+export function LikeRates() {
   const me = useMe();
-  const rates = useKeepRates(() => hasPlugin(me, "dream"));
+  const rates = useLikeRates(() => hasPlugin(me, "dream"));
   return (
     <Show when={rates.isSuccess && rates.data}>
       {(r) => (

@@ -126,7 +126,7 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 	for rows.Next() {
 		var name string
 		var t tally
-		if err := rows.Scan(&name, &t.kept, &t.total); err != nil {
+		if err := rows.Scan(&name, &t.liked, &t.total); err != nil {
 			return "", err
 		}
 		rates[name] = t
@@ -140,7 +140,7 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 	// Drop options liked poorly once enough judged ideas back them, unless all do.
 	if good := slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
 		t := rates[o.value]
-		return t.total >= 5 && float64(t.kept)/float64(t.total) < 0.25
+		return t.total >= 5 && float64(t.liked)/float64(t.total) < 0.25
 	}); len(good) > 0 {
 		options = good
 	}

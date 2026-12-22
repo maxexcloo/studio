@@ -14,7 +14,7 @@ export const dreamKeys = {
   changes: (id: number) => ["plugin", "dream", "projects", id, "changes"] as const,
   count: ["plugin", "dream", "count"],
   inbox: ["plugin", "dream", "inbox"],
-  keepRates: ["plugin", "dream", "keep-rates"],
+  likeRates: ["plugin", "dream", "like-rates"],
   past: ["plugin", "dream", "past"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
@@ -26,7 +26,7 @@ export const dreamKeys = {
 export const cardSeen = new Map<number, number>();
 
 /** A keep rate shows once this many verdicts back it. */
-export const keepRateMinimum = 10;
+export const likeRateMinimum = 10;
 
 export const dreamQueries = {
   cards: (kind: DreamKind) =>
@@ -47,10 +47,10 @@ export const dreamQueries = {
       queryKey: dreamKeys.count,
     }),
   /** How often recent likes and discards liked each model's and LoRA's results. */
-  keepRates: () =>
+  likeRates: () =>
     queryOptions({
-      queryFn: () => api.request("GET /api/plugins/dream/keep-rates"),
-      queryKey: dreamKeys.keepRates,
+      queryFn: () => api.request("GET /api/plugins/dream/like-rates"),
+      queryKey: dreamKeys.likeRates,
     }),
   state: () =>
     queryOptions({

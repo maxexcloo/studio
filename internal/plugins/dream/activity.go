@@ -125,16 +125,16 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 }
 
-// keepRate is how many of a model's or LoRA's liked and passed results were liked. Accepted
+// likeRate is how many of a model's or LoRA's liked and passed results were liked. Accepted
 // results count for neither.
-type keepRate struct {
+type likeRate struct {
 	Name    string `json:"name"`
 	Liked   int    `json:"liked"`
 	Decided int    `json:"decided"`
 }
 
-func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Account) {
-	profiles, loras := []keepRate{}, []keepRate{}
+func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Account) {
+	profiles, loras := []likeRate{}, []likeRate{}
 	var learnt map[string]float64
 	ctx := r.Context()
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -156,7 +156,7 @@ func (s *service) keepRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var item keepRate
+			var item likeRate
 			var category string
 			if err := rows.Scan(&category, &item.Name, &item.Liked, &item.Decided); err != nil {
 				return err

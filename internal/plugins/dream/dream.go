@@ -98,7 +98,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
-			{Method: "GET", Path: "/keep-rates", Handler: s.access(s.keepRates)},
+			{Method: "GET", Path: "/like-rates", Handler: s.access(s.likeRates)},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
 			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},

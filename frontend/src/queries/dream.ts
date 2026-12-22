@@ -180,8 +180,8 @@ export const recordVisit = () =>
     )
     .catch(() => {});
 
-export const useKeepRates = (enabled: () => boolean) =>
-  useQuery(() => ({ ...dreamQueries.keepRates(), enabled: enabled() }));
+export const useLikeRates = (enabled: () => boolean) =>
+  useQuery(() => ({ ...dreamQueries.likeRates(), enabled: enabled() }));
 
 export type ReviewAction = "like" | "dislike" | "skip";
 /**

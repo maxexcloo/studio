@@ -27,10 +27,10 @@ const (
 	pendingLimit = 6
 	perProject   = 1
 	dailyLimit   = 4
-	// A project with judgedLeast recent likes and passes (accepts count for neither) proposes a pause below keepLow or more turns from keepHigh.
+	// A project with judgedLeast recent likes and passes (accepts count for neither) proposes a pause below likeLow or more turns from likeHigh.
 	judgedLeast = 12
-	keepLow     = .2
-	keepHigh    = .6
+	likeLow     = .2
+	likeHigh    = .6
 	// issueLeast reports of one issue, or missLeast misses among the latest 12 reviewed results, propose a brief edit.
 	issueLeast = 3
 	missLeast  = 4
@@ -234,14 +234,14 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 		return nil, err
 	}
 	for _, p := range projects {
-		var kept, judged int
+		var liked, judged int
 		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN choice='like' THEN 1 END),count(*) FROM (
 			SELECT m.choice FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			WHERE c.account_id=? AND c.project_id=? AND m.choice IN ('like','pass') AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 80)`, account, p.ID).Scan(&kept, &judged); err != nil {
+			WHERE c.account_id=? AND c.project_id=? AND m.choice IN ('like','pass') AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 80)`, account, p.ID).Scan(&liked, &judged); err != nil {
 			return nil, err
 		}
 		id := p.ID
-		why := fmt.Sprintf("You liked %d and discarded %d of its last results", kept, judged-kept)
+		why := fmt.Sprintf("You liked %d and discarded %d of its last results", liked, judged-liked)
 		// The latest results they judged, as the suggestion's evidence.
 		judgedLately := func() ([]int64, error) {
 			rows, err := tx.QueryContext(ctx, `SELECT m.media_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
@@ -252,7 +252,7 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 			}
 			return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
 		}
-		if judged >= judgedLeast && float64(kept) < keepLow*float64(judged) {
+		if judged >= judgedLeast && float64(liked) < likeLow*float64(judged) {
 			draft := p.input()
 			draft.Enabled, draft.Version = false, p.Version
 			evidence, err := judgedLately()
@@ -260,7 +260,7 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 				return nil, err
 			}
 			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:pause:" + strconv.FormatInt(id, 10), Title: "Disable " + p.Name, Why: why, ProjectID: &id, Draft: draft, Evidence: evidence})
-		} else if judged >= judgedLeast && float64(kept) >= keepHigh*float64(judged) && !p.Favoured {
+		} else if judged >= judgedLeast && float64(liked) >= likeHigh*float64(judged) && !p.Favoured {
 			draft := p.input()
 			draft.Favoured, draft.Version = true, p.Version
 			evidence, err := judgedLately()

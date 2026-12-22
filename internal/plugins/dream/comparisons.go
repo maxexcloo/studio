@@ -90,8 +90,8 @@ type base struct {
 	references []int64
 	// roles are the references' roles, in order.
 	roles []string
-	// dreamKept is true when it was liked in Dream, rather than only in the gallery.
-	dreamKept bool
+	// dreamLiked is true when it was liked in Dream, rather than only in the gallery.
+	dreamLiked bool
 }
 
 func (b base) loras() []lora { return stackOf(b.params["loras"]) }
@@ -112,12 +112,12 @@ func names(stack []lora) []string {
 	return out
 }
 
-// kept are the account's liked items of a kind that can start new work (an accepted result is
+// likedBases are the account's liked items of a kind that can start new work (an accepted result is
 // not one), drawn from a wider pool of starred and Dream-liked history (not only the single newest items): generated here with a
 // prompt, not hidden or deleted, not used by `source` within the last week (an animation, ever) or
 // by another existing-work source within the last two days, and with references only where
 // `referenced` allows them, all still there.
-func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
+func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
 	now := time.Now()
 	since := now.Add(-7 * 24 * time.Hour).UnixMilli()
 	recentAny := now.Add(-48 * time.Hour).UnixMilli()
@@ -147,7 +147,7 @@ func kept(ctx context.Context, tx *sql.Tx, account int64, kind, source string, l
 		var b base
 		var settings []byte
 		var refs, roles []byte
-		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &b.dreamKept); err != nil {
+		if err := rows.Scan(&b.id, &b.prompt, &b.model, &settings, &b.projectID, &refs, &roles, &b.dreamLiked); err != nil {
 			return b, err
 		}
 		_ = json.Unmarshal(refs, &b.references)
