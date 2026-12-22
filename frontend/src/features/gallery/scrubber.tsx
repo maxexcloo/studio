@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { documentScroller } from "../../lib/document-scroll";
 import { count, shortDate } from "../../lib/format";
-import { onScrollFrame } from "../../lib/scroll-frame";
+import { nextScrollFrame, onScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 
 type Day = { period: string; items: number };
@@ -58,10 +58,12 @@ export function Scrubber(props: {
     track.setAttribute("aria-valuetext", label(d.period));
   };
   // The thumb and the slider's value follow the day in view, as the track lays days out, rather than
-  // how much of the list has loaded; scrolling never re-renders.
+  // how much of the list has loaded; scrolling never re-renders. A phone's page that has given up
+  // the window is hidden, and measuring in it would lay the whole page out again.
   createEffect(
-    () => props.scroller(),
+    () => (desktop() || props.scroller() === documentScroller()) && props.scroller(),
     (s) => {
+      if (!s) return;
       const sync = (top: number) => {
         const p = props.place(top),
           i = p && index().get(p.day),
@@ -71,7 +73,8 @@ export function Scrubber(props: {
         queueMicrotask(() => thumb && (thumb.style.transform = `translateY(${y}px)`));
         if (active() === undefined) announce(dayOf(at));
       };
-      sync(s.scrollTop);
+      // Read in the next frame, once the page is laid out, rather than amid the change that showed it.
+      nextScrollFrame(s, sync);
       return onScrollFrame(s, sync);
     },
   );
