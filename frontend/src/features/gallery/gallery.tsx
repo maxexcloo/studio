@@ -26,7 +26,7 @@ import { FilterChips } from "./filter-chips";
 import { filterOf } from "./filters";
 import { droppedFiles, useImport } from "./import";
 import { GalleryKeys } from "./keys";
-import { hasView } from "./link";
+import { hasView, VIEWS } from "./link";
 import { useNarrowHistory, useScrollMemory } from "./memory";
 import { Results } from "./results";
 import { clearSelection, selecting, setSelecting } from "./selection-state";
@@ -47,9 +47,12 @@ export function Gallery(props: { kind: Kind }) {
   const view = () => (ownsWindow(pageName()) ? documentScroller() : pane());
   const c = () => choices(props.kind);
   const me = useMe();
-  // A remembered view whose plugin has since gone off gives way to All.
+  // A remembered built-in view whose plugin has since gone off gives way to All.
   createEffect(
-    () => !!me.data && !hasView(c().view, props.kind, (id) => hasPlugin(me, id)),
+    () =>
+      !!me.data &&
+      VIEWS.some(([id]) => id === c().view) &&
+      !hasView(c().view, props.kind, (id) => hasPlugin(me, id)),
     (gone) => {
       if (gone) choose(props.kind, { view: "all" });
     },
