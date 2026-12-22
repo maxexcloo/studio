@@ -58,7 +58,14 @@ test("A tap on the active tab returns to the default subpage, then scrolls to th
   await scrollDown(page);
   await tab(page, "Chat").tap();
   await expect(page).toHaveURL(/\/chat$/);
-  await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
+  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
+  await expect(search).toBeInViewport();
+  // Chat comes back as it was left, at its list.
+  await tab(page, "Images").click();
+  await expect(page).toHaveURL(/\/images$/);
+  await tab(page, "Chat").click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(search).toBeInViewport();
 });
 
 test("Coming back to a page by its tab keeps its place", async ({ page, request }) => {

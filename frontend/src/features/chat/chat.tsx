@@ -148,12 +148,13 @@ function Dialogs() {
  */
 function PhonePanes() {
   const location = useLocation();
-  // A tab that slides Chat's list away keeps it showing until it has gone.
-  const atList = createMemo<boolean>((was) =>
-    page() === "chat"
-      ? location.pathname === "/chat" && !handover()
-      : leaving()?.page === "chat" && !!was,
-  );
+  // A tab that slides Chat's list away keeps it showing until it has gone. The address leaves Chat
+  // before the page does, and under a layer it isn't Chat's, so the pane showing then stays.
+  const atList = createMemo<boolean>((was) => {
+    if (page() !== "chat") return leaving()?.page === "chat" && !!was;
+    if (!/^\/chat(\/|$)/.test(location.pathname)) return !!was;
+    return location.pathname === "/chat" && !handover();
+  });
   createEffect(
     () => (page() === "chat" ? atList() : undefined),
     (v) => {
