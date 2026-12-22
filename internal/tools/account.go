@@ -195,7 +195,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		group, event = args.Group.ID, "group.changed"
 	case "set_default":
 		if args.GroupID == nil {
-			return nil, invalid("set_default needs group_id")
+			return nil, invalid("give set_default a group_id")
 		}
 		if err := s.Store.SetDefaultGroup(ctx, a.ID, *args.GroupID); err != nil {
 			return nil, err
@@ -213,7 +213,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 	case "set_user", "delete_user":
 		remove := args.Action == "delete_user"
 		if args.Account <= 0 || !remove && args.GroupID == nil && args.Role == nil && args.Disabled == nil {
-			return nil, invalid("set_user needs an account and group_id, role or disabled")
+			return nil, invalid("give set_user an account and a group_id, role or disabled")
 		}
 		var saved store.AdminAccount
 		var err error

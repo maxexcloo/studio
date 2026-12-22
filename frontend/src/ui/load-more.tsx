@@ -1,29 +1,74 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
+
+import { desktop } from "../lib/viewport";
+import { Button } from "./button";
+import { Spinner } from "./empty";
 
 /**
- * Loads a list's next page as its end comes near: a marker after the last row, watched afresh once
- * `loaded` changes, as a short page can leave it in view.
+ * The end of a listing: the next page loads as it nears the view, with a spinner in reserved space
+ * while it does, Search More once automatic empty-page fetches pause, or Try Again once it failed.
  */
-export function LoadMore(props: { loaded: number; busy: boolean; onMore: () => void }) {
-  const [marker, setMarker] = createSignal<HTMLElement | undefined>(undefined, {
-    ownedWrite: true,
-  });
+export function More(props: {
+  query: {
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    isFetchNextPageError: boolean;
+    fetchNextPage: () => unknown;
+  };
+  /** Stops automatic fetches after repeated empty pages so the user chooses whether to keep scanning. */
+  paused?: boolean;
+}) {
+  // A signal, as a cached listing can have a next page before the end mounts.
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
+  // Watching afresh after each page loads catches an end still in view.
   createEffect(
-    () => [marker(), props.loaded] as const,
-    ([el]) => {
-      if (!el) return;
-      // A phone scrolls the list with the window rather than in its pane.
-      const pane = el.closest<HTMLElement>(".pane");
+    () =>
+      [
+        end(),
+        props.query.hasNextPage &&
+          !props.paused &&
+          !props.query.isFetchingNextPage &&
+          !props.query.isFetchNextPageError,
+      ] as const,
+    ([el, ready]) => {
+      if (!el || !ready) return;
       const watch = new IntersectionObserver(
-        ([e]) => e?.isIntersecting && !props.busy && props.onMore(),
+        ([e]) => e?.isIntersecting && void props.query.fetchNextPage(),
         {
-          root: pane && pane.scrollHeight > pane.clientHeight ? pane : null,
-          rootMargin: "800px 0px",
+          // A phone scrolls it with the window.
+          root: desktop() ? el.closest(".pane") : null,
+          rootMargin: "900px",
         },
       );
       watch.observe(el);
       return () => watch.disconnect();
     },
   );
-  return <div ref={setMarker} aria-hidden="true" />;
+  return (
+    <Show when={props.query.hasNextPage}>
+      <div ref={(el) => setEnd(el)} class="flex h-16 items-center justify-center">
+        <Show
+          when={props.query.isFetchNextPageError}
+          fallback={
+            <Show
+              when={props.query.isFetchingNextPage}
+              fallback={
+                <Show when={props.paused}>
+                  <Button variant="secondary" onClick={() => void props.query.fetchNextPage()}>
+                    Search More
+                  </Button>
+                </Show>
+              }
+            >
+              <Spinner />
+            </Show>
+          }
+        >
+          <Button variant="tertiary" onClick={() => void props.query.fetchNextPage()}>
+            Try Again
+          </Button>
+        </Show>
+      </div>
+    </Show>
+  );
 }

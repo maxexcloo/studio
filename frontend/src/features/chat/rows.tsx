@@ -25,7 +25,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { LoadMore } from "../../ui/load-more";
+import { More } from "../../ui/load-more";
 import { Menu, type MenuItem, newTab } from "../../ui/menu";
 import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
@@ -240,12 +240,8 @@ export function Rows(props: { view: ChatView; onReset?: () => void }) {
           </For>
         </div>
       </ContextMenu>
-      <Show when={all() && chats.hasNextPage}>
-        <LoadMore
-          loaded={chatItems(chats.data).length}
-          busy={chats.isFetchingNextPage}
-          onMore={() => void chats.fetchNextPage()}
-        />
+      <Show when={all()}>
+        <More query={chats} />
       </Show>
     </>
   );

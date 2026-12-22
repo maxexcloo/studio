@@ -15,10 +15,10 @@ export const VIEWS: [
   ["runs", "Runs", undefined],
   ["uploads", "Uploads", "uploads"],
 ];
-/** Whether a gallery has a view: comparisons and Dream need their plugin, and neither makes audio. */
+/** Whether a gallery has a view: chats, comparisons and Dream need their plugin, and none makes audio. */
 export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolean) =>
   view === "chats"
-    ? plugin("chat")
+    ? kind !== "audio" && plugin("chat")
     : view === "comparisons"
       ? kind !== "audio" && plugin("compare")
       : view === "dream"
