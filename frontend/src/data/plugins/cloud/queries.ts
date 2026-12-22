@@ -4,7 +4,6 @@ import { queryOptions } from "../../cache/options.ts";
 /** Every cloud query sits under one root. */
 const cloudKeys = {
   credits: ["plugin", "cloud", "credits"],
-  fallbacks: ["plugin", "cloud", "fallbacks"],
   models: ["plugin", "cloud", "models"],
   usage: ["plugin", "cloud", "usage"],
 } as const;
@@ -15,12 +14,6 @@ export const cloudQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/cloud/text-credits"),
       queryKey: cloudKeys.credits,
-    }),
-  /** The local model each cloud kind runs on when the cloud refuses work or the limit is used. */
-  fallbacks: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/plugins/cloud/fallbacks"),
-      queryKey: cloudKeys.fallbacks,
     }),
   models: () =>
     queryOptions({

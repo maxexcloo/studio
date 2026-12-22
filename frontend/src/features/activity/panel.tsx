@@ -91,14 +91,17 @@ export default function QueuePanel(props: { close: () => void }) {
       equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
     },
   );
-  const reorder = createReorder(ids, (ids) => {
+  const waiting = (ids: string[]) => {
     const byId = new Map(base().map((e) => [e.id, e]));
-    // A refused move changes no job, so the rows return to the queue's order here.
-    const waiting = ids.flatMap((id) => byId.get(id)!.jobs.filter((j) => j.status === "queued"));
-    // The server runs images before videos and direct work before Chat's, so a drop across those returns.
-    if (!inLanes(waiting)) return reorder.reset();
-    move.mutate(newPositions(waiting)).catch(reorder.reset);
-  });
+    return ids.flatMap((id) => byId.get(id)!.jobs.filter((j) => j.status === "queued"));
+  };
+  // The server runs images before videos and direct work before Chat's, so a row moves only among
+  // those it runs beside.
+  const reorder = createReorder(
+    ids,
+    (ids) => inLanes(waiting(ids)),
+    (ids) => move.mutate(newPositions(waiting(ids))).catch(reorder.reset),
+  );
   createEffect(ids, () => reorder.reset());
   // Movable rows take the dragged order in their own slots; the rest stay put.
   const rows = createMemo(() => {
