@@ -21,7 +21,13 @@ import (
 )
 
 // axisWeights are how often each kind of comparison is drawn where the base offers it, in percent.
-var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "cfg": 2}
+var axisWeights = map[string]float64{"model": 35, "lora": 30, "strength": 25, "wording": 5, "cfg": 2}
+
+// A wording comparison makes its base again as written and as the writer rewords it (reworded).
+const (
+	newWording = "New Wording"
+	reworded   = "Describe the same picture in new words: keep every subject, action, setting, light and framing, and change only the wording and structure, as the model's prompting guide prefers."
+)
 
 // tripleEvery: one comparison in this many compares three sides, where the base and allowance allow.
 const tripleEvery = 4
@@ -237,11 +243,13 @@ type learnt struct {
 	// and guidance is each model's default guidance, as its card states.
 	distilled map[string]bool
 	guidance  map[string]float64
+	// reword is true where a chat model can reword a prompt for a wording comparison.
+	reword bool
 }
 
 // comparisonAxes lists what a comparison from this base can vary, within its project's limits:
 // the model, a LoRA (with or without it, in place of one doing its job, or added to another), a
-// LoRA's strength and guidance. Each side's LoRAs make sense together, and sides differ in
+// LoRA's strength, guidance and the prompt's wording. Each side's LoRAs make sense together, and sides differ in
 // one way only. A settled subject is left out, and the rest weigh by how often their comparisons showed a
 // preference.
 func comparisonAxes(b base, models []string, catalogue map[string][]string, p *project, k learnt, rng *rand.Rand) []axis {
@@ -409,6 +417,10 @@ func comparisonAxes(b base, models []string, catalogue map[string][]string, p *p
 			}
 		}
 		out = append(out, splitThird(x))
+	}
+	if k.reword {
+		out = append(out, axis{name: "wording", question: "Which wording?",
+			sides: []side{same("Original Wording", b.model, nil), same(newWording, b.model, nil)}})
 	}
 	for i, x := range out {
 		if len(x.sides) == 2 {

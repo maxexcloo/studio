@@ -55,6 +55,7 @@ const AXES: Record<string, string> = {
   lora: "LoRA",
   model: "Model",
   strength: "Strength",
+  wording: "Wording",
 };
 export const axisOf = (card: DreamCard) => card.axis && (AXES[card.axis] ?? card.axis);
 /** A card's title: the side a comparison shows, else its prompt's. */
