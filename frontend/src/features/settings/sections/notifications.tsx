@@ -1,6 +1,7 @@
 import { createSignal, For, Show } from "solid-js";
 
 import type { StorePushPreferences } from "../../../api/types.gen";
+import { deviceName } from "../../../lib/device";
 import { dayLabel } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { deviceId, type PushStatus } from "../../../pwa/push";
@@ -52,31 +53,6 @@ const EVENTS: {
   },
 ];
 
-/** "Chrome on Linux" from the user agent, as Studio names push devices. */
-function deviceName() {
-  const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /Firefox\//.test(ua)
-      ? "Firefox"
-      : /Chrome\//.test(ua)
-        ? "Chrome"
-        : /Safari\//.test(ua)
-          ? "Safari"
-          : "This Browser";
-  const os = /iPhone/.test(ua)
-    ? "iPhone"
-    : /iPad/.test(ua)
-      ? "iPad"
-      : /Android/.test(ua)
-        ? "Android"
-        : /Mac OS/.test(ua)
-          ? "Mac"
-          : /Windows/.test(ua)
-            ? "Windows"
-            : "Linux";
-  return `${browser} on ${os}`;
-}
 const HINTS: Partial<Record<PushStatus, string>> = {
   denied: "Notifications are blocked for Studio in this browser's settings.",
   install:

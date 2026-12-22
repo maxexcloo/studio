@@ -116,14 +116,15 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Service) session(ctx context.Context, account store.Account) (token, key string, err error) {
+func (s *Service) session(r *http.Request, account store.Account) (token, key string, err error) {
 	token = oauth2.GenerateVerifier()
 	key = store.TokenHash(token)
-	return token, key, s.db.SaveSession(ctx, account.ID, key, time.Now().Add(sessionIdle))
+	userAgent := r.UserAgent()
+	return token, key, s.db.SaveSession(r.Context(), account.ID, key, userAgent[:min(len(userAgent), 512)], time.Now().Add(sessionIdle))
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Account) (Session, error) {
-	token, key, err := s.session(r.Context(), account)
+	token, key, err := s.session(r, account)
 	if err != nil {
 		return Session{}, err
 	}

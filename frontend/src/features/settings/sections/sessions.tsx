@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 
+import { deviceName } from "../../../lib/device";
 import { dateTime, dayLabel } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -7,7 +8,7 @@ import { Confirm } from "../../../ui/confirm";
 import { Group, Preview } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 
-/** Where this account was signed in most recently, this device first; Sign Out Others ends the rest. */
+/** Where this account was signed in most recently, each named by its browser, this device first; Sign Out Others ends the rest. */
 export function Sessions() {
   const sessions = useSessions();
   const signOut = useSignOutSession();
@@ -18,6 +19,8 @@ export function Sessions() {
       // A session's end moves out as it is used, so the latest end is the latest use.
       (a, b) => Number(b.current) - Number(a.current) || b.expiresAt - a.expiresAt,
     );
+  // Sessions from before Studio kept the browser have no name.
+  const device = (s: { userAgent: string }) => s.userAgent && deviceName(s.userAgent);
   const others = () => sorted().filter((s) => !s.current).length;
   return (
     <>
@@ -34,8 +37,14 @@ export function Sessions() {
         >
           {(s) => (
             <Row
-              label={s.current ? "This Device" : `Signed in ${dateTime(s.createdAt)}`}
-              hint={`${s.current ? `Signed in ${dateTime(s.createdAt)} · ` : ""}Ends ${dayLabel(s.expiresAt * 1000)}`}
+              label={s.current ? "This Device" : device(s) || `Signed in ${dateTime(s.createdAt)}`}
+              hint={[
+                s.current && device(s),
+                (s.current || device(s)) && `Signed in ${dateTime(s.createdAt)}`,
+                `Ends ${dayLabel(s.expiresAt * 1000)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             >
               <Button
                 size="sm"

@@ -25,11 +25,11 @@ func TestSaveSessionCapsNewestFiftyPerAccount(t *testing.T) {
 	}
 	base := time.Now().Add(time.Hour)
 	for i := range 55 {
-		if err := db.SaveSession(t.Context(), a.ID, store.TokenHash(fmt.Sprintf("a-%02d", i)), base.Add(time.Duration(i)*time.Second)); err != nil {
+		if err := db.SaveSession(t.Context(), a.ID, store.TokenHash(fmt.Sprintf("a-%02d", i)), "", base.Add(time.Duration(i)*time.Second)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := db.SaveSession(t.Context(), b.ID, store.TokenHash("b-0"), base); err != nil {
+	if err := db.SaveSession(t.Context(), b.ID, store.TokenHash("b-0"), "", base); err != nil {
 		t.Fatal(err)
 	}
 	devices, err := db.SessionDevices(t.Context(), a.ID, "")

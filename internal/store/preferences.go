@@ -280,18 +280,19 @@ type SessionDevice struct {
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
 	ExpiresAt int64  `json:"expiresAt"`
+	UserAgent string `json:"userAgent"`
 	Current   bool   `json:"current"`
 }
 
 func (s *Store) SessionDevices(ctx context.Context, account int64, current string) ([]SessionDevice, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT public_id,created_at,expires_at,token_hash=? FROM sessions
+	rows, err := s.read.QueryContext(ctx, `SELECT public_id,created_at,expires_at,user_agent,token_hash=? FROM sessions
 		WHERE account_id=? AND expires_at>? ORDER BY created_at DESC,public_id`, current, account, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (SessionDevice, error) {
 		var d SessionDevice
-		err := rows.Scan(&d.ID, &d.CreatedAt, &d.ExpiresAt, &d.Current)
+		err := rows.Scan(&d.ID, &d.CreatedAt, &d.ExpiresAt, &d.UserAgent, &d.Current)
 		return d, err
 	})
 }
