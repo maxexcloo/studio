@@ -374,14 +374,36 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 	return json.Marshal(list)
 }
 
+// DefaultLoRA is an adapter a card fills into a request that names none.
+type DefaultLoRA struct {
+	Name   string  `json:"name"`
+	Weight float64 `json:"weight"`
+}
+
+// DefaultLoRAs are the adapters the card's request defaults name, such as a 4-step variant's
+// Lightning adapter.
+func (m Model) DefaultLoRAs() []DefaultLoRA {
+	var loras []DefaultLoRA
+	_ = json.Unmarshal(m.RequestDefaults["loras"], &loras)
+	return loras
+}
+
 // LoRAFits reports whether adapters apply to a model together, each exactly within its adapter
 // slots: their ranks must sum within the card's max_lora_rank, which needs no open model, and
 // Radiance's /v1/loras/validate must accept them on the open model, which is never opened just to
 // ask. known is false while neither can say. What Radiance says is kept in Fits, for the model
-// open or closed, until its build or the model's adapter slots change.
+// open or closed, until its build or the model's adapter slots change. The card's default adapters
+// count among them, as Studio sends them with a request's own.
 func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (fits, known bool) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	if card, err := c.card(ctx, model); err == nil {
+		for _, d := range card.DefaultLoRAs() {
+			if !slices.Contains(names, d.Name) {
+				names = append([]string{d.Name}, names...)
+			}
+		}
+	}
 	basis, err := c.fitBasis(ctx)
 	if err != nil {
 		return false, false

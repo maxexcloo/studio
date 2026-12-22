@@ -240,26 +240,15 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 // They go in as the "name:strength" text Studio sends its own in.
 func keepDefaultLoRAs(request map[string]json.RawMessage, card radiance.Model) {
 	var own []json.RawMessage
-	var defaults []struct {
-		Name   string
-		Weight float64
-	}
-	if json.Unmarshal(request["loras"], &own) != nil || len(own) == 0 || json.Unmarshal(card.RequestDefaults["loras"], &defaults) != nil {
+	if json.Unmarshal(request["loras"], &own) != nil || len(own) == 0 {
 		return
 	}
+	sent, _ := json.Marshal(map[string]json.RawMessage{"loras": request["loras"]})
+	named := store.SettingsOf(sent, nil, nil).LoRAs
 	var loras []json.RawMessage
-	for _, d := range defaults {
-		named := slices.ContainsFunc(own, func(raw json.RawMessage) bool {
-			var text string
-			var object struct{ Name string }
-			if json.Unmarshal(raw, &text) == nil {
-				text, _, _ = strings.Cut(text, ":")
-				return text == d.Name
-			}
-			return json.Unmarshal(raw, &object) == nil && object.Name == d.Name
-		})
-		if !named {
-			text, _ := json.Marshal(d.Name + ":" + strconv.FormatFloat(cmp.Or(d.Weight, 1), 'g', -1, 64))
+	for _, d := range card.DefaultLoRAs() {
+		if !slices.ContainsFunc(named, func(l store.LoRA) bool { return l.Name == d.Name }) {
+			text, _ := json.Marshal(d.Name + ":" + strconv.FormatFloat(d.Weight, 'g', -1, 64))
 			loras = append(loras, text)
 		}
 	}
