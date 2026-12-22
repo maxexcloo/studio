@@ -132,7 +132,7 @@ export default function Workers() {
                           size="sm"
                           variant="secondary"
                           aria-label={`Stop ${KINDS[s().id]}`}
-                          title="Cancels every job running on this service."
+                          title="Stops every job running on this service."
                           onClick={() => act.mutate({ service: s().id, action: "stop" })}
                         >
                           Stop
@@ -239,7 +239,7 @@ function Unfinished() {
   const TIPS = {
     clear: "Removes it from this list.",
     retry: "Queues it again.",
-    stop: "Cancels it; a result already saving is kept.",
+    stop: "Stops it; a result already saving is kept.",
   };
   const button = (label: string, action: "stop" | "retry" | "clear", ids: number[]) => (
     <Button
@@ -256,7 +256,7 @@ function Unfinished() {
     <Button
       size="sm"
       variant="secondary"
-      title="Cancels this account's waiting and running work."
+      title="Stops this account's waiting and running work."
       onClick={() =>
         confirmAction({
           title: "Stop All Generations",

@@ -259,7 +259,7 @@ function RunBenchmark() {
             onChange={setQuick}
           />
         </Show>
-        <Row label="Benchmark" hint="Pick the models to test; each runs in turn." stack>
+        <Row label="Benchmark" hint="Tests the models picked, one after another." stack>
           <For each={installed()}>
             {(suite) => (
               <Button size="sm" variant="secondary" onClick={() => choose(suite)}>

@@ -96,9 +96,6 @@ export function ModelFields(props: {
         <Match when={kind() === "audio"}>
           <div class="space-y-3" onFocusOut={trim}>
             <p class="label">Generation Defaults</p>
-            <p class="-mt-2 text-xs text-muted">
-              Used when a request doesn't set them. An empty field leaves the model's own.
-            </p>
             <div class={grid()}>
               <Show when={(caps()?.maxSeconds ?? 0) > 0}>
                 <TextField
@@ -140,9 +137,6 @@ export function ModelFields(props: {
         <Match when={true}>
           <div class="space-y-3" onFocusOut={trim}>
             <p class="label">Generation Defaults</p>
-            <p class="-mt-2 text-xs text-muted">
-              Used when a request doesn't set them. An empty field leaves the model's own.
-            </p>
             <div class={grid()}>
               <For each={TEXT}>
                 {([key, label, placeholder]) => (
