@@ -56,6 +56,7 @@ export default function Reddit() {
     () => (onSaved() ? "/hot" : path()),
     () => !onSaved(),
   );
+  const loading = () => (onSaved() ? reddit.bookmarks : listing);
   const [collection, setCollection] = createSignal("");
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
   const [reading, setReading] = createSignal<RedditPost>();
@@ -266,8 +267,8 @@ export default function Reddit() {
     >
       <div ref={top} />
       <Show
-        when={onSaved() || (!listing.isPending && !listing.isError) || all().length > 0}
-        fallback={<Pending what={placeLabel(spot().place, reddit.feeds())} query={listing} />}
+        when={(!loading().isPending && !loading().isError) || all().length > 0}
+        fallback={<Pending what={placeLabel(spot().place, reddit.feeds())} query={loading()} />}
       >
         <Show
           when={posts().length}

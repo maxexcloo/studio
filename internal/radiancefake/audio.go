@@ -23,11 +23,9 @@ var Voices = []string{"Harbour", "Lighthouse"}
 
 var audioCards = []card{
 	{ID: MusicModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true, "audio_kind": "music", "audio_max_seconds": 360,
-		"audio_instructions": true, "audio_instructions_required": true, "audio_voice": false, "audio_voice_library": false, "audio_max_references": 0,
-		"audio_response_formats": []string{"wav", "pcm"}}, Metadata: map[string]any{"display_name": "Fixture Music3"}},
+		"audio_instructions": true, "audio_instructions_required": true, "audio_voice": false, "audio_voice_library": false, "audio_max_references": 0}, Metadata: map[string]any{"display_name": "Fixture Music3"}},
 	{ID: SpeechModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true, "audio_kind": "speech", "audio_max_seconds": 41,
-		"audio_instructions": true, "audio_instructions_required": false, "audio_voice": true, "audio_voice_library": true, "audio_max_references": 2,
-		"audio_response_formats": []string{"wav", "pcm"}}},
+		"audio_instructions": true, "audio_instructions_required": false, "audio_voice": true, "audio_voice_library": true, "audio_max_references": 2}},
 	{ID: PlainAudioModel, Object: "model", State: "resident", Capabilities: map[string]any{"audio_generation": true}},
 }
 

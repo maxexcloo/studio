@@ -44,8 +44,8 @@ const ROUND = { "--field-radius": "9999px" };
 
 /**
  * A deck's bar, one row at every width: the create menus and Upscale as quiet tools, then past a
- * separator Undo and the verdicts as circles: Like in green, Pass in red (which dislikes; Review
- * calls it Dislike) with filled thumbs icons, and the filled orange answer, Accept or Review's
+ * separator a plain Undo and the verdicts as circles: Like in green, Pass in red (which dislikes;
+ * Review calls it Dislike) with filled thumbs icons, and the filled orange answer, Accept or Review's
  * Skip. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or
  * right-clicking it offers its settings and results, as Pass offers its reasons. Each create
  * trigger carries `data-menu`, so keys can find it.

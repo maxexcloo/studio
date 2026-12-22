@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-// Delete removes an item, the upscaled copy it holds and their files for good.
+// Delete removes an item, the upscaled copies it holds and their files for good.
 func (f *Files) Delete(ctx context.Context, account, id int64) error {
 	return f.remove(ctx, account, id, f.db.DeleteMedia)
 }
 
-// Retire removes an item, the upscaled copy it holds and their files from view for good, keeping
+// Retire removes an item, the upscaled copies it holds and their files from view for good, keeping
 // what Dream and Taste learnt from them.
 func (f *Files) Retire(ctx context.Context, account, id int64) error {
 	return f.remove(ctx, account, id, f.db.RetireMedia)

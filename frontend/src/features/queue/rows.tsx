@@ -7,10 +7,10 @@ import {
   Film,
   Image,
   Pause,
+  Pencil,
   Play,
   RotateCw,
   Square,
-  SquarePen,
   X,
 } from "lucide";
 import { For, Show } from "solid-js";
@@ -151,7 +151,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   };
   const editItem = (): MenuItem[] =>
     composerKind(job().kind)
-      ? [{ label: "Edit in Composer", icon: <Icon of={SquarePen} />, onSelect: edit }]
+      ? [{ label: "Edit in Composer", icon: <Icon of={Pencil} />, onSelect: edit }]
       : [];
   const menu = (): MenuItem[] =>
     queued()

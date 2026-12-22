@@ -96,7 +96,7 @@ export function LengthChip() {
   const seconds = () => draft().seconds || standard();
   return (
     <Show when={choices().length}>
-      <PickerChip label="Length" text={seconds() ? `${seconds()} s` : "Auto Length"} narrow>
+      <PickerChip label="Length" text={seconds() ? `${seconds()} s` : "Auto"} narrow>
         {(close) => (
           <div class={CHOICES}>
             <Show when={audio()}>

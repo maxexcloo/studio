@@ -6,7 +6,7 @@ import {
   GitBranch,
   IterationCw,
   Maximize2,
-  RefreshCw,
+  Shuffle,
   Sparkles,
   Pencil,
 } from "lucide";
@@ -200,7 +200,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
       <Rerun
         row={props.actions.rerun(
           props.m,
-          { label: "Run Again", icon: <Icon of={RefreshCw} />, disabled: !props.m.prompt },
+          { label: "Run Again", icon: <Icon of={Shuffle} />, disabled: !props.m.prompt },
           (model) => props.actions.again(props.m, { count: props.m.settings.count ?? 1 }, model),
         )}
       />
