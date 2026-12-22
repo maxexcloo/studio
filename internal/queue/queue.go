@@ -103,8 +103,8 @@ type run struct {
 	sent      time.Time
 	expansion *expansion
 	finishing bool
-	// requeue stops a Dream request Radiance hasn't started, which a person's work needs the GPUs
-	// for, and puts it back to wait.
+	// requeue stops a request Radiance hasn't started and puts it back to wait: Dream's, which a
+	// person's work needs the GPUs for, or a video while an image waits.
 	requeue bool
 	// held says Radiance last reported the run waiting in its own queue, as a video it accepted
 	// but hasn't started.
@@ -516,8 +516,9 @@ func (q *Queue) imagesWaitDB(dream bool) bool {
 }
 
 // yieldDream stops Dream's requests Radiance hasn't started, which may load a model, so a person's
-// new work has the GPUs; each goes back to wait as it was. What Radiance has started finishes, as
-// stopping it throws away its steps and sending it again loads its model again.
+// new work has the GPUs; each goes back to wait as it was. A video Radiance hasn't taken, as its
+// model has yet to load, is one of them. What Radiance has started finishes, as stopping it throws
+// away its steps and sending it again loads its model again.
 func (q *Queue) yieldDream() {
 	q.mu.Lock()
 	var dream []*run
@@ -529,7 +530,8 @@ func (q *Queue) yieldDream() {
 	q.mu.Unlock()
 	for _, active := range dream {
 		active.mu.Lock()
-		if (active.job.Status == "queued" || active.held) && !active.finishing {
+		untaken := active.job.Kind == "video" && active.job.RadianceID == ""
+		if (active.job.Status == "queued" || active.held || untaken) && !active.finishing {
 			active.requeue = true
 			active.cancel()
 		}

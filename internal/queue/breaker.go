@@ -131,8 +131,8 @@ func (q *Queue) announcePauses(ctx context.Context, tripped string) {
 }
 
 // breaks reports whether a run's failure counts against its model: not a cancel, a request the
-// person or Studio refused, one the generator rejected as asked, or a load that waited for memory
-// other models held. A run that went silent (nil) counts.
+// person or Studio refused or one the generator rejected as asked. A load that found no memory
+// counts, as its tries are spent by then, and so does a run that went silent (nil).
 func breaks(err error) bool {
 	if err == nil {
 		return true
@@ -145,8 +145,7 @@ func breaks(err error) bool {
 	} else if errors.As(err, &upstream) {
 		status = upstream.Status
 	}
-	switch {
-	case errors.Is(err, context.Canceled), Refusal(err), memoryWait(err), slices.Contains(radiance.Crowded(), userJobError(err)):
+	if errors.Is(err, context.Canceled) || Refusal(err) {
 		return false
 	}
 	return status == 0 || status >= http.StatusInternalServerError

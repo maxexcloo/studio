@@ -100,16 +100,20 @@ func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
 	})
 }
 
+// queuedDreamVideo is a video Radiance holds in its queue, or hasn't taken while its model loads.
 type queuedDreamVideo struct {
+	untaken   bool
 	waiting   chan struct{}
 	cancelled atomic.Bool
 }
 
 func (v *queuedDreamVideo) Run(ctx context.Context, _ store.Job, reporter *queue.Reporter) error {
-	if _, err := reporter.Submit(func(context.Context) (string, error) { return "vid-1", nil }); err != nil {
-		return err
+	if !v.untaken {
+		if _, err := reporter.Submit(func(context.Context) (string, error) { return "vid-1", nil }); err != nil {
+			return err
+		}
+		reporter.Waiting()
 	}
-	reporter.Waiting()
 	select {
 	case v.waiting <- struct{}{}:
 	default:
@@ -124,7 +128,13 @@ func (v *queuedDreamVideo) Cancel(context.Context, store.Job) error {
 }
 
 func TestDreamWaitingVideoYieldsToOwnWork(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
+	for _, untaken := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) { dreamVideoYields(t, untaken) })
+	}
+}
+
+func dreamVideoYields(t *testing.T, untaken bool) {
+	{
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
 		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -136,7 +146,7 @@ func TestDreamWaitingVideoYieldsToOwnWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		video := &queuedDreamVideo{waiting: make(chan struct{}, 1)}
+		video := &queuedDreamVideo{untaken: untaken, waiting: make(chan struct{}, 1)}
 		image := &gatedProvider{started: make(chan int64, 2), release: make(chan struct{})}
 		q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"video": video, "image": image})
 		defer func() {
@@ -163,11 +173,11 @@ func TestDreamWaitingVideoYieldsToOwnWork(t *testing.T) {
 		if got := <-image.started; got != own.ID {
 			t.Fatalf("own job = %d, want %d", got, own.ID)
 		}
-		if !video.cancelled.Load() {
+		if !untaken && !video.cancelled.Load() {
 			t.Fatal("Dream's queued video should have cancelled at Radiance to yield")
 		}
 		if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "queued" || got.RadianceID != "" {
 			t.Fatalf("Dream's yielded video should be back in Studio's queue: %+v", got)
 		}
-	})
+	}
 }
