@@ -89,7 +89,7 @@ export type Entry = {
   ids: number[];
   /** Whether its jobs run one request on different models. */
   comparison: boolean;
-  /** Whether it is a composer run whose jobs were asked for different things, so each is titled by its own. */
+  /** Whether its jobs were asked for different things, so its heading can't name what it makes. */
   varied: boolean;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
@@ -120,7 +120,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
       comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
-      varied: !origin(run[0]) && new Set([...shown.values()].map(jobTitle)).size > 1,
+      varied: new Set([...shown.values()].map(jobTitle)).size > 1,
     };
   });
 }
@@ -220,6 +220,10 @@ export const origin = (job: StoreJob) =>
     ? ""
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
+/** The heading a job of its own sits under: who asked for it. Neighbours share one, so it comes again wherever the list's order returns to them. */
+export const heading = (job: StoreJob) =>
+  job.origin === "composer" && job.originRef ? "Iterate" : originName(job.origin);
+
 /**
  * What a run is: who asked, or for the composer's what it makes, then a comparison, its action and
  * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images").
@@ -237,13 +241,11 @@ export function runTitle(e: Entry) {
     .join(" · ");
 }
 
-/** What tells a run's job from the others: its model in a comparison, what it makes where that differs, else its place ("Clip 2"). */
+/** What tells a run's job from the others: its model in a comparison, what it makes where the heading doesn't say, else its place ("Clip 2"). */
 export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
-  e.comparison
-    ? model
-    : e.varied
-      ? jobTitle(job)
-      : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
+  (e.comparison && model) ||
+  ((e.varied || origin(job)) && job.title && jobTitle(job)) ||
+  `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
 /** One state for a running job: loading its model, starting, or its step, how long it has run and any time left. */
 export function runState(
