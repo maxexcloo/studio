@@ -160,8 +160,10 @@ export function TopBar() {
 const PILL = "[--nest-inset:3px] [--nest-radius:9999px]";
 
 /** A round header button beside the pill, with a muted icon like an unselected tab. */
+// Already 44px on touch, so without the tap layer `touch-target` adds: a tap in the bar's gap beside
+// one stays the bar's.
 const CELL =
-  "relative size-10 px-0 [--field-radius:9999px] pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
+  "relative size-10 px-0 [--field-radius:9999px] after:content-none pointer-coarse:size-11 text-muted hover:text-foreground aria-expanded:text-foreground";
 
 const WORDMARK =
   "text-[1.4375rem] leading-none font-[750] tracking-[-0.03em] whitespace-nowrap font-stretch-[112%]";

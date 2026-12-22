@@ -96,7 +96,7 @@
     box-shadow: var(--overlay-shadow);
   }
 
-  /* Tab lists and segmented controls, as tall as a control (36px, 44px on touch): segments 4px
+  /* Tab lists and segmented controls, as tall as a control (36px, 40px on touch): segments 4px
      inside a filled pill, the selected one on a raised indicator. */
   .tabs__list-container {
     --nest-inset: 0.25rem;
@@ -108,7 +108,7 @@
     padding: var(--nest-inset);
   }
   .tabs__tab {
-    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none select-none no-highlight pointer-coarse:min-h-11 motion-reduce:transition-none;
+    @apply relative z-1 flex h-7 w-full items-center justify-center px-4 text-center text-sm font-medium text-muted outline-none select-none no-highlight touch-target pointer-coarse:h-8 motion-reduce:transition-none;
     border-radius: var(--field-radius);
     cursor: var(--cursor-interactive);
     transition:
@@ -165,7 +165,7 @@
   input.field {
     @apply pointer-coarse:min-h-11;
   }
-  /* Search sits in toolbars beside 44px buttons, so it stays a little shorter to keep rows light. */
+  /* Search sits in toolbars beside 36px buttons, so it stays a little shorter than other fields. */
   input.field[inputmode="search"] {
     @apply py-1.5 pointer-coarse:min-h-10;
   }
@@ -178,14 +178,14 @@
     min-height: calc(var(--rows, 1) * 1lh + 1rem);
   }
 
-  /* Buttons: a variant sets the fill through --button-bg, a size the height; 44px on any touch
-     screen, iPads included. */
+  /* Buttons: a variant sets the fill through --button-bg, a size the height, which a touch screen
+     keeps: the tap target reaches to 44px (`touch-target`). */
   .button {
     --button-bg: transparent;
     --button-bg-hover: var(--button-bg);
     --button-bg-pressed: var(--button-bg-hover);
     --button-fg: currentColor;
-    @apply relative isolate inline-flex h-10 w-fit items-center justify-center gap-2 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight motion-reduce:transition-none pointer-coarse:min-h-11 md:h-9;
+    @apply relative isolate inline-flex h-9 w-fit touch-target items-center justify-center gap-2 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight motion-reduce:transition-none;
     background-color: var(--button-bg);
     color: var(--button-fg);
     cursor: var(--cursor-interactive);
@@ -212,18 +212,18 @@
     }
   }
   .button--sm {
-    @apply h-9 px-3 md:h-8;
+    @apply h-8 px-3;
   }
   .button--lg {
-    @apply h-11 text-base md:h-10;
+    @apply h-10 text-base;
   }
   .button--icon-only {
-    @apply w-10 shrink-0 p-0 pointer-coarse:min-w-11 pointer-coarse:max-[429px]:w-[44px] pointer-coarse:max-[429px]:min-w-[44px] md:w-9;
+    @apply w-9 shrink-0 p-0;
     &.button--sm {
-      @apply w-9 md:w-8;
+      @apply w-8;
     }
     &.button--lg {
-      @apply w-11 md:w-10;
+      @apply w-10;
     }
   }
   /* A raw `button--primary` is the preset accent, as a selected chip is; a Button's primary adds

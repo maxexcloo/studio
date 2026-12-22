@@ -220,8 +220,7 @@ function Expanded(props: PanelProps) {
       {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, or sit between the two where the composer is wide enough, the model's name cutting short first. */}
       <div
         class={[
-          "flex flex-wrap items-center",
-          desktop() ? "gap-1.5" : "gap-1",
+          "flex flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
           { "@min-[52rem]:flex-nowrap": split() },
         ]}
       >
@@ -230,8 +229,7 @@ function Expanded(props: PanelProps) {
           role="group"
           aria-label="Generation Inputs"
           class={[
-            "flex min-w-0 flex-wrap items-center",
-            desktop() ? "gap-1.5" : "gap-1",
+            "flex min-w-0 flex-wrap items-center gap-1.5 pointer-coarse:gap-y-3",
             split()
               ? "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
               : { "flex-1": iterating() },

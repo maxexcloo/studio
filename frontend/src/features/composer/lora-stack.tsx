@@ -202,7 +202,7 @@ function Entry(props: {
             role="group"
             aria-label="Trigger Words"
             title="Added to the prompt when you generate"
-            class="flex flex-wrap gap-1.5"
+            class="flex flex-wrap gap-1.5 pointer-coarse:gap-y-2"
           >
             <For each={props.info!.triggers}>
               {(t) => {
