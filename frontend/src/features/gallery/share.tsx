@@ -1,4 +1,4 @@
-// Copy ▾, Download and Share: copies, links to a public page, files and the native share sheet.
+// Copy, Download and Share: copies, links to a public page, files and the native share sheet.
 import { FileText, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 

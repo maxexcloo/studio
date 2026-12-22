@@ -1,13 +1,13 @@
 import {
   Bookmark,
   BookmarkX,
-  Copy,
   Download,
   ExternalLink,
   Image as ImageIcon,
   ListPlus,
   Search,
   SquareCheck,
+  TextQuote,
   WandSparkles,
 } from "lucide";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
@@ -289,7 +289,7 @@ export default function Civitai() {
         ? group([
             {
               label: "Copy Prompt",
-              icon: <Icon of={Copy} />,
+              icon: <Icon of={TextQuote} />,
               onSelect: () => void copy(prompt),
             },
           ])

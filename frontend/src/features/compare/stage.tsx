@@ -16,7 +16,6 @@ export function Stage(props: {
   winnerId?: number;
   /** Absent where no winner can be picked. */
   onPick?: (m: StoreMedia) => void;
-  onSelect?: (s: SideOf) => void;
   onRetry?: (s: SideOf) => Promise<unknown>;
 }) {
   const [tapped, setTapped] = createSignal<string>();
@@ -50,10 +49,7 @@ export function Stage(props: {
                     winner={!!s.media && s.media.id === props.winnerId}
                     tall={props.layout === "scroll"}
                     heard={!sound.muted && selected() === s}
-                    onSelect={() => {
-                      setTapped(s.key);
-                      props.onSelect?.(s);
-                    }}
+                    onSelect={() => setTapped(s.key)}
                     onRetry={props.onRetry && (() => props.onRetry!(s))}
                   />
                 )}

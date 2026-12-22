@@ -23,13 +23,6 @@ export const choice = <T>(
   })),
 });
 
-/** Use Default, a menu's first row: it puts every choice back, greyed while none differs. */
-export const defaultRow = (changed: boolean, reset: () => void): MenuItem => ({
-  label: "Use Default",
-  disabled: !changed,
-  onSelect: reset,
-});
-
 /** Rows that start a group of their own, after a divider. */
 export const group = (items: MenuItem[]): MenuItem[] =>
   items.map((x, i) => (i ? x : { ...x, divider: true }));

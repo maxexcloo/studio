@@ -1,10 +1,10 @@
 import { useNavigate } from "@solidjs/router";
 import {
   Bookmark,
-  Copy,
   Download,
   ExternalLink,
   Image as ImageIcon,
+  Link,
   ListPlus,
   Rss,
   User,
@@ -313,7 +313,7 @@ export function useReddit() {
       ...group([
         {
           label: "Copy Link",
-          icon: icon(Copy),
+          icon: icon(Link),
           onSelect: () => void copy(`https://www.reddit.com${postPath(p)}`),
         },
       ]),
@@ -322,6 +322,7 @@ export function useReddit() {
 
   return {
     add,
+    bookmarks,
     collections,
     feedItems,
     feeds,
