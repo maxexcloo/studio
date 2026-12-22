@@ -59,6 +59,8 @@ export type Draft = {
   clips: number[];
   sounds: number[];
   song: number[];
+  /** The video's frame its song starts at; unset is its first. */
+  guideFrame?: number;
   mask: string;
   compare: Compare | null;
   upscale: boolean;
@@ -297,6 +299,7 @@ const settled = (kind: Kind, p: StoreSettings): Draft => ({
   voice: p.voice,
   quality: p.quality,
   seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
+  guideFrame: p.guideFrame,
   loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
   ...byRole(kind, p.references ?? []),
 });

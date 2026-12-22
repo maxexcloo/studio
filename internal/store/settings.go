@@ -26,6 +26,8 @@ type Settings struct {
 	Background string   `json:"background,omitempty"`
 	// Rebalance is an image model's rebalance for the run: a boolean or a preset's name.
 	Rebalance any `json:"rebalance,omitempty"`
+	// GuideFrame is the video's frame its song starts at, 0 the first, as Radiance's guide_frame.
+	GuideFrame *int64 `json:"guideFrame,omitempty"`
 	// Instructions shape an audio model's voice or, for music, its style; Voice names the voice
 	// that speaks.
 	Instructions string `json:"instructions,omitempty"`
@@ -87,7 +89,7 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 		return nil
 	}
 	s := Settings{Steps: integer("num_inference_steps", "steps"), Guidance: number("guidance_scale"), Negative: text("negative_prompt"),
-		Seed: seedOf(r["seed"]), Size: text("size"), Aspect: text("aspect_ratio"), Seconds: number("seconds", "duration"),
+		Seed: seedOf(r["seed"]), Size: text("size"), Aspect: text("aspect_ratio"), Seconds: number("seconds", "duration"), GuideFrame: integer("guide_frame"),
 		Count: integer("n"), Sampler: text("sampler"), Scheduler: text("scheduler"), Quality: text("quality"),
 		Resolution: text("resolution"), Background: text("background"), Instructions: text("instructions"), Voice: text("voice"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
 		LoRAs: lorasOf(r), References: references}
@@ -216,6 +218,11 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 		} else {
 			set("seconds", strconv.FormatFloat(*s.Seconds, 'f', -1, 64))
 		}
+	}
+	// Radiance takes a guide_frame only with the song it places.
+	if s.GuideFrame != nil && kind == "video" && provider != ProviderCloud &&
+		slices.ContainsFunc(s.References, func(r Reference) bool { return r.Role == "song" }) {
+		set("guide_frame", *s.GuideFrame)
 	}
 	if len(s.LoRAs) > 0 {
 		loras := make([]string, len(s.LoRAs))

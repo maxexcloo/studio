@@ -18,6 +18,8 @@ export function ReferencePreview(props: {
     () => props.id ?? 0,
     () => props.id !== null,
   );
+  // A song may be a video, so the item says what it is once it is read.
+  const kind = () => ready(item)?.kind ?? props.kind;
   const del = useDelete();
   const remove = (id: number) =>
     // oxlint-disable-next-line solid/reactivity -- runs from the confirmation's button
@@ -52,14 +54,14 @@ export function ReferencePreview(props: {
         <Show when={props.id}>
           {(id) => (
             <Switch>
-              <Match when={props.kind === "image"}>
+              <Match when={kind() === "image"}>
                 <img
                   src={fileUrl({ id: id() })}
                   alt="Reference Preview"
                   class="max-h-160 w-full rounded-md object-contain"
                 />
               </Match>
-              <Match when={props.kind === "video"}>
+              <Match when={kind() === "video"}>
                 <video
                   src={fileUrl({ id: id() })}
                   controls
@@ -67,7 +69,7 @@ export function ReferencePreview(props: {
                   class="max-h-160 w-full rounded-md object-contain"
                 />
               </Match>
-              <Match when={props.kind === "audio"}>
+              <Match when={kind() === "audio"}>
                 <audio
                   src={fileUrl({ id: id() })}
                   controls

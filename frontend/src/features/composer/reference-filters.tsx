@@ -39,6 +39,19 @@ export const listOf = (f: PickerFilter, q: string, only?: string) => ({
   q: q || undefined,
 });
 
+/** The kinds a picker's Type filter offers: a picture's, and a song's. */
+export const PICTURE_TYPES = [
+  { value: "image", label: "Image" },
+  { value: "video", label: "Video" },
+];
+export const SONG_TYPES = [
+  { value: "audio", label: "Audio" },
+  { value: "video", label: "Video" },
+];
+/** The kind the Type filter shows, its first where the one chosen isn't among them. */
+export const typeOf = (f: PickerFilter, types: typeof PICTURE_TYPES) =>
+  types.some((t) => t.value === f.kind) ? f.kind : types[0]!.value;
+
 /**
  * A picker's one line of search and controls; Filters choose the gallery or uploads, pictures or
  * videos where `types`, and rating. Upload shows on uploads alone.
@@ -48,8 +61,8 @@ export function PickerBar(props: {
   onSearch: (q: string) => void;
   filters: PickerFilter;
   onFilters: (filters: PickerFilter) => void;
-  /** Whether Type applies, left out where only one kind of item fits. */
-  types?: boolean;
+  /** The kinds Type offers, left out where only one kind of item fits. */
+  types?: typeof PICTURE_TYPES;
   /** The files Upload takes, as an input's `accept`. */
   accept: string;
   uploading?: boolean;
@@ -57,10 +70,10 @@ export function PickerBar(props: {
 }) {
   let input!: HTMLInputElement;
   const set = (patch: Partial<PickerFilter>) => props.onFilters({ ...props.filters, ...patch });
-  const typed = () => !!props.types && props.filters.source === "gallery";
+  const typed = () => (props.filters.source === "gallery" ? props.types : undefined);
   const active = () =>
     Number(props.filters.source !== fresh.source) +
-    Number(typed() && props.filters.kind !== fresh.kind) +
+    Number(!!typed() && typeOf(props.filters, typed()!) !== typed()![0]!.value) +
     Number(props.filters.verdict !== fresh.verdict);
   const reset = () => set({ source: fresh.source, kind: fresh.kind, verdict: fresh.verdict });
   const facets = (): FilterFacet[] => [
@@ -84,11 +97,8 @@ export function PickerBar(props: {
       ? [
           {
             title: "Type",
-            value: props.filters.kind,
-            options: [
-              { value: "image", label: "Image" },
-              { value: "video", label: "Video" },
-            ],
+            value: typeOf(props.filters, typed()!),
+            options: typed()!,
             onChange: (kind: string) => set({ kind }),
             required: true,
           },

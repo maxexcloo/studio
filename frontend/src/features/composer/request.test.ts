@@ -228,3 +228,15 @@ test("an audio request carries its text, length and seed, and instructions and a
     seed: 7,
   });
 });
+
+test("a song's start goes as a frame within the video, and only with a song", () => {
+  const video = model({
+    kind: "video",
+    song: true,
+    length: { fps: 24, frameStep: 8, minFrames: 9, maxFrames: 241 },
+  });
+  const placed = { ...draft, references: [], song: [21], guideFrame: 480 };
+  expect(request(placed, video, 1, 5).guideFrame).toBe(120);
+  expect(request({ ...placed, guideFrame: 48 }, video, 1, 5).guideFrame).toBe(48);
+  expect(request({ ...placed, song: [] }, video, 1, 5).guideFrame).toBeUndefined();
+});
