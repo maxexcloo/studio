@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -224,12 +225,16 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media
 	}
 	defer file.Close()
 	name, mime := filepath.Base(item.Path), item.MIME
+	var content io.ReadSeeker = file
 	if thumb {
 		name, mime = name+".webp", "image/webp"
+	} else if stripped, ok := media.StripPNGText(file); ok {
+		// A shared picture goes out without the prompt and settings its file holds.
+		content, name = stripped, name+".clean"
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("ETag", `"`+name+`"`)
-	http.ServeContent(w, r, name, time.Time{}, file)
+	http.ServeContent(w, r, name, time.Time{}, content)
 }
 
 var page = template.Must(template.New("share").Parse(`<!doctype html>

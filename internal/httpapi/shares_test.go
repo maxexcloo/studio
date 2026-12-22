@@ -19,8 +19,10 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 	t.Parallel()
 	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"shares": shares.Plugin{}},
 		map[string]config.Plugin{"shares": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	// A PNG whose text chunk holds its prompt, as generation tools write it.
+	png := "\x89PNG\r\n\x1a\n\x00\x00\x00\x1dtEXtparameters\x00a wattle in flower\x00\x00\x00\x00\x00\x00\x00\x06IDATpixels\x00\x00\x00\x00\x00\x00\x00\x00IEND\x00\x00\x00\x00"
 	item, err := f.files.Ingest(t.Context(), "shared", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png",
-		Title: "<Artwork>", Notes: "Bottlebrush by the creek"}, Body: io.NopCloser(strings.NewReader("fixture media"))})
+		Title: "<Artwork>", Notes: "Bottlebrush by the creek"}, Body: io.NopCloser(strings.NewReader(png))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +55,20 @@ func TestSharesListSignedLinksAndServeThePublicPage(t *testing.T) {
 		t.Fatal("unexpected public metadata")
 	}
 	request(t, public, "GET", sharePath+"/file", "", map[string]string{"Range": "bytes=0-6"}, 206).Body.Close()
+	// The shared file and the owner's clean copy leave the prompt out; the owner's download keeps it.
+	filePath := fmt.Sprintf("/api/media/%d/file", item.ID)
+	for path, kept := range map[string]bool{sharePath + "/file": false, filePath + "?size=clean": false, filePath: true} {
+		client := f
+		if path == sharePath+"/file" {
+			client = public
+		}
+		response := request(t, client, "GET", path, "", nil, 200)
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if strings.Contains(string(body), "wattle") != kept || !strings.HasSuffix(string(body), "IEND\x00\x00\x00\x00") {
+			t.Fatalf("%s holds the prompt, want %v: %q", path, kept, body)
+		}
+	}
 	request(t, f, "DELETE", itemPath+"/"+link.ID, "", nil, 204).Body.Close()
 	request(t, public, "GET", sharePath+"/file", "", nil, 404).Body.Close()
 }

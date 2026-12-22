@@ -123,7 +123,8 @@ func (a API) ownMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	return item, lookup(w, err)
 }
 
-// serveMedia sends an item's original, its "thumb" or its "display" copy.
+// serveMedia sends an item's original, its "thumb", its "display" copy, or its original "clean" of
+// the prompt and settings its file holds.
 func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media, size string) {
 	name, mime := filepath.Base(item.Path), item.MIME
 	var file *os.File
@@ -151,9 +152,16 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 		return
 	}
 	defer file.Close()
+	var content io.ReadSeeker = file
+	if size == "clean" {
+		var stripped bool
+		if content, stripped = media.StripPNGText(file); stripped {
+			name += ".clean"
+		}
+	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	w.Header().Set("Vary", "Cookie")
 	w.Header().Set("ETag", `"`+name+`"`)
-	http.ServeContent(w, r, name, time.Time{}, file)
+	http.ServeContent(w, r, name, time.Time{}, content)
 }
