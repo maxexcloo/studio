@@ -257,9 +257,14 @@ export function pageSwipe(
     },
     /** The page has changed from `was`: by a swipe coming to rest, a tab or a link. */
     changed(was: Page | undefined) {
+      // A swipe's page leaves its place beside before the change's effects measure it, so the
+      // frame lays out once.
+      const landed = opening;
+      if (landed) clear();
       // After every effect of the change and before it is painted, so the new page takes the
       // window, its place and the swipe's in one frame.
       queueMicrotask(() => {
+        if (landed) return restoreNow();
         if (was && !opening && leaving() && stack.clientWidth) return slide(was);
         const slid = active;
         clear();
