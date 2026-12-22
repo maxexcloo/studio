@@ -98,13 +98,14 @@ test.describe("with motion", () => {
       route.fulfill({ json: {} }),
     );
     const button = (name: string) => () => page.getByRole("button", { name, exact: true }).click();
-    for (const [id, judge] of [
-      [9001, () => drag(page, front, -150, 0)],
-      [9002, button("Accept")],
-      [9003, () => drag(page, front, 0, -250)],
-    ] as const) {
+    // The deck shuffles its cards, so each verdict is for whichever card is on top.
+    for (const judge of [
+      () => drag(page, front, -150, 0),
+      button("Accept"),
+      () => drag(page, front, 0, -250),
+    ]) {
       const sent = page.waitForRequest((each) =>
-        each.url().includes(`/api/plugins/dream/cards/${id}/verdict`),
+        /\/api\/plugins\/dream\/cards\/\d+\/verdict/.test(each.url()),
       );
       await judge();
       await sent;
@@ -263,21 +264,24 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   });
   const accept = page.getByRole("button", { name: "Accept", exact: true });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  // The top card comes first; the one behind it stays rendered.
+  // The top card comes first; the one behind it stays rendered. The deck shuffles its cards, so
+  // the spec reads which one is on top.
   const top = page.getByRole("button", { name: "Details" }).first();
+  const first = (await top.textContent())!.includes("A swiped card 1") ? 1 : 2;
+  const second = 3 - first;
   await accept.click();
-  await expect(top).toContainText("A swiped card 2");
+  await expect(top).toContainText(`A swiped card ${second}`);
   await accept.click();
   await expect(page.getByText(/A swiped card/)).toHaveCount(0);
   // With every card reviewed the bar goes, leaving Undo in Dream's menu.
   await expect(accept).toBeHidden();
   await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
-  await expect(top).toContainText("A swiped card 2");
+  await expect(top).toContainText(`A swiped card ${second}`);
   await undo.click();
-  await expect(top).toContainText("A swiped card 1");
+  await expect(top).toContainText(`A swiped card ${first}`);
   await expect(undo).toBeDisabled();
-  expect(undone).toEqual(["9002", "9001"]);
+  expect(undone).toEqual([`${9000 + second}`, `${9000 + first}`]);
 });
 
 test("Dream's Discards keep a discarded result @shared", async ({ page, request }) => {
