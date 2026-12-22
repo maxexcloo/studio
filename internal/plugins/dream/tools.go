@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +46,8 @@ func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`
 "action":{"enum":["status","cards","inbox","discards"],"description":"Read Dream's state, the deck's cards, the Inbox or the discarded results."},
-"kind":{"enum":["image","video"],"description":"cards or discards: only this kind; discards defaults to image."}`, `"action"`),
+"kind":{"enum":["image","video"],"description":"cards or discards: only this kind; discards defaults to image."},
+"cursor":{"type":"string","description":"discards: the nextCursor of the previous page."}`, `"action"`),
 			Description: "Read the user's Dream state, the cards in their deck, their Inbox suggestions and their discards."},
 		"judge_dream": {Title: "Judge Dream", Mutates: true, Call: s.dreamTool("keep", "like", "dislike", "tie", "neither", "winner", "rate", "more", "undo", "notes", "pause", "resume", "accept", "dismiss", "clear_inbox", "settings"),
 			InputSchema: plugin.Schema(`
@@ -89,6 +91,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	var args struct {
 		Action   string            `json:"action"`
 		Kind     string            `json:"kind"`
+		Cursor   string            `json:"cursor"`
 		Card     int64             `json:"card"`
 		Winner   int64             `json:"winner"`
 		Ratings  map[int64]float64 `json:"ratings"`
@@ -125,7 +128,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "variations":
 		return call(s.variations, http.MethodPost, "/", card, map[string]int64{"mediaId": args.Media, "count": int64(args.Count)})
 	case "discards":
-		return call(s.past, http.MethodGet, "/?choice=discarded&kind="+cmp.Or(args.Kind, "image"), nil, nil)
+		return call(s.past, http.MethodGet, "/?choice=discarded&kind="+cmp.Or(args.Kind, "image")+"&cursor="+url.QueryEscape(args.Cursor), nil, nil)
 	case "undo":
 		if args.Proposal != 0 {
 			return call(s.undoProposal, http.MethodDelete, "/", proposal, nil)

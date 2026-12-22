@@ -22,7 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Recreate with AI describes an image without a prompt once with a chat model that reads images,
+// Recreate With AI describes an image without a prompt once with a chat model that reads images,
 // writes the prompt for the chosen model with its prompting guide in the background, sizes it
 // within the model's limits, and keeps both so asking again is instant.
 func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {

@@ -38,7 +38,7 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 	}
 }
 
-// Recreate with AI reads images with a resident chat model that reads them, else loads
+// Recreate With AI reads images with a resident chat model that reads them, else loads
 // assistant.model or the fallback only where its card says it reads images.
 func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
 	model := func(id, state string, image bool) Model {

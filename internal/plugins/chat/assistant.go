@@ -497,12 +497,8 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 	if !a.Access.Features["loras"] {
 		return assistantDraft{}, store.FeatureError("loras")
 	}
-	raw, err := s.Radiance.LoRAs(ctx, input.GenerationModel)
+	available, err := s.Radiance.LoRANames(ctx, input.GenerationModel)
 	if err != nil {
-		return assistantDraft{}, err
-	}
-	var available struct{ Data []struct{ ID string } }
-	if err := json.Unmarshal(raw, &available); err != nil {
 		return assistantDraft{}, err
 	}
 	k, err := library.LoadLoRAs(ctx, s.Store)
@@ -517,12 +513,12 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 		Triggers    []string `json:"triggers,omitempty"`
 	}
 	var listed []candidate
-	for _, adapter := range available.Data {
-		lora := k.Of(adapter.ID)
+	for _, name := range available {
+		lora := k.Of(name)
 		// An edit LoRA suits only a draft that edits its reference.
 		if lora.Role != library.RoleEdit || len(input.ReferenceIDs) > 0 {
 			triggers := lora.Triggers()
-			listed = append(listed, candidate{Name: adapter.ID, Role: string(lora.Role), Description: menuText(lora.Description, 200),
+			listed = append(listed, candidate{Name: name, Role: string(lora.Role), Description: menuText(lora.Description, 200),
 				Triggers: triggers[:min(5, len(triggers))]})
 		}
 	}

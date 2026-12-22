@@ -720,23 +720,19 @@ func (s *service) loraCatalogue(ctx context.Context, a store.Account, version in
 			out[model] = slices.DeleteFunc(s.Radiance.KnownLoRAs(ctx, model), func(name string) bool { return restricted[name] })
 			continue
 		}
-		raw, err := s.Radiance.LoRAs(ctx, model)
+		listed, err := s.Radiance.LoRANames(ctx, model)
 		if err != nil {
 			continue
 		}
-		var list struct{ Data []struct{ ID string } }
-		if json.Unmarshal(raw, &list) != nil {
-			continue
-		}
-		for _, entry := range list.Data {
-			if entry.ID == "" || restricted[entry.ID] {
+		for _, name := range listed {
+			if name == "" || restricted[name] {
 				continue
 			}
 			if !s.running(ctx, a.ID, version) {
 				return nil, errConflict
 			}
-			if fits, _ := s.Radiance.LoRAFits(ctx, model, entry.ID); fits {
-				out[model] = append(out[model], entry.ID)
+			if fits, _ := s.Radiance.LoRAFits(ctx, model, name); fits {
+				out[model] = append(out[model], name)
 			}
 		}
 	}

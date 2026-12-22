@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"embed"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -32,7 +31,7 @@ type settings struct {
 	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" needs:"cloud" doc:"Cloud image models Dream may use." example:"[cloud-image-model]" app:"true"`
 	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" needs:"cloud" doc:"Cloud video models Dream may use." example:"[cloud-video-model]" app:"true"`
 	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use. With none, Dream uses every image model with a Library record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms it for Dream." example:"[image-model]" app:"true"`
-	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; the first remasters kept videos. With none, Dream uses every video model with a Library record once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file." example:"[video-model]" app:"true"`
+	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; a liked video is remastered on the first that improves on it. With none, Dream uses every video model with a Library record once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file." example:"[video-model]" app:"true"`
 	Images           string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
 	Videos           string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
 	ImageLimit       int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
@@ -203,13 +202,12 @@ func (s *service) judgeLoRAs(ctx context.Context, model string) {
 		return
 	}
 	defer s.judging.Delete(model)
-	raw, err := s.Radiance.LoRAs(ctx, model)
-	var list struct{ Data []struct{ ID string } }
-	if err != nil || json.Unmarshal(raw, &list) != nil {
+	listed, err := s.Radiance.LoRANames(ctx, model)
+	if err != nil {
 		return
 	}
-	for _, entry := range list.Data {
-		if _, known := s.Radiance.LoRAFits(ctx, model, entry.ID); !known {
+	for _, name := range listed {
+		if _, known := s.Radiance.LoRAFits(ctx, model, name); !known {
 			return
 		}
 	}

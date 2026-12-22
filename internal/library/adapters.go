@@ -39,24 +39,12 @@ func (l library) adapterInfo(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 		detail = &record
 	}
-	raw, err := l.Radiance.LoRAs(ctx, model)
+	names, err := l.Radiance.LoRANames(ctx, model)
 	if err != nil {
 		loraUpstream(w, err)
 		return
 	}
-	var list struct {
-		Data []struct{ ID string }
-	}
-	if !plugin.Respond(w, json.Unmarshal(raw, &list), notFound) {
-		return
-	}
-	active := false
-	for _, available := range list.Data {
-		if available.ID == name {
-			active = true
-			break
-		}
-	}
+	active := slices.Contains(names, name)
 	_, configured := l.adapterPaths[name]
 	plugin.JSON(w, 200, map[string]any{"id": name, "catalogue": detail, "available": active, "managed": configured})
 }

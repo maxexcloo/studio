@@ -382,6 +382,23 @@ func (c *Client) LoRAs(ctx context.Context, model string) (json.RawMessage, erro
 	return json.Marshal(list)
 }
 
+// LoRANames are the IDs of the adapters LoRAs lists for a model.
+func (c *Client) LoRANames(ctx context.Context, model string) ([]string, error) {
+	raw, err := c.LoRAs(ctx, model)
+	if err != nil {
+		return nil, err
+	}
+	var list struct{ Data []struct{ ID string } }
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, err
+	}
+	names := make([]string, len(list.Data))
+	for i, adapter := range list.Data {
+		names[i] = adapter.ID
+	}
+	return names, nil
+}
+
 // DefaultLoRA is an adapter a card fills into a request that names none.
 type DefaultLoRA struct {
 	Name   string  `json:"name"`

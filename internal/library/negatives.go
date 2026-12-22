@@ -32,14 +32,8 @@ func (l library) negatives(ctx context.Context, a store.Account, job *store.Job,
 		return err
 	}
 	added := []string{g.Negative}
-	var loras []json.RawMessage
-	_ = json.Unmarshal(params["loras"], &loras)
-	for _, raw := range loras {
-		name := loraName(raw)
-		if name == "" {
-			continue
-		}
-		e, err := get(ctx, l.Store, 0, "loras", name)
+	for _, lora := range store.LoRAsOf(params) {
+		e, err := get(ctx, l.Store, 0, "loras", lora.Name)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

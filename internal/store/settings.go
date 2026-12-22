@@ -92,7 +92,7 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 		Seed: seedOf(r["seed"]), Size: text("size"), Aspect: text("aspect_ratio"), Seconds: number("seconds", "duration"), GuideFrame: integer("guide_frame"),
 		Count: integer("n"), Sampler: text("sampler"), Scheduler: text("scheduler"), Quality: text("quality"),
 		Resolution: text("resolution"), Background: text("background"), Instructions: text("instructions"), Voice: text("voice"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
-		LoRAs: lorasOf(r), References: references}
+		LoRAs: LoRAsOf(r), References: references}
 	_ = json.Unmarshal(r["rebalance"], &s.Rebalance)
 	for i, lora := range s.LoRAs {
 		if words, ok := triggers[lora.Name]; ok {
@@ -120,9 +120,9 @@ func seedOf(raw json.RawMessage) *uint64 {
 	return &seed
 }
 
-// lorasOf reads a request's active LoRAs: "name" or "name:strength" text, objects with a name and
+// LoRAsOf reads a request's active LoRAs: "name" or "name:strength" text, objects with a name and
 // a strength, weight or scale, or a map of name to strength, under loras or lora.
-func lorasOf(r map[string]json.RawMessage) []LoRA {
+func LoRAsOf(r map[string]json.RawMessage) []LoRA {
 	raw := r["loras"]
 	if raw == nil {
 		raw = r["lora"]

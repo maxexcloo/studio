@@ -21,7 +21,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Recreate with AI writes a prompt that recreates an image Studio has no prompt for (an upload or
+// Recreate With AI writes a prompt that recreates an image Studio has no prompt for (an upload or
 // import): a chat model that reads images describes it, and the assistant model writes the
 // prompt for the chosen generation model from that description. Both are kept in
 // chat_recreations, apart from the item's own prompt, so asking again is instant and asking for
@@ -241,20 +241,16 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	candidates := []string{}
 	var k library.LoRAs
 	if c.LoRAs && a.Access.Features["loras"] {
-		raw, err := s.Radiance.LoRAs(ctx, model)
+		available, err := s.Radiance.LoRANames(ctx, model)
 		if err != nil {
-			return recreation{}, err
-		}
-		var available struct{ Data []struct{ ID string } }
-		if err := json.Unmarshal(raw, &available); err != nil {
 			return recreation{}, err
 		}
 		if k, err = library.LoadLoRAs(ctx, s.Store); err != nil {
 			return recreation{}, err
 		}
-		for _, adapter := range available.Data[:min(100, len(available.Data))] {
-			if k.Of(adapter.ID).Role != library.RoleEdit {
-				candidates = append(candidates, adapter.ID)
+		for _, name := range available[:min(100, len(available))] {
+			if k.Of(name).Role != library.RoleEdit {
+				candidates = append(candidates, name)
 			}
 		}
 	}

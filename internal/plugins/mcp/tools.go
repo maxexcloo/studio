@@ -25,12 +25,12 @@ func (s *service) tools() map[string]plugin.Tool {
 			InputSchema: plugin.Schema(`"upload":{"type":"string","description":"An earlier link's upload, for the media ID of the file it took."}`, ""),
 			Description: "Issue a single-use link, valid for 15 minutes, where the user can upload an image or video into their gallery from their browser. Give the user the link and wait. Or, given an earlier link's upload, read the media ID of the file it took."},
 		"upload": {Title: "Upload", MCPOnly: true, Mutates: true, Call: s.uploadBase64,
-			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+			InputSchema: plugin.Schema(`
 "content_base64":{"type":"string","description":"The file, base64-encoded or as a data: URL, up to 20 MB."},
-"filename":{"type":"string","description":"The file's name, which becomes its title."}},"required":["content_base64"]}`),
+"filename":{"type":"string","description":"The file's name, which becomes its title."}`, `"content_base64"`),
 			Description: "Add an image (such as PNG, JPEG, WebP, GIF or AVIF) or a video (MP4 or WebM) the user attached to their gallery, up to 20 MB. Returns its media ID for references."},
 		"handover": {Title: "Handover", MCPOnly: true, Call: s.handover,
-			InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"summary":{"type":"string","maxLength":12000,"description":"What the chat did and decided, for the next one."}},"required":["summary"]}`),
+			InputSchema: plugin.Schema(`"summary":{"type":"string","maxLength":12000,"description":"What the chat did and decided, for the next one."}`, `"summary"`),
 			Description: "Close a long chat for a fresh one: returns your summary with the user's latest Studio jobs and their result links, which carry over by id."},
 	}
 }

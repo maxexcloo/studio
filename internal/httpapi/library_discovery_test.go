@@ -159,7 +159,7 @@ func TestCivitaiAndRedditDiscovery(t *testing.T) {
 	}
 	request(t, f, "GET", c+"/resources?hash=../models", "", nil, 400).Body.Close()
 	r := "/api/plugins/reddit"
-	// Recreate with AI imports the post's image without a prompt, titled as the post.
+	// Recreate With AI imports the post's image without a prompt, titled as the post.
 	imported := readJSON[store.Media](t, request(t, f, "POST", r+"/posts/po12/import",
 		`{"index":0,"kind":"image","path":"/img/gum.png","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants"}`, nil, 201))
 	if imported.Prompt != "" || imported.Title != "Gum Tree" || imported.Kind != "image" {

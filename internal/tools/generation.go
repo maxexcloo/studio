@@ -471,8 +471,8 @@ func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, ch
 		kind = "image"
 	}
 	takes := func(model string) bool {
-		listed, ok := s.loraIDs(ctx, model)
-		return ok && !slices.ContainsFunc(loras, func(l loraArgument) bool { return !slices.Contains(listed, l.Name) })
+		listed, err := s.Radiance.LoRANames(ctx, model)
+		return err == nil && !slices.ContainsFunc(loras, func(l loraArgument) bool { return !slices.Contains(listed, l.Name) })
 	}
 	if queue.ReusedProvider(kind, chosen) == store.ProviderCloud || takes(chosen) {
 		return chosen, nil
@@ -525,20 +525,6 @@ func (r *recentCalls) put(key string, result map[string]any) {
 	r.calls[key] = recentCall{time.Now(), result}
 }
 
-// loraIDs are the LoRAs Radiance lists for a model, and whether it could list them.
-func (s services) loraIDs(ctx context.Context, model string) ([]string, bool) {
-	raw, err := s.Radiance.LoRAs(ctx, model)
-	var list struct{ Data []struct{ ID string } }
-	if err != nil || json.Unmarshal(raw, &list) != nil {
-		return nil, false
-	}
-	ids := make([]string, len(list.Data))
-	for i, l := range list.Data {
-		ids[i] = l.ID
-	}
-	return ids, true
-}
-
 // fitLoRAs refuses, before anything queues, LoRAs the model doesn't have or that Radiance says
 // don't apply to it, alone or together, naming them so the assistant can choose again from the
 // loras tool.
@@ -547,8 +533,8 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 		return nil
 	}
 	// A model Radiance can't list LoRAs for now is left to Radiance to judge once queued.
-	loraIDs, ok := s.loraIDs(ctx, model)
-	if !ok {
+	loraIDs, err := s.Radiance.LoRANames(ctx, model)
+	if err != nil {
 		return nil
 	}
 	var missing, misfits []string

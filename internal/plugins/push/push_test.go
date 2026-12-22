@@ -129,7 +129,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	empty()
 	publish("job.failed", job)
 	flush()
-	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation failed" || sent[1].URL != "/images" {
+	if len(sent) != 2 || sent[1].ThumbnailURL != "" || sent[1].Title != "Generation Failed" || sent[1].URL != "/images" {
 		t.Fatalf("bad failure notification: %+v", sent)
 	}
 	if sent[0].Badge != 1 || sent[1].Badge != 2 {
@@ -146,7 +146,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		publish("dream.state", map[string]string{"status": state})
 		empty()
 	}
-	if len(sent) != 4 || sent[2].URL != "/dream" || sent[3].Title != "Dream paused" ||
+	if len(sent) != 4 || sent[2].URL != "/dream" || sent[3].Title != "Dream Paused" ||
 		sent[2].Badge != 0 {
 		t.Fatalf("bad Dream notifications: %+v", sent)
 	}
@@ -154,7 +154,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	flush()
 	publish("chat.turn", map[string]string{"conversationId": "c1", "status": "stopped", "title": "Lighthouse Ideas"})
 	empty()
-	if len(sent) != 5 || sent[4].Title != "Reply ready" || sent[4].Body != "Lighthouse Ideas" || sent[4].URL != "/chat/c1" || sent[4].Badge != 0 {
+	if len(sent) != 5 || sent[4].Title != "Reply Ready" || sent[4].Body != "Lighthouse Ideas" || sent[4].URL != "/chat/c1" || sent[4].Badge != 0 {
 		t.Fatalf("bad chat notification: %+v", sent)
 	}
 	status = http.StatusGone

@@ -186,8 +186,9 @@ type AccountStats struct {
 	FirstDay       string `json:"firstDay,omitempty"`
 	LongestStreak  int    `json:"longestStreak"`
 	Streak         int    `json:"streak"`
-	// Model made the most results.
-	Model string `json:"model,omitempty"`
+	// Model made the most results; ModelName is it as people read it, which the API fills in.
+	Model     string `json:"model,omitempty"`
+	ModelName string `json:"modelName,omitempty"`
 }
 
 // Stats totals what the account's jobs made, by days in zone.
