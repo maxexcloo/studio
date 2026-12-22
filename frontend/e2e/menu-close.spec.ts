@@ -30,9 +30,11 @@ test("A colour scheme or theme previews with the account menu still open @shared
   await ownAppearance(page);
   await open(page, "/images");
   await page.getByRole("button", { name: "Account", exact: true }).click();
+  await pick(page, "Colour Scheme");
   await pick(page, "Dark");
-  await pick(page, "Bloom");
   await expect(page.getByRole("menuitemradio", { name: "Dark", exact: true })).toBeChecked();
+  await pick(page, "Theme");
+  await pick(page, "Bloom");
   await expect(page.getByRole("menuitemradio", { name: "Bloom", exact: true })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
 });

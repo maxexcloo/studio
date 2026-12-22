@@ -18,17 +18,17 @@ export function AccountMenu(props: { class: string }) {
   const me = useMe();
   const saveTheme = useSaveTheme();
   const deployment = useDeployment();
-  const items = (): MenuItem[] => [
-    ...MODES.map((m, i) => ({
+  const modes = (): MenuItem[] =>
+    MODES.map((m) => ({
       label: m.label,
       icon: <Icon of={m.icon} />,
-      section: i === 0 ? "Colour Scheme" : undefined,
       checked: theme.mode === m.value,
       // Stays open, so several can be tried in turn.
       keepOpen: true,
       onSelect: () => saveTheme({ mode: m.value }),
-    })),
-    ...PRESETS.map((p, i) => ({
+    }));
+  const presets = (): MenuItem[] =>
+    PRESETS.map((p) => ({
       label: p.label,
       icon: (
         <span
@@ -36,11 +36,18 @@ export function AccountMenu(props: { class: string }) {
           style={{ background: p.swatch }}
         />
       ),
-      section: i === 0 ? "Theme" : undefined,
       checked: theme.preset === p.value,
       keepOpen: true,
       onSelect: () => saveTheme({ preset: p.value }),
-    })),
+    }));
+  // Desktop opens each beside the menu, which then fits a short window; phones list them in place.
+  const choices = (label: string, rows: MenuItem[]): MenuItem[] =>
+    desktop()
+      ? [{ label, icon: rows.find((r) => r.checked)?.icon, items: rows }]
+      : rows.map((r, i) => ({ ...r, section: i === 0 ? label : undefined }));
+  const items = (): MenuItem[] => [
+    ...choices("Colour Scheme", modes()),
+    ...choices("Theme", presets()),
     {
       label: "Library",
       icon: <Icon of={Layers} />,

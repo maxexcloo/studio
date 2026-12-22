@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import type { StoreAdminAccount } from "../../../api/types.gen";
+import { desktop } from "../../../lib/viewport";
 import { useAccountPreferences } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
@@ -25,9 +26,10 @@ export function PersonSettings(props: {
       open={props.open}
       onOpenChange={props.onClose}
       title={`${props.account.name}'s Settings`}
-      size="md"
+      size="xl"
     >
-      <div class="space-y-4">
+      {/* Desktop sets Defaults beside Dream and Taste, so the dialog fits the window without a long scroll. */}
+      <div class={desktop() ? "grid grid-cols-2 items-start gap-4" : "space-y-4"}>
         <Show when={work.data}>
           {(value) => (
             <DefaultsGroup
@@ -38,26 +40,28 @@ export function PersonSettings(props: {
             />
           )}
         </Show>
-        <Show when={dream.data}>
-          {(state) => (
-            <Group title="Dream">
-              <SwitchRow
-                label="Dream"
-                hint="Make new media from this person's taste."
-                checked={!state().paused}
-                onChange={(on) => setDream.mutate(on)}
+        <div class="space-y-4">
+          <Show when={dream.data}>
+            {(state) => (
+              <Group title="Dream">
+                <SwitchRow
+                  label="Dream"
+                  hint="Make new media from this person's taste."
+                  checked={!state().paused}
+                  onChange={(on) => setDream.mutate(on)}
+                />
+              </Group>
+            )}
+          </Show>
+          <Show when={taste.data}>
+            {(value) => (
+              <TastePreferences
+                prefs={value().preferences}
+                onSave={(patch) => saveTaste.mutate(patch)}
               />
-            </Group>
-          )}
-        </Show>
-        <Show when={taste.data}>
-          {(value) => (
-            <TastePreferences
-              prefs={value().preferences}
-              onSave={(patch) => saveTaste.mutate(patch)}
-            />
-          )}
-        </Show>
+            )}
+          </Show>
+        </div>
       </div>
     </Modal>
   );
