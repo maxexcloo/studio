@@ -185,7 +185,10 @@ func (s *service) conversation(w http.ResponseWriter, r *http.Request, a store.A
 			if err == sql.ErrNoRows {
 				return errRunning
 			}
-			return err
+			if err != nil || form.Title == nil {
+				return err
+			}
+			return retitle(ctx, tx, a.ID, id, c.Title)
 		})
 		if respond(w, err) {
 			plugin.JSON(w, 200, s.changed(a.ID, c))
