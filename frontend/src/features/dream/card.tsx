@@ -6,7 +6,7 @@ import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
-import { titleOf } from "./caption";
+import { sideLabel, titleOf } from "./caption";
 import { Clip } from "./clip";
 
 const SOURCES: Record<string, string> = {
@@ -33,22 +33,21 @@ export const modelOf = (card: DreamCard, modelName: Named, media?: number) => {
   return id && modelName(id);
 };
 type Inputs = { sides?: { label?: string }[] } | null;
+/** A LoRA's Library name by its ID: `useLoraTitles()`. */
+type Titled = (id: string) => string | undefined;
 /**
  * What sets one result of a card with several apart: its job's label, as Dream named its side, with
  * each LoRA by its Library name, or on a comparison of models the model's name.
  */
-export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named) => {
+export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named, loraTitle: Titled) => {
   const side = (card.jobs ?? []).findIndex((j) => j.media?.some((m) => m.id === media.id));
   const job = card.jobs?.[side];
   if (job && card.axis === "model") return modelName(job.model);
   const label = job?.label || (card.inputs as Inputs)?.sides?.[side]?.label;
   if (!label) return job && modelName(job.model);
-  const named = mediaOf(card)
-    .flatMap((m) => Object.entries(m.loraNames ?? {}))
-    .sort(([a], [b]) => b.length - a.length)
-    .reduce((out, [id, name]) => out.replaceAll(id, name), label);
-  // Dream names a strength's side "LoRA 0.4"; the strength leads, so a long name can't cut it off.
-  return card.axis === "strength" ? named.replace(/^(.+) (\S+)$/, "$2 · $1") : named;
+  const name = (id: string) =>
+    loraTitle(id) ?? mediaOf(card).find((m) => m.loraNames?.[id])?.loraNames?.[id] ?? id;
+  return sideLabel(card.axis, label, name);
 };
 /** The settings a comparison varies, as its card names them. */
 const AXES: Record<string, string> = {
@@ -60,20 +59,29 @@ const AXES: Record<string, string> = {
 };
 export const axisOf = (card: DreamCard) => card.axis && (AXES[card.axis] ?? card.axis);
 /** A card's title: the side a comparison shows, else its prompt's. */
-export const headingOf = (card: DreamCard, modelName: Named, media?: StoreMedia) =>
-  (card.axis && media && sideOf(card, media, modelName)) || titleOf(card.prompt);
+export const headingOf = (
+  card: DreamCard,
+  modelName: Named,
+  loraTitle: Titled,
+  media?: StoreMedia,
+) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOf(card.prompt);
 /**
  * The line under a card's title: what a comparison varies, the result's place and the prompt; a set's
  * place and what sets the result apart; or the card's model.
  */
-export const captionOf = (card: DreamCard, modelName: Named, media?: StoreMedia) => {
+export const captionOf = (
+  card: DreamCard,
+  modelName: Named,
+  loraTitle: Titled,
+  media?: StoreMedia,
+) => {
   if (!media) return modelOf(card, modelName) ?? "";
   const all = mediaOf(card);
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
   return (
     card.axis
       ? [axisOf(card), place, titleOf(card.prompt)]
-      : [place, sideOf(card, media, modelName)]
+      : [place, sideOf(card, media, modelName, loraTitle)]
   )
     .filter(Boolean)
     .join(" · ");

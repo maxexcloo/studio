@@ -24,3 +24,16 @@ export const titleOf = (prompt: string) =>
   plainPrompt(prompt)
     .split(/[,;:]|\.(?=\s|$)/)[0]!
     .trim();
+
+/**
+ * A comparison side's label as Dream wrote it, with each LoRA named by `name`: a LoRA's sides read
+ * "With lora-id", "Without lora-id" or "lora-id + lora-id", and a strength's "lora-id 0.4", whose
+ * strength leads so a long name can't cut it off.
+ */
+export function sideLabel(axis: string | undefined, label: string, name: (id: string) => string) {
+  if (axis === "strength")
+    return label.replace(/^(.+) (\S+)$/, (_, id: string, w: string) => `${w} · ${name(id)}`);
+  if (axis !== "lora") return label;
+  const [, lead, id] = /^(With|Without) (.+)$/.exec(label) ?? [];
+  return id ? `${lead} ${name(id)}` : label.split(" + ").map(name).join(" + ");
+}
