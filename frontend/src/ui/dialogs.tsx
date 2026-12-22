@@ -5,11 +5,12 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { touchOnly } from "../lib/viewport";
 import { Button } from "./button";
-import { Checkbox } from "./checkbox";
 import { Confirm } from "./confirm";
 import { ErrorMessage } from "./error-message";
+import { PickerGroup } from "./grouped-picker";
 import type { MenuItem } from "./menu";
 import { DialogFooter, Modal } from "./modal";
+import { Choice } from "./picker-chip";
 import { TextArea, TextField } from "./text-field";
 
 type Ask = {
@@ -42,7 +43,7 @@ type Choose = {
   title: string;
   action: string;
   /** The choices in order, a section starting a heading as in a menu. */
-  options: { label: string; section?: string; run: () => void }[];
+  options: { label: string; hint?: string; section?: string; run: () => void }[];
 };
 
 const [ask, setAsk] = createSignal<Ask>();
@@ -87,7 +88,8 @@ export const chooseModels = (action: string, rows: MenuItem[]): MenuItem => ({
       options: rows
         .filter((r) => r.onSelect && !r.disabled)
         .map((r) => ({
-          label: r.hint ? `${r.label} · ${r.hint}` : r.label,
+          label: r.label,
+          hint: r.hint,
           section: r.section,
           run: r.onSelect!,
         })),
@@ -124,19 +126,38 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
     return new Set<number>();
   });
   const close = () => setChoosing(false);
-  const tick = (i: number, on: boolean) =>
-    setTicked((all) => {
-      const next = new Set(all);
-      if (on) next.add(i);
-      else next.delete(i);
+  const all = () => ticked().size === props.choose.options.length;
+  const toggle = (i: number) =>
+    setTicked((was) => {
+      const next = new Set(was);
+      if (!next.delete(i)) next.add(i);
       return next;
     });
+  // The options under their headings, each keeping its place in the list.
+  const groups = () => {
+    const out: { label?: string; rows: number[] }[] = [];
+    props.choose.options.forEach((o, i) => {
+      if (o.section || !out.length) out.push({ label: o.section, rows: [] });
+      out.at(-1)!.rows.push(i);
+    });
+    return out;
+  };
   return (
     <Modal
       open={props.open}
       onOpenChange={(o) => !o && close()}
       title={props.choose.title}
       size="sm"
+      actions={
+        <Button
+          size="sm"
+          variant="ghost"
+          class="text-muted"
+          onClick={() => setTicked(new Set(all() ? [] : props.choose.options.keys()))}
+        >
+          {all() ? "Select None" : "Select All"}
+        </Button>
+      }
       footer={
         <DialogFooter>
           <Button variant="tertiary" onClick={close}>
@@ -154,22 +175,23 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
         </DialogFooter>
       }
     >
-      <div class="flex flex-col">
-        <For each={props.choose.options} keyed={false}>
-          {(o, i) => (
-            <>
-              <Show when={o().section}>
-                <p class="pt-2 pb-1 text-xs text-muted">{o().section}</p>
-              </Show>
-              <Checkbox
-                label={o().label}
-                checked={ticked().has(i)}
-                onChange={(on) => tick(i, on)}
-              />
-            </>
-          )}
-        </For>
-      </div>
+      <For each={groups()} keyed={false}>
+        {(group) => (
+          <PickerGroup label={group().label}>
+            <For each={group().rows} keyed={false}>
+              {(i) => (
+                <Choice
+                  on={ticked().has(i())}
+                  hint={props.choose.options[i()]?.hint}
+                  onClick={() => toggle(i())}
+                >
+                  {props.choose.options[i()]?.label}
+                </Choice>
+              )}
+            </For>
+          </PickerGroup>
+        )}
+      </For>
     </Modal>
   );
 }
