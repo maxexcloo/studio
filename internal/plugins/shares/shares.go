@@ -228,8 +228,8 @@ func (s *service) serve(w http.ResponseWriter, r *http.Request, item store.Media
 	var content io.ReadSeeker = file
 	if thumb {
 		name, mime = name+".webp", "image/webp"
-	} else if stripped, ok := media.StripPNGText(file); ok {
-		// A shared picture goes out without the prompt and settings its file holds.
+	} else if stripped, ok := media.StripMetadata(file); ok {
+		// A shared picture goes out without the prompt, settings and camera details its file holds.
 		content, name = stripped, name+".clean"
 	}
 	w.Header().Set("Content-Type", mime)
