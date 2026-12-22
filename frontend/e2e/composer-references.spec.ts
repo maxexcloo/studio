@@ -66,10 +66,7 @@ test("Dragging across tiles picks each one swept @shared", async ({ page, reques
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(2);
 });
 
-test("A tile's corner button previews a choice without picking it @shared", async ({
-  page,
-  request,
-}) => {
+test("A tile's corner button previews a choice without picking it", async ({ page, request }) => {
   const { pictures } = await inpaintPictures(page, request);
   await pictures
     .getByRole("button", { name: /^Preview / })
