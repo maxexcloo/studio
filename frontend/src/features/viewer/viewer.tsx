@@ -1,6 +1,6 @@
 import { useLocation, useNavigate, useParams } from "@solidjs/router";
 import PhotoSwipe, { type SlideData } from "photoswipe";
-import { createEffect, createMemo, createSignal, flush, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { viewerGestures } from "../../lib/gestures";
@@ -21,7 +21,14 @@ import { DetailsSheet, PANEL, ViewerChrome } from "./chrome";
 import { sideShortcuts } from "./compare";
 import { useFullScreen } from "./full-screen";
 import { bars, stripShown, togglePanel, toggleStrip, wide } from "./layout";
-import { closeViewer, scopeFilter, viewerPath, viewerScope } from "./link";
+import {
+  acceptable,
+  closeViewer,
+  scopeFilter,
+  setAcceptable,
+  viewerPath,
+  viewerScope,
+} from "./link";
 import { onDeleted, stepAway, useLiveItem } from "./live";
 import { drop, earlier, extend, later, loaded, loadNear, prepend } from "./paging";
 import { usePosition } from "./position";
@@ -79,7 +86,17 @@ export default function Viewer() {
     onJob: (j) => follow(j, j.parentId),
     frameAt: () => video()?.currentTime ?? 0,
     keys: "viewer",
+    accept: (m) => (acceptable()?.ids.includes(m.id) ? () => accept(m) : undefined),
   });
+  onCleanup(() => setAcceptable());
+  // Accepting moves on to the next item, as a deck does.
+  const accept = (m: StoreMedia) => {
+    const held = acceptable();
+    if (!held?.ids.includes(m.id)) return;
+    held.accept(m.id);
+    setAcceptable({ ...held, ids: held.ids.filter((id) => id !== m.id) });
+    pswp?.next();
+  };
   let pswp: PhotoSwipe | undefined,
     items: StoreMedia[] = [];
   const zoom = zoomShortcuts(() => pswp);
@@ -298,6 +315,7 @@ export default function Viewer() {
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
     { ...k.like, run: () => item() && star(item()!) },
     { ...k.dislike, run: () => item() && actions.hide(item()!) },
+    { ...k.accept, run: () => item() && accept(item()!) },
     { ...k.edit, run: () => item() && edit(item()!) },
     { ...k.upscale, run: () => item() && void upscale(item()!).catch(noop) },
     { ...k.again, run: () => item()?.prompt && actions.again(item()!) },

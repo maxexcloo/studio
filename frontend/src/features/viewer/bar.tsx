@@ -21,17 +21,18 @@ const NAMED = [
 ] as const;
 /** The keys that press the bar's actions, which their tooltips name. */
 const KEYS: Record<string, string> = {
+  accept: SHORTCUTS.Viewer.accept.keys,
   dislike: SHORTCUTS.Viewer.dislike.keys,
   edit: SHORTCUTS.Viewer.edit.keys,
   like: SHORTCUTS.Viewer.like.keys,
   upscale: SHORTCUTS.Viewer.upscale.keys,
 };
 // These stay beside the create menus; ⋯ holds the rest by name.
-const BAR = ["dislike", "like"];
+const BAR = ["accept", "dislike", "like"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
- * room, then Like and Dislike and the rest, by name and in their shared groups, in ⋯, on every
+ * room, then Like and Dislike (and Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯, on every
  * device. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */

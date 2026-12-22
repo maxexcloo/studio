@@ -72,6 +72,7 @@ export const SHORTCUTS = {
     sides: { keys: "z", label: "Show the Picked Side Alone, or All Sides" },
     like: { keys: RATING_KEYS.like, label: "Like" },
     dislike: { keys: RATING_KEYS.dislike, label: "Dislike" },
+    accept: { keys: "a", label: "Accept a Dream Discard" },
     edit: { keys: "e", label: "Edit in Composer, or a Video's Edit Menu" },
     upscale: { keys: RATING_KEYS.upscale, label: "Show the Original or the Upscale, or Upscale" },
     again: { keys: "r", label: "Run Again" },

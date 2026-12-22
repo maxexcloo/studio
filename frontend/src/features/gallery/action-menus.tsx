@@ -23,7 +23,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   const [loaded, setLoaded] = createSignal<Loaded>();
   let started = false,
     // The item shown before the definitions arrived, whose suggestions are asked for once they do.
-    shown: StoreMedia | undefined;
+    shown: StoreMedia | undefined,
+    // The menu about to open before they arrived, which gets its suggestions once they do.
+    wanting: [Mode, StoreMedia] | undefined;
   const start = () => {
     if (started) return;
     started = true;
@@ -33,6 +35,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         const menus = runWithOwner(owner, () => mod.useItemMenus(options, jobs));
         setLoaded(() => menus);
         if (shown) menus.prepare(shown);
+        if (wanting) menus.want(...wanting);
       },
       // The next menu to open tries again.
       () => (started = false),
@@ -68,8 +71,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     /** Asks for an item's suggestions as its Animate, Edit or Recreate menu is about to open. */
     want: (mode: Mode, m: StoreMedia) => {
       const l = loaded();
-      if (!l) return start();
-      l.want(mode, m);
+      if (l) return l.want(mode, m);
+      wanting = [mode, m];
+      start();
     },
     /** Asks ahead for the suggestions of the item now shown. */
     prepare: (m: StoreMedia) => {

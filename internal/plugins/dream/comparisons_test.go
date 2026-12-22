@@ -63,7 +63,7 @@ func TestWordingIsComparedWhereAWriterCanRewordIt(t *testing.T) {
 }
 
 func TestComparisonSidesDifferInOneWay(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it swaps the process's logger to read what was logged.
 	var logs bytes.Buffer
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))

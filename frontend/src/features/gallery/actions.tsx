@@ -1,5 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import {
+  Check,
   Clapperboard,
   Compass,
   Download,
@@ -18,7 +19,7 @@ import {
 // greyed rather than hidden.
 
 import type { StoreMedia } from "../../api/types.gen";
-import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
+import { keyHint, RATING_KEYS, SHORTCUTS } from "../../lib/shortcuts";
 import { useDelete, useRating } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
@@ -72,6 +73,7 @@ export function useItemActions(options: Options = {}) {
     const share = shareOne(m);
     // Revoke Links is destructive, so it leaves the copies for Delete's group.
     const { copies, revoke } = copy(m);
+    const accept = options.accept?.(m);
     return divide([
       {
         id: "animate",
@@ -132,6 +134,18 @@ export function useItemActions(options: Options = {}) {
         disabled: rating.held(m),
         onSelect: () => hide(m),
       },
+      ...(accept
+        ? [
+            {
+              id: "accept",
+              group: "rate" as const,
+              label: "Accept",
+              icon: icon(Check),
+              hint: options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.accept.keys) : undefined,
+              onSelect: accept,
+            },
+          ]
+        : []),
       {
         id: "collection",
         group: "discover",
