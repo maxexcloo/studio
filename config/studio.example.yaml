@@ -243,9 +243,9 @@
 #   dream:
 #     # Make new images and videos while Radiance is idle, guided by Taste. (app)
 #     enabled: false
-#     # Cloud image models Dream may use (requires the Cloud plugin). (app)
+#     # Cloud image models Dream may use. (app)
 #     cloud-image-models: [cloud-image-model]
-#     # Cloud video models Dream may use (requires the Cloud plugin). (app)
+#     # Cloud video models Dream may use. (app)
 #     cloud-video-models: [cloud-video-model]
 #     # Radiance image models Dream may use; with none, Dream uses every image model Radiance offers
 #     # that a Library model record names once image-daily-limit is set. MiniMax H3 Image stays out
