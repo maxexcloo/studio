@@ -416,9 +416,12 @@ export function fromJob(job: {
   requestSummary?: {
     aspectRatio?: string;
     count?: number;
+    loras?: string[];
     negativePrompt?: string;
     references?: number[];
+    seconds?: string;
     seed?: string;
+    size?: string;
     steps?: number;
   };
 }) {
@@ -429,6 +432,13 @@ export function fromJob(job: {
     prompt: job.prompt ?? "",
     model: job.model,
     aspect: s.aspectRatio || fresh(kind).aspect,
+    size: s.size ?? "",
+    seconds: Number(s.seconds) || 0,
+    // Each is "name" or "name:strength".
+    loras: (s.loras ?? []).map((l) => {
+      const [, name = l, strength = "1"] = l.match(/^(.*):(-?[\d.]+)$/) ?? [];
+      return { name, strength: Number(strength), enabled: true };
+    }),
     count: s.count ?? fresh(kind).count,
     negative: s.negativePrompt ?? "",
     references: s.references ?? [],
