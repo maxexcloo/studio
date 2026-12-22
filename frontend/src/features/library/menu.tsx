@@ -17,6 +17,7 @@ import { copy } from "../../lib/clipboard";
 import { undoable } from "../../lib/undo";
 import { useDeleteItem, useSaveItem } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
+import { confirmAction } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { save as saveFile } from "../gallery/share";
@@ -136,6 +137,15 @@ export function useRecordMenu() {
                 icon: <Icon of={Trash2} />,
                 danger: true,
                 onSelect: () => {
+                  // An installed LoRA's file goes with it, which no Undo brings back.
+                  if (e.kind === "loras" && e.installed)
+                    return confirmAction({
+                      title: "Delete LoRA",
+                      action: "Delete",
+                      danger: true,
+                      body: `${e.name} is deleted from the Library and its file is removed from disk.`,
+                      run: () => void remove.mutate(e).catch(() => {}),
+                    });
                   void remove
                     .mutate(e)
                     .then(() =>
