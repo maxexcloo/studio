@@ -187,6 +187,18 @@ func (s *Store) SetThumbhash(ctx context.Context, path, hash string) error {
 	return err
 }
 
+// FrameRate is the frames a second kept for the video file at path, 0 while none is.
+func (s *Store) FrameRate(ctx context.Context, path string) (float64, error) {
+	var rate float64
+	err := s.read.QueryRowContext(ctx, "SELECT frame_rate FROM media WHERE path = ? LIMIT 1", path).Scan(&rate)
+	return rate, err
+}
+
+func (s *Store) SetFrameRate(ctx context.Context, path string, rate float64) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE media SET frame_rate = ? WHERE path = ?", rate, path)
+	return err
+}
+
 // MaxSelection caps the media one request may select.
 const MaxSelection = 100
 
