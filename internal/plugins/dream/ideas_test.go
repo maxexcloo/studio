@@ -223,6 +223,45 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 	}
 }
 
+// A taste idea is made as its basis was, so it looks like what they made: the basis's model, size
+// and LoRAs, whatever the mix or the writer would choose.
+func TestTasteIdeasKeepTheirBasisModelSizeAndLoRAs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,settings)
+			VALUES (?,'image','a.png',832,1248,0,'image/png','a harbour at dusk','theirs',1,'star',?) RETURNING id`, a.ID,
+			`{"size":"832x1248","loras":[{"name":"grain","strength":0.6},{"name":"gone","strength":1}]}`).Scan(&id)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var c card
+	var draft writing
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		// Count 1 is a turn that neither explores nor goes to a cloud model.
+		b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			models: []string{"other", "theirs"}, count: 1, draft: &draft, rng: seeded(), steering: taste.Steering{On: true},
+			prompts: []taste.Liked{{ID: id, Prompt: "a harbour at dusk"}}, catalogue: map[string][]string{"theirs": {"grain"}},
+			shapes: map[string]shape{"other": {width: 1024, height: 1024}, "theirs": {width: 1024, height: 1024}}}
+		var err error
+		c, err = b.idea()
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if c.Source != "taste" || in.Model != "theirs" || in.Params["size"] != "832x1248" || !slices.Equal(names(stackOf(in.Params["loras"])), []string{"grain"}) || !draft.sized {
+		t.Fatalf("a taste idea should keep its basis's model, size and installed LoRAs: %+v %+v", c, in)
+	}
+}
+
 func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	t.Parallel()
 	card := queue.Capabilities{Length: &queue.VideoLength{MinFrames: 49, MaxFrames: 193, FrameStep: 8, FPS: 24}, DefaultSteps: 30, MaxSteps: 50}

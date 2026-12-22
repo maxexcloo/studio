@@ -104,11 +104,13 @@ type writing struct {
 	change, source, mode string
 	// shots are a series' changes, one for each shot, each applied to its source prompt.
 	shots []string
-	// shape, card, lean and onCloud let writeIdea fit the writer's chosen aspect ratio to the model.
+	// shape, card, lean and onCloud let writeIdea fit the writer's chosen aspect ratio to the model;
+	// sized is an idea that keeps its basis's size instead.
 	shape   shape
 	card    queue.Capabilities
 	lean    taste.Steering
 	onCloud bool
+	sized   bool
 }
 
 // history fills in what the writer learns from the account's taste and Dream's latest work.
@@ -259,7 +261,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		shape = `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "aspect": "<w:h>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
 	}
 	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`)
-	system = append(system, "Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), varying orientation across ideas.",
+	system = append(system, "Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), in a shape they favor where the taste profile names one.",
 		prompts.AmericanEnglish, prompts.JSON(shape))
 	if w.kind != "video" {
 		system = append(system, guide)
@@ -488,7 +490,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Likes = append(in.Likes, l.Prompt)
 	}
 	in.look = w.look
-	if !w.onCloud && w.shape.width > 0 && w.shape.height > 0 {
+	if !w.onCloud && !w.sized && w.shape.width > 0 && w.shape.height > 0 {
 		if ratio, ok := parseAspect(written.Aspect); ok {
 			if w.lean.Lean("shapes", taste.Orientation(ratio, 1)) > 0 {
 				if in.Params == nil {
