@@ -84,7 +84,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     create: !loaded()
       ? []
       : props.kind === "audio"
-        ? [{ label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) }]
+        ? // Uploaded clips have no text to run again.
+          picked().some((m) => m.prompt)
+          ? [{ label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) }]
+          : []
         : [
             { label: "Animate", icon: icon(Clapperboard), items: animateItems(sel()) },
             ...(compareSelected(sel())

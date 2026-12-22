@@ -213,10 +213,13 @@ export function useItemActions(options: Options = {}) {
   };
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
-  // Audio keeps Recreate; a clip already at the largest size every upscaler makes has no Upscale.
+  // Audio keeps Recreate, but for an uploaded clip, which has no text to run again; a clip already
+  // at the largest size every upscaler makes has no Upscale.
   const all = (m: StoreMedia) =>
     m.kind === "audio"
-      ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id)))
+      ? divide(
+          every(m).filter((a) => !PICTURE_ONLY.includes(a.id) && (a.id !== "recreate" || m.prompt)),
+        )
       : menus.upscale.available(m)
         ? every(m)
         : divide(every(m).filter((a) => a.id !== "upscale"));
