@@ -317,3 +317,54 @@ func TestResumeFailsWorkWhosePluginIsOff(t *testing.T) {
 		t.Fatalf("job of a plugin that is off: %+v %v", job, err)
 	}
 }
+
+func TestWaitingJobsLineUpByOriginThenImagesBeforeVideos(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	dir := t.TempDir()
+	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := events.New()
+	files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := &recorder{}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider, "video": provider})
+	t.Cleanup(func() {
+		cancel()
+		q.Wait()
+		db.Close()
+	})
+	account, err := db.Account(ctx, "fixture", "Fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Pause(ctx, account.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range []store.Job{
+		{Kind: "image", Model: "dream-image", Origin: "dream"},
+		{Kind: "image", Model: "chat-image", Origin: "chat"},
+		{Kind: "video", Model: "own-video"},
+		{Kind: "image", Model: "iterate-image", Origin: "composer", OriginRef: "trail"},
+		{Kind: "image", Model: "own-image"},
+	} {
+		job.Request = []byte(`{"prompt":"a gum tree"}`)
+		if _, err := q.Admit(ctx, account, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waiting, err := db.Waiting(ctx, account.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var models []string
+	for _, job := range waiting {
+		models = append(models, job.Model)
+	}
+	if want := []string{"own-image", "own-video", "iterate-image", "chat-image", "dream-image"}; !slices.Equal(models, want) {
+		t.Fatalf("waiting %v, want %v", models, want)
+	}
+}

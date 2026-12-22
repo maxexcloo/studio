@@ -28,21 +28,31 @@ const RANK: Record<string, number> = {
   failed: 3,
 };
 const isDream = (job: StoreJob) => job.origin === "dream";
-const rank = (job: StoreJob) =>
-  RANK[job.status] + (isDream(job) && job.status === "queued" ? 1 : 0);
+/** Where a waiting job's origin puts it in line, as the server dispatches: direct runs, Iterate's, Chat's, then Dream's. */
+const tier = (job: StoreJob) =>
+  job.origin === "composer" && job.originRef
+    ? 1
+    : job.origin === "chat" || job.origin === "mcp"
+      ? 2
+      : isDream(job)
+        ? 3
+        : 0;
+const inLine = (a: StoreJob, b: StoreJob) => a.queuePosition - b.queuePosition || a.id - b.id;
 /** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
 export const stale = (j: StoreJob) =>
   j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
 
 /**
- * Running first, then waiting in line order with Dream's after your own, then failed newest first.
- * Jobs at one position run oldest first, as the server dispatches them.
+ * Running first, then waiting as the server dispatches (by origin, images before videos, then line
+ * order), then failed newest first. Jobs at one position run oldest first.
  */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
-  rank(a) - rank(b) ||
+  RANK[a.status] - RANK[b.status] ||
   (a.status === "failed"
     ? b.updatedAt - a.updatedAt
-    : a.queuePosition - b.queuePosition || a.id - b.id);
+    : a.status === "queued"
+      ? tier(a) - tier(b) || Number(a.kind === "video") - Number(b.kind === "video") || inLine(a, b)
+      : inLine(a, b));
 
 /**
  * Jobs by run, in queue order: each run where its first job falls, so a run keeps its failures

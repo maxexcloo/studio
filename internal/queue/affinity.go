@@ -110,10 +110,10 @@ func (q *Queue) warm(model string) (known, warm bool) {
 	return true, slices.ContainsFunc(modelRows(q.view.fleet, q.view.cards, model), resident)
 }
 
-// byAffinity orders each account's waiting jobs, own and Dream's apart, grouping jobs of the same
-// model together so all queued work for an active, resident, or chosen model runs back-to-back
-// before loading another model, except a load that is overdue. Each keeps the turns ReleasableAll
-// gives the accounts.
+// byAffinity orders each account's waiting jobs within one tier and kind (images or videos),
+// grouping jobs of the same model together so queued work for an active, resident, or chosen model
+// runs back-to-back before loading another model, except a load that is overdue. It only breaks
+// ties: tiers, images before videos and the turns ReleasableAll gives the accounts all stand.
 func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -125,11 +125,12 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 	}
 	type turn struct {
 		account int64
-		dream   bool
+		tier    int
+		video   bool
 	}
 	slots := map[turn][]int{}
 	for i, job := range jobs {
-		key := turn{job.AccountID, job.Background()}
+		key := turn{job.AccountID, job.Tier(), job.Kind == "video"}
 		slots[key] = append(slots[key], i)
 	}
 	type rank struct {
