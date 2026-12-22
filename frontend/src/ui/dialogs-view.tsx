@@ -61,6 +61,16 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
       if (!next.delete(i)) next.add(i);
       return next;
     });
+  const groupAll = (rows: number[]) => rows.every((i) => ticked().has(i));
+  const setGroup = (rows: number[], on: boolean) =>
+    setTicked((was) => {
+      const next = new Set(was);
+      for (const i of rows) {
+        if (on) next.add(i);
+        else next.delete(i);
+      }
+      return next;
+    });
   // The options under their headings, each keeping its place in the list.
   const groups = () => {
     const out: { label?: string; rows: number[] }[] = [];
@@ -109,7 +119,22 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
             <Show when={n > 0 && !group().label}>
               <hr class="my-1 border-separator" />
             </Show>
-            <PickerGroup label={group().label}>
+            <PickerGroup
+              label={group().label}
+              action={
+                <Show when={group().label && groups().length > 1 && group().rows.length > 1}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    class="-my-1 text-muted"
+                    aria-label={`${groupAll(group().rows) ? "Select None" : "Select All"} in ${group().label}`}
+                    onClick={() => setGroup(group().rows, !groupAll(group().rows))}
+                  >
+                    {groupAll(group().rows) ? "Select None" : "Select All"}
+                  </Button>
+                </Show>
+              }
+            >
               <For each={group().rows} keyed={false}>
                 {(i) => (
                   <Choice
