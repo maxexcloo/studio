@@ -9,19 +9,28 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { byLabel } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
+import { toast } from "../../ui/toast";
 import { allows } from "../gallery/template-menu";
 import { draft, updateDraft, type Draft } from "./draft";
 import { propose } from "./proposal";
 import { useCurrent } from "./submit";
 
-/** What an asked-for change sets on the draft: the settings Studio lets a change patch. */
-export function applyPatch(patch: Record<string, JSONValue>) {
+/**
+ * What an asked-for change sets on the draft: the settings Studio lets a change patch. It says
+ * which asked-for settings it left alone, and reports whether anything changed.
+ */
+export function applyPatch(patch: Record<string, JSONValue>, ignored: string[] = []) {
   const set: Partial<Draft> = {};
   if (typeof patch.negative_prompt === "string") set.negative = patch.negative_prompt;
   if (typeof patch.seed === "number") set.seed = String(patch.seed);
   if (typeof patch.sampler === "string") set.sampler = patch.sampler;
   updateDraft(set);
   if (typeof patch.prompt === "string") propose(patch.prompt);
+  const changed = typeof patch.prompt === "string" || Object.keys(set).length > 0;
+  if (ignored.length)
+    toast(`Not changed: ${ignored.map((k) => k.replaceAll("_", " ")).join(", ")}`);
+  else if (!changed) toast("Nothing to change for that request.");
+  return changed;
 }
 
 const Section = (props: { label: string }) => (

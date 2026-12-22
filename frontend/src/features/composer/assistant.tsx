@@ -3,6 +3,7 @@ import { createSignal, flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
 import { firstLine, recordLine } from "../../lib/record-line";
+import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -72,9 +73,9 @@ function Tools() {
       input("ask-change", { ...ask, ...(mode() && { mode: mode() }) }),
       close,
       (out) => {
-        applyPatch(out.patch ?? {});
+        const changed = applyPatch(out.patch ?? {}, out.ignored);
         // With Review Prompt off the change runs at once.
-        if (!review.first()) {
+        if (changed && !review.first()) {
           setBusy("");
           flush();
           void gen.run();
@@ -88,12 +89,13 @@ function Tools() {
       <Choice
         lead={<Icon of={CircleMinus} />}
         onClick={() =>
-          run(
-            "Writing Negative…",
-            input("negative"),
-            close,
-            (out) => out.text && updateDraft({ negative: out.text.trim() }),
-          )
+          run("Writing Negative…", input("negative"), close, (out) => {
+            if (!out.text) return;
+            const before = draft().negative;
+            updateDraft({ negative: out.text.trim() });
+            if (before.trim())
+              undoable("Negative prompt replaced", () => updateDraft({ negative: before }));
+          })
         }
       >
         Write Negative
