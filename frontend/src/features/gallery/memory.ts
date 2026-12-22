@@ -4,7 +4,7 @@ import { leave, pushEntry, skipEntry } from "../../lib/back";
 import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, ios } from "../../lib/viewport";
-import { setTransient, transient, type Kind } from "./state";
+import { GALLERIES, setTransient, transient, type Kind } from "./state";
 
 const narrowedWithEntry = (kind: Kind) => {
   const t = transient(kind);
@@ -28,7 +28,9 @@ export function useNarrowHistory(kind: () => Kind) {
   onSettled(() => {
     const popped = () => {
       const narrow = history.state?.narrow;
-      if (!narrow && narrowedWithEntry(kind())) setTransient(kind(), {});
+      // Only a pop onto the gallery itself leaves the narrowing; a viewer's entry lies above it.
+      if (!narrow && location.pathname === GALLERIES[kind()] && narrowedWithEntry(kind()))
+        setTransient(kind(), {});
       else if (desktop() && narrow === kind() && !narrowedWithEntry(kind())) skipEntry();
     };
     window.addEventListener("popstate", popped);
