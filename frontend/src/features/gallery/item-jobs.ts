@@ -341,7 +341,7 @@ export function useItemJobs(options: Options) {
 /**
  * An action that runs an item again on its own model: as it is while that model can run, else a
  * list of the models of its kind that can, its family first, and greyed when there are none.
- * `pick` always lists the others, under Original Model, then Choose… to run several.
+ * `pick` always lists the others, then Original Model and Choose… (to run several) after a divider.
  */
 function useRerun() {
   const local = useModels(),
@@ -362,23 +362,23 @@ function useRerun() {
     );
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true };
-    const items: MenuItem[] = [
-      {
-        label: "Original Model",
-        description: "Runs it on the model that made it.",
-        hint: own?.name,
-        disabled: !runsAsIs,
-        onSelect: () => run(),
-      },
-      ...byFamily(
-        others,
-        (x) => ({ label: x.name, onSelect: () => run(x.id) }),
-        local.data?.find((x) => x.id === m.model)?.familyName,
-      ),
-    ];
+    const original: MenuItem = {
+      label: "Original Model",
+      description: "Runs it on the model that made it.",
+      hint: own?.name,
+      disabled: !runsAsIs,
+      divider: true,
+      onSelect: () => run(),
+    };
+    const rows = byFamily(
+      others,
+      (x) => ({ label: x.name, onSelect: () => run(x.id) }),
+      local.data?.find((x) => x.id === m.model)?.familyName,
+    );
+    const choose = pick && (runsAsIs || others[1]);
     return {
       ...row,
-      items: pick && (runsAsIs || others[1]) ? [...items, chooseModels("Run", items)] : items,
+      items: [...rows, original, ...(choose ? [chooseModels("Run", [original, ...rows])] : [])],
     };
   };
 }
