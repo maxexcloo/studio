@@ -62,7 +62,7 @@ func (s *service) checkUpdates(ctx context.Context) {
 }
 
 // recordUpdates keeps, for each Civitai LoRA record, the newest version of its model on the
-// installed version's base model.
+// installed version's base model that anyone can download: one in early access isn't an update yet.
 func (s *service) recordUpdates(ctx context.Context) error {
 	loras, err := library.CivitaiLoras(ctx, s.Store)
 	if err != nil {
@@ -92,7 +92,7 @@ func (s *service) recordUpdates(ctx context.Context) error {
 			}
 		}
 		for _, v := range m.Versions {
-			if weights(v) != nil && (base == "" || v.BaseModel == base) {
+			if weights(v) != nil && !early(v) && (base == "" || v.BaseModel == base) {
 				latest := library.LatestVersion{VersionID: v.ID, Name: v.Name, CheckedAt: time.Now().UnixMilli()}
 				if err := library.RecordLatest(ctx, s.Store, lora.ID, latest); err != nil {
 					return err

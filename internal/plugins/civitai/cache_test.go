@@ -50,6 +50,8 @@ func TestInstallRefusesFlaggedFilesAndAnnotateMarksInstallTarget(t *testing.T) {
 			io.WriteString(w, `{"id":10,"modelId":1,"name":"v1","model":{"name":"Ink","type":"LORA","nsfw":false},"files":[{"id":1,"name":"ink.safetensors","type":"Model","primary":true,"downloadUrl":"https://civitai.com/api/download/models/10","pickleScanResult":"Danger","virusScanResult":"Success"}]}`)
 		case "/model-versions/11":
 			io.WriteString(w, `{"id":11,"modelId":1,"name":"v1","model":{"name":"Ink","type":"LORA","nsfw":false},"files":[{"id":2,"name":"ink.safetensors","type":"Model","primary":true,"downloadUrl":"https://civitai.com/api/download/models/11","pickleScanResult":"Success","virusScanResult":"Danger"}]}`)
+		case "/model-versions/12":
+			io.WriteString(w, `{"id":12,"modelId":1,"name":"v2","availability":"EarlyAccess","model":{"name":"Ink","type":"LORA","nsfw":false},"files":[{"id":3,"name":"ink.safetensors","type":"Model","primary":true,"downloadUrl":"https://civitai.com/api/download/models/12","pickleScanResult":"Success","virusScanResult":"Success"}]}`)
 		default:
 			w.WriteHeader(404)
 		}
@@ -64,14 +66,21 @@ func TestInstallRefusesFlaggedFilesAndAnnotateMarksInstallTarget(t *testing.T) {
 		client:   client,
 		cache:    &answers{entries: map[string]answer{}},
 	}
-	for _, id := range []string{"10", "11"} {
+	for id, why := range map[string]string{"10": "flagged", "11": "flagged", "12": "early access"} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/versions/"+id+"/install", nil)
 		r.SetPathValue("id", id)
 		s.install(w, r, store.Account{Role: store.Administrator})
-		if w.Code != 422 || !strings.Contains(w.Body.String(), "flagged") {
+		if w.Code != 422 || !strings.Contains(w.Body.String(), why) {
 			t.Fatalf("version %s should be refused with 422, got %d: %s", id, w.Code, w.Body)
 		}
+	}
+	// A version stays in early access until the end Civitai names has passed.
+	if !early(modelVersion{EarlyAccessEndsAt: "2999-01-01T00:00:00.000Z"}) || early(modelVersion{Availability: "Public", EarlyAccessEndsAt: "2020-01-01T00:00:00.000Z"}) {
+		t.Fatal("early access should follow Civitai's availability and end date")
+	}
+	if got := plainLines("<p>First &amp; <b>bold</b></p><ul><li>One</li><li>Two</li></ul>"); got != "First & bold\nOne\nTwo" {
+		t.Fatalf("description lines = %q", got)
 	}
 	// weights marks the primary safetensors Model file as the install target.
 	models := []model{{

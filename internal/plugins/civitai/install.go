@@ -23,6 +23,10 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		plugin.Problem(w, 400, "Studio installs LoRAs from Civitai")
 		return
 	}
+	if early(v.modelVersion) {
+		plugin.Problem(w, 422, "This version is in early access on Civitai, so Studio can't download it yet")
+		return
+	}
 	file := weights(v.modelVersion)
 	if file == nil || file.DownloadURL == "" {
 		plugin.Problem(w, 404, "Civitai lists no file for this version")

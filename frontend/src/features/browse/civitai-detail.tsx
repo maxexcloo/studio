@@ -64,9 +64,11 @@ export function CivitaiModel(props: {
   );
   const versions = () => data()?.modelVersions ?? [];
   // Opens on the version asked for, else the newest one this Studio runs, else the newest.
+  // One in early access can't be downloaded yet, so it opens only when asked for.
   const current = () =>
     versions().find((v) => v.id === version()) ??
-    versions().find((v) => props.mine.takers(v.baseModel).length) ??
+    versions().find((v) => !v.earlyAccess && props.mine.takers(v.baseModel).length) ??
+    versions().find((v) => !v.earlyAccess) ??
     versions()[0];
   const file = () => current()?.files?.find((f) => f.install);
   const install = useInstall(() => current()?.id);
@@ -158,7 +160,11 @@ export function CivitaiModel(props: {
               <Show
                 when={entry()?.installed && current()?.libraryId}
                 fallback={
-                  <Show when={installable(m().type) && installs() && current()}>
+                  <Show
+                    when={
+                      installable(m().type) && installs() && !current()?.earlyAccess && current()
+                    }
+                  >
                     {(v) => (
                       <InstallButton version={v().id} label={outdated() ? "Update" : "Install"} />
                     )}
@@ -193,7 +199,12 @@ export function CivitaiModel(props: {
               )}
             </Show>
             <p class="text-muted">
-              {[typeName(m().type), runs(), outdated() && "An older version is installed"]
+              {[
+                typeName(m().type),
+                runs(),
+                current()?.earlyAccess && "In early access on Civitai",
+                outdated() && "An older version is installed",
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </p>
@@ -312,7 +323,7 @@ export function CivitaiModel(props: {
             </Show>
             <Show when={m().description}>
               <DetailSection title="Description">
-                <p class="break-words text-muted">{m().description}</p>
+                <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
               </DetailSection>
             </Show>
           </div>

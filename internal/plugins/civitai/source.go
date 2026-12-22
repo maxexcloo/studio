@@ -71,6 +71,20 @@ func plainText(description string) string {
 	return strings.Join(strings.Fields(html.UnescapeString(htmlTag.ReplaceAllString(description, " "))), " ")
 }
 
+// blockEnd closes a paragraph, list item or heading, or breaks a line.
+var blockEnd = regexp.MustCompile(`(?i)<(?:br|/p|/li|/h\d)[^>]*>`)
+
+// plainLines is Civitai's HTML description as text, a line to each paragraph, list item and heading.
+func plainLines(description string) string {
+	lines := []string{}
+	for _, line := range strings.Split(blockEnd.ReplaceAllString(description, "\n"), "\n") {
+		if text := plainText(line); text != "" {
+			lines = append(lines, text)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func truncate(text string, n int) string {
 	if r := []rune(text); len(r) > n {
 		return string(r[:n]) + "…"
