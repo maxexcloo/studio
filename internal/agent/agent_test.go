@@ -47,7 +47,7 @@ func newFixture(t *testing.T, maxBytes int64, hf, civitai http.HandlerFunc) fixt
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.interval = 0
+	server.interval, server.retries = 0, nil
 	api := httptest.NewServer(server.Handler())
 	t.Cleanup(func() { cancel(); server.Wait(); api.Close() })
 	f.client, f.server = NewClient(api.URL, "fixture-key"), server
@@ -418,6 +418,44 @@ func TestStopKeepsProgressAndNameFromSource(t *testing.T) {
 	}
 	if _, err := f.client.Cancel(t.Context(), d.ID); err != nil {
 		t.Fatal(err)
+	}
+	noTemps(t, f.loras)
+}
+
+func TestReconnectAndRefusal(t *testing.T) {
+	requests := 0
+	source := func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		switch {
+		case requests <= 2:
+			// Promise the whole file, send part of it and drop the connection.
+			w.Header().Set("Content-Length", "23")
+			w.Write([]byte(content[:10]))
+		case r.Header.Get("Range") == "bytes=10-":
+			w.Header().Set("Content-Range", "bytes 10-22/23")
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write([]byte(content[10:]))
+		default:
+			t.Errorf("request %d did not resume: %q", requests, r.Header.Get("Range"))
+		}
+	}
+	refuse := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) }
+	f := newFixture(t, 1<<20, refuse, source)
+	f.server.retries = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
+	d, err := f.client.Start(t.Context(), Request{URL: f.civitai.URL + "/file", Directory: "loras", Name: "dropped.safetensors", SHA256: checksum(content)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := follow(t, f, d.ID)
+	last := states[len(states)-1]
+	if last.State != Done || !last.Verified || last.Reconnecting || requests != 3 {
+		t.Fatalf("unexpected download %+v after %d requests", last, requests)
+	}
+
+	// A refusal is not retried and names the page to visit.
+	refused := finished(t, f, Request{URL: f.hf.URL + "/org/repo/resolve/main/gated.safetensors", Directory: "loras", Name: "gated.safetensors"})
+	if refused.State != Failed || refused.Page != f.hf.URL+"/org/repo" {
+		t.Fatalf("unexpected refusal: %+v", refused)
 	}
 	noTemps(t, f.loras)
 }

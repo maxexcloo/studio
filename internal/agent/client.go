@@ -47,10 +47,16 @@ type Download struct {
 	State    string `json:"state"`
 	Received int64  `json:"received"`
 	Total    int64  `json:"total,omitempty"`
-	SHA256   string `json:"sha256,omitempty"`
+	// Rate is the bytes arriving each second while downloading.
+	Rate int64 `json:"rate,omitempty"`
+	// Reconnecting marks a running download waiting to try again after its connection dropped.
+	Reconnecting bool   `json:"reconnecting,omitempty"`
+	SHA256       string `json:"sha256,omitempty"`
 	// Verified reports that the file matched a checksum its source published.
 	Verified bool   `json:"verified"`
 	Error    string `json:"error,omitempty"`
+	// Page is the source's page for a file it refused, where its licence is accepted.
+	Page     string `json:"page,omitempty"`
 	Started  int64  `json:"started"`
 	Finished int64  `json:"finished,omitempty"`
 }

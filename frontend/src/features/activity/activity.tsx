@@ -14,6 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
 import { Progress } from "../../ui/progress";
 import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
+import { useDownloadNotices } from "./transfers";
 
 const QueuePanel = lazy(() => import("./panel"));
 const Actions = lazy(() => import("./panel").then((m) => ({ default: m.Actions })));
@@ -37,8 +38,16 @@ function Glyph() {
     list().filter((j) => j.status !== "failed").length +
     downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
     uploads().filter((u) => !u.error).length;
-  // The run under way shows its progress on the button, so a sent run is seen moving from any page.
-  const running = () => list().find((j) => j.status === "running");
+  // Work under way shows its progress on the button, seen moving from any page: the running generation first, else the share done of downloads.
+  const downloading = () => downloads().filter((d) => d.state === "downloading" && d.total);
+  const bar = () => {
+    const job = list().find((j) => j.status === "running");
+    if (job) return { value: Math.round(job.progress), label: "Generating" };
+    if (!downloading().length) return;
+    const received = downloading().reduce((n, d) => n + d.received, 0),
+      total = downloading().reduce((n, d) => n + d.total!, 0);
+    return { value: Math.round((received / total) * 100), label: "Downloading" };
+  };
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
@@ -46,11 +55,11 @@ function Glyph() {
         of={ListOrdered}
         class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
       />
-      <Show when={running()}>
-        {(job) => (
+      <Show when={bar()}>
+        {(b) => (
           <Progress
-            value={Math.round(job().progress)}
-            label="Generating"
+            value={b().value}
+            label={b().label}
             class="pointer-events-none absolute inset-x-2 bottom-1 w-auto"
           />
         )}
@@ -89,7 +98,9 @@ export function openActivity(job: number) {
 /** Activity, every piece of background work: generations, downloads and uploads. A popover on desktop and a sheet on phones. */
 export function Activity(props: { class: string }) {
   const jobs = useQueueJobs(),
-    state = useQueueState();
+    state = useQueueState(),
+    files = useFiles();
+  useDownloadNotices(() => (files.isSuccess ? (files.data?.downloads ?? []) : []));
   // Status reads don't wait for data, so the tooltip never holds up the top bar.
   const list = () => (jobs.isSuccess ? jobs.data : []);
   const services = useServices();

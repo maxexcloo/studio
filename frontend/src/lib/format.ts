@@ -44,10 +44,14 @@ export const resets = (iso: string) =>
   `Resets in ${Math.max(1, Math.round((Date.parse(iso) - Date.now()) / 3_600_000))} h`;
 export const duration = (s: number) =>
   `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
-/** Seconds as a rounded estimate: seconds under a minute, else minutes ("About 40 s"). */
+/** Seconds as a rounded estimate: "About 40 s", "About 12 min" or "About 3 h". */
 export function about(seconds: number) {
   const s = Math.ceil(Math.max(1, seconds) / 5) * 5;
-  return s < 60 ? `About ${s} s` : `About ${Math.round(s / 60)} min`;
+  return s < 60
+    ? `About ${s} s`
+    : s < 3600
+      ? `About ${Math.round(s / 60)} min`
+      : `About ${Math.round(s / 3600)} h`;
 }
 /** "850 ms", "12.4 s" or "3.5 min". */
 export const elapsed = (ms: number) =>

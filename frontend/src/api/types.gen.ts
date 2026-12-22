@@ -2756,7 +2756,7 @@ export const MAX_TOKEN_NAME = 100;
 
 export type AgentDisk = { "directory": string; "free": number; "total": number; };
 
-export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "path": string; "received": number; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
+export type AgentDownload = { "directory": string; "error"?: string; "finished"?: number; "id": string; "name": string; "page"?: string; "path": string; "rate"?: number; "received": number; "reconnecting"?: boolean; "sha256"?: string; "started": number; "state": string; "total"?: number; "url": string; "verified": boolean; };
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 

@@ -285,3 +285,52 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
     ),
   ).toBe(true);
 });
+
+test("A download shows its speed and time left, Reconnecting, and a refused file's page", async ({
+  page,
+}) => {
+  const download = (name: string, more: object) => ({
+    id: name,
+    url: `https://huggingface.co/org/repo/resolve/main/${name}`,
+    directory: "loras",
+    name,
+    path: `/loras/${name}`,
+    state: "downloading",
+    received: 800e6,
+    total: 2000e6,
+    verified: false,
+    started: 1,
+    ...more,
+  });
+  // Downloads come from studio-agent, which these tests run without.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({
+      json: {
+        files: [],
+        downloads: [
+          download("harbour-ink.safetensors", { rate: 10e6 }),
+          download("harbour-fog.safetensors", { reconnecting: true }),
+          download("harbour-gated.safetensors", {
+            state: "failed",
+            error: "the source refused access",
+            page: "https://huggingface.co/org/repo",
+          }),
+        ],
+        disks: [],
+      },
+    }),
+  );
+  const queue = await openActivity(page);
+  await expect(
+    queue.getByText("800.0 MB of 2.0 GB · 10.0 MB/s · About 2 min Left · LoRAs", { exact: true }),
+  ).toBeVisible();
+  await expect(queue.getByText("Reconnecting", { exact: true })).toBeVisible();
+  await expect(queue.getByRole("link", { name: "Open Source Page", exact: true })).toHaveAttribute(
+    "href",
+    "https://huggingface.co/org/repo",
+  );
+});
