@@ -1067,7 +1067,8 @@ func (s *service) resting(ctx context.Context, account int64, kind string, now t
 		return err
 	})
 	recent := map[string][]outcome{}
-	// crowded are each model's latest failures in a row to load.
+	// crowded are each model's latest failures in a row to load, which rest it by their own, shorter
+	// wait; the queue's pause, which counts them too, rests it as well (below).
 	crowded, ended := map[string][]outcome{}, map[string]bool{}
 	for _, o := range outcomes {
 		if o.Failed && slices.Contains(radiance.Crowded(), o.Error) {

@@ -254,6 +254,7 @@ function CloudCredits() {
         <For each={accounts()} keyed={(p) => p.label}>
           {(p) => (
             <Row
+              stack
               label={p().label}
               hint={
                 p().reported

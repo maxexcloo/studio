@@ -82,6 +82,10 @@ function depths(versions: StoreMedia[]) {
   return (v: StoreMedia) => (branched ? depth(v) : 0);
 }
 
+const THUMB = "3.25rem";
+/** The strip's height with the space the viewer leaves around it, which the media's own controls keep clear of. */
+export const STRIP_HEIGHT = `calc(${THUMB} + var(--spacing) * 5)`;
+
 /**
  * The thumbnail strip centred on the current item, over the viewer's results, the item's run or
  * its versions (the choice is remembered beside it, in the same tray), in one row that scrolls
@@ -160,7 +164,7 @@ export function Strip(props: {
         "pointer-events-auto flex max-w-3xl flex-wrap items-center gap-1",
         { "w-full": source() !== "compare" },
       ]}
-      style={{ "--thumb": "3.25rem" }}
+      style={{ "--thumb": THUMB }}
     >
       <Show when={available().length > 1}>
         <Menu

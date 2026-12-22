@@ -49,7 +49,8 @@ const stateLabel = (s: Service) => {
   const serving = s.state === "ready" || s.state === "configured";
   return s.paused
     ? "Paused"
-    : serving && s.running
+    : // Work waiting its turn is work in hand, though nothing of this account's runs yet.
+      serving && (s.running || s.queued)
       ? "Busy"
       : serving && s.loading
         ? "Loading"
@@ -172,15 +173,17 @@ export function Health(props: { close: () => void }) {
     <For each={active()}>
       {(s) => (
         <span
-          class="flex min-w-0 items-center gap-1.5 truncate tabular-nums"
+          class="flex min-w-0 items-center gap-1.5 tabular-nums"
           title={`${s.running} running · ${s.queued} waiting · ${s.resident} of ${s.models} models loaded`}
         >
           <Dot service={s} />
-          <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
-          {[stateLabel(s), s.queued && `${s.queued} Waiting`, usage(s.usage)]
-            .filter((part) => part && part !== "Idle")
-            .map((part) => ` · ${part}`)
-            .join("")}
+          <span class="truncate">
+            <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
+            {[stateLabel(s), s.queued && `${s.queued} Waiting`, usage(s.usage)]
+              .filter((part) => part && part !== "Idle")
+              .map((part) => ` · ${part}`)
+              .join("")}
+          </span>
           <Show when={stateLabel(s) === "Idle"}>
             <span class="sr-only">Idle</span>
           </Show>

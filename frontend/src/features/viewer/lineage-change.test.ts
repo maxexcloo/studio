@@ -67,3 +67,19 @@ test("a version's note names its LoRA and reference changes after what else it c
     "Upscaled on Upscaler",
   );
 });
+
+test("a prompt reworded throughout is named without its scattered words", () => {
+  const long =
+    "a quiet harbour at dusk with boats moored along the old stone pier under soft warm light and gulls";
+  const parent = item({ id: 1, prompt: long });
+  const now = long
+    .replace("quiet", "busy")
+    .replace("dusk", "dawn")
+    .replace("boats", "ferries")
+    .replace("old", "new")
+    .replace("stone", "timber")
+    .replace("soft", "hard")
+    .replace("warm", "cold");
+  expect(change(item({ action: "extend", prompt: now }), parent)).toBe("Extended");
+  expect(change(item({ prompt: long.replace("dusk", "dawn") }), parent)).toBe("Reworded: dawn");
+});

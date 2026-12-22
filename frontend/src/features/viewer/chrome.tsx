@@ -2,6 +2,7 @@ import { Portal } from "@solidjs/web";
 import { GalleryHorizontal, Info, Maximize, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
+import { shown as variant } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
@@ -21,8 +22,9 @@ import { CompareSides } from "./compare";
 import { Details, EditDetails } from "./details";
 import { Heading, Position } from "./heading";
 import { bars, trackBar } from "./layout";
+import { MediaBox } from "./media-box";
 import { loadState, zoomed, type zoomShortcuts } from "./slides";
-import { comparing, Strip } from "./strip";
+import { comparing, Strip, STRIP_HEIGHT } from "./strip";
 import { Upscales } from "./upscales";
 import { ZoomControls } from "./zoom";
 
@@ -62,6 +64,8 @@ export function ViewerChrome(props: {
   const [shown, setShown] = createSignal(false, { ownedWrite: true });
   let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => setShown(true))));
   onCleanup(() => cancelAnimationFrame(frame));
+  // A comparison always shows its sides.
+  const stripShown = () => props.opened && (props.strip || comparing(it()));
   const load = () => (props.opened && loadState()?.id === it().id ? loadState() : undefined);
   return (
     <Portal>
@@ -132,6 +136,29 @@ export function ViewerChrome(props: {
             <CompareSides item={it()} onPick={props.onPick} />
           </div>
         </Show>
+        {/* A video's controls sit on its picture, above the strip; a clip plays from its own stage. */}
+        <Show when={it().kind !== "audio" && props.video} keyed>
+          {(v) => (
+            <MediaBox
+              width={variant(it()).width}
+              height={variant(it()).height}
+              right={props.wide ? PANEL : 0}
+              foot={stripShown() ? STRIP_HEIGHT : undefined}
+            >
+              <VideoControls
+                video={v}
+                muted={sound.muted}
+                onMute={(muted) => {
+                  saveSound({ muted });
+                  // Sound on also plays a video autoplay held back.
+                  if (!muted) void v.play().catch(() => {});
+                }}
+                keys={SHORTCUTS.Viewer.play.keys}
+                class="pointer-events-auto right-3 bottom-6"
+              />
+            </MediaBox>
+          )}
+        </Show>
         <header
           data-chrome
           ref={trackBar("top")}
@@ -189,28 +216,9 @@ export function ViewerChrome(props: {
           class="pointer-events-auto absolute inset-x-0 bottom-0 border-t border-border bg-background"
           style={{ right: props.wide ? `${PANEL}px` : 0 }}
         >
-          {/* A video's controls and the strip float over the media, above the bar. */}
+          {/* The strip floats over the media, above the bar. */}
           <div class="pointer-events-none absolute inset-x-0 bottom-full">
-            {/* A clip plays from its own stage. */}
-            <Show when={it().kind !== "audio" && props.video} keyed>
-              {(v) => (
-                <div class="relative h-24">
-                  <VideoControls
-                    video={v}
-                    muted={sound.muted}
-                    onMute={(muted) => {
-                      saveSound({ muted });
-                      // Sound on also plays a video autoplay held back.
-                      if (!muted) void v.play().catch(() => {});
-                    }}
-                    keys={SHORTCUTS.Viewer.play.keys}
-                    class="pointer-events-auto right-3 bottom-8"
-                  />
-                </div>
-              )}
-            </Show>
-            {/* A comparison always shows its sides. */}
-            <Show when={props.opened && (props.strip || comparing(it()))}>
+            <Show when={stripShown()}>
               <div class="flex justify-center p-2">
                 <Strip list={props.list} item={it()} onPick={props.onPick} onRun={props.onRun} />
               </div>

@@ -14,6 +14,7 @@ import { Sheet } from "../../ui/sheet";
 import { play, VideoControls } from "../../ui/video-controls";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
+import { MediaBox } from "../viewer/media-box";
 import {
   besideMedia,
   pauseAll,
@@ -59,16 +60,11 @@ const layerAbove = (viewer: HTMLElement | undefined) =>
     ),
   ].some((el) => el !== viewer && !el.closest("[inert]"));
 
+/** A video's size, or a wide frame's while it isn't known. */
+const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
 const slide = (m: ExternalItem): SlideData =>
   m.kind === "video"
-    ? {
-        type: "video",
-        src: m.url,
-        msrc: m.thumbnail,
-        width: m.width || 1600,
-        height: m.height || 900,
-        alt: m.title,
-      }
+    ? { type: "video", src: m.url, msrc: m.thumbnail, ...videoSize(m), alt: m.title }
     : {
         src: m.url,
         msrc: m.thumbnail,
@@ -287,6 +283,19 @@ export function ExternalViewer(props: {
             { "opacity-0 [&_*]:pointer-events-none!": !ui() },
           ]}
         >
+          {/* A video's controls sit on its picture, as in Studio's viewer. */}
+          <Show when={video()} keyed>
+            {(v) => (
+              <MediaBox {...videoSize(item())} right={panel() ? PANEL : 0}>
+                <VideoControls
+                  video={v}
+                  muted={sound.muted}
+                  onMute={(muted) => saveSound({ muted })}
+                  class="pointer-events-auto right-3 bottom-6"
+                />
+              </MediaBox>
+            )}
+          </Show>
           <header
             data-chrome
             ref={trackBar("top")}
@@ -331,19 +340,6 @@ export function ExternalViewer(props: {
             class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
-            {/* A video's controls float over the media, above the bar, as in Studio's viewer. */}
-            <Show when={video()} keyed>
-              {(v) => (
-                <div class="pointer-events-none absolute inset-x-0 bottom-full h-24">
-                  <VideoControls
-                    video={v}
-                    muted={sound.muted}
-                    onMute={(muted) => saveSound({ muted })}
-                    class="pointer-events-auto right-3 bottom-8"
-                  />
-                </div>
-              )}
-            </Show>
             {/* Its own short row, as these aren't Studio's items until imported. */}
             <div role="toolbar" class="flex items-center justify-center gap-0.5 px-1 py-1">
               <For each={actions()} keyed={(a) => a.label}>
