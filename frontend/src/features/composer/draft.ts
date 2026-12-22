@@ -276,7 +276,7 @@ export function recreate(m: StoreMedia) {
     instructions: p.instructions,
     voice: p.voice,
     seconds: kind === "audio" || kind === "video" ? (p.seconds ?? 0) : 0,
-    loras: (p.loras ?? []).map(({ name, strength }) => ({ name, strength, enabled: true })),
+    loras: (p.loras ?? []).map((l) => ({ ...l, enabled: true })),
     ...byRole(kind, p.references ?? []),
     parentId: m.id,
   });

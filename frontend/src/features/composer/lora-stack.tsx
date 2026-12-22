@@ -167,7 +167,8 @@ function Entry(props: {
           >
             <For each={props.info!.triggers}>
               {(t) => {
-                const picked = () => !!props.lora.triggers?.includes(t);
+                // Unset, every word is added.
+                const picked = () => props.lora.triggers?.includes(t) ?? true;
                 return (
                   <ToggleChip
                     pressed={picked()}
@@ -175,7 +176,7 @@ function Entry(props: {
                       set({
                         triggers: on
                           ? [...(props.lora.triggers ?? []), t]
-                          : props.lora.triggers!.filter((x) => x !== t),
+                          : (props.lora.triggers ?? props.info!.triggers).filter((x) => x !== t),
                       })
                     }
                   >
