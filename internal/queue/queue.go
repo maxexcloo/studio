@@ -205,6 +205,9 @@ func (q *Queue) activeRun(id int64) *run {
 	return q.active[id]
 }
 
+// Sent reports whether a job has left Studio's queue for its provider; a waiting job has not.
+func (q *Queue) Sent(id int64) bool { return q.activeRun(id) != nil }
+
 func (q *Queue) Preview(account, id int64, index int) (Preview, bool) {
 	active := q.activeRun(id)
 	if active == nil {

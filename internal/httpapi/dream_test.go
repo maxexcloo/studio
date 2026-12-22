@@ -345,6 +345,45 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}
 }
 
+func TestDreamPauseCancelsWaitingJobsAndResumeRunsTheirCards(t *testing.T) {
+	t.Parallel()
+	var generations atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			dreamModels(w)
+		case "POST /v1/images/generations":
+			generations.Add(1)
+			dreamImage(w)
+		case "POST /v1/chat/completions":
+			dreamWriter(w, r)
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 1)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	// The account's paused queue keeps Dream's job waiting, unsent.
+	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "generating")
+	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "pending")
+	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	if cards := unfinishedCards(t, f); len(cards) != 1 || cards[0].Status != "pending" || generations.Load() != 0 {
+		t.Fatalf("pause should cancel the waiting job and keep its card: %d generations, %+v", generations.Load(), cards)
+	}
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || generations.Load() != 1 {
+		t.Fatalf("resume should run the kept card once: %d generations, %+v", generations.Load(), cards)
+	}
+}
+
 func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
 	t.Parallel()
 	var generations atomic.Int32
