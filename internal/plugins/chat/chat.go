@@ -275,7 +275,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		if pool, ok := poolOf[m.ID]; ok {
 			named = pool
 		}
-		card["name"] = modelName(named, names)
+		card["name"] = library.ModelName(named, names[named.ID])
 		card["member"] = m.Member
 		list = append(list, card)
 	}

@@ -194,11 +194,18 @@ export const useRestoreStyle = () =>
   }));
 export const useDeleteItem = () =>
   useMutation(() => ({
-    mutationFn: (item: Pick<LibraryEntry, "kind" | "id" | "version">) =>
-      api.request("DELETE /api/plugins/library/items/{kind}/{id...}", {
-        params: { kind: item.kind, id: item.id },
-        query: { version: String(item.version) },
-      }),
+    mutationFn: async (item: Pick<LibraryEntry, "kind" | "id" | "version">) => {
+      // A LoRA file listed without a record has only the file to delete.
+      if (item.kind === "loras" && !item.version)
+        await api.request("DELETE /api/plugins/library/files/{directory}/{name...}", {
+          params: { directory: "loras", name: `${item.id}.safetensors` },
+        });
+      else
+        await api.request("DELETE /api/plugins/library/items/{kind}/{id...}", {
+          params: { kind: item.kind, id: item.id },
+          query: { version: String(item.version) },
+        });
+    },
     onSuccess: refresh,
   }));
 /** Starts a download, or retries or resumes one with the same name. */

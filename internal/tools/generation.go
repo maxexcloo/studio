@@ -742,7 +742,7 @@ func (s services) catalogue(ctx context.Context, a store.Account, kind string) (
 			continue
 		}
 		entry := modelEntry{ID: m.ID, Capabilities: cards[m.ID], Edits: m.Capabilities.ImageEdit, Chat: m.Capabilities.Chat, kin: radiance.Kin(models, m.ID), state: m.State,
-			name: cmp.Or(m.Metadata.Name, names[m.ID], radiance.ModelName(m.ID))}
+			name: library.ModelName(m, names[m.ID])}
 		for _, k := range []string{"image", "edit", "video", "chat"} {
 			if chosen[k] == m.ID {
 				entry.DefaultFor = append(entry.DefaultFor, k)
