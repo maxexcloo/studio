@@ -69,11 +69,25 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		titled, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title = ?, title_auto = 0
 			WHERE id = ? AND account_id = ? AND title_auto RETURNING `+fields, line, c.ID, a.ID))
-		return err
+		if err != nil {
+			return err
+		}
+		return retitle(ctx, tx, a.ID, c.ID, line)
 	})
 	if err == nil {
 		s.changed(a.ID, titled)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		slog.Warn("Save a chat's title", "conversation", c.ID, "error", err)
 	}
+}
+
+// retitle gives a conversation's results and work its new title, which Runs' headings show.
+func retitle(ctx context.Context, tx *sql.Tx, account int64, id, title string) error {
+	for _, table := range []string{"media", "jobs"} {
+		if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET origin_detail = ? WHERE account_id = ? AND origin = 'chat' AND origin_ref = ?",
+			title, account, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
