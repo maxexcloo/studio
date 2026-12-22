@@ -25,6 +25,7 @@ import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
 import { page, scrollers } from "../shell/pages";
 import { useOpenViewer } from "../viewer/link";
+import { ABOUT } from "./about";
 import { useDiscard } from "./discard";
 import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
@@ -276,10 +277,27 @@ export default function Iterate() {
     const shared = [...newTab(openViewer.href(m, ids())), ...group(actions.context(m))];
     if (m.kind !== "image" || !m.prompt) return shared;
     return [
-      { label: "Continue From Here", icon: <Icon of={GitBranch} />, onSelect: () => branch(m) },
-      { label: "Edit Prompt", icon: <Icon of={Pencil} />, onSelect: () => edit(m.prompt) },
+      {
+        label: "Continue From Here",
+        description: ABOUT.fork,
+        icon: <Icon of={GitBranch} />,
+        onSelect: () => branch(m),
+      },
+      {
+        label: "Edit Prompt",
+        description: ABOUT.rewrite,
+        icon: <Icon of={Pencil} />,
+        onSelect: () => edit(m.prompt),
+      },
       ...(writer()
-        ? [{ label: "Vary", icon: <Icon of={Shuffle} />, onSelect: () => vary(m.prompt) }]
+        ? [
+            {
+              label: "Vary",
+              description: ABOUT.vary,
+              icon: <Icon of={Shuffle} />,
+              onSelect: () => vary(m.prompt),
+            },
+          ]
         : []),
       ...shared.map((item, i) => (i ? item : { ...item, divider: true })),
     ];

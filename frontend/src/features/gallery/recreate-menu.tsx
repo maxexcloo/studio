@@ -19,6 +19,7 @@ import type { MenuItem } from "../../ui/menu";
 import { choice, group } from "../../ui/menu-items";
 import { useRecreateWithAI } from "../composer/write-recreation";
 import { useReviewFirst, type ChangeAsk } from "../viewer/change";
+import { ABOUT } from "./about";
 import { ideaSections } from "./idea-sections";
 import { useItemChoices, type useItemJobs } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
@@ -92,6 +93,7 @@ export function useRecreateMenu(ctx: {
     ];
     const custom: MenuItem = {
       label: "Custom…",
+      description: "Runs it again with a change you describe.",
       icon: icon(PenLine),
       disabled: !m.prompt,
       onSelect: () =>
@@ -110,6 +112,7 @@ export function useRecreateMenu(ctx: {
         m,
         {
           label: "Run Again",
+          description: ABOUT.runAgain,
           icon: icon(Shuffle),
           disabled: !m.prompt,
           hint: ctx.keys ? keyHint("r") : undefined,
@@ -125,6 +128,7 @@ export function useRecreateMenu(ctx: {
               m,
               {
                 label: "Run Again, Same Seed",
+                description: ABOUT.sameSeed,
                 icon: icon(Repeat),
                 disabled: !m.prompt || !m.settings.seed,
               },
@@ -137,6 +141,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Compare in Composer",
+              description: "Sets up its prompt on three seeds to compare.",
               icon: icon(Blend),
               disabled: !m.prompt,
               onSelect: () => ctx.compare(m),
@@ -145,6 +150,7 @@ export function useRecreateMenu(ctx: {
         : []),
       {
         label: "Recreate in Composer",
+        description: ABOUT.toComposer,
         icon: icon(Repeat2),
         hint: ctx.keys ? keyHint("p") : undefined,
         // An uploaded clip has no text or settings to take there.
@@ -157,8 +163,16 @@ export function useRecreateMenu(ctx: {
               label: "Recreate with AI",
               icon: icon(WandSparkles),
               items: [
-                { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
-                { label: "Prompt Only", onSelect: () => ai.run(m, false) },
+                {
+                  label: "Prompt & Image",
+                  description: "Writes a prompt from it and uses it as a reference.",
+                  onSelect: () => ai.run(m, true),
+                },
+                {
+                  label: "Prompt Only",
+                  description: "Writes a prompt from the picture alone.",
+                  onSelect: () => ai.run(m, false),
+                },
               ],
             },
           ]
@@ -167,6 +181,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Use LoRAs in Composer",
+              description: "Adds its LoRAs to your draft.",
               icon: icon(Layers),
               onSelect: () => ctx.lorasInComposer(m),
             },

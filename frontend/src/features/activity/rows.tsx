@@ -34,6 +34,8 @@ import { type MenuItem } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { toast } from "../../ui/toast";
 import { composerKind, fromJob } from "../composer/draft";
+import { ABOUT } from "../gallery/about";
+import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
 import {
   failure,
@@ -169,7 +171,14 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     );
   const editItem = (): MenuItem[] =>
     composerKind(job().kind)
-      ? [{ label: "Edit in Composer", icon: <Icon of={Pencil} />, onSelect: edit }]
+      ? [
+          {
+            label: "Edit in Composer",
+            description: ABOUT.toComposer,
+            icon: <Icon of={Pencil} />,
+            onSelect: edit,
+          },
+        ]
       : [];
   const menu = (): MenuItem[] =>
     queued()
@@ -189,6 +198,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           },
           {
             label: held() ? "Resume Run" : "Pause Run",
+            description: pauseRun(held()),
             icon: <Icon of={held() ? Play : Pause} />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },

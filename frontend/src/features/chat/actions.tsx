@@ -30,6 +30,7 @@ export function statsLine(stats: ChatStats) {
 /** Make Images: the reply, quoted, as a new message asking the assistant for pictures of it. */
 export const makeImages = (id: string, text: string): MenuItem => ({
   label: "Make Images",
+  description: "Asks for images of this reply.",
   icon: <Icon of={ImagePlus} />,
   onSelect: () =>
     void sendMessage(id, {
@@ -55,6 +56,7 @@ export function Actions(props: {
   const menu = (): MenuItem[] => [
     {
       label: "Fork Chat Here",
+      description: "Starts a new chat from everything up to here.",
       icon: <Icon of={GitFork} />,
       disabled: fork.isPending,
       onSelect: () => fork.mutate({ id: props.id, messageId: props.message.id }),

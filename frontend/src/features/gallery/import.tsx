@@ -125,6 +125,7 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
         {
           section: "Import",
           label: "From Clipboard",
+          description: "Imports the picture you copied.",
           icon: <Icon of={ClipboardPaste} />,
           onSelect: () => void clipboard(),
         },
@@ -146,7 +147,11 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
           icon: <Icon of={FileUp} />,
           onSelect: () => pick(false),
         },
-        { label: "Upload Folder…", icon: <Icon of={FolderUp} />, onSelect: () => pick(true) },
+        {
+          label: "Upload Folder…",
+          icon: <Icon of={FolderUp} />,
+          onSelect: () => pick(true),
+        },
       ]}
     />
   );

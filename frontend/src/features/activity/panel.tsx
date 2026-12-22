@@ -20,6 +20,7 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { pauseAll } from "./about";
 import { createReorder } from "./drag";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
@@ -237,6 +238,7 @@ export function Actions() {
         items={[
           {
             label: state.data?.paused ? "Resume Generations" : "Pause Generations",
+            description: pauseAll(state.data?.paused),
             icon: <Icon of={state.data?.paused ? Play : Pause} />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },

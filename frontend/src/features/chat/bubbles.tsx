@@ -153,6 +153,7 @@ export function Reply(props: {
               makeImages(props.id, props.text),
               {
                 label: "Regenerate With…",
+                description: "Writes the reply again on a model you pick.",
                 icon: <Icon of={RefreshCw} />,
                 disabled: props.busy,
                 onSelect: () => setRegeneratingMessage(props.message),

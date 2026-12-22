@@ -14,6 +14,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import type { useItemActions } from "../gallery/actions";
 import { CORNER, HoverClip } from "../gallery/clip";
+import { ABOUT } from "./about";
 import type { Step } from "./steps";
 import { writer } from "./trail";
 
@@ -63,6 +64,7 @@ export function StepView(props: {
         ? [
             {
               label: "Continue From Here",
+              description: ABOUT.fork,
               icon: <Icon of={GitBranch} />,
               onSelect: () => props.onBranch(picture()!),
             },
@@ -72,6 +74,7 @@ export function StepView(props: {
         ? [
             {
               label: "Edit Prompt",
+              description: ABOUT.rewrite,
               icon: <Icon of={Pencil} />,
               onSelect: () => props.onEdit(props.step.prompt),
             },
@@ -79,6 +82,7 @@ export function StepView(props: {
               ? [
                   {
                     label: "Vary",
+                    description: ABOUT.vary,
                     icon: <Icon of={Shuffle} />,
                     onSelect: () => props.onVary(props.step.prompt),
                   },

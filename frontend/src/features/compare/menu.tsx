@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily, group } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
+import { ABOUT } from "../gallery/about";
 import { noop } from "../gallery/actions";
 import { GALLERIES, narrow } from "../gallery/state";
 import { comparisonDraft } from "./draft";
@@ -58,6 +59,7 @@ export function useComparisonMenu() {
       return [
         {
           label: "Restore",
+          description: "Brings it back to the Comparisons list.",
           icon: icon(RotateCcw),
           onSelect: () => void archive.mutate({ id: c.id, restore: true }).catch(noop),
         },
@@ -69,7 +71,11 @@ export function useComparisonMenu() {
         label: "Add Variant",
         icon: icon(Plus),
         items: [
-          { label: "New Seed", onSelect: () => void addVariant(c) },
+          {
+            label: "New Seed",
+            description: "Adds a run of the first variant on a new seed.",
+            onSelect: () => void addVariant(c),
+          },
           ...group(
             byFamily(
               (models.data ?? [])
@@ -86,11 +92,13 @@ export function useComparisonMenu() {
       },
       {
         label: "Compare Again",
+        description: "Runs the whole comparison again as a new one.",
         icon: icon(RefreshCw),
         onSelect: () => void again.mutate(c.id).then((r) => navigate(`/compare/${r.id}`), noop),
       },
       {
         label: "Compare in Composer",
+        description: "Loads its setup into the composer.",
         icon: icon(Blend),
         onSelect: () =>
           void comparisonTemplate(c.id).then((t) => {
@@ -102,6 +110,7 @@ export function useComparisonMenu() {
         ? [
             {
               label: "Open Earlier Comparison",
+              description: "Opens the comparison this was run again from.",
               icon: icon(Undo2),
               onSelect: () => navigate(`/compare/${c.parentId}`),
             },
@@ -109,6 +118,7 @@ export function useComparisonMenu() {
         : []),
       {
         label: "Recreate in Composer",
+        description: ABOUT.toComposer,
         icon: icon(Repeat2),
         disabled: !first,
         onSelect: () => {
@@ -120,6 +130,7 @@ export function useComparisonMenu() {
         ? [
             {
               label: "Show in Gallery",
+              description: "Opens the gallery on this comparison's results.",
               icon: icon(Images),
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";
@@ -145,6 +156,7 @@ export function useComparisonMenu() {
       {
         divider: true,
         label: "Archive",
+        description: "Hides it from the Comparisons list.",
         icon: icon(Archive),
         onSelect: () => void archive.mutate({ id: c.id, restore: false }).then(back, noop),
       },

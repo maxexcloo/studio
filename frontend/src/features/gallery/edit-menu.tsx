@@ -28,10 +28,10 @@ import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
 
 const VIDEO_EDITS = [
-  ["Back & Forth", "loop", ArrowLeftRight],
-  ["Reverse", "reverse", Rewind],
-  ["Slow Motion", "slow", Snail],
-  ["Smooth Motion", "smooth", Waves],
+  ["Back & Forth", "loop", ArrowLeftRight, "Plays forwards, then backwards, to loop cleanly."],
+  ["Reverse", "reverse", Rewind, undefined],
+  ["Slow Motion", "slow", Snail, "Plays at half speed, with frames added between."],
+  ["Smooth Motion", "smooth", Waves, "Doubles the frame rate, up to 60 a second."],
 ] as const;
 
 /** The settings an image is edited with, as its Edit menu's rows: Model, where there are several. */
@@ -87,18 +87,21 @@ export function useEditMenu(ctx: {
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
+    description: "Adds it to your draft as a reference.",
     icon: icon(ImagePlus),
     onSelect: () => ctx.referenceInComposer(m),
   });
   const video = (m: StoreMedia): MenuItem[] => [
-    ...VIDEO_EDITS.map(([label, id, of]) => ({
+    ...VIDEO_EDITS.map(([label, id, of, description]) => ({
       label,
+      description,
       icon: icon(of),
       onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
     })),
     { ...reference(m), divider: true },
     {
       label: "Save Frame as Image",
+      description: "Saves the frame showing as a new image.",
       icon: icon(ImageDown),
       // Outside the viewer no frame is showing, so the clip's last one is saved.
       onSelect: () =>
@@ -126,6 +129,7 @@ export function useEditMenu(ctx: {
       ...settings(),
       ...ideaSections(groups, ideas, {
         label: "Custom…",
+        description: "Makes a change you describe on the edit model.",
         icon: icon(PenLine),
         onSelect: () =>
           askText({
@@ -141,6 +145,7 @@ export function useEditMenu(ctx: {
       {
         divider: true,
         label: "Edit in Composer",
+        description: "Opens it in the composer as the picture to edit.",
         icon: icon(Pencil),
         disabled: !editors.length,
         hint: ctx.options.keys === "viewer" ? keyHint("e") : undefined,
@@ -150,6 +155,7 @@ export function useEditMenu(ctx: {
         ? [
             {
               label: "Paint Mask…",
+              description: "Changes only the area you paint.",
               icon: icon(SquareDashed),
               onSelect: () => ctx.maskInComposer(m, masker.id),
             },

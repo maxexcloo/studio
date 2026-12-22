@@ -7,9 +7,9 @@ import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 
 /** How far the pictures in one request differ from one another. */
 const VARIETY = [
-  { value: "low", label: "Low", description: "Close variations of one idea" },
-  { value: "", label: "Medium", description: "A distinct prompt for each" },
-  { value: "high", label: "High", description: "Different subjects, settings & looks" },
+  { value: "low", label: "Low", description: "Close variations of one idea." },
+  { value: "", label: "Medium", description: "A distinct prompt for each." },
+  { value: "high", label: "High", description: "Different subjects, settings & looks." },
 ];
 
 /**

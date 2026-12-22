@@ -26,6 +26,12 @@ const LABELS: Record<Source, string> = {
   compare: "Compare",
   versions: "Versions",
 };
+const ABOUT: Record<Source, string> = {
+  results: "The list you opened this from.",
+  run: "Everything its run made.",
+  compare: "The sides of its comparison.",
+  versions: "Its edits, upscales and other versions.",
+};
 const ICONS = { results: LayoutGrid, run: Layers, compare: Columns2, versions: GitBranch };
 const [strip, saveStrip] = persisted("viewer-strip", {
   source: "results" as Source,
@@ -163,6 +169,7 @@ export function Strip(props: {
           items={() =>
             available().map((value) => ({
               label: LABELS[value],
+              description: ABOUT[value],
               checked: value === source(),
               onSelect: () => saveStrip({ source: value }),
             }))
