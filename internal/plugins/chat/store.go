@@ -187,7 +187,7 @@ func (s *service) list(ctx context.Context, account int64, pinned bool, l listin
 			AND (?4='' OR title LIKE ?5 ESCAPE '\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id=chat_conversations.id
 				AND m.role IN ('user','assistant') AND m.content LIKE ?5 ESCAPE '\'))
 			AND (NOT ?8 OR EXISTS (SELECT 1 FROM media r WHERE r.account_id=chat_conversations.account_id AND r.origin_ref=chat_conversations.id
-				AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL))
+				AND r.origin_ref<>'' AND r.origin='chat' AND r.hidden=0 AND r.deleted_at IS NULL))
 			AND (?9='' OR model=?9)
 			ORDER BY `+order.key+` `+dir+`,id `+dir+` LIMIT ?6`, account, afterID, afterKey, l.Query, pattern, limit+1, pinned, l.Media, l.Model)
 		if err != nil {

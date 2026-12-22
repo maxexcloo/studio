@@ -245,7 +245,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}
 	if filter.OriginRef != "" {
-		add("origin_ref=?", filter.OriginRef)
+		// Naming the reference as set lets media_origin_ref, which indexes only set ones, find the thread.
+		add("origin_ref=? AND origin_ref<>''", filter.OriginRef)
 	}
 	if filter.OriginRefPrefix != "" {
 		add("substr(origin_ref, 1, ?)=?", len(filter.OriginRefPrefix), filter.OriginRefPrefix)
