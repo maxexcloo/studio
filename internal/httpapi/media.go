@@ -162,7 +162,7 @@ func (a API) serveMedia(w http.ResponseWriter, r *http.Request, item store.Media
 	var content io.ReadSeeker = file
 	if size == "clean" {
 		var stripped bool
-		if content, stripped = media.StripPNGText(file); stripped {
+		if content, stripped = media.StripMetadata(file); stripped {
 			name += ".clean"
 		}
 	}

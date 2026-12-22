@@ -48,7 +48,7 @@ func TestParametersWrittenIntoAPNGReadBack(t *testing.T) {
 		if meta.Prompt != prompt || meta.Model != "Flux: Dev" || (kind == "tEXt") != (meta.Seed == "42" && meta.Negative == "blurry") {
 			t.Fatalf("read back %+v from %q", meta, text)
 		}
-		stripped, _ := StripPNGText(bytes.NewReader(written))
+		stripped, _ := StripMetadata(bytes.NewReader(written))
 		if got, _ := io.ReadAll(stripped); !bytes.Equal(got, picture.Bytes()) {
 			t.Fatal("stripping the written PNG did not give the picture back")
 		}
