@@ -98,6 +98,13 @@ export default function About() {
             </Row>
           )}
         </Show>
+        <Row label="Help">
+          <Link
+            href={`${REPOSITORY}/blob/${build() ? `v${build()!.tag}` : "main"}/docs/troubleshooting.md`}
+          >
+            Troubleshooting
+          </Link>
+        </Row>
         <Row label="Licence">
           <Link href={`${REPOSITORY}/blob/main/LICENSE`}>AGPL-3.0</Link>
         </Row>
