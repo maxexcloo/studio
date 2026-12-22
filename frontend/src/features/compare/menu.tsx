@@ -72,7 +72,7 @@ export function useComparisonMenu() {
         items: [
           {
             label: "New Seed",
-            description: "Adds another run of the first variant on a new seed.",
+            description: "Adds a run of the first variant on a new seed.",
             onSelect: () => void addVariant(c),
           },
           ...group(
@@ -97,7 +97,7 @@ export function useComparisonMenu() {
       },
       {
         label: "Compare in Composer",
-        description: "Loads its setup into the composer to change.",
+        description: "Loads its setup into the composer.",
         icon: icon(Blend),
         onSelect: () =>
           void comparisonTemplate(c.id).then((t) => {
@@ -117,7 +117,7 @@ export function useComparisonMenu() {
         : []),
       {
         label: "Recreate in Composer",
-        description: "Loads the first result's prompt and settings.",
+        description: "Loads the first result into the composer.",
         icon: icon(Repeat2),
         disabled: !first,
         onSelect: () => {
@@ -155,7 +155,7 @@ export function useComparisonMenu() {
       {
         divider: true,
         label: "Archive",
-        description: "Hides it from the Comparisons list; Restore brings it back.",
+        description: "Hides it from the Comparisons list.",
         icon: icon(Archive),
         onSelect: () => void archive.mutate({ id: c.id, restore: false }).then(back, noop),
       },

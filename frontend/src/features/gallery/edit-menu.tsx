@@ -28,8 +28,8 @@ import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
 
 const VIDEO_EDITS = [
-  ["Back & Forth", "loop", ArrowLeftRight, "Plays forwards then backwards, so it loops cleanly."],
-  ["Reverse", "reverse", Rewind, "Plays the clip backwards."],
+  ["Back & Forth", "loop", ArrowLeftRight, "Plays forwards, then backwards, to loop cleanly."],
+  ["Reverse", "reverse", Rewind, undefined],
   ["Slow Motion", "slow", Snail, "Plays at half speed, with frames added between."],
   ["Smooth Motion", "smooth", Waves, "Doubles the frame rate, up to 60 a second."],
 ] as const;
@@ -129,7 +129,7 @@ export function useEditMenu(ctx: {
       ...settings(),
       ...ideaSections(groups, ideas, {
         label: "Custom…",
-        description: "Describe a change; the edit model makes it.",
+        description: "Makes a change you describe on the edit model.",
         icon: icon(PenLine),
         onSelect: () =>
           askText({
@@ -155,7 +155,7 @@ export function useEditMenu(ctx: {
         ? [
             {
               label: "Paint Mask…",
-              description: "Paint the area to change; the rest stays as it is.",
+              description: "Changes only the area you paint.",
               icon: icon(SquareDashed),
               onSelect: () => ctx.maskInComposer(m, masker.id),
             },

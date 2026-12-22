@@ -146,7 +146,7 @@ function Tools() {
             >
               <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
               <Choice
-                description="Describe a change; the prompt is rewritten."
+                description="Rewrites the prompt with a change you describe."
                 onClick={() => {
                   close();
                   askText({

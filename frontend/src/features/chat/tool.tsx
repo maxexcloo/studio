@@ -17,6 +17,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
+import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
@@ -387,21 +388,21 @@ function Generation(props: {
   const menu = (i: CallInputs): MenuItem[] => [
     {
       label: "Edit & Run…",
-      description: "Change what was asked for, then run it again.",
+      description: "Changes what was asked for, then runs it again.",
       icon: <Icon of={Pencil} />,
       disabled: props.busy,
       onSelect: () => setEditing(true),
     },
     {
       label: "Run Again",
-      description: "Makes it again with the same settings.",
+      description: ABOUT.runAgain,
       icon: <Icon of={RefreshCw} />,
       disabled: props.busy || run.isPending,
       onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
     },
     {
       label: "Open in Composer",
-      description: "Loads its prompt and settings into the composer.",
+      description: ABOUT.toComposer,
       divider: true,
       icon: <Icon of={SquarePen} />,
       disabled: !i.items.length && !i.prompts.length,

@@ -9,6 +9,7 @@ import { useAddToCollection, useCollections, useRemoveFromCollection } from "../
 import { askText, chooseModels, taken } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { addItemReference, referenceFailed } from "../composer/draft";
+import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
 import { noop } from "./item-jobs";
 import { selection, setSelection } from "./selection-state";
@@ -119,14 +120,14 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
         }
       : {
           label: "Run Again",
-          description: "Runs the same prompt and settings on a new seed.",
+          description: ABOUT.runAgain,
           icon: iconOf("Run Again"),
           disabled: !runnable,
           onSelect: each((m) => m.prompt && sel.actions.again(m)),
         },
     {
       label: "Run Again, Same Seed",
-      description: "Repeats the run exactly, seed included.",
+      description: ABOUT.sameSeed,
       icon: iconOf("Run Again, Same Seed"),
       disabled: !sel.picked.some((m) => m.prompt && m.settings.seed),
       onSelect: each((m) => m.prompt && sel.actions.again(m, { seed: m.settings.seed })),

@@ -278,13 +278,13 @@ export default function Iterate() {
     return [
       {
         label: "Continue From Here",
-        description: "Starts a new trail from this picture.",
+        description: "Starts a new iterate from this picture.",
         icon: <Icon of={GitBranch} />,
         onSelect: () => branch(m),
       },
       {
         label: "Edit Prompt",
-        description: "Runs the prompt as you rewrite it, not as a change.",
+        description: "Runs the prompt as you rewrite it.",
         icon: <Icon of={Pencil} />,
         onSelect: () => edit(m.prompt),
       },

@@ -139,7 +139,6 @@ export function shareItem(chosen: () => StoreMedia[], keep: (ids: number[]) => v
   return [
     {
       label: "Share…",
-      description: "Sends the file through your device's share sheet.",
       icon: <Icon of={Share} />,
       disabled: !fits,
       onSelect: () => void shareFiles(picked).then((shared) => shared && keep([])),
@@ -232,7 +231,6 @@ export function copyActions() {
             {
               id: "copy-link",
               label: "Copy Link",
-              description: "Copies a public link anyone can open.",
               icon: <Icon of={Link} />,
               onSelect: () => copied("Link", shareLink(m.id)),
             },

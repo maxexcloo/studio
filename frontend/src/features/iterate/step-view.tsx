@@ -63,7 +63,7 @@ export function StepView(props: {
         ? [
             {
               label: "Continue From Here",
-              description: "Starts a new trail from this picture.",
+              description: "Starts a new iterate from this picture.",
               icon: <Icon of={GitBranch} />,
               onSelect: () => props.onBranch(picture()!),
             },
@@ -73,7 +73,7 @@ export function StepView(props: {
         ? [
             {
               label: "Edit Prompt",
-              description: "Runs the prompt as you rewrite it, not as a change.",
+              description: "Runs the prompt as you rewrite it.",
               icon: <Icon of={Pencil} />,
               onSelect: () => props.onEdit(props.step.prompt),
             },

@@ -14,6 +14,7 @@ import { confirmAction } from "../../ui/dialogs";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
 import { runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
@@ -83,9 +84,7 @@ export function RunGroup(props: {
                 items={[
                   {
                     label: held() ? "Resume Run" : "Pause Run",
-                    description: held()
-                      ? "Starts this run's waiting work again."
-                      : "Holds this run's waiting work back.",
+                    description: pauseRun(held()),
                     icon: <Icon of={held() ? Play : Pause} />,
                     onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                   },
@@ -106,7 +105,7 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Cancel Waiting",
-                    description: "Cancels what hasn't started; running work carries on.",
+                    description: "Cancels what hasn't started; the rest carries on.",
                     icon: <Icon of={CircleX} />,
                     danger: true,
                     divider: true,
@@ -122,7 +121,7 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Stop Run",
-                    description: "Cancels the run's waiting and running work.",
+                    description: "Stops the run's waiting and running work.",
                     icon: <Icon of={Square} />,
                     danger: true,
                     onSelect: () =>

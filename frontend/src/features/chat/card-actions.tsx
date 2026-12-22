@@ -18,6 +18,7 @@ import { cachedMedia, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { animateItems } from "../gallery/selection-menus";
 import type { Mode } from "../gallery/suggestions";
@@ -184,7 +185,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
       ? [
           {
             label: "Continue in Iterate",
-            description: "Starts a trail of step-by-step changes from it.",
+            description: ABOUT.iterate,
             icon: <Icon of={IterationCw} />,
             onSelect: () => {
               newTrail(props.m.id);

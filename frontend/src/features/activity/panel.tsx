@@ -20,6 +20,7 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { pauseAll } from "./about";
 import { createReorder } from "./drag";
 import { RunGroup } from "./group";
 import { Notices } from "./health";
@@ -237,15 +238,13 @@ export function Actions() {
         items={[
           {
             label: state.data?.paused ? "Resume Generations" : "Pause Generations",
-            description: state.data?.paused
-              ? "Starts your waiting work again."
-              : "Holds your waiting work; what is running finishes.",
+            description: pauseAll(state.data?.paused),
             icon: <Icon of={state.data?.paused ? Play : Pause} />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },
           {
             label: "Clear Failed",
-            description: "Removes every failed generation from the list.",
+            description: "Removes every failed generation.",
             icon: <Icon of={X} />,
             divider: true,
             disabled: !failed().length,
@@ -267,7 +266,7 @@ export function Actions() {
           },
           {
             label: "Stop All",
-            description: "Cancels everything waiting and running.",
+            description: "Stops everything waiting and running.",
             icon: <Icon of={Square} />,
             danger: true,
             divider: true,

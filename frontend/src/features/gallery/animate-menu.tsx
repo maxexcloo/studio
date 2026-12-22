@@ -166,7 +166,7 @@ export function useAnimateMenu(
         ideas,
         {
           label: "Custom…",
-          description: "Describe the motion you want.",
+          description: "Animates it with the motion you describe.",
           icon: <Icon of={PenLine} />,
           onSelect: () =>
             askText({

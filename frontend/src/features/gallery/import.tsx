@@ -131,7 +131,6 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
         },
         {
           label: "From URL…",
-          description: "Imports the media at a link.",
           icon: <Icon of={Link} />,
           onSelect: () =>
             askText({
@@ -150,7 +149,6 @@ export function ImportMenu(props: { kind: Kind; trigger: (p: object) => JSX.Elem
         },
         {
           label: "Upload Folder…",
-          description: "Uploads the media files in a folder.",
           icon: <Icon of={FolderUp} />,
           onSelect: () => pick(true),
         },

@@ -28,6 +28,7 @@ import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { failure } from "../activity/model";
 import { recreate } from "../composer/draft";
+import { ABOUT } from "../gallery/about";
 import { newTrail } from "../iterate/trail";
 import { Details, EditDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
@@ -260,7 +261,7 @@ export function SideBar(props: {
                 ? [
                     {
                       label: "Continue in Iterate",
-                      description: "Starts a trail of step-by-step changes from it.",
+                      description: ABOUT.iterate,
                       icon: <Icon of={IterationCw} />,
                       onSelect: () => continueIn("iterate", m()),
                     },
@@ -273,13 +274,12 @@ export function SideBar(props: {
               },
               {
                 label: "Open",
-                description: "Opens it in the viewer.",
                 icon: <Icon of={ExternalLink} />,
                 onSelect: () => openViewer(m(), props.ids),
               },
               {
                 label: "Recreate in Composer",
-                description: "Loads its prompt and settings to change yourself.",
+                description: ABOUT.toComposer,
                 icon: <Icon of={Repeat2} />,
                 onSelect: () => continueIn("create", m()),
               },
