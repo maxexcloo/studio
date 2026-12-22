@@ -245,7 +245,11 @@ function Setting(props: {
     </>
   );
   const value = () => s().value ?? s().default;
-  const unset = () => effective({ ...s(), value: null }, !!props.agent);
+  // A default among the choices reads as its choice does.
+  const unset = () => {
+    const named = props.choices?.find((c) => c.value === s().default)?.label;
+    return named ? `Default · ${named}` : effective({ ...s(), value: null }, !!props.agent);
+  };
   return (
     <>
       <Show
