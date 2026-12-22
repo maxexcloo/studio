@@ -105,11 +105,8 @@ export const useRunLocally = write((id: number) =>
 );
 /** A job Studio refused to retry stays failed, so its reason shows. */
 const refusals = (outcomes: QueueRetryOutcome[] | null) => {
-  const refused = (outcomes ?? []).flatMap((o) => (o.error ? [o.error] : []));
-  if (refused.length)
-    reportError(
-      refused.length > 1 ? `${refused.length} jobs weren't retried. ${refused[0]}` : refused[0],
-    );
+  const refused = outcomes?.find((o) => o.error);
+  if (refused) reportError(refused.error);
 };
 export const useRetryFailed = write(() =>
   api.request("POST /api/queue/retry-failed").then(refusals),
