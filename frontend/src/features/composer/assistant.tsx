@@ -153,6 +153,7 @@ function Tools() {
                     action: "Change Prompt",
                     placeholder: "Make it a winter scene at dusk",
                     long: true,
+                    enter: true,
                     run: (change) => void askChange({ change }),
                   });
                 }}
