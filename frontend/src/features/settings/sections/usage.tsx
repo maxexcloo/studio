@@ -1,9 +1,11 @@
 import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { count, dayLabel, resets } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
+import { queryClient } from "../../../queries/client";
 import { modelName, useCloudUsage, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -125,7 +127,15 @@ export default function Usage() {
               onDescending={setReversed}
               fallback="results"
             />
-            <Button variant="ghost" label="Refresh" onClick={() => void usage.refetch()}>
+            <Button
+              variant="ghost"
+              label="Refresh"
+              onClick={() => {
+                void usage.refetch();
+                for (const q of [cloudQueries.credits(), cloudQueries.usage()])
+                  void queryClient.refetchQueries({ queryKey: q.queryKey });
+              }}
+            >
               <Icon of={RefreshCw} />
             </Button>
             <Segmented
