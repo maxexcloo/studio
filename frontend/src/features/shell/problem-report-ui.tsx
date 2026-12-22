@@ -4,7 +4,7 @@ import { Plus, X } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { count } from "../../lib/format";
-import { desktop, standalone, touchOnly } from "../../lib/viewport";
+import { desktop } from "../../lib/viewport";
 import { useMe, useSubmitProblems } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -16,9 +16,9 @@ import { Popup } from "../../ui/popup";
 import { Facts } from "../../ui/row";
 import { TextArea, TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import { captureContext } from "./problem-context";
 import {
   addMarkedProblem,
-  captureContext,
   exitReviewMode,
   markedProblems,
   removeMarkedProblem,
@@ -27,15 +27,7 @@ import {
   setReportOpen,
   startReviewMode,
 } from "./problem-report";
-
-const currentViewport = () => ({
-  desktop: desktop(),
-  dpr: window.devicePixelRatio,
-  height: window.innerHeight,
-  standalone,
-  touchOnly,
-  width: window.innerWidth,
-});
+import { currentViewport } from "./problem-viewport";
 
 /** Mounted lazily by the shell once Report Problem or Review Mode is opened. */
 export function ProblemReportUI() {

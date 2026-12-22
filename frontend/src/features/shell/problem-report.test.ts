@@ -1,10 +1,9 @@
 import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
+import { captureContext, describeRoute } from "./problem-context";
 import {
   addMarkedProblem,
-  captureContext,
-  describeRoute,
   exitReviewMode,
   markedProblems,
   removeMarkedProblem,

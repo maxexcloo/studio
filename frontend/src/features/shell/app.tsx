@@ -29,6 +29,7 @@ const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m
 const ConnectRadiance = lazy(() =>
   import("../settings/connect-radiance").then((m) => ({ default: m.ConnectRadiance })),
 );
+const CrashReport = lazy(() => import("./crash-report").then((m) => ({ default: m.CrashReport })));
 // The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
 const dock = import("../composer/dock");
 const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
@@ -60,7 +61,13 @@ export function App(props: { children: JSX.Element }) {
                 >
                   Try Again
                 </Button>
-                {/* The account menu's Report Problem is out of reach here, so the details copy from this screen. */}
+                {/* The account menu's Report Problem is out of reach here, so this screen reports and copies the details. */}
+                {/* Its code loads here; when that fails too, the screen keeps its other buttons. */}
+                <Errored fallback={null}>
+                  <Loading fallback={null}>
+                    <CrashReport error={error()} />
+                  </Loading>
+                </Errored>
                 <CopyButton
                   label="Copy Details"
                   variant="secondary"
