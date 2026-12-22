@@ -1,6 +1,7 @@
 import { Plus } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
+import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import {
   useCivitaiBookmark,
@@ -41,7 +42,7 @@ export function useSaved() {
           : [];
       });
       undoable(
-        refs.length === 1 ? "Removed from Saved" : `Removed ${refs.length} from Saved`,
+        refs.length === 1 ? "Removed From Saved" : `Removed ${refs.length} From Saved`,
         () => void change.mutate({ items: had }).catch(() => {}),
       );
       return change.mutate({ items: refs.map(edit), remove: true });
@@ -165,7 +166,7 @@ export function ListsDialog() {
       }
     >
       <p class="truncate pb-2 text-sm text-muted">
-        {refs().length === 1 ? refs()[0]!.name : `${refs().length} items`}
+        {refs().length === 1 ? refs()[0]!.name : count(refs().length, "Item")}
       </p>
       <Show when={listing()}>{(r) => <ListPicker refs={r()} />}</Show>
     </Modal>

@@ -17,6 +17,8 @@ export function More(props: {
   };
   /** Stops automatic fetches after repeated empty pages so the user chooses whether to keep scanning. */
   paused?: boolean;
+  /** What scrolls the listing, where that isn't the page's pane. */
+  root?: () => Element | null;
 }) {
   // A signal, as a cached listing can have a next page before the end mounts.
   const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
@@ -36,7 +38,7 @@ export function More(props: {
         ([e]) => e?.isIntersecting && void props.query.fetchNextPage(),
         {
           // A phone scrolls it with the window.
-          root: desktop() ? el.closest(".pane") : null,
+          root: props.root ? props.root() : desktop() ? el.closest(".pane") : null,
           rootMargin: "900px",
         },
       );

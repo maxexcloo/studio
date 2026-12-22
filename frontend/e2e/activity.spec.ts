@@ -32,7 +32,7 @@ test("The queue lists a failure plainly without leaking raw errors", async ({ pa
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
-  await queue.getByRole("button", { name: "Activity Actions", exact: true }).click();
+  await queue.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
 });
 
@@ -205,7 +205,7 @@ test.describe(() => {
       return route.fulfill({ json: [] });
     });
     const queue = await openActivity(page);
-    await queue.getByRole("button", { name: "Activity Actions", exact: true }).click();
+    await queue.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Stop All" }).click();
     const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
     await expect(confirm.getByText(/including Dream's/)).toBeVisible();

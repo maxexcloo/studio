@@ -296,7 +296,7 @@ export function failure(job: { kind: string; error?: string }) {
   if (/is busy|overloaded/.test(err)) return "The generator is busy right now. Try again shortly.";
   if (/stopped waiting/.test(err)) return `Stopped waiting to start this ${what}. Try again.`;
   if (/status cancell?ed|cloud video cancell?ed|was cancelled|canceled/.test(err))
-    return `Cancelled before this ${what} finished.`;
+    return `Stopped before this ${what} finished.`;
   if (
     /502|503|504|gateway|unavailable|offline|unreachable|could not reach|connection|not serving|failed to load|could not be loaded/.test(
       err,

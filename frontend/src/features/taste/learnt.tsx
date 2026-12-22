@@ -3,6 +3,8 @@ import { Ban, Ellipsis } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
+import { likeRateMinimum } from "../../data/plugins/dream/queries";
+import { sortedBy } from "../../lib/sort";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -13,8 +15,6 @@ import { Menu } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { KIND, useRefName } from "./names";
-
-const MIN_VERDICTS = 10;
 
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
 
@@ -91,7 +91,7 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
   const sorted = createMemo(() => {
     const kind = props.kind;
     const label = (r: DreamLikeRate) => r.modelName ?? name(kind, r.name);
-    return props.rates.toSorted((a, b) => label(a).localeCompare(label(b)));
+    return sortedBy(props.rates, label);
   });
   return (
     <Show when={props.rates.length}>
@@ -101,7 +101,7 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
             <Row label={r.modelName ?? name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
                 {r.strength ? `Best at ${r.strength} · ` : ""}
-                {r.decided >= MIN_VERDICTS
+                {r.decided >= likeRateMinimum
                   ? `${Math.round((100 * r.liked) / r.decided)}% of ${r.decided}`
                   : "Too few verdicts"}
               </span>

@@ -87,10 +87,10 @@ export function useRecordMenu() {
   ): MenuItem[] => {
     const edit = isAdmin(me);
     const own: MenuItem[] = [...extra];
-    own.push(
-      { label: "Copy ID", icon: <Icon of={Copy} />, onSelect: () => void copy(e.id) },
-      { label: "Download", icon: <Icon of={Download} />, onSelect: () => exportEntry(e) },
-    );
+    // An ID is an administrator's to see, as in the editor.
+    if (edit)
+      own.push({ label: "Copy ID", icon: <Icon of={Copy} />, onSelect: () => void copy(e.id) });
+    own.push({ label: "Download", icon: <Icon of={Download} />, onSelect: () => exportEntry(e) });
     if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",

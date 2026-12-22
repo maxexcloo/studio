@@ -427,7 +427,7 @@ function Generation(props: {
         <Show when={props.rerun && inputs()}>
           {(i) => (
             <Menu
-              label="Call Actions"
+              label="More"
               placement="bottom-end"
               items={() => menu(i())}
               trigger={(t) => (
@@ -435,7 +435,7 @@ function Generation(props: {
                   {...t}
                   variant="ghost"
                   size="sm"
-                  label="Call Actions"
+                  label="More"
                   class="-my-1 -mr-1 shrink-0 text-muted"
                 >
                   <Icon of={Ellipsis} />

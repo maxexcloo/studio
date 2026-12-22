@@ -1,7 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import {
   Bookmark,
-  BookmarkCheck,
   Check,
   Download,
   Heart,
@@ -82,6 +81,7 @@ const Corner = (props: {
   <button
     type="button"
     aria-label={props.label}
+    aria-pressed={props.on === undefined ? undefined : props.on ? "true" : "false"}
     title={props.label}
     onClick={() => props.onClick()}
     class={[
@@ -93,8 +93,13 @@ const Corner = (props: {
       props.class,
     ]}
   >
-    <span class="grid size-7 place-items-center rounded-full bg-scrim text-on-media">
-      <Icon of={props.of} class="size-4" />
+    <span
+      class={[
+        "grid size-7 place-items-center rounded-full",
+        props.on ? "bg-accent text-accent-foreground" : "bg-scrim text-on-media",
+      ]}
+    >
+      <Icon of={props.of} class={["size-4", { "fill-current": props.on }]} />
     </span>
   </button>
 );
@@ -164,9 +169,9 @@ function Savable(
             onClick={() => props.onLists()}
           />
           <Corner
-            label={props.saved ? `Remove ${props.name} from Saved` : `Save ${props.name}`}
-            on={props.saved}
-            of={props.saved ? BookmarkCheck : Bookmark}
+            label={props.saved ? `Saved ${props.name}` : `Save ${props.name}`}
+            on={!!props.saved}
+            of={Bookmark}
             onClick={() => props.onSave()}
           />
         </div>

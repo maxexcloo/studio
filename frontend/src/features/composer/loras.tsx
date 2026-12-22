@@ -2,7 +2,7 @@ import { Layers, Sparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { persisted } from "../../lib/persisted";
-import { byName } from "../../lib/sort";
+import { collate, byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
@@ -145,7 +145,7 @@ function Picker(props: {
     [...new Set(offered().map((l) => l.family))]
       .filter(Boolean)
       .map((value) => ({ value, label: familyOf(value) }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
+      .sort((a, b) => collate(a.label, b.label)),
   );
   // A family kept from another model's LoRAs filters nothing here.
   const family = () => (families().some((f) => f.value === browse.family) ? browse.family : "");

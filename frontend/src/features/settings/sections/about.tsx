@@ -6,7 +6,7 @@ import { settingsQueries } from "../../../data/core";
 import { release, releaseNotes, REPOSITORY } from "../../../lib/release";
 import { standalone } from "../../../lib/viewport";
 import { update } from "../../../pwa/register";
-import { useDeployment, useMe } from "../../../queries/settings";
+import { isAdmin, useDeployment, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { CopyButton } from "../../../ui/copy-button";
 import { Group } from "../../../ui/group";
@@ -84,9 +84,11 @@ export default function About() {
                 {(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
               </span>
             </Row>
-            <Row label="studio-agent" hint="Manages Radiance's files.">
-              <span class="text-sm text-muted">{d().agent ? "Connected" : "Not Set Up"}</span>
-            </Row>
+            <Show when={isAdmin(me)}>
+              <Row label="studio-agent" hint="Manages Radiance's files.">
+                <span class="text-sm text-muted">{d().agent ? "Connected" : "Not Set Up"}</span>
+              </Row>
+            </Show>
           </Group>
         )}
       </Show>

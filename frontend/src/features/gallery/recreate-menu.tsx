@@ -46,7 +46,7 @@ export function useRecreateSettings() {
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
  * the assistant's suggestions and Refresh; then the runs (Run Again on any model, and Same
- * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI, Use LoRAs in Composer).
+ * Seed) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs in Composer).
  */
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
@@ -160,7 +160,7 @@ export function useRecreateMenu(ctx: {
       ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
         ? [
             {
-              label: "Recreate with AI",
+              label: "Recreate With AI",
               icon: icon(WandSparkles),
               items: [
                 {

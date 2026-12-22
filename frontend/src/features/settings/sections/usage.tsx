@@ -38,9 +38,9 @@ const SORTS: SortChoice<Sort>[][] = [
 ];
 const KINDS: Record<string, string> = {
   audio: "Audio",
-  image: "Images",
-  upscale: "Upscales",
-  video: "Videos",
+  image: "Image",
+  upscale: "Upscale",
+  video: "Video",
 };
 
 /** A count, or nothing for none. */

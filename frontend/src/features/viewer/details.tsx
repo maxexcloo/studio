@@ -203,7 +203,7 @@ function Body(props: { item: StoreMedia }) {
                   <span class="text-foreground">Negative: </span>
                   {negative()}
                 </p>
-                <CopyButton text={negative()} label="Copy Negative" class="-my-1 -mr-2" />
+                <CopyButton text={negative()} label="Copy Negative Prompt" class="-my-1 -mr-2" />
               </div>
             )}
           </Show>

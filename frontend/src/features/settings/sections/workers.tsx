@@ -17,7 +17,7 @@ import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
-import { Group, PageControls, Preview } from "../../../ui/group";
+import { Group, PageControls, Preview, RecordRow } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
@@ -72,8 +72,8 @@ export default function Workers() {
           value={status()}
           onChange={setStatus}
           options={[
-            { value: "waiting", label: "Waiting" },
-            { value: "failed", label: "Failed & Cancelled" },
+            { value: "waiting", label: "Running & Waiting" },
+            { value: "failed", label: "Failed & Stopped" },
           ]}
         />
       </PageControls>
@@ -282,11 +282,11 @@ function Unfinished(props: { status: Status }) {
   );
   return (
     <Group
-      title={status() === "failed" ? "Failed & Cancelled" : "Running & Waiting"}
+      title={status() === "failed" ? "Failed & Stopped" : "Running & Waiting"}
       empty={
         !shown().length &&
         (status() === "failed"
-          ? "Nothing failed or was cancelled."
+          ? "Nothing failed or was stopped."
           : "Nothing is waiting or running.")
       }
     >
@@ -297,43 +297,45 @@ function Unfinished(props: { status: Status }) {
           const ids = () => list().map((j) => j.id);
           return (
             <>
-              <Row label={account()} hint={count(list().length, "item")}>
-                <Show when={list().length > 1}>
-                  <div class="flex gap-2">
+              <Row label={account()} hint={count(list().length, "item")} />
+              <Preview
+                items={list()}
+                limit={6}
+                action={
+                  list().length > 1 && (
                     <Show when={status() === "failed"} fallback={stopAll(account(), ids())}>
                       {button("Retry All", "retry", ids())}
                       {button("Clear All", "clear", ids())}
                     </Show>
-                  </div>
-                </Show>
-              </Row>
-              <Preview items={list()} limit={6}>
+                  )
+                }
+              >
                 {(j) => (
-                  <div class="flex min-h-row items-center gap-3 py-2">
-                    <div class="min-w-0 flex-1">
-                      <p class="truncate text-base md:text-sm">{j.title}</p>
-                      <p class="truncate text-xs text-muted">
-                        {modelName(j.model)} ·{" "}
-                        {j.status === "running"
-                          ? "Running"
-                          : j.status === "queued"
-                            ? "Waiting"
-                            : j.status === "cancelled"
-                              ? "Cancelled"
-                              : j.error}{" "}
-                        · {ago(j.createdAt)}
-                      </p>
-                      <Show when={j.detail}>
-                        <p class="truncate text-xs text-muted" title={j.detail}>
-                          {j.detail}
-                        </p>
+                  <RecordRow
+                    name={j.title ?? ""}
+                    oneLine
+                    wrapMeta={!!j.detail}
+                    meta={[
+                      modelName(j.model),
+                      j.status === "running"
+                        ? "Running"
+                        : j.status === "queued"
+                          ? "Waiting"
+                          : j.status === "cancelled"
+                            ? "Stopped"
+                            : j.error,
+                      ago(j.createdAt),
+                      j.detail,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    trailing={
+                      <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
+                        {button("Retry", "retry", [j.id])}
+                        {button("Clear", "clear", [j.id])}
                       </Show>
-                    </div>
-                    <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
-                      {button("Retry", "retry", [j.id])}
-                      {button("Clear", "clear", [j.id])}
-                    </Show>
-                  </div>
+                    }
+                  />
                 )}
               </Preview>
             </>

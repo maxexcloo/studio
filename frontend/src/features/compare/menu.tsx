@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw, Undo2 } from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
+import { modelState } from "../../data/models";
 import {
   comparisonTemplate,
   useAddVariants,
@@ -9,11 +10,11 @@ import {
   useCompareAgain,
   useRenameComparison,
 } from "../../queries/compare";
-import { useModelName, useModels } from "../../queries/models";
+import { type MediaModel, useMediaModels, useModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { byFamily, group } from "../../ui/menu-items";
+import { byFamily } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { noop } from "../gallery/actions";
@@ -29,16 +30,16 @@ export function useComparisonMenu() {
     rename = useRenameComparison(),
     archive = useArchiveComparison(),
     add = useAddVariants(),
-    models = useModels(),
-    modelName = useModelName();
+    local = useModels(),
+    models = useMediaModels();
   const seed = () => Math.floor(Math.random() * 2 ** 31);
 
   /** Another run of the first variant, with a new seed or on another model. */
-  const addVariant = async (c: CompareComparison, model?: string) => {
+  const addVariant = async (c: CompareComparison, model?: MediaModel) => {
     const [base] = (await comparisonTemplate(c.id)).variants ?? [];
     if (!base) return;
     const settings: Record<string, JSONValue> = { ...base.settings };
-    if (model && model !== base.model) delete settings.loras;
+    if (model) delete settings.loras;
     else settings.seed = seed();
     void add
       .mutate({
@@ -46,8 +47,9 @@ export function useComparisonMenu() {
         variants: [
           {
             kind: base.kind,
-            label: model ? modelName(model) : `Seed ${settings.seed}`,
-            model: model ?? base.model,
+            label: model ? model.name : `Seed ${settings.seed}`,
+            model: model?.id ?? base.model,
+            provider: model ? (model.cloud ? "cloud" : "radiance") : base.provider,
             settings,
           },
         ],
@@ -71,24 +73,21 @@ export function useComparisonMenu() {
       {
         label: "Add Variant",
         icon: icon(Plus),
+        // As Run Again lists them: the models that can run, by family, then the run on its own model.
         items: [
+          ...byFamily(
+            (kind === "image" || kind === "video" ? models.loaded(kind) : []).filter(
+              (m) => !shown.has(m.id) && modelState(m.state)[1] !== "Unavailable",
+            ),
+            (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
+            local.data?.find((m) => m.id === c.variants?.[0]?.model)?.familyName,
+          ),
           {
             label: "New Seed",
             description: "Adds a run of the first variant on a new seed.",
+            divider: true,
             onSelect: () => void addVariant(c),
           },
-          ...group(
-            byFamily(
-              (models.data ?? [])
-                .filter((m) => m.capabilities?.kind === kind && !shown.has(m.id))
-                .map((m) => ({
-                  id: m.id,
-                  name: m.name,
-                  family: m.familyName ?? "Other",
-                })),
-              (m) => ({ label: m.name, onSelect: () => void addVariant(c, m.id) }),
-            ),
-          ),
         ],
       },
       {

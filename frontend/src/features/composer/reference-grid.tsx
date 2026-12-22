@@ -8,6 +8,7 @@ import { useFirstFrame } from "../../lib/reveal";
 import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { More } from "../../ui/load-more";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL } from "../gallery/clip";
 import { SCROLLS } from "./picker";
@@ -94,24 +95,7 @@ export function Grid(props: {
     const to = i + (by === "row" ? (e.key === "ArrowUp" ? -columns : columns) : by);
     grid.querySelector<HTMLElement>(`[data-index="${to}"]`)?.focus();
   };
-  // A signal, as a cached list can have a next page before the sentinel mounts.
-  const [more, setMore] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
   let grid!: HTMLDivElement;
-  // The next page loads while the end of the list is still a few rows off. Each page watches afresh,
-  // so one that leaves the end near asks for another.
-  createEffect(
-    () => [more(), list.hasNextPage, items().length] as const,
-    ([el, has]) => {
-      if (!el || !has) return;
-      const watch = new IntersectionObserver(
-        ([e]) => e.isIntersecting && !list.isFetchingNextPage && void list.fetchNextPage(),
-        // A phone scrolls the grid with its sheet rather than on its own.
-        { root: grid.scrollHeight > grid.clientHeight ? grid : null, rootMargin: "800px 0px" },
-      );
-      watch.observe(el);
-      return () => watch.disconnect();
-    },
-  );
   // The place is taken up once the items the list already held are back.
   createEffect(framed, (on) => {
     if (on && props.top) grid.scrollTop = props.top;
@@ -210,7 +194,10 @@ export function Grid(props: {
           );
         }}
       </For>
-      <div ref={(el) => setMore(el)} class="col-span-full h-px" />
+      <div class="col-span-full">
+        {/* A phone scrolls the grid with its sheet rather than on its own. */}
+        <More query={list} root={() => (grid.scrollHeight > grid.clientHeight ? grid : null)} />
+      </div>
     </div>
   );
 }

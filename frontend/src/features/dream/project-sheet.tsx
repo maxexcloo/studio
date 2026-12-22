@@ -24,6 +24,7 @@ import { Preview } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
+import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { noop } from "../gallery/item-jobs";
 import { TileThumbs } from "../gallery/tile-actions";
@@ -32,6 +33,16 @@ import { limitBadges } from "./limits";
 import { ProjectChanges } from "./project-changes";
 import { useAnimateChoices } from "./project-form";
 import { useLimitNames } from "./project-limits";
+
+/** A project's figures; a share says nothing of a project that takes every turn or none. */
+export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
+  ["Kept", String(p.stats.kept || "")],
+  ["Liked", String(p.stats.liked || "")],
+  ...(discarded ? [["Discarded", String(p.stats.discarded || "")] as const] : []),
+  ["Missed Brief", String(p.stats.missed || "")],
+  ["Brief Score", p.stats.review === null ? "" : `${p.stats.review.toFixed(1)}/10`],
+  ["Of Turns", p.enabled && p.stats.share < 1 ? `${Math.round(p.stats.share * 100)}%` : ""],
+];
 
 /** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */
 export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => void }) {
@@ -84,7 +95,6 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
   const p = () => props.project;
   const set = (patch: Partial<DreamProject>) =>
     save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
-  const stats = () => p().stats;
   const brief = () =>
     [
       ["Brief", p().brief.description],
@@ -108,12 +118,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
           Edit
         </Button>
       </div>
-      <p class="text-sm text-muted tabular-nums">
-        Kept {stats().kept} · Liked {stats().liked} · Discarded {stats().discarded} · Missed Brief{" "}
-        {stats().missed}
-        {stats().review === null ? "" : ` · Brief Score ${stats().review!.toFixed(1)}/10`}
-        {p().enabled && stats().share < 1 ? ` · ${Math.round(stats().share * 100)}% of turns` : ""}
-      </p>
+      <Stats stats={projectStats(p(), true)} />
       <section class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
         <SwitchRow

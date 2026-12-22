@@ -281,7 +281,7 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   await expect(page.getByText(/A swiped card/)).toHaveCount(0);
   // With every card reviewed the bar goes, leaving Undo in Dream's menu.
   await expect(accept).toBeHidden();
-  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(top).toContainText(`A swiped card ${second}`);
   await undo.click();
@@ -317,7 +317,7 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
     return route.fulfill({ json: {} });
   });
   await open(page, "/dream");
-  await page.getByRole("button", { name: "Dream Menu", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Discards…", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Discarded Images", exact: true });
   await expect(sheet.getByRole("link", { name: prompt, exact: true })).toBeVisible();

@@ -17,9 +17,11 @@ describe("fieldChanges", () => {
       brief: { ...project.brief, avoid: "fog" },
       enabled: false,
     } as DreamProjectInput;
-    expect(fieldChanges(project, draft, { model: (id) => id, lora: (id) => id })).toEqual([
-      { label: "Avoid", before: "", after: "fog" },
-      { label: "Turns", before: "Enabled", after: "Disabled" },
-    ]);
+    expect(fieldChanges(project, draft, { model: (id) => id, lora: (id) => id }, (t) => t)).toEqual(
+      [
+        { label: "Avoid", before: "", after: "fog" },
+        { label: "Turns", before: "Enabled", after: "Disabled" },
+      ],
+    );
   });
 });

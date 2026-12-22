@@ -75,7 +75,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill("herons bad!name");
-  await expect(page.getByText("A feed already uses this name")).toBeVisible();
+  await expect(page.getByText(`${feed} is already used.`)).toBeVisible();
   await expect(page.getByText("Not a subreddit: bad!name")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
 });

@@ -27,7 +27,7 @@ import { averages, benchmarkResult, benchmarkRun, fleetTimes, traffic } from "./
 
 const KINDS: Record<string, string> = {
   audio: "Audio",
-  chat: "Chat",
+  chat: "Text",
   embed: "Embedding",
   image: "Image",
   mask: "Mask",

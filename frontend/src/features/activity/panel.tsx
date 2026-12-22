@@ -70,6 +70,7 @@ export default function QueuePanel(props: { close: () => void }) {
       return line();
     },
     shift: (id, by) => move.mutate(shifted(jobs.data ?? [], id, by)),
+    shifts: (id, by) => shifted(jobs.data ?? [], id, by).length > 0,
     close: () => props.close(),
     open: (id) => opened().has(id),
     toggle: (id) =>
@@ -232,9 +233,9 @@ export function Actions() {
   return (
     <>
       <Menu
-        label="Activity Actions"
+        label="More"
         trigger={(p) => (
-          <Button {...p} variant="ghost" size="sm" label="Activity Actions">
+          <Button {...p} variant="ghost" size="sm" label="More">
             <Icon of={Ellipsis} />
           </Button>
         )}

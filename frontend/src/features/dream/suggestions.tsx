@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { undoable } from "../../lib/undo";
+import { useTemplates } from "../../queries/composer";
 import {
   useClearInbox,
   useDecide,
@@ -21,7 +22,7 @@ import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Toolbar } from "../../ui/toolbar";
 import { ThumbStrip } from "../viewer/thumb-strip";
-import { wordDiff } from "./diff";
+import { Words } from "./project-changes";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { fieldChanges } from "./proposal-diff";
@@ -131,7 +132,10 @@ function Proposal(props: {
     ),
   );
   const names = useLimitNames();
-  const changes = () => fieldChanges(project(), props.proposal.draft, names);
+  const templates = useTemplates("animate");
+  const template = (saved: string) =>
+    templates.data?.find((t) => t.id === saved || t.instruction === saved)?.name ?? saved;
+  const changes = () => fieldChanges(project(), props.proposal.draft, names, template);
   const project = () => projects.data.find((x) => x.id === props.proposal.projectId);
   const decline = (reason?: string) =>
     decide.mutate({ id: props.proposal.id, action: "dismiss", reason });
@@ -153,18 +157,7 @@ function Proposal(props: {
             <div>
               <p class="text-xs text-muted">{c.label}</p>
               <p>
-                <For each={wordDiff(c.before, c.after)} keyed={false}>
-                  {(part) => (
-                    <span
-                      class={{
-                        "mr-1 text-muted line-through": part().op === "del",
-                        "rounded-xs bg-foreground/15": part().op === "add",
-                      }}
-                    >
-                      {part().text}
-                    </span>
-                  )}
-                </For>
+                <Words before={c.before} after={c.after} />
               </p>
             </div>
           )}

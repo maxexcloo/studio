@@ -27,7 +27,7 @@ function DreamMenu() {
     <Menu
       label="Dream"
       trigger={(p) => (
-        <Button {...p} variant="ghost" label="Dream Menu">
+        <Button {...p} variant="ghost" label="More">
           <Icon of={Ellipsis} />
         </Button>
       )}

@@ -15,6 +15,20 @@ export type StatRow = {
   trailing?: JSX.Element;
 };
 
+/** Labelled figures on a line that wraps, each label muted before its value. */
+export const Stats = (props: { stats: readonly Stat[]; class?: string }) => (
+  <dl class={["flex flex-wrap gap-x-4 gap-y-0.5 text-xs", props.class]}>
+    <For each={props.stats.filter(([, value]) => value)}>
+      {([label, value]) => (
+        <div class="flex gap-1.5 whitespace-nowrap">
+          <dt class="text-muted">{label}</dt>
+          <dd class="tabular-nums">{value}</dd>
+        </div>
+      )}
+    </For>
+  </dl>
+);
+
 /**
  * Records and their figures as labelled values: an aligned table on desktop where its columns fit
  * (six at most), else each record's name over its figures. Columns no record has a value for are
@@ -45,16 +59,7 @@ export function StatTable(props: { rows: StatRow[] }) {
             <div class="flex items-start gap-2 py-3">
               <div class="min-w-0 flex-1 space-y-1">
                 {name(r())}
-                <dl class="flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-                  <For each={r().stats.filter(([, value]) => value)}>
-                    {([label, value]) => (
-                      <div class="flex gap-1.5 whitespace-nowrap">
-                        <dt class="text-muted">{label}</dt>
-                        <dd class="tabular-nums">{value}</dd>
-                      </div>
-                    )}
-                  </For>
-                </dl>
+                <Stats stats={r().stats} />
               </div>
               {r().trailing}
             </div>

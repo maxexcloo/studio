@@ -28,7 +28,7 @@ import { openShortcuts } from "../shell/sheets";
 import { useComparisonMenu } from "./menu";
 import { useContinue } from "./side";
 import { firstResults, sidesOf } from "./sides";
-import { zoomSplit } from "./split";
+import { zoomFit, zoomIn, zoomOut } from "./split";
 import { Stage } from "./stage";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
@@ -143,9 +143,9 @@ function Workspace(props: { id: number; back: () => void }) {
       },
     },
     { ...k.clear, run: () => c().winnerId && canPick() && clearWinner() },
-    { ...k.zoomIn, run: () => zoomSplit(1.5) },
-    { ...k.zoomOut, run: () => zoomSplit(1 / 1.5) },
-    { ...k.fit, run: () => zoomSplit(0) },
+    { ...k.zoomIn, run: zoomIn },
+    { ...k.zoomOut, run: zoomOut },
+    { ...k.fit, run: zoomFit },
     { ...k.back, run: () => props.back() },
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
   ]);

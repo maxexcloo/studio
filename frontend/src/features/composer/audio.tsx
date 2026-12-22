@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/solid-query";
 import { For, Show } from "solid-js";
 
 import { queries } from "../../data/core";
+import { collate } from "../../lib/sort";
 import { gated } from "../../queries/gate";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { TextArea, TextField } from "../../ui/text-field";
@@ -39,8 +40,7 @@ export function VoiceChip() {
   const caps = () => current()?.caps;
   const voices = useQuery(() => ({
     ...gated(queries.voices(current()?.id ?? ""), !!caps()?.voiceLibrary, { voices: [] }),
-    select: (r: { voices: string[] | null }) =>
-      (r.voices ?? []).toSorted((a, b) => a.localeCompare(b)),
+    select: (r: { voices: string[] | null }) => (r.voices ?? []).toSorted(collate),
   }));
   return (
     <Show when={caps()?.voice || caps()?.voiceLibrary}>

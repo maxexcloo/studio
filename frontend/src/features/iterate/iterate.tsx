@@ -346,7 +346,7 @@ export default function Iterate() {
               <Menu
                 label="Iterate Actions"
                 trigger={(p) => (
-                  <Button {...p} variant="ghost" label="Iterate Menu" class="-mr-2">
+                  <Button {...p} variant="ghost" label="More" class="-mr-2">
                     <Icon of={Ellipsis} />
                   </Button>
                 )}

@@ -115,7 +115,7 @@ export function Tile(props: {
       setAttempt(0);
     } else setBroken(true);
   };
-  // Retry Preview starts over from the thumbnail.
+  // Try Again starts over from the thumbnail.
   const retryPreview = () => {
     setFallback(false);
     setAttempt(0);
@@ -181,7 +181,7 @@ export function Tile(props: {
                   retryPreview();
                 }}
               >
-                Retry Preview
+                Try Again
               </Button>
             </Show>
           </div>

@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, ExternalLink, Images, Library, ListPlus } from "lucide";
+import { Bookmark, ExternalLink, Images, Library, ListPlus } from "lucide";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModelFile } from "../../api/types.gen";
@@ -124,10 +124,11 @@ export function CivitaiModel(props: {
         <Show when={data()}>
           <Button
             variant="ghost"
-            label={saved.of(ref()) ? "Remove from Saved" : "Save"}
+            label={saved.of(ref()) ? "Saved" : "Save"}
+            aria-pressed={saved.of(ref()) ? "true" : "false"}
             onClick={() => saved.toggle(ref())}
           >
-            <Icon of={saved.of(ref()) ? BookmarkCheck : Bookmark} />
+            <Icon of={Bookmark} class={{ "fill-current": !!saved.of(ref()) }} />
           </Button>
           <Button variant="ghost" label="Save to List" onClick={() => openLists([ref()])}>
             <Icon of={ListPlus} />
@@ -142,7 +143,7 @@ export function CivitaiModel(props: {
         </Show>
       }
     >
-      <Show when={data()} fallback={<Pending what="Model" query={model} />}>
+      <Show when={data()} fallback={<Pending what="the model" query={model} />}>
         {(m) => (
           <div class="flex flex-col gap-3 pb-4 text-sm">
             <div class="flex items-center gap-2">

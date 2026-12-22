@@ -59,8 +59,8 @@ export function TileActions() {
       <button
         type="button"
         tabindex="-1"
-        title="Actions"
-        aria-label="Actions"
+        title="More"
+        aria-label="More"
         class="grid size-7 place-items-center rounded-full bg-scrim text-on-media hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus"
         onClick={(e) => {
           e.stopPropagation();
@@ -135,7 +135,7 @@ export function TileThumbs(props: {
 
 const PHASE: Record<string, string> = {
   cancelling: "Stopping Upscale",
-  queued: "Upscale Queued",
+  queued: "Upscale Waiting",
   running: "Upscaling",
 };
 

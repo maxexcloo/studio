@@ -187,7 +187,7 @@ export function useCollectionItems() {
       ? [
           {
             divider: true,
-            label: "Remove from Collection",
+            label: "Remove From Collection",
             danger: true,
             onSelect: () => {
               const collection = choices(kind).view.slice(11),
@@ -197,7 +197,7 @@ export function useCollectionItems() {
                 .then(() => {
                   setSelection(kind, []);
                   // The collection's query no longer matches them, so Undo names them, a hundred a call.
-                  undoable("Removed from collection", () => {
+                  undoable("Removed From Collection", () => {
                     for (let i = 0; i < removed.length; i += 100)
                       void addTo
                         .mutate({ collection, media: { ids: removed.slice(i, i + 100) } })

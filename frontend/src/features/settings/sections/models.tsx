@@ -40,10 +40,13 @@ export default function Models() {
       </Group>
       <Show when={hasPlugin(me, "chat")}>
         <Group title="Chat">
-          <Row
-            label="Chat Instructions"
-            hint={preferences.data?.chatInstructions?.split("\n")[0] || "New chats follow these."}
-          >
+          <Row label="Chat Instructions" hint="New chats follow these." stack>
+            <span
+              class="min-w-0 truncate text-sm text-muted md:max-w-80"
+              title={preferences.data?.chatInstructions}
+            >
+              {preferences.data?.chatInstructions?.split("\n")[0] || "None"}
+            </span>
             <Button
               variant="secondary"
               size="sm"

@@ -60,7 +60,7 @@ export function MediaSearch(props: { read: CivitaiItem[]; found: number }) {
       <For each={named()} keyed={(m) => m.id}>
         {(m) => (
           <Chip onClick={() => showOnly({ model: { id: m().id, name: m().name } })}>
-            <span class="max-w-56 truncate">{`Made with ${m().name}`}</span>
+            <span class="max-w-56 truncate">{`Made With ${m().name}`}</span>
           </Chip>
         )}
       </For>

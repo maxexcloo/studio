@@ -73,7 +73,7 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   // Specs share the account's bookmarks, and none removes one.
   const add = model.getByRole("button", { name: "Save", exact: true });
   if (await add.isVisible()) await add.click();
-  await expect(model.getByRole("button", { name: "Remove from Saved", exact: true })).toBeVisible();
+  await expect(model.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
   await model.getByRole("button", { name: "Close", exact: true }).click();
   await browser(page).getByText("Saved", { exact: true }).click();
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();

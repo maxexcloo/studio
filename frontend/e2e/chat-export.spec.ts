@@ -7,7 +7,7 @@ import { chatWithReply, openChat } from "./helpers-chat";
 test("A chat exports as Markdown under who said what @shared", async ({ page, request }) => {
   const chat = await chatWithReply(request, "Exported", "Plant them in spring.");
   await openChat(page, chat);
-  await page.getByRole("button", { name: "Chat Menu", exact: true }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
   const download = page.waitForEvent("download");
   await pick(page, "Export as Markdown");
   const file = await download;
