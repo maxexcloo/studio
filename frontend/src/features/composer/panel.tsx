@@ -197,11 +197,18 @@ function Expanded(props: PanelProps) {
         <div
           role="group"
           aria-label="Generation Inputs"
-          class={["flex min-w-0 flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}
+          class={[
+            "flex min-w-0 flex-wrap items-center",
+            desktop() ? "gap-1.5" : "gap-1",
+            { "flex-1": iterating() },
+          ]}
         >
           <CompactChips value={desktop}>
             <Show when={iterating() && hasPlugin(me, "chat")}>
-              <WriterChip />
+              {/* Counts as narrow where the row wraps, then takes the room left, so its name cuts short before the actions drop a row. */}
+              <div class="flex max-w-max min-w-24 flex-1">
+                <WriterChip />
+              </div>
             </Show>
             <ModelChip />
             <NextFrame when={props.flush}>

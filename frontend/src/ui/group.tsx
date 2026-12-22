@@ -8,10 +8,10 @@ import { Chip } from "./chips";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
-/** A list's heading: its title or count, with any note or action at the right. */
+/** A list's heading: its title or count, with any note or action at the right, or under it where both don't fit. */
 const Heading = (props: { children?: JSX.Element; action?: JSX.Element }) => (
-  <div class="flex min-h-8 items-end justify-between gap-3 px-4 pt-3 pb-2">
-    <h3 class="text-xs text-muted">{props.children}</h3>
+  <div class="flex min-h-8 flex-wrap items-end justify-end gap-x-3 gap-y-1 px-4 pt-3 pb-2">
+    <h3 class="grow text-xs text-muted">{props.children}</h3>
     {props.action}
   </div>
 );
