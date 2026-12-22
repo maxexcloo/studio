@@ -27,6 +27,7 @@ export const redditKeys = {
   metadata: (path: string) => ["plugin", "reddit", "metadata", path],
   post: (id: string) => ["plugin", "reddit", "post", id],
   site: ["plugin", "reddit", "site"],
+  status: (name: string) => ["plugin", "reddit", "status", name],
   subreddits: (q: string) => ["plugin", "reddit", "subreddits", q],
 } as const;
 
@@ -76,6 +77,14 @@ export const redditQueries = {
       queryFn: () => api.request("GET /api/plugins/reddit/subreddits", { query: { q } }),
       queryKey: redditKeys.subreddits(q),
       staleTime: Infinity,
+    }),
+  /** Whether a subreddit still lists: available, banned, private, restricted or unknown. */
+  status: (name: string) =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/plugins/reddit/subreddits/{name}/status", { params: { name } }),
+      queryKey: redditKeys.status(name),
+      staleTime: 15 * 60_000,
     }),
   /** One post, as a pasted link names it, with its comments, threaded best first. */
   post: (id: string, subreddit?: string) =>

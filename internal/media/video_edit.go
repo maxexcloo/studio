@@ -1,11 +1,13 @@
 package media
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -169,4 +171,55 @@ func probeMedia(ctx context.Context, path string) (videoInfo, error) {
 		}
 	}
 	return out, nil
+}
+
+// JoinAudio puts a video's picture and its separate sound, both MP4, in one MP4 without re-encoding
+// either. Closing what it returns removes it.
+func (f *Files) JoinAudio(ctx context.Context, picture, sound io.Reader) (io.ReadCloser, error) {
+	dir, err := os.MkdirTemp(f.root, ".staging-join-")
+	if err != nil {
+		return nil, err
+	}
+	file, err := joinAudio(ctx, dir, picture, sound)
+	if err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	return file, nil
+}
+
+func joinAudio(ctx context.Context, dir string, picture, sound io.Reader) (io.ReadCloser, error) {
+	paths := []string{filepath.Join(dir, "picture.mp4"), filepath.Join(dir, "sound.mp4")}
+	for i, from := range []io.Reader{picture, sound} {
+		file, err := os.Create(paths[i])
+		if err != nil {
+			return nil, err
+		}
+		_, err = io.Copy(file, from)
+		if err = cmp.Or(err, file.Close()); err != nil {
+			return nil, err
+		}
+	}
+	target := filepath.Join(dir, "joined.mp4")
+	if err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", paths[0], "-i", paths[1],
+		"-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart", target).Run(); err != nil {
+		return nil, fmt.Errorf("ffmpeg join: %w", err)
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		return nil, err
+	}
+	return joined{file, dir}, nil
+}
+
+// joined is a file whose staging directory goes when it closes.
+type joined struct {
+	*os.File
+	dir string
+}
+
+func (s joined) Close() error {
+	err := s.File.Close()
+	os.RemoveAll(s.dir)
+	return err
 }

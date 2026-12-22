@@ -3,6 +3,8 @@ package reddit
 import (
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 func TestPagesAddWhatTheFeedLeavesOut(t *testing.T) {
@@ -70,5 +72,58 @@ func TestImportsPreferTheOriginalOverAResizedPreview(t *testing.T) {
 		if got := original(path); got != want {
 			t.Errorf("original(%q) = %q; want %q", path, got, want)
 		}
+	}
+}
+
+func TestPagesCarryAGallerysCaptions(t *testing.T) {
+	page, err := readPage(strings.NewReader(`<div class="post highlighted"><div class="gallery">
+<figure><a href="/img/a.jpg"><img src="/img/a.jpg"/></a><figcaption><p>Front view</p></figcaption></figure>
+<figure><a href="/img/b.jpg"><img src="/img/b.jpg"/></a><figcaption><p></p></figcaption></figure></div></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := post{Media: []postMedia{{Path: "/img/a.jpg"}, {Path: "/img/b.jpg"}}}
+	shown.add(page.posts[""])
+	if shown.Media[0].Caption != "Front view" || shown.Media[1].Caption != "" {
+		t.Errorf("media = %+v", shown.Media)
+	}
+}
+
+func TestSubredditStatusReadsRedlibsErrorPagesAndWalls(t *testing.T) {
+	for body, want := range map[string]string{
+		`<div id="error"><h1>r/birds has been banned from Reddit</h1></div>`: "banned",
+		`<div id="error"><h1>r/birds is a private community</h1></div>`:      "private",
+		`<div id="error"><h1>Reddit is having issues</h1></div>`:             "unknown",
+		`<div id="wall"><h1>r/birds is quarantined</h1></div>`:               "restricted",
+		`<div id="sub_meta"><p id="sub_name">r/Birds</p></div>`:              "available",
+		`<main></main>`: "unknown",
+	} {
+		root, err := html.Parse(strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := subredditStatus(root, "birds"); got != want {
+			t.Errorf("subredditStatus(%q) = %q; want %q", body, got, want)
+		}
+	}
+}
+
+func TestStreamsNameTheirPictureAndSound(t *testing.T) {
+	picture, sound, ok := streamTracks("#EXTM3U\n" +
+		`#EXT-X-MEDIA:URI="HLS_AUDIO_128.m3u8",TYPE=AUDIO,GROUP-ID="5",NAME="audio"` + "\n" +
+		`#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,AUDIO="5"` + "\nHLS_360.m3u8\n" +
+		`#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="5"` + "\nHLS_720.m3u8\n")
+	if !ok || picture != "HLS_720.m3u8" || sound != "HLS_AUDIO_128.m3u8" {
+		t.Errorf("tracks = %q, %q, %v", picture, sound, ok)
+	}
+	if _, _, ok := streamTracks("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n../other/HLS_720.m3u8\n"); ok {
+		t.Error("a playlist outside the stream's folder was accepted")
+	}
+	whole := "#EXTM3U\n" + `#EXT-X-MAP:URI="CMAF_720.mp4",BYTERANGE="900@0"` + "\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@900\nCMAF_720.mp4\n#EXT-X-ENDLIST\n"
+	if file, ok := trackFile(whole); !ok || file != "CMAF_720.mp4" {
+		t.Errorf("trackFile = %q, %v", file, ok)
+	}
+	if _, ok := trackFile(strings.Replace(whole, "CMAF_720.mp4\n#EXT-X-ENDLIST", "part2.mp4\n#EXT-X-ENDLIST", 1)); ok {
+		t.Error("a track in several files was accepted")
 	}
 }

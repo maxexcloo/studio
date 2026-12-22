@@ -128,8 +128,13 @@ export const useDeleteCollection = () =>
     onSettled: refreshBookmarks,
   }));
 /** Saves one image or video of a post to Uploads, in the post's run. */
-export const importRedditMedia = (p: RedditPost, index: number) => {
+export const importRedditMedia = async (p: RedditPost, index: number) => {
   const m = p.media![index]!;
+  // A gallery's captions are on the post's own page, which a listing leaves out.
+  const detail =
+    p.media!.length > 1 && m.caption === undefined
+      ? await queryClient.fetchQuery(redditQueries.post(p.id, p.subreddit)).catch(() => undefined)
+      : undefined;
   return api.request("POST /api/plugins/reddit/posts/{id}/import", {
     params: { id: p.id },
     body: {
@@ -139,6 +144,7 @@ export const importRedditMedia = (p: RedditPost, index: number) => {
       title: p.title,
       author: p.author,
       subreddit: p.subreddit,
+      caption: m.caption ?? detail?.post?.media?.[index]?.caption ?? "",
     },
   });
 };
