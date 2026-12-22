@@ -65,7 +65,7 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
   const groups = () => {
     const out: { label?: string; rows: number[] }[] = [];
     props.choose.options.forEach((o, i) => {
-      if (o.section || !out.length) out.push({ label: o.section, rows: [] });
+      if (o.section || o.divider || !out.length) out.push({ label: o.section, rows: [] });
       out.at(-1)!.rows.push(i);
     });
     return out;

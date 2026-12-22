@@ -378,7 +378,7 @@ function useRerun() {
     const choose = pick && (runsAsIs || others[1]);
     return {
       ...row,
-      items: [...rows, original, ...(choose ? [chooseModels("Run", [original, ...rows])] : [])],
+      items: [...rows, original, ...(choose ? [chooseModels("Run", [...rows, original])] : [])],
     };
   };
 }
