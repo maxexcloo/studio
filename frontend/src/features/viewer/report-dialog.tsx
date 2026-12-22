@@ -1,11 +1,11 @@
 import { ScanSearch } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { useReadsImages } from "../../queries/chat";
 import { useInspect, useRating } from "../../queries/media";
 import { Button } from "../../ui/button";
-import { ToggleChip } from "../../ui/chips";
+import { Chips } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -36,6 +36,7 @@ const REASONS: Record<string, Record<string, string>> = {
     "Wrong Style": "exactly the style described",
   },
 };
+const OTHER = "Other Issue…";
 
 /** Report, loaded when it first opens. */
 export default function Report(props: { item: StoreMedia; open: boolean; onClose: () => void }) {
@@ -43,25 +44,33 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     { again } = useItemJobs({}),
     inspect = useInspect(),
     reads = useReadsImages();
-  const [reason, setReason] = createSignal("", { ownedWrite: true });
+  const [chosen, setChosen] = createSignal<string[]>([], { ownedWrite: true });
   const [other, setOther] = createSignal("", { ownedWrite: true });
   // Each opening starts afresh.
   createEffect(
     () => props.open,
     (o) => {
       if (!o) return;
-      setReason("");
+      setChosen([]);
       setOther("");
       inspect.reset();
     },
   );
   const reasons = () => REASONS[props.item.kind] ?? REASONS.image;
-  const issue = () => (reason() === "Other" ? other().trim() : reason());
+  const options = () => [...Object.keys(reasons()).sort(), OTHER];
+  // What is chosen in the order shown, by name or as the fix it asks for, and Other in its own words.
+  const said = (fixes?: Record<string, string>) =>
+    options()
+      .filter((r) => chosen().includes(r))
+      .map((r) => (r === OTHER ? other().trim() : (fixes?.[r] ?? r)))
+      .filter(Boolean)
+      .join(", ");
+  const issue = () => said();
   const send = (fix: boolean) => {
     const m = props.item;
     rating.report(m, issue());
     if (fix) {
-      const want = reasons()[reason()] ?? other().trim();
+      const want = said(reasons());
       // The same seed and settings, so the fix changes only what was reported.
       void again(m, { prompt: `${m.prompt}, ${want}`, seed: m.settings.seed, count: 1 });
     }
@@ -72,9 +81,10 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     inspect.mutate(props.item.id).then((r) => {
       if (!r.issue) return;
       // A finding that isn't one of the reasons is reported in its own words.
-      if (r.issue in reasons()) return void setReason(r.issue);
-      setReason("Other");
-      setOther(r.issue);
+      const known = r.issue in reasons();
+      if (!known) setOther(r.issue);
+      const add = known ? r.issue : OTHER;
+      if (!chosen().includes(add)) setChosen([...chosen(), add]);
     }, noop);
   return (
     <Modal
@@ -104,16 +114,8 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
           What's wrong with {props.item.title || `this ${props.item.kind}`}? Studio learns from
           reports and can fix it on another run.
         </p>
-        <div role="radiogroup" aria-label="Reason" class="flex flex-wrap gap-2">
-          <For each={[...Object.keys(reasons()).sort(), "Other"]}>
-            {(r) => (
-              <ToggleChip radio pressed={reason() === r} onChange={() => setReason(r)}>
-                {r === "Other" ? "Other Issue…" : r}
-              </ToggleChip>
-            )}
-          </For>
-        </div>
-        <Show when={reason() === "Other"}>
+        <Chips label="Reasons" value={chosen()} onChange={setChosen} options={options()} />
+        <Show when={chosen().includes(OTHER)}>
           <TextField
             label="Issue"
             hideLabel

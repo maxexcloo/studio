@@ -158,7 +158,9 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             ).catch(referenceFailed),
         );
       },
-      referenceInComposer: (m) => compose(() => void addItemReference(m).catch(referenceFailed)),
+      // In the viewer a video gives the frame showing.
+      referenceInComposer: (m) =>
+        compose(() => void addItemReference(m, options.frameAt?.()).catch(referenceFailed)),
     }),
     recreate: useRecreateMenu({
       jobs,
@@ -175,7 +177,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       lorasInComposer: (m) => compose(() => takeLoras(m)),
       keys: options.keys === "viewer",
     }),
-    discover: (m: StoreMedia): MenuItem[] => [
+    // The context menu lists these in its own rows, so it leaves the run's out to fit a desktop.
+    discover: (m: StoreMedia, run = true): MenuItem[] => [
       ...(hasPlugin(me, "chat")
         ? [
             rerun(
@@ -187,6 +190,20 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               },
               (generationModel) => more.mutate({ id: m.id, model: writer()!, generationModel }),
             ),
+            ...(run && m.setId
+              ? [
+                  rerun(
+                    m,
+                    {
+                      label: "More Like This Run",
+                      icon: <Icon of={Sparkles} />,
+                      disabled: !m.prompt || !writer(),
+                    },
+                    (generationModel) =>
+                      more.mutate({ id: m.id, model: writer()!, generationModel, scope: "set" }),
+                  ),
+                ]
+              : []),
           ]
         : []),
       {

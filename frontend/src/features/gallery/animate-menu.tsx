@@ -166,7 +166,7 @@ export function useAnimateMenu(
       ),
       {
         divider: true,
-        label: "Animate in Composer",
+        label: m.kind === "video" ? "Extend in Composer" : "Animate in Composer",
         icon: <Icon of={Clapperboard} />,
         disabled: !video.length,
         onSelect: () => compose(m),
