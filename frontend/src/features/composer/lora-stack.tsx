@@ -151,7 +151,7 @@ function Entry(props: {
           variant="ghost"
           aria-label={`Replace ${props.title}`}
           aria-pressed={props.replacing}
-          title={props.title}
+          title={`Replace ${props.title}`}
           onClick={() => props.onReplace()}
           class="min-w-0 flex-1 justify-start px-2"
         >

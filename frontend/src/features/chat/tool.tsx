@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Repeat2, Sparkles } from "lucide";
+import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle, Sparkles } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -395,7 +395,7 @@ function Generation(props: {
     {
       label: "Run Again",
       description: ABOUT.runAgain,
-      icon: <Icon of={RefreshCw} />,
+      icon: <Icon of={Shuffle} />,
       disabled: props.busy || run.isPending,
       onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
     },

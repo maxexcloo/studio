@@ -1,4 +1,4 @@
-import { RefreshCw } from "lucide";
+import { Shuffle } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { keyHint, RATING_KEYS } from "../../lib/shortcuts";
@@ -91,7 +91,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       versions.compare(m),
       {
         label: "Run Again",
-        icon: <Icon of={RefreshCw} />,
+        icon: <Icon of={Shuffle} />,
         disabled: !u || !engines(m).length,
         onSelect: () => {
           const size = u!.target
