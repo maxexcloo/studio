@@ -1,7 +1,11 @@
 import { expect, test } from "vitest";
 
 import { elapsed } from "../../../lib/format.ts";
-import { averages, benchmarkResult, benchmarkScore } from "./measures.ts";
+import { averages, benchmarkResult } from "./measures.ts";
+
+/** The figures with a value, as the table shows them. */
+const read = (stats: readonly (readonly [string, string | undefined])[]) =>
+  stats.filter(([, value]) => value).map(([label, value]) => `${label} ${value}`);
 
 test("times read in the unit that suits them", () => {
   expect([4, 999.7, 12_400, 99_960, 210_000].map(elapsed)).toEqual([
@@ -22,28 +26,32 @@ test("unmeasured values are left out", () => {
     samples: 3,
   };
   expect(
-    averages({
-      ...sample,
-      decodeTps: 41.26,
-      errorRate: 1 / 3,
-      medianMs: 900,
-      provider: "radiance",
-    }),
-  ).toBe("p50\u00a0900\u00a0ms · Decode\u00a041.3\u00a0tok/s · Errors\u00a033.3%");
+    read(
+      averages({
+        ...sample,
+        decodeTps: 41.26,
+        errorRate: 1 / 3,
+        medianMs: 900,
+        provider: "radiance",
+      }),
+    ),
+  ).toEqual(["Runs 3", "p50 900 ms", "Decode 41.3 tok/s", "Errors 33.3%"]);
 });
 
 test("quality tasks read best first", () => {
   expect(
-    benchmarkResult({
-      id: 1,
-      metrics: {},
-      model: "a",
-      provider: "radiance",
-      ranAt: 0,
-      suite: "qualitybench",
-      tasks: { BFCL: 89, GSM8K: 91.88, IFEval: 80.2 },
-    }),
-  ).toMatch(/^GSM8K\u00a091.9% · BFCL\u00a089.0% · IFEval\u00a080.2% · /);
+    read(
+      benchmarkResult({
+        id: 1,
+        metrics: {},
+        model: "a",
+        provider: "radiance",
+        ranAt: 0,
+        suite: "qualitybench",
+        tasks: { BFCL: 89, GSM8K: 91.88, IFEval: 80.2 },
+      }),
+    ).slice(0, 3),
+  ).toEqual(["GSM8K 91.9%", "BFCL 89.0%", "IFEval 80.2%"]);
 });
 
 test("media results read in seconds and memory, scored out of 10", () => {
@@ -57,8 +65,13 @@ test("media results read in seconds and memory, scored out of 10", () => {
     suite: "mediabench" as const,
     tasks: { Anatomy: 8.3, Realism: 7.3 },
   };
-  expect(benchmarkScore(result)).toBe("8.3/10");
-  expect(benchmarkResult(result)).toMatch(
-    /^Warm\u00a03.9\u00a0s · Load\u00a03.9\u00a0s · VRAM\u00a019.2\u00a0GiB · Host\u00a02.6\u00a0GiB · Anatomy\u00a08.3 · Realism\u00a07.3 · /,
-  );
+  expect(read(benchmarkResult(result)).slice(0, 7)).toEqual([
+    "Score 8.3/10",
+    "Warm 3.9 s",
+    "Load 3.9 s",
+    "VRAM 19.2 GiB",
+    "Host 2.6 GiB",
+    "Anatomy 8.3",
+    "Realism 7.3",
+  ]);
 });

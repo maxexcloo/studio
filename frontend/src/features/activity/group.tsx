@@ -59,7 +59,7 @@ export function RunGroup(props: {
             )}
           </Show>
         }
-        action={
+        menu={
           <div class="flex items-center">
             <Show when={props.drag}>{(drag) => <Grip drag={drag()} />}</Show>
             <Show when={!props.entry.dream}>

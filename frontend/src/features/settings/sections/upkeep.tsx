@@ -21,41 +21,48 @@ export default function Upkeep() {
     <>
       <Show when={upkeep.data}>
         {(u) => (
-          <Group
-            title="Background Work"
-            hint={`Catch Up processes what's left now and retries failures.${
-              u().nextRun ? ` Next run at ${timeLabel(Date.parse(u().nextRun!))}.` : ""
-            }`}
-            action={
+          <Group title="Background Work">
+            <Show when={u().captions}>
+              <Row
+                label="Captions"
+                hint={u().captionsOn ? "Results still waiting for a description." : "Off"}
+              >
+                <span class="text-sm text-muted tabular-nums">{n(u().captions)}</span>
+              </Row>
+            </Show>
+            <Show when={u().failed}>
+              <Row
+                label="Couldn't Describe"
+                hint="Results a description failed for. Catch Up tries them again."
+              >
+                <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
+              </Row>
+            </Show>
+            <Show when={u().vectors}>
+              <Row
+                label="Search Vectors"
+                hint={
+                  u().vectorsOn ? "Results still waiting to be searchable by description." : "Off"
+                }
+              >
+                <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
+              </Row>
+            </Show>
+            <Row
+              label="Catch Up"
+              hint={`Processes what's left now and retries failures.${
+                u().nextRun ? ` Next run at ${timeLabel(Date.parse(u().nextRun!))}.` : ""
+              }`}
+            >
               <Button
                 size="sm"
                 variant="secondary"
+                aria-label="Run Catch Up"
                 disabled={catchUp.isPending || !left(u())}
                 onClick={() => catchUp.mutate()}
               >
-                Catch Up
+                Run
               </Button>
-            }
-          >
-            <Row
-              label="Captions"
-              hint={u().captionsOn ? "Results still waiting for a description." : "Off"}
-            >
-              <span class="text-sm text-muted tabular-nums">{n(u().captions)}</span>
-            </Row>
-            <Row
-              label="Couldn't Describe"
-              hint="Results a description failed for. Catch Up tries them again."
-            >
-              <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
-            </Row>
-            <Row
-              label="Search Vectors"
-              hint={
-                u().vectorsOn ? "Results still waiting to be searchable by description." : "Off"
-              }
-            >
-              <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
             </Row>
           </Group>
         )}

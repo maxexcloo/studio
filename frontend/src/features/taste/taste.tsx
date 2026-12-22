@@ -5,6 +5,8 @@ import { count } from "../../lib/format";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { Group } from "../../ui/group";
+import { Row } from "../../ui/row";
 import { Asks } from "./asks";
 import { LikeRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
@@ -58,22 +60,44 @@ export default function Taste() {
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Notes notes={taste.data!.notes ?? []} />
         <LikeRates />
-        <div class="flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            disabled={action.isPending}
-            title="Learns again from everything you've made and rated."
-            onClick={() => action.mutate("refresh")}
+        <Group title="Learnt Taste">
+          <Row label="Refresh" hint="Learns again from everything you've made and rated.">
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Refresh Learnt Taste"
+              disabled={action.isPending}
+              onClick={() => action.mutate("refresh")}
+            >
+              Refresh
+            </Button>
+          </Row>
+        </Group>
+        <Group title="Danger Zone">
+          <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Reset Learnt Taste"
+              onClick={() => setConfirm("reset")}
+            >
+              Reset
+            </Button>
+          </Row>
+          <Row
+            label="Clear Taste Profile"
+            hint="Clears your likes, dislikes, notes and everything learnt."
           >
-            Refresh
-          </Button>
-          <Button variant="tertiary" onClick={() => setConfirm("reset")}>
-            Reset Learnt Taste
-          </Button>
-          <Button variant="danger" onClick={() => setConfirm("clear")}>
-            Clear Taste Profile
-          </Button>
-        </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Clear Taste Profile"
+              onClick={() => setConfirm("clear")}
+            >
+              Clear
+            </Button>
+          </Row>
+        </Group>
         <Confirm
           open={!!confirm()}
           onOpenChange={() => setConfirm(undefined)}

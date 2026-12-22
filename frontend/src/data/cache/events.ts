@@ -52,13 +52,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
         void client.invalidateQueries({ queryKey: keys.queueJobs });
       break;
     case "queue.cleared":
-      for (const queryKey of [
-        keys.failedJobs,
-        keys.queue,
-        keys.queueJobs,
-        settingsKeys.jobs,
-        settingsKeys.maintenance,
-      ])
+      for (const queryKey of [keys.failedJobs, keys.queue, keys.queueJobs, settingsKeys.jobs])
         void client.invalidateQueries({ queryKey });
       break;
     case "models.paused":
@@ -202,7 +196,7 @@ const unfinished = (status?: string) => ["queued", "running", "cancelling"].incl
 /**
  * What a job's change of state (not its progress) changes beyond the queue, read once per burst:
  * queue counts, each service's load and the jobs list on any change; a model's state as a job
- * starts or ends; the unfinished count as a job joins or leaves it; usage as a job is added or
+ * starts or ends; usage as a job is added or
  * ends; the failed list as a job fails or leaves failure. An unknown earlier state changes all.
  */
 function affected(was: string | undefined, now: string) {
@@ -213,7 +207,6 @@ function affected(was: string | undefined, now: string) {
     keys.services,
     settingsKeys.jobs,
     ...(!was || now === "running" || ended ? [keys.models] : []),
-    ...(!was || unfinished(was) !== unfinished(now) ? [settingsKeys.maintenance] : []),
     ...(!was || ended ? [settingsKeys.usage] : []),
   ];
 }

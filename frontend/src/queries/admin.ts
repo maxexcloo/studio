@@ -21,7 +21,6 @@ export const useAdminJobs = () =>
 export const useOwners = () =>
   useQuery(() => ({ ...settingsQueries.owners(), select: (owners) => owners ?? [] }));
 export const useCards = () => useQuery(() => settingsQueries.cards());
-export const useMaintenance = () => useQuery(() => settingsQueries.maintenance());
 /** Results by model and day over `days`, for one account's ID or everyone's (empty owner). */
 export const useUsage = (days: () => number, owner: () => string = () => "") =>
   useQuery(() => ({

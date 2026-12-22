@@ -5,31 +5,48 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../api/media";
 import { Button } from "./button";
 import { Chip } from "./chips";
+import { Empty } from "./empty";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
-/** A list's heading: its title or count, with any note or action at the right, or under it where both don't fit. */
-const Heading = (props: { children?: JSX.Element; action?: JSX.Element }) => (
-  <div class="flex min-h-8 flex-wrap items-end justify-end gap-x-3 gap-y-1 px-4 pt-3 pb-2">
-    <h3 class="grow text-xs text-muted">{props.children}</h3>
-    {props.action}
+/**
+ * A data page's one row of controls above its groups: its period, account and other filters, then
+ * Sort, with Refresh at the end. It wraps where a phone has no room.
+ */
+export const PageControls = (props: { children?: JSX.Element; end?: JSX.Element }) => (
+  <div class="flex flex-wrap items-center gap-2 [&>[data-slot=select]]:w-44">
+    {props.children}
+    <Show when={props.end}>
+      <div class="ml-auto flex items-center gap-2">{props.end}</div>
+    </Show>
   </div>
 );
 
-/** A titled card of rows with dividers, all on one left edge, and any hint under it. */
+/**
+ * A titled card of rows with dividers, all on one left edge, and any hint under it. The heading
+ * holds no buttons or filters: filters go in `PageControls` and an action is a row with a hint.
+ * Given `empty`, that line stands centred in the card's place, unboxed.
+ */
 export const Group = (props: {
   title?: JSX.Element;
   hint?: JSX.Element;
-  action?: JSX.Element;
-  children: JSX.Element;
+  /** The ⋯ menu of what the heading names, as a run's in Activity; never a button or a filter. */
+  menu?: JSX.Element;
+  empty?: JSX.Element;
+  children?: JSX.Element;
 }) => (
   <section>
-    <Show when={props.title || props.action}>
-      <Heading action={props.action}>{props.title}</Heading>
+    <Show when={props.title}>
+      <div class="flex min-h-8 items-end gap-3 px-4 pt-3 pb-2">
+        <h3 class="grow text-xs text-muted">{props.title}</h3>
+        {props.menu}
+      </div>
     </Show>
-    <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-      {props.children}
-    </div>
+    <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
+      <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+        {props.children}
+      </div>
+    </Show>
     <Show when={props.hint}>
       <p class="px-4 pt-2 text-xs text-muted">{props.hint}</p>
     </Show>

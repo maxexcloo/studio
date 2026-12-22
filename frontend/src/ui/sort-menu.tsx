@@ -5,7 +5,11 @@ import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
 /** A sort; `order` names its two directions, ascending first, where the menu offers both. */
-export type SortChoice<T extends string> = { value: T; label: string; order?: [string, string] };
+export type SortChoice<T extends string> = {
+  value: T;
+  label: string;
+  order?: [string, string];
+};
 
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
@@ -21,6 +25,8 @@ export function SortMenu<T extends string>(props: {
   /** The usual sort, which leaves the button plain. */
   fallback?: T;
   disabled?: boolean;
+  /** Shows the word beside the icon, where the row has room and no other labels to place it. */
+  labelled?: boolean;
 }) {
   const changed = () =>
     props.fallback !== undefined && (props.value !== props.fallback || !!props.descending);
@@ -56,10 +62,11 @@ export function SortMenu<T extends string>(props: {
         <Button
           {...p}
           variant={changed() ? "secondary" : "ghost"}
-          label="Sort"
+          label={props.labelled ? undefined : "Sort"}
           disabled={props.disabled}
         >
           <Icon of={ArrowDownUp} />
+          {props.labelled && "Sort"}
         </Button>
       )}
     />
