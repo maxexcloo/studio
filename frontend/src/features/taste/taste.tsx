@@ -28,8 +28,12 @@ export default function Taste() {
   };
   const addRef = (side: "likes" | "dislikes", ref: TasteRef) => {
     const s = prefs()[side];
-    if (!s.refs?.some((r) => sameRef(r, ref)))
-      save.mutate({ [side]: { ...s, refs: [...(s.refs ?? []), ref] } });
+    save.mutate({
+      [side]: {
+        ...s,
+        refs: [...(s.refs ?? []).filter((r) => !sameRef(r, ref)), ref],
+      },
+    });
   };
   return (
     <Show when={taste.data}>
@@ -49,15 +53,9 @@ export default function Taste() {
           traits={taste.data!.learnt.liked ?? []}
           title={`Learnt From ${learntFrom() || "Your Ratings & Creations"}`}
           hint={learntFrom() ? undefined : "Make, like and dislike a few results, then Refresh."}
-          action="Add to Likes"
-          onAdd={(ref) => addRef("likes", ref)}
+          onAdd={addRef}
         />
-        <Learnt
-          traits={taste.data!.learnt.disliked ?? []}
-          title="Leans Away From"
-          action="Add to Dislikes as Never"
-          onAdd={(ref) => addRef("dislikes", ref)}
-        />
+        <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Notes notes={taste.data!.notes ?? []} />
         <KeepRates />
         <div class="flex flex-wrap gap-2">

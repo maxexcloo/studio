@@ -4,6 +4,7 @@ import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { askText } from "../../ui/dialogs";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -96,6 +97,23 @@ export function AddRefs(props: Props) {
           )
         }
       />
+      <Button
+        size="sm"
+        variant="ghost"
+        class="shrink-0 whitespace-nowrap"
+        onClick={() =>
+          askText({
+            title: `Add Word to ${props.title}`,
+            label: "Word or Phrase",
+            action: "Add",
+            run: (text) =>
+              on({ kind: "words", id: text }) || props.onToggle({ kind: "words", id: text }),
+          })
+        }
+      >
+        <Icon of={Plus} />
+        Add Word
+      </Button>
     </div>
   );
 }
