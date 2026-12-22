@@ -63,7 +63,7 @@ export function useGridInput(
       focus(next);
     }
   };
-  // Two fingers or Ctrl with the wheel (a trackpad pinch) step the tile size.
+  // Two fingers, or Ctrl (a trackpad pinch) or Cmd with the wheel, step the tile size.
   const fingers = new Map<number, { x: number; y: number }>();
   // The tap that ends a pinch must not open the viewer.
   let span = 0,
@@ -82,7 +82,7 @@ export function useGridInput(
   };
   let wheeled = 0;
   const onWheel = (e: WheelEvent) => {
-    if (!e.ctrlKey) return;
+    if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     if (Date.now() - wheeled < 250) return;
     wheeled = Date.now();

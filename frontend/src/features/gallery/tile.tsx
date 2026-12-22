@@ -55,8 +55,8 @@ const place = (box: Box) => ({
 
 /**
  * A result: thumbnail on its ThumbHash, its time then its origin top left, and a caption (pinned,
- * or on hover with a mouse) in its verdict's row. A phone tile keeps only a given verdict and its
- * badge; its menu's Details holds the rest.
+ * or on hover with a mouse) in its verdict's row. A phone tile keeps only a given verdict, its
+ * badge and a video's length; its menu's Details holds the rest.
  */
 export function Tile(props: {
   item: StoreMedia;
@@ -256,6 +256,9 @@ export function Tile(props: {
           </span>
           <Show when={mark()}>{(m) => <Icon of={m()} class="size-3.5 shrink-0" />}</Show>
         </time>
+      </Show>
+      <Show when={!desktop() && !props.selecting && props.item.kind === "video"}>
+        <span class={CORNER}>{duration(props.item.duration)}</span>
       </Show>
       <Show when={hovers && near() && !props.selecting && !props.upscale}>
         <TileActions />
