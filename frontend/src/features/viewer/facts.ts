@@ -58,7 +58,7 @@ export function outputRows(m: StoreMedia, original?: StoreMedia, upscale?: strin
 export function timingRows({ timing: t }: StoreMedia): Row[] {
   if (!t) return [];
   return [
-    ["Queue", t.startedAt ? elapsed(t.startedAt - t.queuedAt) : undefined],
+    ["Waited", t.startedAt ? elapsed(t.startedAt - t.queuedAt) : undefined],
     ["Active", t.startedAt ? elapsed(t.finishedAt - t.startedAt) : undefined],
     ["Total", elapsed(t.finishedAt - t.queuedAt)],
   ];

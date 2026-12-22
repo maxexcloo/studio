@@ -17,7 +17,7 @@ export function useNow() {
   return now;
 }
 
-/** The job `openQueue` brings into view, listed however far down it is. */
+/** The job `openActivity` brings into view, listed however far down it is. */
 export const [wantedJob, setWantedJob] = createSignal<number>();
 
 const RANK: Record<string, number> = {
@@ -172,7 +172,7 @@ export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
       failed && `${failed} Failed`,
     ]
       .filter(Boolean)
-      .join(" · ") || "Queue Empty"
+      .join(" · ") || "No Activity"
   );
 }
 

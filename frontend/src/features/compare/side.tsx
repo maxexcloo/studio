@@ -26,9 +26,9 @@ import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
+import { failure } from "../activity/model";
 import { recreate } from "../composer/draft";
 import { newTrail } from "../iterate/trail";
-import { failure } from "../queue/model";
 import { Details, EditDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
@@ -161,7 +161,7 @@ export function Side(props: {
                     ? failure(v())
                     : status() === "cancelled"
                       ? "Cancelled"
-                      : "Cleared From the Queue"}
+                      : "Cleared From Activity"}
                 </span>
                 <Show when={props.onRetry}>
                   <Button

@@ -233,7 +233,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
 
   return (
     <div
-      data-queue-job={props.job.id}
+      data-activity-job={props.job.id}
       // Rows out of view skip style and layout, so a long queue closes, and fills in, as lightly as a short one.
       style={{
         "content-visibility": "auto",

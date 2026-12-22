@@ -10,7 +10,9 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
+import { useFiles } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
+import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { confirmAction } from "../../ui/dialogs";
@@ -31,6 +33,7 @@ import {
   type Entry,
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
+import { Transfers } from "./transfers";
 
 const ROWS_A_FRAME = 4;
 // Finished jobs listed at first and per step as the end nears, a few screens' worth.
@@ -46,7 +49,8 @@ function scrollerOf(el: HTMLElement) {
 /** The queue's popover body: notices, then one list of runs in queue order. */
 export default function QueuePanel(props: { close: () => void }) {
   const jobs = useQueueJobs(),
-    state = useQueueState();
+    state = useQueueState(),
+    files = useFiles();
   // Defer heavy list/block computation until after first paint, then mount rows a few per frame.
   const [shown, setShown] = createSignal(0, { ownedWrite: true });
   const ready = () => shown() > 0;
@@ -162,9 +166,14 @@ export default function QueuePanel(props: { close: () => void }) {
   return (
     <>
       <Notices />
+      <Transfers />
       <Show
         when={(jobs.data?.length ?? 0) > 0}
-        fallback={<Empty compact>The queue is empty.</Empty>}
+        fallback={
+          <Show when={!uploads().length && !files.data?.downloads?.length}>
+            <Empty compact>No Activity</Empty>
+          </Show>
+        }
       >
         <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
           {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
@@ -212,15 +221,15 @@ export function Actions() {
   return (
     <>
       <Menu
-        label="Queue Actions"
+        label="Activity Actions"
         trigger={(p) => (
-          <Button {...p} variant="ghost" size="sm" label="Queue Actions">
+          <Button {...p} variant="ghost" size="sm" label="Activity Actions">
             <Icon of={Ellipsis} />
           </Button>
         )}
         items={[
           {
-            label: state.data?.paused ? "Resume Queue" : "Pause Queue",
+            label: state.data?.paused ? "Resume Generations" : "Pause Generations",
             icon: <Icon of={state.data?.paused ? Play : Pause} />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },

@@ -7,22 +7,22 @@ import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 // so they read the last, oldest, failure.
 
 /** Opens the header's Queue popover. */
-async function openQueue(page: Page) {
+async function openActivity(page: Page) {
   // WebKit's phone load can be interrupted by the app's own reload to the same address.
   await expect(() => open(page, "/images")).toPass();
-  await page.getByRole("button", { name: "Queue", exact: true }).click();
-  const queue = page.getByRole("dialog", { name: /^Queue/ });
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: /^Activity/ });
   await expect(queue).toBeVisible();
   return queue;
 }
 
 test("The queue lists a failure plainly without leaking raw errors", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.getByRole("button", { name: "Queue", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Activity", exact: true })).toHaveAttribute(
     "title",
     /1 Failed/,
   );
-  const queue = await openQueue(page);
+  const queue = await openActivity(page);
   const failure = queue
     .getByRole("list", { name: "Jobs", exact: true })
     .getByRole("button", { name: /^fixture:fail/ })
@@ -32,7 +32,7 @@ test("The queue lists a failure plainly without leaking raw errors", async ({ pa
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
   await failure.click();
   await expect(queue.getByText(/fixture image generation failed/)).toHaveCount(0);
-  await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
+  await queue.getByRole("button", { name: "Activity Actions", exact: true }).click();
   await expect(page.getByText("Clear Failed", { exact: true })).toBeVisible();
 });
 
@@ -47,14 +47,14 @@ test("A queue row expands to its details, stays open as a job lists above it, an
   page,
   request,
 }) => {
-  const queue = await openQueue(page);
+  const queue = await openActivity(page);
   // Rows by job id, so other specs' failures listing or leaving can't swap them.
   const row = (job: string | number) =>
-    queue.locator(`[data-queue-job="${job}"]`).getByRole("button", { name: /^fixture:fail/ });
+    queue.locator(`[data-activity-job="${job}"]`).getByRole("button", { name: /^fixture:fail/ });
   const oldest = await queue
     .getByRole("button", { name: /^fixture:fail/ })
     .last()
-    .evaluate((el) => el.closest("[data-queue-job]")!.getAttribute("data-queue-job")!);
+    .evaluate((el) => el.closest("[data-activity-job]")!.getAttribute("data-activity-job")!);
   const failure = row(oldest);
   await failure.click();
   await expect(failure).toHaveAttribute("aria-expanded", "true");
@@ -74,7 +74,7 @@ test.describe(() => {
     page,
   }) => {
     await page.route(/\/api\/events(\?|$)/, (route) => route.abort());
-    const queue = await openQueue(page);
+    const queue = await openActivity(page);
     await expect(queue.getByText("Reconnecting…", { exact: true })).toBeVisible();
   });
 
@@ -126,7 +126,7 @@ test.describe(() => {
         },
       }),
     );
-    const queue = await openQueue(page);
+    const queue = await openActivity(page);
     // A run counts the jobs the list has shown, so it starts at none done, and names its one model.
     await expect(queue.getByText(/^2 Images · Fixture Image · 0 of 2 Done$/)).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
@@ -168,7 +168,7 @@ test.describe(() => {
         },
       }),
     );
-    const queue = await openQueue(page);
+    const queue = await openActivity(page);
     // A run's heading names it and its rows tell its jobs apart; a job of its own reads its prompt.
     await expect(
       queue.getByText(/^Dream · Harbour · 2 Images · Fixture Image · 0 of 2 Done$/),
@@ -203,8 +203,8 @@ test.describe(() => {
       stopped = true;
       return route.fulfill({ json: [] });
     });
-    const queue = await openQueue(page);
-    await queue.getByRole("button", { name: "Queue Actions", exact: true }).click();
+    const queue = await openActivity(page);
+    await queue.getByRole("button", { name: "Activity Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Stop All" }).click();
     const confirm = page.getByRole("dialog", { name: "Stop All Generations" });
     await expect(confirm.getByText(/including Dream's/)).toBeVisible();
@@ -228,7 +228,7 @@ test.describe(() => {
           })
         : route.fallback(),
     );
-    const queue = await openQueue(page);
+    const queue = await openActivity(page);
     await expect(queue.getByText("Paused by an admin.")).toBeVisible();
   });
 });
@@ -275,7 +275,7 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
       },
     }),
   );
-  const queue = await openQueue(page);
+  const queue = await openActivity(page);
   const line = queue.getByText(reason);
   await expect(line).toBeVisible();
   // Wrapped onto a second line where it doesn't fit, never cut short with an ellipsis.

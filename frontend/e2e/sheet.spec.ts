@@ -7,8 +7,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("A phone sheet closes on a tap outside it", async ({ page }) => {
-  await page.getByRole("button", { name: "Queue", exact: true }).click();
-  const queue = page.getByRole("dialog", { name: /^Queue/ });
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: /^Activity/ });
   await expect(queue).toBeVisible();
   await page.touchscreen.tap(195, 40);
   await expect(queue).toBeHidden();
@@ -60,8 +60,8 @@ test.describe("With motion", () => {
   test("A closed sheet still slides out when the frame after the close comes late", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Queue", exact: true }).tap();
-    const sheet = page.getByRole("dialog", { name: /^Queue/ });
+    await page.getByRole("button", { name: "Activity", exact: true }).tap();
+    const sheet = page.getByRole("dialog", { name: /^Activity/ });
     const close = sheet.getByRole("button", { name: "Close", exact: true });
     await close.scrollIntoViewIfNeeded();
     // Where the sheet sits in each frame until it has gone, with the first frame after the close
