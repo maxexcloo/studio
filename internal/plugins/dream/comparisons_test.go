@@ -201,6 +201,21 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	}
 }
 
+// A finished job leaves its model open, when Dream has Radiance judge the model's LoRAs; what it
+// said is kept for the catalogue once the model closes.
+func TestLoRAsAreJudgedWhileTheirModelIsOpen(t *testing.T) {
+	t.Parallel()
+	db, _ := dreamStore(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
+	s.Radiance.Fits = db
+	s.judgeLoRAs(t.Context(), radiancefake.ImageModel)
+	if got := s.Radiance.KnownLoRAs(t.Context(), radiancefake.ImageModel); !slices.Equal(got, []string{radiancefake.Adapter}) {
+		t.Fatalf("known LoRAs %v", got)
+	}
+}
+
 // Dream never compares steps; a guided model compares guidance a third either side of its card's
 // default, and a distilled one keeps the guidance it was trained for.
 func TestDistilledModelsKeepTheirGuidance(t *testing.T) {

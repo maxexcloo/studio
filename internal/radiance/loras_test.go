@@ -1,6 +1,7 @@
 package radiance
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -34,8 +35,8 @@ func TestLoRAFitsAsRadianceValidates(t *testing.T) {
 	}
 }
 
-// What Radiance said of adapters outlasts the client, so a restarted Studio asks nothing it already
-// knows, and a model that isn't open is never asked.
+// What Radiance said of adapters outlasts the client and the model's closing, so a restarted
+// Studio asks nothing it already knows, and a model that isn't open is never asked.
 func TestLoRAFitsAreKept(t *testing.T) {
 	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
@@ -44,14 +45,36 @@ func TestLoRAFitsAreKept(t *testing.T) {
 	t.Cleanup(db.Close)
 	fake := radiancefake.New()
 	var asked atomic.Int32
+	var closed atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/v1/loras/validate" {
+		switch {
+		case r.URL.Path == "/v1/loras/validate":
 			asked.Add(1)
+		// A closed model's card is Radiance's own, without what the open engine adds to it.
+		case r.URL.Path == "/v1/models" && closed.Load():
+			recorded := httptest.NewRecorder()
+			fake.ServeHTTP(recorded, r)
+			var list struct {
+				Object string           `json:"object"`
+				Data   []map[string]any `json:"data"`
+			}
+			if err := json.Unmarshal(recorded.Body.Bytes(), &list); err != nil {
+				t.Error(err)
+			}
+			for _, card := range list.Data {
+				if card["id"] == radiancefake.ImageModel {
+					card["state"] = "cold"
+					delete(card, "created")
+				}
+			}
+			_ = json.NewEncoder(w).Encode(list)
+			return
 		}
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	for range 2 {
+	for i := range 2 {
+		closed.Store(i == 1)
 		client := New(upstream.URL, "fixture-key")
 		client.Fits = db
 		if fits, known := client.LoRAFits(t.Context(), radiancefake.ImageModel, radiancefake.Adapter); !fits || !known {
