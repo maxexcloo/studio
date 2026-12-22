@@ -30,10 +30,9 @@ test("A Length chosen in Animate sticks and reaches the request @shared", async 
     (r) => r.url().endsWith("/api/plugins/chat/animate") && r.method() === "POST",
   );
   await dialog.getByRole("button", { name: "Animate", exact: true }).click();
-  // Review Prompt is on by default, so the motion prompt waits for Run.
-  await page
-    .getByRole("dialog", { name: "Review Prompt" })
-    .getByRole("button", { name: "Run", exact: true })
-    .click();
+  // Review Prompt is on by default, so the motion prompt waits for Run, beside the menu's settings.
+  const review = page.getByRole("dialog", { name: "Review Prompt" });
+  await expect(review.getByRole("button", { name: "Length 6 s" })).toBeVisible();
+  await review.getByRole("button", { name: "Run", exact: true }).click();
   expect((await sent).postDataJSON()).toMatchObject({ seconds: 6 });
 });

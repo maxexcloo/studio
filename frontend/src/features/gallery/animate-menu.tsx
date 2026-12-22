@@ -21,6 +21,49 @@ const MAX_MODIFIERS = 3;
 /** The selected items an Animate menu runs on together, and what to keep selected after. */
 export type Batch = { items: StoreMedia[]; done: (failed: number[]) => void };
 
+/** The settings an item animates with, as its Animate menu's rows: Length, and Model where there are several. */
+function useAnimateSettings() {
+  const choices = useItemChoices(),
+    models = useMediaModels();
+  // The video models, Radiance's and the cloud's, that animate the kind: an image as a start frame
+  // or reference, a video on any.
+  const videoModels = (m: StoreMedia) =>
+    models
+      .loaded("video")
+      .filter((x) => m.kind === "video" || x.caps.startFrame || !!x.caps.videoReferences);
+  const settings = (m: StoreMedia): MenuItem[] => {
+    const video = videoModels(m);
+    const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
+    return [
+      choice(
+        "Length",
+        <Icon of={Timer} />,
+        [0, ...(caps ? lengths(caps).choices : [])].map((s) => ({
+          label: s ? `${s} s` : "Default",
+          value: s,
+        })),
+        choices.length(),
+        choices.setLength,
+      ),
+      ...(video.length > 1
+        ? [
+            choice(
+              "Model",
+              <Icon of={FileCog} />,
+              [
+                { label: choices.videoUnset(), value: "" },
+                ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
+              ],
+              choices.videoChoice(),
+              choices.setVideoModel,
+            ),
+          ]
+        : []),
+    ];
+  };
+  return { settings, videoModels };
+}
+
 /**
  * How the assistant animates an item: at once, or, with Review Prompt on, from the motion prompt it
  * writes in the Review Prompt dialog. Without the assistant a motion runs as written.
@@ -28,12 +71,14 @@ export type Batch = { items: StoreMedia[]; done: (failed: number[]) => void };
 export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
   const { animatePrompt, animateWith, motion, motionPrompt, writing } = jobs;
   const review = useReviewFirst();
+  const { settings, videoModels } = useAnimateSettings();
   const run = (m: StoreMedia, extra: Partial<ChatAnimateInputInput>) =>
     review.first()
       ? reviewPrompt({
           kind: "video",
           write: () => motionPrompt(m, extra),
           run: (prompt) => animatePrompt(m, prompt),
+          settings: () => settings(m),
         })
       : void animateWith([m], extra);
   /** Runs on every item of a batch, the assistant writing their motion in one request. */
@@ -46,6 +91,8 @@ export function useAnimateRun(jobs: ReturnType<typeof useItemJobs>) {
     run,
     runAll,
     review,
+    settings,
+    videoModels,
     motion: (m: StoreMedia, text: string) =>
       writing() ? run(m, { instruction: text, theme: "custom" }) : void motion(m, text),
   };
@@ -64,14 +111,7 @@ export function useAnimateMenu(
 ) {
   const { writing } = jobs;
   const choices = useItemChoices(),
-    models = useMediaModels(),
     styles = useTemplates("animate");
-  // The video models, Radiance's and the cloud's, that animate the kind: an image as a start frame
-  // or reference, a video on any.
-  const videoModels = (m: StoreMedia) =>
-    models
-      .loaded("video")
-      .filter((x) => m.kind === "video" || x.caps.startFrame || !!x.caps.videoReferences);
   const all = () => ready(styles) ?? [];
   const modifiers = (): MenuItem[] => {
     const offered = all().filter((t) => t.modifier);
@@ -99,40 +139,15 @@ export function useAnimateMenu(
   // Without the assistant only templates with a video direction can run.
   const themes = () => all().filter((t) => !t.modifier && (writing() || t.video));
   return (m: StoreMedia, suggest = true, batch?: Batch): MenuItem[] => {
-    const video = videoModels(m);
-    const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
     const ideas =
       suggest && m.kind === "image" ? suggestions.items("motion", m) : { options: [], refresh: [] };
     return [
-      choice(
-        "Length",
-        <Icon of={Timer} />,
-        [0, ...(caps ? lengths(caps).choices : [])].map((s) => ({
-          label: s ? `${s} s` : "Default",
-          value: s,
-        })),
-        choices.length(),
-        choices.setLength,
-      ),
-      ...(video.length > 1
-        ? [
-            choice(
-              "Model",
-              <Icon of={FileCog} />,
-              [
-                { label: choices.videoUnset(), value: "" },
-                ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
-              ],
-              choices.videoChoice(),
-              choices.setVideoModel,
-            ),
-          ]
-        : []),
+      ...animating.settings(m),
       ...(writing()
         ? [
             ...modifiers(),
             {
-              label: "Review Prompt",
+              label: "Review Prompt First",
               icon: <Icon of={ScanText} />,
               checked: animating.review.first(),
               toggle: true,
@@ -168,7 +183,7 @@ export function useAnimateMenu(
         divider: true,
         label: m.kind === "video" ? "Extend in Composer" : "Animate in Composer",
         icon: <Icon of={Clapperboard} />,
-        disabled: !video.length,
+        disabled: !animating.videoModels(m).length,
         onSelect: () => compose(m),
       },
     ];

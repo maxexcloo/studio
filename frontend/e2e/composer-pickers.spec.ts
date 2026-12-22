@@ -267,7 +267,7 @@ test("A phone sheet's body scrolls naturally and pulls down to dismiss from the 
   await open(page, "/create");
   await chip(page, "AI Tools").click();
   const sheet = page.getByRole("dialog", { name: "AI Tools", exact: true });
-  const body = sheet.getByRole("button", { name: "Review Prompt", exact: true });
+  const body = sheet.getByRole("button", { name: "Review Prompt First", exact: true });
   await expect(body).toBeVisible();
   // Scrolling down into the body is left to native scroll; pulling down from the top drags the sheet.
   const { scrolled, pulled } = await body.evaluate((el) => {
