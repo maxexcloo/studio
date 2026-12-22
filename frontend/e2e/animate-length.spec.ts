@@ -15,7 +15,7 @@ test("A Length chosen in Animate sticks and reaches the request @shared", async 
   await viewerReady(page);
   await viewerAction(page, "Animate");
   await pick(page, "Length");
-  // The fake video card makes 1 to 10 seconds, so 6 s is one Settings' Defaults doesn't list.
+  // The fake video card makes 1 to 10 seconds, so 6 s is one Settings' Models doesn't list.
   await page.getByRole("menuitemradio", { name: "6 s", exact: true }).click();
   await page.keyboard.press("Escape");
   await viewerAction(page, "Animate");

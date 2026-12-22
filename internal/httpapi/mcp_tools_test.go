@@ -331,9 +331,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("revert did not restore the first version: %+v", mist)
 	}
 
-	// Settings › Defaults pick the model when none is named.
-	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":%q,"editModel":%q}`,
-		radiancefake.ColdModel, radiancefake.PoolModel), nil, 200).Body.Close()
+	// Settings › Models' default, and the Edit menu's own model, pick the model when none is named.
+	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"dreamImageProvider":"radiance","dreamVideoProvider":"radiance","imageModel":%q}`,
+		radiancefake.ColdModel), nil, 200).Body.Close()
+	request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"editModel":%q}`, radiancefake.PoolModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ColdModel,
 		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.PoolModel} {
 		ok("generate", arguments, &picked)

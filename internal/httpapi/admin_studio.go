@@ -31,7 +31,7 @@ func (a API) deleteGallery(w http.ResponseWriter, r *http.Request, session auth.
 	}
 }
 
-// accountWork is an account's own Settings › Defaults, which an administrator may set for them.
+// accountWork is an account's own Settings › Models, which an administrator may set for them.
 func (a API) accountWork(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	account, ok := plugin.PathID(w, r, "id", "account")
 	if !ok {
@@ -80,7 +80,7 @@ func (a API) workDefaults(w http.ResponseWriter, r *http.Request, session auth.S
 		return
 	}
 	if r.Method == http.MethodPut {
-		// Every account reads Settings › Defaults.
+		// Every account reads Settings › Models.
 		ids, err := a.DB.AccessRecipients(r.Context(), 0, "*")
 		if err != nil {
 			slog.Error("find access event recipients", "error", err)

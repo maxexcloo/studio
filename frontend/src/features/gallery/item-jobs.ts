@@ -100,10 +100,7 @@ export function useItemChoices() {
     return m ? `Default · ${m.name || modelName(local.data, m.id)}` : "Automatic";
   };
   const editModel = (m: StoreMedia) =>
-    (
-      saved(work.isSuccess ? work.data.editModel : undefined, editors()) ??
-      automaticEditor(editors(), family(m))
-    )?.id;
+    (saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m)))?.id;
   return {
     /** The item's own count, unless its Recreate menu picked another. */
     count: (m: StoreMedia) => counts()[m.id] ?? m.settings.count ?? 1,
@@ -114,7 +111,6 @@ export function useItemChoices() {
     editModel,
     /** The account's own Edit model, empty on Automatic. */
     editChoice: () => saved(preferences.data?.editModel, editors())?.id ?? "",
-    editUnset: () => unset(studio.data?.editModel, editors()),
     /** The source's LoRAs, which an editor of its family runs with. */
     editLoras: (m: StoreMedia) => {
       const editor = editors().find((x) => x.id === editModel(m));

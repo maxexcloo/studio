@@ -281,7 +281,7 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	}
 	clipSettings(params, card, 10)
 	if params["seconds"] != "10" {
-		t.Fatalf("Settings › Defaults' length wins: %v", params)
+		t.Fatalf("Settings › Models' length wins: %v", params)
 	}
 }
 

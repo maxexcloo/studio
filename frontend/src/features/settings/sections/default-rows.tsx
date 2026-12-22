@@ -2,14 +2,15 @@ import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
-import { localModel, modelName, useMediaModels, useModels } from "../../../queries/models";
-import { useStudioDefaults } from "../../../queries/settings";
+import { useChatFamily, useChatModels, useTextModel } from "../../../queries/chat";
+import { type MediaModel, modelName, useMediaModels, useModels } from "../../../queries/models";
+import { hasPlugin, useMe, usePreferences, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { ModelSelect } from "../model-select";
 
-type ModelKey = "imageModel" | "editModel" | "videoModel" | "textModel";
+type ModelKey = "imageModel" | "videoModel" | "textModel";
 const COUNTS = [0, 1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 const SECONDS = [0, 5, 8, 10, 15];
 const seconds = (n: number) => `${n} Seconds`;
@@ -71,59 +72,103 @@ export function DefaultRows(props: {
   );
 }
 
-/**
- * The models new work starts with. An account's unset model follows Studio's; Studio's means the
- * first ready model.
- */
-export function ModelRows(props: {
+type ModelProps = {
   value: StoreWorkOverrides;
   onChange: (patch: StoreWorkOverrides) => void;
   account?: boolean;
-}) {
+};
+
+/** One default model's row. Unset, it names the model it comes to: Studio's default for an account, else `automatic`. */
+function ModelRow(
+  props: ModelProps & {
+    name: ModelKey;
+    label: string;
+    hint: string;
+    models: MediaModel[];
+    automatic?: string;
+  },
+) {
   const models = useModels();
-  const media = useMediaModels();
   const studio = useStudioDefaults();
-  const model = (
-    key: ModelKey,
-    label: string,
-    kind: "image" | "video" | "chat",
-    hint?: string,
-    edit = false,
-  ) => {
-    // Image, edit and video models are Radiance's and the cloud's, as the composer lists them.
-    const list = () =>
-      (kind === "chat"
-        ? (models.data ?? []).filter((m) => m.capabilities.kind === kind).map(localModel)
-        : media.list(kind).filter((m) => !edit || m.caps.edit)
-      ).toSorted((a, b) => a.name.localeCompare(b.name));
-    const name = (id: string) =>
-      list().find((m) => m.id === id)?.name ?? modelName(models.data, id);
-    const studioModel = () => (props.account ? studio.data?.[key] : undefined);
-    return (
-      <Row label={label} hint={hint} stack>
-        <ModelSelect
-          label={label}
-          models={list()}
-          value={props.value[key] || undefined}
-          unset={
-            studioModel()
-              ? `Default · ${name(studioModel()!)}`
-              : // An image or a video starts on the first ready model; an edit's or a chat's depends on the work.
-                ["Automatic", !edit && kind !== "chat" && firstReady(list())?.name]
-                  .filter(Boolean)
-                  .join(" · ")
-          }
-          onChange={(id) => props.onChange({ [key]: id ?? "" })}
-        />
-      </Row>
-    );
+  const unset = () => {
+    const studioModel = props.account && studio.data?.[props.name];
+    if (studioModel) return `Default · ${name(studioModel)}`;
+    return props.automatic ? `Automatic · ${name(props.automatic)}` : "Automatic";
   };
+  const name = (id: string) =>
+    props.models.find((m) => m.id === id)?.name ?? modelName(models.data, id);
+  return (
+    <Row label={props.label} hint={props.hint} stack>
+      <ModelSelect
+        label={props.label}
+        models={props.models.toSorted((a, b) => a.name.localeCompare(b.name))}
+        value={props.value[props.name] || undefined}
+        unset={unset()}
+        onChange={(id) => props.onChange({ [props.name]: id ?? "" })}
+      />
+    </Row>
+  );
+}
+
+/** The text model's row, of the models Chat lists: Radiance's, and the cloud's while Cloud runs. */
+function TextModelRow(props: ModelProps) {
+  const models = useModels();
+  const chat = useChatModels();
+  const family = useChatFamily();
+  const text = useTextModel();
+  const preferences = usePreferences();
+  const list = () =>
+    (chat.data ?? [])
+      .filter((m) => !m.member)
+      .map((m): MediaModel => ({
+        id: m.id,
+        name: m.name,
+        state: m.cloud ? "resident" : (models.data?.find((x) => x.id === m.id)?.state ?? ""),
+        cloud: m.cloud,
+        family: family(m),
+        caps: { kind: "chat" },
+      }));
+  return (
+    <ModelRow
+      {...props}
+      name="textModel"
+      label="Text Model"
+      hint="New chats and prompt writing start on this model."
+      models={list()}
+      // The text model in use is this account's, so it names Studio's only while the account has none.
+      automatic={props.account || !preferences.data?.textModel ? text.data : undefined}
+    />
+  );
+}
+
+/**
+ * The models new work starts with, Radiance's and the cloud's as the composer lists them. Edits
+ * have no row: the Edit menu keeps its own model.
+ */
+export function ModelRows(props: ModelProps) {
+  const me = useMe();
+  const media = useMediaModels();
   return (
     <>
-      {model("editModel", "Edit Model", "image", "Used for Edit, Recreate and masks.", true)}
-      {model("imageModel", "Image Model", "image", "New images start on this model.")}
-      {model("textModel", "Text Model", "chat", "Chats, prompt writing and captions.")}
-      {model("videoModel", "Video Model", "video", "New videos and Animate start on this model.")}
+      <ModelRow
+        {...props}
+        name="imageModel"
+        label="Image Model"
+        hint="New images start on this model."
+        models={media.list("image")}
+        automatic={firstReady(media.list("image"))?.id}
+      />
+      <Show when={hasPlugin(me, "chat")}>
+        <TextModelRow {...props} />
+      </Show>
+      <ModelRow
+        {...props}
+        name="videoModel"
+        label="Video Model"
+        hint="New videos and Animate start on this model."
+        models={media.list("video")}
+        automatic={firstReady(media.list("video"))?.id}
+      />
     </>
   );
 }

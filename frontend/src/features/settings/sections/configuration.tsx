@@ -1,13 +1,19 @@
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import type { HttpapiAppSetting } from "../../../api/types.gen";
+import type { HttpapiAppSetting, StoreProvider } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { matches } from "../../../lib/search";
-import { useRestart } from "../../../queries/admin";
+import { useRestart, useSaveWorkDefaults } from "../../../queries/admin";
 import { modelName, useModels, type MediaModel } from "../../../queries/models";
-import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
+import {
+  hasPlugin,
+  useAppSettings,
+  useMe,
+  useSaveSetting,
+  useStudioDefaults,
+} from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
@@ -16,6 +22,7 @@ import { GroupedPicker } from "../../../ui/grouped-picker";
 import { familyOrder } from "../../../ui/menu-items";
 import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
 import { Row } from "../../../ui/row";
+import { Segmented } from "../../../ui/segmented";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
@@ -178,6 +185,10 @@ function Settings(props: {
             </For>
             <Show when={g().group === "Assistant"}>
               <AssistantNow />
+            </Show>
+            {/* Among Dream's own settings, not its models in Settings › Admin › Models. */}
+            <Show when={g().group === "Dream" && !props.groupOf}>
+              <DreamProviders />
             </Show>
           </Group>
         )}
@@ -415,6 +426,36 @@ function ZoneSelect(props: {
         </GroupedPicker>
       )}
     </PickerChip>
+  );
+}
+
+/** Where Dream makes images and videos, among Dream's settings while Cloud runs too. */
+function DreamProviders() {
+  const me = useMe();
+  const work = useStudioDefaults();
+  const save = useSaveWorkDefaults();
+  const provider = (label: string, key: "dreamImageProvider" | "dreamVideoProvider") => (
+    <Row
+      label={label}
+      hint={`Where Dream makes its ${label.toLowerCase()}: on Radiance or in the cloud.`}
+      stack
+    >
+      <Segmented<StoreProvider>
+        label={label}
+        value={work.data![key]}
+        onChange={(value) => save.mutate({ ...work.data!, [key]: value })}
+        options={[
+          { value: "radiance", label: "Radiance" },
+          { value: "cloud", label: "Cloud" },
+        ]}
+      />
+    </Row>
+  );
+  return (
+    <Show when={work.data && hasPlugin(me, "cloud")}>
+      {provider("Images", "dreamImageProvider")}
+      {provider("Videos", "dreamVideoProvider")}
+    </Show>
   );
 }
 

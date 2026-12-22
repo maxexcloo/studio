@@ -14,7 +14,6 @@ import (
 
 var workSchema = `"imageModel":{"type":"string","description":"Default image model ID; empty leaves the choice to the client."},
 "videoModel":{"type":"string","description":"Default video model ID."},
-"editModel":{"type":"string","description":"Default model for image edits."},
 "textModel":{"type":"string","description":"Default chat model for prompt writing."},
 "dreamImageProvider":{"enum":["radiance","cloud"],"description":"Where Dream makes images."},
 "dreamVideoProvider":{"enum":["radiance","cloud"],"description":"Where Dream makes videos."},

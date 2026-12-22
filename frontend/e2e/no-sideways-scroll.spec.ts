@@ -14,7 +14,7 @@ const routes = [
   "/settings/account",
   "/settings/appearance",
   "/settings/configuration",
-  "/settings/defaults",
+  "/settings/models",
 ];
 
 /**

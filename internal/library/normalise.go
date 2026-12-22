@@ -314,7 +314,6 @@ var references = []reference{
 	{kind: "model", table: "account_groups", column: "models", array: "$"},
 	{kind: "model", table: "studio_settings", column: "value", key: "$.imageModel", where: "key='work'"},
 	{kind: "model", table: "studio_settings", column: "value", key: "$.videoModel", where: "key='work'"},
-	{kind: "model", table: "studio_settings", column: "value", key: "$.editModel", where: "key='work'"},
 	{kind: "model", table: "studio_settings", column: "value", key: "$.textModel", where: "key='work'"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.imageModel"},
 	{kind: "model", table: "account_preferences", column: "value", key: "$.videoModel"},

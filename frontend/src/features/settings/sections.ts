@@ -10,11 +10,9 @@ import {
   Keyboard,
   Palette,
   Plug,
-  ShieldCheck,
   SlidersHorizontal,
   User,
   Users,
-  Wand,
   Wrench,
 } from "lucide";
 import { type Component, lazy } from "solid-js";
@@ -36,9 +34,18 @@ export type Section = {
 
 const of = <M>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
-const defaults = () => import("./sections/defaults");
+const models = () => import("./sections/models");
 const upkeep = () => import("./sections/upkeep");
 const configuration = () => import("./sections/configuration");
+
+/** Where a section that has gone now lives, for links made before it moved. */
+export const MOVED: Record<string, string> = {
+  browse: "configuration",
+  defaults: "models",
+  metadata: "upkeep",
+  "model-policy": "studio-models",
+  "studio-defaults": "studio-models",
+};
 
 /** Settings' sections: You, Admin, then the rest, each A–Z. */
 export const SECTIONS: Section[] = [
@@ -57,13 +64,6 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/appearance")),
   },
   {
-    id: "defaults",
-    title: "Defaults",
-    group: "You",
-    icon: Wand,
-    view: of(defaults, (m) => m.default),
-  },
-  {
     id: "mcp",
     title: "MCP",
     group: "You",
@@ -76,7 +76,7 @@ export const SECTIONS: Section[] = [
     title: "Models",
     group: "You",
     icon: Box,
-    view: lazy(() => import("./sections/models")),
+    view: of(models, (m) => m.default),
   },
   {
     id: "notifications",
@@ -109,18 +109,11 @@ export const SECTIONS: Section[] = [
     view: of(configuration, (m) => m.default),
   },
   {
-    id: "studio-defaults",
-    title: "Defaults",
+    id: "studio-models",
+    title: "Models",
     group: "Admin",
-    icon: Wand,
-    view: of(defaults, (m) => m.StudioDefaults),
-  },
-  {
-    id: "model-policy",
-    title: "Model Policy",
-    group: "Admin",
-    icon: ShieldCheck,
-    view: of(defaults, (m) => m.ModelPolicy),
+    icon: Box,
+    view: of(models, (m) => m.StudioModels),
   },
   {
     id: "performance",
