@@ -1,4 +1,14 @@
-import { Brush, Eraser, FlipHorizontal2, Hand, Redo2, Trash2, Undo2, WandSparkles } from "lucide";
+import {
+  Brush,
+  Eraser,
+  FlipHorizontal2,
+  Hand,
+  Maximize,
+  Redo2,
+  Trash2,
+  Undo2,
+  WandSparkles,
+} from "lucide";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl } from "../../api/media";
@@ -27,18 +37,35 @@ const colour = (d: ImageData, [r, g, b]: readonly number[]) => {
 /** The editor's state its dialog's footer reads: whether Select Subject runs, and the mask to use. */
 export type MaskEditor = { busy: () => boolean; take: () => string };
 
-/** A canvas over the picture: Select Subject when Radiance has a mask model, Paint and Erase with a brush, Hand to pan and pinch or wheel to zoom, Invert, Undo and Redo (Mod+Z, Mod+Shift+Z) and Clear. */
+/**
+ * A canvas over the picture: Select Subject when Radiance has a mask model, Paint (B) and Erase (E)
+ * with a brush ([ and ] size it), Hand (H) to pan and pinch or wheel to zoom, Reset View (0),
+ * Invert, Undo and Redo (Mod+Z, Mod+Shift+Z or Mod+Y) and Clear (Delete).
+ */
 export function Editor(props: { id: number; ref: (editor: MaskEditor) => void }) {
   const src = () => fileUrl({ id: props.id });
   const [tool, setTool] = createSignal<"paint" | "erase" | "hand">("paint");
   const [view, setView] = createSignal({ x: 0, y: 0, k: 1 });
+  let frame!: HTMLDivElement;
+  // The picture always covers its frame, so it can't be panned out of sight.
+  const move = (
+    to: (v: { x: number; y: number; k: number }) => { x: number; y: number; k: number },
+  ) =>
+    setView((v) => {
+      const next = to(v),
+        k = Math.min(8, Math.max(1, next.k)),
+        within = (at: number, side: number) => Math.min(0, Math.max(side * (1 - k), at));
+      return { k, x: within(next.x, frame.clientWidth), y: within(next.y, frame.clientHeight) };
+    });
   const pointers = new Map<number, { x: number; y: number }>();
   const zoom = (k: number, cx: number, cy: number) =>
-    setView((v) => {
+    move((v) => {
       const next = Math.min(8, Math.max(1, v.k * k)),
         r = next / v.k;
       return { k: next, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r };
     });
+  // A ring the brush's size follows the mouse, so its reach shows before a stroke.
+  const [ring, setRing] = createSignal<{ x: number; y: number }>();
   const [brush, setBrush] = createSignal(48);
   let canvas!: HTMLCanvasElement, ctx!: CanvasRenderingContext2D;
   const undo: ImageData[] = [],
@@ -74,6 +101,8 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
   props.ref({
     busy: selecting,
     take: () => {
+      // Nothing painted is no mask, so the run is a plain edit.
+      if (!shot().data.some((v, i) => i % 4 === 3 && v)) return "";
       const out = document.createElement("canvas");
       out.width = canvas.width;
       out.height = canvas.height;
@@ -126,7 +155,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       const r = canvas.getBoundingClientRect();
       if (was) zoom(now / was, (e.clientX + o.x) / 2 - r.left, (e.clientY + o.y) / 2 - r.top);
     } else if (pointers.size === 1 && tool() === "hand")
-      setView((v) => ({ ...v, x: v.x + e.clientX - before.x, y: v.y + e.clientY - before.y }));
+      move((v) => ({ ...v, x: v.x + e.clientX - before.x, y: v.y + e.clientY - before.y }));
   };
   const lift = (e: PointerEvent) => pointers.delete(e.pointerId);
   const down = (e: PointerEvent) => {
@@ -144,15 +173,20 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     ctx.moveTo(...at(e, r));
     ctx.lineTo(...at(e, r));
     ctx.stroke();
-    // A second finger turns the stroke into a pinch, which moves the canvas, so the stroke ends.
-    const move = (m: PointerEvent) => {
-      if (pointers.size > 1) return end();
+    // A second finger turns the stroke into a pinch, which moves the canvas, so the stroke ends;
+    // one just begun was the pinch's first finger, and leaves no dab.
+    const began = e.timeStamp;
+    const draw = (m: PointerEvent) => {
+      if (pointers.size > 1) {
+        if (m.timeStamp - began < 300) ctx.putImageData(undo.pop()!, 0, 0);
+        return end();
+      }
       ctx.lineTo(...at(m, r));
       ctx.stroke();
     };
-    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointermove", draw);
     const end = () => {
-      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointermove", draw);
       canvas.removeEventListener("pointerup", end);
       canvas.removeEventListener("pointercancel", end);
     };
@@ -167,16 +201,46 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     }
     ctx.putImageData(colour(d, TINT), 0, 0);
   };
-  const keys = (e: KeyboardEvent) => {
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || selecting()) return;
-    e.preventDefault();
-    if (e.shiftKey) step(redo, undo);
-    else step(undo, redo);
+  const clear = () => {
+    save();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
   };
+  const resetView = () => setView({ x: 0, y: 0, k: 1 });
+  const keys = (e: KeyboardEvent) => {
+    const key = e.key.toLowerCase();
+    if (e.metaKey || e.ctrlKey) {
+      if ((key !== "z" && key !== "y") || selecting()) return;
+      e.preventDefault();
+      if (e.shiftKey || key === "y") step(redo, undo);
+      else step(undo, redo);
+      return;
+    }
+    if (e.altKey) return;
+    const size = (by: number) => setBrush((b) => Math.min(160, Math.max(8, b + by)));
+    const act = {
+      b: () => setTool("paint"),
+      e: () => setTool("erase"),
+      h: () => setTool("hand"),
+      "[": () => size(-8),
+      "]": () => size(8),
+      "0": resetView,
+      delete: () => selecting() || clear(),
+    }[key];
+    if (!act) return;
+    e.preventDefault();
+    act();
+  };
+  // The keys work wherever focus sits in the dialog, its footer included.
+  onSettled(() => {
+    const dialog = frame.closest<HTMLElement>("[role=dialog]");
+    dialog?.addEventListener("keydown", keys);
+    return () => dialog?.removeEventListener("keydown", keys);
+  });
 
   return (
-    <div class="space-y-3" onKeyDown={keys}>
+    <div class="space-y-3">
       <div
+        ref={frame}
         class="relative mx-auto w-fit overflow-hidden rounded-md"
         onWheel={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
@@ -194,13 +258,34 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           <canvas
             ref={canvas}
             onPointerDown={down}
-            onPointerMove={gesture}
+            onPointerMove={(e) => {
+              gesture(e);
+              const r = frame.getBoundingClientRect();
+              setRing(
+                e.pointerType === "mouse"
+                  ? { x: e.clientX - r.left, y: e.clientY - r.top }
+                  : undefined,
+              );
+            }}
+            onPointerLeave={() => setRing()}
             onPointerUp={lift}
             onPointerCancel={lift}
             class="absolute inset-0 size-full touch-none opacity-50"
-            style={{ cursor: tool() === "hand" ? "grab" : "crosshair" }}
+            style={{ cursor: tool() === "hand" ? "grab" : ring() ? "none" : "crosshair" }}
           />
         </div>
+        <Show when={tool() !== "hand" && ring()}>
+          {(at) => (
+            <span
+              class="pointer-events-none absolute top-0 left-0 rounded-full border border-on-media ring-1 ring-shade/60"
+              style={{
+                width: `${brush()}px`,
+                height: `${brush()}px`,
+                transform: `translate(${at().x}px, ${at().y}px) translate(-50%, -50%)`,
+              }}
+            />
+          )}
+        </Show>
         <Show when={selecting()}>
           <p
             role="status"
@@ -273,8 +358,17 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         <Button
           variant="ghost"
           size="sm"
-          label="Undo"
+          label="Reset View"
           class="ml-auto"
+          disabled={view().k === 1}
+          onClick={resetView}
+        >
+          <Icon of={Maximize} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="Undo"
           disabled={selecting()}
           onClick={() => step(undo, redo)}
         >
@@ -289,16 +383,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         >
           <Icon of={Redo2} />
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          label="Clear"
-          disabled={selecting()}
-          onClick={() => {
-            save();
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-          }}
-        >
+        <Button variant="ghost" size="sm" label="Clear" disabled={selecting()} onClick={clear}>
           <Icon of={Trash2} />
         </Button>
       </div>
