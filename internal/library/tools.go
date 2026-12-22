@@ -65,7 +65,7 @@ func (l library) tools() map[string]plugin.Tool {
 "name":{"type":"string","description":"download: the file's name, when the link doesn't end in one."},
 "sha256":{"type":"string","description":"download: the checksum its source publishes."},
 "id":{"type":"string","description":"cancel: the download."}`, `"action"`),
-			Description: "Install model and LoRA files and follow their downloads. Only when the user asks; never poll."}
+			Description: "Install model and LoRA files, follow their downloads or cancel one. Only when the user asks; never poll."}
 	}
 	return tools
 }

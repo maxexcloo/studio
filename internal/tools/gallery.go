@@ -384,7 +384,7 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 	switch args.Action {
 	case "save_frame", "video_edit", "details":
 		if len(args.IDs) != 1 {
-			return nil, invalid(args.Action + " takes one item")
+			return nil, invalid("give " + args.Action + " one item")
 		}
 	}
 	return each(args.IDs, func(id int64) (any, error) { return s.galleryAction(ctx, a, id, args) })

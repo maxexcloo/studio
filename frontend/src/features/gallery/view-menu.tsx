@@ -198,7 +198,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ? [
           {
             label: saved() ? "Update View" : `Update ${updating()!.name}`,
-            description: "Saves the current filters and sort over it.",
+            description: "Saves the current filters, search and sort over it.",
             icon: <Icon of={Save} />,
             onSelect: () => {
               const { id, name } = updating()!;
