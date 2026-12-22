@@ -146,9 +146,12 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   onCleanup(() => setSelectionMenu(undefined));
 
   return (
-    // The toolbar's Select toggles selecting, so the bar has no Exit; All and None follow the count,
-    // and the actions keep to the right.
-    <Bar count={selection(props.kind).size} busy={busy()}>
+    // All and None follow the count, and the actions keep to the right.
+    <Bar
+      count={selection(props.kind).size}
+      busy={busy()}
+      onExit={() => setSelecting(props.kind, false)}
+    >
       <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
       {/* As tall as the bar's actions, so All and None line up with them. */}
       <Button
