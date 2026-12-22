@@ -111,10 +111,11 @@ function Expanded(props: PanelProps) {
     return gen.current() && b && !b.why.startsWith("Write") ? b : undefined;
   };
   // Generate names only its verb, as the chips and the output switch already say what it makes;
-  // its tooltip gives what blocks it, or the estimate and the key that sends.
+  // its tooltip gives what blocks it, or the key that sends, after the estimate where Iterate's
+  // writer leaves its line no room.
   const enter = useEnterSends();
   const hint = (estimate: string) =>
-    [estimate, !touchOnly && keyName(generateKeys(enter()).split(" or ")[0]!)]
+    [iterating() && estimate, !touchOnly && keyName(generateKeys(enter()).split(" or ")[0]!)]
       .filter(Boolean)
       .join(" · ");
   const send = (estimate: () => string) => (
@@ -145,13 +146,11 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
-  // Phones have no tooltip, so the estimate shows in the room between the output switch and Clear.
+  // The estimate takes only the room left before Clear, so it never moves or wraps the row.
   const actions = (estimate: () => string) => (
     <>
-      <Show when={!desktop()}>
-        {output()}
-        <span class="min-w-0 flex-1 truncate text-right text-xs text-muted">{estimate()}</span>
-      </Show>
+      <Show when={!desktop()}>{output()}</Show>
+      <span class="w-0 min-w-0 grow truncate text-right text-xs text-muted">{estimate()}</span>
       <ClearUndoButton
         clear={() => {
           leaveModes();
@@ -275,7 +274,7 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Actions"
           class={[
             "ml-auto flex shrink-0 items-center gap-1",
-            { "min-h-11 w-full flex-wrap": !desktop() },
+            desktop() ? !iterating() && "grow" : "min-h-11 w-full flex-wrap",
           ]}
         >
           <NextFrame when={props.flush}>
