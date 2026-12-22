@@ -42,7 +42,8 @@ test("Deleting the open trail deletes its disliked pictures too and opens a fres
     [first, next].map((name) => pictures(page, name).getAttribute("data-id")),
   );
   await request.put(`/api/media/${ids[0]}/verdict`, { data: { verdict: "hide" } });
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  // The trail's own More, outside its steps.
+  await page.locator("button[aria-label=More]:not([role=region] *)").click();
   await pick(page, "Delete");
   const dialog = page.getByRole("dialog", { name: "Delete Iterate", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();

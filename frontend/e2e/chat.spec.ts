@@ -3,6 +3,7 @@ import { chooseView, pick, searchGallery } from "./helpers";
 import {
   chatWithReply,
   createChat,
+  headerMore,
   log,
   messageBox,
   openChat,
@@ -114,7 +115,7 @@ test("A chat's Show in Gallery leads to what it made", async ({ page, request })
   const [first, second] = [unique("A red kite"), unique("A blue kite")];
   const id = await chatRuns(request, title, [first, second]);
   await openChat(page, { id, title });
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await headerMore(page, title).click();
   await expect(page.getByRole("menuitem", { name: "Show in Gallery" })).toContainText("2");
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);

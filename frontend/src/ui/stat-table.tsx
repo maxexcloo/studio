@@ -16,18 +16,23 @@ export type StatRow = {
 };
 
 /** Labelled figures on a line that wraps, each label muted before its value. */
-export const Stats = (props: { stats: readonly Stat[]; class?: string }) => (
-  <dl class={["flex flex-wrap gap-x-4 gap-y-0.5 text-xs", props.class]}>
-    <For each={props.stats.filter(([, value]) => value)}>
-      {([label, value]) => (
-        <div class="flex gap-1.5 whitespace-nowrap">
-          <dt class="text-muted">{label}</dt>
-          <dd class="tabular-nums">{value}</dd>
-        </div>
-      )}
-    </For>
-  </dl>
-);
+export const Stats = (props: { stats: readonly Stat[]; class?: string }) => {
+  const valued = () => props.stats.filter(([, value]) => value);
+  return (
+    <Show when={valued().length}>
+      <dl class={["flex flex-wrap gap-x-4 gap-y-0.5 text-xs", props.class]}>
+        <For each={valued()}>
+          {([label, value]) => (
+            <div class="flex gap-1.5 whitespace-nowrap">
+              <dt class="text-muted">{label}</dt>
+              <dd class="tabular-nums">{value}</dd>
+            </div>
+          )}
+        </For>
+      </dl>
+    </Show>
+  );
+};
 
 /**
  * Records and their figures as labelled values: an aligned table on desktop where its columns fit

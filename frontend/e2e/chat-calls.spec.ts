@@ -20,7 +20,12 @@ test("A generation's card shows what it ran with, and Edit & Run queues a change
       .filter({ hasText: new RegExp(`^${prompt}$`) }),
   ).toHaveCount(1);
 
-  await log(page).getByRole("button", { name: "More", exact: true }).click();
+  // The card's own More, beside its Open.
+  await log(page)
+    .getByRole("button", { name: "Open", exact: true })
+    .locator("..")
+    .getByRole("button", { name: "More", exact: true })
+    .click();
   await pick(page, "Edit & Run…");
   const editor = page.getByRole("dialog", { name: "Edit & Run", exact: true });
   const changed = unique("A heron at dusk");

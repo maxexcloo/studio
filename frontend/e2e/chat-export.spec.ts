@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "./fixtures";
 import { pick } from "./helpers";
-import { chatWithReply, openChat } from "./helpers-chat";
+import { chatWithReply, headerMore, openChat } from "./helpers-chat";
 
 test("A chat exports as Markdown under who said what @shared", async ({ page, request }) => {
   const chat = await chatWithReply(request, "Exported", "Plant them in spring.");
   await openChat(page, chat);
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await headerMore(page, chat.title).click();
   const download = page.waitForEvent("download");
   await pick(page, "Export as Markdown");
   const file = await download;
