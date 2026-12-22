@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, untrack } from "solid-js";
+import { createEffect, createSignal, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
@@ -37,9 +37,19 @@ export const scopeFilter = (scope?: ViewerScope): MediaFilter | undefined =>
   scope && { id: scope.ids.map(String) };
 
 /**
+ * The items a viewer's bar offers Accept on, and what accepting one does: the page it opened over
+ * holds them back from the gallery, as Dream does its discards.
+ */
+export const [acceptable, setAcceptable] = createSignal<{
+  ids: number[];
+  accept: (id: number) => void;
+}>();
+
+/**
  * Opens an item's viewer from wherever the user is: within an open viewer in place, keeping where
  * it was opened from; over a gallery page with its list; elsewhere over that page, paging through
- * `ids`, the item alone unless given. Its `href` is the address it opens, for a link to it.
+ * `ids`, the item alone unless given, each with Accept when `accept` is. Its `href` is the address
+ * it opens, for a link to it.
  */
 export function useOpenViewer() {
   const navigate = useNavigate(),
@@ -51,8 +61,10 @@ export function useOpenViewer() {
     const gallery = /^\/(images|videos|audio)$|^\/create(\/|$)/.test(at);
     return viewerPath(m, gallery ? undefined : { from: at, ids });
   };
-  const open = (m: Item, ids?: number[]) =>
+  const open = (m: Item, ids?: number[], accept?: (id: number) => void) => {
+    if (!within()) setAcceptable(ids && accept && { ids, accept });
     navigate(href(m, ids), { replace: within(), scroll: false });
+  };
   return Object.assign(open, { href });
 }
 

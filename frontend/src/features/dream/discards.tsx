@@ -16,6 +16,8 @@ import { discardsOpen, prefs, setDiscardsOpen } from "./state";
 
 /** This week's discards of the deck's kind, each of which can still be kept, and Delete All. */
 export function Discards() {
+  // Held here, as the list closes when a discard opens in the viewer, which accepts through it too.
+  const accept = useAcceptDiscard();
   return (
     <Sheet
       open={discardsOpen()}
@@ -33,7 +35,7 @@ export function Discards() {
     >
       <Show when={discardsOpen()}>
         <Loading fallback={<LoadingState label="Loading Discards" />}>
-          <List />
+          <List accept={(id) => accept.mutate(id)} />
         </Loading>
       </Show>
     </Sheet>
@@ -77,16 +79,16 @@ function DeleteAll() {
   );
 }
 
-function List() {
+function List(props: { accept: (mediaId: number) => void }) {
   const openViewer = useOpenViewer();
   const past = useDiscards();
   const results = () => past.data.pages.flatMap((p) => p.results ?? []);
-  const accept = useAcceptDiscard();
   const open = (mediaId: number, kind: string) => {
     setDiscardsOpen(false);
     openViewer(
       { id: mediaId, kind },
       results().map((x) => x.mediaId),
+      props.accept,
     );
   };
   return (
@@ -124,7 +126,7 @@ function List() {
                   size="sm"
                   label="Accept"
                   class="absolute top-1 right-1"
-                  onClick={() => accept.mutate(r().mediaId)}
+                  onClick={() => props.accept(r().mediaId)}
                 >
                   <Icon of={Check} />
                 </Button>

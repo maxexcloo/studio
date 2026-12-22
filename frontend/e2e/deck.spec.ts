@@ -323,6 +323,11 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await expect(sheet.getByRole("link", { name: prompt, exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => kept).toEqual([String(results[0])]);
+  // Opened for a closer look, it is accepted from the viewer's bar.
+  await sheet.getByRole("link", { name: prompt, exact: true }).click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => kept).toEqual([String(results[0]), String(results[0])]);
+  await expect(page.getByRole("toolbar").getByRole("button", { name: "Accept" })).toBeHidden();
 });
 
 test("A failed suggestions request stays in the card's Animate menu", async ({ page, request }) => {
