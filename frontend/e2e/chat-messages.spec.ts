@@ -75,6 +75,10 @@ test("A reply's code block copies with its Copy Code @shared", async ({
 });
 
 test("A chat's messages copy, regenerate and edit", async ({ page, request }) => {
+  // Browsers under test refuse the clipboard without a grant, which WebKit can't be given.
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }),
+  );
   const { id, title } = await createChat(request, "Edits");
   await openChat(page, { id, title });
   await say(page, "fixture:reply First answer.");
