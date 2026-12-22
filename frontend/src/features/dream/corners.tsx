@@ -6,11 +6,11 @@ import { Menu } from "../../ui/menu";
 import { MEDIA_CONTROL } from "../../ui/video-controls";
 import { revealed } from "./clip";
 
-/** The media's bottom corners, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
+/** The media's bottom left corner, the same on every kind: above its bottom edge, clear of the home indicator in Full Screen. */
 const corner = (alone: boolean) =>
   alone
-    ? "absolute bottom-6 z-(--layer-raised) mb-(--safe-bottom)"
-    : "absolute bottom-6 z-(--layer-raised)";
+    ? "absolute bottom-6 left-3 z-(--layer-raised) mb-(--safe-bottom)"
+    : "absolute bottom-6 left-3 z-(--layer-raised)";
 
 /** A comparison's sides: what it asks, the setting they vary, each side by its value, and the one shown. */
 export type Sides = {
@@ -22,8 +22,8 @@ export type Sides = {
 };
 
 /**
- * A card's bottom corners, shown with the media's other controls: at the left what is showing, when
- * there is a choice (a comparison's side, or Current and Original), and at the right Full Screen,
+ * A card's corners, shown with the media's other controls: at the bottom left what is showing, when
+ * there is a choice (a comparison's side, or Current and Original), and at the top right Full Screen,
  * which opens and leaves Media Alone.
  */
 export function Corners(props: {
@@ -57,7 +57,8 @@ export function Corners(props: {
                   MEDIA_CONTROL,
                   corner(props.alone),
                   revealed(props.controls),
-                  "left-3 max-w-3/4 gap-1.5 px-4 text-sm",
+                  // Clear of a clip's Mute and Play at the bottom right.
+                  "max-w-[calc(100%-9rem)] gap-1.5 px-4 text-sm",
                 ]}
               >
                 <span class="text-xs opacity-70">{s().axis}</span>
@@ -78,12 +79,7 @@ export function Corners(props: {
             data-no-swipe
             aria-pressed={o().on ? "true" : "false"}
             onClick={() => o().toggle()}
-            class={[
-              MEDIA_CONTROL,
-              corner(props.alone),
-              revealed(props.controls),
-              "left-3 px-4 text-sm",
-            ]}
+            class={[MEDIA_CONTROL, corner(props.alone), revealed(props.controls), "px-4 text-sm"]}
           >
             {o().on ? "Original" : "Current"}
           </button>
@@ -93,8 +89,13 @@ export function Corners(props: {
         type="button"
         data-no-swipe
         aria-label={props.alone ? "Leave Full Screen" : "Full Screen"}
+        title={props.alone ? "Leave Full Screen" : "Full Screen"}
         onClick={() => props.toggleAlone()}
-        class={[MEDIA_CONTROL, corner(props.alone), "right-3", revealed(props.controls)]}
+        class={[
+          MEDIA_CONTROL,
+          "absolute top-3 right-3 z-(--layer-raised)",
+          revealed(props.controls),
+        ]}
       >
         <Icon of={props.alone ? Shrink : Expand} class="size-5" />
       </button>

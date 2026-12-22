@@ -150,7 +150,7 @@ export function DeckBar(props: {
             class={[CIRCLE, LIKED]}
             onClick={props.like}
           >
-            <Light to="up" class="inset-0 bg-success/25" />
+            <Light to="down" class="inset-0 bg-success/25" />
             <Icon of={LIKE} class="relative fill-current" />
           </ActionButton>
           <ContextMenu
