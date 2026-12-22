@@ -125,6 +125,7 @@ export function VideoControls(props: {
         <button
           type="button"
           aria-label={props.muted ? "Unmute" : "Mute"}
+          title={props.muted ? "Unmute" : "Mute"}
           class={MEDIA_CONTROL}
           onClick={() => {
             const muted = !props.muted;
@@ -137,6 +138,7 @@ export function VideoControls(props: {
         <button
           type="button"
           aria-label={playing() ? "Pause" : "Play"}
+          title={playing() ? "Pause" : "Play"}
           class={MEDIA_CONTROL}
           onClick={toggle}
         >
