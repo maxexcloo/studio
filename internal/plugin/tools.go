@@ -35,7 +35,11 @@ func Arguments(raw json.RawMessage, target any) error {
 		// The decoder's own text is not for a Chat card: name the argument and what it takes, else say only that they don't parse.
 		var typed *json.UnmarshalTypeError
 		if errors.As(err, &typed) && typed.Field != "" {
-			return fmt.Errorf("%w: %s takes a %s", ErrToolArguments, typed.Field, typed.Type.Kind())
+			kind, article := argumentType(typed.Type), "a"
+			if strings.ContainsRune("aio", rune(kind[0])) {
+				article = "an"
+			}
+			return fmt.Errorf("%w: %s takes %s %s", ErrToolArguments, typed.Field, article, kind)
 		}
 		return fmt.Errorf("%w: the arguments are not valid JSON", ErrToolArguments)
 	}

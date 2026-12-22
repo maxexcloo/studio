@@ -99,7 +99,7 @@ export const useCancel = () => useRollback(cancelMutation(queryClient));
 export const useRetry = write((id: number) =>
   api.request("POST /api/jobs/{id}/retry", { params: { id: String(id) } }),
 );
-/** Makes a failed cloud video again on the local video model. */
+/** Makes a failed cloud video again on a local video model, which the queue picks. */
 export const useRunLocally = write((id: number) =>
   api.request("POST /api/jobs/{id}/local", { params: { id: String(id) } }),
 );

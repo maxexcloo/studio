@@ -63,7 +63,8 @@ export function OriginRows(props: { item: StoreMedia }) {
                   inGallery({
                     // A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
                     ...(props.item.origin === "chat" &&
-                      props.item.originRef && {
+                      props.item.originRef &&
+                      !props.item.originRef.startsWith("trail:") && {
                         thread: {
                           origin: ["chat"],
                           ref: props.item.originRef,

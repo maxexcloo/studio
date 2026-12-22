@@ -15,7 +15,7 @@ import { edgeLabel, imageSizes, resultSize, sizeKey, videoFits } from "./upscale
 /**
  * An item's Upscale menu: a model that upscales at once, or Choose… for several; the size
  * they upscale to; the original and each upscale, ticking the one shown in the item's place; then
- * Compare and Recreate Upscale on the upscale shown, else the latest. `keys` hints U on what it
+ * Compare and Run Again on the upscale shown, else the latest. `keys` hints U on what it
  * does: Original once the item has upscales, else the remembered model.
  */
 export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = false) {

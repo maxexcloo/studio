@@ -59,8 +59,11 @@ export default function Usage() {
   const admin = useAdmin();
   // Names only the plugins that are on.
   const started = () => {
-    const names = ["Chat", "Dream"].filter((name) => hasPlugin(me, name.toLowerCase()));
-    return names.length ? `the composer, ${names.join(" or ")}` : "the composer";
+    const names = [
+      "the composer",
+      ...["Chat", "Dream"].filter((name) => hasPlugin(me, name.toLowerCase())),
+    ];
+    return [names.slice(0, -1).join(", "), names.at(-1)].filter(Boolean).join(" or ");
   };
   const usage = useUsage(() => Number(days()), owner);
   const rows = createMemo(() => {

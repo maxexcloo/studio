@@ -6,7 +6,7 @@ import { thumbUrl } from "../../api/media";
 import { useDismiss } from "../../lib/back";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { useModelName, useModels } from "../../queries/models";
+import { useModelNameOrId, useModels } from "../../queries/models";
 import { usePinRun, useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
@@ -153,7 +153,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   const [limit, setLimit] = createSignal(SCREENFUL);
   const [menuFor, setMenuFor] = createSignal<string>();
   const models = useModels(),
-    modelName = useModelName();
+    modelName = useModelNameOrId();
   const filters = () => +shown.videos + +shown.pinned + +!!shown.model;
   const matches = createMemo(() => {
     const words = q().trim().toLowerCase();
