@@ -260,14 +260,6 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
-  "DELETE /api/plugins/reddit/feeds/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
   "DELETE /api/plugins/shares/media/{id}/{share}": {
     params: { "id": string; "share": string; };
     query: Record<string, never>;
@@ -340,14 +332,6 @@ export interface StudioRoutes {
     response: Record<string, number> | null;
     transport: "json";
   };
-  "DELETE /api/reference-assets/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: void;
-    transport: "json";
-  };
   "DELETE /api/sessions": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -394,14 +378,6 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: HttpapiBenchmarks;
-    transport: "json";
-  };
-  "GET /api/admin/benchmarks/{id}": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: StoreBenchmarkDetails;
     transport: "json";
   };
   "GET /api/admin/cards": {
@@ -1988,14 +1964,6 @@ export interface StudioRoutes {
     response: { "withdrawn": number; };
     transport: "json";
   };
-  "POST /api/plugins/dream/inbox": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "draft": DreamProjectInputInput; "projectId"?: number | null; "why"?: string; };
-    response: DreamProposal;
-    transport: "json";
-  };
   "POST /api/plugins/dream/inbox/clear": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2116,14 +2084,6 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
-  "POST /api/plugins/library/versions/{kind}/{id...}": {
-    params: { "id": string; "kind": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "from": number; "version": number; };
-    response: LibraryEntry;
-    transport: "json";
-  };
   "POST /api/plugins/mcp/tokens": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2236,14 +2196,6 @@ export interface StudioRoutes {
     response: Array<StoreJob> | null;
     transport: "json";
   };
-  "POST /api/queue/cancel-waiting": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: Array<StoreJob> | null;
-    transport: "json";
-  };
   "POST /api/queue/groups/{group}/cancel": {
     params: { "group": string; };
     query: Record<string, never>;
@@ -2281,14 +2233,6 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: Array<QueueRetryOutcome> | null;
-    transport: "json";
-  };
-  "POST /api/queue/retry": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "ids": Array<number> | null; };
     response: Array<QueueRetryOutcome> | null;
     transport: "json";
   };
@@ -2693,8 +2637,7 @@ export interface StudioEventMap {
   "queue.cleared": { "cleared": number; };
   "queue.state": StoreQueueState;
   "reddit.bookmark.changed": { "action": string; "id": string; "kind": string; "list": string; } | { "action": string; "list": string; };
-  "reddit.feeds.changed": { "action": string; "id": string; } | { "action": string; };
-  "reference.deleted": { "id": number; };
+  "reddit.feeds.changed": { "action": string; };
   "reference.saved": StoreMedia;
   "reset": Record<string, never>;
   "session.revoked": { "id": string; };
@@ -2771,7 +2714,6 @@ export const STUDIO_EVENT_NAMES = [
   "queue.state",
   "reddit.bookmark.changed",
   "reddit.feeds.changed",
-  "reference.deleted",
   "reference.saved",
   "reset",
   "session.revoked",
@@ -3155,8 +3097,6 @@ export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreCo
 export type StoreAppearanceInput = { "accent"?: StoreAccent | null; "colourScheme"?: StoreColourScheme | null; "corners"?: StoreCorners | null; "density"?: StoreDensity | null; "motion"?: StoreMotion | null; "preset"?: StorePreset | null; "size"?: StoreSize | null; "trueBlack"?: boolean | null; "width"?: StoreWidth | null; };
 
 export type StoreBenchmark = { "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
-
-export type StoreBenchmarkDetails = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetrics; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number>; "version"?: string; };
 
 export type StoreBenchmarkDetailsInput = { "details"?: JSONValue; "id": number; "metrics": StoreBenchmarkMetricsInput; "model": string; "provider": StoreProvider; "ranAt": number; "reasoning"?: string; "score"?: number | null; "setup"?: string; "suite": StoreSuite; "tasks"?: Record<string, number> | null; "version"?: string; };
 
