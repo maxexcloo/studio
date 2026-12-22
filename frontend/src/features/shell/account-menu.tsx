@@ -1,5 +1,14 @@
 import { useNavigate } from "@solidjs/router";
-import { Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
+import {
+  type IconNode,
+  Keyboard,
+  Layers,
+  LogOut,
+  Palette,
+  Settings,
+  Smartphone,
+  SunMoon,
+} from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -40,14 +49,16 @@ export function AccountMenu(props: { class: string }) {
       keepOpen: true,
       onSelect: () => saveTheme({ preset: p.value }),
     }));
-  // Desktop opens each beside the menu, which then fits a short window; phones list them in place.
-  const choices = (label: string, rows: MenuItem[]): MenuItem[] =>
-    desktop()
-      ? [{ label, icon: rows.find((r) => r.checked)?.icon, items: rows }]
-      : rows.map((r, i) => ({ ...r, section: i === 0 ? label : undefined }));
+  // Each opens as a submenu, its row naming the current choice, so the menu stays short.
+  const choices = (label: string, icon: IconNode, rows: MenuItem[]): MenuItem => ({
+    label,
+    icon: <Icon of={icon} />,
+    hint: rows.find((r) => r.checked)?.label,
+    items: rows,
+  });
   const items = (): MenuItem[] => [
-    ...choices("Colour Scheme", modes()),
-    ...choices("Theme", presets()),
+    choices("Colour Scheme", SunMoon, modes()),
+    choices("Theme", Palette, presets()),
     {
       label: "Library",
       icon: <Icon of={Layers} />,

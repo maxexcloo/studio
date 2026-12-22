@@ -1,5 +1,5 @@
 import { expect, generate, open, ownAppearance, test, unique } from "./fixtures";
-import { pick, viewerAction, viewerReady } from "./helpers";
+import { viewerAction, viewerReady } from "./helpers";
 
 test("A sort choice closes its menu @shared", async ({ page }) => {
   await open(page, "/library/models");
@@ -30,11 +30,12 @@ test("A colour scheme or theme previews with the account menu still open @shared
   await ownAppearance(page);
   await open(page, "/images");
   await page.getByRole("button", { name: "Account", exact: true }).click();
-  await pick(page, "Colour Scheme");
-  await pick(page, "Dark");
-  await expect(page.getByRole("menuitemradio", { name: "Dark", exact: true })).toBeChecked();
-  await pick(page, "Theme");
-  await pick(page, "Bloom");
-  await expect(page.getByRole("menuitemradio", { name: "Bloom", exact: true })).toBeChecked();
+  const choice = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
+  await page.getByRole("menuitem", { name: "Colour Scheme" }).click();
+  await choice("Dark").click();
+  await expect(choice("Dark")).toBeChecked();
+  await page.getByRole("menuitem", { name: "Theme" }).click();
+  await choice("Bloom").click();
+  await expect(choice("Bloom")).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
 });

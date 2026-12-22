@@ -1,7 +1,6 @@
 import { Show } from "solid-js";
 
 import type { StoreAdminAccount } from "../../../api/types.gen";
-import { desktop } from "../../../lib/viewport";
 import { useAccountPreferences } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
@@ -28,8 +27,8 @@ export function PersonSettings(props: {
       title={`${props.account.name}'s Settings`}
       size="xl"
     >
-      {/* Desktop sets Defaults beside Dream and Taste, so the dialog fits the window without a long scroll. */}
-      <div class={desktop() ? "grid grid-cols-2 items-start gap-4" : "space-y-4"}>
+      {/* Two columns on desktop, so the dialog fits the window without a long scroll. */}
+      <div class="grid items-start gap-4 md:grid-cols-2">
         <Show when={work.data}>
           {(value) => (
             <DefaultsGroup
