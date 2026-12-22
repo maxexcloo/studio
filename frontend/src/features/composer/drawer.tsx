@@ -10,6 +10,7 @@ import { AssistantChip } from "./assistant";
 import { composer, draft, type Kind } from "./draft";
 import { FieldClear } from "./field-clear";
 import { AssistStatus, changePrompt, EditStatus, PromptTools, sendKey } from "./prompt-tools";
+import { RecentChip } from "./recent";
 import { usePromptText } from "./submit";
 
 type PanelComponent = Component<{
@@ -97,6 +98,7 @@ export function ComposerDrawer(props: {
             <Show when={composer.kind !== "audio"}>
               <AssistantChip />
             </Show>
+            <RecentChip />
             <PromptTools />
             <span class="flex-1" />
             <FieldClear label="Prompt" value={draft().prompt} onChange={changePrompt} />
