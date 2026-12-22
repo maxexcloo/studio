@@ -16,7 +16,7 @@ import { useOpenViewer } from "./link";
 
 /**
  * Names each upscale by its upscaler and size, as "RealPLKSR · 4096×4096", with its time when
- * another shares that name, and lists them as menu rows newest first.
+ * another shares that name, and lists them as menu rows newest first, told apart by their age.
  */
 export function useUpscaleNames() {
   const upscalers = useUpscalers();
@@ -28,7 +28,7 @@ export function useUpscaleNames() {
       : base(u);
   const rows = (all: StoreUpscale[], pick: (id: number) => void, picked?: number): MenuItem[] =>
     all.map((u) => ({
-      label: name(u, all),
+      label: base(u),
       hint: ago(u.createdAt),
       checked: picked === undefined ? undefined : u.id === picked,
       onSelect: () => pick(u.id),
