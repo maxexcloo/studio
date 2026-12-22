@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Sparkles, SquarePen } from "lucide";
+import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Repeat2, Sparkles } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -401,10 +401,10 @@ function Generation(props: {
       onSelect: () => run.mutate({ id: props.conversation, callId: props.callId }),
     },
     {
-      label: "Open in Composer",
+      label: "Recreate in Composer",
       description: ABOUT.toComposer,
       divider: true,
-      icon: <Icon of={SquarePen} />,
+      icon: <Icon of={Repeat2} />,
       disabled: !i.items.length && !i.prompts.length,
       onSelect: () => void toComposer(i),
     },

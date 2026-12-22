@@ -7,8 +7,8 @@ import {
   Film,
   Image,
   Pause,
-  Pencil,
   Play,
+  Repeat2,
   RotateCw,
   Square,
   X,
@@ -173,9 +173,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
     composerKind(job().kind)
       ? [
           {
-            label: "Edit in Composer",
+            label: "Recreate in Composer",
             description: ABOUT.toComposer,
-            icon: <Icon of={Pencil} />,
+            icon: <Icon of={Repeat2} />,
             onSelect: edit,
           },
         ]
