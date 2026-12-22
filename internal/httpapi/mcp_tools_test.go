@@ -243,7 +243,8 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var chatMade struct{ Items []struct{ Media store.Media } }
 	ok("search", `{"origins":["mcp"]}`, &chatMade)
-	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Origin != "mcp" }) {
+	// An upload has no model, and a brief item no caption.
+	if len(chatMade.Items) == 0 || slices.ContainsFunc(chatMade.Items, func(i struct{ Media store.Media }) bool { return i.Media.Model == "" || i.Media.MIME != "" }) {
 		t.Fatalf("search by origin: %+v", chatMade)
 	}
 	var runs, none struct{ Items []struct{ ID int64 } }

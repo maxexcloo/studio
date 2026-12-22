@@ -573,16 +573,21 @@ const maxRounds = 24
 const lastRound = "\nThis last step of your reply offers no tools: say what this reply's tool calls did, and call none."
 
 var instruction = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " Use generation tools only for what the user expressly requested. " +
-	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. Before queueing more than four results in one reply when the person didn't ask for that many, say how many you plan and ask them to confirm first. " +
+	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, say how many you plan and ask them to confirm first. " +
 	"A model, look, shape or exclusion they set holds for later requests until they change it. When they ask for something to hold for the rest of the chat, a number included, save it with standing_instructions. " +
 	"For several images, variations or a series, write a distinct prompt for each in one generate call's prompts, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
 	"Every prompt is new: never repeat or lightly reword a prompt from earlier in the chat or the same call unless the person asks for the same again. \"Again\" or \"more\" means the same idea in fresh wording and new details; \"the same prompt\" or Recreate means the earlier prompt word for word. " +
 	"Write each prompt as a finished, detailed prompt for the generation model, following its prompting guide when one is given, never just the person's words. " + prompts.Craft + " Leave negative_prompt out unless the person asks for one or the guide calls for it. " +
-	"For a larger or sharper image, pass size within the model's maxPixels from models, or upscale a finished result. " +
+	"For a larger or sharper image, pass size within the model's maxPixels from models, or upscale a finished result; otherwise leave size and resolution out and give the shape with aspect. " +
 	"Never say you made, queued or changed something unless a tool call in this reply did it; when asked to make something, call the tool. " +
-	"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Never claim a model no tool call used. " +
+	"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their starred results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
+	"When they ask you to learn from their ratings, search shows what they starred and hid: take what the starred results share and the hidden ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
 	"Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember stays in this conversation, which you keep; acknowledge it without calling a tool. " +
 	"A generation tool only queues the work: after calling it, say in one short sentence what you queued (\"I queued one picture of…\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
+
+// tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
+// conversation.
+const tasteHolds = " Once they ask you to go by their taste, it holds for the rest of the chat: read it again with taste when its result is no longer in view, and keep what they dislike out of every prompt, a drawn choice included. A later request for a new style, such as more realism or everyday scenes, changes the scene and treatment, never who or what they like to see."
 
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
 	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish
@@ -613,7 +618,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if err != nil {
 		return nil, err
 	}
-	system := radiance.ChatMessage{Role: "system", Content: own + instruction + varied + models + steering}
+	holds := ""
+	if s.Enabled("taste") {
+		holds = tasteHolds
+	}
+	system := radiance.ChatMessage{Role: "system", Content: own + instruction + holds + varied + models + steering}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content = own + noTools + steering

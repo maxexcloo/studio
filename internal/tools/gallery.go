@@ -17,6 +17,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -50,7 +51,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
-			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns items with signed links, the total that match, nextCursor when more match, and the saved view names."},
+			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, and the saved view names."},
 		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: plugin.Schema(
 			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
 			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
@@ -241,10 +242,27 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 		result["nextCursor"] = store.NextGalleryCursor(items[args.Limit-1], cursor, args.Limit, chronological)
 	}
 	for _, m := range items {
-		out = append(out, plugin.MediaLinks(m))
+		out = append(out, brief(m))
 	}
 	result["items"] = out
 	return result, nil
+}
+
+// brief is an item as a search lists it, with its links: enough to tell it from the others and to
+// see what made it. A page of whole items, each with its caption, tags and full prompt, fills a
+// model's context.
+func brief(m store.Media) map[string]any {
+	media := map[string]any{"id": m.ID, "kind": m.Kind, "width": m.Width, "height": m.Height, "title": m.Title, "verdict": m.Verdict,
+		"prompt": radiance.Truncate(m.Prompt, 240), "model": m.Model}
+	if len(m.Settings.LoRAs) > 0 {
+		media["loras"] = m.Settings.LoRAs
+	}
+	if m.Duration > 0 {
+		media["duration"] = m.Duration
+	}
+	item := plugin.MediaLinks(m)
+	item["media"] = media
+	return item
 }
 
 type galleryArgs struct {
