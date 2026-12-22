@@ -322,7 +322,10 @@ test("Performance runs a smoke test on each model chosen and lists the runs", as
   await dialog.getByText("Fixture Image", { exact: true }).click();
   await dialog.getByText("Fixture Video", { exact: true }).click();
   await dialog.getByRole("button", { name: "Run", exact: true }).click();
-  await expect(page.getByText(/Run\s[\d.]+\sm?s\s·\sSize/).first()).toBeVisible();
+  // The list rereads every 5 s while a test runs, so a result can take two reads to show.
+  await expect(page.getByText(/Run\s[\d.]+\sm?s\s·\sSize/).first()).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
 test("Models holds the default models, picked as the composer picks one @shared", async ({

@@ -412,7 +412,9 @@ test("An empty gallery names Radiance's gap and the page that fixes it @shared",
   await page.route("**/api/jobs?**", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/models", (route) => route.fulfill({ json: { data: [] } }));
   await open(page, "/images");
-  await expect(page.getByText(/Radiance has no models/)).toBeVisible();
-  await page.getByRole("link", { name: "Open Files", exact: true }).click();
+  // Videos mounts beside Images once the browser is idle, as empty and with the same words.
+  const images = page.getByRole("region", { name: "Images", exact: true });
+  await expect(images.getByText(/Radiance has no models/)).toBeVisible();
+  await images.getByRole("link", { name: "Open Files", exact: true }).click();
   await expect(page).toHaveURL(/\/library\/files$/);
 });

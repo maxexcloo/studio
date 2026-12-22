@@ -1,8 +1,7 @@
 import { expect, open, settled, test } from "./fixtures";
-import { tile } from "./helpers";
 import { messageBox } from "./helpers-chat";
 
-type Seen = { shift: number; empty: boolean };
+type Seen = { shift: number; moved: string[]; empty: boolean };
 
 test("Pages paint once as they load, with nothing moving and no empty gallery first @shared", async ({
   page,
@@ -11,11 +10,22 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
   // Held back, the event stream can't bring what other specs make meanwhile, which rightly moves tiles.
   await page.route(/\/api\/events/, () => {});
   await page.addInitScript(() => {
-    const seen: Seen = { shift: 0, empty: false };
+    const seen: Seen = { shift: 0, moved: [], empty: false };
     Object.assign(window, { seen });
     new PerformanceObserver((list) => {
-      for (const entry of list.getEntries())
-        seen.shift += (entry as unknown as { value: number }).value;
+      for (const entry of list.getEntries() as unknown as {
+        value: number;
+        sources: { node: Node | null }[];
+      }[]) {
+        seen.shift += entry.value;
+        // What moved, as its own tag, so a failure names it.
+        for (const { node } of entry.sources)
+          seen.moved.push(
+            node instanceof Element
+              ? (node.cloneNode(false) as Element).outerHTML.slice(0, 200)
+              : String(node?.nodeName),
+          );
+      }
     }).observe({ type: "layout-shift", buffered: true });
     new MutationObserver(() => {
       seen.empty ||= document.documentElement.textContent!.includes("No images yet");
@@ -25,7 +35,8 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
   const select = page.getByRole("button", { name: "Select", exact: true });
   const inputs = page.getByRole("group", { name: "Generation Inputs", exact: true });
   const pages = {
-    "/images": [select, tile(page, seeded.media[0]!)],
+    // Any tile: the seeded ones sit below the first screen once other specs have made enough.
+    "/images": [select, page.locator("a[data-id]:not([inert] *)").first()],
     "/videos": [select],
     "/create": [select, inputs],
     "/iterate": [inputs],
@@ -46,7 +57,7 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
           ),
         ),
     );
-    expect(seen.shift, `layout shift on ${path}`).toBeLessThan(0.001);
+    expect(seen.shift, `layout shift on ${path} by ${seen.moved.join(" ")}`).toBeLessThan(0.001);
     expect(seen.empty, `an empty gallery before ${path}'s`).toBe(false);
   }
 });
