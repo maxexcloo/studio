@@ -351,6 +351,17 @@ func TestGalleryDescribesInBackgroundAndFindsSimilar(t *testing.T) {
 	if listed := ids(t, f, fmt.Sprintf("/api/media?similar=%d", items[0])); !slices.Equal(listed, similar) {
 		t.Fatalf("the gallery lists Similar in its order: %v, want %v", listed, similar)
 	}
+	// An item with no vector yet lists nothing and says it is waiting, where a ranked one does not.
+	type waiting struct {
+		Items   []store.Media `json:"items"`
+		Pending bool          `json:"pending"`
+	}
+	if got := readJSON[waiting](t, request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d", items[3]), "", nil, 200)); !got.Pending || len(got.Items) != 0 {
+		t.Fatalf("an item without a vector is not pending: %+v", got)
+	}
+	if got := readJSON[waiting](t, request(t, f, "GET", fmt.Sprintf("/api/media?similar=%d&strictness=loose", items[0]), "", nil, 200)); got.Pending || len(got.Items) != 2 {
+		t.Fatalf("a ranked item is pending: %+v", got)
+	}
 
 	// Administrators hear what the pass has left once it stops.
 	until(t, events, func(ev event) bool {

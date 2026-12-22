@@ -80,19 +80,20 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 }
 
 // galleryQuery reads a listing's filter from its query, answering a bad one itself; empty is true
-// when similar finds nothing alike, which lists nothing rather than everything.
-func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int64, query url.Values) (f store.GalleryFilter, empty, ok bool) {
+// when similar finds nothing alike, which lists nothing rather than everything, and pending when
+// that is because its item has no vector yet.
+func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int64, query url.Values) (f store.GalleryFilter, empty, pending, ok bool) {
 	f, err := a.parseGallery(query)
 	if err != nil || f.Sort == "shuffle" && f.Seed == "" {
 		plugin.Problem(w, http.StatusBadRequest, "Invalid gallery filter; shuffle sort needs a seed")
-		return f, false, false
+		return f, false, false, false
 	}
 	// Each id keeps that item, in the order given, such as the media a comparison shows.
 	for _, raw := range query["id"] {
 		id, err := positive(raw)
 		if err != nil {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
-			return f, false, false
+			return f, false, false, false
 		}
 		f.IDs = append(f.IDs, id)
 	}
@@ -103,35 +104,35 @@ func (a API) galleryQuery(w http.ResponseWriter, ctx context.Context, owner int6
 		id, err := positive(v)
 		if err != nil {
 			plugin.Problem(w, http.StatusBadRequest, "Invalid item ID")
-			return f, false, false
+			return f, false, false, false
 		}
 		if _, err := a.DB.Media(ctx, owner, id); !lookup(w, err) {
-			return f, false, false
+			return f, false, false, false
 		}
 		strictness := cmp.Or(query.Get("strictness"), "similar")
 		if gallery.Strictness[strictness] == 0 {
 			plugin.Problem(w, http.StatusBadRequest, "Choose a strictness of close, similar or loose")
-			return f, false, false
+			return f, false, false, false
 		}
-		f.IDs, _, err = a.Gallery.Similar(ctx, owner, id, strictness)
+		f.IDs, pending, err = a.Gallery.Similar(ctx, owner, id, strictness)
 		if errors.Is(err, gallery.ErrOff) {
 			plugin.Problem(w, http.StatusConflict, "Similar needs a gallery embedding model")
-			return f, false, false
+			return f, false, false, false
 		}
 		if !lookup(w, err) {
-			return f, false, false
+			return f, false, false, false
 		}
 		if len(f.IDs) == 0 {
-			return f, true, true
+			return f, true, pending, true
 		}
 	}
-	return f, false, true
+	return f, false, false, true
 }
 
 func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	query := r.URL.Query()
 	owner := session.Account.ID
-	f, empty, ok := a.galleryQuery(w, r.Context(), owner, query)
+	f, empty, pending, ok := a.galleryQuery(w, r.Context(), owner, query)
 	if !ok {
 		return
 	}
@@ -144,7 +145,9 @@ func (a API) listMedia(w http.ResponseWriter, r *http.Request, session auth.Sess
 		// IDs answers ids=true: every match's ID, in no order, without the items.
 		IDs        []int64 `json:"ids,omitempty"`
 		NextCursor string  `json:"nextCursor,omitempty"`
-	}{Items: []store.Media{}}
+		// Pending means similar's item has no vector yet, so nothing is listed for now.
+		Pending bool `json:"pending,omitempty"`
+	}{Items: []store.Media{}, Pending: pending}
 	if empty {
 		plugin.JSON(w, http.StatusOK, result)
 		return

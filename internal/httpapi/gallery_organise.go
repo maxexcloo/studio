@@ -138,7 +138,7 @@ func (a API) selected(w http.ResponseWriter, r *http.Request, owner int64, s med
 		plugin.Problem(w, 400, "Invalid gallery filter")
 		return nil, false
 	}
-	f, empty, ok := a.galleryQuery(w, r.Context(), owner, query)
+	f, empty, _, ok := a.galleryQuery(w, r.Context(), owner, query)
 	if !ok {
 		return nil, false
 	}
