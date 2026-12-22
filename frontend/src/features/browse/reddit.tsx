@@ -240,6 +240,7 @@ export default function Reddit() {
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}
+      refreshing={loading().isFetching && !listing.isFetchingNextPage}
       selection={
         <SelectingBar
           count={selected()?.size ?? 0}

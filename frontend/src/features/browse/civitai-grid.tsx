@@ -7,13 +7,22 @@ import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
 import { flush, view } from "./civitai-options";
 import { scrollerOf } from "./frame";
-import { warm } from "./pending";
 
 const GAP = 8;
 /** The height of a band, the unit the grid virtualises. */
 const BAND = 400;
 /** Where each listing was left, so returning to it from Studio or another tab lands there. */
 const places = new Map<string, number>();
+
+const warmed = new Set<string>();
+/** Loads thumbnails ahead of the tiles that show them, each once, so scrolling lands on pictures. */
+function warm(thumbnails: (string | undefined)[]) {
+  for (const src of thumbnails) {
+    if (!src || warmed.has(src)) continue;
+    warmed.add(src);
+    new Image().src = src;
+  }
+}
 
 /**
  * A virtual masonry, one column wide as a feed: each tile joins the shortest lane, so a page joining

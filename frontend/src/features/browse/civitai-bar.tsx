@@ -106,22 +106,14 @@ const Several = (props: {
   value: string[];
   onChange: (v: string[]) => void;
 }) => (
-  <div role="group" aria-label={props.label} class="flex flex-wrap gap-2">
-    <For each={Object.keys(props.options)}>
-      {(key) => (
-        <ToggleChip
-          pressed={props.value.includes(key)}
-          onChange={(on) =>
-            props.onChange(
-              Object.keys(props.options).filter((k) => (k === key ? on : props.value.includes(k))),
-            )
-          }
-        >
-          {props.options[key]}
-        </ToggleChip>
-      )}
-    </For>
-  </div>
+  <Chips
+    label={props.label}
+    options={Object.values(props.options)}
+    value={props.value.map((v) => props.options[v] ?? v)}
+    onChange={(names) =>
+      props.onChange(Object.keys(props.options).filter((k) => names.includes(props.options[k]!)))
+    }
+  />
 );
 
 /** The base models to narrow to: this Studio's own at one tap, then each by name, found by a search. */
