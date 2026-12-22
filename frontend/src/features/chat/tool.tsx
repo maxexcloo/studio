@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Sparkles, SquarePen } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
@@ -223,36 +224,54 @@ export function Tools(props: {
     <For each={runs()} keyed={(run) => run.calls[0]!.id}>
       {(run) => (
         <Show when={run().calls.length > 1} fallback={one(() => run().calls[0]!)}>
-          <details class="group/run min-w-0">
-            <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm text-muted hover:text-foreground">
-              <Show
-                when={run().calls.every((call) => props.result(call.id) !== undefined)}
-                fallback={<Spinner />}
-              >
-                <Icon
-                  of={run().failed ? CircleAlert : Sparkles}
-                  class={["size-4 shrink-0", { "text-danger": run().failed }]}
-                />
-              </Show>
-              <span class="min-w-0 truncate">
-                {listed(run().calls[0]!.function.name)?.title ??
-                  toolTitle(run().calls[0]!.function.name)}
-              </span>
-              <span class="shrink-0 tabular-nums">×{run().calls.length}</span>
-              <Icon
-                of={ChevronDown}
-                class="size-4 shrink-0 transition-transform group-open/run:rotate-180"
-              />
-            </summary>
-            <div class="space-y-2 pt-2 pl-6">
-              <For each={run().calls} keyed={(call) => call.id}>
-                {one}
-              </For>
-            </div>
-          </details>
+          <Folded
+            title={
+              listed(run().calls[0]!.function.name)?.title ??
+              toolTitle(run().calls[0]!.function.name)
+            }
+            count={run().calls.length}
+            busy={run().calls.some((call) => props.result(call.id) === undefined)}
+            failed={run().failed}
+          >
+            <For each={run().calls} keyed={(call) => call.id}>
+              {one}
+            </For>
+          </Folded>
         </Show>
       )}
     </For>
+  );
+}
+
+/** Several calls of one tool as one quiet line with their count, which opens to each. */
+function Folded(props: {
+  title: string;
+  count: number;
+  busy: boolean;
+  failed: boolean;
+  children: JSX.Element;
+}) {
+  const [open, setOpen] = createSignal(false);
+  return (
+    <details class="group/run min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm text-muted hover:text-foreground">
+        <Show when={!props.busy} fallback={<Spinner />}>
+          <Icon
+            of={props.failed ? CircleAlert : Sparkles}
+            class={["size-4 shrink-0", { "text-danger": props.failed }]}
+          />
+        </Show>
+        <span class="min-w-0 truncate">{props.title}</span>
+        <span class="shrink-0 tabular-nums">×{props.count}</span>
+        <Icon
+          of={ChevronDown}
+          class="size-4 shrink-0 transition-transform group-open/run:rotate-180"
+        />
+      </summary>
+      <Show when={open()}>
+        <div class="space-y-2 pt-2 pl-6">{props.children}</div>
+      </Show>
+    </details>
   );
 }
 
