@@ -14,7 +14,10 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
+	"os"
+	"os/exec"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -29,6 +32,23 @@ const UploadTime = 15 * time.Minute
 
 var ErrMediaType = errors.New("Studio accepts images, videos and audio")
 
+// heic matches the brands of a HEIC photo, as phones and Macs save them.
+var heic = regexp.MustCompile("hei[cx]|mif1")
+
+// jpegFromHEIC rewrites a staged HEIC photo as an upright JPEG, which every browser shows.
+func jpegFromHEIC(ctx context.Context, file string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	target := file + ".jpg"
+	defer os.Remove(target)
+	// Without a stream chosen, ffmpeg joins the tiles a phone splits a photo into.
+	if err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file",
+		"-threads", "1", "-i", file, "-frames:v", "1", "-q:v", "2", "-f", "mjpeg", target).Run(); err != nil {
+		return fmt.Errorf("read HEIC photo: %w", err)
+	}
+	return os.Rename(target, file)
+}
+
 type readCloser struct {
 	io.Reader
 	io.Closer
@@ -42,6 +62,8 @@ func Upload(input io.ReadCloser, owner int64, filename string, from store.Origin
 	switch {
 	case len(head) > 12 && string(head[4:8]) == "ftyp" && strings.Contains(string(head[8:min(32, len(head))]), "avif"):
 		format = "image/avif"
+	case len(head) > 12 && string(head[4:8]) == "ftyp" && heic.Match(head[8:min(32, len(head))]):
+		format = "image/heic"
 	case len(head) > 4 && bytes.Equal(head[:4], []byte{0x1a, 0x45, 0xdf, 0xa3}):
 		format = "video/webm"
 	case len(head) > 12 && string(head[4:8]) == "ftyp" && string(head[8:12]) == "M4A ":

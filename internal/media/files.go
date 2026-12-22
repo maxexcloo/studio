@@ -140,6 +140,22 @@ func (f *Files) stage(ctx context.Context, dir string, index int, in Input) (sta
 	if size == 0 {
 		return item, errors.New("Empty generated media")
 	}
+	if item.record.MIME == "image/heic" {
+		if err := jpegFromHEIC(ctx, item.file); err != nil {
+			return item, err
+		}
+		converted, err := os.Open(item.file)
+		if err != nil {
+			return item, err
+		}
+		hash.Reset()
+		size, err = io.Copy(hash, converted)
+		converted.Close()
+		if err != nil {
+			return item, err
+		}
+		item.record.MIME = "image/jpeg"
+	}
 	keepAIMetadata(&item.record, item.file)
 	digest := hex.EncodeToString(hash.Sum(nil))
 	item.record.Path = filepath.Join(digest[:2], digest)
