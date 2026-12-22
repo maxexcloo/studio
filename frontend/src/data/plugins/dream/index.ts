@@ -1,4 +1,4 @@
-import { patch } from "../../cache/lists.ts";
+import { invalidate, patch } from "../../cache/lists.ts";
 import { upsertMedia } from "../../cache/media.ts";
 import { keys, queries } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
@@ -28,16 +28,16 @@ export default {
         ...(verdict || !status ? [dreamKeys.past] : []),
         ...(verdict ? [dreamKeys.likeRates] : []),
       ])
-        void client.invalidateQueries({ queryKey });
+        invalidate(client, { queryKey });
       // Keeping or withdrawing a verdict shows or hides its media, which no media event reports.
       for (const id of changed)
         client.fetchQuery({ ...queries.item(id), staleTime: 0 }).then(
           (item) => upsertMedia(client, item),
-          () => void client.invalidateQueries({ queryKey: keys.mediaLists }),
+          () => invalidate(client, { queryKey: keys.mediaLists }),
         );
     },
-    "dream.project": (_, client) => void client.invalidateQueries({ queryKey: dreamKeys.all }),
-    "dream.proposal": (_, client) => void client.invalidateQueries({ queryKey: dreamKeys.inbox }),
+    "dream.project": (_, client) => invalidate(client, { queryKey: dreamKeys.all }),
+    "dream.proposal": (_, client) => invalidate(client, { queryKey: dreamKeys.inbox }),
     "dream.quota": (payload, client) => {
       if ("allocation" in payload) {
         patch<DreamState>(client, dreamKeys.state, (state) => ({
@@ -55,7 +55,7 @@ export default {
     // with it; the worker sends its status alone.
     "dream.state": (change, client) => {
       patch<DreamState>(client, dreamKeys.state, (state) => ({ ...state, ...change }));
-      if ("effective" in change) void client.invalidateQueries({ queryKey: dreamKeys.count });
+      if ("effective" in change) invalidate(client, { queryKey: dreamKeys.count });
     },
   },
   id: "dream",

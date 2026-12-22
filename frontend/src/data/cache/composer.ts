@@ -4,6 +4,7 @@ import { type QueryClient } from "@tanstack/query-core";
 
 import { api } from "../../api/client.ts";
 import type { StudioEvent } from "../../api/types.gen.ts";
+import { invalidate } from "./lists.ts";
 import { infiniteQueryOptions, queryOptions } from "./options.ts";
 import { keys } from "./queries.ts";
 
@@ -47,17 +48,17 @@ export function applyComposerEvent(client: QueryClient, event: StudioEvent) {
   switch (event.type) {
     case "prompt.changed":
     case "prompt.removed":
-      void client.invalidateQueries({ queryKey: composerKeys.promptLists });
+      invalidate(client, { queryKey: composerKeys.promptLists });
       break;
     case "reference.saved":
-      void client.invalidateQueries({ queryKey: composerKeys.references });
+      invalidate(client, { queryKey: composerKeys.references });
       break;
     case "settings.work":
       client.setQueryData(composerKeys.work, event.payload.work);
       break;
     // A model starting to load changes its state in the model list.
     case "model.loading":
-      void client.invalidateQueries({ queryKey: keys.models });
+      invalidate(client, { queryKey: keys.models });
       break;
   }
 }

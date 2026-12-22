@@ -20,7 +20,7 @@ function refresh(client: QueryClient, held: Holds) {
     ) ?? [data as Comparison | undefined];
     return comparisons.some((each) => each?.variants?.some(held));
   };
-  void client.invalidateQueries({
+  invalidate(client, {
     predicate: (query) =>
       query.queryKey[0] === all[0] && query.queryKey[1] === all[1] && holds(query.state.data),
   });
@@ -51,7 +51,7 @@ const changed = (item: StoreMedia, client: QueryClient) => {
 export default {
   events: {
     "compare.changed": (_change, client) => {
-      invalidate(client, all);
+      invalidate(client, { queryKey: all });
       // The gallery counts how many of its items are compared.
       refreshSoon(client, keys.pageCountLists);
     },

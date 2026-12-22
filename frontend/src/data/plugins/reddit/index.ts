@@ -1,3 +1,4 @@
+import { invalidate } from "../../cache/lists.ts";
 // Reddit's own changes on any device: saved feeds and bookmarks. The keys are written out so these
 // handlers load without the queries.
 import type { StudioPlugin } from "../define.ts";
@@ -5,9 +6,9 @@ import type { StudioPlugin } from "../define.ts";
 export default {
   events: {
     "reddit.bookmark.changed": (_change, client) =>
-      void client.invalidateQueries({ queryKey: ["plugin", "reddit", "bookmarks"] }),
+      invalidate(client, { queryKey: ["plugin", "reddit", "bookmarks"] }),
     "reddit.feeds.changed": (_change, client) =>
-      void client.invalidateQueries({ queryKey: ["plugin", "reddit", "feeds"] }),
+      invalidate(client, { queryKey: ["plugin", "reddit", "feeds"] }),
   },
   id: "reddit",
 } satisfies StudioPlugin;
