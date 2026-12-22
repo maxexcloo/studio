@@ -4,7 +4,6 @@ import {
   Box,
   ChartColumn,
   ChartLine,
-  Compass,
   Cpu,
   Gauge,
   Info,
@@ -102,14 +101,6 @@ export const SECTIONS: Section[] = [
     icon: Users,
     accounts: true,
     view: lazy(() => import("./sections/accounts")),
-  },
-  {
-    id: "browse",
-    title: "Browse",
-    group: "Admin",
-    icon: Compass,
-    plugins: ["civitai", "reddit"],
-    view: of(configuration, (m) => m.Browse),
   },
   {
     id: "configuration",

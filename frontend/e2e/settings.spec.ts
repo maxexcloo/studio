@@ -8,7 +8,6 @@ const SECTIONS = [
   ["appearance", "Appearance"],
   ["models", "Models"],
   ["notifications", "Notifications"],
-  ["browse", "Browse"],
   ["configuration", "Configuration"],
   ["defaults", "Defaults"],
   ["model-policy", "Model Policy"],
@@ -44,7 +43,7 @@ test("Settings lists You and Admin and switches between sections @shared", async
   await nav.getByRole("link", { name: "Workers", exact: true }).click();
   await expect(title(page, "Workers")).toBeVisible();
   await open(page, "/settings/admin");
-  await expect(nav.locator("[aria-current]")).toHaveText("Browse");
+  await expect(nav.locator("[aria-current]")).toHaveText("Configuration");
 });
 
 test("On a phone, Settings' title picks its section, in its groups", async ({ page }) => {
