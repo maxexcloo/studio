@@ -16,6 +16,7 @@ import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen"
 import { bytes, count } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
+import { hasPlugin, useMe, useSignInInfo } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, ListFooter, RecordRow } from "../../../ui/group";
@@ -40,10 +41,14 @@ const usage = (o?: StoreOwnerStats) =>
     : "";
 
 /** The account actions that ask first. */
-const confirmations = (a: StoreAdminAccount, change: ReturnType<typeof useAdminChange>) => ({
+const confirmations = (
+  a: StoreAdminAccount,
+  change: ReturnType<typeof useAdminChange>,
+  items: number,
+) => ({
   gallery: {
     title: "Delete Gallery",
-    body: `Every image and video ${a.name} made is permanently deleted. The account stays.`,
+    body: `${count(items, "item")} ${a.name} made ${items === 1 ? "is" : "are"} permanently deleted. The account stays.`,
     run: () => change.mutate({ op: "gallery", id: a.id }),
   },
   delete: {
@@ -56,6 +61,18 @@ const confirmations = (a: StoreAdminAccount, change: ReturnType<typeof useAdminC
     body: `${a.name} can't sign in until you enable the account again. Their gallery stays.`,
     run: () => change.mutate({ op: "update", id: a.id, account: { disabled: true } }),
   },
+  role:
+    a.role === "administrator"
+      ? {
+          title: "Make User",
+          body: `${a.name} can no longer change Studio's settings or manage accounts.`,
+          run: () => change.mutate({ op: "update", id: a.id, account: { role: "user" } }),
+        }
+      : {
+          title: "Make Administrator",
+          body: `${a.name} can change Studio's settings and manage every account.`,
+          run: () => change.mutate({ op: "update", id: a.id, account: { role: "administrator" } }),
+        },
   taste: {
     title: "Reset Taste",
     body: `What Studio has learnt of ${a.name}'s taste is cleared.`,
@@ -69,14 +86,24 @@ export default function Users() {
   const admin = useAdmin();
   const change = useAdminChange();
   const owners = useOwners();
+  const me = useMe();
+  const signIn = useSignInInfo();
+  const stats = (id: number) => owners.data?.find((o) => o.accountId === id);
+  const items = (id: number) => (stats(id)?.images ?? 0) + (stats(id)?.videos ?? 0);
   const [dialog, setDialog] = createSignal<Dialog>();
+  const settings = (a: StoreAdminAccount) => ({
+    label: "Settings…",
+    icon: <Icon of={SlidersHorizontal} />,
+    onSelect: () => setDialog({ kind: "settings", account: a }),
+  });
   const groupName = (id: string | null) =>
     admin.data?.groups?.find((g) => g.id === id)?.name ?? "No Group";
   const close = () => setDialog(undefined);
   // Kept while its dialog closes.
   const shown = createMemo((prev?: Dialog) => dialog() ?? prev);
   const confirmation = (d: Dialog) =>
-    d.account && confirmations(d.account, change)[d.kind as keyof Confirmations];
+    d.account &&
+    confirmations(d.account, change, items(d.account.id))[d.kind as keyof Confirmations];
   return (
     <>
       <Group title={count(admin.data?.accounts?.length ?? 0, "User")}>
@@ -90,75 +117,87 @@ export default function Users() {
                 <>
                   {a.identity} ·{" "}
                   {a.role === "administrator" ? "Administrator" : groupName(a.groupId)}
-                  <Show when={usage(owners.data?.find((o) => o.accountId === a.id))}>
+                  <Show when={usage(stats(a.id))}>
                     {(line) => <span class="block truncate">{line()}</span>}
                   </Show>
                 </>
               }
-              menu={[
-                {
-                  label: "Group",
-                  icon: <Icon of={UsersIcon} />,
-                  items: sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => ({
-                    label: g.name,
-                    checked: a.groupId === g.id,
-                    onSelect: () =>
-                      change.mutate({ op: "update", id: a.id, account: { groupId: g.id } }),
-                  })),
-                },
-                {
-                  label: a.role === "administrator" ? "Make User" : "Make Administrator",
-                  icon: <Icon of={Shield} />,
-                  onSelect: () =>
-                    change.mutate({
-                      op: "update",
-                      id: a.id,
-                      account: { role: a.role === "administrator" ? "user" : "administrator" },
-                    }),
-                },
-                {
-                  label: "Rename…",
-                  icon: <Icon of={Pencil} />,
-                  onSelect: () => setDialog({ kind: "rename", account: a }),
-                },
-                {
-                  label: "Set Password…",
-                  icon: <Icon of={KeyRound} />,
-                  onSelect: () => setDialog({ kind: "password", account: a }),
-                },
-                {
-                  label: "Settings…",
-                  icon: <Icon of={SlidersHorizontal} />,
-                  onSelect: () => setDialog({ kind: "settings", account: a }),
-                },
-                {
-                  label: a.disabled ? "Enable" : "Disable",
-                  icon: <Icon of={a.disabled ? UserCheck : UserX} />,
-                  divider: true,
-                  onSelect: () =>
-                    a.disabled
-                      ? change.mutate({ op: "update", id: a.id, account: { disabled: false } })
-                      : setDialog({ kind: "disable", account: a }),
-                },
-                {
-                  label: "Reset Taste",
-                  icon: <Icon of={RotateCcw} />,
-                  onSelect: () => setDialog({ kind: "taste", account: a }),
-                },
-                {
-                  label: "Delete",
-                  icon: <Icon of={Trash2} />,
-                  danger: true,
-                  divider: true,
-                  onSelect: () => setDialog({ kind: "delete", account: a }),
-                },
-                {
-                  label: "Delete Gallery",
-                  icon: <Icon of={ImageOff} />,
-                  danger: true,
-                  onSelect: () => setDialog({ kind: "gallery", account: a }),
-                },
-              ]}
+              menu={
+                // Studio refuses changes to your own account here; You holds those.
+                a.id === me.data?.id
+                  ? [settings(a)]
+                  : [
+                      {
+                        label: "Group",
+                        icon: <Icon of={UsersIcon} />,
+                        items: sortedBy(admin.data?.groups ?? [], (g) => g.name).map((g) => ({
+                          label: g.name,
+                          checked: a.groupId === g.id,
+                          onSelect: () =>
+                            change.mutate({ op: "update", id: a.id, account: { groupId: g.id } }),
+                        })),
+                      },
+                      {
+                        label: a.role === "administrator" ? "Make User" : "Make Administrator",
+                        icon: <Icon of={Shield} />,
+                        onSelect: () => setDialog({ kind: "role", account: a }),
+                      },
+                      {
+                        label: "Rename…",
+                        icon: <Icon of={Pencil} />,
+                        onSelect: () => setDialog({ kind: "rename", account: a }),
+                      },
+                      ...(signIn.data?.mode === "local"
+                        ? [
+                            {
+                              label: "Set Password…",
+                              icon: <Icon of={KeyRound} />,
+                              onSelect: () => setDialog({ kind: "password", account: a }),
+                            },
+                          ]
+                        : []),
+                      settings(a),
+                      {
+                        label: a.disabled ? "Enable" : "Disable",
+                        icon: <Icon of={a.disabled ? UserCheck : UserX} />,
+                        divider: true,
+                        onSelect: () =>
+                          a.disabled
+                            ? change.mutate({
+                                op: "update",
+                                id: a.id,
+                                account: { disabled: false },
+                              })
+                            : setDialog({ kind: "disable", account: a }),
+                      },
+                      ...(hasPlugin(me, "taste")
+                        ? [
+                            {
+                              label: "Reset Taste",
+                              icon: <Icon of={RotateCcw} />,
+                              onSelect: () => setDialog({ kind: "taste", account: a }),
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Delete",
+                        icon: <Icon of={Trash2} />,
+                        danger: true,
+                        divider: true,
+                        onSelect: () => setDialog({ kind: "delete", account: a }),
+                      },
+                      ...(items(a.id)
+                        ? [
+                            {
+                              label: "Delete Gallery",
+                              icon: <Icon of={ImageOff} />,
+                              danger: true,
+                              onSelect: () => setDialog({ kind: "gallery", account: a }),
+                            },
+                          ]
+                        : []),
+                    ]
+              }
             />
           )}
         </For>
