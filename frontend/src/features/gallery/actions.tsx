@@ -68,6 +68,8 @@ export function useItemActions(options: Options = {}) {
 
   const every = (m: StoreMedia): ItemAction[] => {
     const share = shareOne(m);
+    // Revoke Links is destructive, so it leaves the copies for Delete's group.
+    const { copies, revoke } = copy(m);
     return divide([
       {
         id: "animate",
@@ -116,6 +118,7 @@ export function useItemActions(options: Options = {}) {
         label: m.verdict === "star" ? "Undo Like" : "Like",
         icon: icon(LIKE),
         hint: options.keys ? keyHint(RATING_KEYS.like) : undefined,
+        disabled: rating.held(m),
         onSelect: () => star(m),
       },
       {
@@ -124,6 +127,7 @@ export function useItemActions(options: Options = {}) {
         label: m.verdict === "hide" ? "Undo Dislike" : "Dislike",
         icon: icon(DISLIKE),
         hint: options.keys ? keyHint(RATING_KEYS.dislike) : undefined,
+        disabled: rating.held(m),
         onSelect: () => hide(m),
       },
       {
@@ -154,7 +158,7 @@ export function useItemActions(options: Options = {}) {
           return menus.discover(m);
         },
       },
-      ...copy(m).map((c) => ({ ...c, group: "share" as const })),
+      ...copies.map((c) => ({ ...c, group: "share" as const })),
       {
         id: "download",
         group: "share",
@@ -203,6 +207,7 @@ export function useItemActions(options: Options = {}) {
         danger: true,
         onSelect: () => remove(m),
       },
+      ...(revoke ? [{ ...revoke, group: "delete" as const }] : []),
     ]);
   };
 
@@ -225,6 +230,7 @@ export function useItemActions(options: Options = {}) {
     context,
     star,
     hide,
+    held: rating.held,
     remove,
     again: jobs.again,
     rerun: jobs.rerun,

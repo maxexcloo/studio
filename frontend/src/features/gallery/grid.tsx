@@ -348,6 +348,7 @@ export function Grid(props: GridProps) {
               selected={selection(props.kind).has(t().item.id)}
               eager={t().box.top < fold}
               upscale={upscaling().get(t().item.id)}
+              held={actions.held(t().item)}
               badge={differs().get(t().item.id)?.badge}
               onStar={actions.star}
               onHide={actions.hide}

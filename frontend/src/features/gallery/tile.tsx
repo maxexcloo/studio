@@ -72,6 +72,8 @@ export function Tile(props: {
   eager: boolean;
   /** Its upscale while queued or running. */
   upscale?: StoreJob;
+  /** An edit is making a new version of it, so its ratings wait. */
+  held: boolean;
   /** On a phone, what sets it apart from its run (`badgeOf`). */
   badge?: string;
   onStar: (m: StoreMedia) => void;
@@ -217,6 +219,7 @@ export function Tile(props: {
         when={
           !props.selecting &&
           !props.upscale &&
+          !props.held &&
           // A phone shows only a given verdict.
           (desktop() ? near() || props.item.verdict : props.item.verdict !== "neutral")
         }

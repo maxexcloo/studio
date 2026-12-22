@@ -11,12 +11,14 @@ import {
   cachedVersions,
   marksMutation,
   queries,
+  queueStatuses,
   reportMutation,
   verdictMutation,
   type MediaFilter,
 } from "../data/core";
 import { queryClient, useRollback } from "./client";
 import { onEvent } from "./events";
+import { useQueueJobs } from "./jobs";
 import { sendUpload } from "./uploads";
 
 export function useMediaList(filter: () => MediaFilter) {
@@ -164,11 +166,23 @@ export const useShowUpscale = () =>
 export function useRating() {
   const verdict = useVerdict(),
     report = useReportMutation();
+  // Ratings wait while an edit makes a new version of the item; other jobs make items of their own.
+  const edited = useQueueJobs((list) =>
+    list
+      .filter((j) => j.action === "edit" && queueStatuses.slice(0, 3).includes(j.status))
+      .map((j) => j.parentId),
+  );
+  const held = (m: StoreMedia) => edited.isSuccess && edited.data.includes(m.id);
   return {
-    star: (m: StoreMedia) =>
-      verdict.mutate({ id: m.id, verdict: m.verdict === "star" ? "neutral" : "star" }),
-    hide: (m: StoreMedia) =>
-      verdict.mutate({ id: m.id, verdict: m.verdict === "hide" ? "neutral" : "hide" }),
+    held,
+    star: (m: StoreMedia) => {
+      if (!held(m))
+        verdict.mutate({ id: m.id, verdict: m.verdict === "star" ? "neutral" : "star" });
+    },
+    hide: (m: StoreMedia) => {
+      if (!held(m))
+        verdict.mutate({ id: m.id, verdict: m.verdict === "hide" ? "neutral" : "hide" });
+    },
     report: (m: StoreMedia, issue: string) => report.mutate({ id: m.id, issue }),
   };
 }
