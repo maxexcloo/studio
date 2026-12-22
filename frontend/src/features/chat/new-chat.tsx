@@ -1,5 +1,6 @@
 import { MessageSquarePlus } from "lucide";
 
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { useOpenChat } from "./rows";
@@ -8,7 +9,13 @@ import { useOpenChat } from "./rows";
 export function NewChat(props: { class?: string }) {
   const openChat = useOpenChat();
   return (
-    <Button variant="ghost" label="New Chat" class={props.class} onClick={() => openChat("new")}>
+    <Button
+      variant="ghost"
+      label="New Chat"
+      keys={SHORTCUTS.Chat.newChat.keys}
+      class={props.class}
+      onClick={() => openChat("new")}
+    >
       <Icon of={MessageSquarePlus} />
     </Button>
   );

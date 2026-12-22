@@ -194,6 +194,7 @@ export function Grid(props: {
                 <button
                   type="button"
                   aria-label={`Preview ${m().title || `Picture ${m().id}`}`}
+                  title={`Preview ${m().title || `Picture ${m().id}`}`}
                   onClick={() => props.onPreview!(m())}
                   class="absolute right-0 bottom-0 z-1 grid cursor-pointer place-items-end p-(--tile-inset) text-on-media outline-none pointer-coarse:size-11 [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-focus"
                 >

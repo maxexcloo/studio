@@ -13,8 +13,28 @@ export const RATING_KEYS = {
   undo: "z",
   upscale: "u",
 } as const;
+const mac = navigator.platform.startsWith("Mac");
+const NAMES: Record<string, string> = {
+  " ": "Space",
+  Alt: mac ? "⌥" : "Alt",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  Escape: "Esc",
+  Mod: mac ? "⌘" : "Ctrl",
+};
+/** A key combination as its caps read, such as Ctrl+Enter. */
+export const keyName = (key: string) =>
+  key
+    .split("+")
+    .map((part) => NAMES[part] ?? (part.length === 1 ? part.toUpperCase() : part))
+    .join("+");
+/** A control's name with the first of its shortcut's keys, for its tooltip; the name alone without a keyboard. */
+export const withKeys = (label: string, keys?: string) =>
+  keys && !touchOnly ? `${label} (${keyName(keys.split(/(?<=\S) or /)[0]!)})` : label;
 /** A menu row's key hint, left off where there is no keyboard to press it. */
-export const keyHint = (key: string) => (touchOnly ? undefined : key.toUpperCase());
+export const keyHint = (key: string) => (touchOnly ? undefined : keyName(key));
 
 type Key = { keys: string; label: string };
 /** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */

@@ -35,5 +35,41 @@ export default {
         };
       },
     },
+    // A button showing only an icon says nothing until hovered or read out, so it needs a name:
+    // `label` on Button (its accessible name and tooltip), or `aria-label` and `title` on a raw one.
+    "icon-button-name": {
+      create(context) {
+        const blank = (c) => c.type === "JSXText" && !c.value.trim();
+        // An icon, or a choice between icons: `<Show>` around them or a conditional of them.
+        const icon = (c) =>
+          !!c &&
+          ((c.type === "JSXElement" &&
+            (c.openingElement.name.name === "Icon" ||
+              (["Show", "span"].includes(c.openingElement.name.name) &&
+                c.children.filter((x) => !blank(x)).every(icon)))) ||
+            (c.type === "JSXExpressionContainer" && icon(c.expression)) ||
+            (c.type === "ConditionalExpression" && icon(c.consequent) && icon(c.alternate)) ||
+            (c.type === "LogicalExpression" && icon(c.right)));
+        return {
+          JSXElement(node) {
+            const open = node.openingElement;
+            const tag = open.name.type === "JSXIdentifier" && open.name.name;
+            if (tag !== "Button" && tag !== "button") return;
+            const shown = node.children.filter((c) => !blank(c));
+            if (!shown.length || !shown.every(icon)) return;
+            const has = (name) =>
+              open.attributes.some((a) => a.type === "JSXAttribute" && a.name.name === name);
+            if (tag === "Button" ? has("label") : has("aria-label") && has("title")) return;
+            context.report({
+              node: open,
+              message:
+                tag === "Button"
+                  ? "An icon-only Button needs `label`, its name and tooltip."
+                  : "An icon-only button needs `aria-label` and `title`.",
+            });
+          },
+        };
+      },
+    },
   },
 };

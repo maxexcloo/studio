@@ -2,6 +2,7 @@ import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -18,6 +19,13 @@ const NAMED = [
   ["Recreate", "recreate", RefreshCw, "recreate"],
   ["Upscale", "upscale", Maximize2, undefined],
 ] as const;
+/** The keys that press the bar's actions, which their tooltips name. */
+const KEYS: Record<string, string> = {
+  dislike: SHORTCUTS.Viewer.dislike.keys,
+  edit: SHORTCUTS.Viewer.edit.keys,
+  like: SHORTCUTS.Viewer.like.keys,
+  upscale: SHORTCUTS.Viewer.upscale.keys,
+};
 // These stay beside the create menus; ⋯ holds the rest by name.
 const BAR = ["dislike", "like"];
 
@@ -58,6 +66,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
                 {...p}
                 data-menu={key}
                 label={writing(key) ?? label}
+                keys={KEYS[key]}
                 icon={writing(key) ? <Spinner /> : <Icon of={icon} />}
                 menu
               />
@@ -92,6 +101,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
         fallback={
           <ActionButton
             label={label()}
+            keys={KEYS[id]}
             on={verdict ? given() : undefined}
             disabled={a().disabled}
             title={verdict && a().disabled ? "Waiting for the new version" : undefined}
@@ -113,7 +123,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
           placement="top-end"
           items={a().items!}
           trigger={(p) => (
-            <ActionButton {...p} label={label()}>
+            <ActionButton {...p} label={label()} keys={KEYS[id]}>
               {a().icon}
             </ActionButton>
           )}

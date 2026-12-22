@@ -62,7 +62,8 @@
     "solid/prefer-for": "warn",
     "solid/reactivity": "warn",
     "solid/self-closing-comp": "warn",
-    "solid/style-prop": "warn"
+    "solid/style-prop": "warn",
+    "studio/icon-button-name": "error"
   },
   "overrides": [
     {

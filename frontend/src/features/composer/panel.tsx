@@ -3,6 +3,7 @@ import { ArrowUp, AudioLines, Check, Film, Image } from "lucide";
 import { createEffect, onCleanup, Show } from "solid-js";
 
 import { useFirstFrame } from "../../lib/reveal";
+import { keyName } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -16,7 +17,6 @@ import { TextArea } from "../../ui/text-field";
 import { GALLERIES } from "../gallery/state";
 import { iterating, leaveModes } from "../iterate/trail";
 import { WriterChip } from "../iterate/writer";
-import { keyName } from "../shell/shortcut-keys";
 import { AssistantChip } from "./assistant";
 import { Instructions, VoiceChip } from "./audio";
 import { CompareChip } from "./compare-chip";

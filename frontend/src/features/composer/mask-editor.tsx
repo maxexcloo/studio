@@ -14,6 +14,7 @@ import {
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { fileUrl } from "../../api/media";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -433,6 +434,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           variant="ghost"
           size="sm"
           label="Reset View"
+          keys={SHORTCUTS["Mask Editor"].reset.keys}
           disabled={view().k === 1}
           onClick={resetView}
         >
@@ -442,6 +444,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           variant="ghost"
           size="sm"
           label="Undo"
+          keys={SHORTCUTS["Mask Editor"].undo.keys}
           disabled={selecting()}
           onClick={() => step(undo, redo)}
         >
@@ -451,12 +454,20 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
           variant="ghost"
           size="sm"
           label="Redo"
+          keys={SHORTCUTS["Mask Editor"].redo.keys}
           disabled={selecting()}
           onClick={() => step(redo, undo)}
         >
           <Icon of={Redo2} />
         </Button>
-        <Button variant="ghost" size="sm" label="Clear" disabled={selecting()} onClick={clear}>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="Clear"
+          keys={SHORTCUTS["Mask Editor"].clear.keys}
+          disabled={selecting()}
+          onClick={clear}
+        >
           <Icon of={Trash2} />
         </Button>
       </div>
