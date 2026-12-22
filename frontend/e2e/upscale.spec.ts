@@ -141,12 +141,12 @@ test("A clip's Upscale menu offers only the sizes and upscalers that fit it", as
   await expect(menu.getByRole("menuitem", { name: "Fixture ImageSR", exact: true })).toHaveCount(0);
 });
 
-test("Choose Models… upscales an item once on each model ticked", async ({ page, request }) => {
+test("Choose… upscales an item once on each model ticked", async ({ page, request }) => {
   const [image] = (await generate(request, { prompt: unique("A pier upscaled twice at once") }))
     .results;
   await open(page, `/images/${image}`);
   await viewerReady(page);
-  await pickInMenu(page, "Choose Models…");
+  await pickInMenu(page, "Choose…");
   const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
   const upscale = dialog.getByRole("button", { name: "Upscale", exact: true });
   await expect(upscale).toBeDisabled();

@@ -326,7 +326,7 @@ export function useItemJobs(options: Options) {
 /**
  * An action that runs an item again on its own model: as it is while that model can run, else a
  * list of the models of its kind that can, its family first, and greyed when there are none.
- * `pick` always lists the others, under Original Model, then Choose Models… to run several.
+ * `pick` always lists the others, under Original Model, then Choose… to run several.
  */
 function useRerun() {
   const local = useModels(),

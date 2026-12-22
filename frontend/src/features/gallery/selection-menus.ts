@@ -91,7 +91,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   const base = applied(sel, sel.actions.menus.recreate, () => false);
   const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
   // Run Again's models apply to each item, Original Model running each on its own; an item made on
-  // the model picked has it as its Original Model. Choose Models… runs the models ticked from the
+  // the model picked has it as its Original Model. Choose… runs the models ticked from the
   // first item's list the same way.
   const runAgain = base.find((i) => i.label === "Run Again");
   const onModel = (label: string) => () => {
@@ -106,7 +106,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   };
   const row = (i: MenuItem): MenuItem =>
     i.onSelect && !i.disabled ? { ...i, onSelect: onModel(i.label) } : i;
-  const models = runAgain?.items?.filter((i) => i.label !== "Choose Models…").map(row) ?? [];
+  const models = runAgain?.items?.filter((i) => i.label !== "Choose…").map(row) ?? [];
   const runnable = sel.picked.some((m) => m.prompt);
   return [
     runAgain?.items
@@ -114,7 +114,7 @@ export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
           ...runAgain,
           disabled: !runnable,
           items: runAgain.items.map((i) =>
-            i.label === "Choose Models…" ? { ...i, ...chooseModels("Run", models) } : row(i),
+            i.label === "Choose…" ? { ...i, ...chooseModels("Run", models) } : row(i),
           ),
         }
       : {
