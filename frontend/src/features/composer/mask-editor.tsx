@@ -8,6 +8,8 @@ import {
   Trash2,
   Undo2,
   WandSparkles,
+  ZoomIn,
+  ZoomOut,
 } from "lucide";
 import { createSignal, onCleanup, onSettled, Show } from "solid-js";
 
@@ -39,8 +41,8 @@ export type MaskEditor = { busy: () => boolean; take: () => string };
 
 /**
  * A canvas over the picture: Select Subject when Radiance has a mask model, Paint (B) and Erase (E)
- * with a brush ([ and ] size it), Hand (H) to pan and pinch or wheel to zoom, Reset View (0),
- * Invert, Undo and Redo (Mod+Z, Mod+Shift+Z or Mod+Y) and Clear (Delete).
+ * with a brush ([ and ] size it), Hand (H) to pan and pinch, wheel or Zoom Out and Zoom In to zoom,
+ * Reset View (0), Invert, Undo and Redo (Mod+Z, Mod+Shift+Z or Mod+Y) and Clear (Delete).
  */
 export function Editor(props: { id: number; ref: (editor: MaskEditor) => void }) {
   const src = () => fileUrl({ id: props.id });
@@ -64,6 +66,8 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         r = next / v.k;
       return { k: next, x: cx - (cx - v.x) * r, y: cy - (cy - v.y) * r };
     });
+  // The buttons zoom about the middle of the frame.
+  const zoomBy = (k: number) => zoom(k, frame.clientWidth / 2, frame.clientHeight / 2);
   // A ring the brush's size follows the mouse, so its reach shows before a stroke.
   const [ring, setRing] = createSignal<{ x: number; y: number }>();
   const [brush, setBrush] = createSignal(48);
@@ -355,11 +359,32 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         <Button variant="ghost" size="sm" label="Invert" disabled={selecting()} onClick={invert}>
           <Icon of={FlipHorizontal2} />
         </Button>
+        <span class="ml-auto" />
+        {/* A phone pinches, and its row has no room for more. */}
+        <Show when={desktop()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Zoom Out"
+            disabled={view().k === 1}
+            onClick={() => zoomBy(1 / 1.5)}
+          >
+            <Icon of={ZoomOut} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Zoom In"
+            disabled={view().k === 8}
+            onClick={() => zoomBy(1.5)}
+          >
+            <Icon of={ZoomIn} />
+          </Button>
+        </Show>
         <Button
           variant="ghost"
           size="sm"
           label="Reset View"
-          class="ml-auto"
           disabled={view().k === 1}
           onClick={resetView}
         >
