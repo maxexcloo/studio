@@ -238,7 +238,7 @@ export function Results(props: {
             class="py-6"
             action={
               <Button variant="secondary" onClick={() => void list.fetchNextPage()}>
-                Retry
+                Try Again
               </Button>
             }
           >

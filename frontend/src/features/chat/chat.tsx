@@ -92,7 +92,7 @@ function Open() {
                 reset();
               }}
             >
-              Retry
+              Try Again
             </Button>
           }
         >
