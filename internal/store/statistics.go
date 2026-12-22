@@ -149,8 +149,8 @@ type AccountStats struct {
 	Model string `json:"model,omitempty"`
 }
 
-// Stats totals what the account's jobs made, by days offset minutes east of UTC.
-func (s *Store) Stats(ctx context.Context, account int64, offset int) (AccountStats, error) {
+// Stats totals what the account's jobs made, by days in zone.
+func (s *Store) Stats(ctx context.Context, account int64, zone *time.Location) (AccountStats, error) {
 	var out AccountStats
 	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(kind='upscale'),0),
 	  coalesce(sum(CASE WHEN updated_at>started_at THEN updated_at-started_at ELSE 0 END),0)
@@ -163,9 +163,16 @@ func (s *Store) Stats(ctx context.Context, account int64, offset int) (AccountSt
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return out, err
 	}
-	rows, err := s.read.QueryContext(ctx, `SELECT date(m.created_at/1000+?*60,'unixepoch'),sum(m.kind='audio'),sum(m.kind='image'),
-	  sum(m.kind='video'),sum(CASE WHEN m.kind='image' THEN coalesce(m.width*m.height,0) ELSE 0 END)
-	  FROM media m JOIN jobs j ON j.id=m.job_id WHERE j.account_id=? GROUP BY 1 ORDER BY 1`, offset, account)
+	var first, end sql.NullInt64
+	err = s.read.QueryRowContext(ctx, `SELECT min(m.created_at),max(m.created_at) FROM media m JOIN jobs j ON j.id=m.job_id
+	  WHERE j.account_id=? AND m.created_at>0`, account).Scan(&first, &end)
+	if err != nil {
+		return out, err
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT date((m.created_at+`+zoneOffset(zone, "m.created_at", first, end)+`)/1000,'unixepoch'),
+	  sum(m.kind='audio'),sum(m.kind='image'),sum(m.kind='video'),
+	  sum(CASE WHEN m.kind='image' THEN coalesce(m.width*m.height,0) ELSE 0 END)
+	  FROM media m JOIN jobs j ON j.id=m.job_id WHERE j.account_id=? GROUP BY 1 ORDER BY 1`, account)
 	if err != nil {
 		return out, err
 	}
@@ -198,7 +205,8 @@ func (s *Store) Stats(ctx context.Context, account int64, offset int) (AccountSt
 		}
 		out.LongestStreak, last = max(out.LongestStreak, run), date
 	}
-	today := time.Now().UTC().Add(time.Duration(offset) * time.Minute).Truncate(24 * time.Hour)
+	now := time.Now().In(zone)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	if today.Sub(last) <= 24*time.Hour {
 		out.Streak = run
 	}

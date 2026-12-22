@@ -1350,7 +1350,7 @@ export interface StudioRoutes {
   };
   "GET /api/stats": {
     params: Record<string, never>;
-    query: { "offset"?: string; };
+    query: { "timeZone"?: string; };
     headers: Record<string, never>;
     request: void;
     response: StoreAccountStats;
