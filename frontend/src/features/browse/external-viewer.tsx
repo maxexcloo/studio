@@ -1,15 +1,14 @@
 import { Portal, type JSX } from "@solidjs/web";
 import { Info, X } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { PANEL } from "../viewer/chrome";
@@ -42,16 +41,10 @@ export type ExternalItem = {
 export type ExternalAction = {
   label: string;
   icon: JSX.Element;
-  /** Runs the action, unless it opens `items` as a menu. */
-  run?: () => unknown;
-  items?: () => MenuItem[];
-  /** Runs as its menu is about to open. */
-  onOpen?: () => void;
+  run: () => unknown;
   busy?: boolean;
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
-  /** Actions in a row with the same group sit together; `create` names its own where there's room. */
-  group?: string;
 };
 
 const typing = (t: EventTarget | null) =>
@@ -67,7 +60,14 @@ const layerAbove = (viewer: HTMLElement | undefined) =>
 
 const slide = (m: ExternalItem): SlideData =>
   m.kind === "video"
-    ? { type: "video", src: m.url, msrc: m.thumbnail, width: 1600, height: 900, alt: m.title }
+    ? {
+        type: "video",
+        src: m.url,
+        msrc: m.thumbnail,
+        width: m.width || 1600,
+        height: m.height || 900,
+        alt: m.title,
+      }
     : {
         src: m.url,
         msrc: m.thumbnail,
@@ -75,54 +75,6 @@ const slide = (m: ExternalItem): SlideData =>
         height: m.height ?? 0,
         alt: m.title,
       };
-
-/** One action of the bar: named in the create group, else an icon; a menu where it has rows. */
-function Action(props: { action: ExternalAction }) {
-  const named = () => props.action.group === "create";
-  const button = (p: object) => (
-    <Show
-      when={named()}
-      fallback={
-        <ActionButton
-          {...p}
-          label={props.action.label}
-          on={props.action.on}
-          class="aria-pressed:bg-on-media/15"
-          disabled={props.action.busy}
-        >
-          {props.action.icon}
-        </ActionButton>
-      }
-    >
-      <NamedAction
-        {...p}
-        label={props.action.label}
-        icon={props.action.icon}
-        menu={!!props.action.items}
-        disabled={props.action.busy}
-      />
-    </Show>
-  );
-  return (
-    <Show when={props.action.items} fallback={button({ onClick: () => props.action.run?.() })}>
-      {(items) => (
-        <span
-          class="contents"
-          onPointerOver={() => props.action.onOpen?.()}
-          onFocusIn={() => props.action.onOpen?.()}
-          onClick={() => props.action.onOpen?.()}
-        >
-          <Menu
-            label={props.action.label}
-            placement={named() ? "top-start" : "top-end"}
-            items={items()}
-            trigger={button}
-          />
-        </span>
-      )}
-    </Show>
-  );
-}
 
 /**
  * The viewer for media from an outside source, as Studio's own: the media between two solid bars,
@@ -132,7 +84,8 @@ function Action(props: { action: ExternalAction }) {
 export function ExternalViewer(props: {
   items: ExternalItem[];
   start: number;
-  actions: (index: number) => ExternalAction[];
+  /** The bar's actions for the item at `index`; `details` shows its Details. */
+  actions: (index: number, details: () => void) => ExternalAction[];
   details?: (index: number) => JSX.Element;
   /** Called with the index shown as it changes, so the caller can load more at the end. */
   onChange?: (index: number) => void;
@@ -147,15 +100,9 @@ export function ExternalViewer(props: {
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
   const item = () => props.items[index()];
-  const actions = () => props.actions(index());
-  const groups = createMemo(() =>
-    actions().reduce<ExternalAction[][]>((all, a) => {
-      const last = all.at(-1);
-      if (last && last[0]!.group === a.group) last.push(a);
-      else all.push([a]);
-      return all;
-    }, []),
-  );
+  // An action shows Details; it never puts them away.
+  const openDetails = () => void (untrack(panel) || showDetails());
+  const actions = () => props.actions(index(), openDetails);
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -383,21 +330,21 @@ export function ExternalViewer(props: {
             class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
-            {/* As the gallery viewer's bar: the create menus by name, then the rest as icons, by group. */}
-            <div class={["flex w-full py-1", desktop() ? "px-14" : "px-1"]}>
-              <div class="@container flex min-w-0 flex-1 justify-center">
-                <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
-                  <For each={groups()} keyed={false}>
-                    {(group) => (
-                      <div class="flex flex-wrap items-center justify-center gap-0.5">
-                        <For each={group()} keyed={false}>
-                          {(a) => <Action action={a()} />}
-                        </For>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </div>
+            {/* Its own short row, as these aren't Studio's items until imported. */}
+            <div role="toolbar" class="flex items-center justify-center gap-0.5 px-1 py-1">
+              <For each={actions()} keyed={(a) => a.label}>
+                {(a) => (
+                  <ActionButton
+                    label={a().label}
+                    on={a().on}
+                    class="aria-pressed:bg-on-media/15"
+                    disabled={a().busy}
+                    onClick={() => a().run()}
+                  >
+                    {a().icon}
+                  </ActionButton>
+                )}
+              </For>
             </div>
           </div>
           <Show when={panel()}>

@@ -70,10 +70,10 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
         .feeds()
         .toSorted((a, b) => a.name.localeCompare(b.name))
         .map((f) => {
-          const subs = f.user ? [] : (f.subreddits ?? []);
-          const whole = row(feedPlace(f), f.name, f.user ? User : Layers, subs.length);
-          if (subs.length < 2) return whole;
-          // A feed of several opens whole, or one subreddit at a time.
+          const whole = row(feedPlace(f), f.name, f.user ? User : Layers, f.subreddits?.length);
+          if (f.user) return whole;
+          const subs = f.subreddits ?? [];
+          // A feed opens whole or one subreddit at a time, and is edited from here too.
           return {
             label: f.name,
             icon: whole.icon,
@@ -81,6 +81,10 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
             checked: whole.checked,
             items: [
               { ...whole, label: "Open Feed", icon: undefined, hint: undefined },
+              {
+                label: "Edit Feed…",
+                onSelect: () => setAsking({ feed: { id: f.id, name: f.name, subreddits: subs } }),
+              },
               ...subs.toSorted().map((name, i) => ({
                 ...row(`/r/${name}`, `r/${name}`, Rss),
                 icon: undefined,

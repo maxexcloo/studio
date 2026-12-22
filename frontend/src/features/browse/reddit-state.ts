@@ -114,6 +114,9 @@ export function openText(text: string, redlib?: string, everywhere = false) {
   }
 }
 
+/** The post read in its sheet, at its comments when asked for them. */
+export const [reading, setReading] = createSignal<{ post: RedditPost; comments?: boolean }>();
+
 /** Gallery items made from posts during this visit, by post and place in it, ahead of the next listing. */
 const [fresh, setFresh] = createSignal<ReadonlyMap<string, number>>(new Map());
 export const imported = (p: RedditPost, index: number) =>

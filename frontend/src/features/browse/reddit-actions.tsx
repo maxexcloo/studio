@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   Link,
   ListPlus,
+  MessageSquare,
   Rss,
   User,
   WandSparkles,
@@ -15,9 +16,9 @@ import { createMemo, createSignal, flush } from "solid-js";
 
 import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
-import type { RedditBookmark, RedditPost } from "../../data/plugins/reddit/queries";
+import type { RedditBookmark, RedditFeed, RedditPost } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
-import { count } from "../../lib/format";
+import { compact, count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import {
   importRedditMedia,
@@ -38,7 +39,7 @@ import { draft, switchKind, updateDraft } from "../composer/draft";
 import { GALLERIES, narrow } from "../gallery/state";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
-import { imported, noteImported, open } from "./reddit-state";
+import { imported, noteImported, open, setReading } from "./reddit-state";
 import { memberPath, postPath, redditUrl, type Member } from "./redlib";
 import { USES, useImported, type Use } from "./use";
 
@@ -233,6 +234,19 @@ export function useReddit() {
       },
     ];
   };
+  /** Asks a feed's new name. */
+  const renameFeed = (feed: RedditFeed) =>
+    askText({
+      title: "Rename Feed",
+      label: "Name",
+      action: "Save",
+      initial: feed.name,
+      refuse: (name) =>
+        feeds().some((f) => f.id !== feed.id && f.name.toLowerCase() === name.toLowerCase())
+          ? "A feed already uses this name"
+          : undefined,
+      run: (name) => void saveFeeds(feeds().map((f) => (f.id === feed.id ? { ...f, name } : f))),
+    });
   /** Asks a new collection's name, then saves the posts in it. */
   const newCollection = (posts: RedditPost[]) =>
     askText({
@@ -283,6 +297,12 @@ export function useReddit() {
           ]
         : []),
       ...group([
+        {
+          label: "Comments",
+          icon: icon(MessageSquare),
+          hint: p.comments ? compact(p.comments) : undefined,
+          onSelect: () => setReading({ post: p, comments: true }),
+        },
         {
           label: "Open on Reddit",
           icon: icon(ExternalLink),
@@ -366,6 +386,7 @@ export function useReddit() {
     openRun,
     redlib: () => site.data?.redlibUrl,
     remove,
+    renameFeed,
     saved,
     saveFeeds,
     take,

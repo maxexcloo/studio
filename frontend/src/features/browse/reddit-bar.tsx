@@ -7,6 +7,7 @@ import {
   ListPlus,
   Pencil,
   Star,
+  TextCursorInput,
   Trash2,
 } from "lucide";
 import { createSignal, Show } from "solid-js";
@@ -292,6 +293,11 @@ export function Strip(props: {
           : []),
         ...(feed() && !feed()!.user
           ? [
+              {
+                label: "Rename Feed…",
+                icon: <Icon of={TextCursorInput} />,
+                onSelect: () => props.reddit.renameFeed(feed()!),
+              },
               {
                 label: "Edit Feed…",
                 icon: <Icon of={Pencil} />,

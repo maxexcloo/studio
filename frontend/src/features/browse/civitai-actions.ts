@@ -62,7 +62,6 @@ export function useHandoff(mine: Mine) {
   };
   return {
     busy,
-    recipe,
     usePrompt(item: CivitaiItem) {
       promptDraft(
         item.kind === "video" ? "video" : "image",

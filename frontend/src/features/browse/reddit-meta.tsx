@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago, compact, dateTime } from "../../lib/format";
+import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { open } from "./reddit-state";
@@ -93,8 +94,8 @@ export const Byline = (props: { post: RedditPost; onOpen?: (place: string) => vo
   );
 };
 
-/** A post's score and comments. */
-export const Counts = (props: { post: RedditPost }) => (
+/** A post's score and comments; given `onComments`, the comments open at a press. */
+export const Counts = (props: { post: RedditPost; onComments?: () => void }) => (
   <span class="flex items-center gap-3 text-sm text-muted tabular-nums">
     <Show when={props.post.score !== undefined}>
       <span class="flex items-center gap-1" title="Score">
@@ -102,9 +103,26 @@ export const Counts = (props: { post: RedditPost }) => (
         {compact(props.post.score!)}
       </span>
     </Show>
-    <span class="flex items-center gap-1" title="Comments">
-      <Icon of={MessageSquare} />
-      {compact(props.post.comments)}
-    </span>
+    <Show
+      when={props.onComments}
+      fallback={
+        <span class="flex items-center gap-1" title="Comments">
+          <Icon of={MessageSquare} />
+          {compact(props.post.comments)}
+        </span>
+      }
+    >
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label="Comments"
+        title="Comments"
+        class="-mx-2 px-2 font-normal text-muted"
+        onClick={() => props.onComments!()}
+      >
+        <Icon of={MessageSquare} />
+        {compact(props.post.comments)}
+      </Button>
+    </Show>
   </span>
 );
