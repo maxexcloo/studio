@@ -81,14 +81,6 @@ func (a API) signOutOthers(w http.ResponseWriter, r *http.Request, session auth.
 	}
 }
 
-// promptCount answers how many recent prompts the account keeps, pinned ones aside.
-func (a API) promptCount(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, err := a.DB.PromptCount(r.Context(), session.Account.ID)
-	if lookup(w, err) {
-		plugin.JSON(w, 200, map[string]int{"count": n})
-	}
-}
-
 func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	ctx, account := r.Context(), session.Account.ID
 	// Recent keeps the prompt's and the negative prompt's apart; the prompt's unless named.

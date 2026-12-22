@@ -1212,14 +1212,6 @@ export interface StudioRoutes {
     response: Array<StorePromptRecord> | null;
     transport: "json";
   };
-  "GET /api/prompts/count": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: { "count": number; };
-    transport: "json";
-  };
   "GET /api/queue": {
     params: Record<string, never>;
     query: Record<string, never>;

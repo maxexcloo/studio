@@ -54,17 +54,6 @@ export const clearRecent = (field: PromptField) => {
     restore();
   });
 };
-export const usePromptCount = () => useQuery(() => composerQueries.promptCount());
-/** Forgets every recent prompt and negative prompt that isn't pinned; the event reads the lists again. */
-export const useForgetRecent = () =>
-  useMutation(() => ({
-    mutationFn: () =>
-      Promise.all(
-        (["prompt", "negative"] as const).map((field) =>
-          api.request("DELETE /api/prompts", { query: { field } }),
-        ),
-      ),
-  }));
 export const useForget = () => {
   const forget = useMutation(() => ({
     mutationFn: (p: StorePromptRecord) =>

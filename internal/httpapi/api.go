@@ -188,7 +188,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/sessions", a.authenticated(a.signOutOthers))
 	mux.HandleFunc("DELETE /api/sessions/{id}", a.authenticated(a.sessions))
 	mux.HandleFunc("GET /api/prompts", a.authenticated(a.prompts))
-	mux.HandleFunc("GET /api/prompts/count", a.authenticated(a.promptCount))
 	mux.HandleFunc("POST /api/prompts", a.authenticated(a.prompts))
 	mux.HandleFunc("PATCH /api/prompts/{id}", a.authenticated(a.prompts))
 	mux.HandleFunc("DELETE /api/prompts/{id}", a.authenticated(a.prompts))
