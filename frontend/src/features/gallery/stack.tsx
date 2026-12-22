@@ -5,6 +5,7 @@ import { createSignal, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/core";
+import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import { PILL } from "./clip";
@@ -24,7 +25,7 @@ export function dealOut(m: StoreMedia) {
 
 /** How many items a stacked tile stands for. */
 export const StackCount = (props: { item: StoreMedia }) => (
-  <span class={PILL} aria-label={`${props.item.stack} Items`}>
+  <span class={PILL} aria-label={count(props.item.stack!, "Item")}>
     <Icon of={Layers} class="size-3.5 shrink-0" />
     {props.item.stack}
   </span>

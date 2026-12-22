@@ -96,9 +96,9 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   // A mouse zooms both sides by the buttons between their names; phones pinch.
   if (!isPhone(page)) {
     await compare.getByRole("button", { name: "Zoom In", exact: true }).click();
-    await expect(compare.getByTitle("Fit", { exact: true })).toHaveText("150%");
-    await compare.getByTitle("Fit", { exact: true }).click();
-    await expect(compare.getByTitle("Fit", { exact: true })).toHaveText("100%");
+    await expect(compare.getByRole("button", { name: "Fit", exact: true })).toHaveText("150%");
+    await compare.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect(compare.getByRole("button", { name: "Fit", exact: true })).toHaveText("100%");
   }
   await compare.getByRole("button", { name: "Close", exact: true }).click();
   await expect(compare).toHaveCount(0);

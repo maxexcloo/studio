@@ -71,7 +71,7 @@ export function Toolbar(props: {
     RUN_GROUPS.map((group) =>
       group.map((v) => ({
         value: v,
-        label: RUN_SORTS[v].replace("Items", "Variants"),
+        label: RUN_SORTS[v],
       })),
     );
 

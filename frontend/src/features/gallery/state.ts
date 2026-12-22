@@ -40,7 +40,7 @@ export type Choices = Record<Facet, string[]> & {
   length: Length;
   /** Columns across the grid, each device's own. */
   columns: Columns;
-  /** How the Runs view orders its cards. */
+  /** How the Comparisons view orders its rows. */
   runSort: keyof typeof RUN_SORTS;
   /** How alike Similar's items are. */
   similar: keyof typeof SIMILAR;
@@ -185,8 +185,8 @@ export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as
 export const RUN_SORTS = {
   newest: "Newest First",
   oldest: "Oldest First",
-  most: "Most Items",
-  fewest: "Fewest Items",
+  most: "Most Variants",
+  fewest: "Fewest Variants",
   name: "Name A–Z",
   nameReverse: "Name Z–A",
 } as const;

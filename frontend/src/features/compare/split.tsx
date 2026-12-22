@@ -152,7 +152,8 @@ export function Split(props: {
             <Button
               variant="ghost"
               size="sm"
-              title="Fit"
+              label="Fit"
+              keys={SHORTCUTS.Compare.fit.keys}
               class="w-14 text-current tabular-nums"
               onClick={() => zoomSplit(0)}
             >
