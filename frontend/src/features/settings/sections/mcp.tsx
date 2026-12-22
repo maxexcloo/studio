@@ -74,7 +74,7 @@ export default function Mcp() {
               menu={[
                 {
                   label: "Rotate",
-                  description: "Replaces the secret; clients need the new one.",
+                  description: "Replaces the token's secret.",
                   icon: <Icon of={RefreshCw} />,
                   onSelect: () => setRotating(t),
                 },
@@ -93,7 +93,7 @@ export default function Mcp() {
                   : []),
                 {
                   label: "Revoke",
-                  description: "Deletes the token; clients lose access.",
+                  description: "Clients lose access.",
                   icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,

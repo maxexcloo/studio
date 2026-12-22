@@ -34,7 +34,7 @@ function DreamMenu() {
       items={[
         {
           label: "Discards…",
-          description: "This week's discarded cards, to take back.",
+          description: "This week's discards.",
           icon: <Icon of={ArchiveRestore} />,
           onSelect: () => setDiscardsOpen(true),
         },
@@ -46,7 +46,7 @@ function DreamMenu() {
         },
         {
           label: "Status…",
-          description: "What Dream is doing and today's use.",
+          description: "Dream's work and today's use.",
           icon: <Icon of={Gauge} />,
           onSelect: () => setStatusOpen(true),
         },
@@ -54,7 +54,7 @@ function DreamMenu() {
           ? [
               {
                 label: "Taste",
-                description: "What you like and avoid, which Dream follows.",
+                description: "What you like and avoid.",
                 icon: <Icon of={Sparkles} />,
                 onSelect: () => navigate("/library/taste"),
               },

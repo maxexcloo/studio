@@ -94,7 +94,7 @@ export function useRecordMenu() {
     if (edit && !["loras", "models"].includes(e.kind))
       own.push({
         label: "Duplicate…",
-        description: "Opens a copy to save as a new record.",
+        description: "Opens a copy to save as new.",
         icon: <Icon of={CopyPlus} />,
         onSelect: () => {
           // The first of id-copy, id-copy-2 and so on that no record has.
@@ -107,7 +107,7 @@ export function useRecordMenu() {
     if (edit && e.version > 1)
       own.push({
         label: "Versions…",
-        description: "Shows its earlier versions, each restorable.",
+        description: "Shows versions to restore.",
         icon: <Icon of={History} />,
         onSelect: () => openEditor({ entry: e, versions: true }),
       });

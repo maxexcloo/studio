@@ -180,7 +180,7 @@ function Proposal(props: {
           items={() => [
             {
               label: "Decline With Reason…",
-              description: "Says why, so later suggestions take it into account.",
+              description: "Says why, to steer later ones.",
               onSelect: () =>
                 askText({
                   title: "Decline With Reason",

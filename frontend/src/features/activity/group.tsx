@@ -103,7 +103,7 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Stop Waiting",
-                    description: "Stops what hasn't started; the rest carries on.",
+                    description: "Stops what hasn't started.",
                     icon: <Icon of={Square} />,
                     danger: true,
                     divider: true,

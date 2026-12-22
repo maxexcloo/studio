@@ -156,7 +156,7 @@ export function Loras() {
           ? [
               {
                 label: "Test…",
-                description: "Sets up a comparison of its strengths in the composer.",
+                description: "Compares its strengths.",
                 icon: <Icon of={FlaskConical} />,
                 disabled: !l.installed,
                 onSelect: () => setTesting(l),

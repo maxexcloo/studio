@@ -95,7 +95,7 @@ export function Models() {
   const extras = (m: Card): MenuItem[] => [
     {
       label: "Guide…",
-      description: "How prompts are written for this model's family.",
+      description: "How its family is prompted.",
       icon: <Icon of={BookOpen} />,
       onSelect: () => openGuide(guides.data, keyOf(m.id), named(m.id)?.familyName ?? nameOf(m.id)),
     },
@@ -109,7 +109,7 @@ export function Models() {
       ? [
           {
             label: "Radiance Card…",
-            description: "What Radiance reports this model can do.",
+            description: "What Radiance says it can do.",
             icon: <Icon of={FileCode} />,
             onSelect: () => setCard(m),
           },
@@ -126,7 +126,7 @@ export function Models() {
               ? [
                   {
                     label: "Edit Radiance…",
-                    description: "Changes how Radiance loads and serves it.",
+                    description: "Changes how Radiance loads it.",
                     icon: <Icon of={SlidersHorizontal} />,
                     onSelect: () => setEdit({ version: fleet()!.version, entry: entryOf(m.id)! }),
                   },
@@ -141,22 +141,20 @@ export function Models() {
             },
             {
               label: "Park",
-              description: "Frees its GPU memory but keeps it ready to return quickly.",
+              description: "Frees GPU memory; stays ready.",
               icon: <Icon of={Pause} />,
               disabled: m.state !== "resident",
               onSelect: () => act.mutate({ name: m.id, action: "park" }),
             },
             {
               label: m.pinned ? "Unpin" : "Pin",
-              description: m.pinned
-                ? "Lets Radiance unload it for others."
-                : "Keeps it loaded; Radiance never unloads it for others.",
+              description: m.pinned ? "Lets Radiance unload it." : "Radiance never unloads it.",
               icon: <Icon of={m.pinned ? PinOff : Pin} />,
               onSelect: () => act.mutate({ name: m.id, action: m.pinned ? "unpin" : "pin" }),
             },
             {
               label: "Unload",
-              description: "Frees all its memory; its next run loads it again.",
+              description: "Frees all its memory.",
               icon: <Icon of={PowerOff} />,
               disabled: m.state !== "resident" && m.state !== "parked",
               onSelect: () => act.mutate({ name: m.id, action: "unload" }),

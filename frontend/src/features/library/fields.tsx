@@ -35,12 +35,12 @@ export const ROLES = ["Character", "Concept", "Edit", "Enhancer", "Pose", "Speed
 );
 /** What each role means to a stack: one LoRA of a kind that does the same job, and when a character joins. */
 const ABOUT_ROLE: Record<string, string> = {
-  character: "A person or creature, used only when the prompt names it.",
-  concept: "A subject or idea; any number can be stacked.",
-  edit: "Used only by edits and outpainting.",
-  enhancer: "Adds detail or realism; one per stack.",
+  character: "Used when the prompt names it.",
+  concept: "Any number per stack.",
+  edit: "For edits and outpainting only.",
+  enhancer: "Adds detail; one per stack.",
   pose: "Sets a pose; one per stack.",
-  speed: "Cuts the steps a model needs; one per stack.",
+  speed: "Cuts steps; one per stack.",
   style: "Sets the look; one per stack.",
 };
 const NONE = "";
@@ -206,7 +206,7 @@ export function Fields(props: {
               {
                 value: NONE,
                 label: "From Its Name",
-                description: "Read from words in its name, else a concept.",
+                description: "Read from its name.",
               },
               ...ROLES.map((r) => ({ ...r, description: ABOUT_ROLE[r.value] })),
             ]}
