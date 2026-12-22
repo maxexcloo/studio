@@ -178,7 +178,8 @@ func (q *Queue) Retry(ctx context.Context, a store.Account, id int64) (store.Job
 	return q.retry(ctx, a, id, 0, false)
 }
 
-// retry runs a finished job again on its model, or on the closest working one when switches is set.
+// retry runs a finished job again on its model, or on the closest working one when switches is set
+// or Radiance no longer lists its model, which admission would refuse.
 func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttempts int, switches bool) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" && old.Status != "cancelled" {
@@ -186,14 +187,15 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttem
 		}
 		fresh := again(old)
 		fresh.RetryAttempts = retryAttempts
-		if !switches {
-			return fresh, nil
+		if switches || paced(fresh) && !q.knownModel(ctx, fresh.Model) {
+			if moved, ok := q.closest(ctx, a, fresh); ok {
+				return moved, nil
+			}
+			if switches {
+				return old, errNoSwitch
+			}
 		}
-		moved, ok := q.closest(ctx, a, fresh)
-		if !ok {
-			return old, errNoSwitch
-		}
-		return moved, nil
+		return fresh, nil
 	})
 }
 

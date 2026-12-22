@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"path/filepath"
 	"slices"
@@ -14,10 +15,13 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// oneFails fails every run on "first" and records the model of each run.
+// oneFails fails every run on "first" with its status, or 500, records the model of each run and
+// stops listing "first" once unlisted is set.
 type oneFails struct {
-	mu   *sync.Mutex
-	runs *[]string
+	mu       *sync.Mutex
+	runs     *[]string
+	status   int
+	unlisted *bool
 }
 
 func (f oneFails) Run(_ context.Context, job store.Job, reporter *Reporter) error {
@@ -26,7 +30,7 @@ func (f oneFails) Run(_ context.Context, job store.Job, reporter *Reporter) erro
 		defer f.mu.Unlock()
 		*f.runs = append(*f.runs, job.Model)
 		if job.Model == "first" {
-			return "", &radiance.HTTPError{Status: 500, Message: "the run failed"}
+			return "", &radiance.HTTPError{Status: cmp.Or(f.status, 500), Message: "the run failed"}
 		}
 		return "", nil
 	})
@@ -35,18 +39,35 @@ func (f oneFails) Run(_ context.Context, job store.Job, reporter *Reporter) erro
 
 func (oneFails) Cancel(context.Context, store.Job) error { return nil }
 
-func (oneFails) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+func (f oneFails) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
 	card := func(id, name, family string) radiance.Model {
 		m := radiance.Model{ID: id}
 		m.Metadata.Name, m.Metadata.FamilyName, m.Capabilities.Image = name, family, true
 		return m
 	}
 	// "another" sorts first, so only its family keeps it from being chosen.
-	return radiance.Fleet{}, map[string]radiance.Model{"first": card("first", "First", "gum"), "another": card("another", "Another", "wattle"),
-		"sibling": card("sibling", "Sibling", "gum")}, nil
+	cards := map[string]radiance.Model{"first": card("first", "First", "gum"), "another": card("another", "Another", "wattle"),
+		"sibling": card("sibling", "Sibling", "gum")}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if *f.unlisted {
+		delete(cards, "first")
+	}
+	return radiance.Fleet{}, cards, nil
 }
 
-func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
+// switchFixture is a queue over oneFails, whose runs it waits for.
+type switchFixture struct {
+	t        *testing.T
+	q        *Queue
+	account  store.Account
+	mu       sync.Mutex
+	runs     []string
+	said     string
+	unlisted bool
+}
+
+func newSwitchFixture(t *testing.T, status int) *switchFixture {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -58,46 +79,98 @@ func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
-	var runs []string
-	var said string
+	f := &switchFixture{t: t}
 	hub.Observe("job.queued", func(_ int64, v any) {
-		mu.Lock()
-		said = v.(store.Job).Fallback
-		mu.Unlock()
+		f.mu.Lock()
+		f.said = v.(store.Job).Fallback
+		f.mu.Unlock()
 	})
-	q := New(ctx, db, files, hub, map[string]Provider{"image": oneFails{&mu, &runs}})
-	q.AutoRetry(10*time.Millisecond, 1)
+	f.q = New(ctx, db, files, hub, map[string]Provider{"image": oneFails{&f.mu, &f.runs, status, &f.unlisted}})
 	t.Cleanup(func() {
 		cancel()
-		q.Wait()
+		f.q.Wait()
 		db.Close()
 	})
-	account, err := db.Account(ctx, "fixture", "Fixture")
+	if f.account, err = db.Account(ctx, "fixture", "Fixture"); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f *switchFixture) admit(origin string) store.Job {
+	f.t.Helper()
+	job, err := f.q.Admit(f.t.Context(), f.account, store.Job{Kind: "image", Model: "first", Origin: origin,
+		Request: []byte(`{"prompt":"a gum tree","num_inference_steps":4}`)})
 	if err != nil {
-		t.Fatal(err)
+		f.t.Fatal(err)
 	}
-	if _, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "first", Request: []byte(`{"prompt":"a gum tree","num_inference_steps":4}`)}); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"first", "first", "sibling"}
+	return job
+}
+
+// ran waits for the runs to be on want's models and returns what the last queued job said.
+func (f *switchFixture) ran(want ...string) string {
+	f.t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		mu.Lock()
-		got := slices.Clone(runs)
-		mu.Unlock()
+		f.mu.Lock()
+		got, said := slices.Clone(f.runs), f.said
+		f.mu.Unlock()
 		if slices.Equal(got, want) {
-			break
+			return said
 		}
 		if time.Now().After(deadline) || len(got) > len(want) {
-			t.Fatalf("ran on %v, want %v", got, want)
+			f.t.Fatalf("ran on %v, want %v", got, want)
 		}
 	}
-	mu.Lock()
-	defer mu.Unlock()
+}
+
+func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
+	f := newSwitchFixture(t, 0)
+	f.q.AutoRetry(10*time.Millisecond, 1)
+	f.admit("")
+	said := f.ran("first", "first", "sibling")
 	if said != "Switched to Sibling" {
 		t.Fatalf("the switched job says %q, want that it switched to Sibling", said)
 	}
 	if !IsSwitched(store.Job{Fallback: said}) || IsSwitched(store.Job{Fallback: "Cloud limit reached, so it ran locally"}) {
 		t.Fatal("only a switch between Radiance models counts as switched")
+	}
+}
+
+func TestAJobRadianceRefusesForItsModelSwitchesAtOnceForEveryOrigin(t *testing.T) {
+	for _, origin := range []string{"", "chat", "dream", "mcp"} {
+		f := newSwitchFixture(t, 404)
+		// A retry on the first model would wait out the hour.
+		f.q.AutoRetry(time.Hour, 1)
+		f.admit(origin)
+		f.ran("first", "sibling")
+	}
+}
+
+func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
+	f := newSwitchFixture(t, 0)
+	job := f.admit("chat")
+	f.ran("first")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		failed, err := f.q.db.JobRequest(t.Context(), f.account.ID, job.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if failed.Status == "failed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the job is %s, want failed", failed.Status)
+		}
+	}
+	f.mu.Lock()
+	f.unlisted = true
+	f.mu.Unlock()
+	f.q.readFleet(t.Context())
+	if _, err := f.q.Retry(t.Context(), f.account, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Its family went with its card, so the first working model of its kind takes it.
+	if said := f.ran("first", "another"); said != "Switched to Another" {
+		t.Fatalf("the retried job says %q, want that it switched to Another", said)
 	}
 }
