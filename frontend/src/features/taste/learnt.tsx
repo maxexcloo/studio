@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Ban, Ellipsis } from "lucide";
 import { createMemo, Show } from "solid-js";
 
@@ -52,11 +53,23 @@ function RefMenu(props: { kind: string; id: string; onAdd: Add }) {
 }
 
 /** What Taste learnt from ratings, each value with its menu. */
-export function Learnt(props: { title: string; traits: TasteTrait[]; hint?: string; onAdd: Add }) {
+export function Learnt(props: {
+  title: string;
+  traits: TasteTrait[];
+  hint?: string;
+  /** An action on the whole list, which then shows while the list is empty too. */
+  action?: JSX.Element;
+  onAdd: Add;
+}) {
   const name = useRefName();
+  const action = createMemo(() => props.action);
   return (
-    <Group title={props.title} hint={props.hint} empty={!props.traits.length && "Nothing yet."}>
-      <Preview items={props.traits}>
+    <Group
+      title={props.title}
+      hint={props.hint}
+      empty={!props.traits.length && !action() && "Nothing yet."}
+    >
+      <Preview items={props.traits} action={action()}>
         {(t) => (
           <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
             <RefMenu kind={t.kind} id={t.name} onAdd={props.onAdd} />
