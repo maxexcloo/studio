@@ -29,8 +29,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
   const [aliases, setAliases] = createSignal((entry?.aliases ?? []).join("\n"));
   const [priority, setPriority] = createSignal(entry?.priority ?? 0);
   const [slots, setSlots] = createSignal(entry?.maxLoras ?? 0);
-  // Unset takes the fleet's default; a folder emptied here is saved empty, which turns LoRAs off.
-  const [loraDir, setLoraDir] = createSignal(entry?.loraDir);
+  const [loraDir, setLoraDir] = createSignal(entry?.loraDir ?? "");
   const [pin, setPin] = createSignal(entry?.pin ?? false);
   const [error, setError] = createSignal("");
   const form = createUniqueId();
@@ -45,7 +44,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
         name: name().trim(),
         ...("file" in edit && { model: edit.file.path, tp: tp() }),
         aliases: words(aliases(), "\n").length ? words(aliases(), "\n") : undefined,
-        loraDir: loraDir()?.trim(),
+        loraDir: loraDir().trim() || undefined,
         maxLoras: slots() || undefined,
         pin: pin() || undefined,
         priority: priority() || undefined,
@@ -90,10 +89,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
           onChange={setPriority}
         />
         <Stepper label="LoRA Slots" value={slots()} min={0} max={64} onChange={setSlots} />
-        <TextField label="LoRA Folder" value={loraDir() ?? ""} onChange={setLoraDir} />
-        <p class="-mt-3 text-xs text-muted">
-          Leave unset for the fleet's default; empty turns LoRAs off.
-        </p>
+        <TextField label="LoRA Folder" value={loraDir()} onChange={setLoraDir} />
         <SwitchRow
           label="Pin"
           hint="Never evict it for another model."

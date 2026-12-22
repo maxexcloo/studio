@@ -19,7 +19,6 @@ import { FilterFacets, FilterPopup, RATING_OPTIONS, RATINGS } from "../../ui/fil
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
 import { useInstalls } from "../browse/civitai-actions";
 import { useBrowseItems } from "../browse/entries";
@@ -141,11 +140,7 @@ export function Loras() {
                 label: l.outdated ? "Update" : "Install",
                 hint: l.outdated ? l.latest.name : undefined,
                 icon: <Icon of={Download} />,
-                onSelect: () =>
-                  void install.mutate(l.latest!.versionId).then(
-                    () => toast(`Downloading ${l.name}; Files shows its progress.`),
-                    () => {},
-                  ),
+                onSelect: () => void install.mutate(l.latest!.versionId).catch(() => {}),
               },
             ]
           : []),
