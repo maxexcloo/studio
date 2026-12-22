@@ -1,9 +1,10 @@
 import type {
+  BenchmarkEntry,
   PluginTraffic,
   StoreBenchmark,
   StoreModelPerformance,
 } from "../../../api/types.gen.ts";
-import { dateTime, elapsed } from "../../../lib/format.ts";
+import { bytes, dateTime, elapsed } from "../../../lib/format.ts";
 
 const rate = (tps: number) => `${tps < 100 ? tps.toFixed(1) : Math.round(tps)} tok/s`;
 const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
@@ -91,4 +92,12 @@ export const benchmarkResult = (b: StoreBenchmark) =>
       .map(([task, score]) => `${task} ${scored(b, score)}`),
     b.version && `Version ${b.version}`,
     dateTime(b.ranAt),
+  ]);
+
+/** What a media test measured: the load it caused, its run and the size of what it made. */
+export const benchmarkRun = (r: BenchmarkEntry) =>
+  line([
+    shown("Load", r.loadSeconds, seconds),
+    shown("Run", r.seconds, seconds),
+    shown("Size", r.bytes, bytes),
   ]);

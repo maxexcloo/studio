@@ -8,13 +8,15 @@ import (
 )
 
 // Suite is a benchmark Studio keeps results of: BetterBench measures speed, QualityBench answers
-// and MediaBench media models' speed, memory and judged quality.
+// and MediaBench media models' speed, memory and judged quality. Media is Studio's own quick test of
+// an image or video model, whose output and figures it doesn't keep.
 type Suite string
 
 const (
 	SuiteBetterBench  Suite = "betterbench"
 	SuiteQualityBench Suite = "qualitybench"
 	SuiteMediaBench   Suite = "mediabench"
+	SuiteMedia        Suite = "media"
 )
 
 // Benchmark is one benchmark run's result for a model.

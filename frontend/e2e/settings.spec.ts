@@ -311,6 +311,16 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   await expect(page.getByRole("heading", { name: "Generation", exact: true })).toBeVisible();
 });
 
+test("Performance runs a media test on each model chosen and lists the runs", async ({ page }) => {
+  await open(page, "/settings/performance");
+  await page.getByRole("button", { name: "Run Media Test", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
+  await dialog.getByText("Fixture Image", { exact: true }).click();
+  await dialog.getByText("Fixture Video", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText(/Run\s[\d.]+\sm?s\s·\sSize/).first()).toBeVisible();
+});
+
 test("Models holds the default models, picked as the composer picks one @shared", async ({
   page,
 }) => {

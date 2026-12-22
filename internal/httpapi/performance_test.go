@@ -85,15 +85,15 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := benchmark.NewRunner(t.Context(), f.db, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: tool})
-	if err := runner.Start(benchmark.Run{Suite: store.SuiteQualityBench, Model: "chat"}); err != benchmark.ErrNotInstalled {
+	if err := runner.Start(benchmark.Run{Suite: store.SuiteQualityBench, Model: "chat"}, "max"); err != benchmark.ErrNotInstalled {
 		t.Fatalf("a missing tool: %v", err)
 	}
-	if err := runner.Start(benchmark.Run{Suite: store.SuiteBetterBench, Model: "chat"}); err != nil {
+	if err := runner.Start(benchmark.Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	runner.Wait()
 	results, err := f.db.Benchmarks(t.Context(), "", "chat")
-	if status := runner.Status(); err != nil || len(results) != 1 || status.Error != "" || status.Running != nil {
+	if status := runner.Status(); err != nil || len(results) != 1 || len(status.Runs) != 1 || status.Runs[0].Status != "done" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
 	}
 }
