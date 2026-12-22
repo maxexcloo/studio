@@ -2233,7 +2233,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: FormData;
-    response: Array<StoreMedia> | null;
+    response: Array<HttpapiUploadResult> | null;
     transport: "json";
   };
   "POST /api/sign-in": {

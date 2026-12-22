@@ -185,9 +185,13 @@ export function Dock() {
   });
 
   const addFiles = async (files: File[]) => {
-    const images = files.filter((f) => f.type.startsWith("image/"));
+    // A file without a type is sent too, for Studio to tell what it is.
+    const images = files.filter((f) => !f.type || f.type.startsWith("image/"));
     if (!images.length) return false;
-    for (const m of (await upload.mutate(images)) ?? []) addReference(m.id);
+    const results = (await upload.mutate(images)) ?? [];
+    for (const r of results) if (r.media?.kind === "image") addReference(r.media.id);
+    const failed = results.find((r) => r.error);
+    if (failed) reportError(new Error(`${failed.name}: ${failed.error}`));
     if (!open()) navigate("/create");
     return true;
   };
@@ -274,7 +278,7 @@ export function Dock() {
           }}
           onDrop={onDrop}
           class={[
-            "pointer-events-auto mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
+            "pointer-events-auto relative mx-auto flex min-h-0 w-full max-w-(--composer-width) flex-col border border-border shadow-raised nest [--nest-inset:--spacing(1.5)] p-(--nest-inset) transition-[border-radius,box-shadow] duration-(--duration-base) ease-(--ease-out)",
             iterating()
               ? "bg-surface focus-within:border-foreground/30 [--nest-radius:var(--radius-xl)]"
               : "bg-(--overlay-translucent) backdrop-blur-(--blur-surface) backdrop-saturate-150",
@@ -286,6 +290,11 @@ export function Dock() {
             { "outline-2 outline-foreground": dragging() },
           ]}
         >
+          <Show when={dragging()}>
+            <div class="pointer-events-none absolute inset-0 z-(--layer-raised) grid place-items-center rounded-[inherit] bg-background/70 text-sm font-medium">
+              Add Reference
+            </div>
+          </Show>
           <EditStatus class="px-3 pt-1.5" />
           <Show when={expanded()}>
             <AssistStatus class="px-3 pt-1.5" />

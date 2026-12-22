@@ -11,13 +11,15 @@ import {
 } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { StoreMedia } from "../../api/types.gen";
+import type { HttpapiUploadResult, StoreMedia } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
 import { undoable } from "../../lib/undo";
-import { useUploadReferences } from "../../queries/composer";
+import { uploadSent, useUploadReferences } from "../../queries/composer";
 import { LoadingState } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
+import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
 import {
@@ -220,11 +222,16 @@ function Picker(props: {
     }
     settle();
   };
+  // The files the last upload refused, each with why.
+  const [refused, setRefused] = createSignal<HttpapiUploadResult[]>([]);
   const files = async (list: FileList) => {
-    const wanted = [...list].filter((f) => f.type.startsWith(`${want()}/`));
+    // A file without a type is sent too, for Studio to tell what it is.
+    const wanted = [...list].filter((f) => !f.type || f.type.startsWith(`${want()}/`));
     if (!wanted.length) return;
-    const items = (await upload.mutate(wanted)) ?? [];
-    set([...refs(), ...items.map((m) => m.id)].slice(0, Math.max(roles().length, refs().length)));
+    const results = (await upload.mutate(wanted)) ?? [];
+    setRefused(results.filter((r) => r.error));
+    const ids = results.flatMap((r) => (r.media?.kind === want() ? [r.media.id] : []));
+    set([...refs(), ...ids].slice(0, Math.max(roles().length, refs().length)));
   };
   // Each list stays built once shown, hidden while another is, so switching back is instant; a
   // hidden one keeps the query it was last shown with.
@@ -257,6 +264,16 @@ function Picker(props: {
               uploading={upload.isPending}
               onFiles={(list) => void files(list).catch(() => {})}
             />
+            <Show when={upload.isPending}>
+              <Progress value={uploadSent()} label="Uploading" class="shrink-0" />
+            </Show>
+            <For each={refused()} keyed={false}>
+              {(r) => (
+                <ErrorMessage class="shrink-0 truncate">
+                  {r().name}: {r().error}
+                </ErrorMessage>
+              )}
+            </For>
             <Show when={replacing() !== null}>
               <p class="text-xs text-muted">
                 Pick the {want() === "image" ? "picture" : want()} for slot {replacing()! + 1}.

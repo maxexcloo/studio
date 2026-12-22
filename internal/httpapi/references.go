@@ -58,9 +58,9 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session aut
 		plugin.Problem(w, failed.status, failed.message)
 		return
 	}
-	items := []store.Media{}
-	for _, result := range results {
-		if result.Media == nil {
+	// Pictures also join the saved references; a clip or sound is chosen from the gallery as it is.
+	for i, result := range results {
+		if result.Media == nil || result.Media.Kind != "image" {
 			continue
 		}
 		item, err := a.DB.AddReference(r.Context(), session.Account.ID, result.Media.ID)
@@ -68,13 +68,9 @@ func (a API) uploadReference(w http.ResponseWriter, r *http.Request, session aut
 			return
 		}
 		a.Events.Publish(session.Account.ID, "reference.saved", item)
-		items = append(items, item)
+		results[i].Media = &item
 	}
-	if len(items) == 0 {
-		plugin.Problem(w, 422, "Studio could not import the references")
-		return
-	}
-	plugin.JSON(w, 201, items)
+	plugin.JSON(w, 201, results)
 }
 
 func (a API) saveReference(w http.ResponseWriter, r *http.Request, account, n int64) {
