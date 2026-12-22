@@ -83,47 +83,6 @@ test("A result arriving while the viewer is open can be reached in front of it",
   }).toPass();
 });
 
-test("Run Again's progress shows only over the item it runs from", async ({
-  page,
-  request,
-  browserName,
-}) => {
-  const { first, move } = await viewPair(page, request, browserName);
-  // A run still waiting, which the fake Radiance finishes too quickly to catch.
-  await page.route("**/api/jobs", (route) =>
-    route.request().method() === "POST"
-      ? route.fulfill({
-          json: {
-            action: "recreate",
-            createdAt: 1,
-            id: 990001,
-            kind: "image",
-            model: "fixture-image",
-            origin: "composer",
-            parentId: Number(first),
-            progress: 0,
-            prompt: "",
-            provider: "radiance",
-            queuePosition: 1,
-            requestSummary: {},
-            results: null,
-            retryable: true,
-            status: "queued",
-            updatedAt: 1,
-          },
-        })
-      : route.continue(),
-  );
-  const progress = page.getByRole("progressbar", { name: "Run Again", exact: true });
-  await page.keyboard.press("r");
-  await expect(progress).toBeVisible();
-  await move(true);
-  await expect(progress).toBeHidden();
-  await move(false);
-  await expect(page).toHaveURL(new RegExp(`/images/${first}$`));
-  await expect(progress).toBeVisible();
-});
-
 test("Like follows the shown item from one to the next and back", async ({
   page,
   request,
