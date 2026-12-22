@@ -69,7 +69,7 @@ test("A pasted subreddit link opens it, and a new feed keeps it among the places
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(
-    (await places(page)).getByRole("menuitemradio", { name: new RegExp(`^${feed}(?: 1)?$`) }),
+    (await places(page)).getByRole("menuitem", { name: new RegExp(`^${feed}(?: 1)?$`) }),
   ).toBeVisible();
   // Another feed can't take its name, and an entry that names no subreddit is pointed out.
   await page.getByRole("menuitem", { name: "New Feed…", exact: true }).click();
@@ -265,39 +265,54 @@ test("Selected posts import together", async ({ page }) => {
   await expect(page.getByText("Imported 2 posts to Images")).toBeVisible();
 });
 
-test("Recreate in Composer imports the picture shown and opens the composer", async ({ page }) => {
-  await openPost(page, "A heron at dawn");
-  await action(page, "Recreate").click();
-  await pick(page, "Recreate in Composer");
-  await expect(browser(page)).toHaveCount(0);
-  await expect(page).toHaveURL(/\/create$/);
-});
-
-test("Animate in the viewer imports the picture shown, then animates its copy", async ({
+test("The viewer keeps one row of Reddit's own actions, and Comments opens them @shared", async ({
   page,
 }) => {
-  await openOwn(page);
-  await post(page, "A heron at dawn").click();
-  await expect(viewer(page)).toBeAttached();
-  const imported = page.waitForResponse(
-    (r) => /\/api\/plugins\/reddit\/posts\/[^/]+\/import$/.test(r.url()) && r.ok(),
-  );
-  await action(page, "Animate").click();
-  await pick(page, "Custom…");
-  const item = (await (await imported).json()) as { id: number };
-  const dialog = page.getByRole("dialog", { name: "Custom Motion" });
-  await dialog.getByRole("textbox", { name: "Motion" }).fill("the heron takes off");
-  const sent = page.waitForRequest(
-    (r) => r.url().endsWith("/api/plugins/chat/animate") && r.method() === "POST",
-  );
-  await dialog.getByRole("button", { name: "Animate", exact: true }).click();
-  // Review Prompt is on by default, so the motion prompt waits for Run.
-  await page
-    .getByRole("dialog", { name: "Review Prompt" })
-    .getByRole("button", { name: "Run", exact: true })
+  await openPost(page, "A heron at dawn");
+  const bar = page.locator("[data-chrome]").getByRole("toolbar");
+  await expect(bar.getByRole("button")).toHaveCount(5);
+  for (const name of ["Import", "Use as Reference", "Save", "Comments", "Open on Reddit"])
+    await expect(action(page, name)).toBeVisible();
+  // One row: every action sits on the same line.
+  const tops = await bar
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+  await action(page, "Comments").click();
+  await expect(page.getByText("What a patient bird.")).toBeInViewport();
+});
+
+test("A post's comments open from the list @shared", async ({ page }) => {
+  await openSource(page, "Reddit");
+  await browser(page)
+    .locator("article[data-post=heron1]")
+    .getByRole("button", { name: "Comments", exact: true })
     .click();
-  expect((await sent).postDataJSON()).toMatchObject({ ids: [item.id] });
-  await expect(action(page, "Show in Gallery")).toBeVisible();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(page.getByRole("dialog").getByText("What a patient bird.")).toBeInViewport();
+});
+
+test("A feed renames from its page, and Places edits it", async ({ page }) => {
+  const feed = unique("Waders");
+  await openSource(page, "Reddit");
+  await (await places(page)).getByRole("menuitem", { name: "New Feed…", exact: true }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(feed);
+  await page.getByRole("textbox", { name: "Add Subreddits", exact: true }).fill("birds");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await browser(page).locator("header").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename Feed…", exact: true }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${feed} Renamed`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(
+    browser(page).getByRole("button", { name: `Places: ${feed} Renamed`, exact: true }),
+  ).toBeVisible();
+  await (
+    await places(page)
+  )
+    .getByRole("menuitem", { name: new RegExp(`^${feed} Renamed`) })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit Feed…", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Edit Feed" })).toBeVisible();
 });
 
 test("Studio's mark switches to Civitai, then back to Studio @shared", async ({ page }) => {
@@ -393,4 +408,8 @@ test("A Reddit video plays in its card, and its corner opens the viewer", async 
   await card.getByRole("button", { name: "Open in Viewer", exact: true }).click();
   await expect(viewer(page)).toBeAttached();
   await expect(card.locator("video")).toHaveCount(0);
+  // The viewer plays it with Studio's own controls, never the browser's.
+  await expect(page.locator(".pswp video")).not.toHaveAttribute("controls");
+  await expect(page.getByRole("slider", { name: "Position", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Mute|Unmute)$/ })).toBeVisible();
 });

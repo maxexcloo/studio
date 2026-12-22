@@ -5,12 +5,13 @@ import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
-import { sound } from "../../lib/sound";
+import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
+import { play, VideoControls } from "../../ui/video-controls";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import {
@@ -95,6 +96,10 @@ export function ExternalViewer(props: {
   const [ui, setUi] = createSignal(true);
   const [sheet, setSheet] = createSignal(false);
   const [started, setStarted] = createSignal(false, { ownedWrite: true });
+  /** The shown slide's video, which the controls play. */
+  const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined, {
+    ownedWrite: true,
+  });
   // Beside the media only with room for it, so portrait tablets keep the whole width for the media.
   const panel = () => !!props.details && roomy() && wide();
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
@@ -147,23 +152,19 @@ export function ExternalViewer(props: {
         muted: sound.muted,
         loop: true,
         playsInline: true,
-        controls: true,
         preload: "metadata",
       });
-      v.className = "size-full object-contain";
+      v.className = "pointer-events-none size-full object-contain";
       e.content.element = document.createElement("div");
       e.content.element.dataset.media = "";
       e.content.element.append(v);
       e.content.onLoaded();
     });
-    viewer.on(
-      "contentActivate",
-      ({ content }) =>
-        void content.element
-          ?.querySelector("video")
-          ?.play()
-          .catch(() => {}),
-    );
+    viewer.on("contentActivate", ({ content }) => {
+      const v = content.element?.querySelector("video") ?? undefined;
+      if (v) play(v);
+      setVideo(v);
+    });
     viewer.on("contentDeactivate", ({ content }) =>
       content.element?.querySelector("video")?.pause(),
     );
@@ -330,6 +331,19 @@ export function ExternalViewer(props: {
             class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
+            {/* A video's controls float over the media, above the bar, as in Studio's viewer. */}
+            <Show when={video()} keyed>
+              {(v) => (
+                <div class="pointer-events-none absolute inset-x-0 bottom-full h-24">
+                  <VideoControls
+                    video={v}
+                    muted={sound.muted}
+                    onMute={(muted) => saveSound({ muted })}
+                    class="pointer-events-auto right-3 bottom-8"
+                  />
+                </div>
+              )}
+            </Show>
             {/* Its own short row, as these aren't Studio's items until imported. */}
             <div role="toolbar" class="flex items-center justify-center gap-0.5 px-1 py-1">
               <For each={actions()} keyed={(a) => a.label}>

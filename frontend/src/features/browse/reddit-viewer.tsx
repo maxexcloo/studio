@@ -6,7 +6,7 @@ import {
   Image as ImageIcon,
   MessageSquare,
   Paperclip,
-  Pencil,
+  TextCursorInput,
 } from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
@@ -123,7 +123,7 @@ export function PostsViewer(props: {
         },
       },
       ...(props.onRenameFeed
-        ? [{ label: "Rename Feed", icon: <Icon of={Pencil} />, run: props.onRenameFeed }]
+        ? [{ label: "Rename Feed", icon: <Icon of={TextCursorInput} />, run: props.onRenameFeed }]
         : []),
       {
         label: "Open on Reddit",

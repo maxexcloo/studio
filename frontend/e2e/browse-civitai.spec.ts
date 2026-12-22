@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, test, unique, upload } from "./fixtures";
-import { openFilters, pick, touchDrag } from "./helpers";
+import { openFilters, touchDrag } from "./helpers";
 import {
   browser,
   expectCompact,
@@ -144,8 +144,10 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await page.getByRole("toolbar").getByRole("button", { name: "Edit", exact: true }).click();
-  await pick(page, "Reference in Composer");
+  await page
+    .getByRole("toolbar")
+    .getByRole("button", { name: "Use as Reference", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
 });
@@ -388,4 +390,30 @@ test("A Civitai card pages through its samples in place and plays a video there"
   await expect(page.getByRole("dialog", { name: "Viewer", exact: true })).toHaveCount(0);
   await video.getByRole("button", { name: "Open in Viewer", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Viewer", exact: true })).toBeAttached();
+});
+
+test("One sort menu picks Civitai's sort and its time range, kept per kind of listing @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const sort = browser(page).getByRole("button", { name: /^Sort/ });
+  const row = (name: string) => page.getByRole("menuitemradio", { name, exact: true });
+  await browser(page).getByText("Images", { exact: true }).click();
+  const asked = page.waitForRequest(
+    (r) => /\/civitai\/media\?/.test(r.url()) && /period=Week/.test(r.url()),
+  );
+  await sort.click();
+  await row("Most Collected · This Week").click();
+  expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
+  if (!isPhone(page)) await expect(sort).toHaveText("Most Collected · This Week");
+  // Models keep their own.
+  await browser(page).getByText("Models", { exact: true }).click();
+  await sort.click();
+  await expect(row("Most Collected · This Week")).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { checked: true })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await browser(page).getByText("Images", { exact: true }).click();
+  await sort.click();
+  await expect(row("Most Collected · This Week")).toHaveAttribute("aria-checked", "true");
 });
