@@ -74,7 +74,7 @@ func LoRAName(name string) bool {
 }
 
 // MaxBytes is the largest file the agent downloads unless told otherwise.
-const MaxBytes = 64 << 30
+const MaxBytes = 256 << 30
 
 const (
 	running = 2
