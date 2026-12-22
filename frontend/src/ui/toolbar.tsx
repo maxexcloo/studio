@@ -84,6 +84,7 @@ export function Toolbar(
       value={props.q ?? ""}
       onChange={onQ}
       onKeyDown={(e) => {
+        console.log("DBG search key", e.key, phone, searching());
         if (e.key === "Escape") {
           onQ("");
           setSearching(false);

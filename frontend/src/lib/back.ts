@@ -72,6 +72,7 @@ clearStray();
 addEventListener(
   "popstate",
   (e) => {
+    console.log("DBG popstate", popping, loose.size, location.pathname);
     stepping = false;
     // A task later: the router reads this pop in its own listener, and a flush between the two would
     // show what is leaving at its old address again, mounting it a second time.

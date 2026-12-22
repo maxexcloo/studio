@@ -60,6 +60,7 @@ export function Thread(props: { id: string }) {
   const toEnd = () => {
     if (!live()) return;
     const s = scroller();
+    console.log("DBG toEnd", props.id, location.pathname, s.scrollHeight, new Error().stack);
     s.scrollTop = s.scrollHeight;
     lastTop = s.scrollTop;
     lastHeight = s.clientHeight;

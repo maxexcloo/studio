@@ -45,6 +45,7 @@ addEventListener(
   "scroll",
   () => {
     const top = owners.at(-1);
+    console.log("DBG scroll", scrollY, top?.key, restoring, jumping);
     if (top && !restoring && !jumping) places.set(top.key, scrollY);
   },
   { passive: true },
@@ -78,6 +79,7 @@ function restore() {
   // With no owner, back where iOS's status-bar tap parks it (lib/status-tap-ios.ts), else the top.
   const parked = "statusTap" in document.documentElement.dataset ? 1 : 0;
   jumping = true;
+  console.log("DBG restore", top?.key, top && places.get(top.key));
   scrollTo(0, top ? (places.get(top.key) ?? 0) : parked);
   requestAnimationFrame(() => (jumping = false));
 }
@@ -92,6 +94,7 @@ export function restoreNow() {
 function settle() {
   const root = document.documentElement;
   const top = owners.at(-1);
+  console.log("DBG settle", owners.map((o) => o.key).join(","), location.pathname);
   setOwner(top?.key);
   if (top) root.dataset.scroll = top.mode;
   else delete root.dataset.scroll;

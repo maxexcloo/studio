@@ -59,6 +59,7 @@ export function useScrollMemory(
     if (was && saved && el === documentScroller())
       f1 = requestAnimationFrame(() => {
         f2 = requestAnimationFrame(() => {
+          console.log("DBG memory restore", saved, scroller() === el);
           if (scroller() === el) el.scrollTo({ top: saved });
         });
       });

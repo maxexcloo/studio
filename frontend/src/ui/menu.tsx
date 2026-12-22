@@ -243,6 +243,7 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     placement: side() === "left" ? "left-start" : "right-start",
                   } as object)}
                   onOpenChange={(open) => {
+                    console.log("DBG sub", open, new Error().stack);
                     setSubOpen(open);
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
@@ -353,14 +354,20 @@ export function Menu(props: {
   // Modal only while a dialog is open, whose aria-hidden would otherwise hide the portalled menu.
   // Without one, a modal menu's pointer-events on the body restyles the whole page as it opens.
   const [modal, setModal] = createSignal(false);
-  const close = () => setOpen(false);
+  const close = () => {
+    console.log("DBG menu close()", new Error().stack);
+    setOpen(false);
+  };
   const tap = useOverlay(open, close);
   let content: HTMLElement | undefined;
   const show = (next: boolean) => {
     if (next) {
       opening(close);
       setModal(!!document.querySelector("[role=dialog]:not([inert], [inert] *)"));
-    } else closing(close);
+    } else {
+      console.log("DBG menu close", new Error().stack);
+      closing(close);
+    }
     setOpen(next);
   };
   const first = () => {

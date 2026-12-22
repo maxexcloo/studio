@@ -259,7 +259,7 @@ jobs:
       - env:
           PROJECT: ${{ matrix.project }}
           WORKERS: ${{ matrix.project == 'phone-webkit' && 1 || '' }}
-        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"}
+        run: frontend/e2e/container.sh --project "$PROJECT" ${WORKERS:+--workers "$WORKERS"} --retries 0 --repeat-each 25 top-tap.spec.ts:118 gallery.spec.ts:34 cloud-models.spec.ts:9 first-paint.spec.ts:7 settings-close.spec.ts:46
       - name: Check Server Contract
         if: matrix.project == 'desktop'
         env:
@@ -274,7 +274,7 @@ jobs:
             ~/.npm
             ~/go/pkg/mod
       - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         with:
           name: browser-${{ strategy.job-index }}
           path: frontend/test-results/

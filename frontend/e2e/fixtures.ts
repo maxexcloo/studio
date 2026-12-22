@@ -26,7 +26,10 @@ export const test = base.extend<{ seeded: Seeded }>({
   // An uncaught error or a crashed page fails the test with its message, not a later timeout.
   // The page reports its own: WebKit's "pageerror" also carries what the console logs, such as a
   // caught fetch that a reload cut short.
-  page: async ({ page }, use) => {
+  page: async ({ page }, use, info) => {
+    const dbg: string[] = [];
+    const t0 = Date.now();
+    page.on("console", (m) => m.text().startsWith("DBG") && dbg.push(`${Date.now() - t0} ${m.text()}`));
     const errors: string[] = [];
     await page.exposeFunction("reportUncaught", (text: string) => errors.push(text));
     await page.addInitScript(() => {
@@ -42,6 +45,8 @@ export const test = base.extend<{ seeded: Seeded }>({
     });
     page.on("crash", () => errors.push("The page crashed"));
     await use(page);
+    if (info.status !== info.expectedStatus)
+      console.log(`DBGDUMP ${info.titlePath.join(" > ")} [${info.project.name}]\n${dbg.slice(-150).join("\n")}\nDBGEND`);
     expect(errors, "uncaught page errors").toEqual([]);
   },
   seeded: async ({}, use) => use(JSON.parse(process.env.STUDIO_FIXTURES!) as Seeded),
