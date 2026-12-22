@@ -211,7 +211,9 @@ export function Files() {
                       f.orphaned && "Orphaned",
                       f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
                     ]}
-                    meta={`${bytes(f.size)} · ${f.family ? familyName(f.family) : "Unknown family"} · ${dayLabel(f.modified)}`}
+                    meta={[bytes(f.size), f.family && familyName(f.family), dayLabel(f.modified)]
+                      .filter(Boolean)
+                      .join(" · ")}
                     menu={[
                       ...(f.directory === "models" && fleet() && f.orphaned
                         ? [

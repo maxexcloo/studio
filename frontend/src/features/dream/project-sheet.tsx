@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
+import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { mediaOf } from "../../queries/dream";
@@ -176,7 +177,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       </section>
       <Show when={waiting()}>
         <Button variant="secondary" onClick={() => navigate(`/library/suggestions?for=${p().id}`)}>
-          {waiting()} Suggestion{waiting() === 1 ? "" : "s"} Waiting
+          {count(waiting(), "Suggestion")} Waiting
         </Button>
       </Show>
       <section class="space-y-2">

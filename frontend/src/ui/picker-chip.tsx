@@ -139,7 +139,7 @@ export function Choice(props: {
   );
 }
 
-/** Puts a popup's settings back to the model's own, from its title row; shown only once one differs. */
+/** Puts a popup's settings back to the model's own, from its title row; greyed while nothing differs. */
 export const UseDefault = (props: { onClick: () => void; disabled?: boolean }) => (
   <Button
     size="sm"

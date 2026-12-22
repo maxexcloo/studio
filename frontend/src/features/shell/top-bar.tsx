@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide";
 import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
 import { follow } from "../../lib/link";
+import { withKeys } from "../../lib/shortcuts";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop, touchOnly, wide } from "../../lib/viewport";
@@ -37,7 +38,7 @@ import {
 } from "./pages";
 import { preload } from "./preload";
 
-/** The owner's top bar: Studio's mark, icon-only tabs centred in the window, then the queue and the avatar. */
+/** The owner's top bar: Studio's mark, icon-only tabs centred in the window, then Activity and the avatar. */
 export function TopBar() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -127,7 +128,7 @@ export function TopBar() {
                     href={pageTarget(p)}
                     onClick={(e) => follow(e, () => (p === page() ? onActiveTab(p) : go(p)))}
                     aria-label={TABS[p].label}
-                    title={TABS[p].label}
+                    title={withKeys(TABS[p].label, String(pages().indexOf(p) + 1))}
                     aria-current={p === page() ? "page" : undefined}
                     data-selected={p === page() ? "" : undefined}
                     draggable="false"

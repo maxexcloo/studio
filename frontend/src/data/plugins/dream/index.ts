@@ -7,7 +7,7 @@ import { cardSeen, dreamKeys, type DreamCards, type DreamState } from "./queries
 export default {
   events: {
     // A card shows in the decks and Past; its status also moves the projects and counts,
-    // and a verdict the keep rates. A decided card only leaves the decks, which need no reload for it.
+    // and a verdict the like rates. A decided card only leaves the decks, which need no reload for it.
     "dream.card": (card, client) => {
       cardSeen.set(card.id, performance.now());
       const status = "status" in card;

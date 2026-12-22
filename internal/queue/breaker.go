@@ -92,9 +92,7 @@ func (q *Queue) failed(job store.Job, cause error) {
 	if trip {
 		until = time.Now().Add(b.For)
 		q.paused[job.Model] = until
-		if name = q.modelName(job.Model); name == job.Model {
-			name = radiance.CloudModelName(job.Model)
-		}
+		name = q.modelName(job.Model)
 	}
 	q.mu.Unlock()
 	if !trip {

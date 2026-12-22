@@ -239,9 +239,9 @@ export function ViewOptions(props: { save?: Saving }) {
           onSelect: () => setView({ display: l.value }),
         })),
         ...group([
-          toggle("Badges", "Type, prompt and what you have", "badges"),
-          toggle("Details", "Base model, downloads and likes", "facts"),
-          toggle("Hide What I Have", "Models in Library and imported media", "hideOwned"),
+          toggle("Badges", "Type, prompt and what you have.", "badges"),
+          toggle("Details", "Base model, downloads and likes.", "facts"),
+          toggle("Hide What I Have", "Models in Library and imported media.", "hideOwned"),
         ]),
         // Desktop's bar has room for it.
         ...(!desktop() && props.save

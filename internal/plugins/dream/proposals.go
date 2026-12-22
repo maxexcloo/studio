@@ -598,7 +598,7 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		}
 		id := m.project.ID
 		out = append(out, proposal{by: "dream", Kind: "brief", key: key + ":" + strconv.FormatInt(id, 10) + ":" + reply.Field,
-			Title: "Edit the brief of " + m.project.Name, Why: truncateWhy(reply.Why, fallback),
+			Title: "Edit the Brief of " + m.project.Name, Why: truncateWhy(reply.Why, fallback),
 			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
 	}
 	if len(chat.ids) >= chatLeast {

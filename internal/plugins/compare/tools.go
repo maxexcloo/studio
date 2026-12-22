@@ -72,7 +72,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		return nil, err
 	}
 	if !slices.Contains(actions, args.Action) {
-		return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, ", ")}
+		return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, " or ")}
 	}
 	values := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
 	switch args.Action {

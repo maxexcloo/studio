@@ -508,9 +508,6 @@ func (q *Queue) ownWorkWaitsDB() bool {
 	return waits || err != nil
 }
 
-// imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
-// Dream's counting only for Dream's video. Callers must not hold q.mu. When the queue can't be
-// read, the video waits for a later release.
 // modelWaitsDB reports whether model's work waits unheld, its own only when ownOnly; a failed read
 // counts as waiting, so the turn holds.
 func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
@@ -521,6 +518,9 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 	return waits || err != nil
 }
 
+// imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
+// Dream's counting only for Dream's video. Callers must not hold q.mu. When the queue can't be
+// read, the video waits for a later release.
 func (q *Queue) imagesWaitDB(dream bool) bool {
 	waits, err := q.db.ImagesWait(q.ctx, dream)
 	if err != nil && q.ctx.Err() == nil {

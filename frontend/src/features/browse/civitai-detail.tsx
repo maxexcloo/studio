@@ -181,7 +181,7 @@ export function CivitaiModel(props: {
                     onClick={() => props.handoff.inLibrary(id())}
                   >
                     <Icon of={Library} />
-                    View in Library
+                    Show in Library
                   </Button>
                 )}
               </Show>
