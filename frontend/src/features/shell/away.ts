@@ -8,6 +8,7 @@ import type { Away } from "../../data/core";
 import { count } from "../../lib/format";
 import { away } from "../../queries/events";
 import { toast } from "../../ui/toast";
+import { browsing } from "../browse/open";
 import { highlight, revealTile } from "../gallery/reveal";
 import { GALLERIES, type Kind } from "../gallery/state";
 import { page } from "./pages";
@@ -43,26 +44,33 @@ function awayNews(a: Away, onDream: boolean, openChat?: string) {
 export function useAwayNotice() {
   const location = useLocation();
   const navigate = useNavigate();
-  createEffect(away, (a) => {
-    if (!a || Date.now() < skipUntil) return;
-    const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
-    const { media, message, replies } = awayNews(a, page() === "dream", chat);
-    if (!message) return;
-    toast(message, {
-      id: ID,
-      duration: 10_000,
-      action: {
-        label: "Show",
-        onClick: () => {
-          const newest = media[0];
-          if (!newest) return navigate(`/chat/${replies[0]}`);
-          navigate(GALLERIES[newest.kind], { scroll: false });
-          highlight(media.map((m) => m.id));
-          revealTile(newest.id);
+  // A browser's header is its own: what finished waits until Studio shows again.
+  let told: Away | undefined;
+  createEffect(
+    () => [away(), browsing()] as const,
+    ([a, browser]) => {
+      if (!a || a === told || browser) return;
+      told = a;
+      if (Date.now() < skipUntil) return;
+      const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
+      const { media, message, replies } = awayNews(a, page() === "dream", chat);
+      if (!message) return;
+      toast(message, {
+        id: ID,
+        duration: 10_000,
+        action: {
+          label: "Show",
+          onClick: () => {
+            const newest = media[0];
+            if (!newest) return navigate(`/chat/${replies[0]}`);
+            navigate(GALLERIES[newest.kind], { scroll: false });
+            highlight(media.map((m) => m.id));
+            revealTile(newest.id);
+          },
         },
-      },
-    });
-  });
+      });
+    },
+  );
   // Going elsewhere puts it away.
   createEffect(
     () => location.pathname,
