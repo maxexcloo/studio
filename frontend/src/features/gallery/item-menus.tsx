@@ -17,6 +17,7 @@ import {
   editPicture,
   recreate,
   referenceFailed,
+  takeLoras,
   updateDraft,
 } from "../composer/draft";
 import { askMask } from "../composer/mask-ask";
@@ -164,6 +165,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           updateDraft({ compare: { axis: "seed", values: ["", "", ""] } });
         }),
       recreateInComposer: (m) => compose(() => recreate(m)),
+      lorasInComposer: (m) => compose(() => takeLoras(m)),
       keys: options.keys === "viewer",
     }),
     discover: (m: StoreMedia): MenuItem[] => [

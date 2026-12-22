@@ -1,4 +1,14 @@
-import { Blend, Hash, PenLine, Repeat, Repeat2, ScanText, Shuffle, WandSparkles } from "lucide";
+import {
+  Blend,
+  Hash,
+  Layers,
+  PenLine,
+  Repeat,
+  Repeat2,
+  ScanText,
+  Shuffle,
+  WandSparkles,
+} from "lucide";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
 import { keyHint } from "../../lib/shortcuts";
@@ -19,7 +29,7 @@ const COUNTS = [1, 2, 3, 4, 8, 16, 32, MAX_IMAGE_COUNT];
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
  * the assistant's suggestions and Refresh; then the runs (Run Again on any model, and Same
- * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI).
+ * Seed) and the composer's (Compare, Recreate in Composer, Recreate with AI, Use LoRAs in Composer).
  */
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
@@ -29,6 +39,7 @@ export function useRecreateMenu(ctx: {
   change: (m: StoreMedia, ask: ChangeAsk) => void;
   compare: (m: StoreMedia) => void;
   recreateInComposer: (m: StoreMedia) => void;
+  lorasInComposer: (m: StoreMedia) => void;
   /** Whether R and P are bound where the menu shows, as in the viewer. */
   keys?: boolean;
 }) {
@@ -134,6 +145,15 @@ export function useRecreateMenu(ctx: {
                 { label: "Prompt & Image", onSelect: () => ai.run(m, true) },
                 { label: "Prompt Only", onSelect: () => ai.run(m, false) },
               ],
+            },
+          ]
+        : []),
+      ...(m.settings.loras?.length
+        ? [
+            {
+              label: "Use LoRAs in Composer",
+              icon: icon(Layers),
+              onSelect: () => ctx.lorasInComposer(m),
             },
           ]
         : []),
