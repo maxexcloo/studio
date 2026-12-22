@@ -225,7 +225,7 @@ export default function Workers() {
           )}
         </For>
         <Show when={cards.data?.length}>
-          <Row label="GPU Memory">
+          <Row label="GPU Memory" stack>
             <span class="text-sm text-muted tabular-nums">
               {cards
                 .data!.map(
