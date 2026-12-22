@@ -22,7 +22,15 @@ export default function Shortcuts() {
     <For each={sortedBy(scopes(), (scope) => scope.name)}>
       {(scope) => (
         <Group title={scope.name}>
-          <For each={sortedBy(scope.list, (s) => s.label)}>
+          <For
+            each={sortedBy(
+              // Accept is Dream's key in the viewer.
+              scope.list.filter(
+                (s) => s.label !== SHORTCUTS.Viewer.accept.label || hasPlugin(me, "dream"),
+              ),
+              (s) => s.label,
+            )}
+          >
             {(s) => (
               <Row label={s.label}>
                 <Keys keys={s === SHORTCUTS.Composer.generate ? generateKeys(enter()) : s.keys} />
