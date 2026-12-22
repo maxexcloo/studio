@@ -64,14 +64,22 @@ func TestMCPPreferencesAccountsAndConversationQueue(t *testing.T) {
 	if len(state.Accounts) != 2 || !state.Accounts[1].Disabled {
 		t.Fatalf("the user should be disabled: %+v", state.Accounts)
 	}
-	for _, refused := range []string{`{"action":"set_user","account":1,"disabled":true}`, `{"action":"delete_user","account":1}`,
-		fmt.Sprintf(`{"action":"delete_group","group_id":%q}`, *state.Accounts[1].GroupID)} {
+	for tool, refused := range map[string]string{"accounts": `{"action":"set_user","account":1,"disabled":true}`, "delete_account": `{"account":1}`} {
+		if reply := call(tool, refused, nil); !reply.IsError {
+			t.Fatalf("%s %s should be refused: %+v", tool, refused, reply)
+		}
+	}
+	// Deleting is its own destructive tool, so the everyday one refuses it.
+	for _, refused := range []string{fmt.Sprintf(`{"action":"delete_user","account":%d}`, other.ID), `{"action":"delete_group","group_id":"spare"}`} {
 		if reply := call("accounts", refused, nil); !reply.IsError {
 			t.Fatalf("accounts %s should be refused: %+v", refused, reply)
 		}
 	}
-	call("accounts", fmt.Sprintf(`{"action":"delete_user","account":%d}`, other.ID), &state)
-	call("accounts", `{"action":"delete_group","group_id":"spare"}`, &state)
+	if reply := call("delete_account", fmt.Sprintf(`{"group_id":%q}`, *state.Accounts[1].GroupID), nil); !reply.IsError {
+		t.Fatalf("a group in use should not be deleted: %+v", reply)
+	}
+	call("delete_account", fmt.Sprintf(`{"account":%d}`, other.ID), &state)
+	call("delete_account", `{"group_id":"spare"}`, &state)
 	if len(state.Accounts) != 1 || len(state.Groups) != 1 {
 		t.Fatalf("the user and the spare group should be gone: %+v", state)
 	}

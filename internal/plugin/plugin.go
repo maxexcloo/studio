@@ -190,7 +190,7 @@ type Route struct {
 type Tool struct {
 	Title   string
 	Mutates bool
-	// Destructive marks a tool that deletes work or resets what Studio learnt. Chat never offers
+	// Destructive marks a tool that deletes work or an account, or resets what Studio learnt. Chat never offers
 	// one; MCP clients ask the user first.
 	Destructive bool
 	// Admin limits a tool to Studio administrators.
