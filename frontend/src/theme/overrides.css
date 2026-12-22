@@ -420,9 +420,6 @@ body {
   :root[data-motion="fast"] .spinner-spin {
     animation-duration: 0.5s;
   }
-  :root[data-motion="relaxed"] .spinner-spin {
-    animation-duration: 1s;
-  }
 }
 /* The card behind the deck's top card coming forward to take its place. */
 @keyframes arrive {

@@ -18,8 +18,8 @@ export const reducedMotion = {
   },
 };
 
-/** How long animations take beside Standard: Appearance's Fast halves them and Relaxed takes half as long again. */
-export const motionScale = () => (setting() === "fast" ? 0.5 : setting() === "relaxed" ? 1.5 : 1);
+/** How long animations take beside Standard: Appearance's Fast halves them. */
+export const motionScale = () => (setting() === "fast" ? 0.5 : 1);
 
 // The theme's easings, each read once: reading one recalculates the whole document's style.
 const easings = new Map<string, string>();

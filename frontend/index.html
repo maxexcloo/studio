@@ -25,15 +25,14 @@
         const dark =
           t.mode === "light"
             ? false
-            : t.mode === "dark"
+            : t.mode === "dark" || t.mode === "black"
               ? true
               : matchMedia("(prefers-color-scheme: dark)").matches;
         document.documentElement.dataset.theme = dark ? "dark" : "light";
         document.documentElement.classList.toggle("dark", dark);
-        document.documentElement.toggleAttribute("data-black", !!t.trueBlack);
+        document.documentElement.toggleAttribute("data-black", t.mode === "black");
         Object.assign(document.documentElement.dataset, {
           accent: t.accent || "studio",
-          corners: t.corners || "theme",
           density: t.density || "theme",
           motion: t.motion || "standard",
           preset: t.preset || "studio",

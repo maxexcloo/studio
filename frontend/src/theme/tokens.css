@@ -310,7 +310,7 @@
   }
 }
 
-/* Each preset's corners and density; Corners and Density below replace them. */
+/* Each preset's corners and density; Density below replaces its spacing. */
 [data-preset="darkroom"] {
   --radius-xs: 0.1875rem;
   --radius-sm: 0.1875rem;
@@ -333,8 +333,7 @@
   --radius-3xl: 1.75rem;
   --spacing: 0.275rem;
 }
-[data-preset="bloom"],
-:root[data-corners="round"] {
+[data-preset="bloom"] {
   --radius-xs: 0.625rem;
   --radius-sm: 0.625rem;
   --radius-tile: 0.875rem;
@@ -343,26 +342,6 @@
   --radius-xl: 2rem;
   --radius-2xl: 2rem;
   --radius-3xl: 2rem;
-}
-:root[data-corners="square"] {
-  --radius-xs: 0.125rem;
-  --radius-sm: 0.125rem;
-  --radius-tile: 0.125rem;
-  --radius-md: 0.25rem;
-  --radius-lg: 0.375rem;
-  --radius-xl: 0.5rem;
-  --radius-2xl: 0.5rem;
-  --radius-3xl: 0.5rem;
-}
-:root[data-corners="soft"] {
-  --radius-xs: 0.375rem;
-  --radius-sm: 0.375rem;
-  --radius-tile: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.5rem;
-  --radius-2xl: 1.5rem;
-  --radius-3xl: 1.5rem;
 }
 /* Phones keep standard spacing unless Density sets it, tighter gutters and edge-to-edge media. */
 :root[data-phone] {
@@ -400,12 +379,6 @@
   --duration-base: 80ms;
   --duration-sheet: 90ms;
   --duration-settle: 125ms;
-}
-:root[data-motion="relaxed"] {
-  --duration-fast: 165ms;
-  --duration-base: 240ms;
-  --duration-sheet: 270ms;
-  --duration-settle: 375ms;
 }
 
 /* Fixed Width holds the workspace to a readable width, centred: the shell and full-screen views are

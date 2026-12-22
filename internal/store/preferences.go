@@ -67,18 +67,14 @@ type ChatRead struct {
 type Appearance struct {
 	// Accent replaces the preset's brand colour; unset or studio keeps the preset's own.
 	Accent *Accent `json:"accent,omitempty"`
-	// ColourScheme is light, dark or the device's; unset means auto.
+	// ColourScheme is light, dark, black (dark on a pure black page for OLED screens) or the device's; unset means auto.
 	ColourScheme *ColourScheme `json:"colourScheme,omitempty"`
-	// Corners is how rounded corners are; unset or theme keeps the preset's own.
-	Corners *Corners `json:"corners,omitempty"`
 	// Density is how tightly controls are spaced; unset or theme keeps the preset's own.
 	Density *Density `json:"density,omitempty"`
 	// Motion is how fast animations run; unset means standard.
 	Motion *Motion `json:"motion,omitempty"`
 	// Size is how large text and controls are; unset means standard.
 	Size *Size `json:"size,omitempty"`
-	// TrueBlack makes the dark scheme a pure black page for OLED screens; unset means off.
-	TrueBlack *bool `json:"trueBlack,omitempty"`
 	// Preset is the app's theme; unset means studio.
 	Preset *Preset `json:"preset,omitempty"`
 	// Width is a full-width or fixed-width workspace on wide screens; unset means full.
@@ -115,15 +111,7 @@ const (
 	ColourSchemeAuto  ColourScheme = "auto"
 	ColourSchemeLight ColourScheme = "light"
 	ColourSchemeDark  ColourScheme = "dark"
-)
-
-type Corners string
-
-const (
-	CornersTheme  Corners = "theme"
-	CornersSquare Corners = "square"
-	CornersSoft   Corners = "soft"
-	CornersRound  Corners = "round"
+	ColourSchemeBlack ColourScheme = "black"
 )
 
 type Density string
@@ -156,7 +144,6 @@ const (
 	MotionOff      Motion = "off"
 	MotionFast     Motion = "fast"
 	MotionStandard Motion = "standard"
-	MotionRelaxed  Motion = "relaxed"
 )
 
 // ErrPreferences explains what a preference accepts.
@@ -184,13 +171,12 @@ func (p Preferences) menusValid() bool {
 func (a Appearance) Valid() bool {
 	return choice(a.Accent, AccentStudio, AccentBlue, AccentCyan, AccentGrape, AccentGreen, AccentOrange,
 		AccentPink, AccentRed, AccentTeal, AccentViolet) &&
-		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark) &&
-		choice(a.Corners, CornersTheme, CornersSquare, CornersSoft, CornersRound) &&
+		choice(a.ColourScheme, ColourSchemeAuto, ColourSchemeLight, ColourSchemeDark, ColourSchemeBlack) &&
 		choice(a.Density, DensityTheme, DensityCompact, DensityStandard, DensityComfortable) &&
 		choice(a.Size, SizeSmall, SizeStandard, SizeLarge) &&
 		choice(a.Width, WidthFull, WidthFixed) &&
 		choice(a.Preset, PresetBloom, PresetDarkroom, PresetDeepSea, PresetStudio) &&
-		choice(a.Motion, MotionOff, MotionFast, MotionStandard, MotionRelaxed)
+		choice(a.Motion, MotionOff, MotionFast, MotionStandard)
 }
 
 func choice[T comparable](value *T, choices ...T) bool {

@@ -146,7 +146,7 @@
   --accent-soft: color-mix(in oklab, var(--foreground) 10%, transparent);
   --surface-shadow: none;
 }
-/* True Black: when dark, a pure black page for OLED screens under the theme's own surfaces, dimmed. */
+/* Black: a pure black page for OLED screens under the theme's own dark surfaces, dimmed. */
 [data-theme="dark"][data-black] {
   --background: #000000;
   --media: #000000;
