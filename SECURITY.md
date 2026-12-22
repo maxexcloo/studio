@@ -1,6 +1,6 @@
 # Security
 
-Report a vulnerability privately through [GitHub's security advisories](https://github.com/maxexcloo/studio/security/advisories/new), not in a public issue.
+Report a vulnerability privately through [GitHub's security advisories](https://github.com/maxexcloo/studio/security/advisories/new), not in a public issue. For anything else that goes wrong, see [`docs/troubleshooting.md`](docs/troubleshooting.md).
 
 ## Trust Model
 
