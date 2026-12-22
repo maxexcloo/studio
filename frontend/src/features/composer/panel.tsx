@@ -138,6 +138,23 @@ function Expanded(props: PanelProps) {
     </Button>
   );
 
+  // Phones have no tooltip, so the estimate shows in the room between the output switch and Clear.
+  const actions = (estimate: () => string) => (
+    <>
+      <Show when={!desktop()}>
+        {output()}
+        <span class="min-w-0 flex-1 truncate text-right text-xs text-muted">{estimate()}</span>
+      </Show>
+      <ClearUndoButton
+        clear={() => {
+          leaveModes();
+          clearDraft();
+        }}
+      />
+      {send(estimate)}
+    </>
+  );
+
   // The output switch: icon-only links to each mode's gallery page, keeping the composer open on click.
   const output = () => (
     <Show when={!iterating()}>
@@ -255,18 +272,8 @@ function Expanded(props: PanelProps) {
           ]}
         >
           <NextFrame when={props.flush}>
-            <Show when={!desktop()}>
-              {output()}
-              <span class="flex-1" />
-            </Show>
-            <ClearUndoButton
-              clear={() => {
-                leaveModes();
-                clearDraft();
-              }}
-            />
-            <Show when={gen.current()} fallback={send(() => "")}>
-              <Estimate job={gen.job()}>{send}</Estimate>
+            <Show when={gen.current()} fallback={actions(() => "")}>
+              <Estimate job={gen.job()}>{actions}</Estimate>
             </Show>
           </NextFrame>
         </div>

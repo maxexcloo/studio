@@ -354,6 +354,21 @@ test("On a phone, a tap outside a picker over the composer closes only the picke
   await expect(page).toHaveURL(/\/images$/);
 });
 
+test("On a desktop, a click outside a picker over the composer closes only the picker", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "Phones stack the picker's sheet over the composer's.");
+  await open(page, "/create");
+  await page.getByRole("button", { name: "Size & Aspect", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Size & Aspect", exact: true });
+  await expect(picker).toBeVisible();
+  await page.mouse.click(700, 300);
+  await expect(picker).toBeHidden();
+  await expect(page).toHaveURL(/\/create/);
+  await page.mouse.click(700, 300);
+  await expect(page).toHaveURL(/\/images$/);
+});
+
 test("The output switch links to each gallery page and switches behind the open composer @shared", async ({
   page,
 }) => {

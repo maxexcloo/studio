@@ -129,13 +129,13 @@ export function Dock() {
   const onPointerDown = (e: PointerEvent) => {
     const target = e.target as Element;
     if (!expanded() || held() || form.contains(target) || above(target)) return;
-    if (form.querySelector("[aria-expanded='true']")) return;
-    close(false);
-    // The press that collapses the dock doesn't open the tile under it; header and toolbar controls still act.
+    if (!form.querySelector("[aria-expanded='true']")) close(false);
+    // The press that dismisses the popup or collapses the dock doesn't open the tile under it; header and toolbar controls still act.
     if (target.closest("[data-id]")) swallowClick();
   };
-  document.addEventListener("pointerdown", onPointerDown);
-  onCleanup(() => document.removeEventListener("pointerdown", onPointerDown));
+  // Captured, so it sees a popup still open, before the popup's own listener closes it.
+  document.addEventListener("pointerdown", onPointerDown, true);
+  onCleanup(() => document.removeEventListener("pointerdown", onPointerDown, true));
 
   // What the page shown makes, a gallery's kind or Iterate's images, which the composer makes too;
   // Audio only once a model's card says it makes audio. Each kind keeps its own draft.
