@@ -313,7 +313,7 @@ export default function Viewer() {
     const v = video();
     if (v) v.currentTime = Math.max(v.currentTime + by, 0);
   };
-  useShortcuts("Viewer", [
+  const keys = [
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
     { ...k.like, run: () => item() && star(item()!) },
     { ...k.dislike, run: () => item() && actions.hide(item()!) },
@@ -343,7 +343,11 @@ export default function Viewer() {
       run: () =>
         !ui() ? setUi(true) : sheet() ? setSheet(false) : wide() ? togglePanel() : pswp?.close(),
     },
-  ]);
+  ];
+  // Accept lists only on a Dream discard.
+  useShortcuts("Viewer", () =>
+    acceptable() ? keys : keys.filter((s) => s.label !== k.accept.label),
+  );
 
   return (
     <Show when={list().length > 0 && item()}>

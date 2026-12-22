@@ -36,7 +36,7 @@ A new Studio asks where Radiance runs. Give the address as Studio's server reach
 
 ### Radiance Isn't Answering / Radiance Did Not Answer in Time
 
-Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Settings › Admin › Configuration). Waiting runs stay queued and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
+Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Settings › Admin › Configuration). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
 
 ### Connected
 
@@ -62,7 +62,7 @@ Radiance lists the model but its files are not where the fleet file says. Downlo
 
 ### Paused After Repeated Failures
 
-A model that fails several times in a row is paused for `generation.pause-minutes`, so one broken model does not hold the queue. An administrator can resume it sooner in Settings › Admin › Workers.
+A model that fails several times in a row is paused for `generation.pause-minutes`, so one broken model does not hold up other work. An administrator can resume it sooner in Settings › Admin › Workers.
 
 ### The Generator Is Busy Right Now
 
