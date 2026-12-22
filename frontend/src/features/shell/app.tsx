@@ -17,6 +17,7 @@ import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { skipAway, useAwayNotice, useAwayTitle } from "./away";
+import { CrashReport } from "./crash-report";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { problemUILoaded } from "./problem-report";
@@ -60,7 +61,8 @@ export function App(props: { children: JSX.Element }) {
                 >
                   Try Again
                 </Button>
-                {/* The account menu's Report Problem is out of reach here, so the details copy from this screen. */}
+                {/* The account menu's Report Problem is out of reach here, so this screen reports and copies the details. */}
+                <CrashReport error={error()} />
                 <CopyButton
                   label="Copy Details"
                   variant="secondary"

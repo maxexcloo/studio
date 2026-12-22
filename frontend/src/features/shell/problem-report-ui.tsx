@@ -19,6 +19,7 @@ import { toast } from "../../ui/toast";
 import {
   addMarkedProblem,
   captureContext,
+  currentViewport,
   exitReviewMode,
   markedProblems,
   removeMarkedProblem,
@@ -27,15 +28,6 @@ import {
   setReportOpen,
   startReviewMode,
 } from "./problem-report";
-
-const currentViewport = () => ({
-  desktop: desktop(),
-  dpr: window.devicePixelRatio,
-  height: window.innerHeight,
-  standalone,
-  touchOnly,
-  width: window.innerWidth,
-});
 
 /** Mounted lazily by the shell once Report Problem or Review Mode is opened. */
 export function ProblemReportUI() {
