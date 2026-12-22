@@ -690,6 +690,13 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if errors.Is(err, errLimits) || errors.Is(err, errSource) {
 		return s.failCard(ctx, id, pending.ID, err.Error())
 	}
+	if errors.Is(err, errLoRAs) {
+		if err := s.withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
+			return err
+		}
+		s.signal(id)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
