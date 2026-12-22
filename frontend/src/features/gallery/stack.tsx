@@ -15,6 +15,10 @@ import { choices, choose, setTransient, type Kind } from "./state";
 /** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
 
+/** A stack reads as a pile: the edges of two cards show below its tile, each narrower and fainter. */
+export const PILE =
+  "shadow-[0_10px_0_-6px_color-mix(in_srgb,var(--foreground)_45%,var(--background)),0_20px_0_-12px_color-mix(in_srgb,var(--foreground)_25%,var(--background))]";
+
 /** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
 export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
 

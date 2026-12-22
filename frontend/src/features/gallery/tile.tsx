@@ -17,7 +17,7 @@ import { viewerPath } from "../viewer/link";
 import { HoverClip, PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
-import { comparisonOf, Skim, StackCount, stacked, useSkim } from "./stack";
+import { comparisonOf, PILE, Skim, StackCount, stacked, useSkim } from "./stack";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -49,11 +49,12 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
     );
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
-const place = (box: Box) => ({
+/** A stack's tile stops short of its box, which leaves room below for the pile's edges (`PILE`). */
+const place = (box: Box, pile: boolean) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
   width: `${box.width}px`,
-  height: `${box.height}px`,
+  height: `${box.height - (pile ? 8 : 0)}px`,
 });
 
 /**
@@ -152,10 +153,10 @@ export function Tile(props: {
           : audio()
             ? "after:ring-1 after:ring-border"
             : "md:after:ring-1 md:after:ring-on-media/10",
-        { "bg-surface": audio() },
+        { "bg-surface": audio(), [PILE]: stacked(props.item) },
       ]}
       style={{
-        ...place(props.box),
+        ...place(props.box, stacked(props.item)),
         background: audio() ? undefined : warmedPlaceholderOf(props.item),
       }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
