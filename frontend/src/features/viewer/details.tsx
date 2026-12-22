@@ -7,7 +7,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { follow } from "../../lib/link";
 import { ready } from "../../queries/client";
-import { useDetail, useVersions } from "../../queries/media";
+import { useDetail, useUpscales, useVersions } from "../../queries/media";
 import { modelName, useCloudModels, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -22,6 +22,7 @@ import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
 import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
 import { Lineage, MadeWith } from "./lineage";
 import { useOpenViewer } from "./link";
+import { useUpscaleNames } from "./upscale";
 
 /** Edits the title and notes; it sits in the header of wherever Details show. */
 export const EditDetails = (props: { item: StoreMedia }) => (
@@ -55,7 +56,10 @@ function Body(props: { item: StoreMedia }) {
   const [more, setMore] = createSignal<number>();
   // Deleted or missing reference thumbnails drop cleanly instead of showing broken-image icons.
   const [brokenRefs, setBrokenRefs] = createSignal<number[]>([]);
-  const refs = () => referencesOf(props.item).filter((r) => !brokenRefs().includes(r.id));
+  const refs = () =>
+    referencesOf(props.item)
+      .map((g) => ({ ...g, ids: g.ids.filter((id) => !brokenRefs().includes(id)) }))
+      .filter((g) => g.ids.length);
   const expanded = () => more() === props.item.id;
   const versions = useVersions(() => props.item.id);
   // The title keeps one line across the family, so stepping between versions moves nothing below it.
@@ -95,12 +99,30 @@ function Body(props: { item: StoreMedia }) {
       )}
     </For>
   );
+  // The upscale on screen: the one shown in the item's place, or the item when it is an upscale.
+  const upscaleOf = () =>
+    props.item.upscaleId
+      ? props.item.id
+      : props.item.action === "upscale"
+        ? props.item.parentId
+        : undefined;
+  const upscales = useUpscales(
+    () => upscaleOf() ?? 0,
+    () => !!upscaleOf(),
+  );
+  const upscaleNames = useUpscaleNames();
+  const upscale = () => {
+    const all = (upscaleOf() && ready(upscales)) || [];
+    const u = all.find((x) => x.id === (props.item.upscaleId ?? props.item.id));
+    return u && upscaleNames.name(u, all);
+  };
   const output = () =>
     outputRows(
       full(),
       props.item.action === "upscale"
         ? ready(versions)?.find((v) => v.id === props.item.parentId)
         : undefined,
+      upscale(),
     );
   const modelRow = (): Fact => {
     const name = named(props.item.model, props.item.modelName);
@@ -151,13 +173,13 @@ function Body(props: { item: StoreMedia }) {
             <p class={["mt-2 text-sm text-muted", { "line-clamp-5": !expanded() }]}>
               {props.item.caption}
             </p>
-            <Show when={props.item.caption.length > 240 && !expanded()}>
+            <Show when={props.item.caption.length > 240}>
               <button
                 type="button"
                 class="text-sm underline pointer-coarse:min-h-11 pointer-coarse:pe-4"
-                onClick={() => setMore(props.item.id)}
+                onClick={() => setMore(expanded() ? undefined : props.item.id)}
               >
-                More
+                {expanded() ? "Less" : "More"}
               </button>
             </Show>
           </Show>
@@ -202,25 +224,33 @@ function Body(props: { item: StoreMedia }) {
       </Show>
       <Show when={refs().length}>
         <Section title="References">
-          <div class="flex flex-wrap gap-2">
-            <For each={refs()} keyed={(r) => `${r.id}:${r.role}`}>
-              {(r) => (
-                <a
-                  href={openViewer.href({ id: r().id, kind: "image" })}
-                  onClick={(e) => follow(e, () => openViewer({ id: r().id, kind: "image" }))}
-                  draggable="false"
-                  aria-label={`Open ${r().role}`}
-                  title={r().role}
-                >
-                  <img
-                    src={thumbUrl(r())}
-                    alt=""
-                    onError={() =>
-                      setBrokenRefs((ids) => (ids.includes(r().id) ? ids : [...ids, r().id]))
-                    }
-                    class="size-12 rounded-sm bg-default object-cover"
-                  />
-                </a>
+          <div class="flex flex-wrap gap-x-4 gap-y-2">
+            <For each={refs()} keyed={(g) => g.role}>
+              {(g) => (
+                <div>
+                  <div class="flex flex-wrap gap-2">
+                    <For each={g().ids}>
+                      {(id) => (
+                        <a
+                          href={openViewer.href({ id, kind: "image" })}
+                          onClick={(e) => follow(e, () => openViewer({ id, kind: "image" }))}
+                          draggable="false"
+                          aria-label={`Open ${g().role}`}
+                        >
+                          <img
+                            src={thumbUrl({ id })}
+                            alt=""
+                            onError={() =>
+                              setBrokenRefs((ids) => (ids.includes(id) ? ids : [...ids, id]))
+                            }
+                            class="size-12 rounded-sm bg-default object-cover"
+                          />
+                        </a>
+                      )}
+                    </For>
+                  </div>
+                  <p class="mt-1 text-xs text-muted">{g().role}</p>
+                </div>
               )}
             </For>
           </div>

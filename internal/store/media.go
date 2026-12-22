@@ -73,6 +73,8 @@ type Media struct {
 	// FileName and FileSize describe the original, set only on a single item.
 	FileName string `json:"fileName,omitempty"`
 	FileSize int64  `json:"fileSize,omitempty"`
+	// FrameRate is a video's frames a second, set only on a single item.
+	FrameRate float64 `json:"frameRate,omitempty"`
 }
 
 // Timing is when the job that made a result was queued, reached its provider and finished.

@@ -8,51 +8,9 @@ import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { originName } from "../gallery/origins";
 import { plainModelName } from "./facts";
+import { change } from "./lineage-change";
 import { useOpenViewer } from "./link";
 import { OriginRows } from "./origin-rows";
-
-const DONE: Record<string, string> = {
-  animate: "Animated",
-  edit: "Edited",
-  extend: "Extended",
-  fix: "Fixed",
-  frame: "Frame from the clip",
-  inpaint: "Painted in",
-  recreate: "Recreated",
-  upscale: "Upscaled",
-  vary: "Varied",
-  "video-edit": "Edited",
-};
-const SETTINGS = ["aspect", "guidance", "steps"] as const;
-const FILLER = new Set(["a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "the", "to"]);
-const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
-
-/** The words a prompt gained, or the whole prompt when most of it is new, as an animation's motion is. */
-function promptChange(now: string, was: string) {
-  if (!now || now === was) return "";
-  const old = new Set(words(was)),
-    all = words(now);
-  const added = [...new Set(all.filter((w) => !old.has(w) && !FILLER.has(w)))];
-  if (added.length > all.length / 2) return now;
-  if (added.length) return added.join(" ");
-  const kept = new Set(all);
-  const removed = [...new Set(words(was).filter((w) => !kept.has(w) && !FILLER.has(w)))];
-  return removed.length ? `without ${removed.join(" ")}` : "";
-}
-
-/** What a version changed from its parent, in plain words: "Recreated on Kromafine", "Edited: sunset glow". */
-function change(m: StoreMedia, parent: StoreMedia) {
-  const model = m.model !== parent.model ? plainModelName(m.modelName) : "";
-  const prompt =
-    m.action === "upscale" || m.action === "frame" ? "" : promptChange(m.prompt, parent.prompt);
-  const verb = m.action ? (DONE[m.action] ?? "Remade") : model ? "Remade" : prompt && "Reworded";
-  if (verb) return `${verb}${model ? ` on ${model}` : ""}${prompt ? `: ${prompt}` : ""}`;
-  const changed = SETTINGS.filter(
-    (k) => m.settings[k] !== undefined && m.settings[k] !== parent.settings[k],
-  );
-  if (changed.length) return `Changed ${changed.join(", ")}`;
-  return m.settings.seed !== parent.settings.seed ? "New seed" : "Remade";
-}
 
 /** How an original came about: "Composer · Krea 2". */
 const made = (m: StoreMedia) =>

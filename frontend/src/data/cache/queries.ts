@@ -97,12 +97,17 @@ export const queries = {
       queryFn: () => api.request("GET /api/media/{id}/derived", { params: { id: String(id) } }),
       queryKey: keys.derived(id),
     }),
-  /** An item's original file and timing, which only the item's own read carries. */
+  /** An item's original file, frame rate and timing, which only the item's own read carries. */
   detail: (id: number) =>
     queryOptions({
       queryFn: () => api.request("GET /api/media/{id}", { params: { id: String(id) } }),
       queryKey: keys.detail(id),
-      select: ({ fileName, fileSize, timing }) => ({ fileName, fileSize, timing }),
+      select: ({ fileName, fileSize, frameRate, timing }) => ({
+        fileName,
+        fileSize,
+        frameRate,
+        timing,
+      }),
     }),
   /** How many items in the filter carry each facet value. */
   facets: (filter: FacetFilter) =>
