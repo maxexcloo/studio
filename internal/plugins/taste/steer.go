@@ -91,9 +91,11 @@ func steer(samples []sample, p Preferences) {
 
 // A trait is a learnt word, model, LoRA, shape or tag.
 type trait struct {
-	Name  string  `json:"name"`
-	Kind  string  `json:"kind"`
-	Score float64 `json:"score"`
+	Name string `json:"name"`
+	// ModelName is a model as people read it.
+	ModelName string  `json:"modelName,omitempty"`
+	Kind      string  `json:"kind"`
+	Score     float64 `json:"score"`
 }
 
 var ignoredWords = " about after again background before could from have into just made make more only over same some than that their them then there these they this through under very what when where which while will with would "
@@ -155,9 +157,9 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	liked, disliked = []trait{}, []trait{}
 	for name, w := range weights {
 		if w > 0 {
-			liked = append(liked, trait{name[0], name[1], w})
+			liked = append(liked, trait{Name: name[0], Kind: name[1], Score: w})
 		} else if w < 0 {
-			disliked = append(disliked, trait{name[0], name[1], -w})
+			disliked = append(disliked, trait{Name: name[0], Kind: name[1], Score: -w})
 		}
 	}
 	order := func(a, b trait) int {

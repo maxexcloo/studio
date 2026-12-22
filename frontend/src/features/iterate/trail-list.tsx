@@ -6,7 +6,7 @@ import { thumbUrl } from "../../api/media";
 import { useDismiss } from "../../lib/back";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName, useModels } from "../../queries/models";
 import { usePinRun, useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
@@ -152,7 +152,8 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   const [q, setQ] = createSignal("");
   const [limit, setLimit] = createSignal(SCREENFUL);
   const [menuFor, setMenuFor] = createSignal<string>();
-  const models = useModels();
+  const models = useModels(),
+    modelName = useModelName();
   const filters = () => +shown.videos + +shown.pinned + +!!shown.model;
   const matches = createMemo(() => {
     const words = q().trim().toLowerCase();
@@ -170,7 +171,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
   const modelChoices = () =>
     [...new Set(props.trails.flatMap((t) => t.models))].map((id) => ({
       id,
-      name: modelName(models.data, id),
+      name: modelName(id),
       family: id.startsWith("cloud/")
         ? "Cloud"
         : (models.data?.find((m) => m.id === id)?.familyName ?? "Other"),

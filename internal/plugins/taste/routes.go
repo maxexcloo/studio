@@ -52,6 +52,13 @@ func (s *service) explanation(ctx context.Context, account int64) (learnt, error
 		}
 	}
 	out = learnt{slices.DeleteFunc(liked, open), slices.DeleteFunc(disliked, open), len(rated), made}
+	for _, side := range [][]trait{out.Liked, out.Disliked} {
+		for i, t := range side {
+			if t.Kind == "models" {
+				side[i].ModelName = library.NameOfModel(ctx, s.Store, t.Name)
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// A change while this ran may have made it stale.

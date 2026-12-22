@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { useModelNameOrId, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip, Chips } from "../../ui/chips";
 import { Labelled } from "../../ui/group";
@@ -21,10 +21,10 @@ type Kind = (typeof KINDS)[number];
 
 /** Names models and LoRAs by their records, as limits show them. */
 export function useLimitNames(): LimitNames {
-  const models = useModels(),
+  const model = useModelNameOrId(),
     loras = useLibraryItems(() => "loras");
   return {
-    model: (id) => models.data?.find((m) => m.id === id)?.name ?? id,
+    model,
     lora: (id) => loras.data?.find((l) => l.id === id)?.name ?? id,
   };
 }

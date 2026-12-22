@@ -14,7 +14,7 @@ import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api
 import { count } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
-import { modelName, useModels } from "../../../queries/models";
+import { useModelNameOrId, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
@@ -109,16 +109,14 @@ const blank = (features?: StoreFeature[] | null): StoreGroup => ({
 function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => void }) {
   const admin = useAdmin();
   const change = useAdminChange();
-  const models = useModels();
+  const models = useModels(),
+    modelName = useModelNameOrId();
   // A copy taken once: a refresh while the form is open leaves its changes be.
   const [group, setGroup] = createStore<StoreGroup>(
     untrack(() => structuredClone(snapshot(props.group)) ?? blank(admin.data?.features)),
   );
   const form = createUniqueId();
-  const names = () =>
-    (models.data ?? [])
-      .map((m) => modelName(models.data, m.id))
-      .toSorted((a, b) => a.localeCompare(b));
+  const names = () => (models.data ?? []).map((m) => m.name).toSorted((a, b) => a.localeCompare(b));
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const id = group.id || group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -190,11 +188,11 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             <Chips
               label="Local Models"
               options={names()}
-              value={(group.models ?? []).map((id) => modelName(models.data, id))}
+              value={(group.models ?? []).map(modelName)}
               onChange={(picked) =>
                 setGroup((g) => {
                   g.models = (models.data ?? [])
-                    .filter((m) => picked.includes(modelName(models.data, m.id)))
+                    .filter((m) => picked.includes(m.name))
                     .map((m) => m.id);
                 })
               }

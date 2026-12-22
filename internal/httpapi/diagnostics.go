@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -167,9 +168,8 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 	}
 	rows, err := a.DB.Usage(r.Context(), owner, days)
 	if lookup(w, err) {
-		name := a.modelNames(r.Context())
 		for i := range rows {
-			rows[i].Name = name(rows[i].Model)
+			rows[i].ModelName = library.NameOfModel(r.Context(), a.DB, rows[i].Model)
 		}
 		plugin.JSON(w, 200, rows)
 	}

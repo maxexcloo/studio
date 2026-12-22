@@ -77,7 +77,7 @@ export default function Usage() {
       const key = `${u.kind}\n${u.model}`;
       const t = by.get(key) ?? {
         model: u.model,
-        name: u.name,
+        name: u.modelName,
         kind: u.kind,
         outputs: 0,
         starred: 0,

@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/benchmark"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -31,6 +32,7 @@ type Performance struct {
 // and a resident chat model's live speeds.
 type FleetPerformance struct {
 	Model          string  `json:"model"`
+	ModelName      string  `json:"modelName"`
 	State          string  `json:"state"`
 	LoadSeconds    float64 `json:"loadSeconds,omitempty"`
 	ParkSeconds    float64 `json:"parkSeconds,omitempty"`
@@ -44,21 +46,6 @@ type GatewayPerformance struct {
 	// Available is false while the gateway's metrics can't be read.
 	Available bool             `json:"available"`
 	Models    []plugin.Traffic `json:"models"`
-}
-
-// modelNames names a model as its Library record does, else by its ID read as words, as one that is
-// gone or the cloud's is.
-func (a API) modelNames(ctx context.Context) func(id string) string {
-	names := map[string]string{}
-	return func(id string) string {
-		if _, ok := names[id]; !ok {
-			names[id] = a.DB.LibraryName(ctx, "model", id)
-			if names[id] == id {
-				names[id] = radiance.CloudModelName(id)
-			}
-		}
-		return names[id]
-	}
 }
 
 // administrator answers whether the session is an administrator's, refusing it when not.
@@ -78,9 +65,8 @@ func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Se
 	if !adminResult(w, err) {
 		return
 	}
-	name := a.modelNames(r.Context())
 	for i := range models {
-		models[i].Name = name(models[i].Model)
+		models[i].ModelName = library.NameOfModel(r.Context(), a.DB, models[i].Model)
 	}
 	out := Performance{Models: models}
 	var wg sync.WaitGroup
@@ -92,6 +78,14 @@ func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Se
 		})
 	}
 	wg.Wait()
+	for i := range out.Fleet {
+		out.Fleet[i].ModelName = library.NameOfModel(r.Context(), a.DB, out.Fleet[i].Model)
+	}
+	if out.Gateway != nil {
+		for i := range out.Gateway.Models {
+			out.Gateway.Models[i].ModelName = library.NameOfModel(r.Context(), a.DB, out.Gateway.Models[i].Model)
+		}
+	}
 	plugin.JSON(w, http.StatusOK, out)
 }
 
@@ -160,12 +154,20 @@ func (a API) listBenchmarks(w http.ResponseWriter, r *http.Request, session auth
 	}
 	results, err := a.DB.Benchmarks(r.Context(), store.Suite(r.URL.Query().Get("suite")), r.URL.Query().Get("model"))
 	if adminResult(w, err) {
-		name := a.modelNames(r.Context())
 		for i := range results {
-			results[i].Name = name(results[i].Model)
+			results[i].ModelName = library.NameOfModel(r.Context(), a.DB, results[i].Model)
 		}
-		plugin.JSON(w, http.StatusOK, Benchmarks{results, a.Benchmarks.Status()})
+		plugin.JSON(w, http.StatusOK, Benchmarks{results, a.benchmarkRuns(r.Context())})
 	}
+}
+
+// benchmarkRuns is the runner's status with each run's model named.
+func (a API) benchmarkRuns(ctx context.Context) benchmark.Status {
+	status := a.Benchmarks.Status()
+	for i := range status.Runs {
+		status.Runs[i].ModelName = library.NameOfModel(ctx, a.DB, status.Runs[i].Model)
+	}
+	return status
 }
 
 // maxBenchmark bounds a results file; BetterBench records every request it made.
@@ -283,7 +285,7 @@ func (a API) runBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 	case a.Benchmarks.Start(form, session.Account.Name) != nil:
 		plugin.Problem(w, http.StatusConflict, "This benchmark isn't installed where Studio runs")
 	default:
-		plugin.JSON(w, http.StatusAccepted, a.Benchmarks.Status())
+		plugin.JSON(w, http.StatusAccepted, a.benchmarkRuns(r.Context()))
 	}
 }
 

@@ -13,7 +13,7 @@ import {
 import { useProjects } from "../../queries/dream-projects";
 import { useQueueJobs } from "../../queries/jobs";
 import { useMarks } from "../../queries/media";
-import { useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
 import { axisOf, captionOf, headingOf, sideOf } from "./card";
@@ -83,9 +83,8 @@ export function DreamDeck() {
         .map((m) => ({ card, media: m, several: true }));
     }),
   );
-  const models = useModels();
+  const modelName = useModelName();
   const projects = useProjects();
-  const modelList = () => (models.isSuccess ? models.data : undefined);
   const projectOf = (id?: number) =>
     projects.isSuccess ? projects.data.find((p) => p.id === id) : undefined;
   // Taking a result to the composer accepts its card.
@@ -111,8 +110,8 @@ export function DreamDeck() {
   const deckCard = (e: Entry): DeckCard => ({
     id: idOf(e),
     kind: e.card.kind,
-    title: headingOf(e.card, modelList(), e.several ? e.media : undefined),
-    caption: captionOf(e.card, modelList(), e.several ? e.media : undefined),
+    title: headingOf(e.card, modelName, e.several ? e.media : undefined),
+    caption: captionOf(e.card, modelName, e.several ? e.media : undefined),
     media: e.media,
     source: e.card.source,
     // A comparison's base isn't one of its sides, so it offers no Original.
@@ -122,7 +121,7 @@ export function DreamDeck() {
   const sidesOf = (card: DreamCard, shown: StoreMedia): Sides => {
     const all = mediaOf(card);
     const judged = membersOf(card.id);
-    const labels = all.map((m, i) => sideOf(card, m, modelList()) || `Side ${i + 1}`);
+    const labels = all.map((m, i) => sideOf(card, m, modelName) || `Side ${i + 1}`);
     return {
       question: card.question,
       axis: axisOf(card)!,

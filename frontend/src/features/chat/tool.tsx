@@ -9,7 +9,7 @@ import { count } from "../../lib/format";
 import { useChatTools, useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -323,7 +323,6 @@ function Generation(props: {
   itemActions?: SharedActions;
   followUps?: () => StoreJob[];
 }) {
-  const models = useModels();
   const me = useMe();
   const navigate = useNavigate();
   const run = useRunCall();
@@ -336,7 +335,7 @@ function Generation(props: {
     !!props.outcome.error ||
     (!running() && known().length > 0 && known().every((j) => j.status === "failed"));
   const made = () => known().flatMap((j) => (j.status === "done" ? (j.results ?? []) : []));
-  const name = (id: string) => modelName(models.isSuccess ? models.data : undefined, id);
+  const name = useModelName();
   const label = () => {
     const [doing, done] = callVerbs(props.name);
     const what = madeLabel(known());

@@ -6,7 +6,7 @@ import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { useCardNotes } from "../../queries/dream";
-import { useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { DetailSection as Section } from "../../ui/detail-section";
@@ -29,7 +29,7 @@ export function Details(props: {
   onReport: () => void;
 }) {
   const openViewer = useOpenViewer();
-  const models = useModels();
+  const modelName = useModelName();
   const me = useMe();
   const notes = useCardNotes();
   const asks = useCardAsks();
@@ -142,10 +142,7 @@ export function Details(props: {
               // A card made from one item links to it below instead.
               ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
               ["Styles", inputs()?.styles],
-              [
-                "Model",
-                modelOf(props.card, models.isSuccess ? models.data : undefined, props.media?.id),
-              ],
+              ["Model", modelOf(props.card, modelName, props.media?.id)],
               ["Dream's Review", review()],
               ["Failed", props.card.error && "Couldn't make every result."],
             ]}

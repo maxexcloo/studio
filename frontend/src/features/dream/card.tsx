@@ -5,7 +5,6 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { mediaOf } from "../../queries/dream";
-import { modelName, type Model } from "../../queries/models";
 import { Icon } from "../../ui/icon";
 import { titleOf } from "./caption";
 import { Clip } from "./clip";
@@ -25,23 +24,25 @@ const SOURCES: Record<string, string> = {
   taste: "Familiar ground",
 };
 export const sourceLabel = (card: DreamCard) => SOURCES[card.source] ?? "Dream";
+/** Names a model: `useModelName()`. */
+type Named = (id: string) => string;
 /** The model behind `media`, or the card's first. */
-export const modelOf = (card: DreamCard, models: Model[] | undefined, media?: number) => {
+export const modelOf = (card: DreamCard, modelName: Named, media?: number) => {
   const id = (card.jobs?.find((j) => j.media?.some((m) => m.id === media)) ?? card.jobs?.[0])
     ?.model;
-  return id && modelName(models, id);
+  return id && modelName(id);
 };
 type Inputs = { sides?: { label?: string }[] } | null;
 /**
  * What sets one result of a card with several apart: its job's label, as Dream named its side, with
  * each LoRA by its Library name, or on a comparison of models the model's name.
  */
-export const sideOf = (card: DreamCard, media: StoreMedia, models: Model[] | undefined) => {
+export const sideOf = (card: DreamCard, media: StoreMedia, modelName: Named) => {
   const side = (card.jobs ?? []).findIndex((j) => j.media?.some((m) => m.id === media.id));
   const job = card.jobs?.[side];
-  if (job && card.axis === "model") return modelName(models, job.model);
+  if (job && card.axis === "model") return modelName(job.model);
   const label = job?.label || (card.inputs as Inputs)?.sides?.[side]?.label;
-  if (!label) return job && modelName(models, job.model);
+  if (!label) return job && modelName(job.model);
   const named = mediaOf(card)
     .flatMap((m) => Object.entries(m.loraNames ?? {}))
     .sort(([a], [b]) => b.length - a.length)
@@ -59,18 +60,20 @@ const AXES: Record<string, string> = {
 };
 export const axisOf = (card: DreamCard) => card.axis && (AXES[card.axis] ?? card.axis);
 /** A card's title: the side a comparison shows, else its prompt's. */
-export const headingOf = (card: DreamCard, models: Model[] | undefined, media?: StoreMedia) =>
-  (card.axis && media && sideOf(card, media, models)) || titleOf(card.prompt);
+export const headingOf = (card: DreamCard, modelName: Named, media?: StoreMedia) =>
+  (card.axis && media && sideOf(card, media, modelName)) || titleOf(card.prompt);
 /**
  * The line under a card's title: what a comparison varies, the result's place and the prompt; a set's
  * place and what sets the result apart; or the card's model.
  */
-export const captionOf = (card: DreamCard, models: Model[] | undefined, media?: StoreMedia) => {
-  if (!media) return modelOf(card, models) ?? "";
+export const captionOf = (card: DreamCard, modelName: Named, media?: StoreMedia) => {
+  if (!media) return modelOf(card, modelName) ?? "";
   const all = mediaOf(card);
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
   return (
-    card.axis ? [axisOf(card), place, titleOf(card.prompt)] : [place, sideOf(card, media, models)]
+    card.axis
+      ? [axisOf(card), place, titleOf(card.prompt)]
+      : [place, sideOf(card, media, modelName)]
   )
     .filter(Boolean)
     .join(" · ");

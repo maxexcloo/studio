@@ -19,9 +19,8 @@ const MIN_VERDICTS = 10;
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
 
 /** A learnt value's menu: like it, dislike it or mark it Never, whichever way Studio read it. */
-function RefMenu(props: { kind: string; id: string; onAdd: Add }) {
-  const name = useRefName();
-  const label = () => name(props.kind, props.id);
+function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add }) {
+  const label = () => props.label;
   const ref = () => ({ kind: props.kind, id: props.id });
   return (
     <Menu
@@ -72,8 +71,13 @@ export function Learnt(props: {
     >
       <Preview items={props.traits} fallback={<Empty>Nothing yet.</Empty>} action={action()}>
         {(t) => (
-          <Row label={name(t.kind, t.name)} hint={KIND[t.kind]}>
-            <RefMenu kind={t.kind} id={t.name} onAdd={props.onAdd} />
+          <Row label={t.modelName ?? name(t.kind, t.name)} hint={KIND[t.kind]}>
+            <RefMenu
+              kind={t.kind}
+              id={t.name}
+              label={t.modelName ?? name(t.kind, t.name)}
+              onAdd={props.onAdd}
+            />
           </Row>
         )}
       </Preview>
@@ -86,7 +90,7 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
   // A–Z by the names shown, not the IDs behind them.
   const sorted = createMemo(() => {
     const kind = props.kind;
-    const label = (r: DreamLikeRate) => r.label ?? name(kind, r.name);
+    const label = (r: DreamLikeRate) => r.modelName ?? name(kind, r.name);
     return props.rates.toSorted((a, b) => label(a).localeCompare(label(b)));
   });
   return (
@@ -94,7 +98,7 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
       <Group title={props.title}>
         <Preview items={sorted()}>
           {(r) => (
-            <Row label={r.label ?? name(props.kind, r.name)}>
+            <Row label={r.modelName ?? name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
                 {r.strength ? `Best at ${r.strength} · ` : ""}
                 {r.decided >= MIN_VERDICTS

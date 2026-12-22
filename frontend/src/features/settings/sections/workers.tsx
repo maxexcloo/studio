@@ -14,7 +14,7 @@ import {
   useServiceAction,
 } from "../../../queries/admin";
 import { useQueueState } from "../../../queries/jobs";
-import { modelName, useModels, useServices } from "../../../queries/models";
+import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
 import { Group, PageControls, Preview } from "../../../ui/group";
@@ -40,7 +40,8 @@ export default function Workers() {
   const hold = useHoldQueue();
   const jobs = useAdminJobs();
   const act = useServiceAction();
-  const models = useModels();
+  const models = useModels(),
+    modelName = useModelNameOrId();
   const model = useModelAction();
   const paused = usePausedModels();
   const resume = useResumeModel();
@@ -53,7 +54,7 @@ export default function Workers() {
           m.capabilities.kind === MODEL_KINDS[service] &&
           (m.state === "resident" || m.state === "loading"),
       )
-      .toSorted((a, b) => modelName(models.data, a.id).localeCompare(modelName(models.data, b.id)));
+      .toSorted((a, b) => a.name.localeCompare(b.name));
   // On Radiance mx.61 and later, Unload also cancels a load in progress.
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   const [status, setStatus] = createSignal<Status>("waiting");
@@ -87,7 +88,7 @@ export default function Workers() {
         <For each={paused.data} keyed={(m) => m.model}>
           {(m) => (
             <Row
-              label={modelName(models.data, m().model)}
+              label={modelName(m().model)}
               hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
             >
               <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
@@ -174,7 +175,7 @@ export default function Workers() {
                 {(m) => (
                   <Row
                     class="pl-4"
-                    label={modelName(models.data, m().id)}
+                    label={modelName(m().id)}
                     hint={m().state === "loading" ? "Loading" : "Loaded"}
                   >
                     <Show
@@ -236,7 +237,7 @@ function Unfinished(props: { status: Status }) {
   const status = () => props.status;
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
-  const models = useModels();
+  const modelName = useModelNameOrId();
   // Failed and cancelled work has ended: it waits for Retry or Clear, never for Stop.
   const ended = (j: StoreAccountJob) => j.status === "failed" || j.status === "cancelled";
   const shown = () => (jobs.data ?? []).filter((j) => (status() === "failed") === ended(j));
@@ -312,7 +313,7 @@ function Unfinished(props: { status: Status }) {
                     <div class="min-w-0 flex-1">
                       <p class="truncate text-base md:text-sm">{j.title}</p>
                       <p class="truncate text-xs text-muted">
-                        {modelName(models.data, j.model)} ·{" "}
+                        {modelName(j.model)} ·{" "}
                         {j.status === "running"
                           ? "Running"
                           : j.status === "queued"

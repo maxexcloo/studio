@@ -6,7 +6,7 @@ import { sound } from "../../lib/sound";
 import { ready } from "../../queries/client";
 import { useComparison } from "../../queries/compare";
 import { useLoraTitles } from "../../queries/library";
-import { modelName, useModels } from "../../queries/models";
+import { useModelName } from "../../queries/models";
 import { LoadingState, Spinner } from "../../ui/empty";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
@@ -54,13 +54,10 @@ export const sideShortcuts = (
  * double click shows it alone.
  */
 export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) => void }) {
-  const models = useModels();
+  const modelName = useModelName();
   const loraTitle = useLoraTitles();
   const comparison = useComparison(() => props.item.comparisonId!);
-  const sides = () =>
-    ready(comparison)
-      ? sidesOf(comparison.data!, (id) => modelName(ready(models), id), loraTitle)
-      : [];
+  const sides = () => (ready(comparison) ? sidesOf(comparison.data!, modelName, loraTitle) : []);
   return (
     <div
       class="pointer-events-auto size-full bg-shade py-2"
