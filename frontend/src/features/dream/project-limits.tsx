@@ -214,12 +214,14 @@ export function ProjectLimits(props: {
               <span class="pb-2.5 text-sm">{label}</span>
               <TextField
                 label={`${label} Minimum`}
+                hideLabel
                 placeholder="Min"
                 value={String(c().ranges?.[key]?.min ?? "")}
                 onChange={(v) => range(key, "min", v)}
               />
               <TextField
                 label={`${label} Maximum`}
+                hideLabel
                 placeholder="Max"
                 value={String(c().ranges?.[key]?.max ?? "")}
                 onChange={(v) => range(key, "max", v)}
