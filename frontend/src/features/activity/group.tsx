@@ -1,4 +1,4 @@
-import { CircleX, Ellipsis, Pause, Play, RotateCw, Square, X } from "lucide";
+import { Ellipsis, Pause, Play, RotateCw, Square, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import {
@@ -104,7 +104,7 @@ export function RunGroup(props: {
                   {
                     label: "Stop Waiting",
                     description: "Stops what hasn't started; the rest carries on.",
-                    icon: <Icon of={CircleX} />,
+                    icon: <Icon of={Square} />,
                     danger: true,
                     divider: true,
                     disabled: !has("queued"),

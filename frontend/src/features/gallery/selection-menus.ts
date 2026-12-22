@@ -197,7 +197,7 @@ export function useCollectionItems() {
                 .then(() => {
                   setSelection(kind, []);
                   // The collection's query no longer matches them, so Undo names them, a hundred a call.
-                  undoable("Removed From Collection", () => {
+                  undoable("Removed from collection", () => {
                     for (let i = 0; i < removed.length; i += 100)
                       void addTo
                         .mutate({ collection, media: { ids: removed.slice(i, i + 100) } })

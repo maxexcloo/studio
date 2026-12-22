@@ -123,7 +123,7 @@ export function useReddit() {
     const at = saved().get(p.id);
     if (!at) return void add({ kind: "post", id: p.id, post: p });
     void remove({ kind: "post", id: p.id });
-    undoable("Removed From Saved", () => {
+    undoable("Removed from Saved", () => {
       for (const list of at.lists) void add({ kind: "post", id: p.id, list, post: at.post });
     });
   };

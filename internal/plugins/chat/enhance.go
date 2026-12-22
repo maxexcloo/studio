@@ -120,11 +120,8 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 		return enhancement{}, err
 	}
 	input := assistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model}
-	var loras []string
-	_ = json.Unmarshal(params["loras"], &loras)
-	for _, lora := range loras {
-		name, _, _ := strings.Cut(lora, ":")
-		input.LoRAs = append(input.LoRAs, name)
+	for _, lora := range store.LoRAsOf(params) {
+		input.LoRAs = append(input.LoRAs, lora.Name)
 	}
 	for _, ref := range job.References {
 		input.ReferenceIDs = append(input.ReferenceIDs, ref.ID)

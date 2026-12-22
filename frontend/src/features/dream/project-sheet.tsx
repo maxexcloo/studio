@@ -41,7 +41,7 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
   ...(discarded ? [["Discarded", String(p.stats.discarded || "")] as const] : []),
   ["Missed Brief", String(p.stats.missed || "")],
   ["Brief Score", p.stats.review === null ? "" : `${p.stats.review.toFixed(1)}/10`],
-  ["Of Turns", p.enabled && p.stats.share < 1 ? `${Math.round(p.stats.share * 100)}%` : ""],
+  ["Turns", p.enabled && p.stats.share < 1 ? `${Math.round(p.stats.share * 100)}%` : ""],
 ];
 
 /** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */

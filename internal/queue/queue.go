@@ -934,7 +934,7 @@ func userJobError(err error) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The run timed out"
 	case errors.Is(err, context.Canceled):
-		return "The run was cancelled"
+		return "The run was stopped"
 	case errors.As(err, &urlErr), errors.As(err, &netErr), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.ECONNREFUSED):
 		return "Studio could not reach the generator — try again in a moment"

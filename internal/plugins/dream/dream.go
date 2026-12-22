@@ -19,7 +19,7 @@ var schema embed.FS
 
 var errConflict = errors.New("The Dream card or settings changed")
 var errNameTaken = errors.New("Another project already has that name")
-var errQuota = errors.New("Dream daily quota reached")
+var errQuota = errors.New("Dream daily limit reached")
 
 type Plugin struct{}
 

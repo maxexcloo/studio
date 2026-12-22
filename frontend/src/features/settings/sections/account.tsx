@@ -77,9 +77,13 @@ export default function Account() {
         />
         <SwitchRow
           label="Uncensored"
-          hint={`Offers uncensored models and allows explicit prompt ideas${
-            hasPlugin(me, "dream") ? " and Dream themes" : ""
-          }.`}
+          hint={`Offers uncensored models${[
+            hasPlugin(me, "taste") && "prompt ideas",
+            hasPlugin(me, "dream") && "Dream themes",
+          ]
+            .filter(Boolean)
+            .map((what, i) => `${i ? " and " : " and allows explicit "}${what}`)
+            .join("")}.`}
           checked={!!me.data?.access.features?.uncensoredModels}
           onChange={(on) => uncensored.mutate(on)}
         />
