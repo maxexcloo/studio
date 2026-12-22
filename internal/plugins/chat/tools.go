@@ -58,7 +58,8 @@ func (s *service) writer(ctx context.Context, a store.Account, model string) (st
 	if model != "" {
 		return model, nil
 	}
-	return tools.PickModel(ctx, s.Services, a, "chat", "")
+	model, _, err := tools.PickModel(ctx, s.Services, a, "chat", "")
+	return model, err
 }
 
 // refused turns Chat's own refusals into messages a tool caller can act on.
@@ -122,15 +123,16 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 			return refused(nil, err)
 		}
 	}
+	switched := false
 	if args.GenerationModel == "" {
-		args.GenerationModel, err = tools.PickModel(ctx, s.Services, a, "video", "")
+		args.GenerationModel, switched, err = tools.PickModel(ctx, s.Services, a, "video", "")
 	} else {
 		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
 	}
 	if err != nil {
 		return refused(nil, err)
 	}
-	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, Theme: args.Theme,
+	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, switched: switched, Theme: args.Theme,
 		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt}, true))
 }
 

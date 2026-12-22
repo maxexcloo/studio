@@ -137,12 +137,37 @@ func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (st
 	if !paced(job) || json.Unmarshal(job.Request, &request) != nil {
 		return job, false
 	}
+	candidates, related := q.nearest(ctx, job.Kind, job.Model)
+	for _, key := range tuned {
+		delete(request, key)
+	}
+	for _, card := range candidates {
+		moved := job
+		moved.Model = card.ID
+		params := maps.Clone(request)
+		if !related(card) {
+			delete(params, "lora")
+			delete(params, "loras")
+			moved.LoRATriggers = nil
+		}
+		moved.Request, _ = json.Marshal(params)
+		if moved, ok := q.fits(ctx, a, moved); ok {
+			return q.Switched(moved), true
+		}
+	}
+	return job, false
+}
+
+// nearest ranks the working Radiance models of a kind that could stand in for model, and tells
+// which share its family: its family's first, a resident one first, skipping pool members,
+// children and a model paused after repeated failures or that failed to load.
+func (q *Queue) nearest(ctx context.Context, kind, model string) ([]radiance.Model, func(radiance.Model) bool) {
 	q.ensureFleet(ctx)
 	q.mu.Lock()
 	view, paused := q.view, maps.Clone(q.paused)
 	q.mu.Unlock()
 	if view == nil {
-		return job, false
+		return nil, func(radiance.Model) bool { return false }
 	}
 	// A pool's member takes only requests that name it.
 	members := map[string]bool{}
@@ -151,12 +176,12 @@ func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (st
 			members[id] = true
 		}
 	}
-	family := view.cards[job.Model].Metadata.FamilyName
+	family := view.cards[model].Metadata.FamilyName
 	related := func(card radiance.Model) bool { return family != "" && card.Metadata.FamilyName == family }
 	var candidates []radiance.Model
 	for id, card := range view.cards {
 		_, held := paused[id]
-		if id != job.Model && card.Parent == "" && !members[id] && !held && card.State != "failed" && ModelCapabilities(card).Kind == job.Kind {
+		if id != model && card.Parent == "" && !members[id] && !held && card.State != "failed" && ModelCapabilities(card).Kind == kind {
 			candidates = append(candidates, card)
 		}
 	}
@@ -174,28 +199,21 @@ func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (st
 		}
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), cmp.Compare(x.ID, y.ID))
 	})
-	for _, key := range tuned {
-		delete(request, key)
-	}
-	for _, card := range candidates {
-		moved := job
-		moved.Model = card.ID
-		params := maps.Clone(request)
-		if !related(card) {
-			delete(params, "lora")
-			delete(params, "loras")
-			moved.LoRATriggers = nil
-		}
-		moved.Request, _ = json.Marshal(params)
-		if moved, ok := q.fits(ctx, a, moved); ok {
-			return q.switched(moved), true
-		}
-	}
-	return job, false
+	return candidates, related
 }
 
-// switched says on a job which model it switched to, by the name its card gives it.
-func (q *Queue) switched(job store.Job) store.Job {
+// Nearest lists the working Radiance models of a kind that could stand in for model, nearest first.
+func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
+	candidates, _ := q.nearest(ctx, kind, model)
+	ids := make([]string, len(candidates))
+	for i, card := range candidates {
+		ids[i] = card.ID
+	}
+	return ids
+}
+
+// Switched says on a job which model it switched to, by the name its card gives it.
+func (q *Queue) Switched(job store.Job) store.Job {
 	q.mu.Lock()
 	job.Fallback = "Switched to " + q.modelName(job.Model)
 	q.mu.Unlock()

@@ -138,17 +138,17 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	if len(args.Models) == 0 && args.Tier != "" && !slices.Contains(queue.Tiers, args.Tier) {
 		return nil, invalid("choose a tier of " + strings.Join(queue.Tiers, ", "))
 	}
-	models := args.Models
+	models, switched := args.Models, false
 	if len(models) == 0 {
 		kind := args.Kind
 		if kind == "image" && len(args.References) > 0 {
 			kind = "edit"
 		}
-		model, err := s.pickModel(ctx, a, kind, args.Tier)
+		model, moved, err := s.pickModel(ctx, a, kind, args.Tier)
 		if err != nil {
 			return nil, err
 		}
-		models = []string{model}
+		models, switched = []string{model}, moved
 	}
 	cards := map[string]queue.Capabilities{}
 	var entries []modelEntry
@@ -218,6 +218,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 				}
 				job := in.Job(kind, provider)
 				job.Model = model
+				if switched {
+					job = s.Queue.Switched(job)
+				}
 				jobs = append(jobs, job)
 				results += n
 			}
@@ -777,13 +780,13 @@ func (s services) defaults(ctx context.Context, a store.Account) (map[string]str
 // A model a job recently finished on comes before one none has (a new model may not work yet), and
 // a loaded one before the rest.
 // Without a chat default, a chat model is a cloud assistant.model, else the assistant's local pick,
-// else the first.
-func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, error) {
+// else the first. It also tells whether it switched from a default Radiance no longer serves.
+func (s services) pickModel(ctx context.Context, a store.Account, kind, tier string) (string, bool, error) {
 	chosen := ""
 	if tier == "" {
 		defaults, err := s.defaults(ctx, a)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		chosen = defaults[kind]
 	}
@@ -792,18 +795,26 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		kind = "image"
 	}
 	if chosen != "" && (radiance.CloudModel(chosen) || queue.ReusedProvider(kind, chosen) == store.ProviderCloud) {
-		return chosen, nil
+		return chosen, false, nil
 	}
 	models, err := s.catalogue(ctx, a, kind)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	// A default Radiance no longer serves, such as a renamed model, gives way to one it does.
+	// A default Radiance no longer serves, such as a renamed model, gives way to the nearest it
+	// does, as a failed job's switch would (queue.Nearest).
 	if chosen != "" && s.served(ctx, a, models, kind, []string{chosen}) == nil {
-		return chosen, nil
+		return chosen, false, nil
 	}
 	if edit {
 		models = slices.DeleteFunc(models, func(m modelEntry) bool { return !m.Edits })
+	}
+	if chosen != "" && kind != "chat" {
+		for _, id := range s.Queue.Nearest(ctx, kind, chosen) {
+			if slices.ContainsFunc(models, func(m modelEntry) bool { return m.ID == id }) {
+				return id, true, nil
+			}
+		}
 	}
 	if kind == "chat" {
 		// A model that failed to load would fail again.
@@ -814,17 +825,17 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		if radiance.CloudModel(assistant.Model) && !assistant.CloudOut() && a.Access.Features["cloudModels"] &&
 			(!strings.HasSuffix(assistant.Model, "-uncensored") || a.Access.Features["uncensoredModels"]) &&
 			s.Cloud != nil && s.Cloud.Converse != nil {
-			return assistant.Model, nil
+			return assistant.Model, false, nil
 		}
 		listed := make([]radiance.Model, len(models))
 		for i, m := range models {
 			listed[i].ID, listed[i].State, listed[i].Capabilities.Chat = m.ID, m.state, true
 		}
 		if model, ok := assistant.Local(ctx, listed, "", true); ok {
-			return model, nil
+			return model, false, nil
 		}
 		if len(models) > 0 {
-			return models[0].ID, nil
+			return models[0].ID, false, nil
 		}
 	}
 	order := []string{"fast", "turbo", "standard", "quality"}
@@ -846,12 +857,12 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 	}
 	proven, err := s.Store.Proven(ctx, kind)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if model, ok := firstFit(fits, proven); ok {
-		return model, nil
+		return model, false, nil
 	}
-	return "", plugin.ToolError{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
+	return "", false, plugin.ToolError{Message: fmt.Sprintf("No %s model fits; name one from models", kind)}
 }
 
 // firstFit is the first of models, in order, that a job recently finished on (proven), a loaded one

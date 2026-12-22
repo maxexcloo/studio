@@ -47,8 +47,11 @@ func TestMCPGenerateRunsOnlyOnServedModels(t *testing.T) {
 		t.Fatalf("the default wasn't saved: %+v", saved)
 	}
 	reply := call("generate", `{"prompt":"a creek"}`)
-	var queued struct{ Jobs []struct{ Model string } }
-	if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &queued) != nil || len(queued.Jobs) != 1 || queued.Jobs[0].Model == "renamed-away" {
-		t.Fatalf("a stale default should give way to a served model: %+v", reply)
+	var queued struct {
+		Jobs []struct{ Model, Fallback string }
+	}
+	if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &queued) != nil || len(queued.Jobs) != 1 || queued.Jobs[0].Model == "renamed-away" ||
+		!strings.HasPrefix(queued.Jobs[0].Fallback, "Switched to ") {
+		t.Fatalf("a stale default should give way to a served model and say so: %+v", reply)
 	}
 }
