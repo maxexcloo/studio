@@ -180,7 +180,9 @@ func Refused(err error) bool {
 }
 
 // Crowded are the reasons a person sees for a load that failed on what else the machine holds or
-// runs, which say nothing of the model itself.
+// runs: no memory, a refused load or a load that ran out of time. Each may pass, so its job is sent
+// again first; one that still fails counts towards pausing its model (`queue.Breaker`), and Dream
+// rests the model sooner, apart from its other failures.
 func Crowded() []string {
 	return []string{LoadRefusal, loadFailures["insufficient_memory"], loadFailures["load_timeout"]}
 }
