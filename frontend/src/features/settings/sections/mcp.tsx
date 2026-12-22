@@ -193,6 +193,7 @@ function NewToken(props: { open: boolean; onDone: () => void }) {
                 label="Name"
                 hideLabel
                 placeholder="Claude Desktop"
+                maxLength={100}
                 value={label()}
                 onChange={setLabel}
               />

@@ -48,6 +48,24 @@ export function ComposerDrawer(props: {
       if (!open) setTyping(false);
     },
   );
+  // Android's Back drops the keyboard and leaves focus in the prompt, so typing also ends when the
+  // visible height, having shrunk for the keyboard, comes back.
+  createEffect(typing, (on) => {
+    if (!on) return;
+    const viewport = window.visualViewport!;
+    let full = viewport.height,
+      risen = false;
+    const resize = () => {
+      full = Math.max(full, viewport.height);
+      if (viewport.height < full - 200) risen = true;
+      else if (risen && viewport.height > full - 100 && document.activeElement === prompt) {
+        setTyping(false);
+        prompt.blur();
+      }
+    };
+    viewport.addEventListener("resize", resize);
+    return () => viewport.removeEventListener("resize", resize);
+  });
   return (
     <Sheet
       open={props.open}

@@ -10,6 +10,8 @@ type TextFieldProps = {
   value: string;
   onChange?: (v: string) => void;
   placeholder?: string;
+  /** The server's limit, where it has one, so typing stops there rather than failing on save. */
+  maxLength?: number;
   readOnly?: boolean;
   disabled?: boolean;
   hideLabel?: boolean;
@@ -67,6 +69,7 @@ export function TextField(props: TextFieldProps) {
           onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}
           inputmode={props.inputmode}
           placeholder={props.placeholder}
+          maxLength={props.maxLength}
           class={[
             "field w-full read-only:opacity-70 [&::-webkit-search-cancel-button]:appearance-none",
             { "pl-9 pointer-coarse:pl-10": !!props.icon },
@@ -133,6 +136,7 @@ export function TextArea(props: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  maxLength?: number;
   readOnly?: boolean;
   inputmode?: "none" | "text" | "search";
   rows?: number;
@@ -156,6 +160,7 @@ export function TextArea(props: {
         rows={props.rows ?? 2}
         style={{ "--rows": props.rows ?? 2 }}
         placeholder={props.placeholder}
+        maxLength={props.maxLength}
         inputmode={props.inputmode}
         enterkeyhint={props.enterkeyhint}
         onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}

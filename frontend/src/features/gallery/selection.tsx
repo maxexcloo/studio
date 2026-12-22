@@ -49,7 +49,7 @@ const icon = (of: IconNode) => <Icon of={of} />;
  */
 export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
-  const { media, run, remove } = useBulkRun(() => props.kind);
+  const { media, run, remove, busy } = useBulkRun(() => props.kind);
   // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
   // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
   const beyond = () => {
@@ -148,7 +148,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   return (
     // The toolbar's Select toggles selecting, so the bar has no Exit; All and None follow the count,
     // and the actions keep to the right.
-    <Bar count={selection(props.kind).size}>
+    <Bar count={selection(props.kind).size} busy={busy()}>
       <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
       {/* As tall as the bar's actions, so All and None line up with them. */}
       <Button

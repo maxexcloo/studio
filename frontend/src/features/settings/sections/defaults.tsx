@@ -64,6 +64,7 @@ export default function Defaults() {
                   label: "Instructions",
                   action: "Save",
                   initial: preferences.data?.chatInstructions,
+                  maxLength: 16384,
                   long: true,
                   optional: true,
                   hint: "New chats start with these; each chat's settings beside its model change its own.",

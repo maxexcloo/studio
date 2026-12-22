@@ -63,6 +63,7 @@ export function AddFile(props: { open: boolean; onClose: () => void }) {
               <TextField
                 label="Link"
                 placeholder="https://civitai.com/api/download/…"
+                maxLength={2048}
                 value={url()}
                 onChange={setUrl}
               />

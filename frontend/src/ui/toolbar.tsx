@@ -84,8 +84,10 @@ export function Toolbar(
       value={props.q ?? ""}
       onChange={onQ}
       onKeyDown={(e) => {
+        // Escape leaves the field and keeps its words, rather than closing the layer around it;
+        // the clear button and Cancel empty it.
         if (e.key === "Escape") {
-          onQ("");
+          e.stopPropagation();
           setSearching(false);
           (e.currentTarget as HTMLInputElement).blur();
         }

@@ -148,6 +148,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
       <form id={form} class="space-y-4" onSubmit={save}>
         <TextField
           label="Name"
+          maxLength={80}
           value={group.name}
           onChange={(name) =>
             setGroup((g) => {

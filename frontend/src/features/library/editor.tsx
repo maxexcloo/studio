@@ -147,6 +147,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
         <fieldset disabled={!editable()} class="contents">
           <TextField
             label="Name"
+            maxLength={160}
             value={entry.name}
             onChange={(name) =>
               setEntry((e) => {
@@ -158,6 +159,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
             <div class="space-y-1">
               <TextField
                 label="ID"
+                maxLength={256}
                 value={id()}
                 readOnly={!props.request.isNew}
                 error={taken() ? "This ID already exists." : undefined}
@@ -176,6 +178,7 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
           </Show>
           <TextField
             label="Description"
+            maxLength={16384}
             value={entry.description}
             onChange={(description) =>
               setEntry((e) => {

@@ -116,6 +116,7 @@ export function AccountForm(props: {
                   <TextField
                     label={kind() === "rename" && local() ? "Username" : "Name"}
                     hideLabel={kind() === "rename"}
+                    maxLength={128}
                     value={name()}
                     onChange={setName}
                   />
@@ -131,6 +132,7 @@ export function AccountForm(props: {
                 <div class="space-y-1.5">
                   <TextField
                     label={local() ? "Username" : "Sign-In Identity"}
+                    maxLength={local() ? 64 : 512}
                     value={subject()}
                     onChange={setSubject}
                   />
