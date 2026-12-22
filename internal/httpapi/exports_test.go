@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -144,4 +145,26 @@ func TestExportStreamsTheFilteredGallery(t *testing.T) {
 		t.Fatalf("exported %d items, want the %d matching", len(got), len(want))
 	}
 	request(t, f, "GET", "/api/gallery/export?kind=image&upscaled=maybe", "", nil, 400).Body.Close()
+}
+
+// A selection past what a request may name exports as one archive: its query, up to its highest
+// ID, less what was unselected.
+func TestExportPacksAQuerySelection(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	var matching []fixtureItem
+	for range 103 {
+		matching = append(matching, fixtureItem{"image", "A pebble", "", "{}", 64, 64, 1000})
+	}
+	ids := addItems(t, f, matching)
+	addItems(t, f, []fixtureItem{{"image", "A shell", "", "{}", 64, 64, 1000}})
+	// The newest match arrived after Select All, and one was unselected.
+	last, dropped, want := ids[len(ids)-2], ids[0], ids[1:len(ids)-1]
+	selection := url.Values{"query": {"kind=image&q=pebble"}, "upTo": {fmt.Sprint(last)}, "except": {fmt.Sprint(dropped)}}
+	got := exported(t, f, "/api/gallery/export?"+selection.Encode())
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Fatalf("exported %d items, want the %d selected", len(got), len(want))
+	}
+	request(t, f, "GET", "/api/gallery/export?query=kind%3Dimage&except=x", "", nil, 400).Body.Close()
 }
