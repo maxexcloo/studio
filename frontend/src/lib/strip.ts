@@ -1,4 +1,4 @@
-import { fastMotion, reducedMotion } from "../theme/motion";
+import { motionScale, reducedMotion } from "../theme/motion";
 
 /** A spring of unit mass, underdamped so it passes its target a little before it rests. */
 export type Spring = { stiffness: number; damping: number };
@@ -28,10 +28,10 @@ export function springAt(from: Motion, to: number, s: Spring, t: number): Motion
   };
 }
 
-/** The same spring in half the time, for Animations set to Fast. */
-export const twiceAsFast = (s: Spring): Spring => ({
-  stiffness: s.stiffness * 4,
-  damping: s.damping * 2,
+/** The same spring taking `scale` times as long, for Animations set to Fast or Relaxed. */
+export const paced = (s: Spring, scale: number): Spring => ({
+  stiffness: s.stiffness / scale ** 2,
+  damping: s.damping / scale,
 });
 
 /** Whether a spring has come to rest, to the eye. */
@@ -104,7 +104,7 @@ export function strip(h: { place: (x: number) => void; rest: (i: number) => void
     if (reducedMotion.matches) return finish();
     const from = now,
       began = performance.now(),
-      s = fastMotion() ? twiceAsFast(spring) : spring;
+      s = paced(spring, motionScale());
     const tick = (time: number) => {
       // The frame's own time can be a little before the release it follows.
       now = springAt(from, goalX, s, Math.max(0, time - began) / 1000);

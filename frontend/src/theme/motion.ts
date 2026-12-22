@@ -18,15 +18,15 @@ export const reducedMotion = {
   },
 };
 
-/** Whether Appearance's Animations is Fast, which halves them. */
-export const fastMotion = () => setting() === "fast";
+/** How long animations take beside Standard: Appearance's Fast halves them and Relaxed takes half as long again. */
+export const motionScale = () => (setting() === "fast" ? 0.5 : setting() === "relaxed" ? 1.5 : 1);
 
 // The theme's easings, each read once: reading one recalculates the whole document's style.
 const easings = new Map<string, string>();
 
 /**
- * Animates `el` with the Web Animations API, leaving it styled as the last keyframe, in half the
- * time when Animations is Fast. An easing
+ * Animates `el` with the Web Animations API, leaving it styled as the last keyframe, at the speed
+ * Animations sets. An easing
  * may name a custom property, as the theme's are, which Element.animate can't read itself.
  */
 export function animate(
@@ -41,8 +41,7 @@ export function animate(
       easings.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim());
     return easings.get(name)!;
   });
-  const duration = fastMotion() ? options.duration / 2 : options.duration;
-  return el.animate(keyframes, { duration, easing });
+  return el.animate(keyframes, { duration: options.duration * motionScale(), easing });
 }
 
 /** Fades in an element that stays mounted as the view it shows changes, as `animate-view-enter` does a new one. */

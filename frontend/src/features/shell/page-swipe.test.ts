@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.stubGlobal("matchMedia", () => ({ matches: false }));
 vi.stubGlobal("document", { documentElement: { dataset: {} } });
 const { speedometer } = await import("../../lib/drag");
-const { band, bandSpeed, landing, rested, RETURN, springAt, strip, TURN, twiceAsFast, unband } =
+const { band, bandSpeed, landing, rested, RETURN, springAt, strip, TURN, paced, unband } =
   await import("../../lib/strip");
 
 const WIDTH = 390;
@@ -45,7 +45,7 @@ describe("the spring", () => {
 
   it("takes half the time when Animations is Fast", () => {
     const x = (s: typeof TURN, t: number) => springAt({ x: 100, v: 0 }, 0, s, t).x;
-    expect(x(twiceAsFast(TURN), 0.1)).toBeCloseTo(x(TURN, 0.2), 6);
+    expect(x(paced(TURN, 0.5), 0.1)).toBeCloseTo(x(TURN, 0.2), 6);
   });
 });
 

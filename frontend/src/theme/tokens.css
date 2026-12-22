@@ -400,6 +400,12 @@
   --duration-sheet: 90ms;
   --duration-settle: 125ms;
 }
+:root[data-motion="relaxed"] {
+  --duration-fast: 165ms;
+  --duration-base: 240ms;
+  --duration-sheet: 270ms;
+  --duration-settle: 375ms;
+}
 
 /* Fixed Width holds the workspace to a readable width, centred: the shell and full-screen views are
    fixed, so they inset themselves by this rather than following #root. */

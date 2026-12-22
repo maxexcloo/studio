@@ -1,5 +1,5 @@
 import { drag } from "../../lib/drag";
-import { fastMotion, reducedMotion } from "../../theme/motion";
+import { motionScale, reducedMotion } from "../../theme/motion";
 import { FAR, lean, release, type Fling } from "./release";
 
 /** The top card and the one behind it, which comes forward as the top one is dragged. */
@@ -156,8 +156,8 @@ export function swipe(
       const ey = up ? -innerHeight : fy;
       const left = up ? Math.abs(ey - fy) : Math.abs(ex - fx);
       const flight = fast ? Math.min(LEAVE.max, Math.max(LEAVE.min, left / fast)) : LEAVE.max;
-      // Halved when Animations is Fast, as every animation is.
-      const duration = fastMotion() ? flight / 2 : flight;
+      // At the speed Animations sets, as every animation is.
+      const duration = flight * motionScale();
       card.style.transition = "none";
       const anim = card.animate(
         {
