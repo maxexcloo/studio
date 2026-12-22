@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"maps"
 	"net"
@@ -16,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -63,7 +66,7 @@ func main() {
 	}
 }
 
-const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck]"
+const usage = "usage: studio [--config <studio.yaml>] [--check | healthcheck | create-admin <username>]"
 
 func run() error {
 	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
@@ -97,6 +100,8 @@ func run() error {
 			return nil
 		case !*check && len(args) == 1 && args[0] == "healthcheck":
 			return healthcheck(cfg.Server.Address())
+		case !*check && len(args) == 2 && args[0] == "create-admin":
+			return createAdmin(ctx, settings, cfg.DataDir, args[1], os.Stdin)
 		case *check || len(args) != 0:
 			return errors.New(usage)
 		}
@@ -368,6 +373,48 @@ func assistantCloud(cfg config.Config, gateway *plugin.Cloud) error {
 	if (radiance.CloudModel(cfg.Assistant.Model) || radiance.CloudModel(cfg.Assistant.AwayModel)) && gateway == nil {
 		return errors.New("assistant.model and assistant.away-model: a cloud model needs plugins.cloud.chat")
 	}
+	return nil
+}
+
+// createAdmin makes local sign-in's first administrator in Studio's database, without serving. The
+// password comes from STUDIO_ADMIN_PASSWORD or, failing that, the first line of input.
+func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, username string, input io.Reader) error {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return err
+	}
+	db, err := store.Open(ctx, filepath.Join(dataDir, "studio.sqlite"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	stored, err := db.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	cfg, err := settings.File.Resolve(settings.List, stored)
+	if err != nil {
+		return err
+	}
+	if cfg.Auth.Mode != "local" {
+		return errors.New("create-admin: auth.mode must be local")
+	}
+	password := os.Getenv("STUDIO_ADMIN_PASSWORD")
+	if password == "" {
+		line, err := bufio.NewReader(input).ReadString('\n')
+		if err != nil && err != io.EOF {
+			return err
+		}
+		password = strings.TrimRight(line, "\r\n")
+	}
+	accounts, err := auth.New(ctx, db, cfg.Auth, cfg.Server.PublicURL)
+	if err != nil {
+		return err
+	}
+	account, err := accounts.CreateAdmin(ctx, username, password)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Created administrator", account.Name)
 	return nil
 }
 

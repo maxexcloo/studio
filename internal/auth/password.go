@@ -75,20 +75,25 @@ func (s *Service) NeedsSetUp(ctx context.Context) (bool, error) {
 	return s.db.NeedsSetUp(ctx)
 }
 
-// SetUp makes local sign-in's first administrator and signs them in.
-func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, password string) error {
+// CreateAdmin makes local sign-in's first administrator, once.
+func (s *Service) CreateAdmin(ctx context.Context, username, password string) (store.Account, error) {
 	if s.mode != "local" {
-		return store.ErrSetUp
+		return store.Account{}, store.ErrSetUp
 	}
 	name, err := Username(username)
 	if err != nil {
-		return err
+		return store.Account{}, err
 	}
 	hash, err := Hash(password)
 	if err != nil {
-		return err
+		return store.Account{}, err
 	}
-	account, err := s.db.SetUp(r.Context(), s.Identity(name), name, hash)
+	return s.db.SetUp(ctx, s.Identity(name), name, hash)
+}
+
+// SetUp makes local sign-in's first administrator and signs them in.
+func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, password string) error {
+	account, err := s.CreateAdmin(r.Context(), username, password)
 	if err == nil {
 		if prev := s.SessionKey(r); prev != "" {
 			_ = s.db.DeleteSession(r.Context(), prev)
