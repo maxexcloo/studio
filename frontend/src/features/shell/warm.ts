@@ -38,6 +38,16 @@ export function whenIdle(work: () => void) {
   return () => cancelIdleCallback(idle);
 }
 
+/** Runs `work` once the frame under way has painted; returns its cancel. */
+export function afterPaint(work: () => void) {
+  let timer = 0;
+  const frame = requestAnimationFrame(() => (timer = window.setTimeout(work)));
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}
+
 // When the reader last scrolled, tapped or typed, so pages mount ahead only while they're still.
 let lastInput = 0;
 for (const type of ["keydown", "pointerdown", "scroll", "wheel"])
