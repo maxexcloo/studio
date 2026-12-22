@@ -129,7 +129,7 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status!='done') THEN 'ready'
 		    WHEN c.source!='comparison' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status='done') THEN 'ready' ELSE 'failed' END,
-		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was cancelled')
+		      error=coalesce((SELECT coalesce(nullif(j.error,''),'Dream generation was stopped')
 		      FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status IN ('failed','cancelled') LIMIT 1),'')
 		  WHERE c.account_id=? AND c.status='generating' AND NOT EXISTS (

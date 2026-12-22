@@ -36,8 +36,8 @@ export function Stepper(props: {
       <div class={GROUP}>
         <NumberField.DecrementTrigger
           slot="decrement"
-          aria-label="Fewer"
-          title="Fewer"
+          aria-label="Decrease"
+          title="Decrease"
           class={[STEP, "rounded-s-field rounded-e-none border-e"]}
         >
           <Icon of={Minus} />
@@ -45,8 +45,8 @@ export function Stepper(props: {
         <NumberField.Input class="min-w-0 rounded-none border-0 bg-transparent py-2 text-center pointer-coarse:min-h-11 text-base tabular-nums shadow-none outline-none md:text-sm" />
         <NumberField.IncrementTrigger
           slot="increment"
-          aria-label="More"
-          title="More"
+          aria-label="Increase"
+          title="Increase"
           class={[STEP, "rounded-s-none rounded-e-field border-s"]}
         >
           <Icon of={Plus} />

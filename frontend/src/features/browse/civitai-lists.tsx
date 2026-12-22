@@ -42,7 +42,7 @@ export function useSaved() {
           : [];
       });
       undoable(
-        refs.length === 1 ? "Removed From Saved" : `Removed ${refs.length} From Saved`,
+        refs.length === 1 ? "Removed from Saved" : `Removed ${refs.length} from Saved`,
         () => void change.mutate({ items: had }).catch(() => {}),
       );
       return change.mutate({ items: refs.map(edit), remove: true });

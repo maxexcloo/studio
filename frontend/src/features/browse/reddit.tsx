@@ -189,7 +189,7 @@ export default function Reddit() {
     const gone = chosen().map((p) => ({ post: p, lists: reddit.saved().get(p.id)?.lists ?? [] }));
     for (const { post: p } of gone) void reddit.remove({ kind: "post", id: p.id, list });
     setSelected(undefined);
-    undoable(`Removed ${count(gone.length, "Post")} From ${list ?? "Saved"}`, () => {
+    undoable(`Removed ${count(gone.length, "post")} from ${list ?? "Saved"}`, () => {
       for (const { post: p, lists } of gone)
         for (const l of list ? [list] : lists)
           void reddit.add({ kind: "post", id: p.id, list: l, post: p });

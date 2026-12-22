@@ -25,7 +25,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: the job's new place among waiting jobs."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
-			Description: "Pause or resume the user's queue or one group, cancel jobs or waiting work, retry jobs or every failed one, clear failed jobs, or move a waiting job."},
+			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, or move a waiting job."},
 	}
 }
 

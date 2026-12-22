@@ -42,7 +42,7 @@ func TestAFailedRunIsActionable(t *testing.T) {
 		{&radiance.HTTPError{Status: 500}, unexplained},
 		{post(syscall.ECONNREFUSED), "Studio could not reach the generator — try again in a moment"},
 		{post(context.DeadlineExceeded), "The run timed out"},
-		{post(context.Canceled), "The run was cancelled"},
+		{post(context.Canceled), "The run was stopped"},
 	} {
 		if got := userJobError(c.err); got != c.want {
 			t.Errorf("%v showed as %q, want %q", c.err, got, c.want)
