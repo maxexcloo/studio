@@ -150,3 +150,12 @@ test("failure explains common causes plainly without leaking raw provider errors
     failure(job(8, 8, "failed", { kind: "image", error: "fixture image generation failed" })),
   ).toBe("Couldn't make this image.");
 });
+
+test("before its pace is known a running job counts down its model's usual time, and says how long it has run", () => {
+  const started = job(301, 300, "running", { progress: 0, startedAt: 10_000 });
+  expect(timeLeft(started, 30_000, 60_000)).toBe("About 40 s Left");
+  expect(timeLeft(started, 90_000, 60_000)).toBeUndefined();
+  expect(runState(50, 20, "About 40 s Left", false, "0:20")).toBe(
+    "Step 10 of 20 · 0:20 · About 40 s Left",
+  );
+});

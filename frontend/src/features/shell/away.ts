@@ -1,7 +1,7 @@
 // Tells of what finished while the app was hidden or offline, once, as it returns: "3 New Images ·
 // 1 Reply Ready" with Show, which opens the newest in its gallery, picked out, or else the chat.
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect } from "solid-js";
+import { createEffect, onCleanup } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { Away } from "../../data/core";
@@ -68,4 +68,25 @@ export function useAwayNotice() {
     () => location.pathname,
     () => void toast.dismiss(ID),
   );
+}
+
+/**
+ * While Studio is hidden its tab title counts what finished, "(2) Studio", as the service worker's
+ * notifications tell it (`pwa/sw.ts`); showing Studio again clears it.
+ */
+export function useAwayTitle() {
+  const name = document.title;
+  const told = (e: MessageEvent<{ waiting?: number }>) => {
+    if (e.data?.waiting === undefined) return;
+    document.title = e.data.waiting && document.hidden ? `(${e.data.waiting}) ${name}` : name;
+  };
+  const shown = () => {
+    if (!document.hidden) document.title = name;
+  };
+  navigator.serviceWorker?.addEventListener("message", told);
+  document.addEventListener("visibilitychange", shown);
+  onCleanup(() => {
+    navigator.serviceWorker?.removeEventListener("message", told);
+    document.removeEventListener("visibilitychange", shown);
+  });
 }

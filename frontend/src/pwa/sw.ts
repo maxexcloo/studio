@@ -45,9 +45,11 @@ sw.addEventListener("fetch", (event) => {
   if (how === "navigation") event.respondWith(shell(request));
 });
 
-/** The badge counts the notifications still waiting in the system tray. */
+/** The badge, and each open Studio's tab title (`features/shell/away.ts`), count the notifications still waiting in the system tray. */
 async function updateBadge() {
   const count = (await sw.registration.getNotifications()).length;
+  for (const client of await sw.clients.matchAll({ includeUncontrolled: true, type: "window" }))
+    client.postMessage({ waiting: count });
   await (count ? sw.navigator.setAppBadge(count) : sw.navigator.clearAppBadge()).catch(() => {});
 }
 

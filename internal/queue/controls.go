@@ -3,12 +3,15 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -193,6 +196,27 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttem
 			return old, errNoSwitch
 		}
 		return moved, nil
+	})
+}
+
+// RetrySmaller makes a failed job again at three quarters of each side, for one its model had no
+// memory for, and archives the original. Admitting it rounds the size to the model's multiple.
+func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (store.Job, error) {
+	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
+		var params map[string]json.RawMessage
+		var size string
+		if old.Status != "failed" || json.Unmarshal(old.Request, &params) != nil || json.Unmarshal(params["size"], &size) != nil {
+			return old, ErrJobState
+		}
+		width, height := radiance.Size(size)
+		if width <= 0 || height <= 0 {
+			return old, ErrJobState
+		}
+		params["size"], _ = json.Marshal(strconv.Itoa(width*3/4) + "x" + strconv.Itoa(height*3/4))
+		request, _ := json.Marshal(params)
+		return store.Job{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: request, References: old.References,
+			LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, Fallback: old.Fallback, ParentID: old.ParentID,
+			SetID: old.SetID, GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}, nil
 	})
 }
 

@@ -2,6 +2,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
+import { duration } from "../../lib/format";
 import { originName } from "../gallery/origins";
 
 /** A clock for countdowns and time left, ticking each second while the calling row is shown. */
@@ -136,29 +137,43 @@ export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
   return newPositions(line);
 }
 
+/** Seconds as a rounded estimate: seconds under a minute, else minutes ("About 40 s"). */
+export function about(seconds: number) {
+  const s = Math.ceil(Math.max(1, seconds) / 5) * 5;
+  return s < 60 ? `About ${s} s` : `About ${Math.round(s / 60)} min`;
+}
+
 /**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,
- * so a model's load or a slow first step doesn't stretch it; seconds under a minute, else minutes.
+ * so a model's load or a slow first step doesn't stretch it. Until then, and for a job without
+ * steps, what is left of `typical`, its model's usual run time here in milliseconds.
  */
-export function timeLeft(job: StoreJob, at: number) {
+export function timeLeft(job: StoreJob, at: number, typical?: number) {
+  const usual = () => {
+    const left = typical && job.startedAt ? typical - (at - job.startedAt) : 0;
+    return left > 0 ? `${about(left / 1000)} Left` : undefined;
+  };
   const seen = marks.get(job.id),
     last = seen?.at(-1);
   if (job.progress <= 0 || !seen || !last || job.progress < last.progress) {
     marks.set(job.id, [{ at, progress: job.progress }]);
-    return;
+    return usual();
   }
   if (job.progress > last.progress) seen.push({ at, progress: job.progress });
   if (seen.length > 5) seen.shift();
-  if (seen.length < 4) return;
+  if (seen.length < 4) return usual();
   const paces = seen
     .slice(1)
     .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
     .sort((a, b) => a - b);
   const end = seen.at(-1)!,
     pace = paces[Math.floor(paces.length / 2)];
-  const left = Math.ceil(Math.max(1, ((100 - end.progress) * pace - (at - end.at)) / 1000) / 5) * 5;
-  return left < 60 ? `About ${left} s Left` : `About ${Math.round(left / 60)} min Left`;
+  return `${about(((100 - end.progress) * pace - (at - end.at)) / 1000)} Left`;
 }
+
+/** How long a job has run, as "0:42", once its provider took it. */
+export const runTime = (job: StoreJob, at: number) =>
+  job.startedAt ? duration(Math.max(0, at - job.startedAt) / 1000) : undefined;
 
 /** "Paused · Generating · 2 Waiting · 1 Failed". */
 export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
@@ -210,13 +225,25 @@ export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
     ? model
     : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
-/** One state for a running job: loading its model, starting, or its step and any time left. */
-export function runState(progress: number, steps: number, left?: string, loading = false) {
+/** One state for a running job: loading its model, starting, or its step, how long it has run and any time left. */
+export function runState(
+  progress: number,
+  steps: number,
+  left?: string,
+  loading = false,
+  ran?: string,
+) {
   if (progress <= 0) return loading ? "Loading Model" : "Starting…";
-  return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, left]
+  return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, ran, left]
     .filter(Boolean)
     .join(" · ");
 }
+
+/** Whether a job failed for want of memory, which a smaller size may fit. */
+export const outOfMemory = (job: { error?: string }) =>
+  /out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/i.test(
+    job.error ?? "",
+  );
 
 /** A failure in one plain sentence explaining why, without exposing raw provider errors. */
 export function failure(job: { kind: string; error?: string }) {
@@ -233,8 +260,7 @@ export function failure(job: { kind: string; error?: string }) {
     return "Usage limit reached. Try again later.";
   if (/no model\b.*served|unknown model|model\b.*not found|model\b.*not available/.test(err))
     return "That model isn't available right now. Try another model.";
-  if (/out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/.test(err))
-    return "Not enough memory right now. Try again shortly, or a smaller size.";
+  if (outOfMemory(job)) return "Not enough memory right now. Try again shortly, or a smaller size.";
   if (/too long to load|timed out|timeout|deadline|expired|reported nothing/.test(err))
     return `Timed out before this ${what} finished. Try again or switch models.`;
   if (/restarting|shutting down|stopping the model/.test(err))
