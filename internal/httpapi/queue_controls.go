@@ -268,6 +268,17 @@ func (a API) runLocally(w http.ResponseWriter, r *http.Request, session auth.Ses
 	}
 }
 
+func (a API) retrySmaller(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, ok := plugin.PathID(w, r, "id", "job")
+	if !ok {
+		return
+	}
+	job, err := a.Queue.RetrySmaller(r.Context(), session.Account, n)
+	if lookup(w, err) {
+		plugin.JSON(w, 202, job)
+	}
+}
+
 func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	n, ok := plugin.PathID(w, r, "id", "job")
 	if !ok {

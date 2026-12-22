@@ -85,6 +85,8 @@ type Job struct {
 	Results    []JobResult `json:"results"`
 	CreatedAt  int64       `json:"createdAt"`
 	UpdatedAt  int64       `json:"updatedAt"`
+	// StartedAt is when the provider took the job, zero until then.
+	StartedAt int64 `json:"startedAt,omitempty"`
 }
 
 // Reference is a gallery item a job sends and the role it plays: an image job's are
@@ -136,7 +138,7 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
-	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped`
+	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0)`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance"
 const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', ''"
 
@@ -149,7 +151,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance)
 	if err != nil {
 		return j, err
 	}

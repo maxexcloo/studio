@@ -12,6 +12,7 @@ import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Popup } from "../../ui/popup";
+import { Progress } from "../../ui/progress";
 import { setWantedJob, stale, summary, UNHEALTHY } from "./model";
 
 const QueuePanel = lazy(() => import("./panel"));
@@ -36,6 +37,8 @@ function Glyph() {
     list().filter((j) => j.status !== "failed").length +
     downloads().filter((d) => d.state === "downloading" || d.state === "queued").length +
     uploads().filter((u) => !u.error).length;
+  // The run under way shows its progress on the button, so a sent run is seen moving from any page.
+  const running = () => list().find((j) => j.status === "running");
   const unwell = () => !active() && (services.data ?? []).some((s) => UNHEALTHY.includes(s.state));
   return (
     <>
@@ -43,6 +46,15 @@ function Glyph() {
         of={ListOrdered}
         class={["size-5", { "text-danger": unwell(), "opacity-50": connection() !== "live" }]}
       />
+      <Show when={running()}>
+        {(job) => (
+          <Progress
+            value={Math.round(job().progress)}
+            label="Generating"
+            class="pointer-events-none absolute inset-x-2 bottom-1 w-auto"
+          />
+        )}
+      </Show>
       <Show
         when={failed()}
         fallback={

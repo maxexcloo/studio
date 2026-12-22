@@ -16,9 +16,16 @@ import {
 import { For, Show } from "solid-js";
 
 import type { StoreJob } from "../../api/types.gen";
-import { duration } from "../../lib/format";
-import { useCancel, usePauseGroup, usePreviews, useRetry, useRunLocally } from "../../queries/jobs";
-import { modelName, useCloudFallbacks, useModels } from "../../queries/models";
+import { duration, elapsed } from "../../lib/format";
+import {
+  useCancel,
+  usePauseGroup,
+  usePreviews,
+  useRetry,
+  useRetrySmaller,
+  useRunLocally,
+} from "../../queries/jobs";
+import { modelName, useCloudFallbacks, useModels, useModelTimes } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { RecordRow } from "../../ui/group";
@@ -31,8 +38,10 @@ import {
   failure,
   jobTitle,
   origin,
+  outOfMemory,
   runJobTitle,
   runState,
+  runTime,
   timeLeft,
   useNow,
   type Entry,
@@ -108,7 +117,10 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const cancel = useCancel(),
     retry = useRetry(),
     pause = usePauseGroup(),
-    runLocally = useRunLocally();
+    runLocally = useRunLocally(),
+    smaller = useRetrySmaller();
+  const times = useModelTimes();
+  const typical = () => times.data?.[job().model];
   const fallbacks = useCloudFallbacks();
   const navigate = useNavigate();
   const job = () => props.job;
@@ -139,6 +151,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       (!props.run || props.run.comparison) && !reason() && name(),
       reason(),
       queued() && held() && "Paused",
+      queued() && typical() && `Usually ${elapsed(typical()!)}`,
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       !props.run && origin(job()),
     ]
@@ -269,7 +282,13 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
               ? "Stopping"
               : job().progress <= 0 && job().waiting
                 ? job().waiting
-                : runState(job().progress, steps(), timeLeft(job(), now()), loading())}
+                : runState(
+                    job().progress,
+                    steps(),
+                    timeLeft(job(), now(), typical()),
+                    loading(),
+                    runTime(job(), now()),
+                  )}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">
@@ -289,6 +308,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         <Show when={failed()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p class="text-xs text-danger">{failure(job())}</p>
+            <Show when={job().retryable && job().requestSummary?.size && outOfMemory(job())}>
+              <Button size="sm" variant="secondary" onClick={() => smaller.mutate(job().id)}>
+                Retry Smaller
+              </Button>
+            </Show>
             <Show when={localVideo()}>
               {(local) => (
                 <Button
@@ -310,6 +334,9 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           <p class="text-xs text-muted">Enhance failed, so the prompt ran as written</p>
         </Show>
         <Show when={open()}>
+          <Show when={live() && previews()[0]}>
+            {(src) => <img src={src()} alt="Output So Far" class="max-h-64 rounded-md" />}
+          </Show>
           <Sent job={job()} />
         </Show>
       </div>

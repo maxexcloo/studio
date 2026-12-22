@@ -103,6 +103,10 @@ export const useRetry = write((id: number) =>
 export const useRunLocally = write((id: number) =>
   api.request("POST /api/jobs/{id}/local", { params: { id: String(id) } }),
 );
+/** Makes a job that ran out of memory again at a smaller size. */
+export const useRetrySmaller = write((id: number) =>
+  api.request("POST /api/jobs/{id}/smaller", { params: { id: String(id) } }),
+);
 /** A job Studio refused to retry stays failed, so its reason shows. */
 const refusals = (outcomes: QueueRetryOutcome[] | null) => {
   const refused = outcomes?.find((o) => o.error);

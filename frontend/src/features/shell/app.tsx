@@ -16,7 +16,7 @@ import { highlightOnReveal } from "../gallery/reveal";
 import { kindAt, narrowFromLink } from "../gallery/state";
 import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
-import { skipAway, useAwayNotice } from "./away";
+import { skipAway, useAwayNotice, useAwayTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
 import { problemUILoaded } from "./problem-report";
@@ -163,6 +163,7 @@ function Shell(props: { children: JSX.Element }) {
     navigate(url.pathname + url.search + url.hash);
   };
   useAwayNotice();
+  useAwayTitle();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
   useShortcuts("Studio", () => [

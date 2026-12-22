@@ -2,6 +2,7 @@
 import { createSignal, onCleanup } from "solid-js";
 
 import type { StoreJob, StoreQueueState } from "../../api/types.gen";
+import { about, duration } from "../../lib/format";
 import { originName } from "../gallery/origins";
 
 /** A clock for countdowns and time left, ticking each second while the calling row is shown. */
@@ -72,6 +73,8 @@ export type Entry = {
   ids: number[];
   /** Whether its jobs run one request on different models. */
   comparison: boolean;
+  /** Whether it is a composer run whose jobs were asked for different things, so each is titled by its own. */
+  varied: boolean;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
 export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry[] {
@@ -101,6 +104,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
       comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
+      varied: !origin(run[0]) && new Set([...shown.values()].map(jobTitle)).size > 1,
     };
   });
 }
@@ -138,27 +142,35 @@ export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
 
 /**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,
- * so a model's load or a slow first step doesn't stretch it; seconds under a minute, else minutes.
+ * so a model's load or a slow first step doesn't stretch it. Until then, and for a job without
+ * steps, what is left of `typical`, its model's usual run time here in milliseconds.
  */
-export function timeLeft(job: StoreJob, at: number) {
+export function timeLeft(job: StoreJob, at: number, typical?: number) {
+  const usual = () => {
+    const left = typical && job.startedAt ? typical - (at - job.startedAt) : 0;
+    return left > 0 ? `${about(left / 1000)} Left` : undefined;
+  };
   const seen = marks.get(job.id),
     last = seen?.at(-1);
   if (job.progress <= 0 || !seen || !last || job.progress < last.progress) {
     marks.set(job.id, [{ at, progress: job.progress }]);
-    return;
+    return usual();
   }
   if (job.progress > last.progress) seen.push({ at, progress: job.progress });
   if (seen.length > 5) seen.shift();
-  if (seen.length < 4) return;
+  if (seen.length < 4) return usual();
   const paces = seen
     .slice(1)
     .map((m, i) => (m.at - seen[i].at) / (m.progress - seen[i].progress))
     .sort((a, b) => a - b);
   const end = seen.at(-1)!,
     pace = paces[Math.floor(paces.length / 2)];
-  const left = Math.ceil(Math.max(1, ((100 - end.progress) * pace - (at - end.at)) / 1000) / 5) * 5;
-  return left < 60 ? `About ${left} s Left` : `About ${Math.round(left / 60)} min Left`;
+  return `${about(((100 - end.progress) * pace - (at - end.at)) / 1000)} Left`;
 }
+
+/** How long a job has run, as "0:42", once its provider took it. */
+export const runTime = (job: StoreJob, at: number) =>
+  job.startedAt ? duration(Math.max(0, at - job.startedAt) / 1000) : undefined;
 
 /** "Paused · Generating · 2 Waiting · 1 Failed". */
 export function summary(state: StoreQueueState | undefined, jobs: StoreJob[]) {
@@ -192,7 +204,10 @@ export const origin = (job: StoreJob) =>
     ? ""
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
-/** What a run is: who asked, then a comparison, its action and count, or its count ("Chat · Harbours · 2 Images"). */
+/**
+ * What a run is: who asked, or for the composer's what it makes, then a comparison, its action and
+ * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images").
+ */
 export function runTitle(e: Entry) {
   const job = e.jobs[0],
     action = ACTIONS[job.action ?? ""];
@@ -201,22 +216,38 @@ export function runTitle(e: Entry) {
     : action
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Clips" : "Images"}`;
-  return [origin(job), what].filter(Boolean).join(" · ");
-}
-
-/** What tells a run's job from the others: its model in a comparison, else its place ("Clip 2"). */
-export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
-  e.comparison
-    ? model
-    : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
-
-/** One state for a running job: loading its model, starting, or its step and any time left. */
-export function runState(progress: number, steps: number, left?: string, loading = false) {
-  if (progress <= 0) return loading ? "Loading Model" : "Starting…";
-  return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, left]
+  return [origin(job) || (!e.varied && job.title && jobTitle(job)), what]
     .filter(Boolean)
     .join(" · ");
 }
+
+/** What tells a run's job from the others: its model in a comparison, what it makes where that differs, else its place ("Clip 2"). */
+export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
+  e.comparison
+    ? model
+    : e.varied
+      ? jobTitle(job)
+      : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
+
+/** One state for a running job: loading its model, starting, or its step, how long it has run and any time left. */
+export function runState(
+  progress: number,
+  steps: number,
+  left?: string,
+  loading = false,
+  ran?: string,
+) {
+  if (progress <= 0) return loading ? "Loading Model" : "Starting…";
+  return [`Step ${Math.max(1, Math.round((progress / 100) * steps))} of ${steps}`, ran, left]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Whether a job failed for want of memory, which a smaller size may fit. */
+export const outOfMemory = (job: { error?: string }) =>
+  /out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/i.test(
+    job.error ?? "",
+  );
 
 /** A failure in one plain sentence explaining why, without exposing raw provider errors. */
 export function failure(job: { kind: string; error?: string }) {
@@ -233,8 +264,7 @@ export function failure(job: { kind: string; error?: string }) {
     return "Usage limit reached. Try again later.";
   if (/no model\b.*served|unknown model|model\b.*not found|model\b.*not available/.test(err))
     return "That model isn't available right now. Try another model.";
-  if (/out of memory|not enough memory|memory is in use|waiting for memory|vram|\boom\b/.test(err))
-    return "Not enough memory right now. Try again shortly, or a smaller size.";
+  if (outOfMemory(job)) return "Not enough memory right now. Try again shortly, or a smaller size.";
   if (/too long to load|timed out|timeout|deadline|expired|reported nothing/.test(err))
     return `Timed out before this ${what} finished. Try again or switch models.`;
   if (/restarting|shutting down|stopping the model/.test(err))
@@ -251,6 +281,8 @@ export function failure(job: { kind: string; error?: string }) {
     return "Generator is temporarily unavailable. Try again shortly.";
   if (/access the media file|process the media file/.test(err))
     return `Couldn't read or process the source file for this ${what}.`;
+  if (/\blora\b/.test(err) && /fit|match|compatib|rank|shape|unsupported|invalid/.test(err))
+    return "A LoRA doesn't fit this model.";
   if (
     /invalid|unsupported|check its settings|too long|too large|too small|aspect|duration|dimensions|resolution|reference|prompt.*empty|missing.*prompt|bad request/.test(
       err,
