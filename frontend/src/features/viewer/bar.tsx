@@ -94,11 +94,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
             label={label()}
             on={verdict ? given() : undefined}
             disabled={a().disabled}
-            title={
-              verdict && a().disabled
-                ? "Waiting for the new version"
-                : a().hint && `${label()} (${a().hint})`
-            }
+            title={verdict && a().disabled ? "Waiting for the new version" : undefined}
             onClick={() => (id === "like" ? props.onStar() : a().onSelect?.())}
           >
             <Show when={given()} fallback={a().icon}>
