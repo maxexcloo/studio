@@ -256,11 +256,13 @@ func TestMain(m *testing.M) {
 	if err := os.WriteFile(filepath.Join(root, "ffmpeg"), []byte(script), 0o700); err != nil {
 		panic(err)
 	}
-	// The stand-in ffprobe hears a soundtrack in a file holding "fixture soundtrack" and leaves
-	// any other file to the real one.
+	// The stand-in ffprobe hears a soundtrack in a file holding "fixture soundtrack", sees a 12 s
+	// clip in one holding "fixture clip" and leaves any other file to the real one.
 	real, _ := osexec.LookPath("ffprobe")
-	probe := "#!/bin/sh\nfor path do :; done\ngrep -q 'fixture soundtrack' \"$path\" || exec " + cmp.Or(real, "false") + " \"$@\"\n" +
-		"printf '{\"streams\":[{\"codec_type\":\"video\"},{\"codec_type\":\"audio\"}],\"format\":{}}'\n"
+	probe := "#!/bin/sh\nfor path do :; done\n" +
+		"if grep -q 'fixture soundtrack' \"$path\"; then printf '{\"streams\":[{\"codec_type\":\"video\"},{\"codec_type\":\"audio\"}],\"format\":{}}'\n" +
+		"elif grep -q 'fixture clip' \"$path\"; then printf '{\"streams\":[{\"codec_type\":\"video\",\"width\":16,\"height\":16,\"r_frame_rate\":\"8/1\"}],\"format\":{\"duration\":\"12\"}}'\n" +
+		"else exec " + cmp.Or(real, "false") + " \"$@\"\nfi\n"
 	if err := os.WriteFile(filepath.Join(root, "ffprobe"), []byte(probe), 0o700); err != nil {
 		panic(err)
 	}

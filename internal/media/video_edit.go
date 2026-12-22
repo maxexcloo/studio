@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -210,6 +211,97 @@ func joinAudio(ctx context.Context, dir string, picture, sound io.Reader) (io.Re
 		return nil, err
 	}
 	return joined{file, dir}, nil
+}
+
+// ErrJoin is an extension Studio could not join onto the clip it continues.
+var ErrJoin = errors.New("Studio could not join this extension onto its video")
+
+// JoinExtension puts an extension after the account's clip it continues, as one MP4 that input
+// then describes: the clip, then the extension without its first frame, which repeats the clip's
+// last. The extension takes the clip's size and frame rate, and a piece without sound plays silent
+// beside one with it.
+func (f *Files) JoinExtension(ctx context.Context, clip int64, input Input) (Input, error) {
+	defer input.Body.Close()
+	source, err := f.db.Media(ctx, input.Record.AccountID, clip)
+	if err != nil {
+		return input, fmt.Errorf("%w: %w", ErrJoin, err)
+	}
+	dir, err := os.MkdirTemp(f.root, ".staging-join-")
+	if err != nil {
+		return input, err
+	}
+	file, size, err := joinExtension(ctx, dir, f.original(source), input.Body)
+	if err != nil {
+		os.RemoveAll(dir)
+		return input, err
+	}
+	input.Body, input.Record.MIME = file, "video/mp4"
+	input.Record.Width, input.Record.Height, input.Record.Duration = size.width, size.height, size.duration
+	return input, nil
+}
+
+// joinExtension writes the joined clip in dir and returns it with its size and length.
+func joinExtension(ctx context.Context, dir, source string, extension io.Reader) (io.ReadCloser, videoInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	added := filepath.Join(dir, "extension.mp4")
+	file, err := os.Create(added)
+	if err != nil {
+		return nil, videoInfo{}, err
+	}
+	_, err = io.Copy(file, extension)
+	// A download that drops is the provider's to fetch again, so it stays apart from a failed join.
+	if err = cmp.Or(err, file.Close()); err != nil {
+		return nil, videoInfo{}, err
+	}
+	var first, second videoInfo
+	for _, piece := range []struct {
+		info *videoInfo
+		path string
+	}{{&first, source}, {&second, added}} {
+		*piece.info, err = probeMedia(ctx, piece.path)
+		if err == nil && (piece.info.width <= 0 || piece.info.height <= 0 || piece.info.fps <= 0) {
+			err = errors.New("no picture")
+		}
+		if err != nil {
+			return nil, videoInfo{}, fmt.Errorf("%w: reading %s: %w", ErrJoin, filepath.Base(piece.path), err)
+		}
+	}
+	filter := fmt.Sprintf("[0:v:0]setpts=PTS-STARTPTS,setsar=1[v0];[1:v:0]trim=start_frame=1,setpts=PTS-STARTPTS,fps=%f,scale=%d:%d,setsar=1[v1];",
+		first.fps, first.width, first.height)
+	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-threads", "2", "-i", source, "-i", added,
+		"-filter_threads", "2", "-filter_complex_threads", "2"}
+	const even = "pad=ceil(iw/2)*2:ceil(ih/2)*2[v]"
+	if first.sound || second.sound {
+		const sound, silence = "aformat=sample_rates=48000:channel_layouts=stereo", "anullsrc=r=48000:cl=stereo,atrim=duration=%f"
+		tracks := []string{fmt.Sprintf(silence, first.duration), fmt.Sprintf(silence, second.duration-1/second.fps)}
+		if first.sound {
+			tracks[0] = "[0:a:0]asetpts=PTS-STARTPTS," + sound
+		}
+		if second.sound {
+			tracks[1] = fmt.Sprintf("[1:a:0]atrim=start=%f,asetpts=PTS-STARTPTS,%s", 1/second.fps, sound)
+		}
+		filter += tracks[0] + "[a0];" + tracks[1] + "[a1];[v0][a0][v1][a1]concat=n=2:v=1:a=1[joined][a];[joined]" + even
+		args = append(args, "-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-c:a", "aac")
+	} else {
+		args = append(args, "-filter_complex", filter+"[v0][v1]concat=n=2:v=1:a=0,"+even, "-map", "[v]")
+	}
+	target := filepath.Join(dir, "joined.mp4")
+	// The clip is encoded again each time it is extended, so it keeps more than ffmpeg's default quality.
+	args = append(args, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2", "-preset", "veryfast", "-crf", "18", "-movflags", "+faststart", target)
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+		return nil, videoInfo{}, fmt.Errorf("%w: ffmpeg: %w: %s", ErrJoin, err, lines[len(lines)-1])
+	}
+	joinedFile, err := os.Open(target)
+	if err != nil {
+		return nil, videoInfo{}, err
+	}
+	return joined{joinedFile, dir}, videoInfo{width: first.width + first.width%2, height: first.height + first.height%2,
+		duration: first.duration + second.duration - 1/second.fps}, nil
 }
 
 // joined is a file whose staging directory goes when it closes.

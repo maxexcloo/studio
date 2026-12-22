@@ -128,7 +128,8 @@ func (f *Files) StartClip(ctx context.Context, account int64, job store.Job) (in
 }
 
 // Extend continues a clip: a video job that starts from a clip starts instead from its last frame,
-// kept out of the gallery as the extension's lineage, and becomes the clip's extension.
+// kept out of the gallery as the extension's lineage, and becomes the clip's extension, which the
+// queue joins onto the clip when it arrives.
 func (f *Files) Extend(ctx context.Context, account int64, job *store.Job) error {
 	i, clip, err := f.StartClip(ctx, account, *job)
 	if err != nil || i < 0 {

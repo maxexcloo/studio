@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -204,6 +205,19 @@ func (r *Reporter) Resubmit() (bool, error) {
 // Save stores a result, a PNG with its prompt and settings written into it as other tools read them.
 func (r *Reporter) Save(ctx context.Context, input media.Input) error {
 	r.run.hear()
+	r.run.mu.Lock()
+	job := r.run.job
+	r.run.mu.Unlock()
+	if job.Action == "extend" && job.ParentID != nil && input.Record.Kind == "video" {
+		var err error
+		if input, err = r.queue.files.JoinExtension(ctx, *job.ParentID, input); errors.Is(err, media.ErrJoin) {
+			// Another run would make an extension only to fail the same way.
+			return Permanent{err}
+		} else if err != nil {
+			return err
+		}
+		r.run.hear()
+	}
 	if input.Record.MIME == "image/png" && input.Record.Prompt != "" {
 		input.Body = media.WithParameters(input.Body, media.Parameters(input.Record, func(kind, id string) string {
 			// A cloud model is named from its ID, as the Library names it once an item holds it.
