@@ -1,7 +1,33 @@
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
+import { persisted } from "../../lib/persisted";
+import { release, REPOSITORY } from "../../lib/release";
 import { onUpdateReady, update } from "../../pwa/register";
+import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { toast } from "../../ui/toast";
+
+const [seen, saveSeen] = persisted("release", { tag: "" }, true);
+
+/** Tells of a newer release once, after the reload onto it; a first visit only notes the release. */
+export function useReleaseNotice() {
+  const me = useMe();
+  createEffect(
+    () => release(me.data?.version)?.tag,
+    (tag) => {
+      if (!tag || tag === seen.tag) return;
+      if (seen.tag)
+        toast(`You're on ${tag}`, {
+          action: {
+            label: "See What's New",
+            onClick: () =>
+              window.open(`${REPOSITORY}/releases/tag/v${tag}`, "_blank", "noopener,noreferrer"),
+          },
+        });
+      saveSeen({ tag });
+    },
+  );
+}
 
 /** A newer build's worker has taken control; the banner offers a reload, which never happens by itself. */
 export function UpdateBanner() {
