@@ -17,7 +17,7 @@ import { fileUrl } from "../../api/media";
 import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
+import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
 import { Slider } from "../../ui/slider";
@@ -36,17 +36,27 @@ const colour = (d: ImageData, [r, g, b]: readonly number[]) => {
   return d;
 };
 
+/** The mask's longest side while painted, so a large picture's undo steps stay small; Studio sends it at the picture's size. */
+const LONGEST = 2048;
+/** The undo steps kept. */
+const STEPS = 20;
+
 /** The editor's state its dialog's footer reads: whether Select Subject runs, and the mask to use. */
 export type MaskEditor = { busy: () => boolean; take: () => string };
 
 /**
  * A canvas over the picture: Select Subject when Radiance has a mask model, Paint (B) and Erase (E)
- * with a brush ([ and ] size it), Hand (H) to pan and pinch, wheel or Zoom Out and Zoom In to zoom,
- * Reset View (0), Invert, Undo and Redo (Mod+Z, Mod+Shift+Z or Mod+Y) and Clear (Delete).
+ * with a brush ([ and ] size it), Hand (H), held Space, the middle button or a sideways swipe to
+ * pan, pinch, wheel or Zoom Out and Zoom In to zoom, Reset View (0), Invert, Undo and Redo (Mod+Z,
+ * Mod+Shift+Z or Mod+Y) and Clear (Delete).
  */
 export function Editor(props: { id: number; ref: (editor: MaskEditor) => void }) {
   const src = () => fileUrl({ id: props.id });
   const [tool, setTool] = createSignal<"paint" | "erase" | "hand">("paint");
+  // Space held pans with any tool.
+  const [held, setHeld] = createSignal(false);
+  const panning = () => tool() === "hand" || held();
+  const [missing, setMissing] = createSignal(false);
   const [view, setView] = createSignal({ x: 0, y: 0, k: 1 });
   let frame!: HTMLDivElement;
   // The picture always covers its frame, so it can't be panned out of sight.
@@ -72,11 +82,16 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
   const [ring, setRing] = createSignal<{ x: number; y: number }>();
   const [brush, setBrush] = createSignal(48);
   let canvas!: HTMLCanvasElement, ctx!: CanvasRenderingContext2D;
+  // The picture's own size, which the mask is sent at.
+  let natural = { w: 0, h: 0 };
   const undo: ImageData[] = [],
     redo: ImageData[] = [];
   const shot = () => ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const keep = (steps: ImageData[], s: ImageData) => {
+    if (steps.push(s) > STEPS) steps.shift();
+  };
   const save = () => {
-    undo.push(shot());
+    keep(undo, shot());
     redo.length = 0;
   };
   const models = useModels();
@@ -107,17 +122,21 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     take: () => {
       // Nothing painted is no mask, so the run is a plain edit.
       if (!shot().data.some((v, i) => i % 4 === 3 && v)) return "";
+      const white = document.createElement("canvas");
+      white.width = canvas.width;
+      white.height = canvas.height;
+      white.getContext("2d")!.putImageData(colour(shot(), [255, 255, 255]), 0, 0);
       const out = document.createElement("canvas");
-      out.width = canvas.width;
-      out.height = canvas.height;
-      out.getContext("2d")!.putImageData(colour(shot(), [255, 255, 255]), 0, 0);
+      out.width = natural.w;
+      out.height = natural.h;
+      out.getContext("2d")!.drawImage(white, 0, 0, natural.w, natural.h);
       return out.toDataURL("image/png");
     },
   });
   const step = (from: ImageData[], to: ImageData[]) => {
     const s = from.pop();
     if (s) {
-      to.push(shot());
+      keep(to, shot());
       ctx.putImageData(s, 0, 0);
     }
   };
@@ -126,12 +145,14 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
     ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     const img = new Image();
     img.onload = () => {
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
+      natural = { w: img.naturalWidth, h: img.naturalHeight };
+      const k = Math.min(1, LONGEST / Math.max(natural.w, natural.h));
+      canvas.width = Math.round(natural.w * k);
+      canvas.height = Math.round(natural.h * k);
       if (draft().mask) {
         const m = new Image();
         m.onload = () => {
-          ctx.drawImage(m, 0, 0);
+          ctx.drawImage(m, 0, 0, canvas.width, canvas.height);
           ctx.putImageData(colour(shot(), TINT), 0, 0);
         };
         m.src = draft().mask;
@@ -146,7 +167,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       ((e.clientY - r.top) * canvas.height) / r.height,
     ] as const;
   };
-  // The Hand tool pans; two fingers pinch.
+  // The Hand tool, held Space and the middle button pan; two fingers pinch.
   const gesture = (e: PointerEvent) => {
     const before = pointers.get(e.pointerId);
     if (!before) return;
@@ -158,14 +179,16 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
         now = Math.hypot(e.clientX - o.x, e.clientY - o.y);
       const r = canvas.getBoundingClientRect();
       if (was) zoom(now / was, (e.clientX + o.x) / 2 - r.left, (e.clientY + o.y) / 2 - r.top);
-    } else if (pointers.size === 1 && tool() === "hand")
+    } else if (pointers.size === 1 && (panning() || e.buttons === 4))
       move((v) => ({ ...v, x: v.x + e.clientX - before.x, y: v.y + e.clientY - before.y }));
   };
   const lift = (e: PointerEvent) => pointers.delete(e.pointerId);
   const down = (e: PointerEvent) => {
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (tool() === "hand" || pointers.size > 1 || selecting()) return;
+    // The middle button pans rather than starting the browser's own scrolling.
+    if (e.button === 1) e.preventDefault();
+    if (panning() || e.button || pointers.size > 1 || selecting()) return;
     save();
     ctx.globalCompositeOperation = tool() === "paint" ? "source-over" : "destination-out";
     ctx.strokeStyle = ctx.fillStyle = `rgb(${TINT.join(",")})`;
@@ -220,6 +243,12 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
       return;
     }
     if (e.altKey) return;
+    // A focused control keeps Space for itself.
+    if (key === " ") {
+      if ((e.target as Element).closest("button, input")) return;
+      e.preventDefault();
+      return void setHeld(true);
+    }
     const size = (by: number) => setBrush((b) => Math.min(160, Math.max(8, b + by)));
     const act = {
       b: () => setTool("paint"),
@@ -237,16 +266,30 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
   // The keys work wherever focus sits in the dialog, its footer included.
   onSettled(() => {
     const dialog = frame.closest<HTMLElement>("[role=dialog]");
+    const up = (e: KeyboardEvent) => e.key === " " && setHeld(false);
     dialog?.addEventListener("keydown", keys);
-    return () => dialog?.removeEventListener("keydown", keys);
+    dialog?.addEventListener("keyup", up);
+    return () => {
+      dialog?.removeEventListener("keydown", keys);
+      dialog?.removeEventListener("keyup", up);
+    };
   });
 
   return (
     <div class="space-y-3">
+      <Show when={missing()}>
+        <Empty compact>Couldn't Load Image</Empty>
+      </Show>
       <div
         ref={frame}
+        hidden={missing()}
         class="relative mx-auto w-fit overflow-hidden rounded-md"
         onWheel={(e) => {
+          // A sideways swipe pans, as in the viewer; upright turns zoom.
+          if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+            e.preventDefault();
+            return void move((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }));
+          }
           const r = e.currentTarget.getBoundingClientRect();
           zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1, e.clientX - r.left, e.clientY - r.top);
         }}
@@ -257,7 +300,12 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
             transform: `translate(${view().x}px, ${view().y}px) scale(${view().k})`,
           }}
         >
-          <img src={src()} alt="Picture to edit" class="block max-h-[55vh] max-w-full" />
+          <img
+            src={src()}
+            alt="Picture to edit"
+            class="block max-h-[55vh] max-w-full"
+            onError={() => setMissing(true)}
+          />
           {/* The painted mask shows as a translucent tint over the picture. */}
           <canvas
             ref={canvas}
@@ -275,10 +323,10 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
             onPointerUp={lift}
             onPointerCancel={lift}
             class="absolute inset-0 size-full touch-none opacity-50"
-            style={{ cursor: tool() === "hand" ? "grab" : ring() ? "none" : "crosshair" }}
+            style={{ cursor: panning() ? "grab" : ring() ? "none" : "crosshair" }}
           />
         </div>
-        <Show when={tool() !== "hand" && ring()}>
+        <Show when={!panning() && ring()}>
           {(at) => (
             <span
               class="pointer-events-none absolute top-0 left-0 rounded-full border border-on-media ring-1 ring-shade/60"
