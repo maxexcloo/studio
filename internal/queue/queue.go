@@ -328,8 +328,9 @@ func (q *Queue) Running() []int64 {
 // request it holds for a model together, so a second would make both finish late rather than the
 // first sooner. A job that needs its model loaded waits while another model runs (waitsForLoad),
 // Dream's waiting work also waits while anyone's own work runs or waits, and a video while an image
-// it starts after waits, as every model shares the GPUs.
-func (q *Queue) launch(job store.Job) *run {
+// it starts after waits, as every model shares the GPUs. ahead are the jobs before it in this pass
+// that were still being rewritten: one that is ready by now goes first.
+func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 	var ownWaits, imagesWait, turnWaits bool
 	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
 		// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
@@ -366,6 +367,16 @@ func (q *Queue) launch(job store.Job) *run {
 			default:
 				q.mu.Unlock()
 				return nil
+			}
+		}
+		for _, id := range ahead {
+			if earlier := q.expansions[id]; earlier != nil {
+				select {
+				case <-earlier.done:
+					q.mu.Unlock()
+					return nil
+				default:
+				}
 			}
 		}
 		if q.modelBusy(job) || imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits) {

@@ -57,6 +57,8 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		dream bool
 	}
 	waiting := map[lane]bool{}
+	// rewriting are each lane's jobs passed over while their requests were being rewritten.
+	rewriting := map[lane][]int64{}
 	for _, job := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -83,9 +85,14 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 			q.creating.Unlock()
 			return err
 		case !held && current.Status == "queued" && q.providers[current.Route()] != nil:
-			active = q.launch(current)
-			if active == nil && paced(current) && !q.expanding(current.ID) {
-				waiting[lane{current.Model, current.Background()}] = true
+			its := lane{current.Model, current.Background()}
+			active = q.launch(current, rewriting[its]...)
+			if active == nil && paced(current) {
+				if q.expanding(current.ID) {
+					rewriting[its] = append(rewriting[its], current.ID)
+				} else {
+					waiting[its] = true
+				}
 			}
 		}
 		q.creating.Unlock()
