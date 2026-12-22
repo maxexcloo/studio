@@ -184,7 +184,7 @@ test("A size applies from its tier's list, and Use Default applies only while on
   await height.press("ArrowUp");
   await expect(height).toHaveValue("656");
   await height.press("Shift+ArrowDown");
-  await expect(height).toHaveValue("592");
+  await expect(height).toHaveValue("496");
   await reset.click();
   await expect(reset).toBeDisabled();
 });
