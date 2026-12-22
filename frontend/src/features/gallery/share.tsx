@@ -201,7 +201,6 @@ export function copyActions() {
       {
         id: "copy-details",
         label: "Copy Details",
-        description: "Copies its prompt, model and settings as text.",
         icon: <Icon of={FileText} />,
         // The item's own read adds its file size and timing, which a list's copy lacks.
         onSelect: () =>
@@ -251,7 +250,6 @@ export function copyActions() {
           ? {
               id: "revoke-links",
               label: "Revoke Links",
-              description: "Stops its public links working.",
               icon: <Icon of={Link2Off} />,
               danger: true,
               onSelect: () =>
