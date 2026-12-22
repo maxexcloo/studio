@@ -228,14 +228,6 @@ export function Composer(props: {
           class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
         />
         <div class="flex items-center gap-1.5 p-1">
-          <AttachChip
-            items={readable()}
-            onAdd={add}
-            onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
-            onFiles={attach}
-            images={readsImages()}
-            documents={readsDocuments()}
-          />
           <Loading fallback={null}>
             <ChatModelChip
               model={model()}
@@ -247,6 +239,14 @@ export function Composer(props: {
               }
             />
           </Loading>
+          <AttachChip
+            items={readable()}
+            onAdd={add}
+            onRemove={(id) => setAttachments((l) => l.filter((x) => x.id !== id))}
+            onFiles={attach}
+            images={readsImages()}
+            documents={readsDocuments()}
+          />
           <ChatSettingsChip
             instructions={
               props.conversation
@@ -261,7 +261,6 @@ export function Composer(props: {
               props.conversation ? change({ variety }) : setFreshVariety(variety)
             }
           />
-          <span class="ml-auto" />
           <Show when={replying()}>
             <Button
               variant="secondary"

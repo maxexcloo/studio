@@ -26,7 +26,7 @@ export function ChatSettingsChip(props: {
     <PickerChip
       label="Chat Settings"
       icon={<Icon of={SlidersHorizontal} />}
-      text="Settings"
+      size="md"
       panel
       narrow
       active={!!props.instructions || !!props.variety}

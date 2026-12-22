@@ -1,5 +1,5 @@
 import { ChevronDown, Pencil, RefreshCw } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import type { ChatMessage, ChatVersions, StoreJob } from "../../api/types.gen";
 import { thoughts, useChatModels, useEditMessage, useRegenerate } from "../../queries/chat";
@@ -15,7 +15,7 @@ import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import { Markdown } from "./markdown";
 import { useTapToShow } from "./tap-to-show";
-import { Tool } from "./tool";
+import { Tools } from "./tool";
 import { VersionSteps } from "./versions";
 
 /** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
@@ -119,22 +119,20 @@ export function Reply(props: {
       <Show when={props.message.content}>
         <Markdown text={props.message.content!} />
       </Show>
-      <For each={props.message.tool_calls}>
-        {(call) => (
-          <Tool
-            name={call.function.name}
-            arguments={call.function.arguments}
-            result={props.results.get(`${props.message.id}:${call.id}`)}
-            conversation={props.id}
-            callId={call.id}
-            busy={props.busy}
-            chat={props.lost === `${props.message.id}:${call.id}` ? props.id : undefined}
-            actions={tap.shows()}
-            itemActions={props.itemActions}
-            followUps={props.followUps}
-          />
-        )}
-      </For>
+      <Tools
+        calls={props.message.tool_calls ?? []}
+        result={(call) => props.results.get(`${props.message.id}:${call}`)}
+        lost={
+          props.lost?.startsWith(`${props.message.id}:`)
+            ? props.lost.slice(`${props.message.id}:`.length)
+            : undefined
+        }
+        conversation={props.id}
+        busy={props.busy}
+        actions={tap.shows()}
+        itemActions={props.itemActions}
+        followUps={props.followUps}
+      />
       <Show when={props.message.stats?.stopped}>
         <p class="text-xs text-muted">Stopped</p>
       </Show>

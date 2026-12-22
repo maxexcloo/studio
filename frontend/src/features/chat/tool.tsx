@@ -3,7 +3,7 @@ import { ChevronDown, CircleAlert, Ellipsis, Pencil, RefreshCw, Sparkles, Square
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useChatTools, useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
@@ -171,6 +171,88 @@ export function Tool(props: {
         </Show>
       </div>
     </Show>
+  );
+}
+
+/**
+ * A reply's tool calls in order. Calls of one tool that follow one another fold into one quiet
+ * line with how many there are, which opens to each; calls that make something keep their cards.
+ */
+export function Tools(props: {
+  calls: RadianceChatCall[];
+  result: (call: string) => string | undefined;
+  /** The call that shows the chat's media for runs whose results weren't kept. */
+  lost?: string;
+  conversation: string;
+  busy: boolean;
+  actions: boolean;
+  itemActions?: SharedActions;
+  followUps?: () => StoreJob[];
+}) {
+  const tools = useChatTools();
+  const listed = (name: string) => (tools.isSuccess ? tools.data?.[name] : undefined);
+  const runs = createMemo(() => {
+    const runs: { calls: RadianceChatCall[]; folds: boolean; failed: boolean }[] = [];
+    for (const call of props.calls) {
+      const name = call.function.name;
+      const outcome = toolOutcome(props.result(call.id));
+      const folds = !listed(name)?.rerun && call.id !== props.lost && !outcome.jobs.length;
+      const last = runs.at(-1);
+      if (folds && last?.folds && last.calls[0]!.function.name === name) {
+        last.calls.push(call);
+        last.failed ||= !!outcome.error;
+      } else runs.push({ calls: [call], folds, failed: !!outcome.error });
+    }
+    return runs;
+  });
+  const one = (call: () => RadianceChatCall) => (
+    <Tool
+      name={call().function.name}
+      arguments={call().function.arguments}
+      result={props.result(call().id)}
+      conversation={props.conversation}
+      callId={call().id}
+      busy={props.busy}
+      chat={props.lost === call().id ? props.conversation : undefined}
+      actions={props.actions}
+      itemActions={props.itemActions}
+      followUps={props.followUps}
+    />
+  );
+  return (
+    <For each={runs()} keyed={(run) => run.calls[0]!.id}>
+      {(run) => (
+        <Show when={run().calls.length > 1} fallback={one(() => run().calls[0]!)}>
+          <details class="group/run min-w-0">
+            <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm text-muted hover:text-foreground">
+              <Show
+                when={run().calls.every((call) => props.result(call.id) !== undefined)}
+                fallback={<Spinner />}
+              >
+                <Icon
+                  of={run().failed ? CircleAlert : Sparkles}
+                  class={["size-4 shrink-0", { "text-danger": run().failed }]}
+                />
+              </Show>
+              <span class="min-w-0 truncate">
+                {listed(run().calls[0]!.function.name)?.title ??
+                  toolTitle(run().calls[0]!.function.name)}
+              </span>
+              <span class="shrink-0 tabular-nums">×{run().calls.length}</span>
+              <Icon
+                of={ChevronDown}
+                class="size-4 shrink-0 transition-transform group-open/run:rotate-180"
+              />
+            </summary>
+            <div class="space-y-2 pt-2 pl-6">
+              <For each={run().calls} keyed={(call) => call.id}>
+                {one}
+              </For>
+            </div>
+          </details>
+        </Show>
+      )}
+    </For>
   );
 }
 
