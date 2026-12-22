@@ -19,7 +19,7 @@ type Preferences struct {
 	// picked, so both follow the account across devices.
 	ChatDraft *string `json:"chatDraft,omitempty"`
 	ChatModel *string `json:"chatModel,omitempty"`
-	// ChatInstructions are Settings › Defaults' Chat Instructions, which each new chat starts with.
+	// ChatInstructions are Settings › Models' Chat Instructions, which each new chat starts with.
 	ChatInstructions *string `json:"chatInstructions,omitempty"`
 	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
 	// account across devices; a patch changes only the conversations it names.
@@ -36,7 +36,7 @@ type Preferences struct {
 	// Enhance is the Improve Prompt style that rewrites the account's prompts before they run,
 	// unless a run chooses its own; unset or off sends them as written.
 	Enhance string `json:"enhance,omitempty" tool:"Improve Prompt style ID for prompts typed in Studio; off sends them as written."`
-	// WorkOverrides are the account's own Settings › Defaults.
+	// WorkOverrides are the account's own Settings › Models.
 	WorkOverrides
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
 	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 2x.

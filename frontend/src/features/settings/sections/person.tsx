@@ -31,7 +31,7 @@ export function PersonSettings(props: {
         <Show when={work.data}>
           {(value) => (
             <DefaultsGroup
-              title="Defaults"
+              title="Generation"
               models
               value={value()}
               onChange={(patch) => saveWork.mutate(patch)}

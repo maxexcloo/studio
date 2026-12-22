@@ -357,7 +357,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 func (s *service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
 	writer, err := s.model(ctx, a, id)
 	if err == nil && writer.State == "failed" {
-		err = fmt.Errorf("%w: %s failed to load in Radiance; set another text model in Settings › Defaults", errModel, writer.ID)
+		err = fmt.Errorf("%w: %s failed to load in Radiance; set another text model in Settings › Models", errModel, writer.ID)
 	}
 	return writer, err
 }

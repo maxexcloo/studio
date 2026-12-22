@@ -48,7 +48,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
 "mode":{"enum":["edit","recreate"],"description":"edit keeps the image as a reference; recreate reruns its prompt with the same seed."},
-"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the default edit model for edit, else the item's model."},
+"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the Edit menu's model for edit, else the item's model."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."}`, `"id"`),
 			Description: "Change a gallery image with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the image or a recreation with its seed."},
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,

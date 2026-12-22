@@ -133,7 +133,7 @@ type accountState struct {
 	cloud bool
 }
 
-// provider is where Dream makes kind for this account: where Settings › Defaults says, or
+// provider is where Dream makes kind for this account: where Settings › Models says, or
 // Radiance when cloud generation isn't available to the account.
 func (a accountState) provider(kind string) store.Provider {
 	if a.cloud && a.work.DreamProvider(kind) == store.ProviderCloud {
@@ -151,7 +151,7 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 	if err != nil && !fresh {
 		return a, err
 	}
-	// Settings › Defaults are read outside tx, so only once its snapshot has started; they are then
+	// Settings › Models are read outside tx, so only once its snapshot has started; they are then
 	// never older than the Dream settings read with them.
 	if a.work, _, err = s.Store.Work(ctx); err != nil {
 		return a, err

@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
-import { For, Loading, Show } from "solid-js";
+import { createEffect, For, Loading, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
@@ -13,7 +13,7 @@ import { Icon } from "../../ui/icon";
 import { Layer, NavItem, SectionMenu } from "../../ui/layer";
 import { Page } from "../../ui/page";
 import { beneath } from "../shell/pages";
-import { type Section, SECTIONS } from "./sections";
+import { MOVED, type Section, SECTIONS } from "./sections";
 
 const [last, saveLast] = persisted("settings", { section: "account" });
 
@@ -26,6 +26,11 @@ export default function Settings() {
   const bodies = new Map<string, HTMLElement>();
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
+  // An old link lands on the section's new address.
+  createEffect(
+    () => MOVED[params.section ?? ""],
+    (id) => void (id && navigate(`/settings/${id}`, { replace: true })),
+  );
   const me = useMe();
   const deployment = useDeployment();
   const visible = () =>

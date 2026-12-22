@@ -262,7 +262,7 @@ var clipLengths = []float64{5, 8, 10}
 
 const longerShare = 0.7
 
-// clipSettings sets a clip's length: Settings › Defaults' length, else one the model's card makes
+// clipSettings sets a clip's length: Settings › Models' length, else one the model's card makes
 // drawn from clipLengths, unless the card carries its source's.
 func clipSettings(params map[string]any, card queue.Capabilities, seconds int) {
 	_, carried := params["seconds"]

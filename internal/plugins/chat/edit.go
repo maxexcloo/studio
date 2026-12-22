@@ -45,21 +45,19 @@ func (s *service) Edit(ctx context.Context, a store.Account, input EditInput) (e
 		return editResult{}, plugin.ToolError{Message: "Choose an available image"}
 	}
 	if input.GenerationModel == "" && input.Mode == "edit" {
-		work, _, err := s.Store.Work(ctx)
-		if err != nil {
-			return editResult{}, err
-		}
 		prefs, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return editResult{}, err
 		}
-		input.GenerationModel = work.For(prefs).EditModel
+		if prefs.EditModel != nil {
+			input.GenerationModel = *prefs.EditModel
+		}
 	}
 	if input.GenerationModel == "" {
 		input.GenerationModel = item.Model
 	}
 	if input.GenerationModel == "" {
-		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images, or set an Edit Model in Settings › Defaults"}
+		return editResult{}, plugin.ToolError{Message: "This image has no model: name a generation model that edits images"}
 	}
 	if input.Mode == "edit" {
 		models, err := s.Radiance.Catalogue(ctx, s.Store, a)

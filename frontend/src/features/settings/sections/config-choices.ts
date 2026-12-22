@@ -3,10 +3,53 @@ import { createMemo } from "solid-js";
 
 import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { chatQueries } from "../../../data/plugins/chat/queries";
+import { byName } from "../../../lib/sort";
 import { gated } from "../../../queries/gate";
 import { localModel, type MediaModel, useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
+
+/** A cloud model as model pickers list it. */
+const cloudModel = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
+  id,
+  name: name || id,
+  state: "resident",
+  cloud: true,
+  family: "Cloud",
+  caps,
+});
+
+/** Radiance's chat models and the cloud's, as model pickers list them; `vision` keeps those that read images. */
+export function useChatModelLists() {
+  const me = useMe();
+  const models = useModels();
+  const cards = useQuery(() => ({
+    ...gated(chatQueries.models(), hasPlugin(me, "chat"), { data: [] }),
+    select: (r: { data?: unknown[] | null }) =>
+      (r.data ?? []) as {
+        id: string;
+        name?: string;
+        cloud?: boolean;
+        capabilities?: { image?: boolean };
+      }[],
+  }));
+  return {
+    local: (vision = false): MediaModel[] =>
+      (models.data ?? [])
+        .filter((m) => m.capabilities.kind === "chat" && (!vision || m.capabilities.vision))
+        .map(localModel)
+        .toSorted(byName),
+    cloud: (vision = false): MediaModel[] =>
+      (cards.data ?? [])
+        .flatMap((m) =>
+          m.cloud && (!vision || m.capabilities?.image)
+            ? [cloudModel(m.id, m.name ?? "", { kind: "chat", vision: m.capabilities?.image })]
+            : [],
+        )
+        .toSorted(byName),
+    name: (id: string) => cards.data?.find((m) => m.id === id)?.name,
+  };
+}
 
 /** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>+cloud`. */
 function modelSource(options: string) {
@@ -31,58 +74,34 @@ const zones = () =>
  * cloud models the gateway couldn't list.
  */
 export function useSettingChoices(list: () => HttpapiAppSetting[]) {
-  const me = useMe();
   const models = useModels();
   const cloudModels = useCloudModels();
-  const chatModels = useQuery(() => ({
-    ...gated(chatQueries.models(), hasPlugin(me, "chat"), { data: [] }),
-    select: (r: { data?: unknown[] | null }) =>
-      (r.data ?? []) as {
-        id: string;
-        name?: string;
-        cloud?: boolean;
-        capabilities?: { image?: boolean };
-      }[],
-  }));
+  const chat = useChatModelLists();
   // One map for every row, rebuilt only when a setting or a model list changes.
   return createMemo(() => {
-    const byName = (a: MediaModel, b: MediaModel) => a.name.localeCompare(b.name);
     const local = (kind: string): MediaModel[] =>
-      (models.data ?? [])
-        .filter(({ capabilities }) =>
-          kind === "vision"
-            ? capabilities.kind === "chat" && capabilities.vision
-            : capabilities.kind === kind,
-        )
-        .map(localModel)
-        .toSorted(byName);
-    const cloud = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
-      id,
-      name: name || id,
-      state: "resident",
-      cloud: true,
-      family: "Cloud",
-      caps,
-    });
+      kind === "chat" || kind === "vision"
+        ? chat.local(kind === "vision")
+        : (models.data ?? [])
+            .filter((m) => m.capabilities.kind === kind)
+            .map(localModel)
+            .toSorted(byName);
     const remote = (kind: string): MediaModel[] =>
-      (kind === "image" || kind === "video"
-        ? (cloudModels.isSuccess ? (cloudModels.data ?? []) : []).flatMap((m) =>
-            m.kind === kind
-              ? [
-                  {
-                    ...cloud(m.id, m.name, m.capabilities),
-                    qualities: m.qualities,
-                    resolutions: m.resolutions,
-                  },
-                ]
-              : [],
-          )
-        : (chatModels.data ?? []).flatMap((m) =>
-            m.cloud && (kind === "chat" || m.capabilities?.image)
-              ? [cloud(m.id, m.name ?? "", { kind: "chat", vision: m.capabilities?.image })]
-              : [],
-          )
-      ).toSorted(byName);
+      kind === "image" || kind === "video"
+        ? (cloudModels.isSuccess ? (cloudModels.data ?? []) : [])
+            .flatMap((m) =>
+              m.kind === kind
+                ? [
+                    {
+                      ...cloudModel(m.id, m.name, m.capabilities),
+                      qualities: m.qualities,
+                      resolutions: m.resolutions,
+                    },
+                  ]
+                : [],
+            )
+            .toSorted(byName)
+        : chat.cloud(kind !== "chat");
     const choices = new Map<string, Choice[]>();
     const offers = new Map<string, MediaModel[]>();
     const unavailable = new Set<string>();
@@ -103,7 +122,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
             const known = models.data?.find((m) => m.id === v);
             offered.push({
               id: v,
-              name: known?.name ?? chatModels.data?.find((m) => m.id === v)?.name ?? v,
+              name: known?.name ?? chat.name(v) ?? v,
               state: known?.state ?? "",
               cloud: !known,
               family: known ? (known.familyName ?? "Other") : "Cloud",

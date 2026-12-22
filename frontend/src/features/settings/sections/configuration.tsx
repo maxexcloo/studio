@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
@@ -110,6 +111,7 @@ export function Placed(props: {
   titled?: boolean;
   hint?: string;
   groupOf?: (key: string) => string;
+  rows?: (group: string) => JSX.Element;
 }) {
   const place = usePlace();
   return (
@@ -117,6 +119,7 @@ export function Placed(props: {
       titled={props.titled}
       hint={props.hint}
       groupOf={props.groupOf}
+      rows={props.rows}
       match={(s) => place(s) === props.section}
     />
   );
@@ -131,6 +134,8 @@ function Settings(props: {
   hint?: string;
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
+  /** The section's own rows that end a group. */
+  rows?: (group: string) => JSX.Element;
 }) {
   const settings = useAppSettings();
   const restart = useRestart();
@@ -179,6 +184,7 @@ function Settings(props: {
             <Show when={g().group === "Assistant"}>
               <AssistantNow />
             </Show>
+            {props.rows?.(g().group)}
           </Group>
         )}
       </For>

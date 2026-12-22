@@ -154,7 +154,7 @@ export default function Account() {
               confirmAction({
                 title: "Reset All Settings",
                 action: "Reset",
-                body: "Your Appearance, Defaults and other settings return to Studio's defaults. Your gallery, chats and library stay.",
+                body: "Your Appearance, Models and other settings return to Studio's defaults. Your gallery, chats and library stay.",
                 danger: true,
                 run: () => reset.mutate(),
               })

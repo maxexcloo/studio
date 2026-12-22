@@ -48,7 +48,7 @@ export function useEditSettings() {
               "Model",
               <Icon of={FileCog} />,
               [
-                { label: choices.editUnset(), value: "" },
+                { label: "Automatic", value: "" },
                 ...byFamily(
                   editors.map((x) => ({ ...x, name: x.name || modelName(ready(models), x.id) })),
                   (x) => ({ label: x.name, value: x.id }),

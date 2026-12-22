@@ -9,8 +9,7 @@ const SECTIONS = [
   ["models", "Models"],
   ["notifications", "Notifications"],
   ["configuration", "Configuration"],
-  ["defaults", "Defaults"],
-  ["model-policy", "Model Policy"],
+  ["studio-models", "Models"],
   ["workers", "Workers"],
   ["usage", "Usage"],
   ["performance", "Performance"],
@@ -29,6 +28,15 @@ test("Every settings section opens at its own address, administrators included @
     await open(page, `/settings/${id}`);
     await expect(title(page, name), `${id} shows its heading`).toBeVisible();
   }
+});
+
+test("A link to Defaults, which Models took in, opens Models @shared", async ({ page }) => {
+  await open(page, "/settings/defaults");
+  await expect(page).toHaveURL(/\/settings\/models$/);
+  await expect(page.getByText("Image Count", { exact: true }).first()).toBeVisible();
+  await open(page, "/settings/model-policy");
+  await expect(page).toHaveURL(/\/settings\/studio-models$/);
+  await expect(page.getByRole("heading", { name: "Uncensored Models", level: 3 })).toBeVisible();
 });
 
 test("Settings lists You and Admin and switches between sections @shared", async ({ page }) => {
@@ -53,14 +61,14 @@ test("On a phone, Settings' title picks its section, in its groups", async ({ pa
   await picker.click();
   const sections = page.getByRole("menuitemradio");
   await expect(sections.first()).toHaveText("Account");
-  // Admin's Defaults, after You's.
+  // Admin's Models, after You's.
   await sections
-    .filter({ hasText: /^Defaults$/ })
+    .filter({ hasText: /^Models$/ })
     .nth(1)
     .click();
-  await expect(page).toHaveURL(/\/settings\/studio-defaults$/);
+  await expect(page).toHaveURL(/\/settings\/studio-models$/);
   await expect(page.getByRole("menu")).toBeHidden();
-  await page.getByRole("dialog").getByRole("button", { name: "Defaults", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Models", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Appearance", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
   await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeAttached();

@@ -102,7 +102,7 @@ func TestARunWithoutACountMakesTheDefaultCount(t *testing.T) {
 	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202))
 	if n := string(requestOf(t, f, job.ID)["n"]); n != "3" {
-		t.Fatalf("a run without a count should make the Settings › Defaults count: n=%q", n)
+		t.Fatalf("a run without a count should make the Settings › Models count: n=%q", n)
 	}
 	item := generated(t, f, "a wattle")
 	other, _ := recreate(t, f, queue.Reuse{Model: radiancefake.InpaintModel}, item.ID)
