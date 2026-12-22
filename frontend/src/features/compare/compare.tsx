@@ -176,6 +176,7 @@ function Workspace(props: { id: number; back: () => void }) {
         </Show>
         <Menu
           label="Comparison"
+          lone
           items={
             desktop()
               ? menu(c(), first(), props.back)

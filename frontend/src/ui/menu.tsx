@@ -374,8 +374,9 @@ const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
 
 /**
  * A dropdown menu; `trigger` renders the button Kobalte wires up. Until it first opens the trigger
- * stands alone, so lists of rows don't each build a closed menu. A menu of one action shows that
- * action's own button in its place (`lone` renders it as its surface does).
+ * stands alone, so lists of rows don't each build a closed menu. Where the rows may come to one
+ * action, `lone` shows that action's own button in the menu's place, as its surface renders it;
+ * it reads the rows before the menu opens.
  */
 export function Menu(props: {
   trigger: (triggerProps: object) => JSX.Element;
@@ -384,7 +385,7 @@ export function Menu(props: {
   label?: string;
   /** Text above the rows, such as who the account menu belongs to. */
   header?: JSX.Element;
-  lone?: (item: MenuItem) => JSX.Element;
+  lone?: true | ((item: MenuItem) => JSX.Element);
 }) {
   const [open, setOpen] = createSignal(false);
   const [used, setUsed] = createSignal(false);
@@ -408,7 +409,7 @@ export function Menu(props: {
   };
   return (
     <Show
-      when={loneAction(props.items)}
+      when={props.lone && loneAction(props.items)}
       fallback={
         <Show
           when={used()}
@@ -470,7 +471,9 @@ export function Menu(props: {
         </Show>
       }
     >
-      {(item) => props.lone?.(item()) ?? <ItemButtons items={[item()]} />}
+      {(item) =>
+        typeof props.lone === "function" ? props.lone(item()) : <ItemButtons items={[item()]} />
+      }
     </Show>
   );
 }

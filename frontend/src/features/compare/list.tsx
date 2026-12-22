@@ -63,6 +63,7 @@ export function Comparisons(props: { kind: Kind }) {
                 menu={
                   <Menu
                     label="Comparison"
+                    lone
                     items={menu(c, comparisonMedia(c)[0])}
                     trigger={(t) => (
                       <Button {...t} variant="ghost" label="More">
