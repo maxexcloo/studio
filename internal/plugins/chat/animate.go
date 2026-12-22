@@ -43,6 +43,8 @@ type AnimateInput struct {
 	Trail string `json:"trail,omitempty"`
 	// switched marks a GenerationModel picked in place of a default Radiance no longer serves.
 	switched bool
+	// Count is how many videos each item makes; one when unset.
+	Count int `json:"count,omitempty"`
 }
 
 type motionDraft struct {
@@ -326,7 +328,7 @@ func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBri
 func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInput, run bool) (animateResult, error) {
 	result := animateResult{Prompts: []motionDraft{}, Jobs: []store.Job{}}
 	if !store.ValidSelection(input.IDs) || len(input.IDs) > queue.MaxReuse || len(input.Prompt) > 16384 || len(input.Trail) > 64 ||
-		input.Prompt != "" && len(input.IDs) != 1 {
+		input.Prompt != "" && len(input.IDs) != 1 || input.Count < 0 || input.Count > store.MaxImageCount {
 		return result, errInput
 	}
 	if input.Prompt == "" && !a.Access.Features["promptAssistant"] {
@@ -398,7 +400,9 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"
 			continue
 		}
-		result.Jobs = append(result.Jobs, job)
+		for range max(1, input.Count) {
+			result.Jobs = append(result.Jobs, job)
+		}
 	}
 	if len(result.Jobs) == 0 {
 		return result, nil

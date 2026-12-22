@@ -2774,7 +2774,7 @@ export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": St
 
 export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": Array<BenchmarkEntry> | null; };
 
-export type ChatAnimateInputInput = { "context"?: string; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; "trail"?: string; };
+export type ChatAnimateInputInput = { "context"?: string; "count"?: number; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; "trail"?: string; };
 
 export type ChatAnimateResult = { "jobs": Array<StoreJob> | null; "prompts": Array<ChatMotionDraft> | null; };
 

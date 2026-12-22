@@ -21,7 +21,9 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_loras": {Title: "Suggest LoRAs", Description: "Pick up to three LoRAs from the generation model's catalogue that suit a prompt. Returns the picks; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model whose LoRAs to choose from."}`, `"prompt","generation_model"`), Call: s.assistantTool("loras")},
 		"rewrite_prompt": {Title: "Rewrite Prompt", Description: "Rewrite a generation prompt so its model renders it well, keeping its intent, following the model's prompting guide and an Improve Prompt style. Returns the text; queues nothing.", InputSchema: plugin.Schema(
-			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve)."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
+			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."},"generation_model":{"type":"string","description":"The model the prompt is for, whose prompting guide the rewrite follows."},"style":{"type":"string","description":"An Improve Prompt style id from library (styles of kind improve)."},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs the generation uses as references, for the writer to see."},
+"context":{"type":"string","description":"What the user is after, for the writer to follow."}`, `"prompt"`), Call: s.assistantTool("rewrite")},
 		"fix_prompt": {Title: "Fix Prompt", Description: "Rewrite a generation prompt so its result avoids a reported problem, such as one inspect_image found. Returns the text; queues nothing.", InputSchema: plugin.Schema(
 			writerProperty+`,"prompt":{"type":"string","description":"The generation prompt that went wrong."},"issue":{"type":"string","description":"What was wrong with the result."}`, `"prompt","issue"`), Call: s.assistantTool("fix")},
 		"draft_guide": {Title: "Draft Guide", Admin: true, Call: s.draftGuideTool, InputSchema: plugin.Schema(
@@ -33,7 +35,8 @@ func (s *service) tools() map[string]plugin.Tool {
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
 		"animate": {Title: "Animate", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
-"generation_model":{"type":"string","description":"The video model; omit for the default video model."},
+"generation_model":{"type":"string","description":"The video model; omit for the default video model, or to extend videos on the model that made them."},
+"count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Videos per item for this request; omit for one."},
 "theme":{"type":"string","description":"An Animate theme id from library (styles of kind animate), or custom."},
 "instruction":{"type":"string","description":"What should happen; required for custom."},
 "modifiers":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Animate modifier ids from library to fold in."},
@@ -78,11 +81,13 @@ func refused(value any, err error) (any, error) {
 func (s *service) assistantTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
 	return func(ctx context.Context, a store.Account, body json.RawMessage) (any, error) {
 		var args struct {
-			Model           string `json:"model"`
-			Prompt          string `json:"prompt"`
-			GenerationModel string `json:"generation_model"`
-			Style           string `json:"style"`
-			Issue           string `json:"issue"`
+			Model           string  `json:"model"`
+			Prompt          string  `json:"prompt"`
+			GenerationModel string  `json:"generation_model"`
+			Style           string  `json:"style"`
+			Issue           string  `json:"issue"`
+			References      []int64 `json:"references"`
+			Context         string  `json:"context"`
 		}
 		if err := plugin.Arguments(body, &args); err != nil {
 			return nil, err
@@ -92,7 +97,7 @@ func (s *service) assistantTool(action string) func(context.Context, store.Accou
 			return refused(nil, err)
 		}
 		return refused(s.assist(ctx, a, assistantInput{Action: action, Model: model, Prompt: args.Prompt, GenerationModel: args.GenerationModel,
-			TemplateID: args.Style, Issue: args.Issue}))
+			TemplateID: args.Style, Issue: args.Issue, ReferenceIDs: args.References, Context: args.Context}))
 	}
 }
 
@@ -116,6 +121,7 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		Modifiers       []string `json:"modifiers"`
 		Seconds         float64  `json:"seconds"`
 		Prompt          string   `json:"prompt"`
+		Count           int      `json:"count"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -128,6 +134,9 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 	}
 	switched := false
 	if args.GenerationModel == "" {
+		args.GenerationModel = s.clipModel(ctx, a, args.IDs)
+	}
+	if args.GenerationModel == "" {
 		args.GenerationModel, switched, err = tools.PickModel(ctx, s.Services, a, "video", "")
 	} else {
 		args.GenerationModel, err = tools.Model(ctx, s.Services, a, "video", args.GenerationModel)
@@ -136,7 +145,28 @@ func (s *service) animateTool(ctx context.Context, a store.Account, raw json.Raw
 		return refused(nil, err)
 	}
 	return refused(s.Animate(ctx, a, AnimateInput{IDs: args.IDs, Model: args.Model, GenerationModel: args.GenerationModel, switched: switched, Theme: args.Theme,
-		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt}, true))
+		Instruction: args.Instruction, Modifiers: args.Modifiers, Seconds: args.Seconds, Prompt: args.Prompt, Count: args.Count}, true))
+}
+
+// clipModel is the video model that made every one of the items, so extending them stays on it,
+// or "" when they aren't all one model's videos or it is no longer listed.
+func (s *service) clipModel(ctx context.Context, a store.Account, ids []int64) string {
+	model := ""
+	for i, id := range ids {
+		item, err := s.Store.Media(ctx, a.ID, id)
+		if err != nil || item.Kind != "video" || item.Model == "" || i > 0 && item.Model != model {
+			return ""
+		}
+		model = item.Model
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return ""
+	}
+	if video, err := s.generation(ctx, models, model); err != nil || video.Kind != "video" {
+		return ""
+	}
+	return model
 }
 
 func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
