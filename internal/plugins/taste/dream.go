@@ -20,10 +20,10 @@ type Liked struct {
 }
 
 // Inspiration lists the account's best-liked prompts for an area, steered by its preferences:
-// none while the area's taste is off, and none naming a word or tag disliked as never. What the
-// person made themselves comes before what Dream made for them, so Dream builds on their work
-// rather than its own, and a prompt weighs as its best result however many results share it. Likes
-// and Dislikes text is for text writers (SteeringFor), never added to these prompts.
+// none while the area's taste is off, and none naming a word or tag disliked as never. What they
+// liked from anywhere else comes before what Dream made for them, so Dream builds on their choices
+// rather than its own work, and a prompt weighs as its best result however many results share it.
+// Likes and Dislikes text is for text writers (SteeringFor), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
