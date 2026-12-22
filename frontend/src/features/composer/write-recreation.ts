@@ -47,7 +47,7 @@ export function useRecreateWithAI() {
       let cancelled = false;
       const toastId = toast.loading("Writing a prompt…", {
         action: {
-          label: "Cancel",
+          label: "Stop",
           onClick: () => {
             cancelled = true;
             toast.dismiss(toastId);

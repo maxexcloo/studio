@@ -6,6 +6,7 @@ import { thumbUrl } from "../../api/media";
 import { useDismiss } from "../../lib/back";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
+import { collate } from "../../lib/sort";
 import { useModelNameOrId, useModels } from "../../queries/models";
 import { usePinRun, useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
@@ -55,8 +56,8 @@ const ORDERS: Record<string, (a: Trail, b: Trail) => number> = {
   newest: (a, b) => started(b) - started(a),
   oldest: (a, b) => started(a) - started(b),
   steps: (a, b) => b.steps - a.steps,
-  name: (a, b) => a.name.localeCompare(b.name),
-  nameReverse: (a, b) => b.name.localeCompare(a.name),
+  name: (a, b) => collate(a.name, b.name),
+  nameReverse: (a, b) => collate(b.name, a.name),
 };
 const NO_FILTERS = { videos: false, pinned: false, model: "" };
 const [shown, setShown] = persisted("iterate-list", { sort: "", ...NO_FILTERS });

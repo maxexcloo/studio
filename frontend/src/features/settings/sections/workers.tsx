@@ -187,7 +187,7 @@ export default function Workers() {
                           title="Stops loading this model."
                           onClick={() => unload(m().id, "unload")}
                         >
-                          Cancel Load
+                          Stop Loading
                         </Button>
                       }
                     >
@@ -248,7 +248,7 @@ function Unfinished(props: { status: Status }) {
   };
   const TIPS = {
     clear: "Removes it from this list.",
-    retry: "Queues it again.",
+    retry: "Runs it again.",
     stop: "Stops it; a result already saving is kept.",
   };
   const button = (label: string, action: "stop" | "retry" | "clear", ids: number[]) => (
