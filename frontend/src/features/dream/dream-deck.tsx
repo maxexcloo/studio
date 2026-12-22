@@ -59,10 +59,14 @@ export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
   // The cards on screen, which keep their places as others arrive.
   let showing: number[] = [];
+  const seed = Math.floor(Math.random() * 2 ** 31);
   const shown = createMemo(() => {
-    const dealt = deal(cards.isSuccess ? cards.data : [], revivedOf(prefs.kind), showing).filter(
-      (c) => !isOff(c.id),
-    );
+    const dealt = deal(
+      cards.isSuccess ? cards.data : [],
+      revivedOf(prefs.kind),
+      showing,
+      seed,
+    ).filter((c) => !isOff(c.id));
     showing = dealt.slice(0, DEPTH).map((c) => c.id);
     return dealt;
   });
