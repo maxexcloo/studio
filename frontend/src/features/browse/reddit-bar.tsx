@@ -30,6 +30,7 @@ import {
   feedPlace,
   memberOf,
   PERIODS,
+  placeKind,
   placeLabel,
   redditUrl,
   SAVED,
@@ -38,7 +39,6 @@ import {
   SORTS,
   timed,
   type Period,
-  type SearchSort,
   type Sort,
 } from "./redlib";
 
@@ -58,22 +58,22 @@ type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
-  const user = () => memberOf(spot().place)?.kind === "user";
+  const kind = () => (searching() ? "search" : placeKind(spot().place));
+  const user = () => kind() === "user";
   // A user's posts have no Rising, so they load Hot instead.
-  const sort = () =>
-    searching() ? prefs.searchSort : user() && prefs.sort === "rising" ? "hot" : prefs.sort;
-  const period = () => (searching() ? prefs.searchPeriod : prefs.period);
+  const sort = () => {
+    const chosen = prefs.sorts[kind()].sort;
+    return user() && chosen === "rising" ? "hot" : chosen;
+  };
+  const period = () => prefs.sorts[kind()].period;
   const ranged = (s: string) => (searching() ? s === "top" : timed(s as Sort));
   const label = () => {
-    const name = (searching() ? SEARCH_SORTS : SORTS)[sort() as Sort & SearchSort];
+    const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
+    const name = names[sort()]!;
     return ranged(sort()) ? `${name} · ${PERIODS[period()]}` : name;
   };
   const pick = (s: string, p: Period) =>
-    savePrefs(
-      searching()
-        ? { searchSort: s as SearchSort, searchPeriod: p }
-        : { sort: s as Sort, period: p },
-    );
+    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort: s, period: p } } });
   const menu = (): MenuItem[] => {
     const plain = searching()
       ? (["relevance", "hot", "new", "comments"] as const)

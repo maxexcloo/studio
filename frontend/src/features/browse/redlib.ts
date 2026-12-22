@@ -61,6 +61,11 @@ export type Period = keyof typeof PERIODS;
 /** Whether a listing's sort ranks a stretch of time. */
 export const timed = (sort: Sort) => sort === "top" || sort === "controversial";
 
+/** The kinds of place, each of which keeps a sort of its own, as a search does. */
+export type PlaceKind = "front" | "subreddit" | "user";
+export const placeKind = (place: string): PlaceKind =>
+  builtIn(place) ? "front" : memberOf(place)?.kind === "user" ? "user" : "subreddit";
+
 /** What a listing shows: a place in a sort, or a search within it or, when `everywhere`, all of Reddit. */
 export type Listing = {
   place: string;

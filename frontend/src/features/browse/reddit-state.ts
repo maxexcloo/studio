@@ -9,6 +9,7 @@ import {
   listingPath,
   type Listing,
   type Period,
+  placeKind,
   redditLink,
   SAVED,
   type SearchSort,
@@ -28,10 +29,13 @@ export const [prefs, savePrefs] = persisted("reddit", {
   nsfw: "show" as Veil,
   spoilers: "blur" as Veil,
   home: "",
-  sort: "hot" as Sort,
-  period: "week" as Period,
-  searchSort: "relevance" as SearchSort,
-  searchPeriod: "all" as Period,
+  /** The sort each kind of place, and a search, was last given. */
+  sorts: {
+    front: { sort: "hot" as Sort, period: "week" as Period },
+    search: { sort: "relevance" as SearchSort, period: "all" as Period },
+    subreddit: { sort: "hot" as Sort, period: "week" as Period },
+    user: { sort: "new" as Sort, period: "all" as Period },
+  },
   savedSort: "saved" as SavedSort,
   /** Places opened lately, newest first. */
   recent: [] as string[],
@@ -48,13 +52,13 @@ export const [trail, setTrail] = createSignal<Spot[]>([]);
 /** This visit's searches, newest first; never stored. */
 export const [searches, setSearches] = createSignal<string[]>([]);
 
-export const listing = (): Listing => ({
-  ...spot(),
-  sort: prefs.sort,
-  period: prefs.period,
-  searchSort: prefs.searchSort,
-  searchPeriod: prefs.searchPeriod,
+const listingOf = (s: Spot): Listing => ({
+  ...s,
+  ...prefs.sorts[placeKind(s.place)],
+  searchSort: prefs.sorts.search.sort,
+  searchPeriod: prefs.sorts.search.period,
 });
+export const listing = () => listingOf(spot());
 export const path = () => (spot().place === SAVED ? SAVED : listingPath(listing()));
 
 /** How far each listing was scrolled. */
@@ -68,7 +72,7 @@ export function go(to: Partial<Spot>) {
   const next = { place: from.place, q: "", everywhere: false, ...to };
   if (same(from, next)) return;
   // A listing opened afresh starts at its top; Back keeps its place.
-  scrolled.delete(next.place === SAVED ? SAVED : listingPath({ ...listing(), ...next }));
+  scrolled.delete(next.place === SAVED ? SAVED : listingPath(listingOf(next)));
   setTrail((t) => [...t.slice(-19), from]);
   setSpot(next);
   if (next.q) setSearches((s) => [next.q, ...s.filter((q) => q !== next.q)].slice(0, 6));
@@ -98,8 +102,16 @@ export function openText(text: string, redlib?: string, everywhere = false) {
   }
   if (!("place" in link)) return link;
   go({ place: link.place, q: link.q ?? "" });
-  if (link.sort) savePrefs({ sort: link.sort });
-  if (link.period) savePrefs({ period: link.period });
+  if (link.sort || link.period) {
+    const kind = placeKind(link.place);
+    const was = prefs.sorts[kind];
+    savePrefs({
+      sorts: {
+        ...prefs.sorts,
+        [kind]: { sort: link.sort ?? was.sort, period: link.period ?? was.period },
+      },
+    });
+  }
 }
 
 /** Gallery items made from posts during this visit, by post and place in it, ahead of the next listing. */
