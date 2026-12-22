@@ -6,6 +6,7 @@ import { bytes, dayLabel } from "../../lib/format";
 import { useRevealed } from "../../lib/reveal";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
+import { useFamilyName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -52,10 +53,16 @@ export function Files() {
   // Each dialog keeps what it showed while it closes.
   const renamed = createMemo((prev?: AgentFile) => renaming() ?? prev);
   const fleetEdited = createMemo((prev?: FleetEdit) => fleetEdit() ?? prev);
+  const familyName = useFamilyName();
+  // The checksum is compared with the one the file's source published, where its metadata holds it.
   const check = (f: AgentFile) =>
-    void verify
-      .mutate({ directory: f.directory, name: f.name })
-      .then(({ sha256 }) => toast(`${f.name}: SHA-256 ${sha256}`));
+    void verify.mutate({ directory: f.directory, name: f.name }).then(({ sha256 }) => {
+      const published = (f.metadata as { sha256?: string } | undefined)?.sha256;
+      if (!published) toast(`${f.name}: SHA-256 ${sha256}`);
+      else if (published === sha256) toast.success(`${f.name} matches its source.`);
+      else toast.error(`${f.name} doesn't match its source; download it again.`);
+    });
+  const verifying = (f: AgentFile) => verify.isPending && verify.variables?.name === f.name;
   // The fleet entry that loads a model file, which Add to Radiance would repeat.
   const entryOf = (f: AgentFile) =>
     f.directory === "models"
@@ -80,7 +87,7 @@ export function Files() {
   const facets = (): FilterFacet[] =>
     (
       [
-        { key: "family", title: "Family", options: choices((f) => f.family) },
+        { key: "family", title: "Family", options: choices((f) => f.family, familyName) },
         {
           key: "status",
           title: "Status",
@@ -135,8 +142,10 @@ export function Files() {
           {(d) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span class="font-mono">
-                  {(files.data?.disks?.length ?? 0) > 1 ? d.directory : ""}
+                <span>
+                  {(files.data?.disks?.length ?? 0) > 1
+                    ? (FOLDERS[d.directory] ?? d.directory)
+                    : ""}
                 </span>
                 <span class="text-muted tabular-nums">
                   {bytes(d.free)} free of {bytes(d.total)}
@@ -167,7 +176,7 @@ export function Files() {
                       f.orphaned && "Orphaned",
                       f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
                     ]}
-                    meta={`${bytes(f.size)} · ${f.family ?? "Unknown family"} · ${dayLabel(f.modified)}`}
+                    meta={`${bytes(f.size)} · ${f.family ? familyName(f.family) : "Unknown family"} · ${dayLabel(f.modified)}`}
                     menu={[
                       ...(f.directory === "models" && fleet() && f.orphaned
                         ? [
@@ -198,8 +207,9 @@ export function Files() {
                         onSelect: () => setRenaming(f),
                       },
                       {
-                        label: "Verify",
+                        label: verifying(f) ? "Verifying" : "Verify",
                         icon: <Icon of={ShieldCheck} />,
+                        disabled: verifying(f),
                         onSelect: () => check(f),
                       },
                       {

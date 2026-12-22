@@ -15,13 +15,19 @@ import { TextField } from "../../ui/text-field";
 
 export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models" };
 
-const STATE: Record<string, string> = { done: "Done", failed: "Failed", stopped: "Paused" };
+const STATE: Record<string, string> = {
+  cancelled: "Stopped",
+  done: "Done",
+  failed: "Failed",
+  queued: "Queued",
+};
 
 export function DownloadRow(props: { download: AgentDownload }) {
   const stop = useStopDownload();
   const retry = useDownload();
   const d = () => props.download;
   const pct = () => Math.round((d().received / (d().total || 1)) * 100);
+  const active = () => d().state === "downloading" || d().state === "queued";
   const again = () => retry.mutate({ url: d().url, directory: d().directory, name: d().name });
   return (
     <div class="flex min-h-row items-center gap-3 py-2">
@@ -33,7 +39,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
               "shrink-0 tabular-nums",
               d().state === "failed"
                 ? "text-danger"
-                : d().state === "stopped"
+                : d().state === "cancelled"
                   ? "text-warning"
                   : "text-muted",
             ]}
@@ -50,7 +56,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
         </p>
       </div>
       <Show
-        when={d().state === "downloading"}
+        when={active()}
         fallback={
           <Show
             when={d().state === "done"}
