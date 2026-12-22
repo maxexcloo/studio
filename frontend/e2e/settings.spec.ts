@@ -315,6 +315,10 @@ test("Performance runs a smoke test on each model chosen and lists the runs", as
   await open(page, "/settings/performance");
   await page.getByRole("button", { name: "Run Smoke Test", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
+  // Select All ticks every model and turns into Select None, which clears them.
+  await dialog.getByRole("button", { name: "Select All", exact: true }).click();
+  await dialog.getByRole("button", { name: "Select None", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Run", exact: true })).toBeDisabled();
   await dialog.getByText("Fixture Image", { exact: true }).click();
   await dialog.getByText("Fixture Video", { exact: true }).click();
   await dialog.getByRole("button", { name: "Run", exact: true }).click();

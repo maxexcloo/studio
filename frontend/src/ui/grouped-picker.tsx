@@ -5,6 +5,16 @@ import { Empty, LoadingState } from "./empty";
 import { pickerKeys } from "./picker-keys";
 import { SearchField } from "./text-field";
 
+/** One group of a picker list: its heading, where it has one, over its `Choice` rows. */
+export const PickerGroup = (props: { label?: string; children: JSX.Element }) => (
+  <div class="-mx-3">
+    <Show when={props.label}>
+      <p class="px-3 pt-2 pb-1 text-xs text-muted">{props.label}</p>
+    </Show>
+    {props.children}
+  </div>
+);
+
 /**
  * A searchable picker list: a search field driving the keyboard (`picker-keys.ts`), then the
  * matching choices under their group headings, each row a `Choice`. `groups` lists the matches for
@@ -37,12 +47,11 @@ export function GroupedPicker<T>(props: {
           fallback={<Empty compact>{props.empty}</Empty>}
         >
           {(group) => (
-            <div class="-mx-3">
-              <p class="px-3 pt-2 pb-1 text-xs text-muted">{group()[0]}</p>
+            <PickerGroup label={group()[0]}>
               <For each={group()[1]} keyed={props.id}>
                 {props.children}
               </For>
-            </div>
+            </PickerGroup>
           )}
         </For>
       </Show>
