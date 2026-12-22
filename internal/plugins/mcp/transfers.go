@@ -93,45 +93,88 @@ func (s *service) uploadLink(ctx context.Context, a store.Account, _ json.RawMes
 		return nil, store.ErrForbidden
 	}
 	return map[string]string{"url": s.transferLink(p, "upload", rand.Text(), 15*time.Minute),
-		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body."}, nil
+		"note": "Give the user this link: it opens a page to pick a file, or takes the file as a POST body. Once they say it's uploaded, find the item with search, origins upload, newest first, and pass its ID in references."}, nil
 }
 
-// uploadPage is the upload link opened in a browser: a form, without script, that posts the
-// chosen file back to the same link.
-const uploadPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Upload to Studio</title></head><body><h1>Upload to Studio</h1>
-<form method="post" enctype="multipart/form-data"><p><input type="file" name="file" accept="image/*,video/*" required></p>
-<p><button type="submit">Upload</button></p></form></body></html>`
-
-func (s *service) uploadForm(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := s.verifyTransfer(w, r, "upload", r.URL.Query().Get("object")); !ok {
-		return
-	}
+// uploadPage answers the upload link opened in a browser, without script: a line of what happened
+// and, while the link still takes a file, a form that posts the chosen file back to it.
+func uploadPage(w http.ResponseWriter, status int, message string, form bool) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; form-action 'self'")
-	_, _ = io.WriteString(w, uploadPage)
+	w.WriteHeader(status)
+	page := `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Upload to Studio</title></head><body><h1>Upload to Studio</h1>`
+	if message != "" {
+		page += "<p>" + message + "</p>"
+	}
+	if form {
+		page += `<form method="post" enctype="multipart/form-data"><p><input type="file" name="file" accept="image/*,video/*" required></p>
+<p><button type="submit">Upload</button></p></form>`
+	}
+	_, _ = io.WriteString(w, page+"</body></html>")
+}
+
+const uploadSpent = "This link has expired or was already used. Ask the chat for a new one."
+
+func expired(r *http.Request) bool {
+	deadline, err := strconv.ParseInt(r.URL.Query().Get("expires"), 10, 64)
+	return err == nil && deadline <= time.Now().Unix()
+}
+
+func (s *service) uploadForm(w http.ResponseWriter, r *http.Request) {
+	nonce := r.URL.Query().Get("object")
+	if expired(r) {
+		uploadPage(w, 404, uploadSpent, false)
+		return
+	}
+	if _, _, ok := s.verifyTransfer(w, r, "upload", nonce); !ok {
+		return
+	}
+	used := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(r.Context(), "SELECT nonce FROM mcp_upload_claims WHERE nonce=?", nonce).Scan(&nonce)
+	}) == nil
+	if used {
+		uploadPage(w, 404, uploadSpent, false)
+		return
+	}
+	uploadPage(w, 200, "", true)
 }
 
 func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	nonce := r.URL.Query().Get("object")
+	// A browser's form reads its answer as a page; a client posting the file reads JSON.
+	page := strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+	problem := func(status int, message string, retry bool) {
+		if page {
+			uploadPage(w, status, message, retry)
+		} else if status == 404 {
+			http.NotFound(w, r)
+		} else {
+			plugin.Problem(w, status, message)
+		}
+	}
+	if page && expired(r) {
+		uploadPage(w, 404, uploadSpent, false)
+		return
+	}
 	account, deadline, ok := s.verifyTransfer(w, r, "upload", nonce)
 	if !ok {
 		return
 	}
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, media.MaxUpload)
-	body, filename, page := r.Body, "", false
+	body, filename := r.Body, ""
 	if form, err := r.MultipartReader(); err == nil {
 		part, err := form.NextPart()
 		if err != nil {
-			plugin.Problem(w, 422, "Upload an image or video")
+			problem(422, "Upload an image or video", true)
 			return
 		}
-		body, filename, page = part, part.FileName(), true
+		body, filename = part, part.FileName()
 	}
 	input, err := media.Upload(body, account, filename, store.Origin{Kind: "upload"})
 	if err != nil {
-		plugin.Problem(w, 422, "Upload an image or video")
+		problem(422, "Upload an image or video", true)
 		return
 	}
 	ctx := r.Context()
@@ -144,7 +187,7 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		input.Body.Close()
 		if err == sql.ErrNoRows {
-			http.NotFound(w, r)
+			problem(404, uploadSpent, false)
 		} else {
 			plugin.Internal(w, err)
 		}
@@ -160,14 +203,11 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request) {
 		}); err != nil {
 			slog.Error("Studio could not release an MCP upload link", "error", err)
 		}
-		plugin.Problem(w, 422, "Studio could not import this file")
+		problem(422, "Studio could not import this file", true)
 		return
 	}
 	if page {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(201)
-		_, _ = io.WriteString(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Uploaded to Studio</title></head><body><p>Uploaded to your Studio gallery. You can close this page.</p></body></html>`)
+		uploadPage(w, 201, "Uploaded to your Studio gallery. You can close this page.", false)
 		return
 	}
 	plugin.JSON(w, 201, item)

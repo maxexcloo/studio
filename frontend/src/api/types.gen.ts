@@ -2287,7 +2287,7 @@ export interface StudioRoutes {
   "POST /mcp/upload": {
     params: Record<string, never>;
     query: { "expires"?: string; "object"?: string; "sig"?: string; "token"?: string; };
-    headers: Record<string, never>;
+    headers: { "Content-Type"?: string; };
     request: Blob;
     response: StoreMedia;
     transport: "json";
