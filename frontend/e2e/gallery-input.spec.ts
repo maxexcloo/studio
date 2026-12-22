@@ -136,7 +136,7 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
   await tile(page, kept!).click();
   const bar = selectionBar(page);
   if (isPhone(page)) {
-    await bar.getByRole("button", { name: "More Actions", exact: true }).click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
     const sub = page.getByRole("menuitem", { name: "New Collection…", exact: true });
     await expect(async () => {
       if (!(await sub.isVisible())) await pick(page, "Add to Collection");

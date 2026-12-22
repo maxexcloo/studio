@@ -17,6 +17,7 @@ import { viewerPath } from "../viewer/link";
 import { HoverClip, PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
+import { Skim, StackCount, stacked, useSkim } from "./stack";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -121,7 +122,10 @@ export function Tile(props: {
     setTries(tries() + 1);
     setBroken(false);
   };
+  // An upscale listed as an item is told from its original by its mark, wherever it came from.
+  const skim = useSkim(() => props.item);
   const mark = () =>
+    (props.item.action === "upscale" ? ACTION_MARKS.upscale : undefined) ??
     ORIGIN_MARKS[props.item.origin] ??
     (props.item.action ? ACTION_MARKS[props.item.action] : undefined);
   return (
@@ -158,7 +162,11 @@ export function Tile(props: {
       onPointerEnter={(e) => {
         if (props.item.kind === "video" && e.pointerType === "mouse") setHover(true);
       }}
-      onPointerLeave={() => setHover(false)}
+      onPointerMove={skim.move}
+      onPointerLeave={() => {
+        setHover(false);
+        skim.leave();
+      }}
     >
       <Show
         when={!broken()}
@@ -192,6 +200,9 @@ export function Tile(props: {
         />
       </Show>
       <HoverClip item={props.item} playing={hover()} />
+      <Show when={stacked(props.item)}>
+        <Skim shown={skim.shown()} />
+      </Show>
       <div
         class={`pointer-events-none absolute inset-x-0 bottom-0 pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 transition-opacity duration-(--duration-fast) ${
           audio()
@@ -240,9 +251,12 @@ export function Tile(props: {
           </span>
         )}
       </Show>
-      <Show when={!props.selecting && (desktop() || props.item.duration)}>
+      <Show when={!props.selecting && (desktop() || props.item.duration || stacked(props.item))}>
         {/* It leaves room for ⋯ top right. */}
         <span class="absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1">
+          <Show when={stacked(props.item)}>
+            <StackCount item={props.item} />
+          </Show>
           <Show when={props.item.duration}>
             <span class={PILL}>{duration(props.item.duration)}</span>
           </Show>

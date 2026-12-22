@@ -435,7 +435,7 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 		case "GET /v1/videos/fixture-video-job":
 			io.WriteString(w, `{"id":"fixture-video-job","status":"completed","seconds":"12","size":"16x16"}`)
 		case "GET /v1/videos/fixture-video-job/content":
-			io.WriteString(w, "synthetic video")
+			io.WriteString(w, "fixture clip")
 		case "POST /v1/chat/completions":
 			dreamWriter(w, r)
 		case "POST /v1/embeddings":

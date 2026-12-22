@@ -64,15 +64,14 @@ export function Toolbar(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => choose(props.kind, { q: v }), 250);
   };
-  const grouped = () => c().view === "runs" || c().view === "comparisons";
-  // An empty gallery has nothing to search, sort or select; runs take no filters, and neither runs nor comparisons a selection.
+  const grouped = () => c().view === "comparisons";
+  // An empty gallery has nothing to search, sort or select; comparisons take their own filter and no selection.
   const empty = () => props.count === 0 && !c().q && !activeCount(c());
   const runSorts = () =>
     RUN_GROUPS.map((group) =>
       group.map((v) => ({
         value: v,
-        label:
-          c().view === "comparisons" ? RUN_SORTS[v].replace("Items", "Variants") : RUN_SORTS[v],
+        label: RUN_SORTS[v],
       })),
     );
 
@@ -107,7 +106,7 @@ export function Toolbar(props: {
         </Show>
       }
       zoom={
-        // Review shows one card, and runs and comparisons size their own rows, so there are no tiles to size.
+        // Review shows one card, and comparisons size their own rows, so there are no tiles to size.
         <Show when={desktop() && c().view !== "review" && !grouped()}>
           <Zoom class="mx-2" columns={columnsOf(c())} onChange={(n) => setColumns(props.kind, n)} />
         </Show>

@@ -325,6 +325,14 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await expect.poll(() => kept).toEqual([String(results[0])]);
   // Opened for a closer look, it is accepted from the viewer's bar.
   await sheet.getByRole("link", { name: prompt, exact: true }).click();
+  // Accept takes Dislike's place, which keeps a phone's bar on one row.
+  const bar = page.getByRole("toolbar");
+  await expect(bar.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Dislike", exact: true })).toBeHidden();
+  const tops = await bar
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
   await page.getByRole("toolbar").getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => kept).toEqual([String(results[0]), String(results[0])]);
   await expect(page.getByRole("toolbar").getByRole("button", { name: "Accept" })).toBeHidden();

@@ -1,4 +1,4 @@
-import { SquareCheck } from "lucide";
+import { Pencil, SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -6,8 +6,10 @@ import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { type Model } from "../../queries/models";
+import { useRenameRun } from "../../queries/runs";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
+import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
@@ -22,6 +24,7 @@ import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
+import { runTitle, stacked } from "./stack";
 import { galleryPage, type Kind } from "./state";
 import { Tile, tileDetail } from "./tile";
 import { useTileDetails } from "./tile-details";
@@ -74,6 +77,7 @@ const EMPTY = layout([], 0, 1, 0);
  */
 export function Grid(props: GridProps) {
   const actions = useItemActions({ keys: "gallery" });
+  const rename = useRenameRun();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
   // Tiles within the first screen load first; read once, as reading it can force a layout.
@@ -292,6 +296,24 @@ export function Grid(props: GridProps) {
                   icon: icon(SquareCheck),
                   onSelect: () => input.select(target()!),
                 },
+                ...(stacked(target()!)
+                  ? [
+                      {
+                        label: "Rename Run…",
+                        icon: icon(Pencil),
+                        onSelect: () => {
+                          const m = target()!;
+                          askText({
+                            title: "Rename Run",
+                            label: "Title",
+                            action: "Rename",
+                            initial: runTitle(m),
+                            run: (title) => void rename.mutate({ id: m.setId!, title }),
+                          });
+                        },
+                      },
+                    ]
+                  : []),
                 ...newTab(viewerPath(target()!)),
                 ...group(actions.context(target()!)),
               ]

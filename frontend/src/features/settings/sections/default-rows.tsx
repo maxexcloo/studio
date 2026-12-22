@@ -64,7 +64,12 @@ export function DefaultRows(props: {
             value: String(n),
             label: n
               ? seconds(n)
-              : unsetNumber(studio.data?.videoSeconds, seconds, "Model's Own", "Model's Own"),
+              : unsetNumber(
+                  studio.data?.videoSeconds,
+                  seconds,
+                  "Model's Own",
+                  "Automatic · Model's Own",
+                ),
           }))}
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />

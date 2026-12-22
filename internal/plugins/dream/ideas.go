@@ -1222,8 +1222,8 @@ func (b builder) remaster() (card, error) {
 	return card{}, nil
 }
 
-// continuation continues a clip kept or liked in Dream this past week until its chain of extends
-// reaches Target Length.
+// continuation continues a clip kept or liked in Dream this past week until it reaches Target
+// Length.
 func (b builder) continuation() (card, error) {
 	if b.kind != "video" || b.settings.TargetLength == 0 {
 		return card{}, nil
@@ -1233,8 +1233,8 @@ func (b builder) continuation() (card, error) {
 
 // extend continues a liked clip from its last frame on its own model with its LoRAs and
 // size, once per clip and never one already extended. With a target it takes only clips kept or
-// liked in Dream this past week whose chain of extends is shorter than target seconds; with
-// autoLength, only such clips that aren't continuations themselves.
+// liked in Dream this past week that are shorter than target seconds, an extension holding the clip
+// it continues; with autoLength, only such clips that aren't continuations themselves.
 func (b builder) extend(target int) (card, error) {
 	var since int64
 	if target != 0 {
@@ -1248,8 +1248,8 @@ func (b builder) extend(target int) (card, error) {
 			WHERE dm.media_id=m.id AND (dm.choice='like' OR ?2>0 AND dm.choice='keep') AND coalesce(c.decided_at,0)>=?2))
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source='extend')
 		AND NOT EXISTS(SELECT 1 FROM media e WHERE e.parent_id=m.id AND e.action='extend' AND e.deleted_at IS NULL)
-		AND (?3=0 OR m.action!='extend')
-		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID, since, target == autoLength)
+		AND (?3=0 OR m.action!='extend') AND (?4<=0 OR m.duration<?4)
+		ORDER BY m.verdict='star' DESC,m.id DESC LIMIT 20`, b.account.ID, since, target == autoLength, target)
 	if err != nil {
 		return card{}, err
 	}
@@ -1269,19 +1269,6 @@ func (b builder) extend(target int) (card, error) {
 		}
 		if b.provider == store.ProviderRadiance && !b.cards[clip.model].StartFrame {
 			continue
-		}
-		if target > 0 {
-			// The clip's length with the clips it extends, back to the one that started it.
-			var seconds float64
-			if err := b.tx.QueryRowContext(b.ctx, `WITH RECURSIVE chain(parent,action,duration) AS (
-				SELECT parent_id,action,duration FROM media WHERE id=?
-				UNION ALL SELECT m.parent_id,m.action,m.duration FROM media m JOIN chain c ON m.id=c.parent WHERE c.action='extend')
-				SELECT sum(duration) FROM chain`, clip.id).Scan(&seconds); err != nil {
-				return card{}, err
-			}
-			if seconds >= float64(target) {
-				continue
-			}
 		}
 		p, err := b.project(clip.projectID)
 		if err != nil {

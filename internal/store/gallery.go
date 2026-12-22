@@ -32,6 +32,10 @@ type GalleryFilter struct {
 	// Comparison is compared or standalone; it needs the Compare plugin.
 	Comparison string `json:"comparison,omitempty"`
 	Originals  bool   `json:"originals,omitempty"`
+	// Upscales lists each upscaled copy an item holds as an item of its own, at the time it was made.
+	Upscales bool `json:"upscales,omitempty"`
+	// Folded lists each run by its newest item alone, which carries the run's count as its Stack.
+	Folded bool `json:"folded,omitempty"`
 	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
@@ -106,7 +110,49 @@ func NextGalleryCursor(last Media, cursor *GalleryPosition, limit int, chronolog
 	return strconv.Itoa(offset + limit)
 }
 
+// runMember keeps an item of alias's run that the gallery lists by default.
+const runMember = `%[1]s.hidden = 0 AND %[1]s.deleted_at IS NULL AND %[1]s.verdict <> 'hide' AND %[1]s.review <> 'archived'`
+
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
+	items, err := s.gallery(ctx, account, filter, cursor, limit)
+	if err != nil || !filter.Folded {
+		return items, err
+	}
+	sets := make([]int64, 0, len(items))
+	for _, m := range items {
+		if m.SetID != nil {
+			sets = append(sets, *m.SetID)
+		}
+	}
+	raw, _ := json.Marshal(sets)
+	rows, err := s.read.QueryContext(ctx, `SELECT n.set_id, n.kind, count(*) FROM media n INDEXED BY media_set
+		WHERE n.set_id IN (SELECT value FROM json_each(?)) AND `+fmt.Sprintf(runMember, "n")+` GROUP BY 1, 2`, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	type run struct {
+		set  int64
+		kind string
+	}
+	counts := map[run]int{}
+	defer rows.Close()
+	for rows.Next() {
+		var r run
+		var n int
+		if err := rows.Scan(&r.set, &r.kind, &n); err != nil {
+			return nil, err
+		}
+		counts[r] = n
+	}
+	for i, m := range items {
+		if m.SetID != nil {
+			items[i].Stack = counts[run{*m.SetID, m.Kind}]
+		}
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	where, args := galleryWhere(account, filter)
 	clause := strings.Join(where, " AND ")
 	offset := 0
@@ -126,7 +172,7 @@ func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter
 			return []Media{}, err
 		}
 		filter.IDs, filter.Sort = order[offset:min(len(order), offset+limit)], ""
-		return s.Gallery(ctx, account, filter, nil, limit)
+		return s.gallery(ctx, account, filter, nil, limit)
 	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
@@ -217,7 +263,13 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	// The gallery indexes match these terms as written.
 	where := []string{"media.account_id = ?", "(deleted_at IS NOT NULL) = 0"}
 	args := []any{account}
-	if !filter.Chosen {
+	switch {
+	case filter.Chosen:
+	case filter.Upscales:
+		// A copy lists while the item that holds it does.
+		where = append(where, `(hidden = 0 OR (action = 'upscale' AND EXISTS (SELECT 1 FROM media p
+			WHERE p.id = media.parent_id AND p.hidden = 0 AND p.deleted_at IS NULL)))`)
+	default:
 		where = append(where, "hidden = 0")
 	}
 	add := func(clause string, values ...any) {
@@ -299,6 +351,11 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	}
 	if filter.Originals {
 		add("parent_id IS NULL")
+	}
+	if filter.Folded {
+		// Its run's newest item of its kind; an item in no run stands for itself.
+		add(`(media.set_id IS NULL OR NOT EXISTS (SELECT 1 FROM media n INDEXED BY media_set WHERE n.set_id = media.set_id
+			AND (n.created_at, n.id) > (media.created_at, media.id) AND n.kind = media.kind AND ` + fmt.Sprintf(runMember, "n") + `))`)
 	}
 	switch filter.Verdict {
 	case "any":

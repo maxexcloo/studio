@@ -33,7 +33,6 @@ import { byDay, choices, columnsOf, transient, galleryPage, type Kind } from "./
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
-const Runs = lazy(() => import("./runs").then((m) => ({ default: m.Runs })));
 const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default: m.Comparisons })));
 
 /** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
@@ -70,9 +69,9 @@ export function Gallery(props: { kind: Kind }) {
     () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
     () => !!transient(props.kind).jump,
   );
-  // Runs and comparisons count their own records, not the gallery's items.
+  // Comparisons count their own records, not the gallery's items.
   const total = () =>
-    c().view !== "runs" && c().view !== "comparisons" && timeline.isSuccess
+    c().view !== "comparisons" && timeline.isSuccess
       ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
       : undefined;
   // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when
@@ -198,11 +197,6 @@ export function Gallery(props: { kind: Kind }) {
               </Guard>
             }
           >
-            <Match when={c().view === "runs"}>
-              <Loading fallback={<LoadingState label="Loading Runs" />}>
-                <Runs kind={props.kind} atTop={atTop()} />
-              </Loading>
-            </Match>
             <Match when={c().view === "comparisons"}>
               <Loading fallback={<LoadingState label="Loading Comparisons" />}>
                 <Comparisons kind={props.kind} />
@@ -224,7 +218,7 @@ export function Gallery(props: { kind: Kind }) {
       <Show when={page() === pageName()}>
         {/* Remade as the view changes, as only the grid takes the keys beyond Search. */}
         <Show
-          when={["runs", "comparisons", "review"].includes(c().view)}
+          when={["comparisons", "review"].includes(c().view)}
           fallback={<GalleryKeys kind={props.kind} search={() => openSearch()} grid />}
         >
           <GalleryKeys kind={props.kind} search={() => openSearch()} />

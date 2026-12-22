@@ -9,6 +9,7 @@ import {
   FilterSection,
   RATING_OPTIONS,
 } from "../../ui/filter-popup";
+import { Guard } from "../../ui/guard";
 import { SwitchRow } from "../../ui/switch";
 import { FacetValues, TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
@@ -92,18 +93,20 @@ export function FilterBody(props: { kind: Kind }) {
         checked={c().originals}
         onChange={(originals) => set({ originals })}
       />
-      <For each={facets.shown().slice(0, step() - 1)}>
-        {(f) => (
-          <FilterSection title={TITLES[f]}>
-            <FacetValues
-              kind={props.kind}
-              facet={f}
-              values={facets.values(f)}
-              more={f === "tag" && facets.moreTags()}
-            />
-          </FilterSection>
-        )}
-      </For>
+      <Guard compact what="the other filters">
+        <For each={facets.shown().slice(0, step() - 1)}>
+          {(f) => (
+            <FilterSection title={TITLES[f]}>
+              <FacetValues
+                kind={props.kind}
+                facet={f}
+                values={facets.values(f)}
+                more={f === "tag" && facets.moreTags()}
+              />
+            </FilterSection>
+          )}
+        </For>
+      </Guard>
       <div
         aria-hidden="true"
         class="pointer-events-none sticky -bottom-4 -mx-4 h-6 bg-linear-to-t from-overlay to-transparent"

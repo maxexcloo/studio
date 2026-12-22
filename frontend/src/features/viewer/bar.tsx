@@ -25,12 +25,13 @@ const KEYS: Record<string, string> = {
   dislike: SHORTCUTS.Viewer.dislike.keys,
   like: SHORTCUTS.Viewer.like.keys,
 };
-// These stay beside the create menus; ⋯ holds the rest by name.
+// These stay beside the create menus; ⋯ holds the rest by name. Accept takes Dislike's place,
+// so a phone's bar keeps to one row.
 const BAR = ["accept", "dislike", "like"];
 
 /**
  * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
- * room, then Like and Dislike (and Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯, on every
+ * room, then Like and Dislike (or Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯, on every
  * device. Each create menu's trigger carries
  * `data-menu`, so keys can open it.
  */
@@ -76,14 +77,15 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
     </For>
   );
   const all = createMemo(() => props.actions.all(props.item));
-  const main = createMemo(() =>
-    all()
+  const main = createMemo(() => {
+    const ids = all()
       .filter((a) => BAR.includes(a.id))
-      .map((a) => a.id),
-  );
+      .map((a) => a.id);
+    return ids.includes("accept") ? ids.filter((id) => id !== "dislike") : ids;
+  });
   // ⋯: what the bar leaves out, in their groups.
   const more = (): MenuItem[] => {
-    const kept = [...creates().map(([, key]) => key as string), ...BAR];
+    const kept = [...creates().map(([, key]) => key as string), ...main()];
     return divide(all().filter((a) => !kept.includes(a.id)));
   };
   // Each action keeps its button while its rows and state change, so an open menu stays open.

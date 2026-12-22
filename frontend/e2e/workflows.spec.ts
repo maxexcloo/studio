@@ -104,7 +104,7 @@ test("Compare on a selection compares the selected images as they are", async ({
   const bar = selectionBar(page);
   await expect(bar).toContainText("2 Selected");
   if (isPhone(page)) {
-    await bar.getByRole("button", { name: "More Actions", exact: true }).click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "Compare", exact: true }).tap();
   } else {
     await bar.getByRole("button", { name: "Compare", exact: true }).click();

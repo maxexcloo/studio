@@ -1,8 +1,13 @@
+import { Minus, Plus } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, fileUrl, placeholderOf, posterUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
+import { desktop } from "../../lib/viewport";
+import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 import { playWhileSeen } from "../../ui/video-controls";
 
 /** A side's name, in a row above its media. */
@@ -128,9 +133,46 @@ export function Split(props: {
   const zoomed = () => `translate(${view().x}px, ${view().y}px) scale(${view().z})`;
   return (
     <div class="flex size-full flex-col">
-      <div class={[LABEL, "justify-between px-2"]}>
-        <span class="truncate">{props.leftLabel}</span>
-        <span class="truncate">{props.rightLabel}</span>
+      <div class={[LABEL, "px-2"]}>
+        <span class="min-w-0 flex-1 truncate">{props.leftLabel}</span>
+        {/* Phones pinch. */}
+        <Show when={desktop()}>
+          <div class="flex shrink-0 items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Zoom Out"
+              keys={SHORTCUTS.Compare.zoomOut.keys}
+              disabled={view().z === 1}
+              class="text-current"
+              onClick={() => zoomSplit(1 / 1.5)}
+            >
+              <Icon of={Minus} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Fit"
+              keys={SHORTCUTS.Compare.fit.keys}
+              class="w-14 text-current tabular-nums"
+              onClick={() => zoomSplit(0)}
+            >
+              {Math.round(view().z * 100)}%
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              label="Zoom In"
+              keys={SHORTCUTS.Compare.zoomIn.keys}
+              disabled={view().z === 16}
+              class="text-current"
+              onClick={() => zoomSplit(1.5)}
+            >
+              <Icon of={Plus} />
+            </Button>
+          </div>
+        </Show>
+        <span class="min-w-0 flex-1 truncate text-right">{props.rightLabel}</span>
       </div>
       <div
         ref={box}

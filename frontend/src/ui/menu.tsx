@@ -1,7 +1,7 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, ExternalLink } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
@@ -156,14 +156,39 @@ const sideFor = (trigger: HTMLElement, parent: Side): Side => {
   return room[parent] >= SUB_WIDTH || room[parent] >= room[other] ? parent : other;
 };
 
+/**
+ * Where a phone's submenu opens: over its own menu, whose place it takes, from the corner that menu
+ * hangs from.
+ */
+const over = (trigger: HTMLElement | undefined) => {
+  const r = trigger?.closest("[role=menu]")?.getBoundingClientRect();
+  if (!r) return undefined;
+  const up = r.top + r.height / 2 > innerHeight / 2;
+  return {
+    placement: `${up ? "top" : "bottom"}-${r.left + r.width / 2 > innerWidth / 2 ? "end" : "start"}`,
+    rect: { x: r.left, y: up ? r.bottom : r.top, width: r.width, height: 0 },
+  };
+};
+
 /** A menu's rows (dropdown or context); a row without an icon keeps no room for one. */
 export function Items(props: { items: MenuItem[]; side?: Side }) {
+  const key = (m: MenuItem) => `${m.section ?? ""}\n${m.label}`;
+  // While a submenu is open its menu's other rows hold still: rows arriving or going (suggestions
+  // being written) would move its trigger from under the pointer, which closes it.
+  const [held, setHeld] = createSignal<string>();
+  const rows = createMemo<MenuItem[]>((was) => {
+    const open = held();
+    if (!open || !was) return props.items;
+    const now = props.items.find((m) => key(m) === open);
+    return was.map((m) => (now && key(m) === open ? now : m));
+  });
   return (
     // Keyed by section and label: callers rebuild their rows on each update, which must not remount
     // an open row or submenu.
-    <For each={props.items} keyed={(m) => `${m.section ?? ""}\n${m.label}`}>
+    <For each={rows()} keyed={key}>
       {(item, i) => {
         const [side, setSide] = createSignal<Side>("right");
+        const [corner, setCorner] = createSignal("bottom-start");
         const [subOpen, setSubOpen] = createSignal(false);
         let trigger: HTMLElement | undefined;
         let backdrop: HTMLElement | undefined;
@@ -237,16 +262,24 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                 // A phone has no room beside the menu, so the submenu takes its place: the menu hides while one is open (`PANEL`).
                 <DropdownMenu.Sub
                   open={subOpen()}
-                  gutter={4}
+                  gutter={desktop() ? 4 : 0}
                   overlap
-                  // Kobalte's submenus take a placement, though its types leave it out.
+                  // Kobalte's submenus take a placement and an anchor, though its types leave them out.
                   {...({
-                    placement: side() === "left" ? "left-start" : "right-start",
+                    placement: desktop()
+                      ? side() === "left"
+                        ? "left-start"
+                        : "right-start"
+                      : corner(),
+                    getAnchorRect: (anchor?: HTMLElement) =>
+                      (!desktop() && over(trigger)?.rect) || anchor?.getBoundingClientRect(),
                   } as object)}
                   onOpenChange={(open) => {
                     setSubOpen(open);
+                    setHeld((was) => (open ? key(item()) : was === key(item()) ? undefined : was));
                     if (!open) return;
                     if (trigger) setSide(sideFor(trigger, props.side ?? "right"));
+                    setCorner((was) => over(trigger)?.placement ?? was);
                     item().onOpen?.();
                   }}
                 >

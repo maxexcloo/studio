@@ -192,11 +192,11 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           when={desktop()}
           fallback={
             <Menu
-              label="More Actions"
+              label="More"
               placement="top-end"
               items={overflow()}
               trigger={(p) => (
-                <ActionButton {...p} label="More Actions">
+                <ActionButton {...p} label="More">
                   <Icon of={Ellipsis} />
                 </ActionButton>
               )}

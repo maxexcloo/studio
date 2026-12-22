@@ -239,15 +239,6 @@ export const queries = {
       queryFn: () => api.request("GET /api/services/status"),
       queryKey: keys.services,
     }),
-  /** Sets of the items a filter keeps, in its set order (newest, most, name and so on). */
-  sets: (filter: SetFilter = {}) =>
-    infiniteQueryOptions({
-      getNextPageParam: nextCursor,
-      initialPageParam: undefined as string | undefined,
-      queryFn: ({ pageParam }) =>
-        api.request("GET /api/sets", { query: { ...filter, cursor: pageParam } }),
-      queryKey: [...keys.sets, filter],
-    }),
   shares: (id: number) =>
     queryOptions({
       queryFn: () =>

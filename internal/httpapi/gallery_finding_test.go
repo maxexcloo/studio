@@ -809,3 +809,34 @@ func TestStatsBucketDaysInTheNamedTimeZone(t *testing.T) {
 	}
 	request(t, f, "GET", "/api/stats?timeZone=Nowhere/Else", "", nil, 400).Body.Close()
 }
+
+func TestGalleryFoldsRunsAndListsUpscales(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{
+		{"image", "Jetty one", "run", "{}", 64, 64, 1000},
+		{"image", "Jetty two", "run", "{}", 64, 64, 2000},
+		{"image", "Pier", "alone", "{}", 64, 64, 3000},
+		{"image", "Pier upscaled", "alone", "{}", 128, 128, 4000},
+	})
+	exec(t, f, "INSERT INTO sets (id, account_id, origin, created_at) SELECT 90, account_id, 'composer', 1000 FROM media WHERE id = ?", items[0])
+	exec(t, f, "UPDATE media SET set_id = 90 WHERE id IN (?, ?)", items[0], items[1])
+	exec(t, f, "UPDATE media SET hidden = 1, action = 'upscale', parent_id = ? WHERE id = ?", items[2], items[3])
+
+	// A run's newest item stands for it, with its count; an item outside a run stands alone.
+	page := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?folded=1", "", nil, 200))
+	if len(page.Items) != 2 || page.Items[0].ID != items[2] || page.Items[1].ID != items[1] || page.Items[1].Stack != 2 {
+		t.Fatalf("folded listed %+v", page.Items)
+	}
+	if got := ids(t, f, "/api/media"); !slices.Equal(got, []int64{items[2], items[1], items[0]}) {
+		t.Fatalf("an upscale listed unasked: %v", got)
+	}
+	if got := ids(t, f, "/api/media?upscales=1"); !slices.Equal(got, []int64{items[3], items[2], items[1], items[0]}) {
+		t.Fatalf("upscales as items listed %v", got)
+	}
+	// An upscale leaves with its original.
+	exec(t, f, "UPDATE media SET deleted_at = 5000 WHERE id = ?", items[2])
+	if got := ids(t, f, "/api/media?upscales=1"); !slices.Equal(got, []int64{items[1], items[0]}) {
+		t.Fatalf("a deleted original's upscale listed: %v", got)
+	}
+}

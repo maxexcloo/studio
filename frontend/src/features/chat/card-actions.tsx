@@ -27,7 +27,7 @@ import { useOpenViewer } from "../viewer/link";
 import { showVersions } from "../viewer/strip";
 
 type Actions = ReturnType<typeof useItemActions>;
-/** The actions the row shows; the rest, but Chat About This, are under More Actions. */
+/** The actions the row shows; the rest, but Chat About This, are under More. */
 const SHOWN = new Set(["animate", "edit", "upscale", "chat"]);
 
 /**
@@ -103,7 +103,7 @@ function ActMenu(props: {
 /**
  * A result card's visible actions for one of its results: More Like This and Run Again (the run as
  * it was with a new seed: its prompt, settings, model and count), then the gallery's Edit, Animate
- * and Upscale menus, Versions for an edit, then everything else under More Actions.
+ * and Upscale menus, Versions for an edit, then everything else under More.
  */
 export function CardActions(props: {
   id: number;
@@ -237,7 +237,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
         />
       </Show>
       <Menu
-        label="More Actions"
+        label="More"
         placement="bottom-start"
         items={() => [
           ...iterate(),
@@ -251,7 +251,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
           ),
         ]}
         trigger={(t) => (
-          <Button {...t} variant="ghost" size="sm" label="More Actions" class="text-muted">
+          <Button {...t} variant="ghost" size="sm" label="More" class="text-muted">
             <Icon of={Ellipsis} />
           </Button>
         )}

@@ -181,4 +181,9 @@ test("a composer run is named by what it makes, and its jobs by theirs where the
   ])[0]!;
   expect(runTitle(chat)).toBe("Chat · Animals · 2 Images");
   expect(runJobTitle(chat, chat.jobs[0]!, "Model")).toBe("A fox");
+  // A style named in a word doesn't stand for the picture.
+  const styled = job(431, 430, "queued", {
+    title: "Live-action, cinematic, a woman on a platform",
+  });
+  expect(runJobTitle(varied, styled, "Model")).toBe("a woman on a platform");
 });

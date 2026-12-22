@@ -1,12 +1,10 @@
-import { useInfiniteQuery, useMutation } from "@tanstack/solid-query";
+import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { StoreGallerySet } from "../api/types.gen";
-import { keys, queries, type SetFilter } from "../data/core";
+import { keys } from "../data/core";
 import { queryClient } from "./client";
 
-/** The Runs view's list: a run per generation, as Studio groups them. */
-export const useRuns = (filter: () => SetFilter) => useInfiniteQuery(() => queries.sets(filter()));
 export const useRenameRun = () =>
   useMutation(() => ({
     mutationFn: ({ id, title }: { id: number; title: string }) =>

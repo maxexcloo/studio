@@ -18,8 +18,9 @@ var naming sync.Mutex
 
 // refreshNames rebuilds every spelling media may hold of a model or LoRA: each record's ID and
 // aliases, from Radiance's cards each model and each pool's members, which name the pool, and the
-// cloud models media hold. A record's name wins, else the card's, else the ID read as words; what
-// none of them names stays as stored (normalise maps old spellings to what they name now).
+// cloud models media hold. A record's name wins, else the card's, else the ID read as words. A
+// model none of them names stays as stored (normalise maps old spellings to what they name now),
+// and a LoRA no record names reads as the Library lists a file without one: its ID as words.
 func (l library) refreshNames(ctx context.Context) {
 	naming.Lock()
 	defer naming.Unlock()
@@ -112,6 +113,10 @@ func (l library) refreshNames(ctx context.Context) {
 	for _, s := range stored {
 		if s.Kind == "model" && strings.HasPrefix(s.Alias, radiance.CloudFamily+"-") && !strings.Contains(s.Alias, ",") {
 			add("model", s.Alias, s.Alias, radiance.CloudModelName(s.Alias))
+		}
+		// The insert keeps a record's own spelling, which came first.
+		if s.Kind == "lora" {
+			add("lora", s.Alias, s.Alias, radiance.ModelName(strings.TrimSuffix(s.Alias, ".safetensors")))
 		}
 	}
 	if err := l.Store.ReplaceLibraryNames(ctx, names); err != nil {

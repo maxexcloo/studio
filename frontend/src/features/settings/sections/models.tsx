@@ -31,7 +31,7 @@ export default function Models() {
   const savePreferences = useSavePreferences();
   return (
     <>
-      <Group title="Generation" hint="New work starts with these.">
+      <Group title="Generation">
         <ModelRows
           account
           value={preferences.data ?? {}}

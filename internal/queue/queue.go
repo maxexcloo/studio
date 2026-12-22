@@ -915,6 +915,8 @@ func userJobError(err error) string {
 		return "The generator returned an error — try again or switch models"
 	case errors.As(err, &held):
 		return held.Error()
+	case errors.Is(err, media.ErrJoin):
+		return media.ErrJoin.Error()
 	case Refusal(err):
 		return err.Error()
 	// Both satisfy net.Error, or come wrapped in one, so they go before lost connections.

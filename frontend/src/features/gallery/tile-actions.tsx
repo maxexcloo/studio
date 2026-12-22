@@ -3,7 +3,10 @@ import { createSignal, onCleanup } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
+import { ready } from "../../queries/client";
+import { useModelTimes } from "../../queries/models";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import { timeLeft, useNow } from "../activity/model";
 
 // One clip plays from the gallery at a time, with sound, as its Play was pressed for it.
 const [playing, setPlaying] = createSignal(0, { ownedWrite: true });
@@ -136,12 +139,19 @@ const PHASE: Record<string, string> = {
   running: "Upscaling",
 };
 
-/** A running upscale of this tile's image: its progress along the foot; the queue stops it. */
+/**
+ * A running upscale of this tile's image: its time left, by its upscaler's usual run where it
+ * reports no steps, and its progress along the foot; the queue stops it.
+ */
 export function TileUpscale(props: { job: StoreJob }) {
-  const percent = () =>
-    props.job.status === "running" && props.job.progress > 0
-      ? ` · ${Math.round(props.job.progress)}%`
-      : "";
+  const now = useNow(),
+    times = useModelTimes();
+  const percent = () => {
+    if (props.job.status !== "running") return "";
+    const left = timeLeft(props.job, now(), ready(times)?.[props.job.model]);
+    if (left) return ` · ${left}`;
+    return props.job.progress > 0 ? ` · ${Math.round(props.job.progress)}%` : "";
+  };
   return (
     <>
       <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-veil text-xs text-on-media">

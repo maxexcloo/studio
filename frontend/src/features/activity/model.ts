@@ -322,10 +322,20 @@ export function failure(job: { kind: string; error?: string }) {
   return `Couldn't make this ${what}.`;
 }
 
-/** A job's short title: the first clause of what its prompt describes. */
+/**
+ * A job's short title: the first clause of what its prompt describes, past one-word leads that
+ * name only a style ("Live-action, cinematic, a medium shot of …").
+ */
 export const jobTitle = (job: StoreJob) =>
-  job.title?.split(/[,.]/)[0].trim() ||
+  clauses(job.title).find((c) => c.includes(" ")) ||
+  clauses(job.title)[0] ||
   ({ audio: "Untitled Clip", video: "Untitled Video" }[job.kind] ?? "Untitled Image");
+
+const clauses = (title = "") =>
+  title
+    .split(/[,.]/)
+    .map((c) => c.trim())
+    .filter(Boolean);
 
 /** Service states that mean a service is not serving. */
 export const UNHEALTHY = ["failed", "offline"];

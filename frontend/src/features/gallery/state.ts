@@ -35,10 +35,12 @@ export type Choices = Record<Facet, string[]> & {
   viewed: "" | "viewed" | "unviewed";
   comparison: "" | "compared" | "standalone";
   originals: boolean;
+  /** Lists each upscale as a tile of its own (View › Upscales as Items). */
+  upscales: boolean;
   length: Length;
   /** Columns across the grid, each device's own. */
   columns: Columns;
-  /** How the Runs view orders its cards. */
+  /** How the Comparisons view orders its rows. */
   runSort: keyof typeof RUN_SORTS;
   /** How alike Similar's items are. */
   similar: keyof typeof SIMILAR;
@@ -58,6 +60,7 @@ const fresh = (): Choices => ({
   viewed: "",
   comparison: "",
   originals: false,
+  upscales: false,
   length: "any",
   columns: [2],
   runSort: "newest",
@@ -91,6 +94,7 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "view" in patch ||
     "sort" in patch ||
     "columns" in patch ||
+    "upscales" in patch ||
     "runSort" in patch ||
     "similar" in patch
       ? {}
@@ -181,8 +185,8 @@ export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as
 export const RUN_SORTS = {
   newest: "Newest First",
   oldest: "Oldest First",
-  most: "Most Items",
-  fewest: "Fewest Items",
+  most: "Most Variants",
+  fewest: "Fewest Variants",
   name: "Name A–Z",
   nameReverse: "Name Z–A",
 } as const;
