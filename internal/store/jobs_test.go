@@ -185,6 +185,13 @@ func TestJobTitleDropsPromptFormat(t *testing.T) {
 	if err != nil || job.Title != "A harbour at dusk, gulls overhead." {
 		t.Fatalf("title %q, %v", job.Title, err)
 	}
+	// A job given a title keeps it wherever it is read.
+	if _, err := db.write.ExecContext(ctx, "UPDATE jobs SET result_title = 'Harbour at Dusk' WHERE id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+	if job, err := db.Job(ctx, a.ID, id); err != nil || job.Title != "Harbour at Dusk" {
+		t.Fatalf("given title %q, %v", job.Title, err)
+	}
 }
 
 // A chat reply that queues its images in several calls makes one group, so the queue shows its

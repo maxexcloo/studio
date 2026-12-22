@@ -180,7 +180,7 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0)`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
-const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', ''"
+const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', result_title"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
