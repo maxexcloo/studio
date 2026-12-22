@@ -271,8 +271,11 @@ test("A reply streams in as it arrives, and each tool call shows as one card, ho
 
   // Ten calls at once stream under indices past any small limit.
   await say(page, `fixture:tools 10 search {"query":"fixture"}`);
-  await expect(messages.getByText("Search Gallery", { exact: true })).toHaveCount(10);
   await expect(messages.getByText("A deterministic Studio fixture reply.").last()).toBeVisible();
+  // Calls of one tool in a row fold into one line with their count, which opens to each.
+  await expect(messages.getByText("Search Gallery", { exact: true })).toHaveCount(1);
+  await messages.getByText("×10", { exact: true }).click();
+  await expect(messages.getByText("Search Gallery", { exact: true })).toHaveCount(11);
 });
 
 test("A reply that ends early keeps its text, says why and offers Retry", async ({

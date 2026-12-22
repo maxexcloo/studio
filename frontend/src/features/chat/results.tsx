@@ -27,7 +27,7 @@ import { TileThumbs } from "../gallery/tile-actions";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
 import { CardActions, without } from "./card-actions";
 
-const height = (small?: boolean) => (small ? 64 : desktop() ? 160 : 120);
+const height = () => (desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
 const CHUNK = 100;
 const settled = (job: StoreJob) =>
@@ -249,7 +249,11 @@ export function Results(props: {
         }
       >
         <div
-          class="flex flex-wrap gap-1 no-callout"
+          class={[
+            "gap-1 no-callout",
+            // What a call found is one even grid of square tiles across the card.
+            props.small ? "grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))]" : "flex flex-wrap",
+          ]}
           onPointerOver={point}
           onFocusIn={point}
           onClick={(e) => {
@@ -335,15 +339,16 @@ const pendingOf = (x: StoreJob) =>
     (_, i) => i,
   );
 
-/** A tile's place in the grid: the row's height at the tile's own shape. */
+/** A tile's place in the grid: the row's height at the tile's own shape, or a square in the small grid. */
 function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) {
   return (
     <div
-      class="relative shrink-0"
-      style={{
-        width: `${Math.round(height(props.small) * props.ratio)}px`,
-        height: `${height(props.small)}px`,
-      }}
+      class={props.small ? "relative aspect-square" : "relative shrink-0"}
+      style={
+        props.small
+          ? undefined
+          : { width: `${Math.round(height() * props.ratio)}px`, height: `${height()}px` }
+      }
     >
       {props.children}
     </div>

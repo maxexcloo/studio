@@ -31,6 +31,8 @@ type ChipProps = {
   useDefault?: { differs: boolean; reset: () => void };
   /** Narrows with its row, cutting its text short, rather than keeping its width. */
   shrink?: boolean;
+  /** Takes its row's spare width, its text at the start and ▾ at the end. */
+  fill?: boolean;
   /** Opens a panel of controls rather than a list of choices, so it shows no ▾. */
   panel?: boolean;
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
@@ -77,11 +79,16 @@ export function PickerChip(props: ChipProps) {
           label={named() ? undefined : props.label}
           // A chip with an icon keeps its label as its name while its text comes and goes with the row's fit.
           aria-label={props.icon || !props.text ? props.label : undefined}
-          class={["gap-1.5", props.shrink && named() ? "min-w-0 shrink" : "shrink-0"]}
+          class={[
+            "gap-1.5",
+            props.fill ? "min-w-0 flex-1" : props.shrink && named() ? "min-w-0 shrink" : "shrink-0",
+          ]}
         >
           {props.icon}
           <Show when={named()}>
-            <span class="min-w-0 max-w-72 truncate">{props.text}</span>
+            <span class={["min-w-0 truncate", props.fill ? "flex-1 text-left" : "max-w-72"]}>
+              {props.text}
+            </span>
             <Show when={!props.panel}>
               <Icon of={ChevronDown} class="shrink-0 opacity-60" />
             </Show>

@@ -57,23 +57,29 @@ export function toolOutcome(content: string | undefined): ToolOutcome {
   return outcome;
 }
 
-/** A call's arguments as named lines: `{"sort":"newest","tags":["a","b"]}` is Sort newest, Tags a, b. */
-export function toolArguments(json: string | undefined): [string, string][] {
+/**
+ * What a call asked for as one plain line of its values: `{"limit":50,"sort":"newest"}` is
+ * 50 · Newest. A switch that is on shows as its name; nested values are left out.
+ */
+export function toolLine(json: string | undefined): string {
   let value: unknown;
   try {
     value = JSON.parse(json || "{}");
   } catch {
-    return json ? [["Arguments", json]] : [];
+    return json ?? "";
   }
-  if (!isRecord(value)) return [];
-  return Object.entries(value).map(([key, v]) => [
-    toolTitle(key),
-    typeof v === "string"
-      ? v
-      : Array.isArray(v) && v.every((x) => !isRecord(x) && !Array.isArray(x))
-        ? v.join(", ")
-        : JSON.stringify(v),
-  ]);
+  if (!isRecord(value)) return "";
+  const word = (v: unknown) => (typeof v === "string" && /^[a-z_]+$/.test(v) ? toolTitle(v) : v);
+  return Object.entries(value)
+    .flatMap(([key, v]) => {
+      if (v === true) return [toolTitle(key)];
+      if (typeof v === "string" || typeof v === "number") return v === "" ? [] : [word(v)];
+      if (Array.isArray(v)) return [v.filter((x) => !isRecord(x) && !Array.isArray(x)).map(word)];
+      return [];
+    })
+    .map((v) => (Array.isArray(v) ? v.join(", ") : String(v)))
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -102,8 +108,9 @@ export function toolSummary(json: string | undefined): [string, string][] {
   if (Array.isArray(value)) return value.length ? [["Items", line(value)]] : [];
   if (!isRecord(value)) return value == null ? [] : [["Result", String(value)]];
   return Object.entries(value)
-    .filter(([key, v]) => key !== "note" && key !== "person" && v != null && v !== "")
-    .map(([key, v]) => [toolTitle(key), line(v)]);
+    .filter(([key, v]) => key !== "note" && key !== "person" && v != null)
+    .map(([key, v]): [string, string] => [toolTitle(key), line(v)])
+    .filter(([, text]) => text);
 }
 
 /** A tool's name as people read it: `edit_image` is Edit Image. */
