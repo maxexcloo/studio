@@ -61,7 +61,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
         available: (m: StoreMedia) => loaded()?.menus.upscale.available(m) ?? true,
       }),
       discover: menu("discover"),
-      copy: menu("copy"),
     },
     /** Asks for an item's suggestions as its Animate, Edit or Recreate menu is about to open. */
     want: (mode: Mode, m: StoreMedia) => {
