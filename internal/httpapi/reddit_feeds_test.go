@@ -43,7 +43,7 @@ func TestRedditSavedPostsAndCollections(t *testing.T) {
 	t.Parallel()
 	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{
-			"redlib-url": "http://redlib.internal:8080"}}})
+			"redlib-url": "http://redlib.internal:8080", "blocked-subreddits": []any{"Owls"}}}})
 	const r = "/api/plugins/reddit"
 	type saved struct {
 		Items []struct {
@@ -77,5 +77,10 @@ func TestRedditSavedPostsAndCollections(t *testing.T) {
 	request(t, f, "DELETE", r+"/bookmarks/post/heron1", "", nil, 204).Body.Close()
 	if items = list().Items; len(items) != 0 {
 		t.Fatalf("removing a post should take it out of every collection: %+v", items)
+	}
+	request(t, f, "PUT", r+"/bookmarks/post/owl1", strings.NewReplacer("heron1", "owl1", "birds", "owls").Replace(heron), nil, 204).Body.Close()
+	request(t, f, "PUT", r+"/bookmarks/subreddit/owls", "", nil, 204).Body.Close()
+	if items = list().Items; len(items) != 0 {
+		t.Fatalf("a blocked subreddit's saved posts should stay unlisted: %+v", items)
 	}
 }
