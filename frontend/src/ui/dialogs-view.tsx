@@ -104,20 +104,25 @@ function ChooseDialog(props: { choose: Choose; open: boolean }) {
       }
     >
       <For each={groups()} keyed={false}>
-        {(group) => (
-          <PickerGroup label={group().label}>
-            <For each={group().rows} keyed={false}>
-              {(i) => (
-                <Choice
-                  on={ticked().has(i())}
-                  hint={props.choose.options[i()]?.hint}
-                  onClick={() => toggle(i())}
-                >
-                  {props.choose.options[i()]?.label}
-                </Choice>
-              )}
-            </For>
-          </PickerGroup>
+        {(group, n) => (
+          <>
+            <Show when={n > 0 && !group().label}>
+              <hr class="my-1 border-separator" />
+            </Show>
+            <PickerGroup label={group().label}>
+              <For each={group().rows} keyed={false}>
+                {(i) => (
+                  <Choice
+                    on={ticked().has(i())}
+                    hint={props.choose.options[i()]?.hint}
+                    onClick={() => toggle(i())}
+                  >
+                    {props.choose.options[i()]?.label}
+                  </Choice>
+                )}
+              </For>
+            </PickerGroup>
+          </>
         )}
       </For>
     </Modal>
