@@ -45,8 +45,17 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 	var scores map[string]float64
 	var loras library.LoRAs
 	var m mix
+	// A card names its jobs and their results: as its source is titled, else as its writer titled it.
+	title := in.Title
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		var err error
+		if c.SourceID != nil {
+			var named string
+			if err = tx.QueryRowContext(ctx, "SELECT title FROM media WHERE account_id = ? AND id = ?", a.ID, *c.SourceID).Scan(&named); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			title = cmp.Or(named, title)
+		}
 		if loras, err = library.ReadLoRAs(ctx, tx); err != nil {
 			return err
 		}
@@ -167,7 +176,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return nil, fmt.Errorf("encode Dream input: %w", err)
 		}
 		job := store.Job{Kind: c.Kind, Provider: c.Provider, Model: memberModel, Request: request, ParentID: c.SourceID, SetID: &set, Origin: "dream",
-			Action: cmp.Or(in.Mode, cardActions[c.Source])}
+			Action: cmp.Or(in.Mode, cardActions[c.Source]), ResultTitle: title}
 		for i, id := range in.References {
 			ref := store.Reference{ID: id}
 			if i < len(in.Roles) {

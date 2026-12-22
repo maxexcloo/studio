@@ -55,7 +55,8 @@ type Job struct {
 	Provider  Provider `json:"provider"`
 	Model     string   `json:"model"`
 	Prompt    string   `json:"prompt,omitempty"`
-	// Title is the start of what the prompt describes, without a model's prompt format, for labels.
+	// Title labels the job: its results' title, else the start of what the prompt describes, without
+	// a model's prompt format.
 	Title          string             `json:"title,omitempty"`
 	RequestSummary *JobRequestSummary `json:"requestSummary,omitempty"`
 	// Request is what Studio sends to Radiance, before Library expands its prompt and its
@@ -201,7 +202,7 @@ func scanJob(row scanner) (Job, error) {
 	for _, ref := range j.References {
 		s.References = append(s.References, ref.ID)
 	}
-	title := []rune(strings.Join(strings.Fields(h3.Descriptive(j.Prompt)), " "))
+	title := []rune(cmp.Or(j.ResultTitle, strings.Join(strings.Fields(h3.Descriptive(j.Prompt)), " ")))
 	j.Title = string(title[:min(160, len(title))])
 	return j, err
 }

@@ -32,15 +32,17 @@ var (
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.
 type inputs struct {
-	Project    string   `json:"project,omitempty"`
-	Likes      []string `json:"likes,omitempty"`
-	Styles     string   `json:"styles,omitempty"`
-	Sides      []side   `json:"sides,omitempty"`
-	Prompts    []string `json:"prompts,omitempty"`
-	Model      string   `json:"model,omitempty"`
-	References []int64  `json:"referenceIds,omitempty"`
-	Steered    int64    `json:"steeredBy,omitempty"`
-	SourceID   int64    `json:"sourceMedia,omitempty"`
+	Project string   `json:"project,omitempty"`
+	Likes   []string `json:"likes,omitempty"`
+	Styles  string   `json:"styles,omitempty"`
+	Sides   []side   `json:"sides,omitempty"`
+	Prompts []string `json:"prompts,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	// Title names what a written idea shows, in a few words.
+	Title      string  `json:"title,omitempty"`
+	References []int64 `json:"referenceIds,omitempty"`
+	Steered    int64   `json:"steeredBy,omitempty"`
+	SourceID   int64   `json:"sourceMedia,omitempty"`
 	// Params are request settings every member keeps, such as a source's LoRAs and size.
 	Params map[string]any `json:"params,omitempty"`
 	Series string         `json:"series,omitempty"`
