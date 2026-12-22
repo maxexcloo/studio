@@ -103,15 +103,17 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   );
 });
 
-test("Discover adds More Like This Run, which a tile's menu leaves out", async ({
+test("The viewer's More menu lists More Like This and Similar as rows of their own", async ({
   page,
   request,
 }) => {
   await viewNew(page, request);
-  await viewerAction(page, "Discover");
-  await expect(
-    page.getByRole("menuitem", { name: "More Like This Run", exact: true }),
-  ).toBeVisible();
+  await viewerAction(page, "More");
+  await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Similar", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "More Like This Run", exact: true })).toHaveCount(
+    0,
+  );
 });
 
 test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {

@@ -43,7 +43,8 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
     )
     .toContain("— Add to Collection Chat About This More Like This Similar —");
   if (isPhone(page)) return;
-  await page.setViewportSize({ width: 1280, height: 800 });
+  // Revoke Links always shows, greyed until the item has a link, so the menu needs a little more height.
+  await page.setViewportSize({ width: 1280, height: 860 });
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
@@ -240,7 +241,7 @@ test("Opening a menu closes the one already open", async ({ page }) => {
   await expect(tileRow).toBeHidden();
 });
 
-test("A tile's menu shows key letters only with a keyboard, and Revoke Links once it has a link", async ({
+test("A tile's menu shows key letters only with a keyboard, and Revoke Links greyed until it has a link", async ({
   page,
   request,
 }) => {
@@ -262,7 +263,7 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links onc
   await expect(like).toHaveText(isPhone(page) ? "Like" : "LikeF");
   await close();
   await copyMenu();
-  await expect(revoke).toHaveCount(0);
+  await expect(revoke).toBeDisabled();
   await close();
   await request.post(`/api/plugins/shares/media/${made}`);
   await page.reload();
@@ -271,5 +272,5 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links onc
   await revoke.click();
   await close();
   await copyMenu();
-  await expect(revoke).toHaveCount(0);
+  await expect(revoke).toBeDisabled();
 });

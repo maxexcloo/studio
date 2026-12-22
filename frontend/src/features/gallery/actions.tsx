@@ -2,7 +2,6 @@ import { useNavigate } from "@solidjs/router";
 import {
   Check,
   Clapperboard,
-  Compass,
   Download,
   Flag,
   FolderPlus,
@@ -71,7 +70,6 @@ export function useItemActions(options: Options = {}) {
 
   const every = (m: StoreMedia): ItemAction[] => {
     const share = shareOne(m);
-    // Revoke Links is destructive, so it leaves the copies for Delete's group.
     const { copies, revoke } = copy(m);
     const accept = options.accept?.(m);
     return divide([
@@ -169,15 +167,8 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
-      {
-        id: "discover",
-        group: "discover",
-        label: "Discover",
-        icon: icon(Compass),
-        get items() {
-          return menus.discover(m);
-        },
-      },
+      // Discover's rows sit in the item's menus themselves; `all` puts them in this place.
+      { id: "discover", group: "discover", label: "Discover" },
       ...copies.map((c) => ({ ...c, group: "share" as const })),
       {
         id: "download",
@@ -205,6 +196,7 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
+      ...(revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",
         group: "record",
@@ -228,22 +220,25 @@ export function useItemActions(options: Options = {}) {
         hint: options.keys === "viewer" ? keyHint("Delete") : undefined,
         onSelect: () => remove(m),
       },
-      ...(revoke ? [{ ...revoke, group: "delete" as const }] : []),
     ]);
   };
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
   // Audio keeps Recreate; a clip already at the largest size every upscaler makes has no Upscale.
   const all = (m: StoreMedia) =>
-    m.kind === "audio"
-      ? divide(every(m).filter((a) => !PICTURE_ONLY.includes(a.id)))
-      : menus.upscale.available(m)
-        ? every(m)
-        : divide(every(m).filter((a) => a.id !== "upscale"));
+    divide(
+      every(m).flatMap((a): ItemAction[] =>
+        (m.kind === "audio" && PICTURE_ONLY.includes(a.id)) ||
+        (a.id === "upscale" && !menus.upscale.available(m))
+          ? []
+          : a.id === "discover"
+            ? menus.discover(m).map((d) => ({ ...d, id: d.label, group: "discover" }))
+            : [a],
+      ),
+    );
 
-  /** The context menu's rows: every action, with Discover's options in its place. */
-  const context = (m: StoreMedia): MenuItem[] =>
-    all(m).flatMap((a): MenuItem[] => (a.id === "discover" ? menus.discover(m, false) : [a]));
+  /** The context menu's rows: every action. */
+  const context = (m: StoreMedia): MenuItem[] => all(m);
 
   return {
     menus,
