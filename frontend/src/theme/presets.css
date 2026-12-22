@@ -2,7 +2,7 @@
  * Presets: each gives its page, ink, muted text, status, brand and media colours in light and dark;
  * the surfaces between page and ink are mixed from them below, so every theme steps the same way in
  * its own hue. Studio is also the root's, so a preset Studio doesn't know paints as Studio. Its brand
- * fills primary buttons, Generate, stars and progress.
+ * fills primary buttons, Generate, Likes and progress.
  */
 :root,
 [data-preset="studio"] {

@@ -8,10 +8,10 @@ import { previewed, propose, setBusy, stoppable } from "./proposal";
 const OFF = "off";
 /** The levels, lightest first; any other Improve Prompt template also works as one. */
 export const LEVELS = [
-  { id: OFF, name: "Off", hint: "Send as typed." },
-  { id: "improve:tidy", name: "Tidy", hint: "Clean up wording, add nothing." },
-  { id: "improve:enhance", name: "Enhance", hint: "Make what's there specific." },
-  { id: "improve:creative", name: "Creative", hint: "Build a vivid scene." },
+  { id: OFF, name: "Off", hint: "Sends as typed." },
+  { id: "improve:tidy", name: "Tidy", hint: "Cleans up wording, adds nothing." },
+  { id: "improve:enhance", name: "Enhance", hint: "Makes what's there specific." },
+  { id: "improve:creative", name: "Creative", hint: "Builds a vivid scene." },
 ];
 
 /** The account's default level, its other Improve Prompt templates and the draft's level. */

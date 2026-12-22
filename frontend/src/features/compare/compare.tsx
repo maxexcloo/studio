@@ -125,7 +125,7 @@ function Workspace(props: { id: number; back: () => void }) {
           action:
             m.kind === "image"
               ? { label: "Continue in Iterate", onClick: () => continueIn("iterate", m) }
-              : { label: "Open in Composer", onClick: () => continueIn("create", m) },
+              : { label: "Recreate in Composer", onClick: () => continueIn("create", m) },
         }),
       noop,
     );

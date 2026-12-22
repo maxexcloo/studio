@@ -88,7 +88,7 @@ export default function Workers() {
           {(m) => (
             <Row
               label={modelName(models.data, m().model)}
-              hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}`}
+              hint={`Paused after ${m().failures} failures in a row until ${timeLabel(m().until)}.`}
             >
               <Button size="sm" variant="secondary" onClick={() => resume.mutate(m().model)}>
                 Resume
