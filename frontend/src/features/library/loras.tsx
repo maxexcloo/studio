@@ -8,6 +8,7 @@ import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName, collate } from "../../lib/sort";
+import { useCivitaiInstall } from "../../queries/browse";
 import { useCheckUpdates, useLibraryItems } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -18,7 +19,9 @@ import { FilterFacets, FilterPopup, RATING_OPTIONS, RATINGS } from "../../ui/fil
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { toast } from "../../ui/toast";
 import { Toolbar } from "../../ui/toolbar";
+import { useInstalls } from "../browse/civitai-actions";
 import { useBrowseItems } from "../browse/entries";
 import { openEditor } from "./editor";
 import { ROLES } from "./fields";
@@ -57,6 +60,8 @@ export function Loras() {
   const ratings = useLoraRatings();
   const me = useMe();
   const check = useCheckUpdates();
+  const install = useCivitaiInstall();
+  const installs = useInstalls();
   const menu = useRecordMenu();
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
@@ -126,6 +131,21 @@ export function Loras() {
                 label: "Copy Trigger Words",
                 icon: <Icon of={Copy} />,
                 onSelect: () => void copy(dataOf(l).triggers!.join(", ")),
+              },
+            ]
+          : []),
+        // The version the last check found: the record's own while it isn't installed, else a newer one.
+        ...(installs() && l.latest && (l.outdated || !l.installed)
+          ? [
+              {
+                label: l.outdated ? "Update" : "Install",
+                hint: l.outdated ? l.latest.name : undefined,
+                icon: <Icon of={Download} />,
+                onSelect: () =>
+                  void install.mutate(l.latest!.versionId).then(
+                    () => toast(`Downloading ${l.name}; Files shows its progress.`),
+                    () => {},
+                  ),
               },
             ]
           : []),
