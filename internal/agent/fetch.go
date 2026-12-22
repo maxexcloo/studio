@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -68,6 +70,47 @@ func headerSHA256(value string) string {
 	return ""
 }
 
+// tempName is where a file's download is kept until it is whole.
+func tempName(name string) string {
+	return path.Join(path.Dir(name), "."+path.Base(name)+tempSuffix)
+}
+
+// checkRedirect keeps a download on HTTPS through its redirects.
+func checkRedirect(next *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("too many redirects")
+	}
+	if next.URL.Scheme != "https" && next.URL.Scheme != via[0].URL.Scheme {
+		return errors.New("the source redirected away from HTTPS")
+	}
+	return nil
+}
+
+// sourceName asks a source what it calls the file a link downloads, or "": a Civitai download
+// link names a version, and the file's name comes with its bytes.
+func sourceName(ctx context.Context, source Source, link string) string {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return ""
+	}
+	if source.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+source.Token)
+	}
+	req.Header.Set("Range", "bytes=0-0")
+	res, err := (&http.Client{Transport: transport, CheckRedirect: checkRedirect}).Do(req)
+	if err != nil {
+		return ""
+	}
+	res.Body.Close()
+	_, params, _ := mime.ParseMediaType(res.Header.Get("Content-Disposition"))
+	if params["filename"] == "" {
+		return ""
+	}
+	return path.Base(params["filename"])
+}
+
 // fetch streams the file into a temp file beside its target, checks it and renames it into place.
 // A temp file left by an interrupted attempt is resumed with a Range request when the result can
 // still be checked against a checksum.
@@ -78,7 +121,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 			return errors.New("could not create the folder")
 		}
 	}
-	temp := path.Join(path.Dir(d.Name), "."+path.Base(d.Name)+tempSuffix)
+	temp := tempName(d.Name)
 	file, err := root.OpenFile(temp, os.O_RDWR|os.O_CREATE, 0o644)
 	if err != nil {
 		return errors.New("could not create the file")
@@ -121,11 +164,8 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	// Hugging Face answers LFS files with a redirect that names the file's SHA-256 and size.
 	var linked http.Header
 	client := &http.Client{Transport: transport, CheckRedirect: func(next *http.Request, via []*http.Request) error {
-		if len(via) >= 10 {
-			return errors.New("too many redirects")
-		}
-		if next.URL.Scheme != "https" && next.URL.Scheme != via[0].URL.Scheme {
-			return errors.New("the source redirected away from HTTPS")
+		if err := checkRedirect(next, via); err != nil {
+			return err
 		}
 		if linked == nil && next.Response != nil && next.Response.Header.Get("X-Linked-Etag") != "" {
 			linked = next.Response.Header
@@ -134,7 +174,7 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	}}
 	res, err := client.Do(req)
 	if err != nil {
-		keep = s.ctx.Err() != nil || ctx.Err() == nil
+		keep = s.ctx.Err() != nil || ctx.Err() == nil || resumable
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
@@ -188,6 +228,11 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	if total > s.cfg.MaxBytes {
 		return fmt.Errorf("the file is larger than the %d-byte limit", s.cfg.MaxBytes)
 	}
+	if free, _, _, ok := usage(s.cfg.Directories[d.Directory]); ok && total-offset > free {
+		const gb = 1 << 30
+		return fmt.Errorf("not enough space: needs %.1f GB, %.1f GB free",
+			float64(total-offset)/gb, float64(free)/gb)
+	}
 	s.update(d, func(x *Download) {
 		x.Total = max(total, 0)
 	})
@@ -200,9 +245,11 @@ func (s *Server) fetch(ctx context.Context, d *download) (err error) {
 	progress.publish()
 	switch {
 	case ctx.Err() != nil:
-		// A user's cancel drops the partial file; a stall or shutdown keeps it.
-		keep = s.ctx.Err() != nil || errors.Is(context.Cause(ctx), errStalled)
+		// A stop, stall or shutdown keeps the partial file when a later attempt can resume it.
+		keep = s.ctx.Err() != nil || errors.Is(context.Cause(ctx), errStalled) || resumable
 		return context.Cause(ctx)
+	case errors.Is(err, syscall.ENOSPC):
+		return errors.New("the disk is full")
 	case err != nil:
 		keep = true
 		return errors.New("the download was interrupted")

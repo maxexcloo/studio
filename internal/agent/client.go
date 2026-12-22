@@ -29,7 +29,8 @@ const (
 type Request struct {
 	URL       string `json:"url"`
 	Directory string `json:"directory"`
-	Name      string `json:"name"`
+	// Name may be empty for the agent to ask the source what the file is called.
+	Name string `json:"name"`
 	// SHA256 is the checksum the source publishes, when the caller knows it.
 	SHA256 string `json:"sha256,omitempty"`
 	// Metadata is a LoRA's facts, written beside it as JSON once it lands.
@@ -165,7 +166,7 @@ func (c *Client) Start(ctx context.Context, r Request) (Download, error) {
 	return d, c.do(ctx, http.MethodPost, "/v1/downloads", r, &d)
 }
 
-// Cancel stops a download in flight, or forgets a finished one.
+// Cancel stops a download in flight, or forgets a finished one and the partial file it kept.
 func (c *Client) Cancel(ctx context.Context, id string) (Download, error) {
 	var d Download
 	return d, c.do(ctx, http.MethodDelete, "/v1/downloads/"+url.PathEscape(id), nil, &d)

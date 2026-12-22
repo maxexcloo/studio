@@ -148,7 +148,8 @@ func (l library) addFile(w http.ResponseWriter, r *http.Request, a store.Account
 	if link.Host == "huggingface.co" {
 		link.Path = strings.Replace(link.Path, "/blob/", "/resolve/", 1)
 	}
-	if form.Name == "" {
+	// A link that doesn't end in a file's name, such as Civitai's, leaves the agent to ask its source.
+	if form.Name == "" && path.Ext(link.Path) != "" {
 		form.Name = path.Base(link.Path)
 	}
 	d, err := l.download(r.Context(), agent.Request{URL: link.String(), Directory: form.Directory, Name: form.Name, SHA256: form.SHA256})
