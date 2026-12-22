@@ -252,7 +252,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
-		Settings: settings, Agent: services.Agent != nil, Benchmarks: benchmarks,
+		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
 	})
 	if described != nil {
 		tasks.Go("describe", func() { described.Run(ctx) })

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/frontend"
+	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/benchmark"
 	"github.com/maxexcloo/studio/internal/events"
@@ -38,8 +39,8 @@ type API struct {
 	Assistant *radiance.Assistant
 	PublicURL string
 	Plugins   map[string]plugin.Contribution
-	// Agent reports that Studio has studio-agent, beside Radiance or in-process.
-	Agent bool
+	// Agent is studio-agent, beside Radiance or in-process; nil where Studio has none.
+	Agent *agent.Client
 	// Settings is nil where Studio runs without studio.yaml, as in tests.
 	Settings *Settings
 	Version  string

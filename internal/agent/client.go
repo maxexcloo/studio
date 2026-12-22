@@ -167,6 +167,12 @@ func (c *Client) List(ctx context.Context) (Listing, error) {
 	return listing, c.do(ctx, http.MethodGet, "/v1/files", nil, &listing)
 }
 
+// Folders is where the agent keeps Radiance's files, by the name of Studio's setting for each.
+func (c *Client) Folders(ctx context.Context) (map[string]string, error) {
+	var folders map[string]string
+	return folders, c.do(ctx, http.MethodGet, "/v1/folders", nil, &folders)
+}
+
 func (c *Client) Start(ctx context.Context, r Request) (Download, error) {
 	var d Download
 	return d, c.do(ctx, http.MethodPost, "/v1/downloads", r, &d)

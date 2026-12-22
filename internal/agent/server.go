@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /v1/files", s.list)
+	mux.HandleFunc("GET /v1/folders", s.folders)
 	mux.HandleFunc("DELETE /v1/files/{directory}/{name...}", s.remove)
 	mux.HandleFunc("PATCH /v1/files/{directory}/{name...}", s.rename)
 	mux.HandleFunc("PUT /v1/files/{directory}/{name...}", s.upload)
@@ -232,6 +233,12 @@ func checkListed(directory, name string) error {
 
 func (s *Server) path(directory, name string) string {
 	return filepath.Join(s.cfg.Directories[directory], filepath.FromSlash(name))
+}
+
+// folders answers where the agent keeps Radiance's files, by the name of Studio's setting for each.
+func (s *Server) folders(w http.ResponseWriter, _ *http.Request) {
+	reply(w, http.StatusOK, map[string]string{"lora-dir": s.cfg.Directories["loras"],
+		"model-dir": s.cfg.Directories["models"], "radiance-config": s.cfg.Fleet})
 }
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
