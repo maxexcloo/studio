@@ -223,6 +223,16 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
     setTyped({ ...typed(), ...next });
     const size = customSize(Number(both.w), Number(both.h), props.caps);
     if (size) updateDraft({ size });
+    return size;
+  };
+  // Up and Down step a side by the model's multiple, four of them with Shift.
+  const step = (side: "w" | "h", e: KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const m = props.caps.sizeMultiple ?? 16,
+      by = (e.key === "ArrowUp" ? m : -m) * (e.shiftKey ? 4 : 1),
+      next = Math.max(m, Math.round(Number(now()[side]) / m) * m + by);
+    if (type({ [side]: String(next) })) setTyped({});
   };
   return (
     <div class="space-y-2">
@@ -234,6 +244,7 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
               value={now()[side]}
               onChange={(v) => type({ [side]: v.replace(/\D/g, "") })}
               onBlur={() => setTyped({})}
+              onKeyDown={(e) => step(side, e)}
               inputmode="numeric"
               placeholder="1024"
             />
