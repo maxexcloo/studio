@@ -48,7 +48,7 @@ export function Notes(props: { notes: TasteNote[] }) {
                 </Button>
               )}
               items={[
-                { label: "Edit…", onSelect: () => write(note) },
+                { label: "Edit", onSelect: () => write(note) },
                 { label: "Remove", divider: true, onSelect: () => remove.mutate(note.id) },
               ]}
             />

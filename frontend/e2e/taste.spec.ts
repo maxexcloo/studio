@@ -14,7 +14,7 @@ test("Taste adds, edits and removes a note @shared", async ({ page }) => {
 
   const edited = `${text}, quiet laundromat`;
   await page.getByRole("button", { name: `More for ${text}`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Edit…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Note", exact: true });
   await edit.getByRole("textbox", { name: "Note", exact: true }).fill(edited);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
