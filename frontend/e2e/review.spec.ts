@@ -21,7 +21,8 @@ test("Review deals unrated results to like, dislike, skip and undo @shared", asy
   await field.press("Enter");
   await field.blur();
   const left = viewButton(page);
-  await expect(left).toContainText("3 Left");
+  // The whole count: the unsearched deck may hold 13 or 203, and a key then judges its top card.
+  await expect(left).toHaveText(/\D3 Left$/);
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   // Desktop judges by key, phones by the deck's buttons.
   const judge = async (name: string, key: string) =>
