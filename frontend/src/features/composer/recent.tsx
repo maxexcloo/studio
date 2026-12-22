@@ -1,6 +1,7 @@
 import { History, Pin, X } from "lucide";
-import { For, Loading, Show, untrack } from "solid-js";
+import { createEffect, For, Loading, Show, untrack } from "solid-js";
 
+import { ago } from "../../lib/format";
 import { createSearch } from "../../lib/search";
 import { ready } from "../../queries/client";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
@@ -10,7 +11,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Choice, PickerChip } from "../../ui/picker-chip";
-import { pickerKeys } from "../../ui/picker-keys";
+import { highlight, options, pickerKeys } from "../../ui/picker-keys";
 import { SearchField } from "../../ui/text-field";
 import { composer, draft, shelf, swapDraft, updateDraft } from "./draft";
 import { propose } from "./proposal";
@@ -31,6 +32,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
       size="md"
       ghost
       tall
+      mark={field() === "prompt" ? "recent" : undefined}
       footer={
         <DialogFooter
           leading={
@@ -62,8 +64,41 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
   );
 }
 
+let onNewest = false;
+/** ↑ in the empty prompt opens Recent on its newest prompt, so ↑ then Enter loads the last one; true when it did. */
+export function recentKey(e: KeyboardEvent, prompt: HTMLTextAreaElement, form: HTMLElement) {
+  if (e.key !== "ArrowUp" || e.target !== prompt || prompt.value) return false;
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.isComposing) return false;
+  const chip = form.querySelector<HTMLElement>('[data-chip="recent"]');
+  if (!chip) return false;
+  e.preventDefault();
+  onNewest = true;
+  chip.click();
+  return true;
+}
+
+/** A prompt with each run of the search's text marked, matched as the server matches it. */
+function Marked(props: { text: string; q: string }) {
+  const parts = () =>
+    props.q
+      ? props.text.split(new RegExp(`(${props.q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"))
+      : [props.text];
+  return (
+    <For each={parts()} keyed={false}>
+      {(part, i) => (
+        <Show when={i % 2} fallback={part()}>
+          <mark class="rounded-xs bg-accent-soft text-accent-soft-foreground">{part()}</mark>
+        </Show>
+      )}
+    </For>
+  );
+}
+
 /** The popup's search and prompts; its search starts empty each time it opens. */
 function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
+  let root!: HTMLDivElement;
+  const newest = onNewest;
+  onNewest = false;
   const [typed, q, setQ] = createSearch();
   // A popup lists one field for as long as it is open.
   const recent = useRecent(
@@ -81,8 +116,36 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
     props.field === "prompt"
       ? shelf[composer.kind].filter((d) => d.prompt.toLowerCase().includes(q().toLowerCase()))
       : [];
+  const highlighted = () =>
+    (recent.data ?? [])[
+      options(root).findIndex((o) => o.hasAttribute("data-highlighted")) - earlier().length
+    ];
+  // Pinned prompts list first, so the newest is found by its time.
+  createEffect(
+    () => newest && recent.data,
+    (list) => {
+      if (!list || !list.length || typed()) return;
+      const at = list.reduce((best, p, i) => (p.updatedAt > list[best]!.updatedAt ? i : best), 0);
+      requestAnimationFrame(() => highlight(options(root), earlier().length + at));
+    },
+  );
   return (
-    <div class="flex flex-1 flex-col space-y-2" {...pickerKeys}>
+    <div
+      ref={root}
+      class="flex flex-1 flex-col space-y-2"
+      onInput={pickerKeys.onInput}
+      onKeyDown={(e) => {
+        const pins = (e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "s",
+          forgets = e.shiftKey && e.key === "Delete";
+        if (!(pins || forgets) || !(e.target instanceof HTMLInputElement))
+          return pickerKeys.onKeyDown(e);
+        // Kept from the composer's own Cmd or Ctrl+S, which pins the prompt being written.
+        e.stopPropagation();
+        e.preventDefault();
+        const p = highlighted();
+        if (p) (pins ? pin : forget).mutate(p);
+      }}
+    >
       <SearchField label="Search Recent Prompts" value={typed()} onChange={setQ} />
       <Show when={earlier().length}>
         <h3 class="text-xs text-muted">Earlier Drafts</h3>
@@ -127,14 +190,14 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
                     props.close();
                   }}
                 >
-                  <span class="line-clamp-3 break-words">{p.prompt}</span>
-                  <Show when={p.pinned || p.uses > 1}>
-                    <span class="block text-xs text-muted tabular-nums">
-                      {[p.pinned && "Pinned", p.uses > 1 && `×${p.uses}`]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </Show>
+                  <span class="line-clamp-3 break-words">
+                    <Marked text={p.prompt} q={q()} />
+                  </span>
+                  <span class="block text-xs text-muted tabular-nums">
+                    {[p.pinned && "Pinned", p.uses > 1 && `×${p.uses}`, ago(p.updatedAt)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </Choice>
                 <Button
                   size="sm"

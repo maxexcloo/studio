@@ -36,3 +36,25 @@ test("Recent swaps a replaced draft back in from Earlier Drafts @shared", async 
   await expect(earlier.getByText(made, { exact: true })).toBeVisible();
   await expect(earlier.getByText(typed, { exact: true })).toBeHidden();
 });
+
+test("Up in an empty prompt opens Recent on the newest prompt and Enter loads it @shared", async ({
+  page,
+}) => {
+  const record = { field: "prompt", kind: "image", model: "", uses: 1 };
+  await page.route(/\/api\/prompts\?/, (route) =>
+    route.fulfill({
+      json: [
+        { ...record, id: 1, prompt: "A pinned kestrel", pinned: true, updatedAt: 1 },
+        { ...record, id: 2, prompt: "A newest wren", pinned: false, updatedAt: Date.now() },
+      ],
+    }),
+  );
+  await open(page, "/create");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("");
+  await page.keyboard.press("ArrowUp");
+  const recent = page.getByRole("dialog", { name: "Recent", exact: true });
+  await expect(recent.locator("[data-highlighted]")).toContainText("A newest wren");
+  await page.keyboard.press("Enter");
+  await expect(prompt).toHaveValue("A newest wren");
+});

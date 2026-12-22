@@ -17,7 +17,7 @@ import {
   sendKey,
   useEnterSends,
 } from "./prompt-tools";
-import { RecentChip } from "./recent";
+import { recentKey, RecentChip } from "./recent";
 import { usePromptText } from "./submit";
 
 type PanelComponent = Component<{
@@ -60,7 +60,9 @@ export function ComposerDrawer(props: {
       <form
         aria-label="Composer"
         onSubmit={(e) => e.preventDefault()}
-        onKeyDown={(e) => sendKey(e, e.currentTarget, enter())}
+        onKeyDown={(e) =>
+          sendKey(e, e.currentTarget, enter()) || recentKey(e, prompt, e.currentTarget)
+        }
         class={["flex flex-col gap-1", { "h-full": typing() }]}
       >
         <EditStatus class="pb-1" />
