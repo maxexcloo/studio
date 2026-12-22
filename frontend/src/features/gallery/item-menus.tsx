@@ -189,20 +189,6 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
               },
               (generationModel) => more.mutate({ id: m.id, model: writer()!, generationModel }),
             ),
-            ...(m.setId
-              ? [
-                  rerun(
-                    m,
-                    {
-                      label: "More Like This Run",
-                      icon: <Icon of={Sparkles} />,
-                      disabled: !m.prompt || !writer(),
-                    },
-                    (generationModel) =>
-                      more.mutate({ id: m.id, model: writer()!, generationModel, scope: "set" }),
-                  ),
-                ]
-              : []),
           ]
         : []),
       {
