@@ -111,7 +111,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
         .map((x) => ({
           ...viewRow(x),
           divider: true,
-          description: "Deals your unrated results one at a time.",
+          description: "Rates one at a time.",
         })),
       ...rest(),
     ];
