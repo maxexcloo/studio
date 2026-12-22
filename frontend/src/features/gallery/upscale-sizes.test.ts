@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { QueueUpscaleEngine } from "../../api/types.gen";
-import { resultSize, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
+import { imageSizes, resultSize, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
 
 const engine = (maxVideoSide: number, videoMultiple: number): QueueUpscaleEngine => ({
   id: "seedvr2",
@@ -49,4 +49,23 @@ test("an image's upscale size keeps its aspect ratio, and sizes read back from t
   });
   for (const key of ["2x", "4x", "2048", "largest"]) expect(sizeKey(sizeOf(key))).toBe(key);
   expect(sizeOf(undefined)).toEqual({ scale: 2 });
+});
+
+test("an image is offered only the sizes its upscaler's scales reach", () => {
+  const image = { width: 1024, height: 1024 };
+  // 2× restores at 2×, which a 4×-only upscaler doesn't run; To 4K restores at 4×.
+  expect(imageSizes(image, { ...engine(0, 0), scales: [4] })).toEqual([
+    { scale: 4 },
+    { target: 4096 },
+  ]);
+  expect(imageSizes(image, engine(0, 0))).toEqual([
+    { scale: 2 },
+    { scale: 4 },
+    { target: 2048 },
+    { target: 4096 },
+  ]);
+  // A long side the image already reaches isn't offered.
+  expect(imageSizes({ width: 2048, height: 1024 }, engine(0, 0))).not.toContainEqual({
+    target: 2048,
+  });
 });

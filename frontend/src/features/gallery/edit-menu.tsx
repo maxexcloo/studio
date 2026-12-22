@@ -70,7 +70,11 @@ export function useEditMenu(ctx: {
     {
       label: "Save Frame as Image",
       icon: icon(ImageDown),
-      onSelect: () => saveFrame.mutate({ id: m.id, at: ctx.options.frameAt?.() ?? 0 }).catch(noop),
+      // Outside the viewer no frame is showing, so the clip's last one is saved.
+      onSelect: () =>
+        saveFrame
+          .mutate({ id: m.id, at: ctx.options.frameAt?.() ?? Math.max(0, m.duration - 0.01) })
+          .catch(noop),
     },
   ];
   return (m: StoreMedia, suggest = true): MenuItem[] => {

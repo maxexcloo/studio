@@ -23,7 +23,7 @@ import { askMask } from "../composer/mask-ask";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu } from "./edit-menu";
-import { useItemChoices, type Options, type useItemJobs } from "./item-jobs";
+import { useItemChoices, whileWriting, type Options, type useItemJobs } from "./item-jobs";
 import { useRecreateMenu } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { GALLERIES, showSimilar, type Kind } from "./state";
@@ -74,7 +74,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     }
     const context = contextOf(m);
     if (!review.first() && m.kind === "image")
-      return void queueChange(m, ask, model, choices.count(), context);
+      return void whileWriting(
+        m.id,
+        "recreate",
+        queueChange(m, ask, model, choices.count(), context),
+      );
     reviewPrompt({
       kind: m.kind,
       write: () => proposeChange(m, ask, model, context),
@@ -93,8 +97,10 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           proposeChange(m, ask, model, contextOf(m), { generationModel: choices.editModel() }),
         run: (prompt) => edit(m, prompt),
       });
-    void api
-      .request("POST /api/plugins/chat/edit", {
+    void whileWriting(
+      m.id,
+      "edit",
+      api.request("POST /api/plugins/chat/edit", {
         body: {
           ...ask,
           context: contextOf(m),
@@ -103,11 +109,11 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           model,
           generationModel: choices.editModel(),
         },
-      })
-      .then(
-        (r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]),
-        (e: Error) => void toast.error(e.message),
-      );
+      }),
+    ).then(
+      (r) => r.jobs?.[0] && options.onJob?.(r.jobs[0]),
+      (e: Error) => void toast.error(e.message),
+    );
   };
   const animating = useAnimateRun(jobs);
   const suggestions = useSuggestions((mode, m, request) =>

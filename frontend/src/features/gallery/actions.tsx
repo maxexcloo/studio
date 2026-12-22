@@ -27,7 +27,7 @@ import { chatAbout } from "../chat/links";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
-import { noop, useItemJobs, writingMotion, type Options } from "./item-jobs";
+import { noop, useItemJobs, writingLabel, type Options } from "./item-jobs";
 import { useCollectionItems } from "./selection-menus";
 import { copyActions, download, downloadGif, makingGif, shareOne } from "./share";
 
@@ -73,8 +73,8 @@ export function useItemActions(options: Options = {}) {
         id: "animate",
         group: "create",
         // Writing the motion takes a while before its job shows, so Animate names it meanwhile.
-        label: writingMotion().has(m.id) ? "Writing Motion…" : "Animate",
-        icon: writingMotion().has(m.id) ? <Spinner /> : icon(Clapperboard),
+        label: writingLabel("animate", m.id) ?? "Animate",
+        icon: writingLabel("animate", m.id) ? <Spinner /> : icon(Clapperboard),
         get items() {
           return menus.animate(m);
         },
@@ -83,8 +83,8 @@ export function useItemActions(options: Options = {}) {
       {
         id: "edit",
         group: "create",
-        label: "Edit",
-        icon: icon(Pencil),
+        label: writingLabel("edit", m.id) ?? "Edit",
+        icon: writingLabel("edit", m.id) ? <Spinner /> : icon(Pencil),
         get items() {
           return menus.edit(m);
         },
@@ -93,8 +93,8 @@ export function useItemActions(options: Options = {}) {
       {
         id: "recreate",
         group: "create",
-        label: "Recreate",
-        icon: icon(RefreshCw),
+        label: writingLabel("recreate", m.id) ?? "Recreate",
+        icon: writingLabel("recreate", m.id) ? <Spinner /> : icon(RefreshCw),
         get items() {
           return menus.recreate(m);
         },

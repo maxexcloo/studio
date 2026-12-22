@@ -1,5 +1,5 @@
 // Copy, Download and Share: copies, links to a public page, files and the native share sheet.
-import { FileText, Link, Link2Off, Share, TextQuote } from "lucide";
+import { FileText, Image, Link, Link2Off, Share, TextQuote } from "lucide";
 import { createSignal } from "solid-js";
 
 import { api } from "../../api/client";
@@ -24,13 +24,17 @@ export function save(url: string, name: string) {
 /** An item's download is its upscale when it has one. */
 const fileOf = (m: StoreMedia) => fileUrl(shown(m));
 // A list's copy of an item lacks the name its original came with until the item's own read lands.
-export const download = async (m: StoreMedia) =>
-  save(
-    fileOf(m),
+// An upscale keeps that name with its own type: a PNG, or an MP4 of a clip.
+async function nameOf(m: StoreMedia) {
+  const name =
     m.fileName ||
-      (await fetchDetail(m.id).catch(() => undefined))?.fileName ||
-      `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`,
-  );
+    (await fetchDetail(m.id).catch(() => undefined))?.fileName ||
+    `${m.title}.${m.kind === "video" ? "mp4" : "webp"}`;
+  return shown(m).id === m.id
+    ? name
+    : name.replace(/\.\w+$/, "") + (m.kind === "video" ? ".mp4" : ".png");
+}
+export const download = async (m: StoreMedia) => save(fileOf(m), await nameOf(m));
 
 /** One item downloads as itself; several, as ZIPs of up to 100 that Studio streams, upscales in place. */
 export function downloadAll(list: StoreMedia[]) {
@@ -88,9 +92,9 @@ const files = new Map<number, Promise<File>>();
 function prepare(m: StoreMedia) {
   let file = files.get(m.id);
   if (!file) {
-    file = fetch(fileOf(m))
-      .then((r) => r.blob())
-      .then((blob) => new File([blob], m.fileName || m.title, { type: m.mime }));
+    file = Promise.all([fetch(fileOf(m)).then((r) => r.blob()), nameOf(m)]).then(
+      ([blob, name]) => new File([blob], name, { type: blob.type || m.mime }),
+    );
     file.catch(() => files.delete(m.id));
     files.set(m.id, file);
     // Only the latest few stay.
@@ -161,7 +165,17 @@ export function shareOne(m: StoreMedia) {
   return () => void shareFiles([m]);
 }
 
-/** Copy Details, Copy Link and Copy Prompt, then Revoke Links while the item has a link. */
+/** The picture as a PNG, which every browser's clipboard takes. */
+async function png(m: StoreMedia) {
+  const blob = await (await fetch(fileOf(m))).blob();
+  if (blob.type === "image/png") return blob;
+  const bitmap = await createImageBitmap(blob);
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  return canvas.convertToBlob({ type: "image/png" });
+}
+
+/** Copy Details, Copy Image, Copy Link and Copy Prompt, then Revoke Links while the item has a link. */
 export function copyActions() {
   const me = useMe();
   const models = useModels();
@@ -185,6 +199,20 @@ export function copyActions() {
               .then((d) => details({ ...m, ...d }, ready(models), isAdmin(me))),
           ),
       },
+      ...(m.kind === "image"
+        ? [
+            {
+              id: "copy-image",
+              label: "Copy Image",
+              icon: <Icon of={Image} />,
+              // The picture is handed over as a promise, as Safari takes a copy only within the tap.
+              onSelect: () =>
+                void navigator.clipboard
+                  .write([new ClipboardItem({ "image/png": png(m) })])
+                  .catch(() => toast.error("Couldn't copy the image.")),
+            },
+          ]
+        : []),
       ...(shares
         ? [
             {
