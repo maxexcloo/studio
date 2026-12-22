@@ -51,13 +51,6 @@ export const elapsed = (ms: number) =>
     : ms < 99_950
       ? `${(ms / 1000).toFixed(1)} s`
       : `${(ms / 60_000).toFixed(1)} min`;
-/** "2 h 5 min", "4 min" or "12 s". */
-export function hours(ms: number) {
-  const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
 export const bytes = (n: number) =>
   n < 1e6
     ? `${Math.round(n / 1e3)} KB`

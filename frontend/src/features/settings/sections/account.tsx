@@ -73,15 +73,15 @@ export default function Account() {
             disabled={!recent.data?.count}
             onClick={() =>
               confirmAction({
-                title: "Clear Recent Prompts",
-                action: "Clear All",
-                body: "Your recent prompts are cleared. Pinned ones stay.",
+                title: "Forget Recent Prompts",
+                action: "Forget",
+                body: "Your recent prompts are forgotten. Pinned ones stay.",
                 danger: true,
                 run: () => forget.mutate(),
               })
             }
           >
-            Clear All
+            Forget
           </Button>
         </Row>
         <Show when={!touchOnly}>

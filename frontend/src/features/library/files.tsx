@@ -208,7 +208,7 @@ export function Files() {
                         onSelect: () => setRenaming(f),
                       },
                       {
-                        label: "Verify",
+                        label: verifying(f) ? "Verifying" : "Verify",
                         icon: <Icon of={ShieldCheck} />,
                         disabled: verifying(f),
                         onSelect: () => check(f),

@@ -160,7 +160,7 @@ export function Side(props: {
                   {status() === "failed"
                     ? failure(v())
                     : status() === "cancelled"
-                      ? "Stopped"
+                      ? "Cancelled"
                       : "Cleared From Activity"}
                 </span>
                 <Show when={props.onRetry}>
