@@ -59,6 +59,13 @@ export const useLibraryItems = (kind: () => LibraryKind) => {
   );
   return list;
 };
+/** The IDs of a kind's records, as far as they have loaded. */
+export const loadedIds = (kind: LibraryKind) =>
+  new Set(
+    queryClient
+      .getQueryData(libraryQueries.items(kind).queryKey)
+      ?.pages.flatMap((page) => (page.items ?? []).map((e) => e.id)),
+  );
 /** A LoRA's title by its ID, or nothing for one the Library doesn't hold or while it loads. */
 export const useLoraTitles = () => {
   const entries = useLibraryItems(() => "loras");
