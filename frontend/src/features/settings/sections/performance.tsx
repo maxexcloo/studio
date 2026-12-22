@@ -2,7 +2,7 @@ import { X } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreBenchmark, StoreSuite } from "../../../api/types.gen";
-import { count } from "../../../lib/format";
+import { count, dateTime } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import {
   useBenchmarks,
@@ -15,15 +15,22 @@ import { modelName, useModels } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { Chip } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
+import { chooseMany } from "../../../ui/dialogs";
 import { Empty } from "../../../ui/empty";
-import { Group } from "../../../ui/group";
+import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { byFamily } from "../../../ui/menu-items";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
-import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
-import { averages, benchmarkResult, benchmarkScore, fleetTimes, traffic } from "./measures";
+import {
+  averages,
+  benchmarkResult,
+  benchmarkRun,
+  benchmarkScore,
+  fleetTimes,
+  traffic,
+} from "./measures";
 
 const KINDS: Record<string, string> = {
   audio: "Audio",
@@ -36,6 +43,7 @@ const KINDS: Record<string, string> = {
 };
 const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
+  media: "Smoke Test",
   mediabench: "MediaBench",
   qualitybench: "QualityBench",
 };
@@ -200,72 +208,70 @@ function Benchmarks() {
   );
 }
 
-/** Runs a benchmark installed beside Studio on one of Radiance's chat models, one at a time. */
+const STATUSES: Record<string, string> = {
+  failed: "Failed",
+  queued: "Queued",
+  running: "Running",
+  stopped: "Stopped",
+};
+
+/**
+ * Runs a benchmark installed beside Studio on Radiance's chat models, or Studio's own media test on
+ * its image and video models: several models run in turn, each a row with who asked and how it went.
+ */
 function RunBenchmark() {
   const benchmarks = useBenchmarks();
   const run = useRunBenchmark();
   const stop = useStopBenchmark();
   const models = useModels();
-  const chat = () =>
-    sortedBy(
-      (models.data ?? []).filter(
-        (m) => m.capabilities.kind === "chat" && !m.id.startsWith("cloud/"),
-      ),
-      (m) => m.name,
-    );
-  const [picked, setPicked] = createSignal("");
   const [quick, setQuick] = createSignal(true);
-  const model = () => picked() || chat()[0]?.id || "";
   const runner = () => benchmarks.data?.runner;
+  const installed = () => runner()?.installed ?? [];
+  const runs = () => runner()?.runs ?? [];
+  const choose = (suite: StoreSuite) =>
+    chooseMany({
+      title: "Choose Models",
+      action: "Run",
+      options: byFamily(
+        (models.data ?? [])
+          .filter(
+            (m) =>
+              !m.id.startsWith("cloud/") &&
+              (suite === "media"
+                ? m.capabilities.kind === "image" || m.capabilities.kind === "video"
+                : m.capabilities.kind === "chat"),
+          )
+          .map((m) => ({ ...m, family: m.familyName ?? "Other" })),
+        (m) => ({
+          label: m.name,
+          run: () => run.mutate({ model: m.id, quick: quick(), suite }),
+        }),
+      ),
+    });
   return (
-    <Show when={runner()?.installed?.length}>
-      <Group
-        title="Run Benchmark"
-        hint={runner()?.error && `The last run failed: ${runner()!.error}`}
-      >
-        <Show
-          when={runner()?.running}
-          fallback={
-            <>
-              <Row label="Model" stack>
-                <Select
-                  label="Model"
-                  value={model()}
-                  options={byFamily(
-                    chat().map((m) => ({ ...m, family: m.familyName ?? "Other" })),
-                    (m) => ({ value: m.id, label: m.name }),
-                  )}
-                  onChange={setPicked}
-                />
-              </Row>
-              <SwitchRow
-                label="Quick"
-                hint="Runs fewer tests; a full run can take hours."
-                checked={quick()}
-                onChange={setQuick}
-              />
-              <Row label="Benchmark" stack>
-                <For each={runner()?.installed ?? []}>
-                  {(suite) => (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={!model() || run.isPending}
-                      onClick={() => run.mutate({ model: model(), quick: quick(), suite })}
-                    >
-                      Run {SUITES[suite]}
-                    </Button>
-                  )}
-                </For>
-              </Row>
-            </>
-          }
-        >
-          {(running) => (
-            <Row
-              label={`Running ${SUITES[running().suite]}`}
-              hint={modelName(models.data, running().model)}
-            >
+    <Show when={installed().length}>
+      <Group title="Run Benchmark">
+        <Show when={installed().some((suite) => suite !== "media")}>
+          <SwitchRow
+            label="Quick"
+            hint="Runs fewer tests; a full run can take hours."
+            checked={quick()}
+            onChange={setQuick}
+          />
+        </Show>
+        <Row label="Benchmark" stack>
+          <For each={installed()}>
+            {(suite) => (
+              <Button size="sm" variant="secondary" onClick={() => choose(suite)}>
+                Run {SUITES[suite]}
+              </Button>
+            )}
+          </For>
+        </Row>
+        <Preview
+          items={runs()}
+          action={
+            <Show when={runs().some((r) => r.status === "queued" || r.status === "running")}>
               <Button
                 size="sm"
                 variant="secondary"
@@ -274,9 +280,20 @@ function RunBenchmark() {
               >
                 Stop
               </Button>
-            </Row>
+            </Show>
+          }
+        >
+          {(r) => (
+            <RecordRow
+              name={modelName(models.data, r.model)}
+              flags={[SUITES[r.suite], STATUSES[r.status]]}
+              meta={[r.requester, r.error || benchmarkRun(r), dateTime(r.at)]
+                .filter(Boolean)
+                .join(" · ")}
+              wrapMeta
+            />
           )}
-        </Show>
+        </Preview>
       </Group>
     </Show>
   );

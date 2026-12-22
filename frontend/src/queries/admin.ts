@@ -240,7 +240,10 @@ export const usePerformance = (days: () => number) =>
 export const useBenchmarks = () =>
   useQuery(() => ({
     ...settingsQueries.benchmarks(),
-    refetchInterval: (query) => (query.state.data?.runner.running ? 10_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.runner.runs?.some((r) => r.status === "queued" || r.status === "running")
+        ? 5_000
+        : false,
   }));
 const rereadBenchmarks = () => queryClient.invalidateQueries({ queryKey: settingsKeys.benchmarks });
 export const useRunBenchmark = () =>

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -249,7 +248,8 @@ func (a API) deleteBenchmark(w http.ResponseWriter, r *http.Request, session aut
 	}
 }
 
-// runBenchmark starts a suite against one of Radiance's chat models.
+// runBenchmark queues a suite against one of Radiance's chat models, or a media test against one of
+// its image or video models.
 func (a API) runBenchmark(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !administrator(w, session) {
 		return
@@ -267,14 +267,11 @@ func (a API) runBenchmark(w http.ResponseWriter, r *http.Request, session auth.S
 		plugin.Upstream(w, err)
 		return
 	}
-	if !slices.ContainsFunc(models, func(m radiance.Model) bool { return m.ID == form.Model && m.Capabilities.Chat }) {
-		plugin.Problem(w, http.StatusBadRequest, "Choose one of Radiance's chat models")
-		return
-	}
-	switch err := a.Benchmarks.Start(form); {
-	case errors.Is(err, benchmark.ErrRunning):
-		plugin.Problem(w, http.StatusConflict, "A benchmark is already running")
-	case err != nil:
+	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == form.Model })
+	switch media := form.Suite == store.SuiteMedia; {
+	case i < 0 || radiance.CloudModel(form.Model), media && !models[i].Capabilities.Image && !models[i].Capabilities.Video, !media && !models[i].Capabilities.Chat:
+		plugin.Problem(w, http.StatusBadRequest, "Choose one of Radiance's models this benchmark runs")
+	case a.Benchmarks.Start(form, session.Account.Name) != nil:
 		plugin.Problem(w, http.StatusConflict, "This benchmark isn't installed where Studio runs")
 	default:
 		plugin.JSON(w, http.StatusAccepted, a.Benchmarks.Status())

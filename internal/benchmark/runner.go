@@ -22,36 +22,38 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-var (
-	ErrNotInstalled = errors.New("this benchmark isn't installed where Studio runs")
-	ErrRunning      = errors.New("a benchmark is already running")
-)
+var ErrNotInstalled = errors.New("this benchmark isn't installed where Studio runs")
 
-// Runner runs one benchmark at a time against Radiance, with the tools' own commands or through
-// sidecars that run them.
+// Runner runs one benchmark at a time against Radiance, the rest waiting their turn, with the
+// tools' own commands, through sidecars that run them or, for a media test, by asking Radiance itself.
 type Runner struct {
 	db *store.Store
 	// ctx ends a run when Studio stops.
 	ctx      context.Context
 	endpoint string
 	key      string
-	// radiance pins the model under test and describes it; nil does neither.
+	// radiance pins the model under test, describes it and runs media tests; nil does none.
 	radiance *radiance.Client
 	commands map[store.Suite]string
 
-	wg     sync.WaitGroup
-	mu     sync.Mutex
-	status Status
-	cancel context.CancelFunc
+	wg sync.WaitGroup
+	mu sync.Mutex
+	// runs are those asked for since Studio started, oldest first, the ended ones trimmed to history.
+	runs    []*Entry
+	last    int64
+	working bool
+	cancel  context.CancelFunc
 }
 
-// Status is what the runner offers and is doing.
+// history is how many ended runs the runner remembers.
+const history = 50
+
+// Status is what the runner offers and the runs asked for, newest first.
 type Status struct {
-	// Installed lists the suites whose command Studio finds or whose sidecar answers.
+	// Installed lists the suites whose command Studio finds or whose sidecar answers, and the media
+	// test where Studio reaches Radiance.
 	Installed []store.Suite `json:"installed"`
-	Running   *Run          `json:"running,omitempty"`
-	// Error is why the last run failed.
-	Error string `json:"error,omitempty"`
+	Runs      []Entry       `json:"runs"`
 }
 
 // Run is a benchmark run asked for; Quick runs the suite's short form.
@@ -59,6 +61,26 @@ type Run struct {
 	Suite store.Suite `json:"suite"`
 	Model string      `json:"model"`
 	Quick bool        `json:"quick"`
+}
+
+// Entry is a run with who asked for it, how it went and, for a media test, what it measured.
+type Entry struct {
+	Run
+	ID        int64  `json:"id"`
+	Requester string `json:"requester"`
+	// Status is queued, running, done, failed or stopped.
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
+	At     int64  `json:"at"`
+	Measured
+}
+
+// Measured is what a media test measured: the model's load where the test caused one, the run
+// after it and the size of what it made.
+type Measured struct {
+	LoadSeconds float64 `json:"loadSeconds,omitempty"`
+	Seconds     float64 `json:"seconds,omitempty"`
+	Bytes       int64   `json:"bytes,omitempty"`
 }
 
 // NewRunner runs the commands against the Radiance at url; a command may be a name on the PATH
@@ -71,8 +93,15 @@ func sidecar(command string) bool {
 	return strings.HasPrefix(command, "http://") || strings.HasPrefix(command, "https://")
 }
 
-// find returns a suite's command, or its sidecar's URL if it answers within a second.
+// find returns a suite's command, or its sidecar's URL if it answers within a second; the media
+// test has none and needs only Radiance.
 func (r *Runner) find(suite store.Suite) (string, error) {
+	if suite == store.SuiteMedia {
+		if r.radiance == nil {
+			return "", ErrNotInstalled
+		}
+		return "", nil
+	}
 	command := r.commands[suite]
 	if !sidecar(command) {
 		return exec.LookPath(command)
@@ -85,11 +114,11 @@ func (r *Runner) find(suite store.Suite) (string, error) {
 }
 
 func (r *Runner) Status() Status {
-	status := Status{Installed: []store.Suite{}}
+	status := Status{Installed: []store.Suite{}, Runs: []Entry{}}
 	if r == nil {
 		return status
 	}
-	suites := []store.Suite{store.SuiteBetterBench, store.SuiteQualityBench}
+	suites := []store.Suite{store.SuiteBetterBench, store.SuiteMedia, store.SuiteQualityBench}
 	found := make([]bool, len(suites))
 	var wg sync.WaitGroup
 	for i, suite := range suites {
@@ -106,49 +135,97 @@ func (r *Runner) Status() Status {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	status.Running, status.Error = r.status.Running, r.status.Error
+	for _, run := range slices.Backward(r.runs) {
+		status.Runs = append(status.Runs, *run)
+	}
 	return status
 }
 
-// Start begins a run, which records its results when it finishes.
-func (r *Runner) Start(run Run) error {
+// Start queues a run for requester, which begins once those before it end and records its
+// results when it finishes.
+func (r *Runner) Start(run Run, requester string) error {
 	if r == nil {
 		return ErrNotInstalled
 	}
-	command, err := r.find(run.Suite)
-	if err != nil {
+	if _, err := r.find(run.Suite); err != nil {
 		return ErrNotInstalled
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.status.Running != nil {
-		return ErrRunning
+	r.last++
+	r.runs = append(r.runs, &Entry{Run: run, ID: r.last, Requester: requester, Status: "queued", At: time.Now().UnixMilli()})
+	if !r.working {
+		r.working = true
+		r.wg.Go(r.work)
 	}
-	ctx, cancel := context.WithCancel(r.ctx)
-	r.status, r.cancel = Status{Running: &run}, cancel
-	r.wg.Go(func() {
-		defer cancel()
-		err := r.run(ctx, command, run)
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.status.Running = nil
-		if err != nil && ctx.Err() == nil {
-			slog.Warn("benchmark run", "suite", run.Suite, "model", run.Model, "error", err)
-			r.status.Error = err.Error()
-		}
-	})
 	return nil
 }
 
-// Stop ends the run under way, if any, without a result.
+// work runs the queued runs in turn until none is left.
+func (r *Runner) work() {
+	for {
+		r.mu.Lock()
+		i := slices.IndexFunc(r.runs, func(e *Entry) bool { return e.Status == "queued" })
+		if i < 0 || r.ctx.Err() != nil {
+			r.working = false
+			r.mu.Unlock()
+			return
+		}
+		entry := r.runs[i]
+		entry.Status = "running"
+		ctx, cancel := context.WithCancel(r.ctx)
+		r.cancel = cancel
+		run := entry.Run
+		r.mu.Unlock()
+
+		var measured Measured
+		command, err := r.find(run.Suite)
+		switch {
+		case err != nil:
+			err = ErrNotInstalled
+		case run.Suite == store.SuiteMedia:
+			measured, err = r.media(ctx, run.Model)
+		default:
+			err = r.run(ctx, command, run)
+		}
+		r.mu.Lock()
+		switch {
+		case ctx.Err() != nil:
+			entry.Status = "stopped"
+		case err != nil:
+			slog.Warn("benchmark run", "suite", run.Suite, "model", run.Model, "error", err)
+			entry.Status, entry.Error = "failed", radiance.Truncate(err.Error(), 500)
+		default:
+			entry.Status, entry.Measured = "done", measured
+		}
+		cancel()
+		if extra := len(r.runs) - history; extra > 0 {
+			r.runs = slices.DeleteFunc(r.runs, func(e *Entry) bool {
+				ended := e.Status != "queued" && e.Status != "running" && extra > 0
+				if ended {
+					extra--
+				}
+				return ended
+			})
+		}
+		r.mu.Unlock()
+	}
+}
+
+// Stop ends the run under way and those waiting, without results.
 func (r *Runner) Stop() {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.status.Running != nil {
-		r.cancel()
+	for _, e := range r.runs {
+		switch e.Status {
+		case "queued":
+			e.Status = "stopped"
+		case "running":
+			r.cancel()
+		}
 	}
 }
 

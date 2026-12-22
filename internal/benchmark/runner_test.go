@@ -11,8 +11,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -49,7 +51,7 @@ func TestStatusOffersSidecarsThatAnswer(t *testing.T) {
 	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteQualityBench}) {
 		t.Fatalf("installed %v", got)
 	}
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}); err != ErrNotInstalled {
+	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != ErrNotInstalled {
 		t.Fatalf("starting a sidecar that is down: %v", err)
 	}
 }
@@ -100,12 +102,12 @@ func TestSidecarRuns(t *testing.T) {
 	runner := NewRunner(t.Context(), db, radiance.New(origin, "key"), origin, "key",
 		map[store.Suite]string{store.SuiteBetterBench: sidecar, store.SuiteQualityBench: sidecar})
 	for _, run := range []Run{{store.SuiteBetterBench, "pool", true}, {store.SuiteQualityBench, "pool", false}, {store.SuiteQualityBench, "kept", false}} {
-		if err := runner.Start(run); err != nil {
+		if err := runner.Start(run, "max"); err != nil {
 			t.Fatal(err)
 		}
 		runner.Wait()
 		results, err := db.Benchmarks(t.Context(), run.Suite, run.Model)
-		if status := runner.Status(); err != nil || len(results) != 1 || status.Error != "" || status.Running != nil {
+		if status := runner.Status(); err != nil || len(results) != 1 || status.Runs[0].Status != "done" || status.Runs[0].Requester != "max" {
 			t.Fatalf("%+v: results %+v, status %+v, %v", run, results, status, err)
 		}
 	}
@@ -127,12 +129,12 @@ func TestSidecarFailureIsReported(t *testing.T) {
 		http.Error(w, "no such model", http.StatusInternalServerError)
 	})
 	runner := NewRunner(t.Context(), database(t), nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: serve(t, tools)})
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}); err != nil {
+	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	runner.Wait()
-	if got := runner.Status().Error; got != "the benchmark failed: 500 Internal Server Error" {
-		t.Fatalf("error %q", got)
+	if got := runner.Status().Runs[0]; got.Status != "failed" || got.Error != "the benchmark failed: 500 Internal Server Error" {
+		t.Fatalf("run %+v", got)
 	}
 }
 
@@ -154,7 +156,10 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 	tools.HandleFunc("POST /stop", func(http.ResponseWriter, *http.Request) { close(stopped) })
 	db := database(t)
 	runner := NewRunner(t.Context(), db, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: serve(t, tools)})
-	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}); err != nil {
+	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "chat"}, "max"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Start(Run{Suite: store.SuiteBetterBench, Model: "next"}, "max"); err != nil {
 		t.Fatal(err)
 	}
 	<-started
@@ -166,7 +171,39 @@ func TestStopEndsASidecarsRun(t *testing.T) {
 		t.Fatal("the sidecar was not told to stop")
 	}
 	results, err := db.Benchmarks(t.Context(), "", "")
-	if status := runner.Status(); err != nil || len(results) != 0 || status.Error != "" || status.Running != nil {
+	// The run waiting behind it stops too, newest first.
+	if status := runner.Status(); err != nil || len(results) != 0 || len(status.Runs) != 2 || status.Runs[0].Status != "stopped" || status.Runs[1].Status != "stopped" {
 		t.Fatalf("results %+v, status %+v, %v", results, status, err)
+	}
+}
+
+// A media test asks Radiance for an image or a video, measures it and keeps nothing; several run
+// in turn, each with its own row.
+func TestMediaTestsRunInTurnAndKeepNothing(t *testing.T) {
+	videoPoll = time.Millisecond
+	server := httptest.NewServer(radiancefake.New())
+	t.Cleanup(server.Close)
+	db := database(t)
+	runner := NewRunner(t.Context(), db, radiance.New(server.URL, "key"), server.URL, "key", nil)
+	if got := runner.Status().Installed; !slices.Equal(got, []store.Suite{store.SuiteMedia}) {
+		t.Fatalf("installed %v", got)
+	}
+	for _, model := range []string{radiancefake.ImageModel, radiancefake.VideoModel, "missing"} {
+		if err := runner.Start(Run{Suite: store.SuiteMedia, Model: model}, "max"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runner.Wait()
+	runs := runner.Status().Runs
+	if len(runs) != 3 || runs[0].Status != "failed" || runs[0].Error == "" || runs[0].Model != "missing" {
+		t.Fatalf("runs %+v", runs)
+	}
+	for _, run := range runs[1:] {
+		if run.Status != "done" || run.Bytes == 0 || run.Seconds == 0 {
+			t.Fatalf("run %+v", run)
+		}
+	}
+	if results, err := db.Benchmarks(t.Context(), "", ""); err != nil || len(results) != 0 {
+		t.Fatalf("stored results %+v, %v", results, err)
 	}
 }

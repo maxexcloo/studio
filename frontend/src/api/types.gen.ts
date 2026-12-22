@@ -2782,11 +2782,11 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
-export type BenchmarkRun = { "model": string; "quick": boolean; "suite": StoreSuite; };
+export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": StoreSuite; };
 
-export type BenchmarkStatus = { "error"?: string; "installed": Array<StoreSuite> | null; "running"?: BenchmarkRun; };
+export type BenchmarkStatus = { "installed": Array<StoreSuite> | null; "runs": Array<BenchmarkEntry> | null; };
 
 export type ChatAnimateInputInput = { "context"?: string; "generationModel": string; "ids": Array<number> | null; "instruction"?: string; "model"?: string; "modifiers"?: Array<string> | null; "prompt"?: string; "seconds"?: number; "theme"?: string; "trail"?: string; };
 
@@ -3212,7 +3212,7 @@ export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?
 
 export type StoreSize = "large" | "small" | "standard";
 
-export type StoreSuite = "betterbench" | "mediabench" | "qualitybench";
+export type StoreSuite = "betterbench" | "media" | "mediabench" | "qualitybench";
 
 export type StoreTiming = { "finishedAt": number; "queuedAt": number; "startedAt"?: number; };
 
