@@ -319,6 +319,16 @@ func (q *Queue) CancelWaiting(ctx context.Context, account int64) ([]store.Job, 
 	return q.cancelEach(ctx, account, list, true)
 }
 
+// CancelWaitingFrom stops the account's waiting jobs that one origin asked for, such as a conversation.
+func (q *Queue) CancelWaitingFrom(ctx context.Context, account int64, from store.Origin) ([]store.Job, error) {
+	list, err := q.db.Waiting(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	list = slices.DeleteFunc(list, func(job store.Job) bool { return job.Origin != from.Kind || job.OriginRef != from.Ref })
+	return q.cancelEach(ctx, account, list, true)
+}
+
 // CancelGroup stops one group's unfinished jobs, or only its waiting ones.
 func (q *Queue) CancelGroup(ctx context.Context, account, group int64, waitingOnly bool) ([]store.Job, error) {
 	list, err := q.db.GroupJobs(ctx, account, group, "queued", "running")
