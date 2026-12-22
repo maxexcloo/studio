@@ -10,7 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide";
-import { createSignal, Show, untrack } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { saveSound, sound } from "../../lib/sound";
@@ -19,12 +19,10 @@ import { usePreviews, useQueueJobs } from "../../queries/jobs";
 import { useRating } from "../../queries/media";
 import { ActionBar, ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Progress } from "../../ui/progress";
-import { Segmented } from "../../ui/segmented";
 import { Sheet } from "../../ui/sheet";
 import { failure } from "../activity/model";
 import { recreate } from "../composer/draft";
@@ -33,62 +31,7 @@ import { newTrail } from "../iterate/trail";
 import { Details, EditDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
-import { Fitted, LABEL, Split } from "./split";
-
-/**
- * Two sides over each other, starting with the selected one; with more than two, pickers choose
- * which, each leaving out the other's side.
- */
-export function SplitView(props: {
-  items: { label: string; m?: StoreMedia }[];
-  /** The selected side's place in `items`. */
-  selected: number;
-}) {
-  const sides = () => props.items.filter((x): x is { label: string; m: StoreMedia } => !!x.m);
-  const start = untrack(() =>
-    props.items[props.selected]?.m
-      ? props.items.slice(0, props.selected).filter((x) => x.m).length
-      : 0,
-  );
-  const [a, setA] = createSignal(start),
-    [b, setB] = createSignal(start ? 0 : 1);
-  const options = (other: number) =>
-    sides().flatMap((x, i) =>
-      i === other
-        ? []
-        : [{ value: String(i), label: <span class="whitespace-nowrap">{x.label}</span> }],
-    );
-  return (
-    <Show when={sides().length > 1} fallback={<Empty>Split needs two finished sides.</Empty>}>
-      <div class="flex h-full flex-col">
-        <Show when={sides().length > 2}>
-          <div class="flex flex-wrap justify-between gap-2 pb-2">
-            <Segmented
-              label="Left Side"
-              value={String(a())}
-              onChange={(v) => setA(Number(v))}
-              options={options(b())}
-            />
-            <Segmented
-              label="Right Side"
-              value={String(b())}
-              onChange={(v) => setB(Number(v))}
-              options={options(a())}
-            />
-          </div>
-        </Show>
-        <div class="min-h-0 flex-1">
-          <Split
-            left={sides()[a()].m}
-            right={sides()[b()]?.m ?? sides()[0].m}
-            leftLabel={sides()[a()].label}
-            rightLabel={sides()[b()]?.label ?? ""}
-          />
-        </div>
-      </div>
-    </Show>
-  );
-}
+import { Fitted, LABEL } from "./split";
 
 /** One side: the result or its progress or failure, named above it. A tap selects it; a tap on the selected side opens it. */
 export function Side(props: {
@@ -100,7 +43,8 @@ export function Side(props: {
   onRetry?: () => Promise<unknown>;
   selected: boolean;
   winner: boolean;
-  tall: boolean;
+  /** The media box's width over its height. */
+  aspect: number;
   /** Plays the side's sound. */
   heard: boolean;
   onSelect: () => void;
@@ -118,7 +62,7 @@ export function Side(props: {
   const progress = () => Math.round(job()?.progress ?? v().progress);
   const previews = usePreviews(() => v().jobId ?? 0);
   return (
-    <section aria-label={props.side.label} class="flex min-h-0 flex-col">
+    <section aria-label={props.side.label} class="flex min-w-0 flex-col">
       <div class={[LABEL, { "font-semibold": props.selected }]}>
         <span class="truncate">{props.side.label}</span>
         <Show when={props.winner}>
@@ -128,12 +72,12 @@ export function Side(props: {
       </div>
       <div
         class={[
-          "relative min-h-0 flex-1 overflow-hidden bg-shade",
-          props.tall ? "aspect-square" : "min-h-64",
+          "relative overflow-hidden bg-shade",
           {
             "ring-2 ring-foreground ring-offset-2 ring-offset-background": props.selected,
           },
         ]}
+        style={{ "aspect-ratio": props.aspect }}
       >
         <Show
           when={props.item}

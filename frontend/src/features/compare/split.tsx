@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { Minus, Plus } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
@@ -9,6 +8,7 @@ import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { type Choice, Select } from "../../ui/select";
 import { playWhileSeen } from "../../ui/video-controls";
 
 /** A side's name, in a row above its media. */
@@ -64,16 +64,46 @@ export const zoomIn = () => zoomSplit(1.5),
   zoomOut = () => zoomSplit(1 / 1.5),
   zoomFit = () => zoomSplit(0);
 
+/** A side's label: its name, or with more than two sides a dropdown of those the other side isn't showing. */
+function SidePicker(props: {
+  label: string;
+  sides: Choice[];
+  value: string;
+  other: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Show
+      when={props.sides.length > 2}
+      fallback={
+        <span class="truncate">{props.sides.find((s) => s.value === props.value)?.label}</span>
+      }
+    >
+      <Select
+        label={props.label}
+        class="max-w-full"
+        value={props.value}
+        onChange={props.onChange}
+        options={props.sides.filter((s) => s.value !== props.other)}
+      />
+    </Show>
+  );
+}
+
 /**
- * Two items over each other with a draggable divider, zoomed and panned as one. The left side is a
- * clipped window moved by transforms (outer one way, inner the other), so dragging never lays out
- * or repaints.
+ * Two items over each other with a draggable divider, zoomed and panned as one, under a row that
+ * names each side, picks it from `sides` and zooms. The left side is a clipped window moved by
+ * transforms (outer one way, inner the other), so dragging never lays out or repaints.
  */
 export function Split(props: {
-  left: StoreMedia;
-  right: StoreMedia;
-  leftLabel: JSX.Element;
-  rightLabel: JSX.Element;
+  /** Every side either half can show. */
+  sides: Choice[];
+  left: string;
+  right: string;
+  onLeft: (v: string) => void;
+  onRight: (v: string) => void;
+  leftItem: StoreMedia;
+  rightItem: StoreMedia;
 }) {
   const [at, setAt] = createSignal(0.5);
   const [view, setView] = createSignal<View>({ z: 1, x: 0, y: 0 });
@@ -138,7 +168,15 @@ export function Split(props: {
   return (
     <div class="flex size-full flex-col">
       <div class={[LABEL, "h-auto min-h-8 px-2 pb-1"]}>
-        <div class="flex min-w-0 flex-1 truncate">{props.leftLabel}</div>
+        <div class="flex min-w-0 flex-1">
+          <SidePicker
+            label="Left Side"
+            sides={props.sides}
+            value={props.left}
+            other={props.right}
+            onChange={props.onLeft}
+          />
+        </div>
         {/* Phones pinch. */}
         <Show when={desktop()}>
           <div class="flex shrink-0 items-center">
@@ -176,7 +214,15 @@ export function Split(props: {
             </Button>
           </div>
         </Show>
-        <div class="flex min-w-0 flex-1 justify-end truncate text-right">{props.rightLabel}</div>
+        <div class="flex min-w-0 flex-1 justify-end">
+          <SidePicker
+            label="Right Side"
+            sides={props.sides}
+            value={props.right}
+            other={props.left}
+            onChange={props.onRight}
+          />
+        </div>
       </div>
       <div
         ref={box}
@@ -200,7 +246,7 @@ export function Split(props: {
         onLostPointerCapture={(e) => fingers.delete(e.pointerId)}
       >
         <div class="size-full origin-top-left" style={{ transform: zoomed() }}>
-          <Fitted item={props.right} play />
+          <Fitted item={props.rightItem} play />
         </div>
         <div
           class="absolute inset-0 overflow-hidden"
@@ -208,7 +254,7 @@ export function Split(props: {
         >
           <div class="size-full" style={{ transform: `translateX(${(1 - at()) * 100}%)` }}>
             <div class="size-full origin-top-left" style={{ transform: zoomed() }}>
-              <Fitted item={props.left} play sound={!sound.muted} />
+              <Fitted item={props.leftItem} play sound={!sound.muted} />
             </div>
           </div>
         </div>

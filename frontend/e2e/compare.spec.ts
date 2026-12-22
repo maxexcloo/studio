@@ -161,7 +161,10 @@ test("Number keys pick the winner, and again or Clear Winner clears it @shared",
   expect(await winner()).toBeUndefined();
 });
 
-test("Split shows two variants to compare @shared", async ({ page, request }) => {
+test("Split shows the side picked in the grid against another, each chosen by its label @shared", async ({
+  page,
+  request,
+}) => {
   const title = unique("Three Lights");
   const ids = [];
   for (const [index, colour] of [
@@ -172,9 +175,18 @@ test("Split shows two variants to compare @shared", async ({ page, request }) =>
     ids.push(await upload(request, `Light ${index}.png`, colour));
   const id = await compare(request, title, ids);
   await open(page, `/compare/${id}`);
+  const comparison = page.getByRole("dialog", { name: "Comparison", exact: true });
+  const last = comparison.getByRole("button", { name: /^Select / }).last();
+  const name = (await last.getAttribute("aria-label"))!.replace("Select ", "");
+  await last.click();
   await page.getByRole("radio", { name: "Split", exact: true }).click({ force: true });
   await expect(page.getByRole("radio", { name: "Split", exact: true })).toBeChecked();
   await expect(page.getByRole("slider")).toBeVisible();
+  await expect(comparison.getByRole("button", { name: /^Left Side/ })).toHaveText(name);
+  // The right side offers every side but the left's.
+  await comparison.getByRole("button", { name: /^Right Side/ }).click();
+  await expect(page.getByRole("option")).toHaveCount(2);
+  await expect(page.getByRole("option", { name, exact: true })).toHaveCount(0);
 });
 
 test("The layout is remembered @shared", async ({ page, request }) => {

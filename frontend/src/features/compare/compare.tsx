@@ -33,17 +33,16 @@ import { Stage } from "./stage";
 
 const list = (labels: string[]) => new Intl.ListFormat("en-AU").format(labels);
 
-export type Layout = "sides" | "split" | "scroll";
+export type Layout = "grid" | "split";
 const LAYOUT_NAMES: [Layout, string][] = [
-  ["sides", "Side by Side"],
+  ["grid", "Grid"],
   ["split", "Split"],
-  ["scroll", "Scroll"],
 ];
 const LAYOUTS: { value: Layout; label: JSX.Element }[] = LAYOUT_NAMES.map(([value, label]) => ({
   value,
   label: <span class="whitespace-nowrap">{label}</span>,
 }));
-const [prefs, savePrefs] = persisted("compare", { layout: "sides" as Layout });
+const [prefs, savePrefs] = persisted("compare", { layout: "grid" as Layout });
 
 /** The layout choice as menu rows, for a phone's More menu. */
 const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
@@ -54,7 +53,7 @@ const layoutItems = (layout: Layout, set: (l: Layout) => void): MenuItem[] =>
     onSelect: () => set(value),
   }));
 
-/** A comparison of variants side by side, split by a divider, or one under another. */
+/** A comparison of variants, all in a grid or two split by a divider. */
 export default function Compare() {
   const params = useParams();
   const navigate = useNavigate();
@@ -96,7 +95,8 @@ function Workspace(props: { id: number; back: () => void }) {
   const pick = usePickWinner();
   const continueIn = useContinue();
   const menu = useComparisonMenu();
-  const layout = () => prefs.layout,
+  // Any other saved layout is one the grid replaced.
+  const layout = (): Layout => (prefs.layout === "split" ? "split" : "grid"),
     setLayout = (layout: Layout) => savePrefs({ layout });
   // What the sides differ in, which says more than one side's prompt where prompts differ.
   const differs = createMemo(() => {
@@ -106,7 +106,6 @@ function Workspace(props: { id: number; back: () => void }) {
   const summary = () =>
     [
       differs().length ? `Differs in ${list(differs())}` : "",
-      c().title && !differs().includes("Prompt") ? c().prompt : "",
       count(c().variants?.length ?? 0, "Variant"),
       c().winnerId ? "Winner Picked" : "",
       c().archivedAt !== undefined ? "Archived" : c().status === "running" ? "Running" : "",
