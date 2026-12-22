@@ -53,7 +53,7 @@
       "candidates": ["film-grain", "watercolor-wash", "neon-city", "pixel-art", "anime-lines"],
       "expected": ["film-grain"],
       "forbidden": ["watercolor-wash", "pixel-art", "anime-lines"],
-      "strengths": {"film-grain": 0.65},
+      "strengths": { "film-grain": 0.65 },
       "before": "{\"loras\": [{\"name\": \"Film Grain\", \"strength\": 0.8, \"reason\": \"Adds grain.\"}, {\"name\": \"pixel-art\", \"strength\": 0.6, \"reason\": \"Retro.\"}]}",
       "beforeFails": ["missing", "forbidden"],
       "after": "{\"loras\": [{\"name\": \"film-grain\", \"strength\": 0.8, \"reason\": \"Adds the analogue grain the prompt asks for.\"}, {\"name\": \"film-grain\", \"strength\": 1, \"reason\": \"Again.\"}, {\"name\": \"neon-city\", \"strength\": 7, \"reason\": \"Suits the diner's signs at night.\"}]}"
