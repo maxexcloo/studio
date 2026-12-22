@@ -542,7 +542,7 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 			strength = *lora.Strength
 		}
 		if strength < -2 || strength > 2 {
-			return settings, nil, invalid("give each LoRA a strength from -2 to 2, or leave it out")
+			return settings, nil, invalid("LoRA strengths go from -2 to 2")
 		}
 		if strength == 0 {
 			continue

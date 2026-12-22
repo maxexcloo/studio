@@ -127,9 +127,12 @@ func ToolRefusal(err error) string {
 		return field.Field + ": " + err.Error()
 	case errors.Is(err, queue.ErrDailyLimit), errors.Is(err, queue.ErrInvalidJob), errors.Is(err, queue.ErrReference),
 		errors.Is(err, queue.ErrUnknownKind), errors.As(err, new(store.FeatureError)), errors.Is(err, queue.ErrJobState),
-		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden),
-		errors.Is(err, ErrToolArguments):
+		errors.Is(err, queue.ErrLinkedJob), errors.Is(err, store.ErrModelAccess), errors.Is(err, store.ErrForbidden):
 		return err.Error()
+	case errors.Is(err, ErrToolArguments):
+		// The reason alone, as a sentence: a Chat card shows it to the person as it stands.
+		reason := strings.TrimPrefix(err.Error(), ErrToolArguments.Error()+": ")
+		return strings.ToUpper(reason[:1]) + reason[1:]
 	}
 	slog.Error("Studio tool", "error", err)
 	return "Studio could not complete this tool"
