@@ -179,31 +179,35 @@ function UploadRow(props: { upload: Upload }) {
   );
 }
 
-/** Tells of a download seen running that finishes or fails, wherever the person is. */
-export function useDownloadNotices(downloads: () => AgentDownload[]) {
+/** Tells of a download seen running that finishes or fails, wherever the person is. It renders nothing. */
+export function DownloadNotices(props: { downloads: AgentDownload[] }) {
   const retry = useDownload();
   const running = new Set<string>();
-  createEffect(downloads, (list) => {
-    for (const d of list) {
-      if (d.state === "downloading") running.add(d.id);
-      else if (running.delete(d.id)) {
-        if (d.state === "done") toast.success(`${d.name} is ready`);
-        if (d.state === "failed")
-          toast.error(`${d.name} didn't download`, {
-            action: {
-              label: "Retry",
-              onClick: () =>
-                retry.mutate({
-                  url: d.url,
-                  directory: d.directory,
-                  name: d.name,
-                  sha256: d.sha256,
-                }),
-            },
-          });
+  createEffect(
+    () => props.downloads,
+    (list) => {
+      for (const d of list) {
+        if (d.state === "downloading") running.add(d.id);
+        else if (running.delete(d.id)) {
+          if (d.state === "done") toast.success(`${d.name} is ready`);
+          if (d.state === "failed")
+            toast.error(`${d.name} didn't download`, {
+              action: {
+                label: "Retry",
+                onClick: () =>
+                  retry.mutate({
+                    url: d.url,
+                    directory: d.directory,
+                    name: d.name,
+                    sha256: d.sha256,
+                  }),
+              },
+            });
+        }
       }
-    }
-  });
+    },
+  );
+  return null;
 }
 
 /** Downloads onto Radiance's disks (administrators) and this browser's uploads, each a group while it has any. */
