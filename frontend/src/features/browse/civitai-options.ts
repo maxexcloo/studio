@@ -3,8 +3,22 @@ import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 
-export const MODEL_SORTS = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
-export const MEDIA_SORTS = ["Most Collected", "Most Comments", "Most Reactions", "Newest"];
+/** Civitai's sorts for each kind of listing, the usual one first, with Newest, which ranks no period. */
+export const NEWEST = "Newest";
+export const SORTS = {
+  models: ["Highest Rated", "Most Downloaded", "Most Liked", NEWEST],
+  images: ["Most Reactions", "Most Collected", "Most Comments", NEWEST],
+  videos: ["Most Reactions", "Most Collected", "Most Comments", NEWEST],
+};
+/** The kinds of listing, each of which keeps a sort of its own. */
+export type Kind = keyof typeof SORTS;
+type Sorting = { sort: string; period: string };
+/** Each kind's usual sort. */
+const USUAL: Record<Kind, Sorting> = {
+  models: { sort: "Highest Rated", period: "AllTime" },
+  images: { sort: "Most Reactions", period: "Month" },
+  videos: { sort: "Most Reactions", period: "Month" },
+};
 /** Civitai's periods by the name each is shown with. */
 export const PERIODS: Record<string, string> = {
   Day: "Today",
@@ -73,10 +87,7 @@ type Layout = (typeof LAYOUTS)[number]["value"];
 type Named = { id: number; name: string };
 export type View = {
   tab: Tab;
-  modelSort: string;
-  modelPeriod: string;
-  mediaSort: string;
-  mediaPeriod: string;
+  sorts: Record<Kind, Sorting>;
   types: string[];
   /** Base models chosen by name; `mine` narrows to those this Studio's models take instead. */
   bases: string[];
@@ -123,10 +134,7 @@ export const [view, setView] = persisted<View>(
   "civitai",
   {
     tab: "models",
-    modelSort: "Highest Rated",
-    modelPeriod: "AllTime",
-    mediaSort: "Most Reactions",
-    mediaPeriod: "Month",
+    sorts: USUAL,
     hideOwned: false,
     badges: true,
     facts: true,
@@ -150,9 +158,13 @@ export const clearFilters = () => setView({ ...FILTERS, mine: false });
 /** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
   isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator;
-/** The listing's period: a creator's or model's shows from all time. */
-export const period = () =>
-  scoped() ? "AllTime" : isMedia() ? view.mediaPeriod : view.modelPeriod;
+/** The kind of listing on screen; Saved lists none, so it reads as models. */
+export const kind = (): Kind => (view.tab === "saved" ? "models" : view.tab);
+export const sort = () => view.sorts[kind()].sort;
+/** The listing's period: a creator's or model's, and Newest, show from all time. */
+export const period = () => (scoped() || sort() === NEWEST ? "AllTime" : view.sorts[kind()].period);
+export const setSort = (sort: string, period = view.sorts[kind()].period) =>
+  setView({ sorts: { ...view.sorts, [kind()]: { sort, period } } });
 /** Opens a listing of one thing, such as a creator's models, over whatever was filtered before. */
 export const showOnly = (patch: Partial<View>) =>
   setView({
@@ -185,7 +197,7 @@ export function listingPath(bases: string[]) {
   for (const b of bases) p.append("baseModels", b);
   if (view.creator) p.set("username", view.creator);
   for (const r of view.ratings) p.append("rating", r);
-  p.set("sort", isMedia() ? view.mediaSort : view.modelSort);
+  p.set("sort", sort());
   p.set("period", period());
   return `/${view.tab}?${p}`;
 }
@@ -194,7 +206,7 @@ export function listingPath(bases: string[]) {
 export function listingName(mine: boolean) {
   const tab = TABS.find((t) => t.value === view.tab)!.label;
   const media = isMedia();
-  const sort = media ? view.mediaSort : view.modelSort;
+  const usual = USUAL[kind()];
   return [
     view.creator ? `${view.creator}'s ${tab}` : tab,
     view.q && `"${view.q}"`,
@@ -202,8 +214,8 @@ export function listingName(mine: boolean) {
     ...view.ratings.map((r) => RATINGS[r]),
     ...(media ? [] : view.types.map((t) => TYPES[t])),
     ...(view.bases.length ? view.bases : mine ? ["My Models"] : []),
-    sort !== (media ? "Most Reactions" : "Highest Rated") && sort,
-    period() !== (scoped() || !media ? "AllTime" : "Month") && PERIODS[period()],
+    sort() !== usual.sort && sort(),
+    period() !== (scoped() || sort() === NEWEST ? "AllTime" : usual.period) && PERIODS[period()],
   ]
     .filter(Boolean)
     .join(" · ")
@@ -228,19 +240,20 @@ export function openPath(path: string) {
     mine: false,
     ratings: p.getAll("rating"),
     creator: p.get("username") ?? "",
+    sorts: {
+      ...view.sorts,
+      [tab]: {
+        sort: p.get("sort") ?? USUAL[tab as Kind].sort,
+        period: p.get("period") ?? "AllTime",
+      },
+    },
     ...(media
       ? {
-          mediaSort: p.get("sort") ?? "Most Reactions",
-          mediaPeriod: p.get("period") ?? "AllTime",
           mediaTag: tagId ? { id: tagId, name: p.get("tag") ?? "Tag" } : undefined,
           model: named("modelId", "Model"),
           version: named("modelVersionId", "Version"),
         }
-      : {
-          modelSort: p.get("sort") ?? "Highest Rated",
-          modelPeriod: p.get("period") ?? "AllTime",
-          tag: p.get("tag") ?? "",
-        }),
+      : { tag: p.get("tag") ?? "" }),
   });
 }
 

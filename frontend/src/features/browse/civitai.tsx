@@ -43,6 +43,7 @@ import {
   openPlace,
   period,
   place as address,
+  sort,
   setView,
   showOnly,
   TABS,
@@ -164,7 +165,7 @@ export default function Civitai() {
   });
   const modelQuery = createMemo(() => ({
     ...common(),
-    sort: view.modelSort,
+    sort: sort(),
     ...(view.q ? { q: view.q } : {}),
     ...(view.types.length ? { kind: [...view.types] } : {}),
     ...(view.tag ? { tag: view.tag } : {}),
@@ -172,7 +173,7 @@ export default function Civitai() {
   // Civitai can't search prompts, so a search narrows the pages read rather than asking again.
   const mediaQuery = createMemo(() => ({
     ...common(),
-    sort: view.mediaSort,
+    sort: sort(),
     kind: view.tab === "videos" ? "video" : "image",
     ...(view.version ? { versionId: String(view.version.id) } : {}),
     ...(view.model ? { modelId: String(view.model.id) } : {}),
