@@ -16,7 +16,6 @@ export const settingsKeys = {
   owners: ["settings", "owners"],
   pausedModels: ["settings", "pausedModels"],
   performance: ["settings", "performance"],
-  problems: ["settings", "problems"],
   sessions: ["settings", "sessions"],
   usage: ["settings", "usage"],
 } as const;
@@ -88,13 +87,6 @@ export const settingsQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/admin/performance", { query: { days: String(days) } }),
       queryKey: [...settingsKeys.performance, days],
-      staleTime: 0,
-    }),
-  /** Open problem reports submitted for administrator triage. */
-  problems: () =>
-    queryOptions({
-      queryFn: () => api.request("GET /api/admin/problems"),
-      queryKey: settingsKeys.problems,
       staleTime: 0,
     }),
   sessions: () =>

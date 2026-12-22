@@ -19,7 +19,6 @@ import { ReportDialog } from "../viewer/report";
 import { skipAway, useAwayNotice, useAwayTitle } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, TABS, usePages } from "./pages";
-import { problemUILoaded } from "./problem-report";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
 import { UpdateBanner, useReleaseNotice } from "./update-banner";
@@ -27,16 +26,14 @@ import { UpdateBanner, useReleaseNotice } from "./update-banner";
 // Overlays that start closed load after the shell paints.
 const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
 const ConnectRadiance = lazy(() =>
-  import("../settings/connect-radiance").then((m) => ({ default: m.ConnectRadiance })),
+  import("../settings/connect-radiance").then((m) => ({
+    default: m.ConnectRadiance,
+  })),
 );
-const CrashReport = lazy(() => import("./crash-report").then((m) => ({ default: m.CrashReport })));
 // The composer's dock shows at once, so its code starts loading with the shell's, in its own chunk.
 const dock = import("../composer/dock");
 const Dock = lazy(() => dock.then((m) => ({ default: m.Dock })));
 const InstallSheet = lazy(() => import("./install").then((m) => ({ default: m.InstallSheet })));
-const ProblemReportUI = lazy(() =>
-  import("./problem-report-ui").then((m) => ({ default: m.ProblemReportUI })),
-);
 const ShortcutsSheet = lazy(() =>
   import("./shortcuts-sheet").then((m) => ({ default: m.ShortcutsSheet })),
 );
@@ -61,13 +58,6 @@ export function App(props: { children: JSX.Element }) {
                 >
                   Try Again
                 </Button>
-                {/* The account menu's Report Problem is out of reach here, so this screen reports and copies the details. */}
-                {/* Its code loads here; when that fails too, the screen keeps its other buttons. */}
-                <Errored fallback={null}>
-                  <Loading fallback={null}>
-                    <CrashReport error={error()} />
-                  </Loading>
-                </Errored>
                 <CopyButton
                   label="Copy Details"
                   variant="secondary"
@@ -201,11 +191,6 @@ function Shell(props: { children: JSX.Element }) {
       </div>
       <ReportDialog />
       <Dialogs />
-      <Show when={problemUILoaded()}>
-        <Loading fallback={null}>
-          <ProblemReportUI />
-        </Loading>
-      </Show>
       <Loading fallback={null}>
         <ShortcutsSheet />
         <ConnectRadiance />

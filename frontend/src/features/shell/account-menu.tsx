@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Flag, Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
+import { Keyboard, Layers, LogOut, Settings, Smartphone } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -10,10 +10,9 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { preloadSettings } from "./preload";
-import { openReportProblem } from "./problem-report";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: colour scheme and theme, Library and Settings, shortcuts or install and Report Problem, then Sign Out alone. */
+/** The avatar's menu: colour scheme and theme, Library and Settings, shortcuts or install, then Sign Out alone. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
@@ -53,25 +52,26 @@ export function AccountMenu(props: { class: string }) {
       icon: <Icon of={Settings} />,
       onSelect: () => navigate("/settings"),
     },
-    ...[
-      ...(desktop() && !touchOnly
-        ? [
+    ...(desktop() && !touchOnly
+      ? [
+          {
+            label: "Keyboard Shortcuts…",
+            icon: <Icon of={Keyboard} />,
+            hint: "?",
+            divider: true,
+            onSelect: openShortcuts,
+          },
+        ]
+      : standalone
+        ? []
+        : [
             {
-              label: "Keyboard Shortcuts…",
-              icon: <Icon of={Keyboard} />,
-              hint: "?",
-              onSelect: openShortcuts,
+              label: "Install Studio…",
+              icon: <Icon of={Smartphone} />,
+              divider: true,
+              onSelect: openInstall,
             },
-          ]
-        : standalone
-          ? []
-          : [{ label: "Install Studio…", icon: <Icon of={Smartphone} />, onSelect: openInstall }]),
-      {
-        label: "Report Problem…",
-        icon: <Icon of={Flag} />,
-        onSelect: openReportProblem,
-      },
-    ].map((item, i) => ({ ...item, divider: i === 0 })),
+          ]),
     // Read without waiting, so the header never holds up the first screen.
     ...(!deployment.isSuccess || deployment.data.singleUser
       ? []

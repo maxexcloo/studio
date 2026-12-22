@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Tags,
-  TriangleAlert,
   User,
   Users,
   Wand,
@@ -153,13 +152,6 @@ export const SECTIONS: Section[] = [
     group: "Admin",
     icon: Gauge,
     view: lazy(() => import("./sections/performance")),
-  },
-  {
-    id: "problems",
-    title: "Problems",
-    group: "Admin",
-    icon: TriangleAlert,
-    view: lazy(() => import("./sections/problems")),
   },
   {
     id: "usage",

@@ -5,7 +5,6 @@ import type {
   HttpapiAppSetting,
   StorePreferences,
   StorePreferencesInput,
-  StudioRequest,
   StudioResponse,
 } from "../api/types.gen";
 import {
@@ -245,11 +244,4 @@ export const useSignOutSession = () =>
       id
         ? api.request("DELETE /api/sessions/{id}", { params: { id } })
         : api.request("DELETE /api/sessions"),
-  }));
-export const useSubmitProblems = () =>
-  useMutation(() => ({
-    meta: { inlineError: true },
-    mutationFn: (body: StudioRequest<"POST /api/problems">) =>
-      api.request("POST /api/problems", { body }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: settingsKeys.problems }),
   }));
