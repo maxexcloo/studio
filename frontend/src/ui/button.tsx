@@ -2,6 +2,7 @@ import { Button as KButton } from "@kobalte/core/button";
 import { ChevronDown } from "lucide";
 import { omit, Show, type ComponentProps } from "solid-js";
 
+import { withKeys } from "../lib/shortcuts";
 import { Icon } from "./icon";
 
 export type ButtonProps = ComponentProps<typeof KButton> & {
@@ -10,17 +11,19 @@ export type ButtonProps = ComponentProps<typeof KButton> & {
   size?: "sm" | "md" | "lg";
   /** Makes the button icon-only, with this as its accessible name and tooltip. */
   label?: string;
+  /** The shortcut that presses it, as registered, which its tooltip adds. */
+  keys?: string;
   /** Opens a menu: a caret follows the text. */
   menu?: boolean;
 };
 
 export function Button(props: ButtonProps) {
   const variant = () => props.variant ?? "primary";
-  const rest = omit(props, "variant", "size", "label", "menu", "class", "children");
+  const rest = omit(props, "variant", "size", "label", "keys", "menu", "class", "children");
   return (
     <KButton
       aria-label={props.label}
-      title={props.label}
+      title={props.label && withKeys(props.label, props.keys)}
       {...rest}
       class={[
         "button",

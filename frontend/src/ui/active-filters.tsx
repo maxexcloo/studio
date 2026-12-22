@@ -28,6 +28,7 @@ export function FilterChip(props: { label: string; onRemove: () => void; menu?: 
       <button
         type="button"
         aria-label={`Remove ${props.label}`}
+        title={`Remove ${props.label}`}
         onClick={() => props.onRemove()}
         class="grid h-full w-9 cursor-pointer place-items-center rounded-md text-muted outline-none hover:text-foreground focus-visible:status-focused md:w-8 pointer-coarse:w-11"
       >

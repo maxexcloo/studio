@@ -130,6 +130,7 @@ export function Slots(props: {
                   <button
                     type="button"
                     aria-label={`Remove ${role}`}
+                    title={`Remove ${role}`}
                     onClick={() => remove(i())}
                     class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media pointer-coarse:hidden"
                   >
@@ -143,6 +144,7 @@ export function Slots(props: {
                         {...p}
                         type="button"
                         aria-label={`${role} Actions`}
+                        title={`${role} Actions`}
                         class="absolute right-0 bottom-0 grid place-items-end p-0.5 text-on-media pointer-coarse:size-11"
                       >
                         <span class="grid size-7 place-items-center rounded-full bg-scrim">

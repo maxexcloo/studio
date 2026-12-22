@@ -1,6 +1,7 @@
 import { Check, Clapperboard, Maximize2, Pencil, RefreshCw, SkipForward, Undo2 } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -115,6 +116,7 @@ export function DeckBar(props: {
                   <NamedAction
                     data-menu="upscale"
                     label="Upscale"
+                    keys={SHORTCUTS.Deck.upscale.keys}
                     icon={<Icon of={Maximize2} />}
                     disabled={!m().upscaleNow}
                     onClick={() => m().upscaleNow?.()}
@@ -135,6 +137,7 @@ export function DeckBar(props: {
             {(u) => (
               <ActionButton
                 label="Undo"
+                keys={SHORTCUTS.Deck.undo.keys}
                 disabled={!u().can}
                 class="text-muted"
                 onClick={() => u().run()}
@@ -145,6 +148,7 @@ export function DeckBar(props: {
           </Show>
           <ActionButton
             label="Like"
+            keys={SHORTCUTS.Deck.like.keys}
             disabled={props.disabled}
             on={props.liked}
             class={[CIRCLE, LIKED]}
@@ -170,6 +174,7 @@ export function DeckBar(props: {
           >
             <ActionButton
               label={props.review ? "Dislike" : "Pass"}
+              keys={SHORTCUTS.Deck.dislike.keys}
               disabled={props.disabled}
               class={[CIRCLE, PASSED]}
               onClick={() => props.dislike()}

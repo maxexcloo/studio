@@ -133,6 +133,7 @@ export function ReferenceStrip() {
                           <button
                             type="button"
                             aria-label={`Remove ${name(e().at)}`}
+                            title={`Remove ${name(e().at)}`}
                             onClick={remove}
                             class="absolute top-0.5 right-0.5 grid size-6 place-items-center rounded-full bg-scrim text-on-media opacity-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
                           >

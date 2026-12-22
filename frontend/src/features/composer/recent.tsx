@@ -3,6 +3,7 @@ import { createEffect, For, Loading, Show, untrack } from "solid-js";
 
 import { ago } from "../../lib/format";
 import { createSearch } from "../../lib/search";
+import { SHORTCUTS, withKeys } from "../../lib/shortcuts";
 import { ready } from "../../queries/client";
 import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../queries/composer";
 import { modelName, useModels } from "../../queries/models";
@@ -40,7 +41,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
               variant="secondary"
               size="sm"
               disabled={!current().trim()}
-              title="Cmd or Ctrl+S"
+              title={withKeys("Pins the prompt you are writing", SHORTCUTS.Composer.pin.keys)}
               onClick={() => void likePrompt(current().trim(), field())}
             >
               <Icon of={Pin} />
