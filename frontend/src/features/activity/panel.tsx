@@ -11,7 +11,7 @@ import {
   useStopAll,
 } from "../../queries/jobs";
 import { useFiles } from "../../queries/library";
-import { isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -285,9 +285,9 @@ export function Actions() {
       >
         <p>
           {isAdmin(me)
-            ? "Stops waiting and running generations for every account, including Dream's."
-            : "Stops your waiting and running generations, including Dream's."}{" "}
-          Results already saving are kept.
+            ? "Stops waiting and running generations for every account"
+            : "Stops your waiting and running generations"}
+          {hasPlugin(me, "dream") && ", including Dream's"}. Results already saving are kept.
         </p>
       </Confirm>
     </>

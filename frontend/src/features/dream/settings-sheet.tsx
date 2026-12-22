@@ -8,7 +8,7 @@ import {
   useSaveAllocation,
   useSaveDreamSettings,
 } from "../../queries/dream";
-import { isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
@@ -157,7 +157,7 @@ function Fields() {
         >
           <SwitchRow
             label="Dream"
-            hint="Makes new cards from your projects and taste."
+            hint={`Makes new cards from your projects${hasPlugin(me, "taste") ? " and taste" : ""}.`}
             checked={!state.data.paused}
             onChange={(on) => pause.mutate(!on)}
           />

@@ -16,6 +16,8 @@ export const TYPES = [
   { value: "change", label: "Edit & Recreate" },
   { value: "improve", label: "Improve Prompt" },
 ];
+/** The types on offer: Improve Prompt is Chat's. */
+export const typesFor = (chat: boolean) => TYPES.filter((t) => chat || t.value !== "improve");
 const SHOWN = [
   { value: "both", label: "Edit & Recreate" },
   { value: "edit", label: "Edit" },
@@ -133,7 +135,7 @@ export function Fields(props: {
           <Segmented
             label="Template Type"
             value={kind()}
-            options={TYPES}
+            options={typesFor(hasPlugin(me, "chat"))}
             onChange={(v) => props.set({ kind: v, actions: undefined })}
           />
         </Labelled>
