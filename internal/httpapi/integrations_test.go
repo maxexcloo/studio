@@ -113,6 +113,13 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	old := fmt.Sprintf("/mcp/media/%d/thumb?%s", item.ID, url.Values{"token": {token.ID}, "expires": {past},
 		"sig": {base64.RawURLEncoding.EncodeToString(mac.Sum(nil))}}.Encode())
 	request(t, guest, "GET", old, "", nil, 200).Body.Close()
+	if again := readJSON[struct{ Token string }](t, request(t, f, "GET", "/api/plugins/mcp/tokens/"+token.ID+"/secret", "", nil, 200)); again.Token != token.Token {
+		t.Fatal("the token shown again isn't the one issued")
+	}
+	rotated := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens/"+token.ID+"/rotate", "", nil, 200))
+	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 401).Body.Close()
+	headers["Authorization"] = "Bearer " + rotated.Token
+	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 200).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/mcp/tokens/"+token.ID, "", nil, 204).Body.Close()
 	request(t, guest, "GET", strings.TrimPrefix(signed[0].File, f.url), "", nil, 404).Body.Close()
 	request(t, guest, "GET", old, "", nil, 404).Body.Close()

@@ -279,7 +279,8 @@
 #   mcp:
 #     # Let MCP clients make and manage media with a token from Settings. (app)
 #     enabled: false
-#     # The environment variable holding at least 32 random bytes that sign MCP tokens.
+#     # The environment variable holding at least 32 random bytes that sign MCP's links and encrypt
+#     # its stored tokens.
 #     signing-key-env: STUDIO_MCP_SIGNING_KEY
 #   push:
 #     # Notify browsers and phones when work finishes. (app)
