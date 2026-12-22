@@ -2,6 +2,7 @@ import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { shortDate } from "../../lib/format";
 import { recordLine } from "../../lib/record-line";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -54,3 +55,7 @@ export const ImportExport = (props: { items: MenuItem[] }) => (
 /** What a LoRA row says of it: its description, else its trigger words. */
 export const loraLine = (l: { description?: string; triggers?: string[] }) =>
   recordLine(l.description, l.triggers?.length ? `Trigger: ${l.triggers.join(", ")}` : "");
+
+/** A saved record's version and last save, as its row ends: "v3 · Updated 6 Dec". */
+export const savedLine = (e?: Pick<LibraryEntry, "savedAt" | "version">) =>
+  e?.savedAt ? `v${e.version} · Updated ${shortDate(new Date(e.savedAt))}` : "";

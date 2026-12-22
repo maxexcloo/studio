@@ -55,7 +55,7 @@ import {
   type Filters,
   type ModelSort,
 } from "./model-view";
-import { ImportExport } from "./parts";
+import { ImportExport, savedLine } from "./parts";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
   by: "Type" as ModelSort,
@@ -205,6 +205,7 @@ export function Models() {
       ),
       guideOf(m.id),
       usedOf(m.id),
+      savedLine(savedOf(m.id)),
     ]
       .filter((v, i, all) => v && v !== name && all.indexOf(v) === i)
       .join(" · ");

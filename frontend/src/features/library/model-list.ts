@@ -51,10 +51,18 @@ export function useModelList(
     () => String(me.data?.id ?? ""),
   );
   const runs = createMemo(() => {
-    const all = new Map<string, { runs: number; failed: number }>();
+    const all = new Map<
+      string,
+      { runs: number; failed: number; starred: number; marked: number }
+    >();
     for (const u of usage.data ?? []) {
-      const r = all.get(u.model) ?? { runs: 0, failed: 0 };
-      all.set(u.model, { runs: r.runs + u.completed + u.failed, failed: r.failed + u.failed });
+      const r = all.get(u.model) ?? { runs: 0, failed: 0, starred: 0, marked: 0 };
+      all.set(u.model, {
+        runs: r.runs + u.completed + u.failed,
+        failed: r.failed + u.failed,
+        starred: r.starred + u.starred,
+        marked: r.marked + u.marked,
+      });
     }
     return all;
   });
@@ -63,7 +71,8 @@ export function useModelList(
     const u = useOf(id);
     if (!u) return undefined;
     const failed = u.failed ? ` · ${Math.round((u.failed / u.runs) * 100)}% Failed` : "";
-    return `${count(u.runs, "Run")}${failed}`;
+    const liked = u.marked ? ` · ${Math.round((u.starred / u.marked) * 100)}% Liked` : "";
+    return `${count(u.runs, "Run")}${failed}${liked}`;
   };
   const facetsOf = (m: Card): Facets => ({
     Family: named(m.id)?.familyName ?? "No Family",
@@ -108,14 +117,18 @@ export function useModelList(
             search,
           ) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
-      .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0 }));
-    // Runs list the most first, as their menu offers that direction first; names break ties A–Z either way.
+      .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0, saved: savedOf(r.m.id) }));
+    // Runs, Updated and Version list the most first, as their menu offers that direction first; names break ties A–Z either way.
     const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
       by === "Runs"
         ? b.runs - a.runs
-        : by === "Name"
-          ? byName(a, b)
-          : collate(a.facets[by], b.facets[by]);
+        : by === "Updated"
+          ? (b.saved?.savedAt ?? 0) - (a.saved?.savedAt ?? 0)
+          : by === "Version"
+            ? (b.saved?.version ?? 0) - (a.saved?.version ?? 0)
+            : by === "Name"
+              ? byName(a, b)
+              : collate(a.facets[by], b.facets[by]);
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides };

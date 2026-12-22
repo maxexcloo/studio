@@ -6,6 +6,7 @@ import { Labelled } from "../../ui/group";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
 import { rebalanceLabel } from "../composer/profile";
+import { ModelCard } from "./model-card";
 import { type RecordData } from "./parts";
 
 type Defaults = Record<string, string | number | boolean | undefined>;
@@ -14,6 +15,12 @@ const FORMATS = [
   { value: "jpeg", label: "JPEG" },
   { value: "png", label: "PNG" },
   { value: "webp", label: "WebP" },
+];
+const BACKGROUNDS = [
+  { value: "", label: "Default" },
+  { value: "auto", label: "Auto" },
+  { value: "opaque", label: "Opaque" },
+  { value: "transparent", label: "Transparent" },
 ];
 const TEXT = [
   ["size", "Size", "Default"],
@@ -80,150 +87,163 @@ export function ModelFields(props: {
   const music = () => caps()?.audioKind === "music";
   const grid = () => ["grid gap-3", desktop() && "grid-cols-2"];
   return (
-    <Switch>
-      <Match when={kind() === "chat"}>
-        <p class="text-sm text-muted">Chat models have no generation defaults.</p>
-      </Match>
-      <Match when={kind() === "audio"}>
-        <div class="space-y-3" onFocusOut={trim}>
-          <p class="label">Generation Defaults</p>
-          <div class={grid()}>
-            <Show when={(caps()?.maxSeconds ?? 0) > 0}>
-              <TextField
-                label="Seconds"
-                inputmode="numeric"
-                placeholder="Auto"
-                value={String(defaults().seconds ?? "")}
-                onChange={(v) => number("seconds", v)}
-              />
-            </Show>
-            <Show when={caps()?.voice || caps()?.voiceLibrary}>
-              <TextField
-                label="Voice"
-                placeholder="Default"
-                value={String(defaults().voice ?? "")}
-                onChange={(v) => put("voice", v)}
-              />
-            </Show>
-            <TextField
-              label="Seed"
-              inputmode="numeric"
-              value={String(defaults().seed ?? "")}
-              onChange={(v) => number("seed", v)}
-            />
-          </div>
-          <Show when={caps()?.instructions}>
-            <Labelled label={music() ? "Style" : "Instructions"}>
-              <TextArea
-                label={music() ? "Style" : "Instructions"}
-                rows={2}
-                placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
-                value={String(defaults().instructions ?? "")}
-                onChange={(v) => put("instructions", v)}
-              />
-            </Labelled>
-          </Show>
-        </div>
-      </Match>
-      <Match when={true}>
-        <div class="space-y-3" onFocusOut={trim}>
-          <p class="label">Generation Defaults</p>
-          <div class={grid()}>
-            <For each={TEXT}>
-              {([key, label, placeholder]) => (
+    <>
+      <ModelCard id={props.id} />
+      <Switch>
+        <Match when={kind() === "chat"}>
+          <p class="text-sm text-muted">Chat models have no generation defaults.</p>
+        </Match>
+        <Match when={kind() === "audio"}>
+          <div class="space-y-3" onFocusOut={trim}>
+            <p class="label">Generation Defaults</p>
+            <div class={grid()}>
+              <Show when={(caps()?.maxSeconds ?? 0) > 0}>
                 <TextField
-                  label={label}
-                  placeholder={(key === "size" && caps()?.defaultSize) || placeholder}
-                  value={String(defaults()[key] ?? "")}
-                  onChange={(v) => put(key, v)}
-                />
-              )}
-            </For>
-            <For each={NUMBERS}>
-              {([key, label]) => (
-                <TextField
-                  label={label}
+                  label="Seconds"
                   inputmode="numeric"
-                  placeholder={
-                    key === "num_inference_steps" ? String(caps()?.defaultSteps ?? "") : undefined
-                  }
-                  readOnly={key === "num_inference_steps" && !!caps()?.fixedSteps}
-                  value={
-                    key === "num_inference_steps" && caps()?.fixedSteps
-                      ? String(caps()!.fixedSteps)
-                      : String(defaults()[key] ?? "")
-                  }
-                  onChange={(v) => number(key, v)}
+                  placeholder="Auto"
+                  value={String(defaults().seconds ?? "")}
+                  onChange={(v) => number("seconds", v)}
                 />
-              )}
-            </For>
-            <Show
-              when={kind() !== "video"}
-              fallback={
-                <>
-                  <TextField
-                    label="Seconds"
-                    inputmode="numeric"
-                    value={String(defaults().seconds ?? "")}
-                    onChange={(v) => number("seconds", v)}
-                  />
-                  <Show when={caps()?.latentUpscale}>
-                    {(most) => (
-                      <>
-                        <TextField
-                          label="Latent Upscale"
-                          placeholder={`1 to ${most()}`}
-                          value={String(defaults().latent_upscale ?? "")}
-                          onChange={(v) => number("latent_upscale", v)}
-                        />
-                        <TextField
-                          label="Refine Steps"
-                          inputmode="numeric"
-                          placeholder={String(caps()?.refineSteps ?? "")}
-                          value={String(defaults().upscale_refine_steps ?? "")}
-                          onChange={(v) => number("upscale_refine_steps", v)}
-                        />
-                      </>
-                    )}
-                  </Show>
-                </>
-              }
-            >
-              <Labelled label="Format">
-                <Select
-                  label="Format"
-                  value={String(defaults().output_format ?? "")}
-                  options={FORMATS}
-                  onChange={(v) => put("output_format", v)}
+              </Show>
+              <Show when={caps()?.voice || caps()?.voiceLibrary}>
+                <TextField
+                  label="Voice"
+                  placeholder="Default"
+                  value={String(defaults().voice ?? "")}
+                  onChange={(v) => put("voice", v)}
+                />
+              </Show>
+              <TextField
+                label="Seed"
+                inputmode="numeric"
+                value={String(defaults().seed ?? "")}
+                onChange={(v) => number("seed", v)}
+              />
+            </div>
+            <Show when={caps()?.instructions}>
+              <Labelled label={music() ? "Style" : "Instructions"}>
+                <TextArea
+                  label={music() ? "Style" : "Instructions"}
+                  rows={2}
+                  placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
+                  value={String(defaults().instructions ?? "")}
+                  onChange={(v) => put("instructions", v)}
                 />
               </Labelled>
-              <Show when={caps()?.rebalance}>
-                <Labelled label="Rebalance">
-                  <Select
-                    label="Rebalance"
-                    value={String(defaults().rebalance ?? "")}
-                    options={rebalances()}
-                    onChange={(v) =>
-                      put(
-                        "rebalance",
-                        caps()?.rebalance?.find((r) => String(r) === v) as Defaults[string],
-                      )
-                    }
-                  />
-                </Labelled>
-              </Show>
             </Show>
           </div>
-          <Labelled label="Negative Prompt">
-            <TextArea
-              label="Negative Prompt"
-              rows={2}
-              value={String(defaults().negative_prompt ?? "")}
-              onChange={(v) => put("negative_prompt", v)}
-            />
-          </Labelled>
-        </div>
-      </Match>
-    </Switch>
+        </Match>
+        <Match when={true}>
+          <div class="space-y-3" onFocusOut={trim}>
+            <p class="label">Generation Defaults</p>
+            <div class={grid()}>
+              <For each={TEXT}>
+                {([key, label, placeholder]) => (
+                  <TextField
+                    label={label}
+                    placeholder={(key === "size" && caps()?.defaultSize) || placeholder}
+                    value={String(defaults()[key] ?? "")}
+                    onChange={(v) => put(key, v)}
+                  />
+                )}
+              </For>
+              <For each={NUMBERS}>
+                {([key, label]) => (
+                  <TextField
+                    label={label}
+                    inputmode="numeric"
+                    placeholder={
+                      key === "num_inference_steps" ? String(caps()?.defaultSteps ?? "") : undefined
+                    }
+                    readOnly={key === "num_inference_steps" && !!caps()?.fixedSteps}
+                    value={
+                      key === "num_inference_steps" && caps()?.fixedSteps
+                        ? String(caps()!.fixedSteps)
+                        : String(defaults()[key] ?? "")
+                    }
+                    onChange={(v) => number(key, v)}
+                  />
+                )}
+              </For>
+              <Show
+                when={kind() !== "video"}
+                fallback={
+                  <>
+                    <TextField
+                      label="Seconds"
+                      inputmode="numeric"
+                      value={String(defaults().seconds ?? "")}
+                      onChange={(v) => number("seconds", v)}
+                    />
+                    <Show when={caps()?.latentUpscale}>
+                      {(most) => (
+                        <>
+                          <TextField
+                            label="Latent Upscale"
+                            placeholder={`1 to ${most()}`}
+                            value={String(defaults().latent_upscale ?? "")}
+                            onChange={(v) => number("latent_upscale", v)}
+                          />
+                          <TextField
+                            label="Refine Steps"
+                            inputmode="numeric"
+                            placeholder={String(caps()?.refineSteps ?? "")}
+                            value={String(defaults().upscale_refine_steps ?? "")}
+                            onChange={(v) => number("upscale_refine_steps", v)}
+                          />
+                        </>
+                      )}
+                    </Show>
+                  </>
+                }
+              >
+                <Labelled label="Format">
+                  <Select
+                    label="Format"
+                    value={String(defaults().output_format ?? "")}
+                    options={FORMATS}
+                    onChange={(v) => put("output_format", v)}
+                  />
+                </Labelled>
+                <Show when={caps()?.transparent || defaults().background !== undefined}>
+                  <Labelled label="Background">
+                    <Select
+                      label="Background"
+                      value={String(defaults().background ?? "")}
+                      options={BACKGROUNDS}
+                      onChange={(v) => put("background", v)}
+                    />
+                  </Labelled>
+                </Show>
+                <Show when={caps()?.rebalance}>
+                  <Labelled label="Rebalance">
+                    <Select
+                      label="Rebalance"
+                      value={String(defaults().rebalance ?? "")}
+                      options={rebalances()}
+                      onChange={(v) =>
+                        put(
+                          "rebalance",
+                          caps()?.rebalance?.find((r) => String(r) === v) as Defaults[string],
+                        )
+                      }
+                    />
+                  </Labelled>
+                </Show>
+              </Show>
+            </div>
+            <Labelled label="Negative Prompt">
+              <TextArea
+                label="Negative Prompt"
+                rows={2}
+                value={String(defaults().negative_prompt ?? "")}
+                onChange={(v) => put("negative_prompt", v)}
+              />
+            </Labelled>
+          </div>
+        </Match>
+      </Switch>
+    </>
   );
 }

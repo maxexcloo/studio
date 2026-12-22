@@ -1,15 +1,17 @@
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { useRecordVersions } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
+import { RecordRow } from "../../ui/group";
 
-/** A record's earlier versions, each restorable into the editor. */
+/** A record's versions, the earlier ones restorable into the editor. */
 export function Versions(props: {
   kind: string;
   id: string;
+  current: number;
   onRestore: (v: LibraryEntry) => void;
 }) {
   const versions = useRecordVersions(
@@ -18,19 +20,20 @@ export function Versions(props: {
   );
   return (
     <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-      <For each={versions.data} fallback={<Empty compact>No earlier versions.</Empty>}>
+      <For each={versions.data} fallback={<Empty compact>No versions.</Empty>}>
         {(v) => (
-          <div class="flex min-h-row items-center gap-3 py-2">
-            <div class="min-w-0 flex-1">
-              <p class="text-sm">Version {v.version}</p>
-              <p class="text-xs text-muted">
-                {dateTime(v.savedAt)} · {v.savedBy}
-              </p>
-            </div>
-            <Button size="sm" variant="secondary" onClick={() => props.onRestore(v)}>
-              Restore
-            </Button>
-          </div>
+          <RecordRow
+            name={`Version ${v.version}`}
+            flags={[v.version === props.current && "Current"]}
+            meta={[v.name, dateTime(v.savedAt), v.savedBy].filter(Boolean).join(" · ")}
+            trailing={
+              <Show when={v.version !== props.current}>
+                <Button size="sm" variant="secondary" onClick={() => props.onRestore(v)}>
+                  Restore
+                </Button>
+              </Show>
+            }
+          />
         )}
       </For>
     </div>

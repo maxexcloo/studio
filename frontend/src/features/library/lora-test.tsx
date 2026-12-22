@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { createSignal, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
+import { modelState } from "../../data/models";
 import { byName } from "../../lib/sort";
 import { useLoraActivation, useLoraInfo } from "../../queries/library";
 import { makes, useModels } from "../../queries/models";
@@ -24,7 +25,8 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
   const images = () =>
     (models.data ?? []).filter((m) => makes(m, "image")).toSorted((a, b) => byName(a, b));
   const [model, setModel] = createSignal<string>();
-  const chosen = () => model() ?? images()[0]?.id ?? "";
+  const chosen = () =>
+    model() ?? (images().find((m) => m.state === "resident") ?? images()[0])?.id ?? "";
   const [prompt, setPrompt] = createSignal(
     d.triggers?.join(", ") || untrack(() => props.lora.name),
   );
@@ -82,7 +84,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
             value={chosen()}
             options={byFamily(
               images().map((m) => ({ ...m, family: m.familyName ?? "Other" })),
-              (m) => ({ value: m.id, label: m.name }),
+              (m) => ({ value: m.id, label: `${m.name} · ${modelState(m.state)[0]}` }),
             )}
             onChange={setModel}
           />
