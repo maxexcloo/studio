@@ -146,7 +146,7 @@ func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
 		}
 		for _, c := range [][5]string{
 			{"image", "taste", "", "a", "keep"}, {"image", "explore", "taste", "a", "pass"}, {"image", "comparison", "", "a", "keep"},
-			{"image", "taste", "similar", "a", "pass"}, {"video", "animate", "", "v", "keep"},
+			{"image", "taste", "similar", "a", "pass"}, {"image", "taste", "", "a", "like"}, {"video", "animate", "", "v", "keep"},
 		} {
 			if err := card(c[0], c[1], c[2], c[3], c[4]); err != nil {
 				return err
@@ -166,9 +166,9 @@ func TestReadMixCountsOrdinaryVerdictsAndTheLastClip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := m.judged["model:a"]; got != (tally{1, 2}) {
-		t.Errorf("only ordinary keeps and passes for taste should count: %+v", got)
+		t.Errorf("only ordinary likes and passes for taste should count, and an accept for neither: %+v", got)
 	}
-	if m.images != 4 || m.used["lora:ink"] != 4 || m.runs["a"] != 4 || m.explored != 1 {
+	if m.images != 5 || m.used["lora:ink"] != 5 || m.runs["a"] != 5 || m.explored != 1 {
 		t.Errorf("every Dream image of the day counts towards the spread: %+v", m)
 	}
 }

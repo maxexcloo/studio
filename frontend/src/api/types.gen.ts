@@ -2904,7 +2904,7 @@ export type DreamDeckCounts = { "image": DreamKindCount; "video": DreamKindCount
 
 export type DreamFeedbackInput = { "action": string; "members"?: Record<string, string> | null; "ratings"?: Record<string, number> | null; "reason"?: string; "winnerId"?: number; };
 
-export type DreamKeepRate = { "decided": number; "kept": number; "name": string; };
+export type DreamKeepRate = { "decided": number; "liked": number; "name": string; };
 
 export type DreamKindCount = { "comparisons": number; "error"?: string; "failed": number; "pending": number; "ready": number; };
 

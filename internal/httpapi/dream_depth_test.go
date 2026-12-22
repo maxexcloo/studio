@@ -379,12 +379,14 @@ func TestDreamMoreLikeThisAndVariations(t *testing.T) {
 	if json.Unmarshal([]byte(raw), &params) != nil || params.N != 2 || params.Seed != nil || parent != first.Jobs[0].Media[0].ID {
 		t.Fatalf("variations should queue new seeds of the result: %s (parent %d)", raw, parent)
 	}
+	// Variations accepted the result, which existing work builds on only once it is liked.
+	request(t, f, "PUT", fmt.Sprintf("/api/media/%d/verdict", parent), `{"verdict":"star"}`, nil, 200).Body.Close()
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixExisting":100}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	second := depthCards(t, f, "/cards")[0]
 	if second.ID == first.ID || second.Source != "revisit" && second.Source != "change" || second.SourceID == nil || *second.SourceID != first.Jobs[0].Media[0].ID {
-		t.Fatalf("existing work should revisit or change the kept result: %+v", second)
+		t.Fatalf("existing work should revisit or change the liked result: %+v", second)
 	}
 	request(t, f, "POST", fmt.Sprintf("%s/cards/%d/more", dreamAPI, second.ID), `{}`, nil, 204).Body.Close()
 	request(t, f, "POST", dreamAPI+"/reset-limit", `{"kind":"image"}`, nil, 200).Body.Close()

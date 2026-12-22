@@ -37,7 +37,8 @@ func disliking(reason string) bool { return reason == "taste" || reason == "skip
 
 const passWeight = -.35
 
-// choice is one member's outcome: its verdict and its weight in the taste rating.
+// choice is one member's outcome: its verdict and its weight in the taste rating. Accept (keep) and
+// a tie weigh nothing: they keep a result without saying it is liked.
 type choice struct {
 	verdict string
 	weight  float64
@@ -69,13 +70,13 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 	}
 	switch v.Action {
 	case "keep":
-		all("keep", 1)
+		all("keep", 0)
 	case "like":
 		all("like", 1)
 	case "dislike":
 		all("pass", pass*n)
 	case "tie":
-		all("keep", .5)
+		all("keep", 0)
 	case "neither":
 		if pass < 0 {
 			all("pass", -1)
@@ -106,7 +107,7 @@ func (v feedback) choose(ids []int64) (map[int64]choice, error) {
 		// A result deleted since the card was drawn may still carry a choice; it is ignored.
 		for _, id := range ids {
 			verdict, ok := v.Members[id]
-			weight, known := map[string]float64{"keep": 1, "like": 1, "pass": pass, "dislike": passWeight}[verdict]
+			weight, known := map[string]float64{"keep": 0, "like": 1, "pass": pass, "dislike": passWeight}[verdict]
 			if !ok || !known {
 				return nil, errVerdict
 			}
@@ -205,7 +206,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		if c.teaches {
 			switch {
 			case ch.verdict == "like":
-				// The star counts 1 in Taste as well, so a like weighs above a keep.
+				// The star counts 1 in Taste as well.
 				verdict, weights[media] = "star", ch.weight
 			case ch.verdict == "pass" && ch.weight < 0 && vote.Action != "rate":
 				verdict = "hide"
@@ -698,15 +699,10 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 	var card int64
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var previous *string
-		var teaches bool
-		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict,coalesce((SELECT p.local_taste
-			FROM dream_projects p WHERE p.id=c.project_id),0)=0 FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+		err := tx.QueryRowContext(ctx, `SELECT m.card_id,m.previous_verdict FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 			JOIN media x ON x.id=m.media_id WHERE m.media_id=? AND m.choice='pass' AND c.account_id=? AND x.deleted_at IS NULL`, id, a.ID).
-			Scan(&card, &previous, &teaches)
+			Scan(&card, &previous)
 		if err != nil {
-			return err
-		}
-		if teaches, err = teaching(ctx, tx, a.ID, teaches); err != nil {
 			return err
 		}
 		if previous != nil {
@@ -718,18 +714,10 @@ func (s *service) acceptDiscard(w http.ResponseWriter, r *http.Request, a store.
 				return err
 			}
 		}
-		var rating *int64
-		if teaches {
-			n, err := taste.RecordDream(ctx, tx, a.ID, map[int64]float64{id: 1})
-			if err != nil {
-				return err
-			}
-			rating = &n
-		}
 		if _, err := tx.ExecContext(ctx, "UPDATE media SET hidden=0 WHERE id=? AND account_id=?", id, a.ID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL,rating_id=? WHERE card_id=? AND media_id=?", rating, card, id)
+		_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='keep',previous_verdict=NULL WHERE card_id=? AND media_id=?", card, id)
 		return err
 	})
 	if replyError(w, err) {

@@ -27,7 +27,7 @@ const (
 	pendingLimit = 6
 	perProject   = 1
 	dailyLimit   = 4
-	// A project with judgedLeast recent verdicts proposes a pause below keepLow or more turns from keepHigh.
+	// A project with judgedLeast recent likes and passes (accepts count for neither) proposes a pause below keepLow or more turns from keepHigh.
 	judgedLeast = 12
 	keepLow     = .2
 	keepHigh    = .6
@@ -221,7 +221,7 @@ func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal
 }
 
 // ruleProposals are the proposals Dream makes from its own records: a project's pacing from its
-// keep rate and how alike its results look, and brief edits from recurring reported issues.
+// like rate and how alike its results look, and brief edits from recurring reported issues.
 func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, error) {
 	var out []proposal
 	rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+` FROM dream_projects p
@@ -235,13 +235,13 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 	}
 	for _, p := range projects {
 		var kept, judged int
-		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN choice IN ('keep','like') THEN 1 END),count(*) FROM (
+		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN choice='like' THEN 1 END),count(*) FROM (
 			SELECT m.choice FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
-			WHERE c.account_id=? AND c.project_id=? AND m.choice!='' AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 80)`, account, p.ID).Scan(&kept, &judged); err != nil {
+			WHERE c.account_id=? AND c.project_id=? AND m.choice IN ('like','pass') AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 80)`, account, p.ID).Scan(&kept, &judged); err != nil {
 			return nil, err
 		}
 		id := p.ID
-		why := fmt.Sprintf("You kept %d of its last %d results", kept, judged)
+		why := fmt.Sprintf("You liked %d and discarded %d of its last results", kept, judged-kept)
 		// The latest results they judged, as the suggestion's evidence.
 		judgedLately := func() ([]int64, error) {
 			rows, err := tx.QueryContext(ctx, `SELECT m.media_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id

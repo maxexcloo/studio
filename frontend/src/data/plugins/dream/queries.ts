@@ -46,7 +46,7 @@ export const dreamQueries = {
       },
       queryKey: dreamKeys.count,
     }),
-  /** How often recent verdicts kept each model's and LoRA's results. */
+  /** How often recent likes and discards liked each model's and LoRA's results. */
   keepRates: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/dream/keep-rates"),

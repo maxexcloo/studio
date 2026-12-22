@@ -13,14 +13,14 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 )
 
-// Dream's model and LoRA mix: each weighs by its keep rate over Dream's latest judged results,
+// Dream's model and LoRA mix: each weighs by its like rate over Dream's latest judged results,
 // less its share of Dream's latest images, and exploring favours what Dream has run least.
 const (
 	judgedResults = 200
 	spreadImages  = 20
 	// spreadFloor is the least weight a model or LoRA keeps however much of the latest images it made.
 	spreadFloor = .2
-	// Dream passes over a model kept less than poorRate of at least poorAfter judged results.
+	// Dream passes over a model liked less than poorRate of at least poorAfter judged results.
 	poorAfter = 20
 	poorRate  = .3
 	// lastClipWeight is the weight left to the model of Dream's last clip, so consecutive clips change model.
@@ -28,10 +28,10 @@ const (
 	runDays        = 30
 )
 
-// tally is how many of a model's or LoRA's judged results were kept.
+// tally is how many of a model's or LoRA's judged results were liked.
 type tally struct{ kept, total int }
 
-// rate is the keep rate by Laplace's rule, so an untried model or LoRA starts at one half.
+// rate is the like rate by Laplace's rule, so an untried model or LoRA starts at one half.
 func (t tally) rate() float64 { return float64(t.kept+1) / float64(t.total+2) }
 
 func (t tally) poor() bool {
@@ -80,14 +80,14 @@ func (s *service) readLeaning(ctx context.Context, account int64) (leaning, erro
 	return leaning{steering}, err
 }
 
-// readMix reads the mix for an account's kind. Judged results are the person's own keeps and
-// dislikes of ordinary cards: comparisons and series are alike by design, and a pass as too
+// readMix reads the mix for an account's kind. Judged results are the person's own likes and
+// dislikes of ordinary cards (an accepted result counts for neither): comparisons and series are alike by design, and a pass as too
 // similar or a glitch says nothing of taste.
 func readMix(ctx context.Context, tx *sql.Tx, account int64, kind string) (mix, error) {
 	m := mix{judged: map[string]tally{}, used: map[string]int{}, runs: map[string]int{}}
-	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice!='pass',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
+	rows, err := tx.QueryContext(ctx, `SELECT x.model,dm.choice='like',(SELECT json_group_array(l.name) FROM media_loras l WHERE l.media_id=x.id)
 		FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
-		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND c.decided_by='you' AND dm.choice!=''
+		WHERE c.account_id=?1 AND x.account_id=?1 AND c.kind=?2 AND c.status='decided' AND c.decided_by='you' AND dm.choice IN ('like','pass')
 		AND c.source NOT IN ('comparison','series') AND c.pass_reason IN ('','taste','skip')
 		ORDER BY c.decided_at DESC,c.id DESC LIMIT ?3`, account, kind, judgedResults)
 	if err != nil {
@@ -181,7 +181,7 @@ func (m mix) spread(key string) float64 {
 	return max(spreadFloor, 1-float64(m.used[key])/float64(m.images))
 }
 
-// weight is a model's or LoRA's keep rate times its spread and the person's leaning.
+// weight is a model's or LoRA's like rate times its spread and the person's leaning.
 func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread(key) * m.lean.of(key) }
 
 // model keeps an unfinished run's model, or else draws one by its weight and what comparisons
@@ -203,7 +203,7 @@ func (m mix) model(models []string, scores map[string]float64, rng *rand.Rand) s
 	})
 }
 
-// explore draws a model other than chosen by its keep rate, those Dream ran least over runDays
+// explore draws a model other than chosen by its like rate, those Dream ran least over runDays
 // counting double so new models get tried, leaving out those that keep poorly; "" without one.
 func (m mix) explore(models []string, chosen string, rng *rand.Rand) string {
 	others := slices.DeleteFunc(slices.Clone(models), func(model string) bool { return model == chosen || m.judged["model:"+model].poor() })

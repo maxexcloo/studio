@@ -58,7 +58,7 @@ type look struct {
 }
 
 // varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas
-// how many judged ideas an option's keep rate reads. paletteShare of new concepts get a palette and
+// how many judged ideas an option's like rate reads. paletteShare of new concepts get a palette and
 // twistShare a twist.
 const (
 	varietyHistory = 20
@@ -105,19 +105,19 @@ func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject bool
 }
 
 // drawOption is the option of one part of the look (key) furthest below its share of the latest
-// ideas with that part, other than the last one's, its share scaled by its keep rate over the
-// latest judged ideas, where a like counts twice.
+// ideas with that part, other than the last one's, its share scaled by its like rate over the
+// latest liked or passed ideas; an accepted idea counts for neither.
 func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, options []option[string], rng *rand.Rand) (string, error) {
 	recent, err := column(ctx, tx, `SELECT inputs->>?2 FROM dream_cards WHERE account_id=?1 AND kind='image' AND status!='withdrawn'
 		AND inputs->>?2 IS NOT NULL ORDER BY id DESC LIMIT ?3`, account, key, varietyHistory)
 	if err != nil {
 		return "", err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT v,sum(CASE WHEN liked THEN 2 WHEN kept THEN 1 ELSE 0 END),sum(CASE WHEN liked THEN 2 ELSE 1 END)
+	rows, err := tx.QueryContext(ctx, `SELECT v,sum(liked),count(*)
 		FROM (SELECT c.inputs->>?2 v,EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='like') liked,
 		EXISTS(SELECT 1 FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep') kept
 		FROM dream_cards c WHERE account_id=?1 AND status='decided' AND decided_by='you' AND inputs->>?2 IS NOT NULL
-		AND pass_reason IN ('','taste','skip') ORDER BY id DESC LIMIT ?3) GROUP BY 1`, account, key, judgedIdeas)
+		AND pass_reason IN ('','taste','skip') ORDER BY id DESC LIMIT ?3) WHERE liked OR NOT kept GROUP BY 1`, account, key, judgedIdeas)
 	if err != nil {
 		return "", err
 	}
@@ -137,7 +137,7 @@ func drawOption(ctx context.Context, tx *sql.Tx, account int64, key string, opti
 	if len(recent) > 0 {
 		options = slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool { return o.value == recent[0] })
 	}
-	// Drop options that keep poorly once enough judged ideas back them, unless all do.
+	// Drop options liked poorly once enough judged ideas back them, unless all do.
 	if good := slices.DeleteFunc(slices.Clone(options), func(o option[string]) bool {
 		t := rates[o.value]
 		return t.total >= 5 && float64(t.kept)/float64(t.total) < 0.25
