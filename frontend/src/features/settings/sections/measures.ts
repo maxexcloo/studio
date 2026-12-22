@@ -70,7 +70,7 @@ export const benchmarkScore = (b: StoreBenchmark) =>
   b.score === undefined ? "" : `${scored(b, b.score)}${b.suite === "mediabench" ? "/10" : ""}`;
 
 const seconds = (s: number) => elapsed(s * 1000);
-const gib = (n: number) => `${n.toFixed(1)} GiB`;
+export const gib = (n: number) => `${n.toFixed(1)} GiB`;
 
 /** A benchmark's own figures: speeds, memory, then tasks or criteria, best first, and the run. */
 export const benchmarkResult = (b: StoreBenchmark) =>

@@ -27,6 +27,7 @@ import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../activity/health";
 import { Placed } from "./configuration";
+import { gib } from "./measures";
 
 /** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };
@@ -195,7 +196,7 @@ export default function Workers() {
               {cards
                 .data!.map(
                   (c) =>
-                    `${cards.data!.length > 1 ? `Card ${c.card} ` : ""}${(c.freeBytes / 2 ** 30).toFixed(1)} GiB Free`,
+                    `${cards.data!.length > 1 ? `Card ${c.card} ` : ""}${gib(c.freeBytes / 2 ** 30)} Free`,
                 )
                 .join(" · ")}
             </span>
