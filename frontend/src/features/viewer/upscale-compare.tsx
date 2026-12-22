@@ -40,10 +40,7 @@ export default function UpscaleCompareScreen(props: {
       class="inset-x-0! z-(--layer-overlay)! bg-shade! text-on-media!"
     >
       <div class="flex items-center gap-2 px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
-        <ActionButton label="Close" onClick={() => closeScreen(props.onClose)}>
-          <Icon of={X} />
-        </ActionButton>
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1 pl-2">
           <p class="truncate text-sm font-medium">Compare Upscale</p>
           <p class="truncate text-xs text-on-media/60">{props.original.title}</p>
         </div>
@@ -68,6 +65,9 @@ export default function UpscaleCompareScreen(props: {
           }}
         >
           <Icon of={Maximize2} />
+        </ActionButton>
+        <ActionButton label="Close" onClick={() => closeScreen(props.onClose)}>
+          <Icon of={X} />
         </ActionButton>
       </div>
       <div class="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
