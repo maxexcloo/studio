@@ -64,7 +64,6 @@ export function Tool(props: {
   };
   const args = createMemo(() => (open() ? toolArguments(props.arguments) : []));
   const read = createMemo(() => (open() && lookup() ? toolSummary(props.result) : []));
-  const failed = () => state() === "failed";
   // A lookup (models, LoRAs, settings) neither makes nor finds media: one quiet line, as reasoning shows.
   const lookup = () => !props.chat && !outcome().error && !outcome().jobs.length && !found().length;
   return (
@@ -98,65 +97,51 @@ export function Tool(props: {
             : "max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3"
         }
       >
-        <details class="group min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
-          <summary
-            class={[
-              "flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm",
-              lookup() ? "text-muted hover:text-foreground" : "font-medium",
-            ]}
-          >
-            <Show when={state() !== "busy"} fallback={<Spinner />}>
-              <Icon
-                of={failed() ? CircleAlert : Sparkles}
-                class={["size-4 shrink-0", failed() ? "text-danger" : "text-muted"]}
-              />
-            </Show>
-            <span class={lookup() ? "min-w-0 truncate" : "shrink-0"}>{title()}</span>
-            <Show when={detail()}>
-              <span
-                class={[
-                  "min-w-0 truncate font-normal",
-                  outcome().error ? "text-danger" : "text-muted",
-                ]}
-                title={detail()}
-              >
-                {detail()}
-              </span>
-            </Show>
-            <Show when={foundLabel()}>
-              <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
-            </Show>
-            <span class={lookup() ? "" : "flex-1"} />
-            <Icon
-              of={ChevronDown}
-              class="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
-            />
-          </summary>
-          <Show when={open()}>
-            <div class="space-y-2 pt-2 pl-6">
-              <Lines lines={args()} />
-              <Show when={read().length}>
-                <div class="space-y-0.5">
-                  <p class="text-xs font-medium text-muted">Found</p>
-                  <Lines lines={read()} />
-                </div>
+        <Fold
+          state={state()}
+          title={title()}
+          quiet={lookup()}
+          onToggle={setOpen}
+          extra={
+            <>
+              <Show when={detail()}>
+                <span
+                  class={[
+                    "min-w-0 truncate font-normal",
+                    outcome().error ? "text-danger" : "text-muted",
+                  ]}
+                  title={detail()}
+                >
+                  {detail()}
+                </span>
               </Show>
-              <Show when={found().length}>
-                <Errored fallback={null}>
-                  <Loading fallback={null}>
-                    <Results
-                      media={found()}
-                      jobs={[]}
-                      itemActions={props.itemActions}
-                      followUps={props.followUps}
-                      small
-                    />
-                  </Loading>
-                </Errored>
+              <Show when={foundLabel()}>
+                <span class="shrink-0 font-normal text-muted tabular-nums">{foundLabel()}</span>
               </Show>
+            </>
+          }
+        >
+          <Lines lines={args()} />
+          <Show when={read().length}>
+            <div class="space-y-0.5">
+              <p class="text-xs font-medium text-muted">Found</p>
+              <Lines lines={read()} />
             </div>
           </Show>
-        </details>
+          <Show when={found().length}>
+            <Errored fallback={null}>
+              <Loading fallback={null}>
+                <Results
+                  media={found()}
+                  jobs={[]}
+                  itemActions={props.itemActions}
+                  followUps={props.followUps}
+                  small
+                />
+              </Loading>
+            </Errored>
+          </Show>
+        </Fold>
         <Show when={props.chat}>
           {(chat) => (
             <Errored fallback={null}>
@@ -224,48 +209,70 @@ export function Tools(props: {
     <For each={runs()} keyed={(run) => run.calls[0]!.id}>
       {(run) => (
         <Show when={run().calls.length > 1} fallback={one(() => run().calls[0]!)}>
-          <Folded
+          <Fold
+            state={
+              run().calls.some((call) => props.result(call.id) === undefined)
+                ? "busy"
+                : run().failed
+                  ? "failed"
+                  : "done"
+            }
             title={
               listed(run().calls[0]!.function.name)?.title ??
               toolTitle(run().calls[0]!.function.name)
             }
-            count={run().calls.length}
-            busy={run().calls.some((call) => props.result(call.id) === undefined)}
-            failed={run().failed}
+            quiet
+            extra={<span class="shrink-0 tabular-nums">×{run().calls.length}</span>}
           >
             <For each={run().calls} keyed={(call) => call.id}>
               {one}
             </For>
-          </Folded>
+          </Fold>
         </Show>
       )}
     </For>
   );
 }
 
-/** Several calls of one tool as one quiet line with their count, which opens to each. */
-function Folded(props: {
+/**
+ * A call, or several calls of one tool, under its name: its state, what follows the name, and a
+ * body that mounts once it opens. `quiet` is the muted line a lookup shows as.
+ */
+function Fold(props: {
+  state: "busy" | "failed" | "done";
   title: string;
-  count: number;
-  busy: boolean;
-  failed: boolean;
+  quiet: boolean;
+  extra?: JSX.Element;
+  onToggle?: (open: boolean) => void;
   children: JSX.Element;
 }) {
   const [open, setOpen] = createSignal(false);
   return (
-    <details class="group/run min-w-0" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary class="flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm text-muted hover:text-foreground">
-        <Show when={!props.busy} fallback={<Spinner />}>
+    <details
+      class="min-w-0"
+      onToggle={(e) => {
+        setOpen(e.currentTarget.open);
+        props.onToggle?.(e.currentTarget.open);
+      }}
+    >
+      <summary
+        class={[
+          "flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm",
+          props.quiet ? "text-muted hover:text-foreground" : "font-medium",
+        ]}
+      >
+        <Show when={props.state !== "busy"} fallback={<Spinner />}>
           <Icon
-            of={props.failed ? CircleAlert : Sparkles}
-            class={["size-4 shrink-0", { "text-danger": props.failed }]}
+            of={props.state === "failed" ? CircleAlert : Sparkles}
+            class={["size-4 shrink-0", props.state === "failed" ? "text-danger" : "text-muted"]}
           />
         </Show>
-        <span class="min-w-0 truncate">{props.title}</span>
-        <span class="shrink-0 tabular-nums">×{props.count}</span>
+        <span class={props.quiet ? "min-w-0 truncate" : "shrink-0"}>{props.title}</span>
+        {props.extra}
+        <span class={props.quiet ? "" : "flex-1"} />
         <Icon
           of={ChevronDown}
-          class="size-4 shrink-0 transition-transform group-open/run:rotate-180"
+          class={["size-4 shrink-0 text-muted transition-transform", { "rotate-180": open() }]}
         />
       </summary>
       <Show when={open()}>
