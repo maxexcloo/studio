@@ -26,7 +26,7 @@ type Feature struct {
 
 // Features lists every feature a group can grant.
 var Features = []Feature{
-	{"cloudModels", "Cloud Models", "Image, video and chat models that run in the cloud.", "cloud models"},
+	{"cloudModels", "Cloud Models", "Image, video and text models that run in the cloud.", "cloud models"},
 	{"dream", "Dream", "Studio makes new work by itself for them to judge.", "Dream"},
 	{"loras", "LoRAs", "The LoRA library and LoRAs in the composer.", "LoRAs"},
 	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant"},
