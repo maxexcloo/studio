@@ -562,7 +562,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	written := i >= 0
 	// Only writing a card reads the LoRA catalogue.
 	var catalogue map[string][]string
-	propose := func(firstOnly bool) (card, error) {
+	propose := func(before card) (card, error) {
 		if provider == store.ProviderRadiance && catalogue == nil {
 			read, err := s.loraCatalogue(ctx, a, state.Version, slices.DeleteFunc(slices.Clone(selected), func(m string) bool { return families[m] == "" }))
 			if err != nil {
@@ -578,7 +578,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			available = min(available, cloudLeft)
 		}
 		return s.propose(ctx, a, state, kind, provider, selected, extra, cards, available, catalogue, families,
-			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, firstOnly)
+			s.shapes(ctx, a, kind, provider, selected, cards), *lean, full, before)
 	}
 	// While nobody is here and a Radiance model writes, Dream writes a run before making it.
 	if writer, away := s.awayWriter(ctx); away && !radiance.CloudModel(writer) && !ahead && provider == store.ProviderRadiance {
@@ -589,7 +589,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 			}
 		}
 		if s.writesRun(id, kind, written, min(runLength(kind), allowance.available()), now) {
-			_, err := propose(false)
+			_, err := propose(card{})
 			if err == nil {
 				s.signal(id)
 				message := "Writing Ideas on " + s.writerName(ctx, a, writer) + " (Away)"
@@ -612,16 +612,23 @@ func (s *service) step(ctx context.Context, id int64) error {
 	var pending card
 	if i >= 0 {
 		pending = v.pending[i]
-		// More Like This, a series, a continuation or a remaster goes before a card written ahead.
+		// More Like This, a series, a continuation or a remaster goes before a card written ahead, and
+		// an animation in place of a clip written without a picture.
 		if !slices.Contains([]string{"steer", "series", "extend", "remaster"}, pending.Source) {
-			if first, err := propose(true); err == nil {
+			if first, err := propose(pending); err == nil {
+				// The animation is made in the plain clip's place, not ahead of it.
+				if first.Source == "animate" {
+					if err := s.withdraw(ctx, id, "pending", []int64{pending.ID}); err != nil {
+						return err
+					}
+				}
 				pending = first
 			} else if !errors.Is(err, errNothing) {
 				return err
 			}
 		}
 	} else {
-		pending, err = propose(false)
+		pending, err = propose(card{})
 		if ahead && (errors.Is(err, errNothing) || errors.Is(err, errUnwritten)) {
 			return nil
 		}
@@ -670,6 +677,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	if pending.Source == "love" && pending.Kind == "image" {
 		s.writeLovePrompts(ctx, a, &pending, models, lean.steering.Phrases())
+	} else if pending.Source == "love" {
+		if err := s.writeLoveClip(ctx, a, &pending, models, cards, state.work.VideoSeconds, lean.steering.Phrases()); err != nil {
+			return err
+		}
 	}
 	jobs, err := s.makeJobs(ctx, a, pending, models, families, cards, state.work.VideoSeconds, *lean)
 	// A card whose model isn't resident waits while people's work runs rather than failing.

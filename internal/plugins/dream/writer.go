@@ -724,6 +724,43 @@ func (s *service) writeLovePrompts(ctx context.Context, a store.Account, c *card
 	}
 }
 
+// writeLoveClip starts a pending love pair of clips where the clip they liked did, on its pictures,
+// model, LoRAs and size (on another model only its pictures carry over), and has the motion writer
+// write the second take anew from the opening picture, so the takes differ by more than their seed.
+func (s *service) writeLoveClip(ctx context.Context, a store.Account, c *card, selected []string, cards map[string]queue.Capabilities, seconds int, never []string) error {
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if c.SourceID == nil || len(in.Prompts) >= c.Members {
+		return nil
+	}
+	var liked base
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		liked, err = baseOf(ctx, tx, a.ID, *c.SourceID, "video")
+		return err
+	}); err != nil {
+		return err
+	}
+	in.References, in.Roles = liked.references, liked.roles
+	if slices.Contains(selected, liked.model) {
+		in.Model, in.Params = liked.model, carried(liked.params)
+	}
+	*c = withInputs(*c, in)
+	take := *c
+	take.clip = clipWriting{excluded: never}
+	if len(in.References) > 0 {
+		take.clip.opening = in.References[0]
+	}
+	s.writeClip(ctx, a, &take, cards, seconds)
+	var written inputs
+	_ = json.Unmarshal(take.Inputs, &written)
+	// Without a writer both takes keep the liked clip's prompt.
+	if written.Motion != nil {
+		written.Prompts = []string{c.Prompt, take.Prompt}
+		*c = withInputs(*c, written)
+	}
+	return nil
+}
+
 // clipWriting is what a video card's motion writer is given: the pictures its clip opens and ends
 // on (an image, or a clip it continues), none for a new idea, which opens on the card's prompt; the
 // project's Animate theme; and what their taste never includes.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -165,6 +166,24 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+// baseOf reads one item of a kind as new work builds on it: its prompt, model, settings and the
+// references it was made from that are still there. Empty when the item is gone.
+func baseOf(ctx context.Context, tx *sql.Tx, account, id int64, kind string) (base, error) {
+	b := base{id: id}
+	var settings, refs, roles []byte
+	err := tx.QueryRowContext(ctx, `SELECT m.prompt,m.model,m.settings,
+		(SELECT json_group_array(r.media_id ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL),
+		(SELECT json_group_array(r.role ORDER BY r.position) FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NOT NULL)
+		FROM media m WHERE m.id=? AND m.account_id=? AND m.kind=?`, id, account, kind).Scan(&b.prompt, &b.model, &settings, &refs, &roles)
+	if errors.Is(err, sql.ErrNoRows) {
+		return base{}, nil
+	}
+	_ = json.Unmarshal(refs, &b.references)
+	_ = json.Unmarshal(roles, &b.roles)
+	b.params = requestOf(settings, kind)
+	return b, err
 }
 
 // requestOf reads an item's settings as the request fields of a local job of the kind.

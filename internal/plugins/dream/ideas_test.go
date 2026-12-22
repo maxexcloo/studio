@@ -545,3 +545,54 @@ func TestAnimateReachesPastImagesTasteRulesOut(t *testing.T) {
 		t.Fatalf("a new clip should animate the liked image Taste allows: %+v", c)
 	}
 }
+
+// A love pair of clips starts on the liked clip's picture, model and size.
+func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	var picture, clip, cardID int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at)
+			VALUES (?,'image','x',1,1,0,'image/png','a lantern','still',0) RETURNING id`, a.ID).Scan(&picture); err != nil {
+			return err
+		}
+		var job int64
+		if err := tx.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,created_at,updated_at)
+			VALUES (?,'video','i2v','{}','done',0,0) RETURNING id`, a.ID).Scan(&job); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO job_references(job_id,position,media_id,role) VALUES (?,0,?,'start')", job, picture); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict,job_id,settings)
+			VALUES (?,'video','y',768,1152,5,'video/mp4','the lantern sways','i2v',0,'star',?,'{"size":"768x1152"}') RETURNING id`, a.ID, job).Scan(&clip); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at,source,source_id,inputs)
+			VALUES (?,'pair',2,'video','pending','the lantern sways','fixture',0,'love',?,json_object('sourceMedia',?)) RETURNING id`, a.ID, clip, clip).Scan(&cardID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Format: "pair", Members: 2, Source: "love", SourceID: &clip,
+		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
+	cards := map[string]queue.Capabilities{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
+	s := &service{Store: db}
+	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, nil); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := s.makeJobs(ctx, a, c, []string{"t2v-only", "i2v"}, nil, cards, 5, leaning{})
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("jobs=%+v err=%v", jobs, err)
+	}
+	for _, job := range jobs {
+		var request map[string]any
+		_ = json.Unmarshal(job.Request, &request)
+		if job.Model != "i2v" || len(job.References) != 1 || job.References[0].ID != picture || job.References[0].Role != "start" || request["size"] != "768x1152" {
+			t.Fatalf("a love clip should start on the liked clip's picture, model and size: %+v %v", job, request)
+		}
+	}
+}

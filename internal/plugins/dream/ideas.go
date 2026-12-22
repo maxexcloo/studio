@@ -107,6 +107,11 @@ func category(source string) string {
 	return "new"
 }
 
+// plain reports whether the card is a clip written without a picture to open on.
+func (c card) plain() bool {
+	return c.Kind == "video" && (c.Source == "explore" || c.Source == "taste")
+}
+
 // deckOrder lists the mix categories furthest below their share of the recent deck first.
 func deckOrder(counts map[string]int, p personal) []string {
 	mix := map[string]int{"new": p.MixNew, "comparison": p.MixComparisons, "existing": p.MixExisting}
@@ -174,8 +179,10 @@ func exploreShare(ctx context.Context, tx *sql.Tx, account int64, exploration st
 }
 
 func (s *service) propose(ctx context.Context, a store.Account, state accountState, kind string, provider store.Provider, models, cloud []string,
-	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool, firstOnly bool) (card, error) {
-	// Of the cards that go first, only More Like This builds on liked prompts.
+	cards map[string]queue.Capabilities, available int, catalogue map[string][]string, families map[string]string, shapes map[string]shape, lean leaning, full func(source string) bool, before card) (card, error) {
+	// before is the card written ahead that a new one would run in place of: only the cards that go
+	// first are drafted then, and of those only More Like This builds on liked prompts.
+	firstOnly := before.ID != 0
 	steering := !firstOnly
 	if firstOnly {
 		if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
@@ -238,7 +245,12 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			b.mix.lean = lean
 			// More Like This, series, continuations and remasters take their turns before the mix
 			// while the feed has room. A mix category with no room is skipped.
-			for _, first := range []func() (card, error){b.steered, b.series, b.continuation, b.remaster} {
+			firsts := []func() (card, error){b.steered, b.series, b.continuation, b.remaster}
+			// A clip written without a picture gives way to an image they like, as a new clip does.
+			if before.plain() {
+				firsts = append(firsts, b.animate)
+			}
+			for _, first := range firsts {
 				if full("") {
 					break
 				}

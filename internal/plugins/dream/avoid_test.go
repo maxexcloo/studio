@@ -164,3 +164,48 @@ func TestNotMyTasteTeachesAndUndoTakesItBack(t *testing.T) {
 		t.Errorf("undo (%d) kept what the pass taught: %q", w.Code, got)
 	}
 }
+
+// A clip written ahead without a picture gives way to one that animates an image they like.
+func TestAPlainClipGivesWayToAnAnimation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := screenStore(t)
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := service{Store: db, Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
+		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, VideoLimit: 10,
+		VideoModels: []string{radiancefake.VideoModel}, scheduler: newScheduler()}
+	var plain, picture int64
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
+			VALUES (?,0,'learning','','{"images":false,"videos":true}')`, a.ID); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,kind,status,prompt,reason,created_at,provider)
+			VALUES (?,'single',1,'explore','video','pending','A sailor waves','x',0,'radiance') RETURNING id`, a.ID).Scan(&plain); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+			VALUES (?,'image','x',1,1,0,'image/png','a lantern in fog','m',0,'star') RETURNING id`, a.ID).Scan(&picture)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Admission needs providers this service lacks, so only the choice of card is judged.
+	_ = s.step(ctx, a.ID)
+	var status string
+	var animated int
+	if err := db.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM dream_cards WHERE id=?", plain).Scan(&status); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_cards WHERE source='animate' AND source_id=?", picture).Scan(&animated)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status != "withdrawn" || animated != 1 {
+		t.Fatalf("the plain clip is %s beside %d animations of the liked image", status, animated)
+	}
+}
