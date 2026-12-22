@@ -64,9 +64,9 @@ type settings struct {
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`
 	Fallback   struct {
-		Image string `yaml:"image" options:"models:image" doc:"Local fallback image model when cloud work is refused or capped." example:"image-model" app:"true"`
-		Video string `yaml:"video" options:"models:video" doc:"Local fallback video model when cloud work is refused or capped." example:"video-model" app:"true"`
-	} `yaml:"fallback" doc:"Optional local fallback models for Chat, MCP and Dream."`
+		Image string `yaml:"image" options:"models:image" doc:"Local image model for capped cloud work, and for refused or failed cloud work after the account's own default." example:"image-model" app:"true"`
+		Video string `yaml:"video" options:"models:video" doc:"Local video model for capped cloud work, and for refused or failed cloud work after the account's own default." example:"video-model" app:"true"`
+	} `yaml:"fallback" doc:"Optional local models that take cloud work the cloud caps, refuses or fails."`
 	Chat *chatGateway `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud/ chat models."`
 }
 

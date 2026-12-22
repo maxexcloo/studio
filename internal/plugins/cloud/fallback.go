@@ -15,16 +15,17 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Fallback offers the kind's local model for a cloud job, when the settings name one the account
-// may use, so work keeps running past the daily limit, the provider's account or billing limit, a
-// refusal or Grok's weekly credits. What a person starts keeps the cloud model they chose through
-// a refused prompt and Grok's low credits. A person, or the queue once a job's retries are spent,
-// may also ask for any failed cloud job again locally. The job keeps its references; the queue
-// declines a model that can't take them.
+// Fallback offers a local job for a cloud job. Past the daily limit, the provider's account or
+// billing limit or Grok's weekly credits it runs on the kind's local model, when the settings name
+// one the account may use; what a person starts keeps the cloud model they chose through the daily
+// limit and Grok's low credits. A job the cloud's moderation refused, and a failed one a person or
+// the queue (once its retries are spent) asks for again locally, runs on a model the queue picks,
+// whoever started it. The job keeps its references; the queue declines a model that can't take them.
 func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
 	model := p.fallback[p.kind]
-	offered := limited(j) || reason == queue.FallbackAsked || reason == "quota"
-	if !offered || model == "" || p.db.CheckModel(ctx, a, model) != nil {
+	// The queue picks the model for a job the cloud refused or one asked for again locally.
+	picked := reason == queue.FallbackRefused || reason == queue.FallbackAsked
+	if !picked && (!limited(j) && reason != "quota" || model == "" || p.db.CheckModel(ctx, a, model) != nil) {
 		return j, false
 	}
 	request, err := localRequest(j)
@@ -49,7 +50,7 @@ func refusal(err error) string {
 		return "quota"
 	case upstream.Status >= 400 && upstream.Status < 500 && upstream.Status != 401 &&
 		(strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety")):
-		return "moderation"
+		return queue.FallbackRefused
 	}
 	return ""
 }
@@ -92,7 +93,7 @@ func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporte
 	moved, fallback := r.Fallback(ctx, j, reason)
 	if !moved {
 		failure := errors.Join(clean, fallback)
-		if reason == "moderation" {
+		if reason == queue.FallbackRefused {
 			// The provider would refuse the prompt again.
 			failure = queue.Permanent{Err: failure}
 		}
@@ -145,7 +146,7 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 // fallbackMessage says why a cloud job ran on a local model instead; the job names the model.
 func fallbackMessage(reason string) string {
 	switch reason {
-	case "moderation":
+	case queue.FallbackRefused:
 		return "Grok refused, so it ran locally"
 	case "credits":
 		return "Grok's weekly credits are nearly used, so it ran locally"

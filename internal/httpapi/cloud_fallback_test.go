@@ -252,3 +252,54 @@ func TestCloudEditFallsBackOnlyToAnEditModel(t *testing.T) {
 		}
 	}
 }
+
+// A cloud job the provider's moderation refuses runs on a local model without asking, whoever
+// started it: the account's own default, else the closest working model that takes the job.
+func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
+	t.Parallel()
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"error":"Rejected by content moderation."}`)
+	}))
+	defer gateway.Close()
+	local := httptest.NewServer(radiancefake.New())
+	defer local.Close()
+	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}}, map[string]config.Plugin{
+		"cloud": {Enabled: true, Settings: map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5}},
+	})
+	account, err := f.db.EnabledAccount(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := stream(t, f, "")
+	picture := madeImage(t, f, ev)
+	refused := func(origin string, references []store.Reference) store.Job {
+		t.Helper()
+		job, err := f.queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0",
+			Request: json.RawMessage(`{"prompt":"A gum tree","size":"64x64"}`), References: references, Origin: origin, AccountID: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var done store.Job
+		if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.ID != job.ID || done.Provider != store.ProviderRadiance ||
+			done.Fallback != "Grok refused, so it ran locally" || len(done.Results) != 1 {
+			t.Fatalf("a refused %q job did not rerun locally: %+v %v", origin, done, err)
+		}
+		return done
+	}
+	request(t, f, "PATCH", "/api/preferences", `{"imageModel":"`+radiancefake.InpaintModel+`"}`, nil, 200).Body.Close()
+	for _, origin := range []string{"", "chat", "dream", "mcp"} {
+		if done := refused(origin, nil); done.Model != radiancefake.InpaintModel {
+			t.Fatalf("a refused %q job should run on the account's own default: %+v", origin, done)
+		}
+	}
+	if used := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)).Used; used != 0 {
+		t.Fatalf("refused jobs were not refunded: %d", used)
+	}
+	// A default that doesn't edit leaves an item's edit to the closest model that does.
+	request(t, f, "PATCH", "/api/preferences", `{"imageModel":"`+radiancefake.ColdModel+`"}`, nil, 200).Body.Close()
+	references := []store.Reference{{ID: picture, Role: "reference"}}
+	if done := refused("", references); done.Model == radiancefake.ColdModel || !slices.Equal(referencesOf(t, f, done.ID), references) {
+		t.Fatalf("a refused edit should run on a local model that edits, with its picture: %+v", done)
+	}
+}

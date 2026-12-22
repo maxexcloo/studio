@@ -217,11 +217,13 @@
 #       url: https://cloud-gateway.example.org
 #       # Environment variable holding the management API key.
 #       management-key-env: STUDIO_CLOUD_MANAGEMENT_KEY
-#     # Optional local fallback models for Chat, MCP and Dream.
+#     # Optional local models that take cloud work the cloud caps, refuses or fails.
 #     fallback:
-#       # Local fallback image model when cloud work is refused or capped. (app)
+#       # Local image model for capped cloud work, and for refused or failed cloud work after the
+#       # account's own default. (app)
 #       image: image-model
-#       # Local fallback video model when cloud work is refused or capped. (app)
+#       # Local video model for capped cloud work, and for refused or failed cloud work after the
+#       # account's own default. (app)
 #       video: video-model
 #     # Optional OpenAI-compatible gateway for cloud/ chat models.
 #     chat:
