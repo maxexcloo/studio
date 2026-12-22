@@ -364,12 +364,17 @@ export const ItemButtons = (props: { items: MenuItem[] }) => (
   </For>
 );
 
-/** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
+/**
+ * The action a menu of one row comes to, named as a button is, without a row's ellipsis: a row with
+ * its own icon that only runs, not a choice or a place to put something.
+ */
 const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {
   if (typeof items === "function" || items.length !== 1) return;
   const item = items[0]!;
   const acts = item.icon && item.onSelect && !item.items && !item.toggle;
-  return acts && item.checked === undefined ? item : undefined;
+  return acts && item.checked === undefined
+    ? { ...item, label: item.label.replace(/…$/, "") }
+    : undefined;
 };
 
 /**

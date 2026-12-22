@@ -197,18 +197,10 @@ export function Loras() {
         imports={
           <ItemButtons
             items={[
-              ...browse({ civitai: "lora", reddit: false }),
-              ...importRecord(),
-              {
-                label: "Export LoRAs",
-                icon: <Icon of={Download} />,
-                onSelect: () => location.assign("/api/plugins/library/export/loras"),
-              },
               ...(hasPlugin(me, "civitai")
                 ? [
                     {
                       label: "Check for Updates",
-                      description: "Looks for newer versions on Civitai.",
                       icon: <Icon of={RefreshCw} />,
                       hint: checked()
                         ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
@@ -218,6 +210,13 @@ export function Loras() {
                     },
                   ]
                 : []),
+              ...browse({ civitai: "lora", reddit: false }),
+              {
+                label: "Export LoRAs",
+                icon: <Icon of={Download} />,
+                onSelect: () => location.assign("/api/plugins/library/export/loras"),
+              },
+              ...importRecord(),
             ]}
           />
         }

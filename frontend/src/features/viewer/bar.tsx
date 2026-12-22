@@ -129,7 +129,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
           )}
           lone={(item) => (
             <ActionButton
-              label={item.label.replace(/…$/, "")}
+              label={item.label}
               disabled={item.disabled}
               onClick={() => item.onSelect?.()}
             >

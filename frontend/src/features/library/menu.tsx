@@ -56,7 +56,6 @@ export function useImportRecord(kind: string): () => MenuItem[] {
   }));
   const item: MenuItem = {
     label: "Import Record…",
-    description: "Opens a downloaded record to check and create.",
     icon: <Icon of={FileUp} />,
     onSelect: () => {
       const input = Object.assign(document.createElement("input"), {

@@ -242,12 +242,12 @@ export function Models() {
           <ItemButtons
             items={[
               ...browse({ civitai: "model", reddit: false }),
-              ...importRecord(),
               {
                 label: "Export Models",
                 icon: <Icon of={Download} />,
                 onSelect: () => location.assign("/api/plugins/library/export/models"),
               },
+              ...importRecord(),
             ]}
           />
         }
