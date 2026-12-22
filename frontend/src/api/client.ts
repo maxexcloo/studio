@@ -182,6 +182,41 @@ async function read<R extends FetchRoute>(response: Response): Promise<Spec<R>["
   return json ? response.json() : response.blob();
 }
 
+/**
+ * Sends a form or file to `target`, the route's address, reporting the percentage sent, which
+ * fetch can't.
+ */
+export function upload<R extends FetchRoute>(
+  route: R,
+  target: string,
+  body: FormData | Blob,
+  onProgress: (pct: number) => void,
+  signal?: AbortSignal,
+) {
+  return new Promise<Spec<R>["response"]>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(split(route).method, target);
+    xhr.responseType = "json";
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () =>
+      xhr.status < 300
+        ? resolve(xhr.response as Spec<R>["response"])
+        : reject(
+            new StudioError(
+              route,
+              xhr.status,
+              (xhr.response as StudioProblem | null)?.error ?? `Upload failed (${xhr.status}).`,
+            ),
+          );
+    xhr.onerror = () => reject(new StudioError(route, 0, unreachable));
+    xhr.onabort = () => reject(new StudioError(route, 0, "Upload cancelled."));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(body);
+  });
+}
+
 // Reads the global at call time, so tests can stub fetch.
 export const studioFetch: typeof fetch = (input, init) => fetch(input, init);
 

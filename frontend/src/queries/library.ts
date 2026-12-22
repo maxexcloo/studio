@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo } from "solid-js";
 
-import { api, StudioError, unreachable } from "../api/client";
-import type { AgentFile, LibraryEntry } from "../api/types.gen";
+import { api, upload } from "../api/client";
+import type { LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
 import { keepRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
@@ -212,35 +212,13 @@ export const useUploadFile = () =>
       signal: AbortSignal;
       onProgress: (pct: number) => void;
     }) =>
-      // XMLHttpRequest, unlike fetch, reports upload progress.
-      new Promise<AgentFile>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open(
-          "PUT",
-          api.url(uploadRoute, {
-            params: { directory: u.directory, name: u.name },
-          }),
-        );
-        xhr.responseType = "json";
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) u.onProgress(Math.round((e.loaded / e.total) * 100));
-        };
-        xhr.onload = () =>
-          xhr.status < 300
-            ? resolve(xhr.response as AgentFile)
-            : reject(
-                new StudioError(
-                  uploadRoute,
-                  xhr.status,
-                  (xhr.response as { error?: string } | null)?.error ??
-                    `Upload failed (${xhr.status}).`,
-                ),
-              );
-        xhr.onerror = () => reject(new StudioError(uploadRoute, 0, unreachable));
-        xhr.onabort = () => reject(new StudioError(uploadRoute, 0, "Upload cancelled."));
-        u.signal.addEventListener("abort", () => xhr.abort(), { once: true });
-        xhr.send(u.file);
-      }),
+      upload(
+        uploadRoute,
+        api.url(uploadRoute, { params: { directory: u.directory, name: u.name } }),
+        u.file,
+        u.onProgress,
+        u.signal,
+      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
 /** Stops a running download, keeping its partial file; on a stopped, failed or finished one, discards or clears it. */

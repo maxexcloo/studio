@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
-import { api } from "../api/client";
+import { api, upload } from "../api/client";
 import type {
   ChatAssistantInputInput,
   ChatTrailStepInputInput,
@@ -140,14 +140,19 @@ export const checkJob = (job: Job) => api.request("POST /api/jobs/check", { body
 const [uploads, setUploads] = createSignal(0);
 /** Whether a reference upload is still going, from the composer or the picker. */
 export const uploading = () => uploads() > 0;
+/** How much of the reference upload under way has been sent, as a percentage. */
+export const [uploadSent, setUploadSent] = createSignal(0);
+const referenceUpload = "POST /api/reference-assets/upload";
+/** Uploads references, answering for each file: what it became, or why it was refused. */
 export const useUploadReferences = () =>
   useMutation(() => ({
     mutationFn: async (files: File[]) => {
       const form = new FormData();
       files.forEach((f) => form.append("file", f));
       setUploads((n) => n + 1);
+      setUploadSent(0);
       try {
-        return await api.request("POST /api/reference-assets/upload", { body: form });
+        return (await upload(referenceUpload, api.url(referenceUpload), form, setUploadSent)) ?? [];
       } finally {
         setUploads((n) => n - 1);
       }

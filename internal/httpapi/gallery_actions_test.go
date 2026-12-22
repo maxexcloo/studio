@@ -410,10 +410,8 @@ func TestShareTargetOpensTheComposer(t *testing.T) {
 	}
 }
 
-func TestUploadKeepsAudio(t *testing.T) {
-	t.Parallel()
-	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
-	// A tenth of a second of 8 kHz mono silence.
+// silence is a tenth of a second of 8 kHz mono silence, as a WAV file.
+func silence() []byte {
 	samples := make([]byte, 1600)
 	wav := append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(36+len(samples)))...)
 	wav = append(wav, "WAVEfmt "...)
@@ -426,6 +424,71 @@ func TestUploadKeepsAudio(t *testing.T) {
 	wav = binary.LittleEndian.AppendUint16(wav, 16)
 	wav = append(append(wav, "data"...), binary.LittleEndian.AppendUint32(nil, uint32(len(samples)))...)
 	wav = append(wav, samples...)
+	return wav
+}
+
+// A reference upload answers for each file, so one refused file doesn't hide the others; only
+// pictures join the saved references.
+func TestReferenceUploadAnswersPerFile(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	picture, err := base64.StdEncoding.DecodeString(png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	for _, file := range []struct {
+		name string
+		data []byte
+	}{{"dot.png", picture}, {"notes.txt", []byte("not media")}, {"hum.wav", silence()}} {
+		part, err := form.CreateFormFile("file", file.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = part.Write(file.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest("POST", f.url+"/api/reference-assets/upload", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	res, err := f.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != 201 {
+		t.Fatalf("a partly refused upload returned %d", res.StatusCode)
+	}
+	uploaded := readJSON[[]struct {
+		Name  string
+		Media *store.Media
+		Error string
+	}](t, res)
+	if len(uploaded) != 3 || uploaded[0].Media == nil || uploaded[1].Media != nil || uploaded[2].Media == nil {
+		t.Fatalf("upload answered %+v", uploaded)
+	}
+	if uploaded[1].Name != "notes.txt" || uploaded[1].Error != "Not an image, video or audio file" {
+		t.Fatalf("the refused file answered %+v", uploaded[1])
+	}
+	if uploaded[2].Media.Kind != "audio" {
+		t.Fatalf("the sound was kept as %q", uploaded[2].Media.Kind)
+	}
+	saved := ids(t, f, "/api/reference-assets")
+	if len(saved) != 1 || saved[0] != uploaded[0].Media.ID {
+		t.Fatalf("saved references are %v", saved)
+	}
+}
+
+func TestUploadKeepsAudio(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
+	wav := silence()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	part, err := form.CreateFormFile("files", "fixture.wav")

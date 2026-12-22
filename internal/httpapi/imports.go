@@ -45,7 +45,7 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		return nil, &uploadProblem{500, "Studio could not store the upload"}
 	}
 	defer os.RemoveAll(scratch)
-	type part struct{ name, path string }
+	type part struct{ name, path, problem string }
 	var parts []part
 	for {
 		next, err := multi.NextPart()
@@ -66,7 +66,10 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 		staged := part{name: filename, path: filepath.Join(scratch, strconv.Itoa(len(parts)))}
 		if err := saveTo(staged.path, http.MaxBytesReader(w, next, media.MaxUpload)); err != nil {
 			// The file is too large or unreadable; the others still import.
-			staged.path = ""
+			staged.problem = "Studio could not import this file"
+			if _, large := errors.AsType[*http.MaxBytesError](err); large {
+				staged.problem = "File is too large"
+			}
 		}
 		parts = append(parts, staged)
 	}
@@ -75,10 +78,16 @@ func (a API) receiveUploads(w http.ResponseWriter, r *http.Request, account int6
 	}
 	results := make([]uploadResult, 0, len(parts))
 	for _, staged := range parts {
-		row := uploadResult{Name: staged.name, Error: "Studio could not import this file"}
-		if file, err := os.Open(staged.path); err == nil {
-			if item, err := a.Media.Receive(r.Context(), file, account, staged.name, store.Origin{Kind: origin}); err == nil {
-				row.Media, row.Error = &item, ""
+		row := uploadResult{Name: staged.name, Error: staged.problem}
+		if row.Error == "" {
+			row.Error = "Studio could not import this file"
+			if file, err := os.Open(staged.path); err == nil {
+				item, err := a.Media.Receive(r.Context(), file, account, staged.name, store.Origin{Kind: origin})
+				if err == nil {
+					row.Media, row.Error = &item, ""
+				} else if errors.Is(err, media.ErrMediaType) {
+					row.Error = "Not an image, video or audio file"
+				}
 			}
 		}
 		results = append(results, row)
