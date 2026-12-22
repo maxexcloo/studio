@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { civitaiLink, civitaiVersion } from "./civitai-link";
+import { civitaiLink, civitaiPage, civitaiVersion } from "./civitai-link";
 
 test("Civitai links open what they name, on either of its sites", () => {
   expect(civitaiLink("https://civitai.com/models/12/a-name?modelVersionId=34")).toEqual({
@@ -35,4 +35,9 @@ test("A model opens on the version asked for, else the newest this Studio runs o
   expect(civitaiVersion(versions, pony, 4)?.id).toBe(4);
   expect(civitaiVersion(versions, () => [])?.id).toBe(3);
   expect(civitaiVersion(versions.slice(0, 1), pony)?.id).toBe(4);
+});
+
+test("An item rated R or above opens on the site that shows it", () => {
+  expect(civitaiPage("https://civitai.com/images/9", false)).toBe("https://civitai.com/images/9");
+  expect(civitaiPage("https://civitai.com/images/9", true)).toBe("https://civitai.red/images/9");
 });

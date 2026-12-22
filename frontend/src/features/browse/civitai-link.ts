@@ -41,3 +41,7 @@ export const civitaiVersion = <V extends { id: number; baseModel: string; earlyA
   versions.find((v) => !v.earlyAccess && takers(v.baseModel).length) ??
   versions.find((v) => !v.earlyAccess) ??
   versions[0];
+
+/** An item's page on Civitai: civitai.com hides anything rated R or above, which civitai.red shows. */
+export const civitaiPage = (source: string, restricted: boolean) =>
+  restricted ? source.replace("//civitai.com/", "//civitai.red/") : source;
