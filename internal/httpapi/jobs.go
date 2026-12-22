@@ -80,8 +80,8 @@ func (a API) modelTimes(w http.ResponseWriter, r *http.Request, _ auth.Session) 
 
 // jobInput reads a job submission: a kind, a provider (Radiance when blank), a model, a request by
 // Studio's names, an optional parent, an optional Iterate trail and an optional run it shares with
-// its title.
-func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
+// its title. A cloud model makes one image a request, so its count is how many times the job repeats.
+func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(media.UploadTime))
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	decoder := json.NewDecoder(r.Body)
@@ -106,25 +106,29 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 		err = decoder.Decode(new(any))
 	}
 	input.Title = strings.TrimSpace(input.Title)
-	if !errors.Is(err, io.EOF) || strings.TrimSpace(input.Model) == "" ||
+	repeat := 1
+	if count := input.Request.Count; count != nil && input.Kind == "image" && input.Provider == store.ProviderCloud {
+		repeat, input.Request.Count = int(*count), nil
+	}
+	if !errors.Is(err, io.EOF) || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(input.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 || len(input.Run) > 64 ||
 		len(input.Title) > store.MaxTitle || input.Title != "" && input.Run == "" {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			plugin.Problem(w, http.StatusRequestEntityTooLarge, "Job request exceeds 32 MiB")
-			return store.Job{}, false
+			return store.Job{}, 0, false
 		}
 		plugin.Problem(w, http.StatusBadRequest, "Provide a job kind, model and request object, a parent for any action and a run for any title")
-		return store.Job{}, false
+		return store.Job{}, 0, false
 	}
 	job := input.Request.Job(input.Kind, input.Provider)
 	job.Model, job.ParentID, job.Action, job.OriginRef = input.Model, input.ParentID, input.Action, input.Trail
 	job.Run, job.SetTitle = input.Run, input.Title
-	return job, true
+	return job, repeat, true
 }
 
 func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	job, ok := jobInput(w, r)
+	job, repeat, ok := jobInput(w, r)
 	if !ok {
 		return
 	}
@@ -134,9 +138,10 @@ func (a API) createJob(w http.ResponseWriter, r *http.Request, session auth.Sess
 	} else if !lookup(w, err) {
 		return
 	}
-	job, err := a.Queue.Admit(r.Context(), session.Account, job)
-	if lookup(w, err) {
-		plugin.JSON(w, http.StatusAccepted, job)
+	// The jobs submitted together are one run; the first answers and the rest arrive as events.
+	jobs := slices.Repeat([]store.Job{job}, repeat)
+	if lookup(w, a.Queue.AdmitBatch(r.Context(), session.Account, jobs, nil)) {
+		plugin.JSON(w, http.StatusAccepted, jobs[0])
 	}
 }
 

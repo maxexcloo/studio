@@ -8,6 +8,8 @@ import { draft } from "./draft";
 /** "≈ 25 s · 2 Credits" before spending, handed to what shows it. */
 export function Estimate(props: {
   job: StudioRequest<"POST /api/estimate">;
+  /** How many images a cloud model makes, each charged and made beside the others. */
+  count?: number;
   children: (text: () => string) => JSX.Element;
 }) {
   const estimate = useEstimate(() => props.job);
@@ -19,7 +21,7 @@ export function Estimate(props: {
       s = (e.seconds ?? 0) * n;
     return [
       s && `≈ ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`,
-      e.credits && `${e.credits * n} Credits`,
+      e.credits && `${e.credits * n * (props.count ?? 1)} Credits`,
     ]
       .filter(Boolean)
       .join(" · ");

@@ -183,7 +183,7 @@ test("a video model with keyframesWithRefs sends frames and reference media toge
   });
 });
 
-test("a cloud request keeps only the prompt, size, its own choices and references", () => {
+test("a cloud request keeps only the prompt, count, size, its own choices and references", () => {
   const image = model(
     { kind: "image", edit: true, references: 1 },
     { cloud: true, qualities: ["high"] },
@@ -191,6 +191,7 @@ test("a cloud request keeps only the prompt, size, its own choices and reference
   expect(request(draft, image, 4, 0)).toEqual({
     prompt: "a gum tree",
     enhance: "improve:tidy",
+    count: 4,
     size: "1024x1024",
     quality: "high",
     references: [{ id: 11, role: "reference" }],

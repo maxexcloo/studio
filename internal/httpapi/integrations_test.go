@@ -165,8 +165,18 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	if len(models.Data) != 2 {
 		t.Fatal("gateway catalogue was not filtered")
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"fixture","count":2}}`, nil, 400).Body.Close()
 	ev := stream(t, f, "")
+	// A cloud model makes one image a request, so a count is that many jobs of one run.
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree","size":"512x512","count":2}}`, nil, 202).Body.Close()
+	var done [2]store.Job
+	for i := range done {
+		if err := json.Unmarshal([]byte(eventOf(t, ev, "job.done").data), &done[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if done[0].ID == done[1].ID || done[0].GroupID != done[1].GroupID {
+		t.Fatalf("a count of two made jobs %d and %d in groups %d and %d", done[0].ID, done[1].ID, done[0].GroupID, done[1].GroupID)
+	}
 	for _, kind := range []string{"image", "video"} {
 		body := fmt.Sprintf(`{"kind":"%s","provider":"cloud","model":"grok-imagine-%s","request":{"prompt":"A gum tree","size":"512x512"}}`, kind, kind)
 		request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
@@ -178,7 +188,7 @@ func TestCloudQuotaAndGatewayJobs(t *testing.T) {
 	}
 	estimate := readJSON[struct{ Samples, Credits int }](t, request(t, f, "POST", "/api/estimate",
 		`{"kind":"image","provider":"cloud","model":"grok-imagine-image","request":{"prompt":"A gum tree"}}`, nil, 200))
-	if estimate.Samples != 1 || estimate.Credits != 1 {
+	if estimate.Samples != 3 || estimate.Credits != 1 {
 		t.Fatalf("unexpected cloud estimate: %+v", estimate)
 	}
 	// A person's cloud jobs are uncounted, so the day's limit never refuses them.

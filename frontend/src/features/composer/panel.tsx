@@ -244,7 +244,7 @@ function Expanded(props: PanelProps) {
                 <SizeChip />
               </Show>
               <VoiceChip />
-              <Show when={composer.kind === "image" && !gen.current()?.cloud}>
+              <Show when={composer.kind === "image"}>
                 <CountChip />
               </Show>
               <LengthChip />
@@ -279,7 +279,9 @@ function Expanded(props: PanelProps) {
         >
           <NextFrame when={props.flush}>
             <Show when={gen.current()} fallback={actions(() => "")}>
-              <Estimate job={gen.job()}>{actions}</Estimate>
+              <Estimate job={gen.job()} count={gen.current()!.cloud ? count() : 1}>
+                {actions}
+              </Estimate>
             </Show>
           </NextFrame>
         </div>
