@@ -2,10 +2,8 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import { Check, Pencil, Sparkles, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
 import { ago } from "../../lib/format";
-import { follow } from "../../lib/link";
 import { undoable } from "../../lib/undo";
 import {
   useClearInbox,
@@ -22,7 +20,7 @@ import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Toolbar } from "../../ui/toolbar";
-import { useOpenViewer } from "../viewer/link";
+import { ThumbStrip } from "../viewer/thumb-strip";
 import { wordDiff } from "./diff";
 import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
@@ -133,7 +131,6 @@ function Proposal(props: {
     ),
   );
   const names = useLimitNames();
-  const openViewer = useOpenViewer();
   const changes = () => fieldChanges(project(), props.proposal.draft, names);
   const project = () => projects.data.find((x) => x.id === props.proposal.projectId);
   const decline = (reason?: string) =>
@@ -148,23 +145,7 @@ function Proposal(props: {
       </div>
       <p class="text-sm text-muted">{props.proposal.why}</p>
       <Show when={props.proposal.evidence?.length}>
-        <div class="flex gap-1">
-          <For each={props.proposal.evidence ?? []}>
-            {(id) => (
-              <a
-                href={openViewer.href({ id, kind: "image" }, props.proposal.evidence ?? [])}
-                onClick={(e) =>
-                  follow(e, () => openViewer({ id, kind: "image" }, props.proposal.evidence ?? []))
-                }
-                draggable="false"
-                aria-label="Open Result"
-                class="size-14 overflow-hidden rounded-sm bg-default focus-visible:status-focused"
-              >
-                <img src={thumbUrl({ id })} alt="" loading="lazy" class="size-full object-cover" />
-              </a>
-            )}
-          </For>
-        </div>
+        <ThumbStrip ids={props.proposal.evidence ?? []} />
       </Show>
       <div class="space-y-2 rounded-md bg-default p-3 text-sm leading-relaxed">
         <For each={changes()}>

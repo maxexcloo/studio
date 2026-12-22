@@ -329,9 +329,15 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 // converging answers the most repeated of a project's latest results when they look more alike
 // than those before them, and nothing otherwise.
 func converging(ctx context.Context, tx *sql.Tx, account, project int64) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT x.id,v.vector FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+	return alike(ctx, tx, `SELECT DISTINCT x.id,v.vector FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
 		JOIN media x ON x.id=m.media_id JOIN media_vectors v ON v.media_id=x.id WHERE c.account_id=?1 AND x.account_id=?1
 		AND c.project_id=?2 AND x.kind='image' AND x.deleted_at IS NULL ORDER BY x.id DESC LIMIT ?3`, account, project, 2*sameWindow)
+}
+
+// alike answers the most repeated of the latest images a query lists, newest first with their
+// vectors, when they look more alike than those before them, and nothing otherwise.
+func alike(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
