@@ -224,8 +224,8 @@ func (q *Queue) RetrySmaller(ctx context.Context, a store.Account, id int64) (st
 	})
 }
 
-// RunLocally makes a failed cloud video again on the local video model the Cloud plugin falls
-// back to, and archives the original.
+// RunLocally makes a failed cloud video again on a local video model, picked as for a refused job,
+// and archives the original.
 func (q *Queue) RunLocally(ctx context.Context, a store.Account, id int64) (store.Job, error) {
 	return q.rerun(ctx, a, id, func(old store.Job) (store.Job, error) {
 		if old.Status != "failed" || old.Provider != store.ProviderCloud || old.Kind != "video" {
