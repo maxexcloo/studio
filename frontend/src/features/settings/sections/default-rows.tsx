@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
-import { localModel, modelName, useModels } from "../../../queries/models";
+import { localModel, modelName, useMediaModels, useModels } from "../../../queries/models";
 import { useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
@@ -78,13 +78,23 @@ export function ModelRows(props: {
   account?: boolean;
 }) {
   const models = useModels();
+  const media = useMediaModels();
   const studio = useStudioDefaults();
-  const model = (key: ModelKey, label: string, kind: string, hint?: string, edit = false) => {
+  const model = (
+    key: ModelKey,
+    label: string,
+    kind: "image" | "video" | "chat",
+    hint?: string,
+    edit = false,
+  ) => {
+    // Image, edit and video models are Radiance's and the cloud's, as the composer lists them.
     const list = () =>
-      (models.data ?? [])
-        .filter((m) => m.capabilities.kind === kind && (!edit || m.capabilities.edit))
-        .map(localModel)
-        .toSorted((a, b) => a.name.localeCompare(b.name));
+      (kind === "chat"
+        ? (models.data ?? []).filter((m) => m.capabilities.kind === kind).map(localModel)
+        : media.list(kind).filter((m) => !edit || m.caps.edit)
+      ).toSorted((a, b) => a.name.localeCompare(b.name));
+    const name = (id: string) =>
+      list().find((m) => m.id === id)?.name ?? modelName(models.data, id);
     const studioModel = () => (props.account ? studio.data?.[key] : undefined);
     return (
       <Row label={label} hint={hint} stack>
@@ -92,7 +102,7 @@ export function ModelRows(props: {
           label={label}
           models={list()}
           value={props.value[key] || undefined}
-          unset={studioModel() ? `Default: ${modelName(models.data, studioModel()!)}` : "Automatic"}
+          unset={studioModel() ? `Default: ${name(studioModel()!)}` : "Automatic"}
           onChange={(id) => props.onChange({ [key]: id ?? "" })}
         />
       </Row>
