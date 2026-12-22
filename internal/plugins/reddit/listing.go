@@ -58,6 +58,8 @@ type postMedia struct {
 	Thumbnail string `json:"thumbnail"`
 	Width     int    `json:"width,omitempty"`
 	Height    int    `json:"height,omitempty"`
+	// Caption is a gallery image's own, which only the post's page carries.
+	Caption string `json:"caption,omitempty"`
 	// MediaID is the account's gallery item, once imported.
 	MediaID int64 `json:"mediaId,omitempty"`
 	// still is the Redlib path its thumbnail is made from: the image, or a video's poster.

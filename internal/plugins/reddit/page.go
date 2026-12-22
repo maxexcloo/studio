@@ -38,6 +38,8 @@ type extras struct {
 	flair         string
 	link, preview string
 	width, height int
+	// captions are a gallery's, one per image, on the post's own page alone.
+	captions []string
 }
 
 type pageDetails struct {
@@ -160,6 +162,13 @@ func readExtras(n *html.Node) extras {
 	if video := byClass(n, "post_media_video"); video != nil {
 		e.width, _ = strconv.Atoi(attr(video, "width"))
 		e.height, _ = strconv.Atoi(attr(video, "height"))
+	}
+	if gallery := byClass(n, "gallery"); gallery != nil {
+		for figure := gallery.FirstChild; figure != nil; figure = figure.NextSibling {
+			if figure.Type == html.ElementNode && figure.Data == "figure" {
+				e.captions = append(e.captions, nodeText(byTag(byTag(figure, "figcaption"), "p")))
+			}
+		}
 	}
 	if link := byID(n, "post_url"); link != nil {
 		e.link = outbound(attr(link, "href"))
@@ -298,6 +307,61 @@ func (p *post) add(e extras) {
 	if len(p.Media) == 1 {
 		p.Media[0].Width, p.Media[0].Height = e.width, e.height
 	}
+	if len(e.captions) == len(p.Media) {
+		for i := range p.Media {
+			p.Media[i].Caption = e.captions[i]
+		}
+	}
+}
+
+// status says whether a subreddit still lists, as Redlib's page for it says: an error page names a
+// banned or private one and a wall a quarantined or gated one. Anything else reads unknown.
+func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account) {
+	name := strings.ToLower(r.PathValue("name"))
+	if !subredditName.MatchString(name) {
+		plugin.Problem(w, 400, "Choose a subreddit")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	status := "unknown"
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.client.Base.String()+"/r/"+name+"?limit=1", nil)
+	if res, err := s.files.Do(req); err == nil {
+		defer res.Body.Close()
+		if root, err := html.Parse(io.LimitReader(res.Body, 2<<20)); err == nil && res.StatusCode < 500 && res.StatusCode != http.StatusTooManyRequests {
+			status = subredditStatus(root, name)
+		}
+	}
+	w.Header().Set("Cache-Control", "private, max-age=900")
+	plugin.JSON(w, 200, struct {
+		Status string `json:"status"`
+	}{status})
+}
+
+func subredditStatus(root *html.Node, name string) string {
+	heading := func(id string) (string, bool) {
+		block := byID(root, id)
+		return strings.ToLower(strings.Join(strings.Fields(nodeText(byTag(block, "h1"))), " ")), block != nil
+	}
+	if message, ok := heading("error"); ok {
+		switch message {
+		case "r/" + name + " has been banned from reddit":
+			return "banned"
+		case "r/" + name + " is a private community":
+			return "private"
+		}
+		return "unknown"
+	}
+	if message, ok := heading("wall"); ok {
+		if message == "r/"+name+" is quarantined" || message == "r/"+name+" is gated" {
+			return "restricted"
+		}
+		return "unknown"
+	}
+	if strings.EqualFold(nodeText(byID(root, "sub_name")), "r/"+name) {
+		return "available"
+	}
+	return "unknown"
 }
 
 // subreddits suggests subreddits matching a few typed letters.

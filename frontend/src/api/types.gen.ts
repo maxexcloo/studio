@@ -1172,6 +1172,14 @@ export interface StudioRoutes {
     response: { "items": Array<RedditSubredditInfo> | null; };
     transport: "json";
   };
+  "GET /api/plugins/reddit/subreddits/{name}/status": {
+    params: { "name": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "status": string; };
+    transport: "json";
+  };
   "GET /api/plugins/reddit/thumb": {
     params: Record<string, never>;
     query: { "path"?: string; };
@@ -2120,7 +2128,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "author": string; "index": number; "kind": string; "path": string; "subreddit": string; "title": string; };
+    request: { "author": string; "caption": string; "index": number; "kind": string; "path": string; "subreddit": string; "title": string; };
     response: StoreMedia;
     transport: "json";
   };
@@ -3070,9 +3078,9 @@ export type RedditPost = { "author": string; "comments": number; "created": numb
 
 export type RedditPostInput = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMediaInput> | null; "metadata"?: MediaAIMetadataInput | null; "nsfw"?: boolean; "preview"?: string; "score"?: number | null; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
 
-export type RedditPostMedia = { "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMedia = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
 
-export type RedditPostMediaInput = { "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
+export type RedditPostMediaInput = { "caption"?: string; "file": string; "height"?: number; "kind": string; "mediaId"?: number; "path": string; "stream"?: string; "thumbnail": string; "width"?: number; };
 
 export type RedditSubredditInfo = { "description": string; "icon"?: string; "members": number; "name": string; };
 

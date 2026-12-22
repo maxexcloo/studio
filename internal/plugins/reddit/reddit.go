@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -120,6 +121,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/site", Handler: s.site},
 			{Method: "GET", Path: "/file/{path...}", Handler: s.file},
 			{Method: "GET", Path: "/subreddits", Handler: s.subreddits},
+			{Method: "GET", Path: "/subreddits/{name}/status", Handler: s.status},
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/posts/{id}", Handler: s.post},
 			{Method: "POST", Path: "/posts/{id}/import", Handler: s.importMedia},
@@ -148,12 +150,14 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		Title     string `json:"title"`
 		Author    string `json:"author"`
 		Subreddit string `json:"subreddit"`
+		// Caption is a gallery image's own, kept as the item's notes.
+		Caption string `json:"caption"`
 	}
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
 	if !postID.MatchString(id) || input.Index < 0 || (input.Kind != "image" && input.Kind != "video") ||
-		!validPath(mediaPath, input.Path) || utf8.RuneCountInString(input.Title) > 300 ||
+		!validPath(mediaPath, input.Path) || utf8.RuneCountInString(input.Title) > 300 || len(input.Caption) > store.MaxNotes ||
 		(input.Author != "" && !community.MatchString(input.Author)) || !community.MatchString(input.Subreddit) {
 		plugin.Problem(w, 400, "Choose a Reddit post's image or video")
 		return
@@ -163,7 +167,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		return
 	}
 	item, err := s.ingest(r.Context(), a, post{ID: id, Title: input.Title, Author: input.Author, Subreddit: input.Subreddit},
-		input.Index, input.Kind, input.Path)
+		input.Index, postMedia{Kind: input.Kind, Path: input.Path, Caption: input.Caption})
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		plugin.Problem(w, refused.Status, refused.Message)
 		return
@@ -176,12 +180,16 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 }
 
 // ingest saves one image or video of a post to the account's Uploads, in the post's run.
-func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, kind, path string) (store.Media, error) {
+func (s *service) ingest(ctx context.Context, a store.Account, shown post, index int, each postMedia) (store.Media, error) {
 	source := "https://www.reddit.com/comments/" + shown.ID + "/"
 	from := store.Origin{Kind: "reddit", Ref: source, Detail: "r/" + shown.Subreddit}
-	input, err := s.open(ctx, a, kind, original(path), from)
-	if err != nil && original(path) != path {
-		input, err = s.open(ctx, a, kind, path, from)
+	input, err := s.open(ctx, a, each.Kind, original(each.Path), from)
+	if err != nil && original(each.Path) != each.Path {
+		input, err = s.open(ctx, a, each.Kind, each.Path, from)
+	}
+	// A video without an MP4 of its own is rebuilt from its stream.
+	if id := vidPath.FindStringSubmatch(each.Path); err != nil && id != nil && each.Kind == "video" {
+		input, err = s.openStream(ctx, a, id[1], from)
 	}
 	if err != nil {
 		return store.Media{}, err
@@ -193,6 +201,7 @@ func (s *service) ingest(ctx context.Context, a store.Account, shown post, index
 	}
 	metadata, _ := json.Marshal(map[string]string{"source": source, "author": shown.Author, "subreddit": shown.Subreddit})
 	input.Record.Title, input.Record.SourceMetadata, input.Record.SetID = strings.TrimSpace(shown.Title), metadata, &set
+	input.Record.Notes = each.Caption
 	return s.Media.Ingest(ctx, importKey(a, shown.ID, index), input)
 }
 
@@ -207,6 +216,11 @@ func (s *service) open(ctx context.Context, a store.Account, kind, path string, 
 	if err != nil {
 		return media.Input{}, err
 	}
+	return upload(body, a, kind, from)
+}
+
+// upload takes downloaded media once it proves to be the kind asked for.
+func upload(body io.ReadCloser, a store.Account, kind string, from store.Origin) (media.Input, error) {
 	input, err := media.Upload(body, a.ID, "", from)
 	if err == nil && input.Record.Kind != kind {
 		input.Body.Close()
@@ -255,7 +269,7 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 	items := make([]store.Media, 0, len(shown.Media))
 	var failed error
 	for index, each := range shown.Media {
-		item, err := s.ingest(ctx, a, *shown, index, each.Kind, each.Path)
+		item, err := s.ingest(ctx, a, *shown, index, each)
 		if err != nil {
 			failed = err
 			continue
