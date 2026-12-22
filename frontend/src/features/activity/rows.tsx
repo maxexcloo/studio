@@ -207,7 +207,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
           },
           {
             label: "Stop",
-            icon: <Icon of={X} />,
+            icon: <Icon of={Square} />,
             danger: true,
             divider: true,
             onSelect: () => cancel.mutate(job().id),
@@ -257,7 +257,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         disabled={job().status === "cancelling"}
         onClick={() => cancel.mutate(job().id)}
       >
-        <Icon of={X} />
+        <Icon of={Square} />
       </Button>
     </Show>
   );

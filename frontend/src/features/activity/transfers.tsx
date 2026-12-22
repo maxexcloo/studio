@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ExternalLink, Play, RotateCw, Trash2, X } from "lucide";
+import { ExternalLink, Play, RotateCw, Square, Trash2, X } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
@@ -146,7 +146,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
         }
       >
         <Button size="sm" variant="ghost" label="Stop" onClick={() => stop.mutate(d().id)}>
-          <Icon of={X} />
+          <Icon of={Square} />
         </Button>
       </Show>
     </TransferRow>
@@ -167,7 +167,7 @@ function UploadRow(props: { upload: Upload }) {
         when={u().error}
         fallback={
           <Button size="sm" variant="ghost" label="Stop" onClick={() => u().stop()}>
-            <Icon of={X} />
+            <Icon of={Square} />
           </Button>
         }
       >

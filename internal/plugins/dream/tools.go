@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -110,7 +109,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 		args.Action = actions[0]
 	}
 	if !slices.Contains(actions, args.Action) {
-		return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, " or ")}
+		return nil, plugin.Choose(actions)
 	}
 	card, proposal := map[string]string{"id": strconv.FormatInt(args.Card, 10)}, map[string]string{"id": strconv.FormatInt(args.Proposal, 10)}
 	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {
@@ -170,7 +169,7 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		args.Action = actions[0]
 	}
 	if !slices.Contains(actions, args.Action) {
-		return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, " or ")}
+		return nil, plugin.Choose(actions)
 	}
 	id := map[string]string{"id": strconv.FormatInt(args.ID, 10)}
 	call := func(handler func(http.ResponseWriter, *http.Request, store.Account), method, path string, values map[string]string, body any) (any, error) {

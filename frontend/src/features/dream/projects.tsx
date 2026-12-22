@@ -136,7 +136,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         <Menu
           label={`${p().name} Actions`}
           trigger={(t) => (
-            <Button {...t} variant="ghost" label={`${p().name} Menu`}>
+            <Button {...t} variant="ghost" label={`More for ${p().name}`}>
               <Icon of={Ellipsis} />
             </Button>
           )}

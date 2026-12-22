@@ -142,7 +142,7 @@ func (l library) tool(actions []string, call func(context.Context, store.Account
 			args.Action = actions[0]
 		}
 		if actions != nil && !slices.Contains(actions, args.Action) {
-			return nil, plugin.ToolError{Message: "Choose " + strings.Join(actions, " or ")}
+			return nil, plugin.Choose(actions)
 		}
 		return call(ctx, a, args)
 	}
