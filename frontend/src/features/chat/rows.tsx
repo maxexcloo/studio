@@ -31,21 +31,23 @@ import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
 import { setHandover } from "./links";
+import { useProjectMenu } from "./project-menu";
 import { selected, selecting, setSelected, setSelecting, toggleSelected } from "./selection";
 import { useIsUnread } from "./unread";
 
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
- * thread header (which counts the chat's results): Select, the gallery, organising, links/export,
- * then Delete. Rename and Delete wait while it replies.
+ * thread header (which counts the chat's results): Select, its Project row from `useProjectMenu`,
+ * the gallery, organising, links/export, then Delete. Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
   navigate: (to: string) => void,
+  projectMenu: (chat: string) => MenuItem[],
   row = false,
   results?: number,
-  project: MenuItem[] = [],
 ): MenuItem[] {
+  const project = projectMenu(c.id).map((item, i) => ({ ...item, divider: row && i === 0 }));
   return [
     ...(row
       ? [
@@ -183,11 +185,14 @@ export function Rows(props: { view: ChatView; onReset?: () => void }) {
     ].filter((g) => g.items.length);
   });
   const [menuFor, setMenuFor] = createSignal<ChatConversation>();
+  const projectMenu = useProjectMenu();
   return (
     <>
       <ContextMenu
         class="flex flex-1 flex-col"
-        items={() => (menuFor() && !selecting() ? chatMenu(menuFor()!, navigate, true) : [])}
+        items={() =>
+          menuFor() && !selecting() ? chatMenu(menuFor()!, navigate, projectMenu, true) : []
+        }
       >
         <div
           class="flex flex-1 flex-col no-callout"
@@ -229,6 +234,7 @@ export function Rows(props: { view: ChatView; onReset?: () => void }) {
                       chat={c()}
                       unread={isUnread(c())}
                       navigate={navigate}
+                      project={projectMenu}
                       onOpen={() => {
                         if (selecting()) return toggleSelected(c().id);
                         const match = c().match;
@@ -259,6 +265,7 @@ function Row(props: {
   chat: ChatConversation;
   unread: boolean;
   navigate: (to: string) => void;
+  project: (chat: string) => MenuItem[];
   onOpen: () => void;
 }) {
   const c = () => props.chat;
@@ -336,7 +343,7 @@ function Row(props: {
         <span class="text-muted pointer-fine:absolute pointer-fine:top-1 pointer-fine:right-1 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:has-aria-expanded:opacity-100">
           <Menu
             label="Chat Menu"
-            items={() => chatMenu(c(), props.navigate, true)}
+            items={() => chatMenu(c(), props.navigate, props.project, true)}
             trigger={(t) => (
               <Button {...t} variant="ghost" size="sm" label={`More for ${c().title}`}>
                 <Icon of={Ellipsis} />

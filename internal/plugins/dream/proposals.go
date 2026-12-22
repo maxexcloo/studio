@@ -850,7 +850,7 @@ const briefEdit = `{"field": "description|styles|avoid", "text": "<the updated f
 func missed(p project, notes []string) string {
 	return prompts.Lines("Several recent results of a Dream project missed its brief. Only if the miss notes reveal a clear, recurring gap in the brief itself, make the smallest targeted edit to one field (preserving the person's intent and voice). If the misses are unrelated model hiccups rather than a brief issue, reply {\"skip\":true}.",
 		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and notes below")) +
-		"\nBrief: " + p.Brief.Description + "\nStyle: " + p.Brief.Styles + "\nAvoid: " + p.Brief.Avoid +
+		"\n" + strings.Join(p.Brief.lines(), "\n") +
 		"\nWhy recent results missed:\n- " + strings.Join(notes, "\n- ")
 }
 
@@ -858,7 +858,7 @@ func missed(p project, notes []string) string {
 func kept(p project, liked []string) string {
 	return prompts.Lines("These are prompts of a Dream project's recent results that the person liked. Only if they share a clear, recurring quality the brief does not already ask for, make the smallest targeted edit to one field (preserving the person's intent and voice) so new results lean that way. If the brief already covers what they share, reply {\"skip\":true}.",
 		prompts.JSON(briefEdit), whySpelling, prompts.Data("the brief and prompts below")) +
-		"\nBrief: " + p.Brief.Description + "\nStyle: " + p.Brief.Styles + "\nAvoid: " + p.Brief.Avoid +
+		"\n" + strings.Join(p.Brief.lines(), "\n") +
 		"\nPrompts of results they liked:\n- " + strings.Join(liked, "\n- ")
 }
 

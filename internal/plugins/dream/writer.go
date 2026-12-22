@@ -307,14 +307,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	add("Taste profile:", w.steering, likeCharacters)
 	add("What they told Chat about their taste:", w.notes, likeCharacters)
 	if p := w.project; p != nil {
-		brief := []string{"Description: " + p.Brief.Description}
-		if p.Brief.Styles != "" {
-			brief = append(brief, "Styles: "+p.Brief.Styles)
-		}
-		if p.Brief.Avoid != "" {
-			brief = append(brief, "Avoid: "+p.Brief.Avoid)
-		}
-		add("Project brief ("+p.Name+"):", brief, 2000)
+		add("Project brief ("+p.Name+"):", p.Brief.lines(), 2000)
 		add("The project's recent ideas:", w.projectIdeas, ideaCharacters)
 	}
 	if len(w.liked) == 0 && w.aim == "" {
