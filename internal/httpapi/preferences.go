@@ -25,6 +25,14 @@ func (a API) preferences(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 		return
 	}
+	if r.Method == "DELETE" {
+		prefs, err := a.DB.ResetPreferences(ctx, account)
+		if lookup(w, err) {
+			a.Events.Publish(account, "preferences.changed", prefs)
+			plugin.JSON(w, 200, prefs)
+		}
+		return
+	}
 	var form store.Preferences
 	if !plugin.Decode(w, r, &form) {
 		return
@@ -70,6 +78,14 @@ func (a API) signOutOthers(w http.ResponseWriter, r *http.Request, session auth.
 	list, err := a.DB.SessionDevices(ctx, account, session.Key)
 	if lookup(w, err) {
 		plugin.JSON(w, 200, list)
+	}
+}
+
+// promptCount answers how many recent prompts the account keeps, pinned ones aside.
+func (a API) promptCount(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	n, err := a.DB.PromptCount(r.Context(), session.Account.ID)
+	if lookup(w, err) {
+		plugin.JSON(w, 200, map[string]int{"count": n})
 	}
 }
 

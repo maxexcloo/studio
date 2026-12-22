@@ -258,6 +258,23 @@ func (s *Store) PatchPreferences(ctx context.Context, account int64, patch Prefe
 	return out, err
 }
 
+// ResetPreferences puts the account's settings back to their defaults. What isn't a setting stays:
+// the unsent chat message and what was last read and seen.
+func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preferences, error) {
+	prefs, err := s.Preferences(ctx, account)
+	if err != nil {
+		return Preferences{}, err
+	}
+	kept := Preferences{ChatDraft: prefs.ChatDraft, ChatRead: prefs.ChatRead, ChatReadFrom: prefs.ChatReadFrom,
+		SeenAudio: prefs.SeenAudio, SeenImages: prefs.SeenImages, SeenVideos: prefs.SeenVideos}
+	raw, err := json.Marshal(kept)
+	if err != nil {
+		return Preferences{}, err
+	}
+	_, err = s.write.ExecContext(ctx, `UPDATE account_preferences SET value=? WHERE account_id=?`, string(raw), account)
+	return kept, err
+}
+
 type SessionDevice struct {
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
@@ -352,6 +369,13 @@ func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (
 
 func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
 	return s.write.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
+}
+
+// PromptCount counts the account's recent prompts and negative prompts that Clear would forget.
+func (s *Store) PromptCount(ctx context.Context, account int64) (int, error) {
+	var n int
+	err := s.read.QueryRowContext(ctx, `SELECT count(*) FROM prompt_history WHERE account_id=? AND pinned=0`, account).Scan(&n)
+	return n, err
 }
 
 func (s *Store) ClearPrompts(ctx context.Context, account int64, field string) error {
