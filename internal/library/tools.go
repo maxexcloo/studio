@@ -36,13 +36,14 @@ func (l library) tools() map[string]plugin.Tool {
 	lookup := func(kinds string) json.RawMessage {
 		return plugin.Schema(`"kind":{"enum":[`+kinds+`],"description":"The collection; styles hold the templates: Improve Prompt (data.kind improve), Animate with its modifiers (data.kind animate) and change (data.kind change, with an optional data.group)."},
 `+queryField+`,
-"id":{"type":"string","description":"Read one record with its version history."}`, `"kind"`)
+"id":{"type":"string","description":"Read one record with its version history."},
+`+readAction(`"duplicates","export"`, "Leave out to search or read; duplicates lists models sharing a name; export links the collection's records as a file.")+``, `"kind"`)
 	}
 	tools := map[string]plugin.Tool{
 		"library": {Title: "Library", Call: l.tool(nil, l.lookup), InputSchema: lookup(userKinds),
-			Description: "Search Studio Library or read one record with its history: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
+			Description: "Search Studio Library, read one record with its history, list duplicate models or export a collection: model definitions, Improve Prompt, Animate and change templates, guides and LoRAs."},
 		"edit_library": {Title: "Edit Library", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.tool(nil, l.edit),
-			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","duplicates","merge","export"`, "save, patch or delete a record at the version you read; revert restores an older version; duplicates lists models sharing a name and merge folds sources into the record; export links a collection's records as a file.")+`,
+			InputSchema: plugin.Schema(readAction(`"save","patch","delete","revert","merge"`, "save, patch or delete a record at the version you read; revert restores an older version; merge folds the duplicate models library lists (sources) into the record.")+`,
 "kind":{"enum":[`+userKinds+`],"description":"The collection."},
 `+recordFields+`,
 "uncensored":{"type":"boolean","description":"Only for accounts with Uncensored Models."},
@@ -155,6 +156,13 @@ func (l library) lookup(ctx context.Context, a store.Account, args recordArgs) (
 	if !ok {
 		return nil, store.ErrForbidden
 	}
+	switch args.Action {
+	case "duplicates":
+		return plugin.Invoke(ctx, l.duplicates, a, http.MethodGet, "/", map[string]string{"kind": args.Kind}, nil)
+	case "export":
+		// An MCP client receives this as a link it can open without signing in.
+		return map[string]string{"archive": exportPath + args.Kind}, nil
+	}
 	if args.ID == "" {
 		return entries(ctx, l.Store, owner, args.Kind, args.Query, "", a, 20)
 	}
@@ -186,21 +194,12 @@ func (l library) record(ctx context.Context, a store.Account, kind string, args 
 }
 
 func (l library) edit(ctx context.Context, a store.Account, args recordArgs) (any, error) {
-	kind := map[string]string{"kind": args.Kind}
 	switch args.Action {
 	case "patch":
 		return l.patch(ctx, a, args)
-	case "duplicates":
-		return plugin.Invoke(ctx, l.duplicates, a, http.MethodGet, "/", kind, nil)
 	case "merge":
-		return plugin.Invoke(ctx, l.merge, a, http.MethodPost, "/", kind,
+		return plugin.Invoke(ctx, l.merge, a, http.MethodPost, "/", map[string]string{"kind": args.Kind},
 			map[string]any{"target": mergeEntry{ID: args.ID, Version: args.Version}, "sources": args.Sources})
-	case "export":
-		if _, ok := l.scope(args.Kind, a); !ok {
-			return nil, store.ErrForbidden
-		}
-		// An MCP client receives this as a link it can open without signing in.
-		return map[string]string{"file": exportPath + args.Kind}, nil
 	case "revert":
 		return plugin.Invoke(ctx, l.revert, a, http.MethodPost, "/", map[string]string{"kind": args.Kind, "id": args.ID},
 			map[string]int64{"version": args.Version, "from": args.From})

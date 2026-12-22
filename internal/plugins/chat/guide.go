@@ -60,5 +60,5 @@ func (s *service) draftGuideTool(ctx context.Context, a store.Account, body json
 	}
 	return map[string]any{"kind": "guides", "id": kin[0], "name": radiance.ModelName(kin[0]),
 		"data": map[string]string{"instruction": draft.Text, "negative": strings.TrimSpace(draft.Negative)},
-		"note": "A draft: nothing is saved. Show it to the user and save it with edit_library once they approve."}, nil
+		"note": "A draft: nothing is saved. Show it to the user; once they approve, an administrator saves it as this Library guides record."}, nil
 }

@@ -63,13 +63,13 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 		t.Fatalf("patched guide: %+v", patched)
 	}
 
-	var export struct{ File string }
-	call("edit_library", `{"action":"export","kind":"guides"}`, &export)
-	response := request(t, f.guest(), "GET", strings.TrimPrefix(export.File, f.url), "", nil, 200)
+	var export struct{ Archive string }
+	call("library", `{"action":"export","kind":"guides"}`, &export)
+	response := request(t, f.guest(), "GET", strings.TrimPrefix(export.Archive, f.url), "", nil, 200)
 	exported, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	if !strings.HasPrefix(export.File, f.url+"/mcp/library?") || !strings.Contains(string(exported), "Lead with the light.") {
-		t.Fatalf("export link %s gave %s", export.File, exported)
+	if !strings.HasPrefix(export.Archive, f.url+"/mcp/library?") || !strings.Contains(string(exported), "Lead with the light.") {
+		t.Fatalf("export link %s gave %s", export.Archive, exported)
 	}
 
 	var started agent.Download
