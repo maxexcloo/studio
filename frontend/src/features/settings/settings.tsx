@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
-import { For, Loading, Show } from "solid-js";
+import { createSignal, For, Loading, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { persisted } from "../../lib/persisted";
@@ -16,9 +16,13 @@ import { type Section, SECTIONS } from "./sections";
 
 const [last, saveLast] = persisted("settings", { section: "account" });
 
-/** Settings: a large modal with its sections beside them on desktop; on phones a full-screen layer whose title picks the section. */
+/**
+ * Settings: a large modal with its sections beside them on desktop; on phones a full-screen layer
+ * whose title picks the section. Sections mount on first visit and stay, keeping their scroll,
+ * opened lists and half-typed values.
+ */
 export default function Settings() {
-  let list: HTMLElement | undefined, body: HTMLDivElement | undefined;
+  const bodies = new Map<string, HTMLElement>();
   const params = useParams<{ section?: string }>();
   const navigate = useNavigate();
   const me = useMe();
@@ -36,7 +40,10 @@ export default function Settings() {
   const named = () =>
     params.section === "admin" ? group("Admin")[0] : visible().find((s) => s.id === params.section);
   const current = () => named() ?? visible().find((s) => s.id === last.section) ?? visible()[0];
+  const [visited, setVisited] = createSignal<string[]>([]);
+  const seen = (id: string) => visited().includes(id) || current()?.id === id;
   const open = (id: string) => {
+    setVisited((v) => [...new Set([...v, current()?.id ?? id, id])]);
     saveLast({ section: id });
     navigate(`/settings/${id}`, { replace: true });
   };
@@ -65,7 +72,7 @@ export default function Settings() {
         )
       }
       onClose={() => leave(() => navigate(`/${page()}`, { replace: true }))}
-      scroller={() => [list, body].find((el) => el?.isConnected)}
+      scroller={() => bodies.get(current()?.id ?? "")}
       place={() => current()?.id ?? ""}
     >
       <Guard what="Settings">
@@ -78,7 +85,6 @@ export default function Settings() {
         >
           <Show when={desktop()}>
             <nav
-              ref={list}
               aria-label="Settings Sections"
               class="flex min-h-0 w-60 flex-none flex-col pane px-3 pb-3"
             >
@@ -97,14 +103,18 @@ export default function Settings() {
               </div>
             </nav>
           </Show>
-          <Show when={current()}>
-            <div
-              ref={body}
-              class="flex min-h-0 flex-1 flex-col pane pt-4 pb-(--safe-bottom) md:pt-0"
-            >
-              <Page width="reading" class="flex flex-1 flex-col">
-                <Show when={current()} keyed>
-                  {(s) => (
+          <For each={visible()}>
+            {(s) => (
+              <Show when={seen(s.id)}>
+                <div
+                  ref={(el) => bodies.set(s.id, el)}
+                  class={[
+                    "min-h-0 flex-1 flex-col pane pt-4 pb-(--safe-bottom) md:pt-0",
+                    current()?.id === s.id ? "flex" : "hidden",
+                  ]}
+                >
+                  <Page width="reading" class="flex flex-1 flex-col">
+                    {/* Plays again each time its section shows. */}
                     <div class="flex flex-1 animate-view-enter flex-col space-y-6">
                       <h2 class="hidden px-4 text-lg font-medium md:block">{s.title}</h2>
                       <Loading fallback={<LoadingState label={`Loading ${s.title}`} />}>
@@ -113,11 +123,11 @@ export default function Settings() {
                         </Guard>
                       </Loading>
                     </div>
-                  )}
-                </Show>
-              </Page>
-            </div>
-          </Show>
+                  </Page>
+                </div>
+              </Show>
+            )}
+          </For>
         </Loading>
       </Guard>
     </Layer>
