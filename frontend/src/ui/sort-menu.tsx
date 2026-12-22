@@ -14,7 +14,8 @@ export type SortChoice<T extends string> = {
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
- * `fallback`, the button shows while another sort is chosen; a sort has no Use Default.
+ * `fallback`, its group comes first and the button shows while another sort is chosen; a sort has
+ * no Use Default.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -30,8 +31,9 @@ export function SortMenu<T extends string>(props: {
 }) {
   const changed = () =>
     props.fallback !== undefined && (props.value !== props.fallback || !!props.descending);
+  const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
   const items = (): MenuItem[] =>
-    props.groups.flatMap((group, g) =>
+    [...props.groups.filter(usual), ...props.groups.filter((g) => !usual(g))].flatMap((group, g) =>
       group.flatMap((c, i) => {
         const first = { divider: g > 0 && i === 0 };
         if (!props.onDescending)

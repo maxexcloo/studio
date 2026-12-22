@@ -16,7 +16,7 @@ export type ToolbarSlots = {
   select?: JSX.Element;
   /** The screen's own tools, such as Duplicates. */
   tools?: JSX.Element;
-  /** Import, Upload or Import & Export. */
+  /** Import or Upload, or the section's own actions as buttons. */
   imports?: JSX.Element;
   /** New, last. */
   primary?: JSX.Element;

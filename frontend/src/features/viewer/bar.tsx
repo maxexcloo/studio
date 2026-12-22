@@ -6,7 +6,7 @@ import { SHORTCUTS } from "../../lib/shortcuts";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
 import { divide, type useItemActions } from "../gallery/actions";
 import { writingLabel } from "../gallery/item-jobs";
@@ -92,7 +92,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
   const action = (id: string) => {
     const a = () => byId().get(id)!;
     // A toolbar button names its action without the … a menu row takes.
-    const label = () => a().label.replace(/…$/, "");
+    const label = () => buttonLabel(a().label);
     const verdict = id === "like" ? "star" : id === "dislike" ? "hide" : undefined;
     const given = () => !!verdict && props.item.verdict === verdict;
     return (
@@ -125,6 +125,16 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
           trigger={(p) => (
             <ActionButton {...p} label={label()} keys={KEYS[id]}>
               {a().icon}
+            </ActionButton>
+          )}
+          lone={(item) => (
+            <ActionButton
+              label={buttonLabel(item.label)}
+              keys={KEYS[id]}
+              disabled={item.disabled}
+              onClick={() => item.onSelect?.()}
+            >
+              {item.icon}
             </ActionButton>
           )}
         />

@@ -117,18 +117,14 @@ export function useModelList(
             search,
           ) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
-      .map((r) => ({ ...r, runs: useOf(r.m.id)?.runs ?? 0, saved: savedOf(r.m.id) }));
-    // Runs, Updated and Version list the most first, as their menu offers that direction first; names break ties A–Z either way.
+      .map((r) => ({ ...r, saved: savedOf(r.m.id) }));
+    // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
     const byField = (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-      by === "Runs"
-        ? b.runs - a.runs
-        : by === "Updated"
-          ? (b.saved?.savedAt ?? 0) - (a.saved?.savedAt ?? 0)
-          : by === "Version"
-            ? (b.saved?.version ?? 0) - (a.saved?.version ?? 0)
-            : by === "Name"
-              ? byName(a, b)
-              : collate(a.facets[by], b.facets[by]);
+      by === "Updated"
+        ? (b.saved?.savedAt ?? 0) - (a.saved?.savedAt ?? 0)
+        : by === "Family" || by === "Type"
+          ? collate(a.facets[by], b.facets[by])
+          : byName(a, b);
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
   return { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides };

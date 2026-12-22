@@ -132,6 +132,7 @@ export function RecordRow(props: {
         {(items) => (
           <Menu
             label={`${props.name} Actions`}
+            lone
             trigger={(p) => (
               <Button {...p} variant="ghost" label={`More for ${props.name}`}>
                 <Icon of={Ellipsis} />

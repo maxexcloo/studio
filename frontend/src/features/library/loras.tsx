@@ -18,6 +18,7 @@ import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup, RATING_OPTIONS, RATINGS } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { ItemButtons } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useInstalls } from "../browse/civitai-actions";
@@ -27,16 +28,15 @@ import { ROLES } from "./fields";
 import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
-import { dataOf, ImportExport, loraLine, savedLine } from "./parts";
+import { dataOf, loraLine, savedLine } from "./parts";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
 type Status = keyof typeof STATUSES;
-type Sort = "family" | "name" | "updated" | "version";
+type Sort = "family" | "name" | "updated";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "family", label: "Family" }],
   [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
   [{ value: "updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
-  [{ value: "version", label: "Version", order: ["Highest First", "Lowest First"] }],
 ];
 const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
@@ -85,16 +85,14 @@ export function Loras() {
   const role = () => (roles().some((r) => r.value === filter.role) ? filter.role : "");
   const anyUncensored = () => (loras.data ?? []).some((l) => l.uncensored);
   const uncensored = () => (anyUncensored() ? filter.uncensored : "");
-  // Updated and Version list the newest first, as their menu offers that direction first; names break ties A–Z either way.
+  // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
     sign *
       (by === "updated"
         ? (b.savedAt ?? 0) - (a.savedAt ?? 0)
-        : by === "version"
-          ? b.version - a.version
-          : by === "family"
-            ? collate(familyOf(a) || "", familyOf(b) || "")
-            : byName(a, b)) || byName(a, b);
+        : by === "family"
+          ? collate(familyOf(a) || "", familyOf(b) || "")
+          : byName(a, b)) || byName(a, b);
   const shown = createMemo(() =>
     (loras.data ?? [])
       .filter(
@@ -197,22 +195,12 @@ export function Loras() {
         onQ={setQ}
         noun="LoRAs"
         imports={
-          <ImportExport
+          <ItemButtons
             items={[
-              ...browse({ civitai: "lora", reddit: false }),
-              ...importRecord(),
-              {
-                section: "Export",
-                label: "Export LoRAs",
-                icon: <Icon of={Download} />,
-                onSelect: () => location.assign("/api/plugins/library/export/loras"),
-              },
               ...(hasPlugin(me, "civitai")
                 ? [
                     {
-                      section: "Updates",
                       label: "Check for Updates",
-                      description: "Looks for newer versions on Civitai.",
                       icon: <Icon of={RefreshCw} />,
                       hint: checked()
                         ? `Checked ${ago(checked()) === "now" ? "now" : `${ago(checked())} ago`}`
@@ -222,6 +210,13 @@ export function Loras() {
                     },
                   ]
                 : []),
+              ...browse({ civitai: "lora", reddit: false }),
+              {
+                label: "Export LoRAs",
+                icon: <Icon of={Download} />,
+                onSelect: () => location.assign("/api/plugins/library/export/loras"),
+              },
+              ...importRecord(),
             ]}
           />
         }

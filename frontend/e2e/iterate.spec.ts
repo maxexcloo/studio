@@ -137,10 +137,9 @@ test("A change that asks to vary makes one step of pictures with their own promp
   const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
   await expect(pictures(page, change)).toHaveCount(2);
   await expect(regions).toHaveCount(2);
-  // No one prompt is the step's, so each picture's menu edits its own.
-  await step.getByRole("button", { name: "Step Actions", exact: true }).click();
-  await expect(page.getByRole("menu").getByText("Edit Prompt", { exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  // No one prompt is the step's, so each picture's menu edits its own and the step keeps only Delete Step, as its own button.
+  await expect(step.getByRole("button", { name: "Step Actions", exact: true })).toHaveCount(0);
+  await expect(step.getByRole("button", { name: "Delete Step", exact: true })).toBeVisible();
   await expect(page.getByRole("menu")).toBeHidden();
   // The next change builds on the prompt that was varied, not on a variation.
   const asked = page.waitForRequest(TRAIL_STEP);
