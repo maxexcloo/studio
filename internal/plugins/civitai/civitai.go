@@ -31,6 +31,8 @@ type service struct {
 	client   *remote.Client
 	cache    *answers
 	checking atomic.Bool
+	// mediaBases is the base models the media listing takes, once it has refused one.
+	mediaBases atomic.Pointer[[]string]
 	// download fetches media originals, from public addresses only.
 	download *http.Client
 }

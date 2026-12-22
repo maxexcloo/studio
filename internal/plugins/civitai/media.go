@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -296,13 +298,53 @@ func (s *service) readMedia(ctx context.Context, query url.Values, levels int) (
 			NextCursor json.RawMessage
 		}
 	}
-	if err := s.get(ctx, "/images?"+mediaQuery(query, levels).Encode(), &list); err != nil {
+	asked := query["baseModels"]
+	if known := s.mediaBases.Load(); known != nil {
+		query["baseModels"] = knownBases(asked, *known)
+	}
+	// Nothing is listed on base models the listing doesn't know.
+	if len(asked) > 0 && len(query["baseModels"]) == 0 {
+		return mediaPage{Items: []item{}}, nil
+	}
+	err := s.get(ctx, "/images?"+mediaQuery(query, levels).Encode(), &list)
+	if known, refused := mediaBases(err); refused && len(knownBases(query["baseModels"], known)) < len(query["baseModels"]) {
+		s.mediaBases.Store(&known)
+		return s.readMedia(ctx, query, levels)
+	}
+	if err != nil {
 		return mediaPage{Items: []item{}}, err
 	}
 	// A model's images page by a number, the rest by text.
 	cursor := loose(list.Metadata.NextCursor)
 	return mediaPage{Items: s.readItems(list.Items, query.Get("type"), levels),
 		HasNext: list.Metadata.NextPage != "" || cursor != "", Next: cursor}, nil
+}
+
+// mediaBases reads the base models Civitai's media listing takes from its refusal of one it
+// doesn't: the listing knows fewer than its enums and model listing do.
+func mediaBases(err error) ([]string, bool) {
+	var upstream *remote.Error
+	if !errors.As(err, &upstream) || upstream.Status != 400 {
+		return nil, false
+	}
+	var issues []struct {
+		Path   []any
+		Values []string
+	}
+	if json.Unmarshal([]byte(upstream.Message), &issues) != nil {
+		return nil, false
+	}
+	for _, issue := range issues {
+		if len(issue.Path) > 0 && issue.Path[0] == "baseModels" && len(issue.Values) > 0 {
+			return issue.Values, true
+		}
+	}
+	return nil, false
+}
+
+// knownBases keeps the base models the media listing takes.
+func knownBases(bases, known []string) []string {
+	return slices.DeleteFunc(slices.Clone(bases), func(base string) bool { return !slices.Contains(known, base) })
 }
 
 // readItems reads a listing's records, leaving out those of another kind or outside the rating levels.

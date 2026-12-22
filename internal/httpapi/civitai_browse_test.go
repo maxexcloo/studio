@@ -37,6 +37,12 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 			io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LoCon","description":"<p>Gum trees</p>","stats":{"downloadCount":9,"thumbsUpCount":3,"rating":4.5,"ratingCount":2},"allowDerivatives":true,"modelVersions":[{"id":11,"baseModel":"SDXL 1.0","trainedWords":["gum tree"],"images":[{"url":"https://image.civitai.test/pg.png","nsfwLevel":1},{"url":"https://image.civitai.test/r.png","nsfwLevel":4},{"url":"https://image.civitai.test/x.png","nsfwLevel":8}]}]}]}`)
 		case "/images":
 			images.Add(1)
+			// As Civitai: the media listing refuses a base model its enums list, naming those it takes.
+			if slices.Contains(q["baseModels"], "Newer") {
+				w.WriteHeader(400)
+				io.WriteString(w, `{"error":{"name":"ZodError","message":"[{\"code\":\"invalid_value\",\"values\":[\"SDXL 1.0\"],\"path\":[\"baseModels\",1]}]"}}`)
+				return
+			}
 			if q.Get("browsingLevel") == "31" {
 				w.WriteHeader(http.StatusTooManyRequests)
 				return
@@ -101,13 +107,19 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 		t.Fatalf("tag filter: %+v", tagged)
 	}
 	request(t, f, "GET", c+"/media?tagId=moss", "", nil, 400).Body.Close()
+	// A base model the media listing refuses is left out, and alone it lists nothing.
+	based := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1&baseModel=SDXL+1.0&baseModel=Newer", "", nil, 200))
+	only := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1&baseModel=Newer", "", nil, 200))
+	if len(based.Items) != 1 || len(only.Items) != 0 || images.Load() != 4 {
+		t.Fatalf("refused base model: %+v %+v after %d requests", based, only, images.Load())
+	}
 	enums := readJSON[struct{ BaseModels []string }](t, request(t, f, "GET", c+"/enums", "", nil, 200))
 	if len(enums.BaseModels) != 2 {
 		t.Fatalf("base models: %+v", enums)
 	}
 	request(t, f, "GET", c+"/media", "", nil, 503).Body.Close()
 	request(t, f, "GET", c+"/media?rating=2", "", nil, 503).Body.Close()
-	if images.Load() != 3 {
+	if images.Load() != 5 {
 		t.Fatalf("Studio kept asking Civitai while it was limiting requests: %d", images.Load())
 	}
 }
