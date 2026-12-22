@@ -145,18 +145,40 @@ func (s *Service) HasPassword(ctx context.Context, account int64) (bool, error) 
 	return hash != "", err
 }
 
-// ChangePassword replaces an account's own password, given its current one, and revokes every
-// other session of the account, returning each revoked session's public ID and token hash.
-func (s *Service) ChangePassword(ctx context.Context, account int64, keep, current, next string) (map[string]string, error) {
+// confirm checks an account's current password before a change to how it signs in. A wrong one
+// waits a second.
+func (s *Service) confirm(ctx context.Context, account int64, current string) error {
 	hash, err := s.db.PasswordHash(ctx, account)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if hash == "" || bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
 		sleep(ctx, time.Second)
-		return nil, ErrWrongPassword
+		return ErrWrongPassword
 	}
-	if hash, err = Hash(next); err != nil {
+	return nil
+}
+
+// ChangeUsername renames the username an account signs in with, given its current password.
+func (s *Service) ChangeUsername(ctx context.Context, account int64, current, username string) error {
+	if err := s.confirm(ctx, account, current); err != nil {
+		return err
+	}
+	name, err := Username(username)
+	if err != nil {
+		return err
+	}
+	return s.db.RenameSignIn(ctx, account, passwordIdentity(name), name)
+}
+
+// ChangePassword replaces an account's own password, given its current one, and revokes every
+// other session of the account, returning each revoked session's public ID and token hash.
+func (s *Service) ChangePassword(ctx context.Context, account int64, keep, current, next string) (map[string]string, error) {
+	if err := s.confirm(ctx, account, current); err != nil {
+		return nil, err
+	}
+	hash, err := Hash(next)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.db.SetPassword(ctx, account, account, hash); err != nil {

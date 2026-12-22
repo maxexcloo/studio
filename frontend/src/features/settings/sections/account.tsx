@@ -1,10 +1,11 @@
-import { createSignal, createUniqueId, Show } from "solid-js";
+import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
 import { touchOnly } from "../../../lib/viewport";
 import { useForgetRecent, usePromptCount } from "../../../queries/composer";
 import {
   changePassword,
+  changeUsername,
   hasPlugin,
   isAdmin,
   useMe,
@@ -35,6 +36,7 @@ export default function Account() {
   const forget = useForgetRecent();
   const reset = useResetPreferences();
   const [changing, setChanging] = createSignal(false);
+  const [renaming, setRenaming] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
   const admin = () => isAdmin(me);
   return (
@@ -122,6 +124,18 @@ export default function Account() {
         </Row>
         <Row label="Name">
           <span class="text-sm text-muted">{me.data?.name}</span>
+          <Show when={me.data?.password}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setOpened((n) => n + 1);
+                setRenaming(true);
+              }}
+            >
+              Change
+            </Button>
+          </Show>
         </Row>
         <Show when={me.data?.password}>
           <Row label="Password">
@@ -160,7 +174,16 @@ export default function Account() {
       </Group>
       {/* Each opening starts with empty fields; it stays mounted while closing. */}
       <Show when={opened()} keyed>
-        {(_run) => <ChangePassword open={changing()} onDone={() => setChanging(false)} />}
+        {(_run) => (
+          <>
+            <ChangePassword open={changing()} onDone={() => setChanging(false)} />
+            <ChangeUsername
+              open={renaming()}
+              name={me.data?.name ?? ""}
+              onDone={() => setRenaming(false)}
+            />
+          </>
+        )}
       </Show>
     </>
   );
@@ -225,6 +248,62 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
           onChange={setConfirm}
         />
         <p class="text-xs text-muted">At least 8 characters. Other devices stay signed in.</p>
+      </form>
+    </Modal>
+  );
+}
+
+function ChangeUsername(props: { open: boolean; name: string; onDone: () => void }) {
+  const [busy, setBusy] = createSignal(false);
+  const [username, setUsername] = createSignal(untrack(() => props.name));
+  const [current, setCurrent] = createSignal("");
+  const [error, setError] = createSignal("");
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    changeUsername({ current: current(), username: username() })
+      .then(props.onDone, (err: Error) => setError(err.message))
+      .finally(() => setBusy(false));
+  };
+  const form = createUniqueId();
+  return (
+    <Modal
+      open={props.open}
+      onOpenChange={() => props.onDone()}
+      title="Change Username"
+      size="sm"
+      footer={
+        <DialogFooter>
+          <Button variant="tertiary" onClick={() => props.onDone()}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={form}
+            disabled={
+              !username().trim() || username().trim() === props.name || !current() || busy()
+            }
+          >
+            Change Username
+          </Button>
+        </DialogFooter>
+      }
+    >
+      <form id={form} onSubmit={submit} class="space-y-4">
+        <TextField
+          label="Username"
+          autocomplete="username"
+          value={username()}
+          onChange={setUsername}
+        />
+        <TextField
+          label="Current Password"
+          type="password"
+          autocomplete="current-password"
+          value={current()}
+          onChange={setCurrent}
+          error={error()}
+        />
       </form>
     </Modal>
   );

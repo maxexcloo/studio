@@ -65,13 +65,29 @@ func (a API) changePassword(w http.ResponseWriter, r *http.Request, session auth
 	signInResult(w, err)
 }
 
+// changeUsername renames the username the account signs in with, behind its current password.
+func (a API) changeUsername(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	var body struct {
+		Current  string `json:"current"`
+		Username string `json:"username"`
+	}
+	if !plugin.Decode(w, r, &body) {
+		return
+	}
+	err := a.Auth.ChangeUsername(r.Context(), session.Account.ID, body.Current, body.Username)
+	if err == nil {
+		a.notifyAccess(r, "account.changed", session.Account.ID, "")
+	}
+	signInResult(w, err)
+}
+
 func signInResult(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrWrongPassword):
 		plugin.Problem(w, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, store.ErrSetUp):
+	case errors.Is(err, store.ErrSetUp), errors.Is(err, store.ErrUsernameTaken):
 		plugin.Problem(w, http.StatusConflict, err.Error())
 	case err != nil:
 		plugin.Internal(w, err)

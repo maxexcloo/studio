@@ -227,6 +227,8 @@ export const useSetUncensored = () => {
 // Forms that show their own error in place call these directly, outside the mutation cache's toast.
 export const changePassword = (body: { current: string; password: string }) =>
   api.request("PUT /api/me/password", { body });
+export const changeUsername = (body: { current: string; username: string }) =>
+  api.request("PUT /api/me/username", { body });
 /** Ends this session, then shows sign-in; the shell's Sign Out calls it. */
 export const signOut = async () => {
   await disablePush().catch(() => {});

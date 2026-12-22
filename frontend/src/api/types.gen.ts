@@ -2412,6 +2412,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/me/username": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "current": string; "username": string; };
+    response: void;
+    transport: "json";
+  };
   "PUT /api/media/{id}/upscale": {
     params: { "id": string; };
     query: Record<string, never>;

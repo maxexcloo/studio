@@ -63,6 +63,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sign-in", a.password)
 	mux.HandleFunc("POST /api/sign-in/set-up", a.setUp)
 	mux.HandleFunc("PUT /api/me/password", a.authenticated(a.changePassword))
+	mux.HandleFunc("PUT /api/me/username", a.authenticated(a.changeUsername))
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
