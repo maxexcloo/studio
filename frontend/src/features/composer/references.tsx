@@ -14,12 +14,11 @@ import { thumbUrl } from "../../api/media";
 import type { HttpapiUploadResult, StoreMedia } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
 import { undoable } from "../../lib/undo";
-import { uploadSent, useUploadReferences } from "../../queries/composer";
+import { useUploadReferences } from "../../queries/composer";
 import { LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
-import { Progress } from "../../ui/progress";
 import { Segmented } from "../../ui/segmented";
 import { TabList } from "../../ui/tabs";
 import {
@@ -284,9 +283,6 @@ function Picker(props: {
               uploading={upload.isPending}
               onFiles={sent}
             />
-            <Show when={upload.isPending}>
-              <Progress value={uploadSent()} label="Uploading" class="shrink-0" />
-            </Show>
             <For each={refused()} keyed={false}>
               {(r) => (
                 <ErrorMessage class="shrink-0 truncate">

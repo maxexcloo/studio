@@ -3,7 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 
-import { api, upload } from "../api/client";
+import { api } from "../api/client";
 import type {
   ChatAssistantInputInput,
   ChatTrailStepInputInput,
@@ -17,6 +17,7 @@ import { undoable } from "../lib/undo";
 import { toast } from "../ui/toast";
 import { useTextModel } from "./chat";
 import { optimistic, queryClient } from "./client";
+import { sendUpload } from "./uploads";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
 
@@ -153,19 +154,27 @@ export const checkJob = (job: Job) => api.request("POST /api/jobs/check", { body
 const [uploads, setUploads] = createSignal(0);
 /** Whether a reference upload is still going, from the composer or the picker. */
 export const uploading = () => uploads() > 0;
-/** How much of the reference upload under way has been sent, as a percentage. */
-export const [uploadSent, setUploadSent] = createSignal(0);
 const referenceUpload = "POST /api/reference-assets/upload";
-/** Uploads references, answering for each file: what it became, or why it was refused. */
+/**
+ * Uploads references, answering for each file: what it became, or why it was refused. Activity
+ * shows the upload's progress and any failure.
+ */
 export const useUploadReferences = () =>
   useMutation(() => ({
+    meta: { inlineError: true },
     mutationFn: async (files: File[]) => {
       const form = new FormData();
       files.forEach((f) => form.append("file", f));
       setUploads((n) => n + 1);
-      setUploadSent(0);
       try {
-        return (await upload(referenceUpload, api.url(referenceUpload), form, setUploadSent)) ?? [];
+        return (
+          (await sendUpload(
+            referenceUpload,
+            api.url(referenceUpload),
+            form,
+            files.length === 1 ? files[0]!.name : `${files.length} Files`,
+          )) ?? []
+        );
       } finally {
         setUploads((n) => n - 1);
       }

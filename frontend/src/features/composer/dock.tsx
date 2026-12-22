@@ -22,6 +22,7 @@ import { rereadModels, useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
+import { DropHint } from "../../ui/drop-hint";
 import { LoadingState, Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
@@ -295,13 +296,10 @@ export function Dock() {
                 ? "[--nest-radius:var(--radius-xl)]"
                 : // A pill at one line's height, near enough the open radius to ease between them.
                   "[--nest-radius:2rem] has-data-failed:[--nest-radius:var(--radius-xl)]"),
-            { "outline-2 outline-foreground": dragging() },
           ]}
         >
           <Show when={dragging()}>
-            <div class="pointer-events-none absolute inset-0 z-(--layer-raised) grid place-items-center rounded-[inherit] bg-background/70 text-sm font-medium">
-              Add Reference
-            </div>
+            <DropHint class="inset-0 rounded-[inherit]">Drop to Add Reference</DropHint>
           </Show>
           <EditStatus class="px-3 pt-1.5" />
           <Show when={expanded()}>

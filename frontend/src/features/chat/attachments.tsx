@@ -61,14 +61,19 @@ export function useAttachments(
       }
       if (image) {
         a.url = URL.createObjectURL(file);
-        // A failed upload drops the attachment; the shared toast reports a failed request.
+        // A failed upload drops the attachment; Activity reports a failed request.
         const settle = (id?: number) =>
           setAttachments((l) =>
             l.flatMap((x) => (x.key !== a.key ? [x] : id ? [{ ...x, id }] : [])),
           );
         upload.mutate([file]).then(
           (r) => {
-            if (!r?.[0]?.media) toast.error(r?.[0]?.error || `${file.name} couldn't be uploaded.`);
+            if (!r?.[0]?.media)
+              toast.error(
+                r?.[0]?.error
+                  ? `${file.name}: ${r[0].error}`
+                  : `${file.name} couldn't be uploaded.`,
+              );
             settle(r?.[0]?.media?.id);
           },
           () => settle(),

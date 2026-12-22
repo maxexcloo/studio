@@ -15,6 +15,7 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { scrollTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { useTimeline } from "../../queries/media";
+import { DropHint } from "../../ui/drop-hint";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
@@ -200,9 +201,7 @@ export function Gallery(props: { kind: Kind }) {
         </Show>
       </Show>
       <Show when={dragging()}>
-        <div class="pointer-events-none absolute inset-2 z-(--layer-raised) grid place-items-center rounded-xl border-2 border-dashed border-foreground/40 bg-background/70 text-sm font-medium">
-          Drop to Import
-        </div>
+        <DropHint class="inset-2 rounded-xl">Drop to Import</DropHint>
       </Show>
     </div>
   );
