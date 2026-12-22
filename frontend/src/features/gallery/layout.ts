@@ -7,7 +7,8 @@ export const HEADING = [28, 40] as const;
 export const LINE = 18;
 /**
  * The gap between tiles and a line's height, which Appearance's Density and Size change; `square`
- * lays tiles out as a phone's photo grid, even squares edge to edge without gaps.
+ * lays tiles out as a phone's photo grid, even squares edge to edge without gaps, and `wideTiles`
+ * gives a wide tile two lanes.
  */
 const METRICS = { gap: 6, line: LINE };
 /** Tiles narrower than this leave the line out. */
@@ -92,7 +93,8 @@ export function layout(
     gap: spacing,
     line: lineHeight,
     square = false,
-  }: { gap: number; line: number; square?: boolean } = METRICS,
+    wideTiles = false,
+  }: { gap: number; line: number; square?: boolean; wideTiles?: boolean } = METRICS,
 ): Layout {
   const gap = square ? 0 : spacing;
   const lane = (width - gap * (columns - 1)) / columns;
@@ -110,12 +112,13 @@ export function layout(
   // A day's last row of half the lanes' tiles takes two lanes a tile, so a line may show there.
   const wide = 2 * lane + gap;
   const lined = wide >= LINE_MIN_WIDTH;
+  const spanning = wideTiles && !square && columns >= 3;
   const lineOf = (cell: Cell, w = lane) => {
     const line = w >= LINE_MIN_WIDTH && lines.get(cell.item.id);
     return line ? lineHeight * wraps(line, w) : 0;
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
-  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square}`;
+  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square} ${wideTiles}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume
@@ -250,7 +253,20 @@ export function layout(
     // Lanes within a gap of the shortest count as level, so a few pixels' difference doesn't
     // send a tile under the shorter lanes and leave a hole at the left.
     const shortest = Math.min(...lanes!);
-    const at = lanes!.findIndex((t) => t <= shortest + gap);
+    const level = (l: number) => lanes![l] <= shortest + gap;
+    // A wide tile takes two lanes only where two side by side are level, so no hole opens under it.
+    const pair =
+      spanning && ratioOf(cell) >= 1.6
+        ? lanes!.findIndex((_, l) => l + 1 < columns && level(l) && level(l + 1))
+        : -1;
+    if (pair >= 0) {
+      const top = Math.max(lanes![pair], lanes![pair + 1]);
+      const height = Math.round(wide / ratioOf(cell));
+      placed.push({ cell, box: { left: pair * (lane + gap), top, width: wide, height } });
+      lanes![pair] = lanes![pair + 1] = top + height + lineOf(cell, wide) + gap;
+      continue;
+    }
+    const at = lanes!.findIndex((_, l) => level(l));
     const height = Math.round(lane / ratioOf(cell));
     placed.push({ cell, box: { ...across(at), top: lanes![at], height } });
     lanes![at] += height + lineOf(cell) + gap;

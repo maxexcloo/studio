@@ -140,3 +140,62 @@ test("a square layout carried on from the last matches one made whole", () => {
   const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
   expect(whole(at(cells.length, at(10)))).toEqual(whole(at(cells.length)));
 });
+
+test("wide tiles take two lanes without holes, in order, and carry on as one made whole", () => {
+  // Runs of four of a shape over several days: 16:9, 4:3, 2:3 and square.
+  const shapes = [
+    [16, 9],
+    [4, 3],
+    [2, 3],
+    [1, 1],
+    [16, 9],
+  ];
+  const cells = [...day(0, 23), ...day(1, 2), ...day(2, 31)].map((c, i) => ({
+    ...c,
+    item: { ...c.item, width: shapes[(i >> 2) % 5]![0]!, height: shapes[(i >> 2) % 5]![1]! },
+  }));
+  const metrics = { gap: 6, line: 18, wideTiles: true };
+  const at = (n: number, columns: number, prev?: ReturnType<typeof layout>) =>
+    layout(cells.slice(0, n), 1000, columns, 40, new Map(), false, prev, undefined, 0, metrics);
+  const whole = (r: ReturnType<typeof layout>) => ({ ...r, resume: undefined });
+  // Off, and at two columns, the masonry is as it was.
+  const off = { gap: 6, line: 18 };
+  expect(whole(layout(cells, 1000, 4, 40, new Map(), false, undefined, undefined, 0, off))).toEqual(
+    whole(layout(cells, 1000, 4, 40)),
+  );
+  expect(whole(at(cells.length, 2))).toEqual(whole(layout(cells, 1000, 2, 40)));
+  for (const columns of [3, 4, 5]) {
+    const made = at(cells.length, columns);
+    const { placed } = made.resume;
+    expect(placed.map((p) => p.cell)).toEqual(cells);
+    const lane = (1000 - 6 * (columns - 1)) / columns;
+    const spans = placed.filter((p) => p.box.width > lane + 1);
+    expect(spans.length).toBeGreaterThan(3);
+    // Only wide tiles span (but for a day's widened last row), each over whole lanes.
+    for (const p of spans) {
+      const lanes = p.box.left / (lane + 6);
+      expect(lanes).toBeCloseTo(Math.round(lanes));
+    }
+    expect(spans.filter((p) => p.cell.item.width !== 16).length).toBeLessThanOrEqual(3);
+    // No tile overlaps another, and none sits more than a gap's slack under the one above it.
+    for (const p of placed) {
+      const above = placed.filter(
+        (q) =>
+          q !== p &&
+          q.box.left < p.box.left + p.box.width - 1 &&
+          p.box.left < q.box.left + q.box.width - 1 &&
+          q.box.top < p.box.top,
+      );
+      for (const q of above) expect(q.box.top + q.box.height).toBeLessThanOrEqual(p.box.top - 6);
+      const floor = Math.max(40, ...above.map((q) => q.box.top + q.box.height + 6));
+      // A day's first row sits under its heading.
+      if (above.some((q) => q.cell.item.createdAt - p.cell.item.createdAt < 1000))
+        expect(p.box.top - floor).toBeLessThanOrEqual(6);
+    }
+    let prev: ReturnType<typeof layout> | undefined;
+    for (let n = 9; n < cells.length + 9; n += 9) {
+      prev = at(Math.min(n, cells.length), columns, prev);
+      expect(whole(prev)).toEqual(whole(at(Math.min(n, cells.length), columns)));
+    }
+  }
+});

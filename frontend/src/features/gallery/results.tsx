@@ -217,6 +217,7 @@ export function Results(props: {
               columns={columnsOf(c())}
               captions={!desktop() && prefs.data?.tileCaptions === true}
               compactDays={prefs.data?.compactDays === true}
+              wideTiles={prefs.data?.wideTiles === true}
               models={models.isSuccess ? models.data : undefined}
               lines={lines()}
               differs={differs()}

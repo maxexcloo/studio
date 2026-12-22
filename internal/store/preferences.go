@@ -54,6 +54,8 @@ type Preferences struct {
 	// review before it runs; unset means yes.
 	ReviewFirst  *bool `json:"reviewFirst,omitempty"`
 	TileCaptions *bool `json:"tileCaptions,omitempty"`
+	// WideTiles lets a wide gallery tile take two columns where it leaves no gap; unset means off.
+	WideTiles *bool `json:"wideTiles,omitempty"`
 }
 
 // ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.

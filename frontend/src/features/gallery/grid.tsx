@@ -36,6 +36,8 @@ type GridProps = {
   captions: boolean;
   /** Days too small for a row share one. */
   compactDays: boolean;
+  /** A wide tile takes two columns. */
+  wideTiles: boolean;
   /** Model names for captions; the line under a tile by item id. */
   models?: Model[];
   lines: ReadonlyMap<number, string>;
@@ -83,6 +85,7 @@ export function Grid(props: GridProps) {
     upscaling = createSettled(() => props.upscaling),
     captions = createSettled(() => props.captions),
     compactDays = createSettled(() => props.compactDays),
+    wideTiles = createSettled(() => props.wideTiles),
     models = createSettled(() => props.models && new Map(props.models.map((m) => [m.id, m])));
   // A phone's shown page scrolls with the window. A grid whose page gives it up (to another tab or
   // a layer over it) is hidden, and keeps its layout: measuring it would force a layout of what opens.
@@ -108,7 +111,7 @@ export function Grid(props: GridProps) {
       // The view's top in the grid: changes above it keep the tiles after them as they were. A
       // jump's newer pages arrive above it even at its top.
       Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0),
-      { gap: tileGap(), line: scaled(LINE), square: !desktop() },
+      { gap: tileGap(), line: scaled(LINE), square: !desktop(), wideTiles: wideTiles() },
     ] as const;
     return untrack(() => layout(...args));
   });

@@ -99,6 +99,11 @@ export default function Appearance() {
           checked={preferences.data?.tileCaptions ?? false}
           onChange={(tileCaptions) => save.mutate({ tileCaptions })}
         />
+        <SwitchRow
+          label="Wide Tiles"
+          checked={preferences.data?.wideTiles ?? false}
+          onChange={(wideTiles) => save.mutate({ wideTiles })}
+        />
       </Group>
     </>
   );
