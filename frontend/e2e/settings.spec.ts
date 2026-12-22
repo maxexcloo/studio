@@ -308,7 +308,7 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
   await expect(page.getByText(/Card 0 [\d.]+ GiB Free/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Generation", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
 });
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {
