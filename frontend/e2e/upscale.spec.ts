@@ -41,7 +41,7 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   await expect(shownFile(page)).toHaveAttribute("src", new RegExp(`/api/media/${seedvr!.id}/file`));
   await upscaleMenu(page).click();
   await expect(
-    page.getByRole("menuitemradio", { name: /^Fixture SeedVR2 · /, checked: true }),
+    page.getByRole("menuitemradio", { name: "Fixture SeedVR2", exact: true, checked: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("menuitemradio", { name: "Original", exact: true, checked: false }),
@@ -49,7 +49,7 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   await page.keyboard.press("Escape");
 
   // Picking another shows it in place and survives a reload.
-  await pickInMenu(page, /^Fixture ImageSR · /, true);
+  await pickInMenu(page, "Fixture ImageSR", true);
   await expect(shownFile(page)).toHaveAttribute(
     "src",
     new RegExp(`/api/media/${imagesr!.id}/file`),
@@ -108,7 +108,7 @@ test("The viewer's Upscales menu and U switch between the original and its upsca
   await expect(shownFile(page)).toHaveAttribute("src", original);
   // The menu stays for an item showing its original.
   await expect(upscales).toHaveAttribute("aria-pressed", "false");
-  await pick(/^Fixture ImageSR · /);
+  await pick("Fixture ImageSR");
   await expect(shownFile(page)).toHaveAttribute("src", upscaled);
 
   await page.keyboard.press("u");
@@ -132,10 +132,10 @@ test("A clip's Upscale menu offers only the sizes and upscalers that fit it", as
   await upscaleMenu(page).click();
   const menu = page.getByRole("menu");
   // The 32×18 clip grows to at most 64 px a side on Fixture SeedVR2, so only 2× fits.
-  await expect(
-    menu.getByRole("menuitemradio", { name: "Largest · 64×36", exact: true }),
-  ).toBeVisible();
-  await expect(menu.getByRole("menuitemradio", { name: "2× · 64×36", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitemradio", { name: "Largest", exact: true })).toContainText(
+    "64×36",
+  );
+  await expect(menu.getByRole("menuitemradio", { name: "2×", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitemradio", { name: /^4×/ })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: "Fixture SeedVR2", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Fixture ImageSR", exact: true })).toHaveCount(0);

@@ -10,20 +10,23 @@ const Screen = lazy(() => import("./upscale-compare"));
 
 /**
  * Names each upscale by its upscaler and size, as "RealPLKSR · 4096×4096", with its time when
- * another shares that name, and lists them as menu rows newest first, told apart by their age.
+ * another shares that name, and lists them as menu rows newest first: the upscaler, then its
+ * size and age on the line below.
  */
 export function useUpscaleNames() {
   const upscalers = useUpscalers();
-  const base = (u: StoreUpscale) =>
-    `${ready(upscalers)?.find((e) => e.id === u.model)?.name || u.modelName || "Upscale"} · ${u.width}×${u.height}`;
+  const model = (u: StoreUpscale) =>
+    ready(upscalers)?.find((e) => e.id === u.model)?.name || u.modelName || "Upscale";
+  const size = (u: StoreUpscale) => `${u.width}×${u.height}`;
+  const base = (u: StoreUpscale) => `${model(u)} · ${size(u)}`;
   const name = (u: StoreUpscale, all: StoreUpscale[]) =>
     all.some((o) => o.id !== u.id && base(o) === base(u))
       ? `${base(u)} · ${dateTime(u.createdAt)}`
       : base(u);
   const rows = (all: StoreUpscale[], pick: (id: number) => void, picked?: number): MenuItem[] =>
     all.map((u) => ({
-      label: base(u),
-      hint: ago(u.createdAt),
+      label: model(u),
+      description: `${size(u)} · ${ago(u.createdAt)}`,
       checked: picked === undefined ? undefined : u.id === picked,
       onSelect: () => pick(u.id),
     }));
