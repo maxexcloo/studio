@@ -193,9 +193,11 @@ test("Archive moves a comparison to the archive, and Restore brings it back @sha
   request,
 }) => {
   const title = unique("Spare Pair");
+  // The same images make the same comparison, which a retry would find under the last title.
+  const shade = () => Math.floor(Math.random() * 256);
   const id = await compare(request, title, [
-    await upload(request, "Spare A.png", [20, 20, 20]),
-    await upload(request, "Spare B.png", [220, 220, 220]),
+    await upload(request, "Spare A.png", [shade(), shade(), shade()]),
+    await upload(request, "Spare B.png", [shade(), shade(), shade()]),
   ]);
   await open(page, `/compare/${id}`);
   await page.getByRole("button", { name: "More", exact: true }).first().click();

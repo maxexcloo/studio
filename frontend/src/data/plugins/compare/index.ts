@@ -6,7 +6,7 @@ const all = ["plugin", "compare"];
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob, StoreMedia } from "../../../api/types.gen.ts";
-import { patch, refreshSoon } from "../../cache/lists.ts";
+import { invalidate, patch, refreshSoon } from "../../cache/lists.ts";
 import { keys } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
 import type { Comparison, ComparisonPage } from "./queries.ts";
@@ -51,7 +51,7 @@ const changed = (item: StoreMedia, client: QueryClient) => {
 export default {
   events: {
     "compare.changed": (_change, client) => {
-      void client.invalidateQueries({ queryKey: all });
+      invalidate(client, all);
       // The gallery counts how many of its items are compared.
       refreshSoon(client, keys.pageCountLists);
     },

@@ -104,6 +104,21 @@ function refreshAfter(client: QueryClient, key: QueryKey, fetching: Promise<unkn
   fetching.then(refresh, refresh);
 }
 
+/**
+ * Invalidates the queries under `queryKey`. A first load under way can't be restarted and its
+ * answer may predate the change, so it reads again once it lands.
+ */
+export function invalidate(client: QueryClient, queryKey: QueryKey) {
+  for (const query of client.getQueryCache().findAll({ queryKey })) {
+    const fetching =
+      query.state.data === undefined && query.state.fetchStatus === "fetching"
+        ? underWay(query)
+        : undefined;
+    if (fetching) refreshAfter(client, query.queryKey, fetching);
+  }
+  void client.invalidateQueries({ queryKey });
+}
+
 /** Refetches of lists made beside them, by query hash, while in flight. */
 const beside = new Map<string, Promise<unknown>>();
 
