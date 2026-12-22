@@ -44,6 +44,7 @@ export function chatMenu(
   navigate: (to: string) => void,
   row = false,
   results?: number,
+  project: MenuItem[] = [],
 ): MenuItem[] {
   return [
     ...(row
@@ -67,6 +68,7 @@ export function chatMenu(
       onSelect: () =>
         navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),
     },
+    ...project,
     ...(row
       ? [
           {

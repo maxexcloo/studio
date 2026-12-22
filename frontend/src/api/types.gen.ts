@@ -148,6 +148,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/dream/chats/{chat}": {
+    params: { "chat": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/dream/discarded": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -866,6 +874,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: DreamCardPage;
+    transport: "json";
+  };
+  "GET /api/plugins/dream/chats": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "chats": Array<DreamAttachedChat> | null; };
     transport: "json";
   };
   "GET /api/plugins/dream/count": {
@@ -2452,6 +2468,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/plugins/dream/chats/{chat}": {
+    params: { "chat": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "projectId": number; };
+    response: void;
+    transport: "json";
+  };
   "PUT /api/plugins/dream/inbox/{id}/decision": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2863,6 +2887,8 @@ export type DreamAccountState = { "effective": DreamPersonal; "error": string; "
 export type DreamAllocation = { "imageLimit": number | null; "videoLimit": number | null; };
 
 export type DreamAllocationInput = { "imageLimit"?: number | null; "videoLimit"?: number | null; };
+
+export type DreamAttachedChat = { "chatId": string; "projectId": number; "title": string; };
 
 export type DreamBrief = { "avoid"?: string; "description": string; "loras"?: Array<string>; "styles"?: string; };
 

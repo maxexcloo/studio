@@ -21,6 +21,7 @@ import { jump, setJump } from "./current";
 import { setHandover } from "./links";
 import { Messages, NEW_CHAT } from "./messages";
 import { NewChat } from "./new-chat";
+import { useProjectMenu } from "./project-menu";
 import { chatMenu } from "./rows";
 import { useUnread } from "./unread";
 
@@ -41,6 +42,7 @@ export function Thread(props: { id: string }) {
   );
   const navigate = useNavigate();
   const results = useChatResults(() => props.id);
+  const projectMenu = useProjectMenu(() => props.id);
   const [failure, setFailure] = createSignal<Failure>();
   // Scrolled well up from the newest message, which then shows Newest. Within half a screen of the
   // end the pill would only cover the last of what is being read.
@@ -215,7 +217,7 @@ export function Thread(props: { id: string }) {
                   <Icon of={Ellipsis} />
                 </Button>
               )}
-              items={chatMenu(c(), navigate, false, results.data)}
+              items={chatMenu(c(), navigate, false, results.data, projectMenu())}
             />
           )}
         </Show>
