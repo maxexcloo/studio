@@ -8,12 +8,11 @@ import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Checkbox } from "../../ui/checkbox";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { SelectionBar } from "../../ui/selection-bar";
+import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SearchField, TextArea, TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { asking, setAsking, type FeedAsked, type Reddit } from "./reddit-actions";
@@ -241,19 +240,19 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
           >
             <Show when={targets(false).length}>
               <Menu
-                label="Copy To"
+                label="Copy to Feed"
                 items={() => targets(false)}
                 trigger={(p) => (
-                  <ActionButton {...p} label="Copy To">
+                  <ActionButton {...p} label="Copy to Feed">
                     <Icon of={Copy} />
                   </ActionButton>
                 )}
               />
               <Menu
-                label="Move To"
+                label="Move to Feed"
                 items={() => targets(true)}
                 trigger={(p) => (
-                  <ActionButton {...p} label="Move To">
+                  <ActionButton {...p} label="Move to Feed">
                     <Icon of={FolderInput} />
                   </ActionButton>
                 )}
@@ -271,14 +270,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
                 name={`r/${sub()}`}
                 flags={[FLAGS[statuses().get(sub()) ?? ""]]}
                 onOpen={() => toggle(sub())}
-                trailing={
-                  <Checkbox
-                    hideLabel
-                    label={`Select r/${sub()}`}
-                    checked={selected().has(sub())}
-                    onChange={() => toggle(sub())}
-                  />
-                }
+                mark={<Tick inline on={selected().has(sub())} />}
               />
             )}
           </For>

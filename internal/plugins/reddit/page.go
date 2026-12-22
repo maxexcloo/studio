@@ -314,8 +314,9 @@ func (p *post) add(e extras) {
 	}
 }
 
-// status says whether a subreddit still lists, as Redlib's page for it says: an error page names a
-// banned or private one and a wall a quarantined or gated one. Anything else reads unknown.
+// status says whether a subreddit still lists, as Redlib's page for it says: its wall stands before
+// a quarantined or gated one and its error page names a banned or private one. Anything else reads
+// unknown.
 func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account) {
 	name := strings.ToLower(r.PathValue("name"))
 	if !subredditName.MatchString(name) {
@@ -326,7 +327,10 @@ func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account
 	defer cancel()
 	status := "unknown"
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.client.Base.String()+"/r/"+name+"?limit=1", nil)
-	if res, err := s.files.Do(req); err == nil {
+	res, err := s.files.Do(req)
+	if err != nil {
+		slog.Warn("Redlib request failed", "error", err)
+	} else {
 		defer res.Body.Close()
 		if root, err := html.Parse(io.LimitReader(res.Body, 2<<20)); err == nil && res.StatusCode < 500 && res.StatusCode != http.StatusTooManyRequests {
 			status = subredditStatus(root, name)
@@ -339,22 +343,17 @@ func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account
 }
 
 func subredditStatus(root *html.Node, name string) string {
-	heading := func(id string) (string, bool) {
-		block := byID(root, id)
-		return strings.ToLower(strings.Join(strings.Fields(nodeText(byTag(block, "h1"))), " ")), block != nil
+	if byID(root, "wall") != nil {
+		return "restricted"
 	}
-	if message, ok := heading("error"); ok {
-		switch message {
+	if block := byID(root, "error"); block != nil {
+		// Redlib answers 404 with the same error block for a banned and a private subreddit, so
+		// only its sentence tells them apart.
+		switch strings.ToLower(strings.Join(strings.Fields(nodeText(byTag(block, "h1"))), " ")) {
 		case "r/" + name + " has been banned from reddit":
 			return "banned"
 		case "r/" + name + " is a private community":
 			return "private"
-		}
-		return "unknown"
-	}
-	if message, ok := heading("wall"); ok {
-		if message == "r/"+name+" is quarantined" || message == "r/"+name+" is gated" {
-			return "restricted"
 		}
 		return "unknown"
 	}
