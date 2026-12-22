@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -81,6 +82,9 @@ func TestLoRAFitsAreKept(t *testing.T) {
 		}
 		if _, known := client.LoRAFits(t.Context(), radiancefake.ColdModel, radiancefake.OtherAdapter); known {
 			t.Fatal("a cold model's adapters became known")
+		}
+		if got := client.KnownLoRAs(t.Context(), radiancefake.ImageModel); !slices.Equal(got, []string{radiancefake.Adapter}) {
+			t.Fatalf("known LoRAs %v", got)
 		}
 	}
 	if n := asked.Load(); n != 1 {

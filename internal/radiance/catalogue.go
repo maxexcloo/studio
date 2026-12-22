@@ -423,6 +423,26 @@ func (c *Client) LoRAFits(ctx context.Context, model string, names ...string) (f
 	return fits, true
 }
 
+// KnownLoRAs are the adapters Radiance has said a model applies alone, under its build and the
+// model's card now, without asking it again.
+func (c *Client) KnownLoRAs(ctx context.Context, model string) []string {
+	basis, err := c.fitBasis(ctx)
+	if err != nil || c.Fits == nil {
+		return nil
+	}
+	names, err := c.Fits.FittingLoRAs(ctx, model, basis.stamps[model])
+	if err != nil {
+		return nil
+	}
+	return names
+}
+
+// Open reports whether a model is open in Radiance, where asking about its adapters costs nothing.
+func (c *Client) Open(ctx context.Context, model string) bool {
+	basis, err := c.fitBasis(ctx)
+	return err == nil && basis.open[model]
+}
+
 // fitBasis is Radiance's build and cards as LoRAFits reads them: each model's stamp, its build
 // and its card's adapter slots, and which models are open. The rest of a card is left out of the
 // stamp because an open model's card differs from its closed one. One read serves a pass's answers

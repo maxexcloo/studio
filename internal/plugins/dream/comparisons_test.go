@@ -196,12 +196,23 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	if got, err := s.loraCatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got[radiancefake.ImageModel]) == 0 {
 		t.Fatalf("an account with uncensored access lost its LoRAs: %v, %v", got, err)
 	}
-	// Radiance judges adapters only on an open model, so a closed one's listed LoRAs are offered.
-	if got, err := s.loraCatalogue(t.Context(), a, 1, []string{radiancefake.ColdModel}); err != nil || !slices.Equal(got[radiancefake.ColdModel], []string{radiancefake.OtherAdapter}) {
-		t.Fatalf("a closed model's LoRAs: %v, %v", got, err)
-	}
 	if got, err := s.loraCatalogue(t.Context(), a, 2, []string{radiancefake.ImageModel}); !errors.Is(err, errConflict) {
 		t.Fatalf("a changed Dream went on reading LoRAs: %v, %v", got, err)
+	}
+}
+
+// A finished job leaves its model open, when Dream has Radiance judge the model's LoRAs; what it
+// said is kept for the catalogue once the model closes.
+func TestLoRAsAreJudgedWhileTheirModelIsOpen(t *testing.T) {
+	t.Parallel()
+	db, _ := dreamStore(t)
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
+	s.Radiance.Fits = db
+	s.judgeLoRAs(t.Context(), radiancefake.ImageModel)
+	if got := s.Radiance.KnownLoRAs(t.Context(), radiancefake.ImageModel); !slices.Equal(got, []string{radiancefake.Adapter}) {
+		t.Fatalf("known LoRAs %v", got)
 	}
 }
 
