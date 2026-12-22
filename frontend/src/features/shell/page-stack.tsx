@@ -104,7 +104,7 @@ export function PageStack() {
       <For each={pages()}>
         {(s) => (
           <section
-            aria-hidden={s !== page()}
+            aria-hidden={`${s !== page()}`}
             aria-label={TABS[s].label}
             class={[
               "page-view absolute inset-0 flex flex-col",
