@@ -145,7 +145,7 @@ export function CallEditor(props: {
           />
         </Show>
         <Show when={inputs().loras.length}>
-          <div class="flex flex-wrap gap-1.5" aria-label="LoRAs">
+          <div class="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3" aria-label="LoRAs">
             <For each={inputs().loras}>
               {(l) => (
                 <Chip

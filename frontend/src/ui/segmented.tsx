@@ -50,8 +50,10 @@ export function Segmented<T extends string>(props: {
               class={`${TAB} has-focus-visible:status-focused`}
             >
               <SegmentedControl.ItemInput />
-              {/* Only the label picks, so it stretches over the whole segment as the target. */}
-              <SegmentedControl.ItemLabel class={`${LABEL} before:absolute before:inset-0`}>
+              {/* Only the label picks, so it stretches over the whole segment, and past it to 44px on touch. */}
+              <SegmentedControl.ItemLabel
+                class={`${LABEL} before:absolute before:inset-0 pointer-coarse:before:-inset-y-1.5`}
+              >
                 {o().label}
               </SegmentedControl.ItemLabel>
             </SegmentedControl.Item>

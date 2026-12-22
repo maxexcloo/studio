@@ -130,7 +130,7 @@ export function Toolbar(
           {props.start}
           <div
             class={[
-              "flex items-center gap-2 max-[359px]:gap-1 md:gap-1",
+              "flex items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
               desktop() ? "min-w-0" : "shrink-0",
             ]}
           >
@@ -158,7 +158,7 @@ export function Toolbar(
           </div>
           {props.after}
         </div>
-        <div class="flex shrink-0 items-center gap-2 max-[359px]:gap-1 md:gap-1">
+        <div class="flex shrink-0 items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1">
           <Actions {...props} />
         </div>
       </Show>

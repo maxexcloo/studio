@@ -96,7 +96,7 @@
     box-shadow: var(--overlay-shadow);
   }
 
-  /* Tab lists and segmented controls, as tall as a control (36px, 44px on touch): segments 4px
+  /* Tab lists and segmented controls, as tall as a control (36px, 40px on touch): segments 4px
      inside a filled pill, the selected one on a raised indicator. */
   .tabs__list-container {
     --nest-inset: 0.25rem;
@@ -165,7 +165,7 @@
   input.field {
     @apply pointer-coarse:min-h-11;
   }
-  /* Search sits in toolbars beside 44px buttons, so it stays a little shorter to keep rows light. */
+  /* Search sits in toolbars beside 36px buttons, so it stays a little shorter than other fields. */
   input.field[inputmode="search"] {
     @apply py-1.5 pointer-coarse:min-h-10;
   }
