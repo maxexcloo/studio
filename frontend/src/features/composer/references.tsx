@@ -36,7 +36,7 @@ import { clipSlots, slots, takesBoth, type VideoMode } from "./profile";
 import { fresh, listOf, type PickerFilter, PickerBar } from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { ReferencePreview } from "./reference-preview";
-import { Slots, withoutAt } from "./reference-slots";
+import { placed, Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
 /** Empties every slot, with Undo. */
@@ -224,14 +224,33 @@ function Picker(props: {
   };
   // The files the last upload refused, each with why.
   const [refused, setRefused] = createSignal<HttpapiUploadResult[]>([]);
-  const files = async (list: FileList) => {
+  // Uploads go to the tab shown, into the slot being replaced or the next free ones; files dropped
+  // on a slot go to it.
+  const files = async (list: Iterable<File>, to = field(), at = replacing()) => {
+    const kind = FIELDS[to].want;
     // A file without a type is sent too, for Studio to tell what it is.
-    const wanted = [...list].filter((f) => !f.type || f.type.startsWith(`${want()}/`));
+    const wanted = [...list].filter((f) => !f.type || f.type.startsWith(`${kind}/`));
     if (!wanted.length) return;
     const results = (await upload.mutate(wanted)) ?? [];
     setRefused(results.filter((r) => r.error));
-    const ids = results.flatMap((r) => (r.media?.kind === want() ? [r.media.id] : []));
-    set([...refs(), ...ids].slice(0, Math.max(roles().length, refs().length)));
+    const ids = results.flatMap((r) => (r.media?.kind === kind ? [r.media.id] : []));
+    if (!ids.length) return;
+    const held = draft()[to];
+    const next = at === null ? held : placed(held, rolesOf(to), at, ids.shift()!);
+    updateDraft({
+      [to]: [...next, ...ids].slice(0, Math.max(rolesOf(to).length, held.length)),
+    });
+    if (at !== null && at === replacing()) setReplacing(null);
+  };
+  const sent = (list: Iterable<File>, at?: [ReferenceField, number]) =>
+    void (at ? files(list, ...at) : files(list)).catch(() => {});
+  // A deleted upload leaves every slot it filled.
+  const forget = (id: number) => {
+    for (const f of Object.keys(FIELDS) as ReferenceField[]) {
+      let list = draft()[f];
+      while (list.includes(id)) list = withoutAt(list, rolesOf(f), list.indexOf(id));
+      if (list !== draft()[f]) updateDraft({ [f]: list });
+    }
   };
   // Each list stays built once shown, hidden while another is, so switching back is instant; a
   // hidden one keeps the query it was last shown with.
@@ -243,6 +262,7 @@ function Picker(props: {
     <>
       <PickerColumns
         adding={props.adding}
+        onFiles={sent}
         choices={
           <>
             <Show when={kinds().length > 1}>
@@ -262,7 +282,7 @@ function Picker(props: {
               types={!clip()}
               accept={`${want()}/*`}
               uploading={upload.isPending}
-              onFiles={(list) => void files(list).catch(() => {})}
+              onFiles={sent}
             />
             <Show when={upload.isPending}>
               <Progress value={uploadSent()} label="Uploading" class="shrink-0" />
@@ -349,6 +369,7 @@ function Picker(props: {
                         props.onAdding(true);
                       }}
                       onPreview={(id) => setPreview({ id, kind: FIELDS[k().value].want })}
+                      onFiles={(list, at) => sent(list, [k().value, at])}
                     />
                     <Show when={FIELDS[k().value].note}>
                       {(note) => <p class="text-xs text-muted">{note()}</p>}
@@ -364,6 +385,7 @@ function Picker(props: {
         id={preview()?.id ?? null}
         kind={preview()?.kind ?? "image"}
         onClose={() => setPreview(undefined)}
+        onDeleted={forget}
       />
     </>
   );

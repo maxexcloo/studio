@@ -18,9 +18,24 @@ export function PickerColumns(props: {
   adding: boolean;
   choices: JSX.Element;
   chosen: JSX.Element;
+  /** Takes files pasted or dropped anywhere in the picker. */
+  onFiles?: (files: File[]) => void;
 }) {
+  const take = (e: Event, data: DataTransfer | null) => {
+    const files = [...(data?.files ?? [])];
+    if (!props.onFiles || !files.length) return;
+    e.preventDefault();
+    props.onFiles(files);
+  };
   return (
-    <div class="md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[minmax(0,1fr)] md:gap-4">
+    <div
+      onPaste={(e) => take(e, e.clipboardData)}
+      onDragOver={(e) =>
+        props.onFiles && e.dataTransfer?.types.includes("Files") && e.preventDefault()
+      }
+      onDrop={(e) => take(e, e.dataTransfer)}
+      class="md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[minmax(0,1fr)] md:gap-4"
+    >
       <div class={["flex min-w-0 flex-col gap-3", { "max-md:hidden": !props.adding }]}>
         {props.choices}
       </div>

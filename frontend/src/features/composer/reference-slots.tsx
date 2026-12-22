@@ -26,6 +26,17 @@ export const withoutAt = (list: number[], roles: string[], i: number) =>
     ? list.map((r, k) => (k === i ? 0 : r))
     : list.filter((_, k) => k !== i).filter((r, k, all) => r || all.slice(k).some(Boolean));
 
+/**
+ * The list with `ref` in slot `at`: in place of what fills it, as the End Frame with the slots
+ * before it left empty, else in the next free slot.
+ */
+export const placed = (list: number[], roles: string[], at: number, ref: number) =>
+  at < list.length
+    ? list.map((r, k) => (k === at ? ref : r))
+    : roles[at] === "End Frame"
+      ? move([...list, ref], list.length, at)
+      : [...list, ref];
+
 /** A dropped item as a clip or sound, only a video, or as a song, only audio. */
 const droppedMedia = async (id: number, kind: string) =>
   (await fetchItem(id)).kind === kind ? id : 0;
@@ -39,6 +50,8 @@ export function Slots(props: {
   /** Goes to the choices from an empty slot, where they aren't beside it. */
   onAdd?: () => void;
   onPreview: (id: number) => void;
+  /** Uploads files dropped on slot `at` into it. */
+  onFiles: (files: File[], at: number) => void;
 }) {
   const refs = () => draft()[props.field];
   const set = (list: number[]) => updateDraft({ [props.field]: list });
@@ -58,26 +71,18 @@ export function Slots(props: {
             class="min-w-0 text-center"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
+              const dropped = [...e.dataTransfer!.files];
               const id = droppedId(e.dataTransfer!);
-              if (!id) return;
+              if (!id && !dropped.length) return;
               e.preventDefault();
               e.stopPropagation();
+              if (dropped.length) return props.onFiles(dropped, i());
               void (
                 props.field === "references" || props.field === "pictures"
                   ? droppedReference(id)
                   : droppedMedia(id, props.field === "song" ? "audio" : "video")
               ).then(
-                (ref) =>
-                  ref &&
-                  set(
-                    refs().includes(ref)
-                      ? refs()
-                      : i() < refs().length
-                        ? refs().map((r, k) => (k === i() ? ref : r))
-                        : props.roles[i()] === "End Frame"
-                          ? move([...refs(), ref], refs().length, i())
-                          : [...refs(), ref],
-                  ),
+                (ref) => ref && !refs().includes(ref) && set(placed(refs(), props.roles, i(), ref)),
               );
             }}
           >

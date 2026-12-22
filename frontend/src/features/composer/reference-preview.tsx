@@ -1,20 +1,52 @@
 import { Match, Show, Switch } from "solid-js";
 
 import { fileUrl } from "../../api/media";
-import { Modal } from "../../ui/modal";
+import { ready } from "../../queries/client";
+import { useDelete, useItem } from "../../queries/media";
+import { Button } from "../../ui/button";
+import { DialogFooter, Modal } from "../../ui/modal";
+import { confirmDelete } from "../gallery/dialogs";
 
-/** A reference shown at full size: a picture, a clip or a song. */
+/** A reference shown at full size: a picture, a clip or a song. An upload can be deleted from here. */
 export function ReferencePreview(props: {
   id: number | null;
   kind: "image" | "video" | "audio";
   onClose: () => void;
+  onDeleted: (id: number) => void;
 }) {
+  const item = useItem(
+    () => props.id ?? 0,
+    () => props.id !== null,
+  );
+  const del = useDelete();
+  const remove = (id: number) =>
+    // oxlint-disable-next-line solid/reactivity -- runs from the confirmation's button
+    confirmDelete(1, () => {
+      props.onClose();
+      void del.mutate(id).then(
+        () => props.onDeleted(id),
+        () => {},
+      );
+    });
   return (
     <Modal
       open={props.id !== null}
       onOpenChange={(o) => !o && props.onClose()}
       title="Preview"
       size="xl"
+      footer={
+        ready(item)?.origin === "upload" && (
+          <DialogFooter
+            leading={
+              <Button variant="secondary" onClick={() => remove(props.id!)}>
+                Delete
+              </Button>
+            }
+          >
+            <Button onClick={() => props.onClose()}>Close</Button>
+          </DialogFooter>
+        )
+      }
     >
       <div>
         <Show when={props.id}>
