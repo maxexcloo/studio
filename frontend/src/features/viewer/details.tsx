@@ -174,13 +174,14 @@ function Body(props: { item: StoreMedia }) {
               {props.item.caption}
             </p>
             <Show when={props.item.caption.length > 240}>
-              <button
-                type="button"
-                class="text-sm underline pointer-coarse:min-h-11 pointer-coarse:pe-4"
+              <Button
+                variant="ghost"
+                size="sm"
+                class="-ml-2"
                 onClick={() => setMore(expanded() ? undefined : props.item.id)}
               >
-                {expanded() ? "Less" : "More"}
-              </button>
+                {expanded() ? "Show Less" : "Show More"}
+              </Button>
             </Show>
           </Show>
           <Show when={props.item.tags?.length}>

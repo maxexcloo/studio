@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
-import { count, dayLabel, resets } from "../../../lib/format";
+import { count, dayLabel, hours, resets } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
@@ -32,13 +32,6 @@ const KINDS: Record<string, string> = {
   upscale: "Upscales",
   video: "Videos",
 };
-/** "2 h 5 min", "4 min" or "12 s". */
-function long(ms: number) {
-  const seconds = Math.round(ms / 1000);
-  if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
-}
 
 /** Usage: results by model and kind, then by origin, over a period, then cloud quota and credit while Cloud runs. */
 export default function Usage() {
@@ -176,7 +169,7 @@ export default function Usage() {
                   <span class="block truncate">{modelName(models.data, r().model)}</span>
                   <span class="block truncate text-xs text-muted tabular-nums">
                     {KINDS[r().kind] ?? r().kind}
-                    {r().ms ? ` · ${long(r().ms)} GPU` : ""}
+                    {r().ms ? ` · ${hours(r().ms)} GPU` : ""}
                   </span>
                 </span>
                 <span class="shrink-0 text-muted tabular-nums">

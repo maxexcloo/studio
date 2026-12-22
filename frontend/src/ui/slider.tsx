@@ -68,9 +68,6 @@ function Typed(props: {
   const typed = () => commit(text()?.trim() ? Number(text()) : props.value);
   return (
     <span class="slider__output flex items-center gap-1">
-      <Show when={props.value === props.initial}>
-        <span>Default ·</span>
-      </Show>
       <input
         aria-label={props.label}
         // A phone's decimal keypad has no minus sign.
@@ -87,6 +84,9 @@ function Typed(props: {
         }}
         class="w-14 rounded-field bg-field px-1 text-right text-base text-field-foreground tabular-nums outline-none focus:status-focused-field md:text-sm"
       />
+      <Show when={props.value === props.initial}>
+        <span>· Default</span>
+      </Show>
     </span>
   );
 }
