@@ -617,15 +617,7 @@ func (b builder) source(basis string) (base, error) {
 	if i < 0 || b.prompts[i].ID == 0 {
 		return base{}, nil
 	}
-	var source base
-	var settings []byte
-	err := b.tx.QueryRowContext(b.ctx, "SELECT model,settings FROM media WHERE id=? AND account_id=? AND kind=?", b.prompts[i].ID, b.account.ID, b.kind).
-		Scan(&source.model, &settings)
-	if errors.Is(err, sql.ErrNoRows) {
-		return base{}, nil
-	}
-	source.params = requestOf(settings, b.kind)
-	return source, err
+	return baseOf(b.ctx, b.tx, b.account.ID, b.prompts[i].ID, b.kind)
 }
 
 // newConcept is what an idea explores when it tries neither another model nor a LoRA.
