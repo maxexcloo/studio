@@ -395,7 +395,20 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	if !input.valid() {
 		return project{}, plugin.ErrToolArguments
 	}
+	// A name is refused only when it is new to the project, so projects that already share one still save.
+	nameTaken := func() error {
+		var taken bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_projects WHERE account_id=? AND id!=? AND NOT archived
+			AND lower(name)=lower(?))`, account, id, input.Name).Scan(&taken)
+		if err == nil && taken {
+			err = errNameTaken
+		}
+		return err
+	}
 	if id == 0 {
+		if err := nameTaken(); err != nil {
+			return project{}, err
+		}
 		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,local_taste,favoured,enabled)
 			VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`, account, input.Name, input.Brief.Description,
 			input.Brief.Styles, input.Brief.Avoid, input.options(), input.LocalTaste, input.Favoured, input.Enabled).Scan(&id)
@@ -410,6 +423,11 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	}
 	if existing.Archived || existing.Version != input.Version {
 		return project{}, errConflict
+	}
+	if !strings.EqualFold(existing.Name, input.Name) {
+		if err := nameTaken(); err != nil {
+			return project{}, err
+		}
 	}
 	if err := rememberProject(ctx, tx, existing, by); err != nil {
 		return project{}, err

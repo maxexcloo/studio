@@ -17,6 +17,7 @@ import (
 var schema embed.FS
 
 var errConflict = errors.New("The Dream card or settings changed")
+var errNameTaken = errors.New("Another project already has that name")
 var errQuota = errors.New("Dream daily quota reached")
 
 type Plugin struct{}
@@ -149,7 +150,7 @@ func replyError(w http.ResponseWriter, err error) bool {
 	switch {
 	case err == nil:
 		return true
-	case errors.Is(err, errConflict):
+	case errors.Is(err, errConflict), errors.Is(err, errNameTaken):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
