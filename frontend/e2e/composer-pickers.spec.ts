@@ -157,8 +157,14 @@ test("A size applies from its tier's list, and Use Default applies only while on
   );
   await picker.getByRole("radio", { name: "Custom", exact: true }).check({ force: true });
   await picker.getByRole("textbox", { name: "Width", exact: true }).fill("640");
-  await picker.getByRole("textbox", { name: "Height", exact: true }).fill("640");
+  const height = picker.getByRole("textbox", { name: "Height", exact: true });
+  await height.fill("640");
   await expect(reset).toBeEnabled();
+  // Up and Down step by the model's multiple, further with Shift.
+  await height.press("ArrowUp");
+  await expect(height).toHaveValue("656");
+  await height.press("Shift+ArrowDown");
+  await expect(height).toHaveValue("592");
   await reset.click();
   await expect(reset).toBeDisabled();
 });
