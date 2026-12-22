@@ -6,7 +6,7 @@ import { undoable } from "../../lib/undo";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
-import { askText } from "../../ui/dialogs";
+import { askText, chooseModels } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import type { useItemActions } from "./actions";
 import { noop } from "./item-jobs";
@@ -71,11 +71,18 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   const base = applied(sel, sel.actions.menus.recreate, () => false);
   const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
-  // Run Again's models apply to each item, Original Model running each on its own.
+  // Run Again's models apply to each item, Original Model running each on its own; Choose Models…
+  // runs the models ticked from the first item's list the same way.
   const runAgain = base.find((i) => i.label === "Run Again");
+  const models = runAgain?.items?.filter((i) => i.label !== "Choose Models…") ?? [];
   return [
     runAgain?.items
-      ? runAgain
+      ? {
+          ...runAgain,
+          items: runAgain.items.map((i) =>
+            i.label === "Choose Models…" ? { ...i, ...chooseModels("Run", models) } : i,
+          ),
+        }
       : {
           label: "Run Again",
           icon: iconOf("Run Again"),

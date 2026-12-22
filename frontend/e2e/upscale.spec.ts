@@ -101,3 +101,23 @@ test("A clip's Upscale menu offers only the sizes and upscalers that fit it", as
   await expect(menu.getByRole("menuitem", { name: "Fixture SeedVR2", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Fixture ImageSR", exact: true })).toHaveCount(0);
 });
+
+test("Choose Models… upscales an item once on each model ticked", async ({ page, request }) => {
+  const [image] = (await generate(request, { prompt: unique("A pier upscaled twice at once") }))
+    .results;
+  await open(page, `/images/${image}`);
+  await viewerReady(page);
+  await pickInMenu(page, "Choose Models…");
+  const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
+  const upscale = dialog.getByRole("button", { name: "Upscale", exact: true });
+  await expect(upscale).toBeDisabled();
+  await dialog.getByText("Fixture ImageSR", { exact: true }).click();
+  await dialog.getByText("Fixture SeedVR2", { exact: true }).click();
+  await upscale.click();
+  await expect(dialog).toBeHidden();
+  const models = async () =>
+    ((await (await request.get(`/api/media/${image}/upscales`)).json()) as { model: string }[])
+      .map((u) => u.model)
+      .sort();
+  await expect.poll(models).toEqual(["fixture-imagesr", "fixture-seedvr2"]);
+});

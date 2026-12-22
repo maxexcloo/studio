@@ -22,6 +22,7 @@ import {
   useSavePreferences,
   useWorkDefaults,
 } from "../../queries/settings";
+import { chooseModels } from "../../ui/dialogs";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
@@ -259,7 +260,7 @@ export function useItemJobs(options: Options) {
 /**
  * An action that runs an item again on its own model: as it is while that model can run, else a
  * list of the models of its kind that can, its family first, and greyed when there are none.
- * `pick` always lists the others, under Original Model.
+ * `pick` always lists the others, under Original Model, then Choose Models… to run several.
  */
 function useRerun() {
   const local = useModels(),
@@ -274,18 +275,22 @@ function useRerun() {
     const others = list.filter((x) => x.id !== m.model && usable(x));
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };
     if (!others[0]) return { ...row, disabled: true, description: `No ${m.kind} models available` };
+    const items: MenuItem[] = [
+      runsAsIs
+        ? { label: "Original Model", hint: own?.name, onSelect: () => run() }
+        : { label: "Original model unavailable", disabled: true },
+      ...byFamily(
+        others,
+        (x) => ({ label: x.name, onSelect: () => run(x.id) }),
+        local.data?.find((x) => x.id === m.model)?.familyName,
+      ),
+    ];
     return {
       ...row,
-      items: [
-        runsAsIs
-          ? { label: "Original Model", hint: own?.name, onSelect: () => run() }
-          : { label: "Original model unavailable", disabled: true },
-        ...byFamily(
-          others,
-          (x) => ({ label: x.name, onSelect: () => run(x.id) }),
-          local.data?.find((x) => x.id === m.model)?.familyName,
-        ),
-      ],
+      items:
+        pick && (runsAsIs || others[1])
+          ? [...items, { ...chooseModels("Run", items), divider: true }]
+          : items,
     };
   };
 }
