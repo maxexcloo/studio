@@ -24,7 +24,8 @@ func (s *Store) Account(ctx context.Context, subject, name string) (Account, err
 
 const maxSessionsPerAccount = 50
 
-func (s *Store) SaveSession(ctx context.Context, account int64, hash string, expires time.Time) error {
+// SaveSession starts a session, keeping the browser's user agent to name the device by.
+func (s *Store) SaveSession(ctx context.Context, account int64, hash, userAgent string, expires time.Time) error {
 	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -33,7 +34,7 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash string, exp
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", time.Now().Unix()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,expires_at,public_id,created_at) VALUES (?,?,?,?,?)", hash, account, expires.Unix(), rand.Text(), time.Now().UnixMilli()); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,expires_at,public_id,created_at,user_agent) VALUES (?,?,?,?,?,?)", hash, account, expires.Unix(), rand.Text(), time.Now().UnixMilli(), userAgent); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND token_hash NOT IN (

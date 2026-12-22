@@ -3190,7 +3190,7 @@ export type StoreSavedWork = { "version": number; "work": StoreWorkDefaults; };
 
 export type StoreSchemaVersions = { "plugins": Record<string, number> | null; "store": number; };
 
-export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; };
+export type StoreSessionDevice = { "createdAt": number; "current": boolean; "expiresAt": number; "id": string; "userAgent": string; };
 
 export type StoreSettings = { "aspect"?: string; "background"?: string; "count"?: number; "guidance"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "negative"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "voice"?: string; };
 

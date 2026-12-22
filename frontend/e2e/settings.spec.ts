@@ -350,6 +350,8 @@ test("Account's Sessions shows the three latest, this device first, until Show M
     id,
     createdAt: (now - 20 * day) * 1000,
     expiresAt: now + 7 * day - used * day,
+    userAgent:
+      id === "b" ? "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/605" : "",
     current,
   });
   await page.route("**/api/sessions", (route) =>
@@ -367,6 +369,7 @@ test("Account's Sessions shows the three latest, this device first, until Show M
   const rows = page.getByRole("button", { name: "Sign Out", exact: true });
   await expect(rows).toHaveCount(3);
   await expect(page.getByText("This Device", { exact: true })).toBeVisible();
+  await expect(page.getByText("Safari on iPhone", { exact: true })).toBeVisible();
   // Sign Out Others ends the list's last row, Show More's.
   const more = page.getByRole("button", { name: "Show More (2)", exact: true });
   await expect(
