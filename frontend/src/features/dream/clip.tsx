@@ -40,13 +40,15 @@ export function Clip(props: {
   document.addEventListener("visibilitychange", visibility);
   onCleanup(() => document.removeEventListener("visibilitychange", visibility));
   // Autoplay may be refused; falling back to muted keeps the clip moving. A pause also rejects a play
-  // still starting, which stays paused.
-  const play = () =>
-    video.play().catch((error: unknown) => {
+  // still starting, which stays paused. A clip that failed to load is loaded again, so Play retries it.
+  const play = () => {
+    if (video.error) video.load();
+    return video.play().catch((error: unknown) => {
       if (!(error instanceof DOMException) || error.name !== "NotAllowedError") return;
       video.muted = true;
       return video.play().catch(() => {});
     });
+  };
   // The deck stays mounted beneath a viewer, Library and Settings.
   const on = createMemo(
     () =>

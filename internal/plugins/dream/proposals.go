@@ -37,6 +37,8 @@ const (
 	missScore  = 4
 	// likesLeast liked results let Dream propose a project from a clear recurring theme.
 	likesLeast = 8
+	// shownDeclined is how many declined or waiting suggestions the writer is told to keep clear of.
+	shownDeclined = 20
 	// A project's latest sameWindow results converge when their pairs look more alike than the
 	// sameWindow before them by sameRise of those pairs' spread (standard deviations), so the
 	// measure holds whatever embedding model made the vectors. Each window counts from sameRead
@@ -176,6 +178,9 @@ func (s *service) proposeBatch(ctx context.Context, a store.Account) ([]proposal
 		if err != nil {
 			return err
 		}
+		if err := dropStale(ctx, tx, a.ID); err != nil {
+			return err
+		}
 		pending, today, err := proposalCounts(ctx, tx, a.ID)
 		if err != nil {
 			return err
@@ -237,14 +242,32 @@ func ruleProposals(ctx context.Context, tx *sql.Tx, account int64) ([]proposal, 
 		}
 		id := p.ID
 		why := fmt.Sprintf("You kept %d of its last %d results", kept, judged)
+		// The latest results they judged, as the suggestion's evidence.
+		judgedLately := func() ([]int64, error) {
+			rows, err := tx.QueryContext(ctx, `SELECT m.media_id FROM dream_members m JOIN dream_cards c ON c.id=m.card_id
+				JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL
+				WHERE c.account_id=? AND c.project_id=? AND m.choice!='' AND c.decided_by='you' ORDER BY c.decided_at DESC LIMIT 6`, account, id)
+			if err != nil {
+				return nil, err
+			}
+			return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		}
 		if judged >= judgedLeast && float64(kept) < keepLow*float64(judged) {
 			draft := p.input()
 			draft.Enabled, draft.Version = false, p.Version
-			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:pause:" + strconv.FormatInt(id, 10), Title: "Pause " + p.Name, Why: why, ProjectID: &id, Draft: draft})
+			evidence, err := judgedLately()
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:pause:" + strconv.FormatInt(id, 10), Title: "Disable " + p.Name, Why: why, ProjectID: &id, Draft: draft, Evidence: evidence})
 		} else if judged >= judgedLeast && float64(kept) >= keepHigh*float64(judged) && !p.Favoured {
 			draft := p.input()
 			draft.Favoured, draft.Version = true, p.Version
-			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "More turns for " + p.Name, Why: why, ProjectID: &id, Draft: draft})
+			evidence, err := judgedLately()
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, proposal{by: "dream", Kind: "pacing", key: "pacing:favour:" + strconv.FormatInt(id, 10), Title: "Higher Priority for " + p.Name, Why: why, ProjectID: &id, Draft: draft, Evidence: evidence})
 		}
 		if !strings.Contains(strings.ToLower(p.Brief.Description), variety) {
 			alike, err := converging(ctx, tx, account, p.ID)
@@ -393,7 +416,35 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		prompt string
 	}
 	var names []string
+	// What they declined lately, with any reason given, and the new projects still waiting: the
+	// declined brief edits by project, and the new projects by name.
+	declined, taken := map[int64][]string{}, []string{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		past, err := tx.QueryContext(ctx, `SELECT kind,coalesce(project_id,0),title,why,reason FROM dream_proposals
+			WHERE account_id=? AND (kind='project' AND status IN ('pending','dismissed') OR kind='brief' AND status='dismissed')
+			ORDER BY id DESC LIMIT ?`, a.ID, shownDeclined)
+		if err != nil {
+			return err
+		}
+		for past.Next() {
+			var kind, title, why, reason string
+			var project int64
+			if err := past.Scan(&kind, &project, &title, &why, &reason); err != nil {
+				past.Close()
+				return err
+			}
+			if reason != "" {
+				reason = " (declined: " + reason + ")"
+			}
+			if kind == "project" {
+				taken = append(taken, title+reason)
+			} else {
+				declined[project] = append(declined[project], why+reason)
+			}
+		}
+		if err := errors.Join(past.Err(), past.Close()); err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, "SELECT "+projectFields+projectCounts+` FROM dream_projects p
 			WHERE p.account_id=? AND NOT p.archived ORDER BY p.id`, a.ID)
 		if err != nil {
@@ -468,6 +519,9 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			whySpelling, prompts.Data("the brief and notes below")) +
 			"\nBrief: " + m.project.Brief.Description + "\nStyle: " + m.project.Brief.Styles + "\nAvoid: " + m.project.Brief.Avoid +
 			"\nWhy recent results missed:\n- " + strings.Join(m.notes, "\n- ")
+		if before := declined[m.project.ID]; len(before) > 0 {
+			instruction += "\nEdits they declined before; propose nothing like them:\n- " + strings.Join(before, "\n- ")
+		}
 		reply, err := askDraft(ctx, s, a, instruction, func(reply *struct {
 			Skip             bool
 			Field, Text, Why string
@@ -510,8 +564,12 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 	for i, item := range liked {
 		fmt.Fprintf(&list, "%d. %s\n", i+1, strings.ReplaceAll(trimPrompt(item.prompt), "\n", " "))
 	}
+	var unlike string
+	if len(taken) > 0 {
+		unlike = " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
+	}
 	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
-		strings.Join(names, ", ") + "), propose at most one new project; otherwise return {\"projects\":[]}. " +
+		strings.Join(names, ", ") + ")" + unlike + ", propose at most one new project; otherwise return {\"projects\":[]}. " +
 		prompts.JSON(`{"projects": [{"name": "<two or three words>", "description": "<a clear brief for new images>", "styles": "<how they look>", "why": "<one short line>", "results": [<numbers>]}]}`) +
 		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
 	reply, err := askDraft(ctx, s, a, instruction, func(*struct {

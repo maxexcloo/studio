@@ -44,6 +44,8 @@ const (
 	ideaCharacters = 320
 	likeCharacters = 600
 	writerWait     = 2 * time.Minute
+	// similarPause is how long a Too Similar pass keeps its subject out of new ideas.
+	similarPause = 14 * 24 * time.Hour
 )
 
 // contentRule is how explicit an idea may be.
@@ -154,12 +156,13 @@ func (b builder) history(w *writing) error {
 	}
 	disliked, err := column(b.ctx, b.tx, `SELECT title FROM (
 		SELECT x.title,c.decided_at AS at FROM dream_cards c JOIN dream_members dm ON dm.card_id=c.id JOIN media x ON x.id=dm.media_id
-		WHERE c.account_id=?1 AND x.account_id=?1 AND c.decided_by='you' AND dm.choice='pass' AND c.pass_reason IN ('taste','skip')
+		WHERE c.account_id=?1 AND x.account_id=?1 AND c.decided_by='you' AND dm.choice='pass'
+		AND (c.pass_reason IN ('taste','skip') OR c.pass_reason='similar' AND c.decided_at>=?3)
 		AND c.source!='comparison' AND x.title!=''
 		UNION ALL
 		SELECT x.title,x.created_at AS at FROM media x
 		WHERE x.account_id=?1 AND x.verdict='hide' AND x.deleted_at IS NULL AND x.title!=''
-	) ORDER BY at DESC LIMIT ?2`, b.account.ID, shownDisliked*3)
+	) ORDER BY at DESC LIMIT ?2`, b.account.ID, shownDisliked*3, time.Now().Add(-similarPause).UnixMilli())
 	if err != nil {
 		return err
 	}

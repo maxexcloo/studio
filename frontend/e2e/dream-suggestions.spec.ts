@@ -49,7 +49,7 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   await open(page, "/library/suggestions");
   const card = page.getByRole("article").filter({ hasText: "Avoid fog" });
   await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
-  await expect(card.getByText("Paused")).toBeVisible();
+  await expect(card.getByText("Disabled")).toBeVisible();
   await expect(card.getByText("Brief", { exact: true })).toHaveCount(0);
   // Search narrows the list to what matches.
   const search = page.getByRole("textbox", { name: "Search Suggestions", exact: true });

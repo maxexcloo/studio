@@ -2,7 +2,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { DreamProjectInputInput } from "../api/types.gen";
+import type { DreamProjectInputInput, DreamProposal } from "../api/types.gen";
 import type { DreamKind } from "../data/plugins/dream/queries";
 import { dreamViews, type DreamPastChoice } from "../data/plugins/dream/views";
 import { byName } from "../lib/sort";
@@ -19,26 +19,31 @@ export const useProjectResults = (id: () => number) =>
   }));
 export const useProject = (id: () => number) => useQuery(() => dreamViews.project(id()));
 export const useProjectChanges = (id: () => number) =>
-  useQuery(() => ({ ...dreamViews.changes(id()), select: (r) => r.changes ?? [] }));
+  useQuery(() => ({
+    ...dreamViews.changes(id()),
+    select: (r) => r.changes ?? [],
+  }));
 export const useUndoProjectChange = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("POST /api/plugins/dream/projects/{id}/undo", { params: { id: String(id) } }),
+      api.request("POST /api/plugins/dream/projects/{id}/undo", {
+        params: { id: String(id) },
+      }),
   }));
-export const useSaveProject = () =>
-  useMutation(() => ({
-    mutationFn: ({ id, input }: { id?: number; input: DreamProjectInputInput }) =>
-      id
-        ? api.request("PUT /api/plugins/dream/projects/{id}", {
-            params: { id: String(id) },
-            body: input,
-          })
-        : api.request("POST /api/plugins/dream/projects", { body: input }),
-  }));
+export const saveProject = ({ id, input }: { id?: number; input: DreamProjectInputInput }) =>
+  id
+    ? api.request("PUT /api/plugins/dream/projects/{id}", {
+        params: { id: String(id) },
+        body: input,
+      })
+    : api.request("POST /api/plugins/dream/projects", { body: input });
+export const useSaveProject = () => useMutation(() => ({ mutationFn: saveProject }));
 export const useDeleteProject = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/dream/projects/{id}", { params: { id: String(id) } }),
+      api.request("DELETE /api/plugins/dream/projects/{id}", {
+        params: { id: String(id) },
+      }),
   }));
 
 export const useProposals = () =>
@@ -51,8 +56,10 @@ export const useClearInbox = () =>
   useMutation(() => ({
     mutationFn: () => api.request("POST /api/plugins/dream/inbox/clear", { body: {} }),
   }));
-export const useDecide = () =>
+/** Decides a suggestion; `onSuccess` hears of it once it lands, even after its card has gone. */
+export const useDecide = (onSuccess: (p: DreamProposal) => void) =>
   useMutation(() => ({
+    onSuccess,
     mutationFn: ({
       id,
       action,
@@ -72,7 +79,9 @@ export const useDecide = () =>
 export const useUndoDecision = () =>
   useMutation(() => ({
     mutationFn: (id: number) =>
-      api.request("DELETE /api/plugins/dream/inbox/{id}/decision", { params: { id: String(id) } }),
+      api.request("DELETE /api/plugins/dream/inbox/{id}/decision", {
+        params: { id: String(id) },
+      }),
   }));
 
 export const usePast = (kind: () => DreamKind, choice: () => DreamPastChoice) =>

@@ -100,17 +100,15 @@ export function ProjectLimits(props: {
     });
   const c = () => props.value;
   const set = (patch: Partial<DreamConstraints>) => props.onChange({ ...c(), ...patch });
-  const names = () =>
-    Object.fromEntries(
-      (models.data ?? []).filter((m) => m.capabilities.kind === "image").map((m) => [m.id, m.name]),
-    );
-  // The image models' IDs under their families, as model menus list them.
+  // The limit covers a project's clips too, so video models are offered beside image ones.
+  const offered = () =>
+    (models.data ?? []).filter((m) => KINDS.includes(m.capabilities.kind as Kind));
+  const names = () => Object.fromEntries(offered().map((m) => [m.id, m.name]));
+  // The models' IDs under their families, as model menus list them.
   const families = () => {
     const out: [string, string[]][] = [];
     for (const m of byFamily(
-      (models.data ?? [])
-        .filter((m) => m.capabilities.kind === "image")
-        .map((m) => ({ ...m, family: m.familyName ?? "Other" })),
+      offered().map((m) => ({ ...m, family: m.familyName ?? "Other" })),
       (m) => m,
     ))
       if (m.section) out.push([m.section, [m.id]]);

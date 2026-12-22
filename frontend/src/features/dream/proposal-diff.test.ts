@@ -19,7 +19,7 @@ describe("fieldChanges", () => {
     } as DreamProjectInput;
     expect(fieldChanges(project, draft, { model: (id) => id, lora: (id) => id })).toEqual([
       { label: "Avoid", before: "", after: "fog", text: "avoid" },
-      { label: "Turns", before: "On", after: "Paused" },
+      { label: "Turns", before: "Enabled", after: "Disabled" },
     ]);
   });
 });

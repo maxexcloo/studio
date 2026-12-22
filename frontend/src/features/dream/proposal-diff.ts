@@ -8,7 +8,7 @@ export type TextField = "description" | "avoid" | "styles" | "animationTheme";
 type FieldChange = { label: string; before: string; after: string; text?: TextField };
 
 const turns = (p?: Pick<DreamProjectInput, "enabled" | "favoured">) =>
-  !p ? "" : !p.enabled ? "Paused" : p.favoured ? "More turns" : "On";
+  !p ? "" : !p.enabled ? "Disabled" : p.favoured ? "Higher Priority" : "Enabled";
 
 /** Reads a text field of a project or a draft. */
 export const textOf = (p: DreamProjectInput | DreamProject | undefined, field: TextField) =>

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"math"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
@@ -129,7 +130,7 @@ func TestRuleProposals(t *testing.T) {
 	if len(proposals) != 2 {
 		t.Fatalf("expected a pause and an Avoid edit: %+v", proposals)
 	}
-	if proposals[0].Kind != "pacing" || proposals[0].Draft.Enabled || proposals[0].Title != "Pause Reef" {
+	if proposals[0].Kind != "pacing" || proposals[0].Draft.Enabled || proposals[0].Title != "Disable Reef" || len(proposals[0].Evidence) != 6 {
 		t.Errorf("a project keeping 1 of 12 should be proposed for a pause: %+v", proposals[0])
 	}
 	if p := proposals[1]; p.Kind != "brief" || p.Draft.Brief.Avoid != "boats, malformed hands" || len(p.Evidence) != issueLeast {
@@ -210,6 +211,38 @@ func TestVaryProposalForResultsThatLookAlike(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Undo leaves the suggestion waiting and still acceptable, until the project changes under it.
+	for _, decide := range []func(http.ResponseWriter, *http.Request, store.Account){s.undoProposal, s.decideProposal, s.undoProposal} {
+		w, r := httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, "PUT", "/", strings.NewReader(`{"action":"accept"}`))
+		r.SetPathValue("id", strconv.FormatInt(made[0].ID, 10))
+		if decide(w, r, a); w.Code != 200 {
+			t.Fatalf("undoing and accepting Vary again: %d %s", w.Code, w.Body)
+		}
+	}
+	waiting := func() (n int) {
+		if err := db.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_proposals WHERE status='pending'").Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var current project
+	err = db.Read(ctx, func(tx *sql.Tx) (err error) {
+		current, err = getProject(ctx, tx, a.ID, *made[0].ProjectID)
+		return err
+	})
+	if err != nil || waiting() != 1 {
+		t.Fatalf("the undone suggestion should wait again: %d, %v", waiting(), err)
+	}
+	edit := current.input()
+	edit.Favoured, edit.Version = true, current.Version
+	if _, err := s.storeProject(ctx, a.ID, current.ID, edit, change{by: "you"}); err != nil {
+		t.Fatal(err)
+	}
+	if waiting() != 0 {
+		t.Error("a suggestion for a project edited since can't be accepted, so should go")
 	}
 }
 
@@ -413,7 +446,7 @@ func TestSuggestNow(t *testing.T) {
 	s.batching.Delete(a.ID)
 
 	code, body, made := suggest()
-	if code != 200 || len(made) != 1 || made[0].Title != "Pause Reef" {
+	if code != 200 || len(made) != 1 || made[0].Title != "Disable Reef" {
 		t.Fatalf("Suggest Now should propose pausing Reef: %d %s", code, body)
 	}
 	if len(published) != 1 || published[0].ID != made[0].ID {

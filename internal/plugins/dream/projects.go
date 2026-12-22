@@ -395,7 +395,20 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	if !input.valid() {
 		return project{}, plugin.ErrToolArguments
 	}
+	// A name is refused only when it is new to the project, so projects that already share one still save.
+	nameTaken := func() error {
+		var taken bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM dream_projects WHERE account_id=? AND id!=? AND NOT archived
+			AND lower(name)=lower(?))`, account, id, input.Name).Scan(&taken)
+		if err == nil && taken {
+			err = errNameTaken
+		}
+		return err
+	}
 	if id == 0 {
+		if err := nameTaken(); err != nil {
+			return project{}, err
+		}
 		err := tx.QueryRowContext(ctx, `INSERT INTO dream_projects(account_id,name,description,styles,avoid,options,local_taste,favoured,enabled)
 			VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`, account, input.Name, input.Brief.Description,
 			input.Brief.Styles, input.Brief.Avoid, input.options(), input.LocalTaste, input.Favoured, input.Enabled).Scan(&id)
@@ -411,6 +424,11 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 	if existing.Archived || existing.Version != input.Version {
 		return project{}, errConflict
 	}
+	if !strings.EqualFold(existing.Name, input.Name) {
+		if err := nameTaken(); err != nil {
+			return project{}, err
+		}
+	}
 	if err := rememberProject(ctx, tx, existing, by); err != nil {
 		return project{}, err
 	}
@@ -418,6 +436,9 @@ func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input proj
 		WHERE account_id=? AND id=?`, input.Name, input.Brief.Description, input.Brief.Styles,
 		input.Brief.Avoid, input.options(), input.LocalTaste, input.Favoured, input.Enabled, account, id)
 	if err != nil {
+		return project{}, err
+	}
+	if err := dropStale(ctx, tx, account); err != nil {
 		return project{}, err
 	}
 	return getProject(ctx, tx, account, id)
@@ -458,8 +479,10 @@ func archiveProject(ctx context.Context, tx *sql.Tx, account, id int64, by chang
 	if err := rememberProject(ctx, tx, current, by); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE dream_projects SET archived=1,enabled=0,version=version+1 WHERE id=?", id)
-	return err
+	if _, err = tx.ExecContext(ctx, "UPDATE dream_projects SET archived=1,enabled=0,version=version+1 WHERE id=?", id); err != nil {
+		return err
+	}
+	return dropStale(ctx, tx, account)
 }
 
 func (s *service) undoProject(w http.ResponseWriter, r *http.Request, a store.Account) {
@@ -497,6 +520,9 @@ func revertProject(ctx context.Context, tx *sql.Tx, account, id int64) (project,
 	_, err = tx.ExecContext(ctx, `UPDATE dream_projects SET name=?,description=?,styles=?,avoid=?,enabled=?,options=?,local_taste=?,favoured=?,
 		archived=0,version=version+1 WHERE id=?`, p.Name, p.Brief.Description, p.Brief.Styles, p.Brief.Avoid, p.Enabled, string(raw), p.LocalTaste, p.Favoured, id)
 	if err != nil {
+		return project{}, err
+	}
+	if err := dropStale(ctx, tx, account); err != nil {
 		return project{}, err
 	}
 	return getProject(ctx, tx, account, id)
