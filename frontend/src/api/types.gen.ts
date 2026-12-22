@@ -1308,6 +1308,14 @@ export interface StudioRoutes {
     response: { "mode": string; "setUp": boolean; };
     transport: "json";
   };
+  "GET /api/stats": {
+    params: Record<string, never>;
+    query: { "offset"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: StoreAccountStats;
+    transport: "json";
+  };
   "GET /api/upscale": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3025,6 +3033,8 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
 export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryable": boolean; "setId"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+
+export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "streak": number; "upscales": number; "videos": number; };
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
 

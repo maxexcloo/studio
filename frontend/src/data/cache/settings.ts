@@ -94,6 +94,15 @@ export const settingsQueries = {
       queryFn: () => api.request("GET /api/sessions"),
       queryKey: settingsKeys.sessions,
     }),
+  /** What the account has made, its days counted in this browser's time zone; read again with usage. */
+  stats: () =>
+    queryOptions({
+      queryFn: () =>
+        api.request("GET /api/stats", {
+          query: { offset: String(-new Date().getTimezoneOffset()) },
+        }),
+      queryKey: [...settingsKeys.usage, "stats"],
+    }),
   /** One account's runs, or everyone's without one, by day and model over the last `days` days. */
   usage: (owner: number | undefined, days: number) =>
     queryOptions({

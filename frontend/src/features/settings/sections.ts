@@ -3,6 +3,7 @@ import {
   Bell,
   Box,
   ChartColumn,
+  ChartLine,
   Compass,
   Cpu,
   Gauge,
@@ -87,6 +88,13 @@ export const SECTIONS: Section[] = [
     icon: Bell,
     view: lazy(() => import("./sections/notifications")),
     plugins: ["push"],
+  },
+  {
+    id: "stats",
+    title: "Stats",
+    group: "You",
+    icon: ChartLine,
+    view: lazy(() => import("./sections/stats")),
   },
   {
     id: "accounts",

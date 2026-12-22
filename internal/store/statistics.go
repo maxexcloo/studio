@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"strconv"
 	"time"
@@ -125,4 +126,81 @@ func workload(raw json.RawMessage) map[string]float64 {
 		}
 	}
 	return work
+}
+
+// AccountStats is what an account has made, at a glance.
+type AccountStats struct {
+	Audio  int64 `json:"audio"`
+	Images int64 `json:"images"`
+	Videos int64 `json:"videos"`
+	// Megapixels totals the images' sizes and Milliseconds the time providers spent on finished jobs.
+	Megapixels   float64 `json:"megapixels"`
+	Milliseconds int64   `json:"milliseconds"`
+	Upscales     int64   `json:"upscales"`
+	// The days are dates (2006-01-02) in the asker's time zone; a streak is days in a row with a
+	// result, the current one ending today or yesterday.
+	ActiveDays     int    `json:"activeDays"`
+	BusiestDay     string `json:"busiestDay,omitempty"`
+	BusiestOutputs int64  `json:"busiestOutputs"`
+	FirstDay       string `json:"firstDay,omitempty"`
+	LongestStreak  int    `json:"longestStreak"`
+	Streak         int    `json:"streak"`
+	// Model made the most results.
+	Model string `json:"model,omitempty"`
+}
+
+// Stats totals what the account's jobs made, by days offset minutes east of UTC.
+func (s *Store) Stats(ctx context.Context, account int64, offset int) (AccountStats, error) {
+	var out AccountStats
+	err := s.read.QueryRowContext(ctx, `SELECT coalesce(sum(kind='upscale'),0),
+	  coalesce(sum(CASE WHEN updated_at>started_at THEN updated_at-started_at ELSE 0 END),0)
+	  FROM jobs WHERE account_id=? AND status='done'`, account).Scan(&out.Upscales, &out.Milliseconds)
+	if err != nil {
+		return out, err
+	}
+	err = s.read.QueryRowContext(ctx, `SELECT j.model FROM media m JOIN jobs j ON j.id=m.job_id
+	  WHERE j.account_id=? GROUP BY j.model ORDER BY count(*) DESC,j.model LIMIT 1`, account).Scan(&out.Model)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	rows, err := s.read.QueryContext(ctx, `SELECT date(m.created_at/1000+?*60,'unixepoch'),sum(m.kind='audio'),sum(m.kind='image'),
+	  sum(m.kind='video'),sum(CASE WHEN m.kind='image' THEN coalesce(m.width*m.height,0) ELSE 0 END)
+	  FROM media m JOIN jobs j ON j.id=m.job_id WHERE j.account_id=? GROUP BY 1 ORDER BY 1`, offset, account)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	var last time.Time
+	run := 0
+	for rows.Next() {
+		var day string
+		var audio, images, videos, pixels int64
+		if err := rows.Scan(&day, &audio, &images, &videos, &pixels); err != nil {
+			return out, err
+		}
+		date, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			return out, err
+		}
+		if out.ActiveDays == 0 {
+			out.FirstDay = day
+		}
+		out.ActiveDays++
+		out.Audio, out.Images, out.Videos = out.Audio+audio, out.Images+images, out.Videos+videos
+		out.Megapixels += float64(pixels) / 1e6
+		if n := audio + images + videos; n > out.BusiestOutputs {
+			out.BusiestDay, out.BusiestOutputs = day, n
+		}
+		if date.Sub(last) == 24*time.Hour {
+			run++
+		} else {
+			run = 1
+		}
+		out.LongestStreak, last = max(out.LongestStreak, run), date
+	}
+	today := time.Now().UTC().Add(time.Duration(offset) * time.Minute).Truncate(24 * time.Hour)
+	if today.Sub(last) <= 24*time.Hour {
+		out.Streak = run
+	}
+	return out, rows.Err()
 }
