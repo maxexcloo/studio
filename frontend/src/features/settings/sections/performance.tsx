@@ -39,6 +39,13 @@ const SUITES: Record<StoreSuite, string> = {
   mediabench: "MediaBench",
   qualitybench: "QualityBench",
 };
+/** What each benchmark tests on the models picked, which run one after another. */
+const TESTS: Record<StoreSuite, string> = {
+  betterbench: "Measures the speed of the chat models picked.",
+  media: "Runs a quick test on the image and video models picked.",
+  mediabench: "Measures the speed, memory and quality of the media models picked.",
+  qualitybench: "Scores the answers of the chat models picked.",
+};
 
 /** Performance: how fast each model runs here, Radiance's own timings, the cloud gateway's and benchmarks. */
 export default function Performance() {
@@ -67,9 +74,9 @@ export default function Performance() {
         empty={!performance.data?.models?.length && "No runs in this period."}
       >
         <StatTable
-          rows={sortedBy(performance.data?.models, (m) => name(m.model)).map((m) => ({
-            key: `${m.provider} ${m.kind} ${m.model}`,
-            name: name(m.model),
+          rows={sortedBy(performance.data?.models, (m) => m.name).map((m) => ({
+            key: `${m.kind} ${m.model}`,
+            name: m.name,
             flag: KINDS[m.kind] ?? m.kind,
             stats: averages(m),
           }))}
@@ -114,7 +121,6 @@ export default function Performance() {
 function Benchmarks() {
   const benchmarks = useBenchmarks();
   const remove = useDeleteBenchmark();
-  const models = useModels();
   const [deleting, setDeleting] = createSignal<StoreBenchmark>();
   const of = (suite: StoreSuite) =>
     (benchmarks.data?.results ?? []).filter((b) => b.suite === suite);
@@ -134,7 +140,7 @@ function Benchmarks() {
             <StatTable
               rows={of(suite).map((b) => ({
                 key: String(b.id),
-                name: modelName(models.data, b.model),
+                name: b.name,
                 flag: b.reasoning ? `Reasoning ${b.reasoning === "on" ? "On" : "Off"}` : b.setup,
                 stats: benchmarkResult(b),
                 trailing: (
@@ -218,15 +224,20 @@ function RunBenchmark() {
             onChange={setQuick}
           />
         </Show>
-        <Row label="Benchmark" hint="Tests the models picked, one after another." stack>
-          <For each={installed()}>
-            {(suite) => (
-              <Button size="sm" variant="secondary" onClick={() => choose(suite)}>
-                Run {SUITES[suite]}
+        <For each={installed()}>
+          {(suite) => (
+            <Row label={SUITES[suite]} hint={TESTS[suite]}>
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label={`Run ${SUITES[suite]}`}
+                onClick={() => choose(suite)}
+              >
+                Run
               </Button>
-            )}
-          </For>
-        </Row>
+            </Row>
+          )}
+        </For>
         <Preview
           items={runs()}
           action={

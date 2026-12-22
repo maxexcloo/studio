@@ -21,9 +21,11 @@ const (
 
 // Benchmark is one benchmark run's result for a model.
 type Benchmark struct {
-	ID       int64    `json:"id"`
-	Suite    Suite    `json:"suite"`
-	Model    string   `json:"model"`
+	ID    int64  `json:"id"`
+	Suite Suite  `json:"suite"`
+	Model string `json:"model"`
+	// Name is the model as people read it, which the API fills in.
+	Name     string   `json:"name"`
 	Provider Provider `json:"provider"`
 	// Version is the benchmark tool's.
 	Version string `json:"version,omitempty"`

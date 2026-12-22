@@ -21,6 +21,7 @@ test("unmeasured values are left out", () => {
   const sample = {
     kind: "chat",
     model: "a",
+    name: "",
     outputTokens: 0,
     promptTokens: 0,
     samples: 3,
@@ -45,6 +46,7 @@ test("quality tasks read best first", () => {
         id: 1,
         metrics: {},
         model: "a",
+        name: "",
         provider: "radiance",
         ranAt: 0,
         suite: "qualitybench",
@@ -59,6 +61,7 @@ test("media results read in seconds and memory, scored out of 10", () => {
     id: 1,
     metrics: { hostGib: 2.57, loadSeconds: 3.9, seconds: 3.9, vramGib: 19.22 },
     model: "a",
+    name: "",
     provider: "radiance" as const,
     ranAt: 0,
     score: 8.25,

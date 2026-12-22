@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -131,7 +132,9 @@ func (s *service) notes(w http.ResponseWriter, r *http.Request, a store.Account)
 // likeRate is how many of a model's, LoRA's or caption tag's liked and passed results were liked.
 // Accepted results count for neither.
 type likeRate struct {
-	Name    string `json:"name"`
+	Name string `json:"name"`
+	// Label is a model as people read it: as its Library record names it, else its ID as words.
+	Label   string `json:"label,omitempty"`
 	Liked   int    `json:"liked"`
 	Decided int    `json:"decided"`
 	// Strength is the strength comparisons favour for a LoRA, 0 without one.
@@ -213,6 +216,11 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		same.Results, err = alike(ctx, tx, fmt.Sprintf(latest, "m.origin NOT IN ('upload','share','import','civitai','reddit')"), a.ID, 2*sameWindow)
 		return err
 	})
+	for i, p := range profiles {
+		if profiles[i].Label = s.Store.LibraryName(ctx, "model", p.Name); profiles[i].Label == p.Name {
+			profiles[i].Label = radiance.ModelName(p.Name)
+		}
+	}
 	if replyError(w, err) {
 		// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.
 		plugin.JSON(w, http.StatusOK, map[string]any{"profiles": profiles, "loras": loras, "tags": tags, "learnt": learnt, "alike": same})

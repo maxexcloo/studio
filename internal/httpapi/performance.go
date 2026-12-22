@@ -46,6 +46,21 @@ type GatewayPerformance struct {
 	Models    []plugin.Traffic `json:"models"`
 }
 
+// modelNames names a model as its Library record does, else by its ID read as words, as one that is
+// gone or the cloud's is.
+func (a API) modelNames(ctx context.Context) func(id string) string {
+	names := map[string]string{}
+	return func(id string) string {
+		if _, ok := names[id]; !ok {
+			names[id] = a.DB.LibraryName(ctx, "model", id)
+			if names[id] == id {
+				names[id] = radiance.CloudModelName(id)
+			}
+		}
+		return names[id]
+	}
+}
+
 // administrator answers whether the session is an administrator's, refusing it when not.
 func administrator(w http.ResponseWriter, session auth.Session) bool {
 	return session.Account.Role == store.Administrator || adminResult(w, store.ErrForbidden)
@@ -62,6 +77,10 @@ func (a API) performance(w http.ResponseWriter, r *http.Request, session auth.Se
 	models, err := a.DB.Performance(r.Context(), days)
 	if !adminResult(w, err) {
 		return
+	}
+	name := a.modelNames(r.Context())
+	for i := range models {
+		models[i].Name = name(models[i].Model)
 	}
 	out := Performance{Models: models}
 	var wg sync.WaitGroup
@@ -141,6 +160,10 @@ func (a API) listBenchmarks(w http.ResponseWriter, r *http.Request, session auth
 	}
 	results, err := a.DB.Benchmarks(r.Context(), store.Suite(r.URL.Query().Get("suite")), r.URL.Query().Get("model"))
 	if adminResult(w, err) {
+		name := a.modelNames(r.Context())
+		for i := range results {
+			results[i].Name = name(results[i].Model)
+		}
 		plugin.JSON(w, http.StatusOK, Benchmarks{results, a.Benchmarks.Status()})
 	}
 }

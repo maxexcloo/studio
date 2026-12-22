@@ -104,7 +104,9 @@ func (s *Store) pruneSamples(ctx context.Context) {
 // ModelPerformance averages a model's samples of one kind. Failed requests count only towards
 // ErrorRate; a measurement no sample has is left out.
 type ModelPerformance struct {
-	Model    string   `json:"model"`
+	Model string `json:"model"`
+	// Name is the model as people read it, which the API fills in.
+	Name     string   `json:"name"`
 	Provider Provider `json:"provider"`
 	Kind     string   `json:"kind"`
 	Samples  int      `json:"samples"`
@@ -129,11 +131,8 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		return nil, err
 	}
 	defer rows.Close()
-	type key struct {
-		model    string
-		provider Provider
-		kind     string
-	}
+	// One row a model and kind: a cloud chat model's samples come under either provider.
+	type key struct{ model, kind string }
 	type group struct {
 		ModelPerformance
 		failed                                   int
@@ -142,16 +141,17 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 	groups := map[key]*group{}
 	for rows.Next() {
 		var k key
+		var provider Provider
 		var succeeded bool
 		var duration float64
 		var ttft, load, prefill, decode sql.NullFloat64
 		var prompt, output int64
-		if err := rows.Scan(&k.model, &k.provider, &k.kind, &succeeded, &duration, &ttft, &load, &prefill, &decode, &prompt, &output); err != nil {
+		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &load, &prefill, &decode, &prompt, &output); err != nil {
 			return nil, err
 		}
 		g := groups[k]
 		if g == nil {
-			g = &group{ModelPerformance: ModelPerformance{Model: k.model, Provider: k.provider, Kind: k.kind}}
+			g = &group{ModelPerformance: ModelPerformance{Model: k.model, Provider: provider, Kind: k.kind}}
 			groups[k] = g
 		}
 		g.Samples++

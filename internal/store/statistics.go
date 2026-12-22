@@ -12,8 +12,10 @@ import (
 )
 
 type UsageRecord struct {
-	Day      string   `json:"day"`
-	Model    string   `json:"model"`
+	Day   string `json:"day"`
+	Model string `json:"model"`
+	// Name is the model as people read it, which the API fills in.
+	Name     string   `json:"name"`
 	Kind     string   `json:"kind"`
 	Provider Provider `json:"provider"`
 	// Origin is what asked for the runs, as on Job, with Iterate's steps apart from the composer's

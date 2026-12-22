@@ -72,14 +72,15 @@ function Rates(props: { title: string; kind: string; rates: DreamLikeRate[] }) {
   // A–Z by the names shown, not the IDs behind them.
   const sorted = createMemo(() => {
     const kind = props.kind;
-    return props.rates.toSorted((a, b) => name(kind, a.name).localeCompare(name(kind, b.name)));
+    const label = (r: DreamLikeRate) => r.label ?? name(kind, r.name);
+    return props.rates.toSorted((a, b) => label(a).localeCompare(label(b)));
   });
   return (
     <Show when={props.rates.length}>
       <Group title={props.title}>
         <Preview items={sorted()}>
           {(r) => (
-            <Row label={name(props.kind, r.name)}>
+            <Row label={r.label ?? name(props.kind, r.name)}>
               <span class="text-sm text-muted tabular-nums">
                 {r.strength ? `Best at ${r.strength} · ` : ""}
                 {r.decided >= MIN_VERDICTS

@@ -200,7 +200,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &rates); err != nil {
 		t.Fatal(err)
 	}
-	if len(rates.Profiles) != 1 || rates.Profiles[0] != (likeRate{Name: "a", Liked: 1, Decided: 1}) {
+	if len(rates.Profiles) != 1 || rates.Profiles[0] != (likeRate{Name: "a", Label: "A", Liked: 1, Decided: 1}) {
 		t.Errorf("the like should count in the model's rate and the accept for neither: %+v", rates.Profiles)
 	}
 	// A comparison's accepted side neither gains nor loses; its liked side gains.
