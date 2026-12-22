@@ -189,7 +189,8 @@ export function useItemJobs(options: Options) {
   };
   const provider = (model: string | undefined) =>
     cloud.data?.some((c) => c.id === model) ? "cloud" : "radiance";
-  // LoRAs and a voice belong to the item's model, so another model runs without them, and with
+  // LoRAs, a voice and the tuned settings (steps, guidance, sampler, scheduler and rebalance)
+  // belong to the item's model, so another model runs without them on its own defaults, and with
   // instructions only where it takes them. A clip is one a request, so audio has no count.
   const again = (m: StoreMedia, extra: StoreJobInputInput = {}, model = m.model) =>
     run({
@@ -201,7 +202,12 @@ export function useItemJobs(options: Options) {
       request: plain({
         ...base(m),
         ...(model !== m.model && {
+          guidance: undefined,
           loras: undefined,
+          rebalance: undefined,
+          sampler: undefined,
+          scheduler: undefined,
+          steps: undefined,
           voice: undefined,
           ...(!models.loaded("audio").find((x) => x.id === model)?.caps.instructions && {
             instructions: undefined,
