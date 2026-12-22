@@ -429,14 +429,18 @@ func (s services) importURL(ctx context.Context, a store.Account, raw json.RawMe
 	if s.Posts != nil && s.Posts.Import != nil {
 		items, post, err := s.Posts.Import(ctx, a, args.URL)
 		if post {
-			if err != nil {
+			if err != nil && len(items) == 0 {
 				return nil, plugin.ToolError{Message: err.Error()}
 			}
 			links := make([]any, len(items))
 			for i, item := range items {
 				links[i] = plugin.MediaLinks(item)
 			}
-			return map[string]any{"items": links}, nil
+			result := map[string]any{"items": links}
+			if err != nil {
+				result["failed"] = err.Error()
+			}
+			return result, nil
 		}
 	}
 	item, err := s.Media.ImportURL(ctx, a.ID, args.URL)

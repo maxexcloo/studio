@@ -219,8 +219,9 @@ func (s *service) open(ctx context.Context, a store.Account, kind, path string, 
 	return input, nil
 }
 
-// redditLink is the post a Reddit link names (`reddit.com/r/pics/comments/abc/…`, `redd.it/abc`).
-var redditLink = regexp.MustCompile(`^/(?:r/([A-Za-z0-9_]{2,21})/)?comments/([a-z0-9]{1,16})(?:/|$)`)
+// redditLink is the post a Reddit link names (`reddit.com/r/pics/comments/abc/…`,
+// `reddit.com/gallery/abc`, `redd.it/abc`), under a subreddit or a user's profile.
+var redditLink = regexp.MustCompile(`^/(?:(?:r/([A-Za-z0-9_]{2,21})|u(?:ser)?/[A-Za-z0-9_-]+)/)?(?:comments|gallery)/([a-z0-9]{1,16})(?:/|$)`)
 
 // importPost saves every image and video of the Reddit post a link names, for MCP's import.
 func (s *service) importPost(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error) {
@@ -251,13 +252,19 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 	if len(shown.Media) == 0 {
 		return nil, true, media.ImportError{Status: 422, Message: "That Reddit post has no images or videos"}
 	}
+	// One that fails doesn't stop the rest; the error then says how many are missing.
 	items := make([]store.Media, 0, len(shown.Media))
+	var failed error
 	for index, each := range shown.Media {
 		item, err := s.ingest(ctx, a, *shown, index, each.Kind, each.Path)
 		if err != nil {
-			return items, true, err
+			failed = err
+			continue
 		}
 		items = append(items, item)
 	}
-	return items, true, nil
+	if missing := len(shown.Media) - len(items); missing > 0 && len(items) > 0 {
+		failed = media.ImportError{Status: 502, Message: fmt.Sprintf("%d of the post's %d images and videos couldn't be imported", missing, len(shown.Media))}
+	}
+	return items, true, failed
 }

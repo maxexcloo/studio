@@ -106,6 +106,7 @@ type Traffic struct {
 // Posts lets core tools import a site's post from its link without depending on its plugin.
 type Posts struct {
 	// Import saves the images and videos of the post a link names, and whether the link names one.
+	// Items beside an error are those that arrived while others failed.
 	Import func(ctx context.Context, a store.Account, link string) ([]store.Media, bool, error)
 }
 

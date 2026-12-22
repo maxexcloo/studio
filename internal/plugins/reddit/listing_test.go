@@ -194,3 +194,18 @@ func TestValidPathRejectsTraversal(t *testing.T) {
 		t.Error("validPath rejected normal path")
 	}
 }
+
+func TestPostLinksNameTheirPost(t *testing.T) {
+	for path, id := range map[string]string{
+		"/r/pics/comments/abc1/a_title/": "abc1", "/comments/abc1": "abc1", "/gallery/abc1": "abc1",
+		"/user/robin/comments/abc1/a_title/": "abc1", "/u/robin/comments/abc1": "abc1", "/r/pics/": "",
+	} {
+		found := ""
+		if match := redditLink.FindStringSubmatch(path); match != nil {
+			found = match[2]
+		}
+		if found != id {
+			t.Errorf("%s names post %q, want %q", path, found, id)
+		}
+	}
+}
