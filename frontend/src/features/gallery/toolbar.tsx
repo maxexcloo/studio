@@ -6,7 +6,7 @@ import { usePageCounts } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { FilterPopup } from "../../ui/filter-popup";
-import { Icon, LIKE } from "../../ui/icon";
+import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar as ToolbarShell } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
@@ -63,20 +63,6 @@ export function Toolbar(props: {
       searchDisabled={empty()}
       opener={untrack(() => props.search)}
       start={<ViewMenu kind={props.kind} count={props.count} />}
-      quick={
-        // The Rating filter's Liked, where Filters applies; a phone's row has no room for it.
-        <Show when={desktop() && c().view !== "review"}>
-          <Button
-            variant={c().rating === "star" ? "secondary" : "ghost"}
-            label="Liked"
-            aria-pressed={c().rating === "star" ? "true" : "false"}
-            disabled={empty()}
-            onClick={() => choose(props.kind, { rating: c().rating === "star" ? "" : "star" })}
-          >
-            <Icon of={LIKE} />
-          </Button>
-        </Show>
-      }
       after={
         <Show when={desktop()}>
           <FilterChips kind={props.kind} inline />

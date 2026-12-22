@@ -249,11 +249,12 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       </DropdownMenu.ItemDescription>
                     </Show>
                   </span>
-                  <Show when={item().hint}>
-                    <span class="text-xs text-muted">{item().hint}</span>
-                  </Show>
+                  {/* The tick sits before the hint, so a list's hints keep one column. */}
                   <Show when={item().checked}>
-                    <Icon of={Check} class="ml-auto" />
+                    <Icon of={Check} />
+                  </Show>
+                  <Show when={item().hint}>
+                    <span class="text-xs text-muted tabular-nums">{item().hint}</span>
                   </Show>
                 </DropdownMenu.Item>
               }

@@ -3092,7 +3092,7 @@ export type StoreFacetValue = { "count": number; "label"?: string; "value": stri
 
 export type StoreFeature = { "description": string; "key": string; "label": string; };
 
-export type StoreGalleryCounts = { "all": number; "archived": number; "chats": number; "compared": number; "comparisons": number; "dream": number; "review": number; "runs": number; "uploads": number; };
+export type StoreGalleryCounts = { "all": number; "archived": number; "chats": number; "compared": number; "comparisons": number; "dream": number; "liked": number; "review": number; "runs": number; "uploads": number; };
 
 export type StoreGalleryFacets = { "aspects": Array<StoreFacetValue> | null; "loras": Array<StoreFacetValue> | null; "models": Array<StoreFacetValue> | null; "moreTags": boolean; "origins": Array<StoreFacetValue> | null; "sizes": Array<StoreFacetValue> | null; "tags": Array<StoreFacetValue> | null; };
 

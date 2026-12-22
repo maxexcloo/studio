@@ -437,6 +437,7 @@ type GalleryCounts struct {
 	// Comparisons is how many tiles the Comparisons view lists: one per comparison in use.
 	Comparisons int `json:"comparisons"`
 	Dream       int `json:"dream"`
+	Liked       int `json:"liked"`
 	Review      int `json:"review"`
 	// Runs is how many tiles the Runs view lists: one per run and one per item in no run.
 	Runs    int `json:"runs"`
@@ -444,14 +445,15 @@ type GalleryCounts struct {
 }
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
-// page opens on, the pending items not yet viewed. All, Dream and Review share one scan of what
+// page opens on, the pending items not yet viewed. All, Dream, Liked and Review share one scan of what
 // the gallery lists; uploads list apart.
 func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
 	var out GalleryCounts
 	where, args := galleryWhere(account, GalleryFilter{Kind: kind})
 	err := s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'dream'), 0),
-		coalesce(sum(review = 'pending' AND viewed_at IS NULL), 0) FROM media WHERE `+strings.Join(where, " AND "), args...).
-		Scan(&out.All, &out.Dream, &out.Review)
+		coalesce(sum(verdict = 'star'), 0), coalesce(sum(review = 'pending' AND viewed_at IS NULL), 0)
+		FROM media WHERE `+strings.Join(where, " AND "), args...).
+		Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
 	if err != nil {
 		return out, err
 	}
