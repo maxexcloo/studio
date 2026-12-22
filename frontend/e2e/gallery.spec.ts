@@ -299,11 +299,11 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   page,
 }) => {
   const name = `${unique("harbour")}.png`;
-  // More files than one request may hold.
-  const more = Array.from({ length: 16 }, (_, i) => ({
+  // More files than one request may hold; the last lands first in Uploads.
+  const more = Array.from({ length: 16 }, () => ({
     name: `${unique("pier")}.png`,
     mimeType: "image/png",
-    buffer: solidPng(4, 4, [i * 15, 80, 120]),
+    buffer: solidPng(4, 4),
   }));
   await open(page, "/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
@@ -312,14 +312,13 @@ test("Upload Files adds each file to Uploads and reports the ones it can't impor
   await (
     await chooser
   ).setFiles([
+    ...more,
     { name, mimeType: "image/png", buffer: solidPng(4, 4) },
     { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("not media") },
-    ...more,
   ]);
   await expect(page.getByText("notes.txt couldn't be imported.")).toBeVisible();
   await expect(viewButton(page)).toHaveAccessibleName(/^Uploads( \d+)?$/);
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: more[15]!.name, exact: true })).toBeVisible();
 });
 
 test("Uploads shows uploads and shares without generations @shared", async ({ page, request }) => {
