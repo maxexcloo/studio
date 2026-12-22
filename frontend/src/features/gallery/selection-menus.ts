@@ -71,22 +71,37 @@ export const upscaleItems = (each: Each, actions: Actions): MenuItem[] => [
 export const recreateItems = (sel: Applied, each: Each): MenuItem[] => {
   const base = applied(sel, sel.actions.menus.recreate, () => false);
   const iconOf = (label: string) => base.find((i) => i.label === label)?.icon;
-  // Run Again's models apply to each item, Original Model running each on its own; Choose Models…
-  // runs the models ticked from the first item's list the same way.
+  // Run Again's models apply to each item, Original Model running each on its own; an item made on
+  // the model picked has it as its Original Model. Choose Models… runs the models ticked from the
+  // first item's list the same way.
   const runAgain = base.find((i) => i.label === "Run Again");
-  const models = runAgain?.items?.filter((i) => i.label !== "Choose Models…") ?? [];
+  const onModel = (label: string) => () => {
+    for (const m of sel.picked) {
+      const rows = at(sel.actions.menus.recreate(m), ["Run Again"])?.items ?? [];
+      const row =
+        rows.find((x) => x.label === label && !x.disabled) ??
+        rows.find((x) => x.label === "Original Model" && x.hint === label);
+      row?.onSelect?.();
+    }
+    sel.keep([]);
+  };
+  const row = (i: MenuItem): MenuItem =>
+    i.onSelect && !i.disabled ? { ...i, onSelect: onModel(i.label) } : i;
+  const models = runAgain?.items?.filter((i) => i.label !== "Choose Models…").map(row) ?? [];
+  const runnable = sel.picked.some((m) => m.prompt);
   return [
     runAgain?.items
       ? {
           ...runAgain,
+          disabled: !runnable,
           items: runAgain.items.map((i) =>
-            i.label === "Choose Models…" ? { ...i, ...chooseModels("Run", models) } : i,
+            i.label === "Choose Models…" ? { ...i, ...chooseModels("Run", models) } : row(i),
           ),
         }
       : {
           label: "Run Again",
           icon: iconOf("Run Again"),
-          disabled: !sel.picked.some((m) => m.prompt),
+          disabled: !runnable,
           onSelect: each((m) => m.prompt && sel.actions.again(m)),
         },
     {
