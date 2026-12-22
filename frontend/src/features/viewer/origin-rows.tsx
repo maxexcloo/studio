@@ -57,7 +57,7 @@ export function OriginRows(props: { item: StoreMedia }) {
                 })
               }
             >
-              Show Run
+              {props.item.origin === "chat" ? "Results From This Turn" : "Show Run"}
             </Button>
           </Row>
         )}

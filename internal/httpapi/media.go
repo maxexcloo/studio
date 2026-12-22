@@ -25,6 +25,10 @@ func (a API) getMedia(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if err == nil {
 		item.Timing, err = a.DB.MediaTiming(r.Context(), session.Account.ID, n)
 		item.FileName, item.FileSize = media.FileName(item), a.Media.OriginalSize(item)
+		if item.Kind == "video" {
+			// A file ffprobe can't read goes without its frame rate.
+			item.FrameRate, _ = a.Media.FrameRate(r.Context(), item)
+		}
 	}
 	if lookup(w, err) {
 		plugin.JSON(w, http.StatusOK, item)

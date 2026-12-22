@@ -89,7 +89,8 @@ export const useVersions = (id: () => number) =>
     initialData: () => cachedVersions(queryClient, id()),
   }));
 /** An item's upscaled copies, newest first. */
-export const useUpscales = (id: () => number) => useQuery(() => queries.upscales(id()));
+export const useUpscales = (id: () => number, enabled?: () => boolean) =>
+  useQuery(() => ({ ...queries.upscales(id()), enabled: enabled ? enabled() : true }));
 /**
  * Reads any item's upscaled copies straight from the cache, as menus built for many items at once
  * need, asking for them the first time and again once a new copy lands; readers update as they do.

@@ -1,3 +1,4 @@
+import { shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { bytes, dateTime, duration } from "../../lib/format";
 
@@ -31,16 +32,28 @@ export function settingRows(m: StoreMedia, music = false): Row[] {
   ];
 }
 
-/** The file shown; `original` is what an upscale was made from. */
-export const outputRows = (m: StoreMedia, original?: StoreMedia): Row[] => [
-  // Audio is as large as its picture, which says nothing about it.
-  ["Dimensions", m.kind === "audio" ? undefined : `${m.width} × ${m.height}`],
-  ["Original Size", original && `${original.width} × ${original.height}`],
-  ["Length", m.kind !== "image" && m.duration ? duration(m.duration) : undefined],
-  ["File Size", m.fileSize ? bytes(m.fileSize) : undefined],
-  ["Type", m.mime],
-  ["Made", dateTime(m.createdAt)],
-];
+/**
+ * The file shown, at the size of the upscale in the item's place when one is; `original` is what
+ * an upscale was made from and `upscale` names the upscale shown.
+ */
+export function outputRows(m: StoreMedia, original?: StoreMedia, upscale?: string): Row[] {
+  const size = shown(m);
+  const from = original ?? (size.id === m.id ? undefined : m);
+  const video = m.kind === "video" && m.frameRate ? m.frameRate : undefined;
+  return [
+    // Audio is as large as its picture, which says nothing about it.
+    ["Dimensions", m.kind === "audio" ? undefined : `${size.width} × ${size.height}`],
+    ["Original Size", from && `${from.width} × ${from.height}`],
+    ["Upscale", upscale],
+    ["Length", m.kind !== "image" && m.duration ? duration(m.duration) : undefined],
+    ["Frame Rate", video ? `${Math.round(video * 100) / 100} fps` : undefined],
+    ["Frames", video && m.duration ? String(Math.round(m.duration * video)) : undefined],
+    ["File Name", m.fileName],
+    ["File Size", m.fileSize ? bytes(m.fileSize) : undefined],
+    ["Type", m.mime],
+    ["Made", dateTime(m.createdAt)],
+  ];
+}
 
 export function timingRows({ timing: t }: StoreMedia): Row[] {
   if (!t) return [];
@@ -59,10 +72,12 @@ const ROLES: Record<string, string> = {
   video: "Clip",
 };
 
-/** An item's references with a video's frames, clips and sounds named. */
+/** An item's references by how each was applied, with a video's frames, clips and sounds named. */
 export function referencesOf(m: StoreMedia) {
-  return (m.settings.references ?? []).map(({ id, role }) => ({
-    id,
-    role: ROLES[role] ?? "Reference",
-  }));
+  const groups = new Map<string, number[]>();
+  for (const { id, role } of m.settings.references ?? []) {
+    const name = ROLES[role] ?? "Reference";
+    groups.set(name, [...(groups.get(name) ?? []), id]);
+  }
+  return [...groups].map(([role, ids]) => ({ role, ids }));
 }
