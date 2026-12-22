@@ -244,7 +244,7 @@ func TestDistilledModelsKeepTheirGuidance(t *testing.T) {
 	}
 	params := map[string]any{"num_inference_steps": 8.0}
 	scores := map[string]float64{"steps:a:4": 3, "cfg:a:2": 3}
-	prefer(params, "a", scores, nil, nil, 1, mix{}, true)
+	prefer(params, "a", nil, learnt{scores: scores, distilled: map[string]bool{"a": true}}, 1, mix{})
 	if params["num_inference_steps"] != 8.0 || params["guidance_scale"] != nil {
 		t.Fatalf("a distilled model took learnt steps or guidance: %v", params)
 	}
@@ -289,15 +289,64 @@ func TestRequestsKeepOnlyLoRAsTheirModelTakes(t *testing.T) {
 func TestLoRAStrengthsKeepToTheRecordsRange(t *testing.T) {
 	t.Parallel()
 	k := library.LoRAs{"grain": {StrengthRange: []float64{.4, .8}}, "detail": {Strength: .5}}
-	if recorded(k, "grain").Weight != .8 || recorded(k, "detail").Weight != .5 || recorded(k, "plain").Weight != 1 {
-		t.Fatalf("defaults: %v %v %v", recorded(k, "grain"), recorded(k, "detail"), recorded(k, "plain"))
+	l := learnt{loras: k}
+	if l.recorded("grain").Weight != .8 || l.recorded("detail").Weight != .5 || l.recorded("plain").Weight != 1 {
+		t.Fatalf("defaults: %v %v %v", l.recorded("grain"), l.recorded("detail"), l.recorded("plain"))
 	}
 	if fmt.Sprint(ladder(k, "grain")) != "[0.4 0.5 0.6 0.7 0.8]" || fmt.Sprint(ladder(k, "plain")) != fmt.Sprint(strengthLadder) {
 		t.Fatalf("ladders: %v %v", ladder(k, "grain"), ladder(k, "plain"))
 	}
 	params := map[string]any{}
-	prefer(params, "m", map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, []string{"grain"}, k, 0, mix{}, false)
+	prefer(params, "m", []string{"grain"}, learnt{scores: map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}, loras: k}, 0, mix{})
 	if got := stackOf(params["loras"]); len(got) != 1 || got[0].Weight != .8 {
 		t.Fatalf("a learnt strength past the range should be held to it: %v", got)
+	}
+}
+
+// Dream starts a LoRA from the strength the account's own work usually loads it at, within its
+// record's range, and weighs it more on the models that work loads it on; Dream's own results and
+// deleted ones say nothing.
+func TestLoRAsStartFromTheAccountsOwnUse(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	k := learnt{loras: library.LoRAs{"grain": {Strength: 1}, "glow": {StrengthRange: []float64{.4, .8}}}}
+	err := db.Write(ctx, func(tx *sql.Tx) error {
+		for _, m := range []struct {
+			origin, model, lora string
+			strength            float64
+			deleted             bool
+		}{
+			{"composer", "a", "grain", .6, false}, {"chat", "a", "grain", .7, false}, {"mcp", "b", "grain", .9, false},
+			{"dream", "b", "grain", 1.4, false}, {"composer", "b", "grain", 1.4, true}, {"composer", "a", "glow", 1.2, false},
+		} {
+			var id int64
+			if err := tx.QueryRowContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,origin,settings,deleted_at)
+				VALUES (?,'image','x',1,1,0,'image/png','fixture',?,0,?,json_object('loras',json_array(json_object('name',?,'strength',?))),iif(?,1,NULL))
+				RETURNING id`, a.ID, m.model, m.origin, m.lora, m.strength, m.deleted).Scan(&id); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO media_loras(media_id,account_id,name) VALUES (?,?,?) ON CONFLICT DO NOTHING", id, a.ID, m.lora); err != nil {
+				return err
+			}
+		}
+		var err error
+		k.own, err = ownLoRAs(ctx, tx, a.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k.recorded("grain").Weight != .7 || k.recorded("glow").Weight != .8 {
+		t.Fatalf("strengths should start from the account's usual ones, within the record's range: %v %v", k.recorded("grain"), k.recorded("glow"))
+	}
+	if on, off := k.paired("grain", "a"), k.paired("grain", "c"); on <= k.paired("grain", "b") || off != 1 || k.paired("plain", "a") != 1 {
+		t.Fatalf("a LoRA should weigh more on the models the account loads it on: %v %v", on, off)
+	}
+	params := map[string]any{}
+	k.scores = map[string]float64{"lora:grain": 1, "strength:grain@1.2": 1}
+	prefer(params, "a", []string{"grain"}, k, 0, mix{})
+	if got := stackOf(params["loras"]); len(got) != 1 || got[0].Weight != 1.2 {
+		t.Fatalf("a strength comparisons favoured still comes first: %v", got)
 	}
 }

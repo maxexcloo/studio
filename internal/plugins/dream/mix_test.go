@@ -64,7 +64,7 @@ func TestTasteSteersTheMix(t *testing.T) {
 	if got := m.untried([]string{"grit"}, seeded()); got != "" {
 		t.Errorf("exploring should not try a LoRA marked never: %q", got)
 	}
-	if got := m.favourite([]string{"plain", "ink"}); got != "ink" {
+	if got := m.favourite([]string{"plain", "ink"}, func(string) float64 { return 1 }); got != "ink" {
 		t.Errorf("a liked LoRA should be the favourite: %q", got)
 	}
 	params := map[string]any{"loras": []any{map[string]any{"name": "grit", "weight": 1.0}, "ink:0.6"}}
