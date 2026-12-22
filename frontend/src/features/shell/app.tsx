@@ -17,7 +17,7 @@ import { pagePath } from "../viewer/link";
 import { ReportDialog } from "../viewer/report";
 import { skipAway, useAwayNotice, useAwayTitle } from "./away";
 import { PageStack } from "./page-stack";
-import { isPage, page, setPage, TABS, usePages } from "./pages";
+import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
 import { UpdateBanner, useReleaseNotice } from "./update-banner";
@@ -102,8 +102,10 @@ function Shell(props: { children: JSX.Element }) {
     () => pagePath(location),
     (path) => {
       const name = path.split("/")[1] ?? "";
-      if (isPage(name)) setPage(name);
-      else if (name === "compare") setPage("images");
+      if (isPage(name)) {
+        setPage(name);
+        setPagePlace(path);
+      } else if (name === "compare") setPage("images");
     },
   );
   const pages = usePages();

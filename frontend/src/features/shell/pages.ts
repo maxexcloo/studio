@@ -28,6 +28,13 @@ export function usePages() {
 const linked = window.location.pathname.slice(1).split("/")[0] ?? "";
 /** The page under any overlay: the page stack shows it and overlays close back to it. Compare counts as Images. */
 export const [page, setPage] = createSignal<Page>(isPage(linked) ? linked : "images");
+/** The page's last address, as `/chat/<id>` for an open chat. */
+export const [pagePlace, setPagePlace] = createSignal(window.location.pathname);
+/** Where an overlay closes back to: the page as it was left, such as the chat that was open. */
+export const beneath = () => {
+  const [, name] = pagePlace().split("/");
+  return name === page() ? pagePlace() : `/${page()}`;
+};
 
 /** The top bar's tab indicator, which follows the pages as they slide. */
 export const indicator: { el?: HTMLElement } = {};
