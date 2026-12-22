@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -57,16 +56,6 @@ func (a API) mask(w http.ResponseWriter, r *http.Request, session auth.Session) 
 		plugin.Problem(w, http.StatusBadRequest, "Only a picture can be masked")
 		return
 	}
-	models, err := a.Radiance.Catalogue(r.Context(), a.DB, session.Account)
-	if err != nil {
-		plugin.Upstream(w, err)
-		return
-	}
-	i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.Capabilities.Mask })
-	if i < 0 {
-		plugin.Problem(w, http.StatusNotFound, "Radiance has no mask model")
-		return
-	}
 	file, err := a.Media.Open(item, false)
 	if err != nil {
 		plugin.Internal(w, err)
@@ -78,7 +67,11 @@ func (a API) mask(w http.ResponseWriter, r *http.Request, session auth.Session) 
 		plugin.Internal(w, err)
 		return
 	}
-	png, err := a.Radiance.Mask(r.Context(), models[i].ID, picture, item.MIME)
+	png, err := a.Radiance.SubjectMask(r.Context(), a.DB, session.Account, picture, item.MIME)
+	if errors.Is(err, radiance.ErrNoMaskModel) {
+		plugin.Problem(w, http.StatusNotFound, err.Error())
+		return
+	}
 	if err != nil {
 		plugin.Upstream(w, err)
 		return

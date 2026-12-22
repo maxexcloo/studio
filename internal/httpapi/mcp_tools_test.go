@@ -102,6 +102,16 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("a named model with a tier ran on %s", detailed.Jobs[0].Model)
 	}
 
+	// A mask changes only the reference's background, and a video's references take the roles named.
+	var masked, framed struct{ Jobs []struct{ ID int64 } }
+	ok("generate", fmt.Sprintf(`{"prompt":"a red gum tree","models":[%q],"references":[%d],"mask":"background"}`, radiancefake.InpaintModel, made.ID), &masked)
+	if mask := string(requestOf(t, f, masked.Jobs[0].ID)["mask"]); !strings.HasPrefix(mask, `"data:image/png;base64,`) {
+		t.Fatalf("a masked generate queued the mask %.40s", mask)
+	}
+	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d,%[2]d],"roles":["start","end"]}`, radiancefake.FramesVideoModel, made.ID), &framed)
+	if job, err := f.db.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
+		t.Fatalf("a video's last frame: %+v %v", job.References, err)
+	}
 	var upscaled struct{ Jobs []struct{ ID int64 } }
 	ok("upscale", fmt.Sprintf(`{"id":%d,"scale":4}`, made.ID), &upscaled)
 	if len(upscaled.Jobs) != 1 || string(requestOf(t, f, upscaled.Jobs[0].ID)["scale"]) != "4" {
@@ -240,6 +250,18 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if instructions := initialize(); !strings.Contains(instructions, "What they like: Soft coastal light") ||
 		!strings.Contains(instructions, "Never include these or anything equivalent, not even negated: neon") {
 		t.Fatalf("the instructions lack the user's taste: %s", instructions)
+	}
+	// A prompt naming what their taste never includes is refused, naming it; leaving it out is fine.
+	if reply := call("generate", `{"prompt":"a street of neon signs"}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `"neon"`) {
+		t.Fatalf("generate ran a prompt their taste never includes: %+v", reply)
+	}
+	if reply := call("generate", `{"prompt":"a street without neon","dry_run":true}`); reply.IsError {
+		t.Fatalf("generate refused a prompt that leaves the word out: %+v", reply)
+	}
+	var discards struct{ Items []any }
+	ok("dream", `{"action":"discards"}`, &discards)
+	if reply := call("judge_dream", `{"action":"undo","proposal":999}`); !reply.IsError {
+		t.Fatal("judge_dream undid a suggestion that doesn't exist")
 	}
 	var chatMade struct{ Items []struct{ Media store.Media } }
 	ok("search", `{"origins":["mcp"]}`, &chatMade)

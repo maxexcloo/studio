@@ -1,11 +1,17 @@
 package tools
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"io"
 	"log/slog"
 	"math"
 	"regexp"
@@ -43,6 +49,8 @@ type generateArgs struct {
 	Count          int            `json:"count,omitempty"`
 	NegativePrompt string         `json:"negative_prompt,omitempty"`
 	References     []int64        `json:"references,omitempty"`
+	Roles          []string       `json:"roles,omitempty"`
+	Mask           string         `json:"mask,omitempty"`
 	Song           int64          `json:"song,omitempty"`
 	LoRAs          []loraArgument `json:"loras,omitempty"`
 	Aspect         string         `json:"aspect,omitempty"`
@@ -74,7 +82,9 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"A short Title Case name for each prompt's results, in the prompts' order."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
-"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery image IDs to edit from or follow."},
+"references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
+"roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"video: each reference's role, in order, as far as the model's models entry takes them; omit for a start frame."},
+"mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
 "song":{"type":"integer","description":"A gallery audio or video ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
@@ -132,6 +142,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		if problem := promptProblem(prompts); problem != "" {
 			return nil, invalid(problem)
 		}
+	}
+	if err := s.wanted(ctx, a, prompts...); err != nil {
+		return nil, err
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
@@ -191,6 +204,13 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, err
 		}
 	}
+	var mask string
+	if args.Mask != "" && !args.DryRun {
+		var err error
+		if mask, err = s.mask(ctx, a, args); err != nil {
+			return nil, err
+		}
+	}
 	jobs := []store.Job{}
 	results := 0
 	var dropped []string
@@ -223,7 +243,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, Mask: mask}
 			switch args.Upscale {
 			case 0:
 			case 2, 4:
@@ -299,6 +319,71 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	recentGenerates.put(key, out)
 	return out, nil
+}
+
+// mask paints the first reference's subject, or everything but it, as a job's mask: a data URL of
+// a picture its size, white where the model repaints.
+func (s services) mask(ctx context.Context, a store.Account, args generateArgs) (string, error) {
+	if args.Mask != "subject" && args.Mask != "background" || args.Kind != "image" || len(args.References) == 0 {
+		return "", invalid("mask takes subject or background, for an image with a reference")
+	}
+	item, err := s.Store.Media(ctx, a.ID, args.References[0])
+	if err != nil || item.Kind != "image" {
+		return "", queue.ErrReference
+	}
+	file, err := s.Media.Open(item, false)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	picture, err := io.ReadAll(file)
+	if err != nil {
+		return "", err
+	}
+	grey, err := s.Radiance.SubjectMask(ctx, s.Store, a, picture, item.MIME)
+	if errors.Is(err, radiance.ErrNoMaskModel) {
+		return "", invalid("no model here can find a picture's subject, so mask isn't available")
+	}
+	if err != nil {
+		return "", err
+	}
+	subject, err := png.Decode(bytes.NewReader(grey))
+	if err != nil {
+		return "", err
+	}
+	bounds := subject.Bounds()
+	out := image.NewGray(image.Rect(0, 0, item.Width, item.Height))
+	for y := range item.Height {
+		for x := range item.Width {
+			v := color.GrayModel.Convert(subject.At(bounds.Min.X+x*bounds.Dx()/item.Width, bounds.Min.Y+y*bounds.Dy()/item.Height)).(color.Gray).Y
+			if args.Mask == "background" {
+				v = 255 - v
+			}
+			out.SetGray(x, y, color.Gray{Y: v})
+		}
+	}
+	var data bytes.Buffer
+	if err := png.Encode(&data, out); err != nil {
+		return "", err
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes()), nil
+}
+
+// wanted refuses prompts naming what the account's Taste never includes, so a chat rewrites them.
+func (s services) wanted(ctx context.Context, a store.Account, prompts ...string) error {
+	if s.Taste == nil || s.Taste.Never == nil {
+		return nil
+	}
+	for _, prompt := range prompts {
+		phrase, err := s.Taste.Never(ctx, a.ID, prompt)
+		if err != nil {
+			return err
+		}
+		if phrase != "" {
+			return invalid(fmt.Sprintf("the user's taste never includes %q; rewrite the prompt without it", phrase))
+		}
+	}
+	return nil
 }
 
 // guidesSent is when each conversation's generate replies last carried each prompting guide.
@@ -523,8 +608,15 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if len(args.References) > 0 {
 		settings.References = nil
 	}
-	for _, id := range args.References {
-		settings.References = append(settings.References, store.Reference{ID: id})
+	if len(args.Roles) > len(args.References) {
+		return settings, nil, invalid("give roles one role for each reference")
+	}
+	for i, id := range args.References {
+		ref := store.Reference{ID: id}
+		if i < len(args.Roles) {
+			ref.Role = args.Roles[i]
+		}
+		settings.References = append(settings.References, ref)
 	}
 	// The queue refuses a song for a model whose card takes none.
 	if args.Song != 0 {
@@ -1197,6 +1289,16 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			args.IDs = append(args.IDs, item.ID)
 		}
 		args.Count = cmp.Or(args.Count, 1)
+	}
+	written := []string{args.Add}
+	if args.Prompt != nil {
+		written = append(written, *args.Prompt)
+	}
+	if args.Swap != nil {
+		written = append(written, args.Swap.To)
+	}
+	if err := s.wanted(ctx, a, written...); err != nil {
+		return nil, err
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings, Enhance: args.Enhance}
 	if args.Swap != nil {

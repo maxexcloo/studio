@@ -42,7 +42,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		}
 	}
 
-	var link struct{ URL string }
+	var link struct{ URL, Upload string }
 	call("upload_link", `{}`, &link)
 	page := request(t, f, "GET", strings.TrimPrefix(link.URL, f.url), "", nil, 200)
 	html, _ := io.ReadAll(page.Body)
@@ -67,6 +67,11 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	uploaded := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
 	if len(uploaded.Items) != 1 || uploaded.Items[0].Title != "gum.png" {
 		t.Fatalf("the upload page's file: %+v", uploaded.Items)
+	}
+	var taken struct{ ID int64 }
+	call("upload_link", fmt.Sprintf(`{"upload":%q}`, link.Upload), &taken)
+	if taken.ID != uploaded.Items[0].ID {
+		t.Fatalf("the link's upload is item %d, want %d", taken.ID, uploaded.Items[0].ID)
 	}
 
 	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()

@@ -517,15 +517,32 @@ func (s *service) suggestLoRAs(ctx context.Context, a store.Account, input assis
 		Triggers    []string `json:"triggers,omitempty"`
 	}
 	var listed []candidate
-	for _, adapter := range available.Data[:min(200, len(available.Data))] {
+	for _, adapter := range available.Data {
 		lora := k.Of(adapter.ID)
 		// An edit LoRA suits only a draft that edits its reference.
 		if lora.Role != library.RoleEdit || len(input.ReferenceIDs) > 0 {
-			names = append(names, adapter.ID)
 			triggers := lora.Triggers()
 			listed = append(listed, candidate{Name: adapter.ID, Role: string(lora.Role), Description: menuText(lora.Description, 200),
 				Triggers: triggers[:min(5, len(triggers))]})
 		}
+	}
+	// The writer reads 200 at most: of a larger catalogue, those sharing most words with the prompt.
+	if len(listed) > 200 {
+		words := strings.Fields(strings.ToLower(input.Prompt))
+		shared := func(c candidate) int {
+			text, n := strings.ToLower(c.Name+" "+c.Description+" "+strings.Join(c.Triggers, " ")), 0
+			for _, word := range words {
+				if len(word) > 3 && strings.Contains(text, strings.Trim(word, ".,;:!?")) {
+					n++
+				}
+			}
+			return n
+		}
+		slices.SortStableFunc(listed, func(x, y candidate) int { return shared(y) - shared(x) })
+		listed = listed[:200]
+	}
+	for _, c := range listed {
+		names = append(names, c.Name)
 	}
 	if len(names) == 0 {
 		return assistantDraft{}, nil
