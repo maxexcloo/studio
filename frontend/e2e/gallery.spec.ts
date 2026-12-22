@@ -157,6 +157,8 @@ test("A change of search empties the selection", async ({ page, request }) => {
   await expect(bar).toContainText("2 Selected");
   await searchGallery(page, `${prompt} elsewhere`);
   await expect(bar).toContainText("0 Selected");
+  await bar.getByRole("button", { name: "Exit Selection", exact: true }).click();
+  await expect(bar).toBeHidden();
 });
 
 test("Animate on a selection writes every item's motion in one request, named meanwhile @shared", async ({
