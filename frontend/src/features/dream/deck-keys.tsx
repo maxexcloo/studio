@@ -16,6 +16,9 @@ type Keys = {
   chrome: () => void;
   /** Left out where cards have no details to show. */
   details?: () => void;
+  /** Shows a comparison's side before (-1) or after (1) the one shown. */
+  side: (by: number) => void;
+  zoom: () => void;
 };
 
 /** The deck's keys while its page is showing. */
@@ -34,6 +37,14 @@ export function DeckKeys(props: Keys) {
     ...(upscale ? [{ ...k.upscale, run: () => props.upscale?.() }] : []),
     { ...k.alone, run: () => props.chrome() },
     ...(details ? [{ ...k.details, run: () => props.details?.() }] : []),
+    // Only Dream deals comparisons.
+    ...(review
+      ? []
+      : [
+          { ...k.previous, run: () => props.side(-1) },
+          { ...k.next, run: () => props.side(1) },
+        ]),
+    { ...k.zoom, run: () => props.zoom() },
     { ...k.back, run: () => props.back() },
   ]);
   return null;

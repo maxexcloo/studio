@@ -92,6 +92,9 @@ export const SHORTCUTS = {
     upscale: { keys: RATING_KEYS.upscale, label: "Upscale" },
     alone: { keys: "c", label: "Media Alone" },
     details: { keys: RATING_KEYS.details, label: "Details" },
+    previous: { keys: "ArrowLeft", label: "The Side Before" },
+    next: { keys: "ArrowRight", label: "The Side After" },
+    zoom: { keys: "+ or =", label: "Zoom In" },
     back: { keys: "Escape", label: "Show Controls" },
   },
 } satisfies Record<string, Record<string, Key>>;

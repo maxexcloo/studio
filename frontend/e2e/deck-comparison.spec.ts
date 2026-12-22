@@ -61,6 +61,11 @@ test("A comparison is judged result by result and sent once all are judged @shar
   await open(page, "/dream/comparisons");
   await expect(top).toContainText(side(0));
   await expect(page.getByRole("img", { name: "Comparison", exact: true }).first()).toBeVisible();
+  // The arrows show the side after and the side before.
+  await page.keyboard.press("ArrowRight");
+  await expect(top).toContainText(side(1));
+  await page.keyboard.press("ArrowLeft");
+  await expect(top).toContainText(side(0));
   await button("Pass").click();
   await expect(top).toContainText(side(1));
   await button("Undo").click();
