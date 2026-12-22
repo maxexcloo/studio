@@ -1,7 +1,7 @@
 import { queryClient } from "../../queries/client";
 import { meQuery, useSubmitProblems } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { captureContext } from "./problem-report";
+import { captureContext } from "./problem-context";
 import { currentViewport } from "./problem-viewport";
 
 /** Reports a crash from the crash screen, where the account menu's Report Problem is out of reach. */

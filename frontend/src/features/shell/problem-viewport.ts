@@ -1,5 +1,5 @@
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
-import type { ViewportInfo } from "./problem-report";
+import type { ViewportInfo } from "./problem-context";
 
 /** The window a problem report describes. */
 export const currentViewport = (): ViewportInfo => ({

@@ -16,9 +16,9 @@ import { Popup } from "../../ui/popup";
 import { Facts } from "../../ui/row";
 import { TextArea, TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
+import { captureContext } from "./problem-context";
 import {
   addMarkedProblem,
-  captureContext,
   exitReviewMode,
   markedProblems,
   removeMarkedProblem,
