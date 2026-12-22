@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -98,6 +99,20 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	again := browser()
 	request(t, again, "POST", "/api/sign-in", `{"username":"bea","password":"bea's first one"}`, nil, 401).Body.Close()
 	request(t, again, "POST", "/api/sign-in", `{"username":"bea","password":"bea's second one"}`, nil, 204).Body.Close()
+	// Bea renames the username she signs in with, behind her password.
+	request(t, bea, "PUT", "/api/me/username", `{"current":"wrong horse","username":"beatrice"}`, nil, 401).Body.Close()
+	request(t, bea, "PUT", "/api/me/username", `{"current":"bea's second one","username":"ada"}`, nil, 409).Body.Close()
+	request(t, bea, "PUT", "/api/me/username", `{"current":"bea's second one","username":"Beatrice"}`, nil, 204).Body.Close()
+	me := readJSON[store.Account](t, request(t, bea, "GET", "/api/me", "", nil, 200))
+	if me.Name != "beatrice" {
+		t.Errorf("renamed to %+v", me)
+	}
+	request(t, browser(), "POST", "/api/sign-in", `{"username":"bea","password":"bea's second one"}`, nil, 401).Body.Close()
+	request(t, browser(), "POST", "/api/sign-in", `{"username":"beatrice","password":"bea's second one"}`, nil, 204).Body.Close()
+	// An administrator's rename moves the username she signs in with too.
+	request(t, admin, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", me.ID), `{"name":"Trix"}`, nil, 200).Body.Close()
+	request(t, browser(), "POST", "/api/sign-in", `{"username":"beatrice","password":"bea's second one"}`, nil, 401).Body.Close()
+	request(t, browser(), "POST", "/api/sign-in", `{"username":"trix","password":"bea's second one"}`, nil, 204).Body.Close()
 }
 
 // TestSessionsEndAWeekUnused checks that using a session pushes its end a week out, and that one

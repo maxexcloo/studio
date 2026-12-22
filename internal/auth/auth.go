@@ -28,12 +28,14 @@ type Service struct {
 	adminGroup   string
 	issuer       string
 	// mode is single-user, local or oidc; local means the single-user account.
-	mode     string
-	local    bool
-	secure   bool
-	client   *http.Client
-	oauth    oauth2.Config
-	verifier *oidc.IDTokenVerifier
+	mode  string
+	local bool
+	// passwords lets an administrator with a password sign in beside single sign-on.
+	passwords bool
+	secure    bool
+	client    *http.Client
+	oauth     oauth2.Config
+	verifier  *oidc.IDTokenVerifier
 }
 
 type Session struct {
@@ -44,7 +46,7 @@ type Session struct {
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
 	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
 		secure: strings.HasPrefix(publicURL, "https://")}
-	s.mode = cfg.Mode
+	s.mode, s.passwords = cfg.Mode, cfg.Mode == "oidc" && cfg.PasswordSignIn
 	switch cfg.Mode {
 	case "single-user":
 		_, err := db.Account(ctx, "local", "Studio")
@@ -152,7 +154,7 @@ func (s *Service) Identity(subject string) string {
 	case s.local:
 		return "local " + subject
 	case s.mode == "local":
-		return "user " + subject
+		return passwordIdentity(subject)
 	}
 	return s.issuer + " " + subject
 }

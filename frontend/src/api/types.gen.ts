@@ -593,7 +593,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; "version": string; };
+    response: { "access": StoreAccess; "enabledPlugins": Array<string> | null; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "password": boolean; "role": string; "version": string; };
     transport: "json";
   };
   "GET /api/media": {
@@ -1353,7 +1353,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "mode": string; "setUp": boolean; };
+    response: { "mode": string; "password": boolean; "setUp": boolean; };
     transport: "json";
   };
   "GET /api/stats": {
@@ -2428,6 +2428,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "PUT /api/me/username": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "current": string; "username": string; };
+    response: void;
+    transport: "json";
+  };
   "PUT /api/media/{id}/upscale": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -3102,7 +3110,7 @@ export type StoreAccountJob = { "account": string; "accountId": number; "action"
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "streak": number; "upscales": number; "videos": number; };
 
-export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "role": string; };
+export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "password": boolean; "role": string; };
 
 export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
 

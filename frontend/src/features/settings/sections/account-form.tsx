@@ -112,12 +112,20 @@ export function AccountForm(props: {
           fallback={
             <form id={form} class="space-y-4" onSubmit={submit}>
               <Show when={kind() !== "password"}>
-                <TextField
-                  label="Name"
-                  hideLabel={kind() === "rename"}
-                  value={name()}
-                  onChange={setName}
-                />
+                <div class="space-y-1.5">
+                  <TextField
+                    label={kind() === "rename" && local() ? "Username" : "Name"}
+                    hideLabel={kind() === "rename"}
+                    value={name()}
+                    onChange={setName}
+                  />
+                  <Show when={kind() === "rename" && local()}>
+                    <p class="text-xs text-muted">
+                      Letters, digits, dots, dashes or underscores. {props.dialog.account!.name}{" "}
+                      signs in with it.
+                    </p>
+                  </Show>
+                </div>
               </Show>
               <Show when={kind() === "new"}>
                 <div class="space-y-1.5">

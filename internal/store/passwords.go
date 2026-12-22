@@ -43,6 +43,24 @@ func (s *Store) SetPassword(ctx context.Context, actor, account int64, hash stri
 	})
 }
 
+// ErrUsernameTaken is a username another account signs in with.
+var ErrUsernameTaken = errors.New("That username is taken")
+
+// RenameSignIn changes the identity a password account signs in as, and its name with it.
+func (s *Store) RenameSignIn(ctx context.Context, account int64, identity, name string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE subject=? AND id<>?)", identity, account).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return ErrUsernameTaken
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE accounts SET subject=?,name=? WHERE id=? AND deleted=0", identity, name, account)
+		return err
+	})
+}
+
 // ErrSetUp is a set-up attempted once Studio has an administrator.
 var ErrSetUp = errors.New("Studio already has an administrator")
 

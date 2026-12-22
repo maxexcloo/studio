@@ -395,8 +395,8 @@ func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, usern
 	if err != nil {
 		return err
 	}
-	if cfg.Auth.Mode != "local" {
-		return errors.New("create-admin: auth.mode must be local")
+	if cfg.Auth.Mode != "local" && !(cfg.Auth.Mode == "oidc" && cfg.Auth.PasswordSignIn) {
+		return errors.New("create-admin: auth.mode must be local, or oidc with auth.password-sign-in")
 	}
 	password := os.Getenv("STUDIO_ADMIN_PASSWORD")
 	if password == "" {
@@ -406,11 +406,7 @@ func createAdmin(ctx context.Context, settings *httpapi.Settings, dataDir, usern
 		}
 		password = strings.TrimRight(line, "\r\n")
 	}
-	accounts, err := auth.New(ctx, db, cfg.Auth, cfg.Server.PublicURL)
-	if err != nil {
-		return err
-	}
-	account, err := accounts.CreateAdmin(ctx, username, password)
+	account, err := auth.CreateAdmin(ctx, db, username, password)
 	if err != nil {
 		return err
 	}

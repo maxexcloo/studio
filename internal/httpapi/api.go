@@ -63,6 +63,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sign-in", a.password)
 	mux.HandleFunc("POST /api/sign-in/set-up", a.setUp)
 	mux.HandleFunc("PUT /api/me/password", a.authenticated(a.changePassword))
+	mux.HandleFunc("PUT /api/me/username", a.authenticated(a.changeUsername))
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/me", a.authenticated(a.me))
 	mux.HandleFunc("GET /api/models", a.authenticated(a.models))
@@ -360,9 +361,16 @@ func page[T any](w http.ResponseWriter, items []T, limit int, key func(T) int64)
 }
 
 func (a API) me(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	password, err := a.Auth.HasPassword(r.Context(), session.Account.ID)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
 	plugin.JSON(w, 200, struct {
 		store.Account
 		EnabledPlugins []string `json:"enabledPlugins"`
-		Version        string   `json:"version"`
-	}{session.Account, a.pluginNames, a.Version})
+		// Password says the account signs in with a password, which it can change.
+		Password bool   `json:"password"`
+		Version  string `json:"version"`
+	}{session.Account, a.pluginNames, password, a.Version})
 }

@@ -40,6 +40,9 @@
 #   client-id: studio
 #   # The environment variable holding the client secret, for oidc.
 #   client-secret-env: STUDIO_OIDC_CLIENT_SECRET
+#   # Lets an administrator with a password, made with studio create-admin, sign in at
+#   # /sign-in?password=1 while single sign-on is out, for oidc. (app)
+#   password-sign-in: false
 
 # # The Radiance server that runs local models.
 # radiance:

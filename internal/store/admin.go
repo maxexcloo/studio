@@ -14,6 +14,8 @@ type AdminAccount struct {
 	Role     string  `json:"role"`
 	GroupID  *string `json:"groupId"`
 	Disabled bool    `json:"disabled"`
+	// Password says the account signs in with a password, which an administrator can set.
+	Password bool `json:"password"`
 }
 
 type AdminState struct {
@@ -30,13 +32,13 @@ func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, "SELECT id,name,subject,role,group_id,disabled FROM accounts WHERE deleted=0 ORDER BY id")
+		rows, err := tx.QueryContext(ctx, "SELECT id,name,subject,role,group_id,disabled,coalesce(password_hash,'')<>'' FROM accounts WHERE deleted=0 ORDER BY id")
 		if err != nil {
 			return err
 		}
 		state.Accounts, err = Collect(rows, func(rows *sql.Rows) (AdminAccount, error) {
 			var a AdminAccount
-			err := rows.Scan(&a.ID, &a.Name, &a.Subject, &a.Role, &a.GroupID, &a.Disabled)
+			err := rows.Scan(&a.ID, &a.Name, &a.Subject, &a.Role, &a.GroupID, &a.Disabled, &a.Password)
 			return a, err
 		})
 		if err != nil {
@@ -152,8 +154,8 @@ func (s *Store) EditAdminAccount(ctx context.Context, actor, id int64, p Account
 		if err := requireAdmin(ctx, tx, actor); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, "SELECT id,name,role,group_id,disabled FROM accounts WHERE id=? AND deleted=0", id).
-			Scan(&a.ID, &a.Name, &a.Role, &a.GroupID, &a.Disabled); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT id,name,role,group_id,disabled,coalesce(password_hash,'')<>'' FROM accounts WHERE id=? AND deleted=0", id).
+			Scan(&a.ID, &a.Name, &a.Role, &a.GroupID, &a.Disabled, &a.Password); err != nil {
 			return err
 		}
 		if p.Name != nil {

@@ -85,13 +85,15 @@ function Offline(props: { retry: () => void }) {
 
 function Form() {
   const info = useSignInInfo();
-  const [search] = useSearchParams<{ next?: string; "sign-in"?: string }>();
+  const [search] = useSearchParams<{ next?: string; password?: string; "sign-in"?: string }>();
   const [name, setName] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [confirm, setConfirm] = createSignal("");
   const [error, setError] = createSignal("");
   const [busy, setBusy] = createSignal(false);
-  const local = () => info.data?.mode === "local";
+  // Beside single sign-on, an administrator's password signs in only from `?password=1`.
+  const local = () =>
+    info.data?.mode === "local" || (!!info.data?.password && search.password !== undefined);
   const setUp = () => !!info.data?.setUp;
   const next = () => appPath(search.next);
   // The callback returns to the app's root, so this tab remembers the page it signed in from.

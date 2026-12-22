@@ -75,11 +75,11 @@ func (s *Service) NeedsSetUp(ctx context.Context) (bool, error) {
 	return s.db.NeedsSetUp(ctx)
 }
 
-// CreateAdmin makes local sign-in's first administrator, once.
-func (s *Service) CreateAdmin(ctx context.Context, username, password string) (store.Account, error) {
-	if s.mode != "local" {
-		return store.Account{}, store.ErrSetUp
-	}
+// passwordIdentity is the stored identity of an account that signs in with a password.
+func passwordIdentity(name string) string { return "user " + name }
+
+// CreateAdmin makes the first administrator who signs in with a password, once.
+func CreateAdmin(ctx context.Context, db *store.Store, username, password string) (store.Account, error) {
 	name, err := Username(username)
 	if err != nil {
 		return store.Account{}, err
@@ -88,12 +88,15 @@ func (s *Service) CreateAdmin(ctx context.Context, username, password string) (s
 	if err != nil {
 		return store.Account{}, err
 	}
-	return s.db.SetUp(ctx, s.Identity(name), name, hash)
+	return db.SetUp(ctx, passwordIdentity(name), name, hash)
 }
 
 // SetUp makes local sign-in's first administrator and signs them in.
 func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, password string) error {
-	account, err := s.CreateAdmin(r.Context(), username, password)
+	if s.mode != "local" {
+		return store.ErrSetUp
+	}
+	account, err := CreateAdmin(r.Context(), s.db, username, password)
 	if err == nil {
 		if prev := s.SessionKey(r); prev != "" {
 			_ = s.db.DeleteSession(r.Context(), prev)
@@ -103,20 +106,21 @@ func (s *Service) SetUp(w http.ResponseWriter, r *http.Request, username, passwo
 	return err
 }
 
-// SignInWithPassword signs a local account in. A wrong username or password waits a second.
+// SignInWithPassword signs a local account in or, beside single sign-on, an administrator with a
+// password. A wrong username or password waits a second.
 func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, username, password string) error {
-	if s.mode != "local" {
+	if s.mode != "local" && !s.passwords {
 		return ErrWrongPassword
 	}
 	checking.Lock()
 	name, _ := Username(username)
-	account, hash, err := s.db.PasswordAccount(r.Context(), s.Identity(name))
+	account, hash, err := s.db.PasswordAccount(r.Context(), passwordIdentity(name))
 	switch {
 	case errors.Is(err, sql.ErrNoRows), err == nil && hash == "":
 		_ = bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
 		err = ErrWrongPassword
 	case err == nil:
-		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil || s.passwords && account.Role != store.Administrator {
 			err = ErrWrongPassword
 		}
 	}
@@ -135,18 +139,46 @@ func (s *Service) SignInWithPassword(w http.ResponseWriter, r *http.Request, use
 	return err
 }
 
-// ChangePassword replaces an account's own password, given its current one, and revokes every
-// other session of the account, returning each revoked session's public ID and token hash.
-func (s *Service) ChangePassword(ctx context.Context, account int64, keep, current, next string) (map[string]string, error) {
+// HasPassword reports whether an account signs in with a password.
+func (s *Service) HasPassword(ctx context.Context, account int64) (bool, error) {
+	hash, err := s.db.PasswordHash(ctx, account)
+	return hash != "", err
+}
+
+// confirm checks an account's current password before a change to how it signs in. A wrong one
+// waits a second.
+func (s *Service) confirm(ctx context.Context, account int64, current string) error {
 	hash, err := s.db.PasswordHash(ctx, account)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if hash == "" || bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
 		sleep(ctx, time.Second)
-		return nil, ErrWrongPassword
+		return ErrWrongPassword
 	}
-	if hash, err = Hash(next); err != nil {
+	return nil
+}
+
+// ChangeUsername renames the username an account signs in with, given its current password.
+func (s *Service) ChangeUsername(ctx context.Context, account int64, current, username string) error {
+	if err := s.confirm(ctx, account, current); err != nil {
+		return err
+	}
+	name, err := Username(username)
+	if err != nil {
+		return err
+	}
+	return s.db.RenameSignIn(ctx, account, passwordIdentity(name), name)
+}
+
+// ChangePassword replaces an account's own password, given its current one, and revokes every
+// other session of the account, returning each revoked session's public ID and token hash.
+func (s *Service) ChangePassword(ctx context.Context, account int64, keep, current, next string) (map[string]string, error) {
+	if err := s.confirm(ctx, account, current); err != nil {
+		return nil, err
+	}
+	hash, err := Hash(next)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.db.SetPassword(ctx, account, account, hash); err != nil {

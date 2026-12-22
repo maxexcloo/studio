@@ -44,3 +44,6 @@ func (s *Service) SingleUser() bool { return s.local }
 
 // Mode is how people sign in: single-user, local or oidc.
 func (s *Service) Mode() string { return s.mode }
+
+// Passwords reports whether single sign-on also takes an administrator's password.
+func (s *Service) Passwords() bool { return s.passwords }
