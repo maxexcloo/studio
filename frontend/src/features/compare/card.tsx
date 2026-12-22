@@ -12,7 +12,7 @@ export const comparisonGrid =
 export const comparisonMedia = (c: CompareComparison): StoreMedia[] =>
   (c.variants ?? []).flatMap((v) => v.media ?? []);
 
-/** A comparison's card in a grid: up to three results, its title and how it stands; opens `href`. */
+/** A comparison's card in a grid: up to three results led by the winner, its title and how it stands; opens `href`. */
 export function ComparisonCard(props: { c: CompareComparison; href: string; menu?: JSX.Element }) {
   return (
     <div class="group relative space-y-2">
@@ -22,7 +22,13 @@ export function ComparisonCard(props: { c: CompareComparison; href: string; menu
         class="block w-full space-y-2 rounded-md text-left outline-none focus-visible:status-focused"
       >
         <div class="grid aspect-4/3 grid-flow-col gap-0.5 overflow-hidden rounded-md bg-default">
-          <For each={comparisonMedia(props.c).slice(0, 3)}>
+          <For
+            each={comparisonMedia(props.c)
+              .toSorted(
+                (a, b) => Number(b.id === props.c.winnerId) - Number(a.id === props.c.winnerId),
+              )
+              .slice(0, 3)}
+          >
             {(m) => <img src={thumbUrl(m)} alt="" loading="lazy" class="size-full object-cover" />}
           </For>
         </div>
@@ -36,7 +42,9 @@ export function ComparisonCard(props: { c: CompareComparison; href: string; menu
               ? "Running"
               : props.c.status === "failed"
                 ? "Failed"
-                : ago(props.c.createdAt)}
+                : props.c.winnerId
+                  ? "Winner Picked"
+                  : ago(props.c.createdAt)}
           </p>
         </div>
       </a>
