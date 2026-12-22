@@ -1,14 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import {
-  type IconNode,
-  Keyboard,
-  Layers,
-  LogOut,
-  Palette,
-  Settings,
-  Smartphone,
-  SunMoon,
-} from "lucide";
+import { Keyboard, Layers, LogOut, Palette, Settings, Smartphone, SunMoon } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -18,6 +9,7 @@ import { MODES, PRESETS, theme } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { choice } from "../../ui/menu-items";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
 
@@ -27,38 +19,29 @@ export function AccountMenu(props: { class: string }) {
   const me = useMe();
   const saveTheme = useSaveTheme();
   const deployment = useDeployment();
-  const modes = (): MenuItem[] =>
-    MODES.map((m) => ({
-      label: m.label,
-      icon: <Icon of={m.icon} />,
-      checked: theme.mode === m.value,
-      // Stays open, so several can be tried in turn.
-      keepOpen: true,
-      onSelect: () => saveTheme({ mode: m.value }),
-    }));
-  const presets = (): MenuItem[] =>
-    PRESETS.map((p) => ({
-      label: p.label,
-      icon: (
-        <span
-          class="icon shrink-0 rounded-full border border-border"
-          style={{ background: p.swatch }}
-        />
-      ),
-      checked: theme.preset === p.value,
-      keepOpen: true,
-      onSelect: () => saveTheme({ preset: p.value }),
-    }));
-  // Each opens as a submenu, its row naming the current choice, so the menu stays short.
-  const choices = (label: string, icon: IconNode, rows: MenuItem[]): MenuItem => ({
-    label,
-    icon: <Icon of={icon} />,
-    hint: rows.find((r) => r.checked)?.label,
-    items: rows,
-  });
   const items = (): MenuItem[] => [
-    choices("Colour Scheme", SunMoon, modes()),
-    choices("Theme", Palette, presets()),
+    choice(
+      "Colour Scheme",
+      <Icon of={SunMoon} />,
+      MODES.map((m) => ({ ...m, icon: <Icon of={m.icon} /> })),
+      theme.mode,
+      (mode) => saveTheme({ mode }),
+    ),
+    choice(
+      "Theme",
+      <Icon of={Palette} />,
+      PRESETS.map((p) => ({
+        ...p,
+        icon: (
+          <span
+            class="icon shrink-0 rounded-full border border-border"
+            style={{ background: p.swatch }}
+          />
+        ),
+      })),
+      theme.preset,
+      (preset) => saveTheme({ preset }),
+    ),
     {
       label: "Library",
       icon: <Icon of={Layers} />,

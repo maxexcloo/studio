@@ -7,7 +7,7 @@ import type { MenuItem } from "./menu";
 export const choice = <T>(
   label: string,
   icon: JSX.Element,
-  options: { label: string; value: T; disabled?: boolean; section?: string }[],
+  options: { label: string; value: T; disabled?: boolean; section?: string; icon?: JSX.Element }[],
   current: T,
   set: (value: T) => void,
 ): MenuItem => ({
@@ -17,6 +17,7 @@ export const choice = <T>(
   items: options.map((o) => ({
     section: o.section,
     label: o.label,
+    icon: o.icon,
     checked: o.value === current,
     disabled: o.disabled,
     keepOpen: true,
