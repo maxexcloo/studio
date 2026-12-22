@@ -26,7 +26,9 @@ export function Clip(props: {
 }) {
   const location = useLocation();
   let video!: HTMLVideoElement;
-  const [mounted, setMounted] = createSignal<HTMLVideoElement>();
+  const [mounted, setMounted] = createSignal<HTMLVideoElement | undefined>(undefined, {
+    ownedWrite: true,
+  });
   const [framed, setFramed] = createSignal(false, { ownedWrite: true });
   const [shown, setShown] = createSignal(!document.hidden, { ownedWrite: true });
   const visibility = () => setShown(!document.hidden);
