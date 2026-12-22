@@ -58,6 +58,8 @@ export default function Groups() {
                   icon: <Icon of={Trash2} />,
                   danger: true,
                   divider: true,
+                  // Studio keeps the default group and any group with people in it.
+                  disabled: admin.data?.defaultGroup === g.id || people(g.id) > 0,
                   onSelect: () => setDeleting(g),
                 },
               ]}
@@ -116,14 +118,14 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
     (models.data ?? [])
       .map((m) => modelName(models.data, m.id))
       .toSorted((a, b) => a.localeCompare(b));
-  const save = (e: SubmitEvent) => {
+  const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const id = group.id || group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    change.mutate({
-      op: "group",
-      isNew: !props.group,
-      group: { ...snapshot(group), id },
-    });
+    try {
+      await change.mutate({ op: "group", isNew: !props.group, group: { ...snapshot(group), id } });
+    } catch {
+      return; // The failure shows as a notice; the dialog stays for another try.
+    }
     props.onDone();
   };
   return (
@@ -137,7 +139,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
           <Button variant="tertiary" onClick={() => props.onDone()}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={!group.name.trim()}>
+          <Button type="submit" form={form} disabled={!group.name.trim() || change.isPending}>
             {props.group ? "Save" : "Create Group"}
           </Button>
         </DialogFooter>
