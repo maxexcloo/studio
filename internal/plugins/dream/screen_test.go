@@ -20,7 +20,7 @@ import (
 )
 
 func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it swaps the process's logger to read what was logged.
 	ctx := t.Context()
 	db, a := screenStore(t)
 	var logs bytes.Buffer
