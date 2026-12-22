@@ -21,15 +21,22 @@ function axisOf(variants: Variant[]): Compare {
     return { axis: "prompt", values: distinct(variants.map(field("prompt"))) };
   if (varies(variants, field("size")))
     return { axis: "size", values: distinct(variants.map(field("size"))) };
-  // One LoRA at several strengths; a mix of several stages as seeds.
+  // The LoRAs whose strength changes, each at the strengths it ran at.
   const loras = distinct(variants.flatMap((v) => (v.settings?.loras ?? []).map((l) => l.name)));
   const varied = loras.filter((name) => varies(variants, (v) => strengthOf(v, name)));
-  if (varied.length === 1)
+  if (varied.length) {
+    const on = (v: Variant) => varied.filter((name) => strengthOf(v, name) !== "0");
     return {
       axis: "lora",
-      lora: varied[0],
-      values: distinct(variants.map((v) => strengthOf(v, varied[0]!))),
+      values: [],
+      loras: varied.map((name) => ({
+        name,
+        values: distinct(variants.map((v) => strengthOf(v, name))).filter((s) => s !== "0"),
+      })),
+      without: variants.some((v) => !on(v).length),
+      mix: variants.some((v) => on(v).length > 1),
     };
+  }
   return { axis: "seed", values: distinct(variants.map(field("seed"))) };
 }
 

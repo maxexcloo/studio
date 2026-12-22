@@ -20,7 +20,7 @@ import { editing, useCurrent } from "./submit";
 
 const byStrength = (values: string[]) => [...new Set(values)].sort((a, b) => Number(a) - Number(b));
 
-/** The Compare chip's LoRA axis: one LoRA, or the stack mixed, at several strengths. */
+/** The Compare chip's LoRA axis: several LoRAs, each alone or mixed, at their own strengths. */
 export function LoraAxis(props: {
   c: Compare;
   set: (patch: Partial<Compare>) => void;
@@ -31,15 +31,15 @@ export function LoraAxis(props: {
   const titleOf = useLoraTitle();
   const familyOf = useFamilyName();
   const [q, setQ] = createSignal("");
-  const without = () => props.c.values.includes("0");
-  const chosen = () => props.loras.find((l) => l.name === props.c.lora);
+  const chosen = () => props.c.loras ?? [];
+  const has = (name: string) => chosen().some((l) => l.name === name);
   // Speed LoRAs come with their model, hidden ones stay out of pickers and edit ones suit edits only.
   const offered = createMemo(() =>
     props.loras.filter(
       (l) =>
         !l.hidden &&
         l.role !== "speed" &&
-        (l.role !== "edit" || l.name === props.c.lora || editing(draft(), current())),
+        (l.role !== "edit" || has(l.name) || editing(draft(), current())),
     ),
   );
   // Families A–Z under their headings, liked LoRAs first within each.
@@ -66,12 +66,13 @@ export function LoraAxis(props: {
   });
   const pick = (l: LibraryLora) =>
     props.set({
-      lora: l.name,
-      values: byStrength([...(without() ? ["0"] : []), ...strengthSweep(l.range)]),
+      loras: has(l.name)
+        ? chosen().filter((x) => x.name !== l.name)
+        : [...chosen(), { name: l.name, values: strengthSweep(l.range) }],
     });
   return (
     <>
-      <Show when={draft().loras.filter((l) => l.enabled).length > 1}>
+      <Show when={chosen().length > 1}>
         <SwitchRow
           label="Mix Selected LoRAs"
           hint="Runs every combination of the strengths."
@@ -79,70 +80,80 @@ export function LoraAxis(props: {
           onChange={(mix) => props.set({ mix })}
         />
       </Show>
-      <Labelled label="Strengths">
-        <Strengths values={props.c.values} onChange={(values) => props.set({ values })} />
-        <Show when={!props.c.mix && chosen()?.range}>
-          {(r) => (
-            <p class="text-xs text-muted">
-              Suggested {r()[0]} to {r()[1]}
-            </p>
-          )}
-        </Show>
-      </Labelled>
+      <For each={chosen()} keyed={(l) => l.name}>
+        {(l) => (
+          <Labelled label={titleOf(l().name)}>
+            <Strengths
+              label={`${titleOf(l().name)} Strengths`}
+              values={l().values}
+              onChange={(values) =>
+                props.set({
+                  loras: chosen().map((x) => (x.name === l().name ? { ...x, values } : x)),
+                })
+              }
+            />
+            <Show when={props.loras.find((x) => x.name === l().name)?.range}>
+              {(r) => (
+                <p class="text-xs text-muted">
+                  Suggested {r()[0]} to {r()[1]}
+                </p>
+              )}
+            </Show>
+          </Labelled>
+        )}
+      </For>
       <SwitchRow
         label="Include Without"
-        hint="Adds a run with the LoRA off."
-        checked={without()}
-        onChange={(on) =>
-          props.set({
-            values: on ? ["0", ...props.c.values] : props.c.values.filter((v) => v !== "0"),
-          })
-        }
+        hint="Adds a run with them off."
+        checked={!!props.c.without}
+        onChange={(without) => props.set({ without })}
       />
-      <Show when={!props.c.mix}>
-        <Labelled label="LoRA">
-          <SearchField label="Search LoRAs" value={q()} onChange={setQ} />
-          <ul aria-label="LoRA Choices" class="-mx-3 space-y-0.5">
-            <For
-              each={list()}
-              keyed={(x) => x.lora.name}
-              fallback={
-                <li>
-                  <Show
-                    when={!props.loading}
-                    fallback={<LoadingState label="Loading LoRAs" compact />}
-                  >
-                    <Empty compact>
-                      {q().trim() ? "No LoRAs match." : "No LoRAs fit this model."}
-                    </Empty>
-                  </Show>
-                </li>
-              }
-            >
-              {(x) => (
-                <>
-                  <Show when={x().section}>
-                    <li class="px-3 pt-2 pb-1 text-xs text-muted">{x().section}</li>
-                  </Show>
-                  <LoraChoice
-                    lora={x().lora}
-                    title={titleOf(x().lora.name)}
-                    detail={loraLine(x().lora)}
-                    on={x().lora.name === props.c.lora}
-                    onClick={() => pick(x().lora)}
-                  />
-                </>
-              )}
-            </For>
-          </ul>
-        </Labelled>
-      </Show>
+      <Labelled label="LoRAs">
+        <SearchField label="Search LoRAs" value={q()} onChange={setQ} />
+        <ul aria-label="LoRA Choices" class="-mx-3 space-y-0.5">
+          <For
+            each={list()}
+            keyed={(x) => x.lora.name}
+            fallback={
+              <li>
+                <Show
+                  when={!props.loading}
+                  fallback={<LoadingState label="Loading LoRAs" compact />}
+                >
+                  <Empty compact>
+                    {q().trim() ? "No LoRAs match." : "No LoRAs fit this model."}
+                  </Empty>
+                </Show>
+              </li>
+            }
+          >
+            {(x) => (
+              <>
+                <Show when={x().section}>
+                  <li class="px-3 pt-2 pb-1 text-xs text-muted">{x().section}</li>
+                </Show>
+                <LoraChoice
+                  lora={x().lora}
+                  title={titleOf(x().lora.name)}
+                  detail={loraLine(x().lora)}
+                  on={has(x().lora.name)}
+                  onClick={() => pick(x().lora)}
+                />
+              </>
+            )}
+          </For>
+        </ul>
+      </Labelled>
     </>
   );
 }
 
 /** The strengths as chips, each removable, and a field that adds one. */
-function Strengths(props: { values: string[]; onChange: (values: string[]) => void }) {
+function Strengths(props: {
+  label: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+}) {
   const [text, setText] = createSignal("");
   const typed = () => {
     const n = Number(text().trim().replace(",", "."));
@@ -155,8 +166,8 @@ function Strengths(props: { values: string[]; onChange: (values: string[]) => vo
     setText("");
   };
   return (
-    <div role="group" aria-label="Strengths" class="flex flex-wrap items-center gap-2">
-      <For each={props.values.filter((v) => v !== "0")}>
+    <div role="group" aria-label={props.label} class="flex flex-wrap items-center gap-2">
+      <For each={props.values}>
         {(v) => (
           <Chip
             removeLabel={`Remove ${v}`}

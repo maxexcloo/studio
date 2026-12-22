@@ -44,9 +44,15 @@ export function CompareChip() {
       model: () => ({ axis, values: [current()!.id] }),
       seed: () => ({ axis, values: seeds(4) }),
       lora: () => {
-        const lora = draft().loras.find((l) => l.enabled)?.name;
-        const range = loras.data?.find((l) => l.name === lora)?.range;
-        return { axis, lora, values: strengthSweep(range) };
+        const enabled = draft().loras.filter((l) => l.enabled);
+        return {
+          axis,
+          values: [],
+          loras: enabled.map((l) => ({
+            name: l.name,
+            values: strengthSweep(loras.data?.find((x) => x.name === l.name)?.range),
+          })),
+        };
       },
       prompt: () => ({ axis, values: draft().prompt ? [draft().prompt] : [] }),
       size: () => ({ axis, values: [] }),
@@ -60,7 +66,7 @@ export function CompareChip() {
       panel
       icon={<Icon of={Columns2} />}
       active={!!c()}
-      text={c() ? `Compare · ${variantCount(c()!, draft())}` : "Compare"}
+      text={c() ? `Compare · ${variantCount(c()!)}` : "Compare"}
     >
       {() => (
         <div class="space-y-3">
@@ -137,11 +143,11 @@ export function CompareChip() {
           </Show>
           <Show when={c()}>
             <p class="text-xs text-muted">
-              {c()!.axis === "lora" && !c()!.mix && !c()!.lora
+              {c()!.axis === "lora" && !c()!.loras?.length
                 ? "Choose a LoRA to compare."
-                : variantCount(c()!, draft()) < 2
+                : variantCount(c()!) < 2
                   ? "Pick at least two to compare."
-                  : `${variantCount(c()!, draft())} runs open side by side in Compare.`}
+                  : `${variantCount(c()!)} runs open side by side in Compare.`}
             </p>
           </Show>
         </div>
