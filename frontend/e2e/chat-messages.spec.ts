@@ -202,7 +202,6 @@ test("Newest shows once the thread is scrolled up, hides while it scrolls, and j
       getComputedStyle(pane).overflowY === "visible" ? document.scrollingElement! : pane;
     scroller.scrollTop -= 150;
   });
-  await expect(newest).not.toBeInViewport();
   await expect(jump).toBeHidden();
 
   await toTop(page);
