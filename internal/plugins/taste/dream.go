@@ -11,15 +11,19 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Liked is one of an account's best-liked prompts, with the caption and tags of its result.
+// Liked is one of an account's best-liked prompts, with its best result: its media ID, caption and
+// tags.
 type Liked struct {
+	ID              int64
 	Prompt, Caption string
 	Tags            []string
 }
 
 // Inspiration lists the account's best-liked prompts for an area, steered by its preferences:
-// none while the area's taste is off, and none naming a word or tag disliked as never. Likes and
-// Dislikes text is for text writers (SteeringFor), never added to these prompts.
+// none while the area's taste is off, and none naming a word or tag disliked as never. What the
+// person made themselves comes before what Dream made for them, so Dream builds on their work
+// rather than its own, and a prompt weighs as its best result however many results share it. Likes
+// and Dislikes text is for text writers (SteeringFor), never added to these prompts.
 func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
@@ -36,20 +40,41 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 	steer(samples, p)
 	never, _ := p.Dislikes.split()
 	phrases := never.phrases()
-	weight := map[string]float64{}
-	var liked []Liked
+	// A prompt ranks by its best result, and is left out once its dislikes outweigh its likes.
+	best, total := map[string]sample{}, map[string]float64{}
+	var order []string
 	for _, item := range samples {
-		if prompt := strings.TrimSpace(item.prompt); prompt != "" {
-			if _, found := weight[prompt]; !found {
-				liked = append(liked, Liked{Prompt: prompt, Caption: strings.TrimSpace(item.caption), Tags: item.tagList})
-			}
-			weight[prompt] += item.weight
+		prompt := strings.TrimSpace(item.prompt)
+		if prompt == "" {
+			continue
 		}
+		held, found := best[prompt]
+		if !found {
+			order = append(order, prompt)
+		}
+		if !found || item.weight > held.weight {
+			best[prompt] = item
+		}
+		total[prompt] += item.weight
 	}
-	liked = slices.DeleteFunc(liked, func(l Liked) bool {
-		return weight[l.Prompt] <= 0 || slices.ContainsFunc(phrases, func(e string) bool { return Mentions(l.Prompt, e) })
+	order = slices.DeleteFunc(order, func(prompt string) bool {
+		return total[prompt] <= 0 || slices.ContainsFunc(phrases, func(e string) bool { return Mentions(prompt, e) })
 	})
-	slices.SortStableFunc(liked, func(a, b Liked) int { return cmp.Compare(weight[b.Prompt], weight[a.Prompt]) })
+	slices.SortStableFunc(order, func(a, b string) int {
+		x, y := best[a], best[b]
+		if own := x.origin != "dream"; own != (y.origin != "dream") {
+			if own {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(y.weight, x.weight)
+	})
+	liked := make([]Liked, len(order))
+	for i, prompt := range order {
+		item := best[prompt]
+		liked[i] = Liked{ID: item.id, Prompt: prompt, Caption: strings.TrimSpace(item.caption), Tags: item.tagList}
+	}
 	return liked, nil
 }
 

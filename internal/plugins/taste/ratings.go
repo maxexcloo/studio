@@ -42,7 +42,7 @@ func scanSample(rows *sql.Rows) (sample, error) {
 	var width, height float64
 	var loras, tags string
 	if err := rows.Scan(&item.id, &item.prompt, &item.title, &item.model, &at, &item.weight, &item.kind, &item.path,
-		&width, &height, &loras, &item.caption, &tags); err != nil {
+		&width, &height, &loras, &item.caption, &tags, &item.origin); err != nil {
 		return item, err
 	}
 	item.setTags(tags)
@@ -97,7 +97,7 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 			  UNION ALL
 			  SELECT id,at,weight,?5*row_number() OVER (ORDER BY at DESC,id DESC)+0.5 FROM older)
 			SELECT m.id,m.prompt,m.title,m.model,p.at,p.weight,m.kind,m.path,m.width,m.height,
-			       (SELECT json_group_array(name) FROM media_loras WHERE media_id=m.id),m.caption,m.tags
+			       (SELECT json_group_array(name) FROM media_loras WHERE media_id=m.id),m.caption,m.tags,m.origin
 			  FROM picked p JOIN media m ON m.id=p.id ORDER BY p.turn`,
 			account, read.recent, time.Now().Add(-ratedWithin).UnixMilli(), read.older, olderAfter)
 		if err != nil {

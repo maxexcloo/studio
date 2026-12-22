@@ -97,6 +97,7 @@ type sample struct {
 	id                         int64
 	prompt, title, model, tags string
 	kind, path, shape, caption string
+	origin                     string
 	resolution                 string
 	tagList, loras             []string
 	weight                     float64
