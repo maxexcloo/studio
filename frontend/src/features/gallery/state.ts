@@ -35,7 +35,7 @@ export type Choices = Record<Facet, string[]> & {
   comparison: "" | "compared" | "standalone";
   originals: boolean;
   length: Length;
-  /** Columns across the grid: [phone, desktop]. */
+  /** Columns across the grid, each device's own. */
   columns: Columns;
   /** How the Runs view orders its cards. */
   runSort: keyof typeof RUN_SORTS;
@@ -58,7 +58,7 @@ const fresh = (): Choices => ({
   comparison: "",
   originals: false,
   length: "any",
-  columns: [2, 5],
+  columns: [2],
   runSort: "newest",
   similar: "similar",
   model: [],

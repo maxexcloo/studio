@@ -69,6 +69,17 @@ test("A phone's tiles are even squares edge to edge, and a desktop's keep their 
   for (const b of boxes) expect(Math.abs(b.width - b.height)).toBeLessThanOrEqual(1);
 });
 
+test("A video's tile shows its length, alone on a phone", async ({ page, request }) => {
+  const prompt = unique("A timed clip");
+  const clip = { kind: "video", model: "fixture-video" };
+  const [made] = (await generate(request, { prompt }, "done", clip)).results;
+  await open(page, "/videos");
+  await searchFor(page, prompt, 1);
+  await expect(
+    tile(page, made!).getByText(isPhone(page) ? /^\d+:\d\d$/ : /^\d+:\d\d · /),
+  ).toBeVisible();
+});
+
 test("A result arriving above leaves the tiles in view where they are", async ({
   page,
   request,
