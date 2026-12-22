@@ -149,11 +149,12 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
 
   await chooseView(page, "Chats");
   // The chat folds into its newest result, which deals the chat out.
-  await searchGallery(page, second);
+  const search = await searchGallery(page, second);
   await expect(tiles).toHaveCount(1);
   await expect(tiles.getByLabel("2 Items", { exact: true })).toBeVisible();
   await tiles.click();
   await expect(page.getByRole("button", { name: `Chat: ${title}`, exact: true })).toBeVisible();
+  await search.fill("");
   await expect(tiles).toHaveCount(2);
 });
 
