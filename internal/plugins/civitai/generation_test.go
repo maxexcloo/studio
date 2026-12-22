@@ -19,6 +19,11 @@ func TestReadGenerationTakesWhatEachToolWrites(t *testing.T) {
 	if file.Tool != "ComfyUI" || file.Scheduler != "Karras" || !reflect.DeepEqual(file.Resources, []resource{{Hash: "43C97C9EBF", Name: "ink", Type: "lora", Weight: 0.8}}) {
 		t.Fatalf("file: %+v", file)
 	}
+	for raw, want := range map[string]float64{`{"duration":6}`: 6, `{"meta":{"frames":"48","fps":16}}`: 3, `{"prompt":"a fox"}`: 0} {
+		if got := clipSeconds("video", []byte(raw)); got != want {
+			t.Fatalf("%s runs %v s, want %v", raw, got, want)
+		}
+	}
 	for _, raw := range []string{`null`, `{}`, `{"width":512}`, ``} {
 		if g := readGeneration([]byte(raw), nil); g != nil {
 			t.Fatalf("%q lists no settings: %+v", raw, g)

@@ -32,6 +32,8 @@ type item struct {
 	Tags       []mediaTag  `json:"tags,omitempty"`
 	BaseModel  string      `json:"baseModel,omitempty"`
 	Stats      *mediaStats `json:"stats,omitempty"`
+	// Duration is a video's length in seconds, where its post says how it was made.
+	Duration float64 `json:"duration,omitempty"`
 	// MediaID is the account's own copy, once imported.
 	MediaID int64 `json:"mediaId,omitempty"`
 }
@@ -350,7 +352,7 @@ func (s *service) readItems(records []json.RawMessage, only string, levels int) 
 		items = append(items, item{ID: raw.ID, URL: link.String(), Thumbnail: thumbnail(link.String()), Kind: kind, Width: raw.Width,
 			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Generation: readGeneration(raw.Meta, raw.Versions), CreatedAt: raw.CreatedAt,
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID), Tags: tags,
-			BaseModel: raw.BaseModel, Stats: raw.Stats})
+			BaseModel: raw.BaseModel, Stats: raw.Stats, Duration: clipSeconds(kind, raw.Meta)})
 	}
 	return items
 }
