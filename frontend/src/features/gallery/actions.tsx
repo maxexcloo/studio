@@ -217,7 +217,7 @@ export function useItemActions(options: Options = {}) {
 
   /** The context menu's rows: every action, with Discover's options in its place. */
   const context = (m: StoreMedia): MenuItem[] =>
-    all(m).flatMap((a): MenuItem[] => (a.id === "discover" ? menus.discover(m) : [a]));
+    all(m).flatMap((a): MenuItem[] => (a.id === "discover" ? menus.discover(m, false) : [a]));
 
   return {
     menus,

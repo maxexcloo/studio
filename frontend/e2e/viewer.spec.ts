@@ -104,6 +104,17 @@ test("Chat About This starts a chat draft that names the image", async ({ page, 
   );
 });
 
+test("Discover adds More Like This Run, which a tile's menu leaves out", async ({
+  page,
+  request,
+}) => {
+  await viewNew(page, request);
+  await viewerAction(page, "Discover");
+  await expect(
+    page.getByRole("menuitem", { name: "More Like This Run", exact: true }),
+  ).toBeVisible();
+});
+
 test("Edit's Model is remembered across items", async ({ page, request, browserName }) => {
   // The composer behind the viewer has an Edit of its own, so the bar's is found by its menu.
   const edit = page.locator('[data-menu="edit"]');
