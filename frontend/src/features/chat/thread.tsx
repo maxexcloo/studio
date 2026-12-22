@@ -42,7 +42,7 @@ export function Thread(props: { id: string }) {
   const navigate = useNavigate();
   const results = useChatResults(() => props.id);
   const [failure, setFailure] = createSignal<Failure>();
-  // Scrolled up from the newest message, which then shows Scroll to Newest.
+  // Scrolled up from the newest message, which then shows Newest.
   const [away, setAway] = createSignal(false, { ownedWrite: true });
   let pane!: HTMLDivElement,
     header!: HTMLDivElement,
