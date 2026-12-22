@@ -175,6 +175,8 @@ test.describe(() => {
     ).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 2/ })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
+    // A job of its own sits under a heading too, saying who asked for it.
+    await expect(queue.getByRole("heading", { name: "Composer", exact: true })).toBeVisible();
   });
   test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {
     const job = (id: number, origin: string) => ({

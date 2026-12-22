@@ -220,6 +220,10 @@ export const origin = (job: StoreJob) =>
     ? ""
     : [originName(job.origin), job.originDetail].filter(Boolean).join(" · ");
 
+/** The heading a job of its own sits under: who asked for it, as the run order tells them apart. */
+export const heading = (job: StoreJob) =>
+  job.origin === "composer" && job.originRef ? "Iterate" : originName(job.origin);
+
 /**
  * What a run is: who asked, or for the composer's what it makes, then a comparison, its action and
  * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images").

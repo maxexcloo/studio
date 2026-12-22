@@ -44,7 +44,6 @@ import { Grip, type Drag } from "./drag";
 import {
   failure,
   jobTitle,
-  origin,
   outOfMemory,
   runJobTitle,
   runState,
@@ -161,7 +160,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       queued() && held() && "Paused",
       queued() && typical() && `Usually ${elapsed(typical()!)}`,
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      !props.run && origin(job()),
+      // A job of its own sits under its origin's heading.
+      !props.run && job().originDetail,
     ]
       .filter(Boolean)
       .join(" · ");
