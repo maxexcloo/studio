@@ -79,6 +79,7 @@ export default function Mcp() {
 function NewToken(props: { open: boolean; onDone: () => void }) {
   const create = useNewToken();
   const [label, setLabel] = createSignal("");
+  const [shown, setShown] = createSignal(false);
   const form = createUniqueId();
   return (
     <Modal
@@ -125,7 +126,12 @@ function NewToken(props: { open: boolean; onDone: () => void }) {
             <>
               <p class="text-sm text-muted">Copy it now. It won't be shown again.</p>
               <div class="flex items-center gap-2 rounded-md bg-default px-3 py-2">
-                <code class="min-w-0 flex-1 truncate text-sm">{t().token}</code>
+                <code class="min-w-0 flex-1 truncate text-sm">
+                  {shown() ? t().token : "•".repeat(24)}
+                </code>
+                <Button size="sm" variant="ghost" onClick={() => setShown((on) => !on)}>
+                  {shown() ? "Hide" : "Show"}
+                </Button>
                 <CopyButton text={t().token} />
               </div>
             </>
