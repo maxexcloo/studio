@@ -3,9 +3,9 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { StoreJob, StudioRequest } from "../api/types.gen";
+import type { QueueRetryOutcome, StoreJob, StudioRequest } from "../api/types.gen";
 import { cancelMutation, keys, queries, submitMutation, type Preview } from "../data/core";
-import { queryClient, useRollback } from "./client";
+import { queryClient, reportError, useRollback } from "./client";
 
 /** The queue's jobs, or what select takes from them, so a reader of a few jobs settles only those. */
 export const useQueueJobs = <T = StoreJob[]>(
@@ -103,7 +103,14 @@ export const useRetry = write((id: number) =>
 export const useRunLocally = write((id: number) =>
   api.request("POST /api/jobs/{id}/local", { params: { id: String(id) } }),
 );
-export const useRetryFailed = write(() => api.request("POST /api/queue/retry-failed"));
+/** A job Studio refused to retry stays failed, so its reason shows. */
+const refusals = (outcomes: QueueRetryOutcome[] | null) => {
+  const refused = outcomes?.find((o) => o.error);
+  if (refused) reportError(refused.error);
+};
+export const useRetryFailed = write(() =>
+  api.request("POST /api/queue/retry-failed").then(refusals),
+);
 export const useClearFailed = write(() => api.request("DELETE /api/queue/failed"));
 export const useStopAll = write(() => api.request("POST /api/queue/cancel"));
 export const usePauseQueue = write((paused: boolean) =>
@@ -132,10 +139,13 @@ const group = (
   route:
     | "POST /api/queue/groups/{group}/cancel"
     | "POST /api/queue/groups/{group}/cancel-waiting"
-    | "POST /api/queue/groups/{group}/retry-failed"
     | "DELETE /api/queue/groups/{group}/failed",
 ) => write((id: number) => api.request(route, { params: { group: String(id) } }));
 export const useGroupStop = group("POST /api/queue/groups/{group}/cancel");
 export const useGroupCancelWaiting = group("POST /api/queue/groups/{group}/cancel-waiting");
-export const useGroupRetryFailed = group("POST /api/queue/groups/{group}/retry-failed");
+export const useGroupRetryFailed = write((id: number) =>
+  api
+    .request("POST /api/queue/groups/{group}/retry-failed", { params: { group: String(id) } })
+    .then(refusals),
+);
 export const useGroupClearFailed = group("DELETE /api/queue/groups/{group}/failed");

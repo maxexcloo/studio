@@ -1,4 +1,4 @@
-import { MessageSquare, Pencil } from "lucide";
+import { Columns2, MessageSquare, Pencil, Plug } from "lucide";
 // The Runs view: a card per run, those from one chat, MCP conversation, Dream project or comparison under its heading.
 import { createMemo, For, Show } from "solid-js";
 
@@ -7,6 +7,7 @@ import type { StoreGallerySet } from "../../api/types.gen";
 import { ago, count } from "../../lib/format";
 import { modelName, useModels } from "../../queries/models";
 import { useRenameRun, useRuns } from "../../queries/runs";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
@@ -44,29 +45,36 @@ function fold(runs: StoreGallerySet[]): Fold[] {
 
 const grid = "grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]";
 
+/** Each thread's icon and what its link opens; an MCP conversation has no page in Studio. */
+const THREADS: Record<string, { icon: typeof MessageSquare; open?: string; path?: string }> = {
+  chat: { icon: MessageSquare, open: "Open Chat", path: "/chat/" },
+  compare: { icon: Columns2, open: "Open Comparison", path: "/compare/" },
+  dream: { icon: TABS.dream.icon, open: "Open Project", path: "/library/projects?project=" },
+  mcp: { icon: Plug },
+};
+
 function Heading(props: { run: StoreGallerySet; count: number }) {
-  const href = () => {
-    const { origin, originRef: ref } = props.run;
-    return origin === "compare"
-      ? `/compare/${ref}`
-      : origin === "dream"
-        ? `/library/projects?project=${ref}`
-        : `/chat/${ref}`;
-  };
+  const me = useMe();
+  const thread = () => THREADS[props.run.origin]!;
   return (
     <div class="flex items-center justify-between gap-2 pt-2">
       <h2 class="flex min-w-0 items-center gap-2 text-sm font-semibold">
-        <Icon of={MessageSquare} class="shrink-0" />
+        <Icon of={thread().icon} class="shrink-0" />
         <span class="truncate">
           {originName(props.run.origin)}
           {props.run.originDetail ? ` · ${props.run.originDetail}` : ""}
         </span>
       </h2>
       <span class="flex shrink-0 items-center gap-3 text-sm text-muted">
-        <a href={href()} class="rounded-sm underline outline-none focus-visible:status-focused">
-          Open
-        </a>
-        {count(props.count, "Run")}
+        <Show when={thread().path && hasPlugin(me, props.run.origin)}>
+          <a
+            href={thread().path! + props.run.originRef}
+            class="rounded-sm whitespace-nowrap underline outline-none focus-visible:status-focused"
+          >
+            {thread().open}
+          </a>
+        </Show>
+        <span class="whitespace-nowrap">{count(props.count, "Run")}</span>
       </span>
     </div>
   );

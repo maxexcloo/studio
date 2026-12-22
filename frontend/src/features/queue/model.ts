@@ -56,7 +56,8 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 
 // Every job each run has shown, as last seen, so a run keeps "N of M Done", its numbering and
 // whether it compares models after its finished jobs leave the list. A failure that leaves was
-// cleared or retried, not finished, so it stops counting.
+// cleared or retried, not finished, so it stops counting. Jobs that finished before this tab
+// loaded count from the queue state's `done`.
 const seen = new Map<number, Map<number, StoreJob>>();
 // Each running job's latest progress marks while in view, from which its pace comes.
 const marks = new Map<number, { at: number; progress: number }[]>();
@@ -73,7 +74,7 @@ export type Entry = {
   comparison: boolean;
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
-export function entries(jobs: StoreJob[]): Entry[] {
+export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry[] {
   const list = runs(jobs);
   for (const run of list) {
     const shown = seen.get(run[0].groupId) ?? new Map<number, StoreJob>();
@@ -89,14 +90,15 @@ export function entries(jobs: StoreJob[]): Entry[] {
   for (const id of marks.keys()) if (!ids.has(id)) marks.delete(id);
   return list.map((run) => {
     const group = run[0].groupId,
-      shown = seen.get(group)!;
+      shown = seen.get(group)!,
+      total = Math.max(shown.size, run.length + (done?.[group] ?? 0));
     return {
       id: String(group),
       group,
       dream: isDream(run[0]),
       jobs: run,
-      done: shown.size - run.length,
-      total: shown.size,
+      done: total - run.length,
+      total,
       ids: [...shown.keys()].sort((a, b) => a - b),
       comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
     };
@@ -204,7 +206,9 @@ export function runTitle(e: Entry) {
 
 /** What tells a run's job from the others: its model in a comparison, else its place ("Clip 2"). */
 export const runJobTitle = (e: Entry, job: StoreJob, model: string) =>
-  e.comparison ? model : `${job.kind === "video" ? "Clip" : "Image"} ${e.ids.indexOf(job.id) + 1}`;
+  e.comparison
+    ? model
+    : `${job.kind === "video" ? "Clip" : "Image"} ${e.total - e.ids.length + e.ids.indexOf(job.id) + 1}`;
 
 /** One state for a running job: loading its model, starting, or its step and any time left. */
 export function runState(progress: number, steps: number, left?: string, loading = false) {

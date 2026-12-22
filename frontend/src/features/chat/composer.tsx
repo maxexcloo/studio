@@ -18,6 +18,7 @@ import {
 import { usePreferences, useSavePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { focus } from "../../ui/overlay";
 import { TextArea } from "../../ui/text-field";
 import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
@@ -166,6 +167,14 @@ export function Composer(props: {
       if (ready) void send();
     },
   );
+  // With a mouse, the box takes focus as a chat or a new chat opens.
+  let box: HTMLTextAreaElement | undefined;
+  createEffect(
+    () => props.id,
+    () => {
+      if (!touch.matches) focus(box);
+    },
+  );
   const keyDown = (e: KeyboardEvent) => {
     // From an empty box, Escape stops the reply and ↑ edits the last message sent.
     if (!text() && !e.isComposing && props.conversation) {
@@ -213,6 +222,7 @@ export function Composer(props: {
           value={text()}
           onChange={type}
           onKeyDown={keyDown}
+          ref={(el) => (box = el)}
           rows={1}
           placeholder={(fresh() && handover()?.placeholder) || "Message Studio"}
           enterkeyhint={desktop() ? "send" : "enter"}

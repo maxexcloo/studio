@@ -26,6 +26,7 @@ test("Chat's keys search, start a chat and copy the last reply from the message 
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeFocused();
   await page.keyboard.press("ControlOrMeta+Shift+O");
   await expect(page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
+  await expect(messageBox(page)).toBeFocused();
 });
 
 test("Up in an empty message box edits the last message, and Escape stops a reply @shared", async ({

@@ -265,9 +265,11 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         <Show when={live()}>
           <Progress value={Math.round(job().progress)} label="Progress" />
           <p class="text-xs text-muted tabular-nums">
-            {job().progress <= 0 && job().waiting
-              ? job().waiting
-              : runState(job().progress, steps(), timeLeft(job(), now()), loading())}
+            {job().status === "cancelling"
+              ? "Stopping"
+              : job().progress <= 0 && job().waiting
+                ? job().waiting
+                : runState(job().progress, steps(), timeLeft(job(), now()), loading())}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">
