@@ -183,6 +183,9 @@ function Expanded(props: PanelProps) {
     </Show>
   );
 
+  // A desktop's foot row, where it holds the output switch; Iterate has none, so its chips and actions share one wrapping row.
+  const split = () => desktop() && !iterating();
+
   return (
     <div
       ref={el}
@@ -215,17 +218,23 @@ function Expanded(props: PanelProps) {
       </Show>
       <ReferenceStrip />
       {/* The foot row never wraps: the output switch at its left, the actions at its right. The chips take a row above it, or sit between the two where the composer is wide enough, the model's name cutting short first. */}
-      <div class={["flex flex-wrap items-center", desktop() ? "gap-1.5" : "gap-1"]}>
+      <div
+        class={[
+          "flex flex-wrap items-center",
+          desktop() ? "gap-1.5" : "gap-1",
+          { "@min-[52rem]:flex-nowrap": split() },
+        ]}
+      >
         <Show when={desktop()}>{output()}</Show>
         <div
           role="group"
           aria-label="Generation Inputs"
           class={[
             "flex min-w-0 flex-wrap items-center",
-            desktop()
-              ? "order-first basis-full gap-1.5 @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
-              : "gap-1",
-            { "flex-1": iterating() && !desktop() },
+            desktop() ? "gap-1.5" : "gap-1",
+            split()
+              ? "order-first basis-full @min-[52rem]:order-none @min-[52rem]:basis-auto @min-[52rem]:flex-nowrap"
+              : { "flex-1": iterating() },
           ]}
         >
           <CompactChips value={desktop}>
@@ -235,7 +244,7 @@ function Expanded(props: PanelProps) {
                 <WriterChip />
               </div>
             </Show>
-            <ModelChip shrink={desktop()} />
+            <ModelChip shrink={split()} />
             <NextFrame when={props.flush}>
               <ReferencesChip />
               <MaskChip />
@@ -276,7 +285,7 @@ function Expanded(props: PanelProps) {
           aria-label="Generation Actions"
           class={[
             "ml-auto flex shrink-0 items-center gap-1",
-            desktop() ? "grow" : "min-h-11 w-full flex-wrap",
+            desktop() ? !iterating() && "grow" : "min-h-11 w-full flex-wrap",
           ]}
         >
           <NextFrame when={props.flush}>
