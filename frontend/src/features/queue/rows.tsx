@@ -134,6 +134,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const reason = () => queued() && (job().waiting || (loading() && "Loading Model"));
   const meta = () =>
     [
+      job().status === "cancelling" && "Stopping",
       // A run names its model in its heading, unless it compares models; a reason to wait takes the
       // model's place, so a phone shows it whole.
       (!props.run || props.run.comparison) && !reason() && name(),
@@ -263,11 +264,17 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       />
       <div class="space-y-1.5 pb-2 pl-13 empty:hidden">
         <Show when={live()}>
-          <Progress value={Math.round(job().progress)} label="Progress" />
+          <Progress
+            value={Math.round(job().progress)}
+            label="Progress"
+            class={job().status === "cancelling" ? "opacity-50" : undefined}
+          />
           <p class="text-xs text-muted tabular-nums">
-            {job().progress <= 0 && job().waiting
-              ? job().waiting
-              : runState(job().progress, steps(), timeLeft(job(), now()), loading())}
+            {job().status === "cancelling"
+              ? "Waiting for the generator to confirm."
+              : job().progress <= 0 && job().waiting
+                ? job().waiting
+                : runState(job().progress, steps(), timeLeft(job(), now()), loading())}
           </p>
           <Show when={Object.keys(previews()).length > 1}>
             <div class="flex gap-1.5">

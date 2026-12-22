@@ -90,6 +90,12 @@ test("a retried failure leaves its run's count, and a finished job stays in it",
   expect([run!.done, run!.total]).toEqual([1, 2]);
 });
 
+test("a run counts the jobs that finished before the queue loaded", () => {
+  const [run] = entries([job(203, 200, "running")], { 200: 2 });
+  expect([run!.done, run!.total]).toEqual([2, 3]);
+  expect(runJobTitle(run!, run!.jobs[0]!, "a")).toBe("Image 3");
+});
+
 test("jobs sent one after another are numbered in the order they run", () => {
   const sent = [
     job(9, 90, "queued", { queuePosition: 0 }),

@@ -13,6 +13,7 @@ import {
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
+import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -72,7 +73,7 @@ export default function QueuePanel(props: { close: () => void }) {
       }),
   };
   const move = useMove();
-  const base = createMemo(() => (ready() ? entries(jobs.data ?? []) : []));
+  const base = createMemo(() => (ready() ? entries(jobs.data ?? [], state.data?.done) : []));
   // Progress leaves the movable rows as they are, so a drag in hand survives it.
   const ids = createMemo(
     () =>
@@ -228,7 +229,14 @@ export function Actions() {
             icon: <Icon of={X} />,
             divider: true,
             disabled: !failed().length,
-            onSelect: () => clear.mutate(undefined),
+            onSelect: () =>
+              confirmAction({
+                title: "Clear Failed",
+                action: "Clear Failed",
+                body: "Removes every failed generation from the queue. This can't be undone.",
+                danger: true,
+                run: () => clear.mutate(undefined),
+              }),
           },
           {
             label: "Retry Failed",
