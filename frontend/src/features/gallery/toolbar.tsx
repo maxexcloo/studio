@@ -26,7 +26,7 @@ import {
   type Kind,
   galleryPage,
 } from "./state";
-import { ViewMenu } from "./view-menu";
+import { DisplayMenu, ViewMenu } from "./view-menu";
 
 /** Fetched ahead by the shell while idle, so Filters opens without a loading state. */
 export const FilterBody = lazy(() =>
@@ -84,6 +84,12 @@ export function Toolbar(props: {
           disabled={empty()}
           fallback="newest"
         />
+      }
+      tools={
+        // Review shows one card, so there is nothing to lay out.
+        <Show when={c().view !== "review"}>
+          <DisplayMenu kind={props.kind} />
+        </Show>
       }
       filters={
         <FilterPopup

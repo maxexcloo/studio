@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { chooseView, tile, viewerReady } from "./helpers";
+import { displayButton, pick, tile, viewerReady } from "./helpers";
 
 const upscaleMenu = (page: Page) => page.locator('[data-menu="upscale"]');
 
@@ -239,7 +239,9 @@ test("Upscales as Items lists an upscale as a tile of its own", async ({ page, r
   await open(page, "/images");
   await expect(tile(page, image!)).toBeVisible();
   await expect(tile(page, results[0]!)).toHaveCount(0);
-  await chooseView(page, "Upscales as Items");
+  await displayButton(page).click();
+  await pick(page, "Upscales as Items");
+  await page.keyboard.press("Escape");
   await expect(tile(page, results[0]!)).toBeVisible();
   await expect(tile(page, image!)).toBeVisible();
 });
