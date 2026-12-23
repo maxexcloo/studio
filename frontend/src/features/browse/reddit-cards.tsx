@@ -14,7 +14,7 @@ import {
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
-import { compact } from "../../lib/format";
+import { compact, duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useRedditMetadata } from "../../queries/browse";
 import { Button } from "../../ui/button";
@@ -26,6 +26,7 @@ import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { PILL } from "../gallery/clip";
 import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
+import { lengthOf } from "./clip-length";
 import { InlineGallery } from "./inline-gallery";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags, Posted } from "./reddit-meta";
@@ -113,6 +114,7 @@ function Pills(props: { post: RedditPost; madeWith?: string }) {
       <Show when={media().length === 1 && media()[0]!.kind === "video"}>
         <span class={PILL} role="img" aria-label="Video" title="Video">
           <Icon of={Play} />
+          <Show when={lengthOf(`${props.post.id}:0`)}>{(seconds) => duration(seconds())}</Show>
         </span>
       </Show>
       <Show when={props.madeWith}>

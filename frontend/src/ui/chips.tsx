@@ -1,5 +1,4 @@
 import { Button as KButton } from "@kobalte/core/button";
-import { ToggleGroup } from "@kobalte/core/toggle-group";
 import type { JSX } from "@solidjs/web";
 import { Check, X } from "lucide";
 import { For, Show } from "solid-js";
@@ -114,23 +113,20 @@ export function Chips(props: {
   label: string;
 }) {
   return (
-    <ToggleGroup
-      multiple
-      value={props.value}
-      onChange={props.onChange}
-      aria-label={props.label}
-      class="flex flex-wrap gap-2"
-    >
+    // Plain toggles: a toggle group clears what is chosen at Escape and keeps its popup open.
+    <div role="group" aria-label={props.label} class="flex flex-wrap gap-2">
       <For each={props.options}>
         {(o) => (
-          <ToggleGroup.Item value={o} class={TOGGLE}>
+          <ToggleChip
+            pressed={props.value.includes(o)}
+            onChange={(on) =>
+              props.onChange(on ? [...props.value, o] : props.value.filter((v) => v !== o))
+            }
+          >
             {o}
-            <Show when={props.value.includes(o)}>
-              <Icon of={Check} />
-            </Show>
-          </ToggleGroup.Item>
+          </ToggleChip>
         )}
       </For>
-    </ToggleGroup>
+    </div>
   );
 }

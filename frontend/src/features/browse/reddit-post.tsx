@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowBigUp, Bookmark, Check, Download, ExternalLink, WandSparkles } from "lucide";
+import { ArrowBigUp, Bookmark, Check, Clock, Download, ExternalLink, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
-import { compact } from "../../lib/format";
+import { compact, duration } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -11,6 +11,7 @@ import { DetailSection } from "../../ui/detail-section";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
+import { lengthOf } from "./clip-length";
 import { Embedded } from "./embedded";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags, Posted } from "./reddit-meta";
@@ -168,6 +169,8 @@ export function PostDetails(props: {
   reddit: Reddit;
   /** The image shown, whose file may carry its settings. */
   image?: string;
+  /** The video shown, by the key its length is noted under. */
+  clip?: string;
   /** Brings the comments into view each time it changes from nothing. */
   comments?: number;
   /** Closes what shows the post, as a place it names opens. */
@@ -209,12 +212,22 @@ export function PostDetails(props: {
           </section>
         )}
       </Show>
-      <Counts
-        post={{
-          ...props.post,
-          ...(full() && { comments: full()!.comments, score: full()!.score }),
-        }}
-      />
+      <div class="flex items-center gap-3">
+        <Counts
+          post={{
+            ...props.post,
+            ...(full() && { comments: full()!.comments, score: full()!.score }),
+          }}
+        />
+        <Show when={props.clip ? lengthOf(props.clip) : undefined}>
+          {(seconds) => (
+            <span class="flex items-center gap-1 text-muted tabular-nums" title="Length">
+              <Icon of={Clock} />
+              {duration(seconds())}
+            </span>
+          )}
+        </Show>
+      </div>
       <div ref={thread}>
         <DetailSection title="Comments">
           <Show

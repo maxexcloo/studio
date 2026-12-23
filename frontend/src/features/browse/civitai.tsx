@@ -51,6 +51,7 @@ import {
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
+  kept,
   myModels,
   listingName,
   listingPath,
@@ -252,13 +253,10 @@ export default function Civitai() {
     view.tab === "saved"
       ? `saved ${view.list} ${view.savedKind} ${view.savedSort} ${view.savedQ}`
       : isMedia()
-        ? JSON.stringify([mediaQuery(), view.q, view.prompted, view.hideOwned])
+        ? JSON.stringify([mediaQuery(), view.q, view.prompted, view.hideOwned, view.lengths])
         : JSON.stringify([modelQuery(), view.hideOwned]);
 
-  const wanted = (i: CivitaiItem) =>
-    matches(i, view.q) &&
-    (!view.prompted || !!i.generation?.prompt) &&
-    (!view.hideOwned || !i.mediaId);
+  const wanted = (i: CivitaiItem) => matches(i, view.q) && kept(i);
   const mediaPages = () => (media.data?.pages ?? []).map((p) => p.items ?? []);
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
