@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test } from "./fixtures";
-import { viewButton } from "./helpers";
+import { displayButton } from "./helpers";
 
 // Two days of one item each, newest first.
 const items = [0, 1].map((i) => ({
@@ -75,7 +75,7 @@ test("The View menu's Display rows save to the account, and Videos has them too 
     return route.fulfill({ json: prefs });
   });
   await open(page, "/videos");
-  await viewButton(page, "Videos").click();
+  await displayButton(page, "Videos").click();
   const row = page.getByRole("menuitemcheckbox", { name: /^Compact Days/ });
   await expect(page.getByRole("menuitemcheckbox", { name: /^Captions/ })).toBeVisible();
   const saved = page.waitForRequest(

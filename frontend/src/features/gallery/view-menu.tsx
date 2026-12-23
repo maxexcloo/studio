@@ -1,4 +1,4 @@
-import { BookmarkPlus, Pencil, Save, Trash2 } from "lucide";
+import { BookmarkPlus, LayoutGrid, Pencil, Save, Trash2 } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreGalleryFilterInput } from "../../api/types.gen";
@@ -28,9 +28,53 @@ import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } f
 /** The views that fold the list into one tile each, under Group By. */
 const FOLDS = ["chats", "comparisons", "runs"];
 
+/** How the gallery shows its items, as Browse's View: an icon in the toolbar's right-hand group. */
+export function DisplayMenu(props: { kind: Kind }) {
+  const c = () => choices(props.kind);
+  const prefs = usePreferences(),
+    savePrefs = useSavePreferences();
+  return (
+    <Menu
+      label="View"
+      items={() => [
+        {
+          label: "Compact Days",
+          description: "Days that fit share one row.",
+          toggle: true,
+          checked: ready(prefs)?.compactDays === true,
+          onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
+        },
+        ...(props.kind === "audio"
+          ? []
+          : [
+              captions(ready(prefs)?.tileCaptions === true, (tileCaptions) =>
+                savePrefs.mutate({ tileCaptions }),
+              ),
+            ]),
+        ...(props.kind === "image"
+          ? [
+              {
+                label: "Upscales as Items",
+                description: "Each upscale gets its own tile.",
+                toggle: true,
+                checked: c().upscales,
+                onSelect: () => choose(props.kind, { upscales: !c().upscales }),
+              },
+            ]
+          : []),
+      ]}
+      trigger={(p) => (
+        <Button {...p} variant="ghost" label="View">
+          <Icon of={LayoutGrid} />
+        </Button>
+      )}
+    />
+  );
+}
+
 /**
- * The View menu: views, saved views, collections and Save View. Its button names the view and, once
- * known, `count`: what the view's search and filters leave.
+ * What the gallery shows: views, saved views, collections and Save View. Its button names the view
+ * and, once known, `count`: what the view's search and filters leave.
  */
 export function ViewMenu(props: { kind: Kind; count?: number }) {
   const c = () => choices(props.kind);
@@ -41,9 +85,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
     deleteView = useDeleteView(),
-    pages = usePageCounts(() => props.kind),
-    prefs = usePreferences(),
-    savePrefs = useSavePreferences();
+    pages = usePageCounts(() => props.kind);
   const go = (view: string) => {
     setTransient(props.kind, {});
     // Leaving a saved view keeps it as the one Update saves to.
@@ -95,7 +137,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       if (v === "all") clearFilters(props.kind);
     },
   });
-  // What the list shows, then how it folds, then Review, which deals instead of listing.
+  // What the list shows, A–Z, Review among them though it deals instead of listing, then how it folds.
   const viewItems = (): MenuItem[] => {
     const has = VIEWS.filter(
       ([v]) =>
@@ -106,16 +148,13 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     const folds = has.filter(([v]) => FOLDS.includes(v));
     return [
       ...has
-        .filter(([v]) => v !== "review" && !FOLDS.includes(v))
-        .map((x, i) => ({ ...viewRow(x), section: i ? undefined : "Show" })),
-      ...folds.map((x, i) => ({ ...viewRow(x), section: i ? undefined : "Group By" })),
-      ...has
-        .filter(([v]) => v === "review")
-        .map((x) => ({
+        .filter(([v]) => !FOLDS.includes(v))
+        .map((x, i) => ({
           ...viewRow(x),
-          divider: true,
-          description: "Rates one at a time.",
+          section: i ? undefined : "Show",
+          description: x[0] === "review" ? "Rates one at a time." : undefined,
         })),
+      ...folds.map((x, i) => ({ ...viewRow(x), section: i ? undefined : "Group By" })),
       ...rest(),
     ];
   };
@@ -134,32 +173,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
-    {
-      section: "Display",
-      label: "Compact Days",
-      description: "Days that fit share one row.",
-      toggle: true,
-      checked: ready(prefs)?.compactDays === true,
-      onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
-    },
-    ...(props.kind === "audio"
-      ? []
-      : [
-          captions(ready(prefs)?.tileCaptions === true, (tileCaptions) =>
-            savePrefs.mutate({ tileCaptions }),
-          ),
-        ]),
-    ...(props.kind === "image"
-      ? [
-          {
-            label: "Upscales as Items",
-            description: "Each upscale gets its own tile.",
-            toggle: true,
-            checked: c().upscales,
-            onSelect: () => choose(props.kind, { upscales: !c().upscales }),
-          },
-        ]
-      : []),
     // Rename, save and update A–Z, then the deletes on their own.
     ...(collection()
       ? [
@@ -288,7 +301,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   ];
   return (
     <Menu
-      label="View"
+      label="Show"
       placement="bottom-start"
       items={viewItems()}
       trigger={(p) => (

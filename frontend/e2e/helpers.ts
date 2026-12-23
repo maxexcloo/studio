@@ -66,6 +66,12 @@ export const tab = (page: Page, name: string) =>
 export const viewButton = (page: Page, gallery = "Images") =>
   page.getByRole("region", { name: gallery, exact: true }).locator("button[aria-haspopup]").first();
 
+/** The gallery's View button, which holds how its items show. */
+export const displayButton = (page: Page, gallery = "Images") =>
+  page
+    .getByRole("region", { name: gallery, exact: true })
+    .getByRole("button", { name: "View", exact: true });
+
 /** Picks an entry from the open menu. */
 export const pick = (page: Page, name: string) =>
   page.getByRole("menu").getByText(name, { exact: true }).click();
