@@ -115,27 +115,26 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 	request(t, browser(), "POST", "/api/sign-in", `{"username":"trix","password":"bea's second one"}`, nil, 204).Body.Close()
 }
 
-// TestSessionsEndAWeekUnused checks that using a session pushes its end a week out, and that one
-// left past its end no longer signs in.
-func TestSessionsEndAWeekUnused(t *testing.T) {
+// TestSessionsLastUntilSignOut checks that a session unused for a year still signs in, noting the
+// use, and that signing out ends it.
+func TestSessionsLastUntilSignOut(t *testing.T) {
 	t.Parallel()
 	db := openStore(t)
 	f := signInStudio(t, db, config.Auth{Mode: "local"})()
 	request(t, f, "POST", "/api/sign-in/set-up", `{"username":"Ada","password":"correct horse"}`, nil, 204).Body.Close()
-	exec := func(query string, args ...any) {
-		t.Helper()
-		if err := db.Write(t.Context(), func(tx *sql.Tx) error { _, err := tx.ExecContext(t.Context(), query, args...); return err }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec("UPDATE sessions SET expires_at = unixepoch() + 60")
-	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
-	var left int64
+	var idle int64
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
-		return tx.QueryRowContext(t.Context(), "SELECT expires_at - unixepoch() FROM sessions").Scan(&left)
-	}); err != nil || left < 6*24*3600 {
-		t.Fatalf("a used session ends in %ds (%v), want about a week", left, err)
+		_, err := tx.ExecContext(t.Context(), "UPDATE sessions SET used_at = unixepoch() - 365*86400")
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
-	exec("UPDATE sessions SET expires_at = unixepoch() - 1")
+	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT unixepoch() - used_at FROM sessions").Scan(&idle)
+	}); err != nil || idle > 60 {
+		t.Fatalf("a used session was last used %ds ago (%v), want now", idle, err)
+	}
+	request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
 	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
 }

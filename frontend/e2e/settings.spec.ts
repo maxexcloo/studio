@@ -358,7 +358,7 @@ test("Account's Sessions shows the three latest, this device first, until Show M
   const session = (id: string, used: number, current = false) => ({
     id,
     createdAt: (now - 20 * day) * 1000,
-    expiresAt: now + 7 * day - used * day,
+    usedAt: now - used * day,
     userAgent:
       id === "b" ? "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/605" : "",
     current,

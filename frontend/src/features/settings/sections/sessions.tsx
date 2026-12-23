@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 import { deviceName } from "../../../lib/device";
-import { dateTime, dayLabel } from "../../../lib/format";
+import { dateTime } from "../../../lib/format";
 import { signOut as signOutHere, useSessions, useSignOutSession } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -16,8 +16,7 @@ export function Sessions() {
   const [ending, setEnding] = createSignal<string>();
   const sorted = () =>
     [...(sessions.data ?? [])].sort(
-      // A session's end moves out as it is used, so the latest end is the latest use.
-      (a, b) => Number(b.current) - Number(a.current) || b.expiresAt - a.expiresAt,
+      (a, b) => Number(b.current) - Number(a.current) || b.usedAt - a.usedAt,
     );
   // Sessions from before Studio kept the browser have no name.
   const device = (s: { userAgent: string }) => s.userAgent && deviceName(s.userAgent);
@@ -41,7 +40,6 @@ export function Sessions() {
               hint={[
                 s.current && device(s),
                 (s.current || device(s)) && `Signed in ${dateTime(s.createdAt)}`,
-                `Ends ${dayLabel(s.expiresAt * 1000)}`,
               ]
                 .filter(Boolean)
                 .join(" · ")}
