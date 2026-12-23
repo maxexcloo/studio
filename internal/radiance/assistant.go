@@ -31,12 +31,10 @@ var CloudWait = 45 * time.Second
 
 // Assistant chooses the chat model that writes next steps and outlines results and reads images:
 // studio.yaml's assistant.model while a person is here, assistant.away-model for background work
-// while nobody is (Unattended), each answered by CloudChat when it names a cloud model, and
-// assistant.fallback-model.
+// while nobody is (Unattended), each answered by CloudChat when it names a cloud model.
 type Assistant struct {
-	Model    string
-	Away     string
-	Fallback string
+	Model string
+	Away  string
 	// CloudChat answers a cloud model through the Cloud plugin's chat gateway, and CloudModels
 	// lists the gateway's models with whether each reads images; nil without the gateway.
 	CloudChat   func(ctx context.Context, model string, messages []ChatMessage) (string, error)
@@ -211,7 +209,7 @@ func (a *Assistant) CloudOut() bool {
 // Local names the Radiance model to answer with. A Radiance away model answers background work
 // while nobody is here, loaded if need be, since nobody waits behind it. Otherwise a resident chat
 // model answers, the call's model first when it names one, else preferred; without one, only work
-// a person waits on loads Fallback.
+// a person waits on loads a Radiance away model.
 func (a *Assistant) Local(ctx context.Context, models []Model, preferred string, waiting bool) (string, bool) {
 	model, away := a.For(ctx)
 	if away && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
@@ -224,12 +222,21 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 	if model, ok := ResidentChat(models, preferred); ok {
 		return model, true
 	}
-	return a.Fallback, waiting && a.Fallback != ""
+	return a.cold(), waiting && a.cold() != ""
+}
+
+// cold is the Radiance model loaded for a person who waits while no chat model is resident: the
+// away model, where it is Radiance's.
+func (a *Assistant) cold() string {
+	if CloudModel(a.Away) {
+		return ""
+	}
+	return a.Away
 }
 
 // LocalVision names the Radiance chat model that reads images, where its card says it does: a
 // Radiance away model for background work while nobody is here, loaded if need be; else a resident
-// one, the call's model first; without one, only work a person waits on loads the call's model or Fallback.
+// one, the call's model first; without one, only work a person waits on loads the call's model or a Radiance away model.
 func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting bool) (string, bool) {
 	want, away := a.For(ctx)
 	reads := func(id string) bool {
@@ -256,7 +263,7 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 	if !waiting {
 		return "", false
 	}
-	for _, id := range []string{want, a.Fallback} {
+	for _, id := range []string{want, a.cold()} {
 		if reads(id) {
 			return id, true
 		}

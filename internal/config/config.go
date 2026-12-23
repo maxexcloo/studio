@@ -62,9 +62,8 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model         string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where it can: a Radiance chat model, used only while resident, or a cloud chat model. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
-	AwayModel     string `yaml:"away-model" options:"models:chat+cloud" doc:"Writes suggestions, outlines and titles, and Dream's prompts where its writer can't, while nothing but Dream is running or queued. Unset, the While You're Here model writes them." example:"text-chat" app:"true"`
-	FallbackModel string `yaml:"fallback-model" options:"models:chat" doc:"The Radiance chat model loaded for next steps a person asks for while the cloud model is out and no chat model is resident." example:"text-chat"`
+	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where it can: a Radiance chat model, used only while resident, or a cloud chat model. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" doc:"Writes suggestions, outlines and titles, and Dream's prompts unless Dream names a writer, while nothing but Dream is running or queued; a Radiance one is also loaded for next steps a person asks for while the cloud model is out. Unset, the While You're Here model writes them." example:"text-chat" app:"true"`
 }
 
 type Agent struct {

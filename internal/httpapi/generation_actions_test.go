@@ -591,7 +591,7 @@ func cloudNextSteps(t *testing.T, gateway http.HandlerFunc) cloudSteps {
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 1,
 			"chat": map[string]any{"url": cloudServer.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	}, func(s *plugin.Services) {
-		s.Assistant.Model, s.Assistant.Fallback = "cloud/fixture-text", "fixture-large"
+		s.Assistant.Model, s.Assistant.Away = "cloud/fixture-text", "fixture-large"
 	})
 	item := generated(t, f, `fixture:reply {"steps":[{"label":"Add Fog","request":"Add morning fog."}]}`)
 	labels := func(items []struct{ Label string }) []string {

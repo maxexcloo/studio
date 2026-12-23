@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -124,6 +125,9 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		// Unset, background work is written by the While You're Here model.
 		case "assistant.away-model":
 			out[i].Effective, _ = values["assistant.model"].Value.(string)
+		// Unset, Dream's prompts are written by the While You're Away model, else While You're Here's.
+		case "plugins.dream.writer-model":
+			out[i].Effective, _ = cmp.Or(values["assistant.away-model"].Value, values["assistant.model"].Value).(string)
 		// Unset, Dream may use every model the Library has a record of.
 		case "plugins.dream.image-models", "plugins.dream.video-models":
 			out[i].Effective = "Every Model in Library"
