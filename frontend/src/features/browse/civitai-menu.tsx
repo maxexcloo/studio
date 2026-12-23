@@ -39,8 +39,8 @@ export const pageOf = (e: Entry) =>
 
 /**
  * What a tile's menu offers; `install` is there for a LoRA this Studio can install, and `onSelect`
- * for a listing's tile. Select leads, as in the gallery's menus; then keeping it, making from it,
- * and the rest, as Reddit's.
+ * for a listing's tile. Import or Install leads, then Select; then keeping it, making from it, and
+ * the rest, as Reddit's.
  */
 export function tileMenu(
   e: Entry,
@@ -58,9 +58,6 @@ export function tileMenu(
       onSelect: () => void handoff.use(item!, u.use),
     }));
   return [
-    ...(on.onSelect
-      ? [{ label: "Select", icon: <Icon of={SquareCheck} />, onSelect: on.onSelect }]
-      : []),
     ...group([
       ...(item?.mediaId
         ? [
@@ -74,6 +71,11 @@ export function tileMenu(
       ...(on.install
         ? [{ label: "Install", icon: <Icon of={Download} />, onSelect: on.install }]
         : []),
+    ]),
+    ...(on.onSelect
+      ? group([{ label: "Select", icon: <Icon of={SquareCheck} />, onSelect: on.onSelect }])
+      : []),
+    ...group([
       ...uses("reference"),
       {
         label: saved.of(ref) ? "Remove From Saved" : "Save",

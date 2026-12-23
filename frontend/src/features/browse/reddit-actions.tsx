@@ -275,10 +275,9 @@ export function useReddit() {
         onSelect: () => void use(p, index, u.use),
       }));
     return [
-      // Select leads, as in the gallery's menus; then keeping it, making from it, and going elsewhere.
-      ...(select ? [select] : []),
-      ...group([
-        ...(item
+      // Import leads, then Select; then keeping it, making from it, and going elsewhere.
+      ...group(
+        item
           ? [
               {
                 label: "Show in Gallery",
@@ -294,7 +293,10 @@ export function useReddit() {
                   onSelect: () => void importAll(p),
                 },
               ]
-            : []),
+            : [],
+      ),
+      ...(select ? group([select]) : []),
+      ...group([
         ...uses("reference"),
         { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
       ]),
