@@ -66,7 +66,7 @@ export default function Compare() {
     <Empty
       action={
         <Button variant="secondary" onClick={back}>
-          Back
+          Close
         </Button>
       }
     >

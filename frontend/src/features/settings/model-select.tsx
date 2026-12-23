@@ -19,8 +19,7 @@ export function ModelSelect(props: {
 }) {
   const current = () => props.models.find((m) => m.id === props.value);
   return (
-    // Inset as the selects beside it: the name 12 px in, ▾ 8 px from the end.
-    <div data-slot="select" class="flex min-w-0 [&>button]:ps-3 [&>button]:pe-2">
+    <div data-slot="select" class="flex min-w-0">
       <PickerChip
         label={props.label}
         tall

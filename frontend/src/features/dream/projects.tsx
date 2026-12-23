@@ -13,6 +13,7 @@ import {
   useProposals,
   useSaveProject,
 } from "../../queries/dream-projects";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
@@ -113,6 +114,16 @@ export function Projects() {
           </Button>
         }
       />
+      <ActiveFilters active={status()}>
+        <Show when={status()}>
+          {(on) => (
+            <FilterChip
+              label={STATUSES.find((o) => o.value === on())!.label}
+              onRemove={() => setStatus("")}
+            />
+          )}
+        </Show>
+      </ActiveFilters>
       <Show when={projects.data.length}>
         <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
       </Show>
