@@ -1,9 +1,10 @@
-import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal, Show } from "solid-js";
+import { Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX } from "lucide";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { duration } from "../lib/format";
 import { watchSeen } from "../lib/seen";
 import { withKeys } from "../lib/shortcuts";
+import { doubleTapper, TAP_SLOP } from "../lib/taps";
 import { Icon } from "./icon";
 
 /** A position in a video as minutes and seconds, "0:07". */
@@ -12,6 +13,14 @@ const clock = (s: number) => duration(Math.floor(s));
 /** A quiet round control over media, as a video's own controls and a card's corners use. */
 export const MEDIA_CONTROL =
   "flex h-11 min-w-11 items-center justify-center rounded-full bg-scrim text-on-media focus-visible:status-focused";
+
+/** How far Back and Forward skip, in seconds. */
+export const SKIP = 15;
+
+/** Skips a video back or forward, stopping at its start or its end. */
+export const skip = (v: HTMLVideoElement, by: number) => {
+  v.currentTime = Math.min(Math.max(v.currentTime + by, 0), v.duration || 0);
+};
 
 /**
  * Plays a video. Autoplay may be refused; falling back to muted keeps it moving. A pause also rejects
@@ -120,7 +129,8 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
  * by (thin at rest; what has played in the brand colour over what has loaded), and
  * Mute and Play as round buttons placed by `class`. Its parent is the media's box. A press on the
  * bar jumps there and a drag scrubs: the video waits, showing the nearest frame it can find fast,
- * with the time over the thumb, and lands exactly on release.
+ * with the time over the thumb, and lands exactly on release. Back and Forward skip 15 seconds from
+ * either side of Play, as a phone's double tap on the picture's left or right third does.
  */
 export function VideoControls(props: {
   video: HTMLVideoElement;
@@ -128,6 +138,10 @@ export function VideoControls(props: {
   onMute: (muted: boolean) => void;
   /** The keys that play and pause it here, which Play's tooltip names. */
   keys?: string;
+  /** The keys that skip it here, which Back's and Forward's tooltips name. */
+  skipKeys?: { back: string; forward: string };
+  /** Off where a double tap on the picture means something else. */
+  skipTaps?: boolean;
   /** Where the buttons sit, and when they show. */
   class?: string | (string | undefined)[];
 }) {
@@ -186,8 +200,75 @@ export function VideoControls(props: {
     setDrag(undefined);
     if (resume) play(props.video);
   };
+  /** The side a double tap just skipped to, shown for a moment. */
+  const [skipped, setSkipped] = createSignal(0);
+  const isDouble = doubleTapper();
+  let down = { x: 0, y: 0, at: 0 };
+  let fade = 0;
+  const pressed = (e: PointerEvent) => {
+    down = { x: e.clientX, y: e.clientY, at: performance.now() };
+  };
+  // Heard on the window: a viewer or a deck takes the picture's own pointer events.
+  const lifted = (e: PointerEvent) => {
+    if (props.skipTaps === false || e.pointerType !== "touch") return;
+    if (
+      Math.abs(e.clientX - down.x) >= TAP_SLOP ||
+      Math.abs(e.clientY - down.y) >= TAP_SLOP ||
+      performance.now() - down.at >= 400
+    )
+      return;
+    const v = props.video;
+    const on = document.elementFromPoint(e.clientX, e.clientY);
+    if (
+      !on ||
+      (on !== v && !v.parentElement?.contains(on)) ||
+      on.closest("button, a, [role=slider]")
+    )
+      return;
+    const box = v.getBoundingClientRect();
+    const third = box.width / 3;
+    const side = e.clientX < box.left + third ? -1 : e.clientX > box.right - third ? 1 : 0;
+    if (!isDouble(side) || !side) return;
+    skip(v, side * SKIP);
+    setSkipped(side);
+    clearTimeout(fade);
+    fade = window.setTimeout(() => setSkipped(0), 600);
+  };
+  window.addEventListener("pointerdown", pressed, true);
+  window.addEventListener("pointerup", lifted, true);
+  onCleanup(() => {
+    window.removeEventListener("pointerdown", pressed, true);
+    window.removeEventListener("pointerup", lifted, true);
+    clearTimeout(fade);
+  });
+  const skipButton = (by: number) => (
+    <button
+      type="button"
+      aria-label={by < 0 ? `Back ${SKIP} Seconds` : `Forward ${SKIP} Seconds`}
+      title={withKeys(
+        by < 0 ? `Back ${SKIP} Seconds` : `Forward ${SKIP} Seconds`,
+        by < 0 ? props.skipKeys?.back : props.skipKeys?.forward,
+      )}
+      class={[MEDIA_CONTROL, "relative"]}
+      onClick={() => skip(props.video, by)}
+    >
+      <Icon of={by < 0 ? RotateCcw : RotateCw} class="size-6" />
+      <span class="absolute inset-0 grid place-items-center text-[0.5rem] font-bold">{SKIP}</span>
+    </button>
+  );
   return (
     <>
+      <Show when={skipped()}>
+        <span
+          class={[
+            "pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-scrim px-3 py-1.5 text-sm font-medium text-on-media tabular-nums",
+            skipped() < 0 ? "left-[12%]" : "right-[12%]",
+          ]}
+        >
+          {skipped() < 0 ? "−" : "+"}
+          {SKIP} s
+        </span>
+      </Show>
       <div
         role="slider"
         tabindex="0"
@@ -255,6 +336,7 @@ export function VideoControls(props: {
         >
           <Icon of={props.muted ? VolumeX : Volume2} class="size-5" />
         </button>
+        {skipButton(-SKIP)}
         <button
           type="button"
           aria-label={playing() ? "Pause" : "Play"}
@@ -264,6 +346,7 @@ export function VideoControls(props: {
         >
           <Icon of={playing() ? Pause : Play} class="size-5" />
         </button>
+        {skipButton(SKIP)}
       </div>
     </>
   );

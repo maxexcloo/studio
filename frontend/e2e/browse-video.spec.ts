@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, isPhone, test } from "./fixtures";
 import {
   browser,
@@ -13,12 +15,8 @@ const CLIP = Buffer.from(
   "base64",
 );
 
-test("A Browse video's controls sit on its picture, whatever size its source names", async ({
-  browserName,
-  page,
-}) => {
-  test.skip(browserName === "webkit", "WebKit stalls on a routed video");
-  // The post names a wide frame; the clip itself is tall.
+/** Reddit's first post plays the clip. The post names a wide frame; the clip itself is tall. */
+async function clipPost(page: Page) {
   await page.route("**/api/plugins/reddit/listing?*", async (route) => {
     const res = await route.fetch();
     const json = await res.json();
@@ -31,6 +29,14 @@ test("A Browse video's controls sit on its picture, whatever size its source nam
       ? route.fulfill({ body: CLIP, contentType: "video/webm" })
       : route.continue(),
   );
+}
+
+test("A Browse video's controls sit on its picture, whatever size its source names", async ({
+  browserName,
+  page,
+}) => {
+  test.skip(browserName === "webkit", "WebKit stalls on a routed video");
+  await clipPost(page);
   await openSource(page, "Reddit");
   const card = browser(page).locator("article[data-post=heron1]");
   await card.getByRole("button", { name: "Play", exact: true }).click();
@@ -38,12 +44,15 @@ test("A Browse video's controls sit on its picture, whatever size its source nam
   const video = page.locator(".pswp video");
   await expect.poll(async () => (await video.boundingBox())?.width).toBe(360);
   const picture = (await video.boundingBox())!;
-  const mute = (await page.getByRole("button", { name: /^(Mute|Unmute)$/ }).boundingBox())!;
+  // The row's last button: Mute, Back, Play, then Forward.
+  const last = (await page
+    .getByRole("button", { name: "Forward 15 Seconds", exact: true })
+    .boundingBox())!;
   // Bottom right of the picture, a little in from its edges.
-  expect(mute.x).toBeGreaterThan(picture.x + picture.width / 2);
-  expect(mute.x + mute.width).toBeLessThanOrEqual(picture.x + picture.width);
-  expect(picture.y + picture.height - (mute.y + mute.height)).toBeLessThan(40);
-  expect(mute.y + mute.height).toBeLessThanOrEqual(picture.y + picture.height);
+  expect(last.x).toBeGreaterThan(picture.x + picture.width / 2);
+  expect(last.x + last.width).toBeLessThanOrEqual(picture.x + picture.width);
+  expect(picture.y + picture.height - (last.y + last.height)).toBeLessThan(40);
+  expect(last.y + last.height).toBeLessThanOrEqual(picture.y + picture.height);
   // Redlib names no length, so Details show the clip's own once it has loaded.
   if (!isPhone(page))
     await expect(page.getByTitle("Length", { exact: true })).toHaveText(/^0:0\d$/);
@@ -65,4 +74,27 @@ test("A video tile playing under the mouse stops as it opens in the viewer", asy
   await tile.getByRole("link", { name: "Video by painter", exact: true }).click();
   await expect(viewer(page)).toBeAttached();
   await expect(tile.locator("video")).toHaveCount(0);
+});
+
+test("A double tap on a video's left third skips it back, on a phone", async ({
+  browserName,
+  page,
+}) => {
+  test.skip(!isPhone(page) || browserName !== "chromium", "Chromium phones tap through touch");
+  await clipPost(page);
+  await openSource(page, "Reddit");
+  const card = browser(page).locator("article[data-post=heron1]");
+  await card.getByRole("button", { name: "Play", exact: true }).click();
+  await card.getByRole("button", { name: "Open in Viewer", exact: true }).click();
+  const video = page.locator(".pswp video");
+  await expect.poll(async () => (await video.boundingBox())?.width).toBe(360);
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause();
+    v.currentTime = 0.3;
+  });
+  const box = (await video.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 6, box.y + box.height / 3);
+  await page.touchscreen.tap(box.x + box.width / 6, box.y + box.height / 3);
+  await expect(page.getByText("−15 s", { exact: true })).toBeVisible();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(0);
 });
