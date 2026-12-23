@@ -24,6 +24,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -79,8 +80,8 @@ type generateArgs struct {
 // enhanceSchema is the enhance argument of the tools that queue prompts.
 const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewrites each prompt with the model's prompting guide before it runs: off sends it as written, improve:tidy fixes wording and adds nothing, improve:enhance expands what it already says, improve:creative adds details freely, or another Improve Prompt style id from library. Omit to run it as written."}`
 
-const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt."},
-"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again."},
+const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
+"prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts, queued together as one run. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
 "kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
@@ -458,10 +459,13 @@ var jsonList = regexp.MustCompile(`^\s*\[\s*"`)
 
 // promptProblem is why an MCP caller's prompts wouldn't run as meant, or "": prompts run as
 // written, so Studio refuses these and never rewrites them.
-func promptProblem(prompts []string) string {
-	for _, prompt := range prompts {
+func promptProblem(given []string) string {
+	for _, prompt := range given {
 		if jsonList.MatchString(prompt) {
 			return "a prompt reads as a list in one string; pass prompts as an array of strings"
+		}
+		if found := prompts.RefersBack(prompt); found != "" {
+			return fmt.Sprintf("a prompt refers to another prompt or an earlier turn (%q) and the model sees each prompt alone; spell out what it refers to in full", found)
 		}
 		for _, pattern := range promptInstructions {
 			if found := pattern.FindString(prompt); found != "" {

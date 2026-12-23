@@ -92,7 +92,7 @@ func TestRewriteRepeatsHasRoomForEveryPrompt(t *testing.T) {
 		reply, _ := json.Marshal(map[string][]string{"prompts": fresh})
 		return radiance.ChatMessage{Role: "assistant", Content: string(reply)}, nil
 	}, func(string, any) {})
-	args, err := s.rewriteRepeats(t.Context(), a, "cloud/talker", json.RawMessage(generate(prompts...).Function.Arguments), positions, nil)
+	args, err := s.rewritePrompts(t.Context(), a, "cloud/talker", rewriteInstruction, json.RawMessage(generate(prompts...).Function.Arguments), positions, nil)
 	if err != nil || !slices.Equal(generatePrompts(string(args)), fresh) {
 		t.Fatalf("the prompts were not rewritten: %s %v", args, err)
 	}

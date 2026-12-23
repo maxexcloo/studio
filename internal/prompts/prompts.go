@@ -3,6 +3,7 @@
 package prompts
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -12,6 +13,14 @@ const AmericanEnglish = "Use American English spelling for prompt text (color, g
 
 // Craft is how every prompt for a generation model is written.
 const Craft = `The generation model reads only this prompt, so write it to stand on its own: never refer to other prompts, earlier versions or "the original". Describe what is seen in concrete, specific, positive words, most important first: the subject and what they are doing, the setting, the light, the lens or medium, the palette and the mood. State every choice as a plain visual fact ("a navy wool peacoat"), never as a request or a comparison ("a different coat", "a bigger hat"). To keep something out, leave it out entirely: never name it, not even as "no X", since the model draws what it reads. Leave out filler, stacked quality tags (masterpiece, best quality, 8k) and generation settings such as size or count.`
+
+// refersBack matches wording that leans on another prompt or an earlier turn, which the
+// generation model never sees.
+var refersBack = regexp.MustCompile(`(?i)\b(?:the|that|this) same (?:[\w'-]+ ){0,4}(?:woman|man|girl|boy|guy|lady|person|people|couple|character|subject|figure|model|scene|setting|place|room|location|style|look|outfit)\b|\b(?:as|like|from) (?:before|earlier|previously|above)\b|\b(?:the |a )?previous (?:image|picture|photo|photograph|shot|prompt|scene|frame|style|one)\b|\b(?:the |an )?earlier (?:image|picture|photo|photograph|shot|prompt|scene)\b|\bstill the same\b`)
+
+// RefersBack is the wording in a prompt that refers to another prompt or an earlier turn, such as
+// "the same woman" or "as before", or "" when the prompt stands on its own.
+func RefersBack(prompt string) string { return refersBack.FindString(prompt) }
 
 // InPlace is how a requested change is applied to a prompt that already exists.
 const InPlace = `Apply the change in place and at full strength. Find the words the change concerns and rewrite them; add a new phrase only when nothing in the prompt covers it yet, and delete the words for anything it removes. Replace whatever contradicts the change rather than adding beside it. The request's edit words ("bigger", "smaller", "more", "less", "add", "remove", "not") describe the change, never the picture: translate them into the concrete result and never copy them, so "smaller text" on "a poster with a bold headline across the top" gives "a poster with a small, neat headline in one corner", and "bigger hat" on "a man in a hat" gives "a man in an oversized wide-brimmed hat". A person asking for a change wants to see it, so commit to it fully until it is unmistakable at a glance, rather than hinting at it. Keep every other word as it was and add nothing the change doesn't ask for.`

@@ -574,6 +574,7 @@ var instruction = "You are the Studio assistant. " + prompts.Data("gallery text 
 	"Make as many results as this request asks for, one when it names no number. A number belongs only to the request it came with: never carry it to later requests, even when earlier calls made more. The one exception is a request to carry on the batch you last made, with no number of its own (more, another round, new ideas, new directions): make a batch of that size in this reply, without asking them to confirm. Otherwise, before queueing more than four results in one reply when the person didn't ask for that many, say how many you plan and ask them to confirm first. " +
 	"A model, look, shape or exclusion they set holds for later requests until they change it. When they ask for something to hold for the rest of the chat, a number included, save it with standing_instructions. " +
 	"For several images, variations or a series, write a distinct prompt for each in one generate call's prompts, or use more_like_this on a result; use count, or reuse with mode again, only for copies of the same image. " +
+	"Every prompt is complete on its own, since the model sees nothing else: a series repeats its subject's full description, setting and style in each prompt, and none says \"the same woman\", \"as before\" or \"the previous scene\". " +
 	"Every prompt is new: never repeat or lightly reword a prompt from earlier in the chat or the same call unless the person asks for the same again. \"Again\" or \"more\" means the same idea in fresh wording and new details; \"the same prompt\" or Recreate means the earlier prompt word for word. " +
 	"Write each prompt as a finished, detailed prompt for the generation model, following its prompting guide when one is given, never just the person's words. " + prompts.Craft + " Leave negative_prompt out unless the person asks for one or the guide calls for it. " +
 	"For a larger or sharper image, pass size within the model's maxPixels from models, or upscale a finished result; otherwise leave size and resolution out and give the shape with aspect. " +
@@ -869,17 +870,26 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				// Prompts repeating the chat's earlier ones are rewritten as new scenes, unless the
 				// person asked for the same again; a failed rewrite queues them as sent.
 				var repeat struct{ Repeat bool }
-				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &repeat) == nil && !repeat.Repeat {
+				if name == "generate" && json.Unmarshal([]byte(call.Function.Arguments), &repeat) == nil {
 					earlier := slices.Clone(reply.Calls[:i])
 					for _, m := range records[:prior] {
 						earlier = append(earlier, m.Calls...)
 					}
 					before := earlierPrompts(earlier)
-					if same := repeats(before, string(args)); len(same) > 0 {
-						if fresh, err := s.rewriteRepeats(ctx, a, c.Model, args, same, before); err == nil {
+					if same := repeats(before, string(args)); !repeat.Repeat && len(same) > 0 {
+						if fresh, err := s.rewritePrompts(ctx, a, c.Model, rewriteInstruction, args, same, before); err == nil {
 							args = fresh
 						} else {
 							slog.Warn("Chat could not rewrite repeated prompts", "conversation", c.ID, "error", err)
+						}
+					}
+					// A prompt that leans on another, such as "the same woman", is written out in full, as
+					// the model sees each alone; the call's own prompts are among what it may refer to.
+					if leaning := refersBack(string(args)); len(leaning) > 0 {
+						if whole, err := s.rewritePrompts(ctx, a, c.Model, standaloneInstruction, args, leaning, append(before, generatePrompts(string(args))...)); err == nil {
+							args = whole
+						} else {
+							slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
 						}
 					}
 				}
