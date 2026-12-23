@@ -130,7 +130,8 @@ test("Pick Winner likes one side in place of an earlier pick and offers Iterate 
   await pickWinner.click();
   const other = winner === first ? second : first;
   await expect.poll(verdicts).toEqual({ winner: other, liked: [other] });
-  await comparison.getByRole("button", { name: "Continue in Iterate", exact: true }).click();
+  // The notification's action: in desktop's corner, in the comparison's header on a phone.
+  await page.getByRole("button", { name: "Continue in Iterate", exact: true }).click();
   await expect(page).toHaveURL(/\/iterate$/);
 });
 

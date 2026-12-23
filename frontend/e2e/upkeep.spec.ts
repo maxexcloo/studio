@@ -16,9 +16,11 @@ test("A run that fails says so: in desktop's corner, in a phone's header", async
   await page.getByRole("button", { name: "Run Preview", exact: true }).click();
   const notice = page.getByRole("status").filter({ hasText: "Couldn't read the catalogue." });
   await expect(notice).toBeVisible();
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  await expect(settings.getByRole("status")).toHaveCount(isPhone(page) ? 1 : 0);
+  await expect(page.locator("[data-kb-top-layer]").getByRole("status")).toHaveCount(
+    isPhone(page) ? 0 : 1,
+  );
+  // Dismissed, it leaves Settings open under it.
   await notice.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(notice).toBeHidden();
-  await expect(settings).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run Preview", exact: true })).toBeVisible();
 });
