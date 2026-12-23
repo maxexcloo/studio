@@ -29,7 +29,8 @@ type Settings struct {
 
 // appSetting is a setting with its value and source (file, app or default; empty while unset).
 // Restart marks a value that differs from the one Studio runs with until it restarts.
-// Effective is what an unset setting runs with where studio-agent reports it.
+// Effective is what an unset setting runs with, where that isn't a default: a folder studio-agent
+// reports, the model another setting names, or what Studio uses in its place.
 type appSetting struct {
 	config.Setting
 	config.Value
@@ -113,8 +114,19 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	for i, setting := range app {
 		v := values[setting.Key]
 		out[i] = appSetting{Setting: setting, Value: v, Restart: !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
-		if folder, ok := strings.CutPrefix(setting.Key, "agent."); ok && v.Source == "" {
+		if v.Source != "" {
+			continue
+		}
+		if folder, ok := strings.CutPrefix(setting.Key, "agent."); ok {
 			out[i].Effective = folders[folder]
+		}
+		switch setting.Key {
+		// Unset, background work is written by the While You're Here model.
+		case "assistant.away-model":
+			out[i].Effective, _ = values["assistant.model"].Value.(string)
+		// Unset, Dream may use every model the Library has a record of.
+		case "plugins.dream.image-models", "plugins.dream.video-models":
+			out[i].Effective = "Every Model in Library"
 		}
 	}
 	plugin.JSON(w, http.StatusOK, out)

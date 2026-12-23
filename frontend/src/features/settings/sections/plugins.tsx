@@ -292,9 +292,11 @@ function Setting(props: {
                         unset={
                           typeof s().default === "string" && s().default
                             ? `Default · ${models().find((m) => m.id === s().default)?.name ?? s().default}`
-                            : AUTOMATIC.has(s().key)
-                              ? "Automatic"
-                              : "None"
+                            : s().effective
+                              ? `Default · ${models().find((m) => m.id === s().effective)?.name ?? s().effective}`
+                              : AUTOMATIC.has(s().key)
+                                ? "Automatic"
+                                : "None"
                         }
                         disabled={locked()}
                         onChange={(id) => set(id ?? null)}
