@@ -1,34 +1,9 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
-import { persisted } from "../../lib/persisted";
-import { release, releaseNotes } from "../../lib/release";
 import { desktop } from "../../lib/viewport";
 import { onUpdateReady, update } from "../../pwa/register";
-import { useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { SNACKBAR } from "../../ui/notice-slot";
-import { toast } from "../../ui/toast";
-
-const [seen, saveSeen] = persisted("release", { tag: "" }, true);
-
-/** Tells of a newer release once, after the reload onto it; a first visit only notes the release. */
-export function useReleaseNotice() {
-  const me = useMe();
-  createEffect(
-    () => release(me.data?.version)?.tag,
-    (tag) => {
-      if (!tag || tag === seen.tag) return;
-      if (seen.tag)
-        toast(`You're on ${tag}`, {
-          action: {
-            label: "See What's New",
-            onClick: () => window.open(releaseNotes(tag), "_blank", "noopener,noreferrer"),
-          },
-        });
-      saveSeen({ tag });
-    },
-  );
-}
 
 const [updateReady, setUpdateReady] = createSignal(
   new URLSearchParams(location.search).has("update"),
