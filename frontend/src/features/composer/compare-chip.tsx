@@ -159,53 +159,50 @@ export function CompareChip() {
           <Show
             when={c()?.axis === "lora"}
             fallback={
-              // On desktop it scrolls alone to the popup's edge, on phones with the sheet; it keeps
-              // to the half the LoRA choices take, so Vary stays where it is.
-              <div class="md:-mx-4 md:-mb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-4 md:pb-4">
-                <div class="space-y-3 md:w-[calc(50%-0.5rem)]">
-                  {vary()}
-                  {note()}
-                  <Show when={c()?.axis === "model"}>
-                    <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
-                  </Show>
-                  <Show when={c()?.axis === "seed"}>
-                    <div class="flex items-center justify-between gap-2">
-                      <Stepper
-                        label="Seeds"
-                        value={c()!.values.length}
-                        onChange={(n) => set({ values: seeds(n) })}
-                        min={2}
-                        max={maxVariants}
-                      />
-                      <Button
-                        variant="ghost"
-                        label="New Seeds"
-                        onClick={() => set({ values: seeds(c()!.values.length) })}
-                      >
-                        <Icon of={Dices} />
-                      </Button>
-                    </div>
-                  </Show>
-                  <Show when={c()?.axis === "prompt"}>
-                    <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
-                    <p class="text-xs text-muted">One prompt per line.</p>
-                  </Show>
-                  <Show when={c()?.axis === "size"}>
-                    <div class="-mx-3">
-                      <For each={sizes()} keyed={(t) => t.name}>
-                        {(t) => (
-                          <Choice
-                            on={c()!.values.includes(t().value)}
-                            onClick={() => toggle(t().value)}
-                            hint={t().label}
-                          >
-                            {t().name}
-                          </Choice>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                </div>
+              // On desktop it scrolls alone to the popup's edge, on phones with the sheet.
+              <div class="space-y-3 md:-mx-4 md:-mb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-4 md:pb-4">
+                {vary()}
+                {note()}
+                <Show when={c()?.axis === "model"}>
+                  <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
+                </Show>
+                <Show when={c()?.axis === "seed"}>
+                  <div class="flex items-center justify-between gap-2">
+                    <Stepper
+                      label="Seeds"
+                      value={c()!.values.length}
+                      onChange={(n) => set({ values: seeds(n) })}
+                      min={2}
+                      max={maxVariants}
+                    />
+                    <Button
+                      variant="ghost"
+                      label="New Seeds"
+                      onClick={() => set({ values: seeds(c()!.values.length) })}
+                    >
+                      <Icon of={Dices} />
+                    </Button>
+                  </div>
+                </Show>
+                <Show when={c()?.axis === "prompt"}>
+                  <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
+                  <p class="text-xs text-muted">One prompt per line.</p>
+                </Show>
+                <Show when={c()?.axis === "size"}>
+                  <div class="-mx-3">
+                    <For each={sizes()} keyed={(t) => t.name}>
+                      {(t) => (
+                        <Choice
+                          on={c()!.values.includes(t().value)}
+                          onClick={() => toggle(t().value)}
+                          hint={t().label}
+                        >
+                          {t().name}
+                        </Choice>
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </div>
             }
           >
