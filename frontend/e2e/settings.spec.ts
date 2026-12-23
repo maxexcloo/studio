@@ -6,6 +6,7 @@ import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 const SECTIONS = [
   ["account", "Account"],
   ["appearance", "Appearance"],
+  ["civitai", "Civitai"],
   ["models", "Models"],
   ["notifications", "Notifications"],
   ["plugins", "Plugins"],
@@ -388,4 +389,22 @@ test("Account's Sessions shows the three latest, this device first, until Show M
   await expect(rows).toHaveCount(5);
   await page.getByRole("button", { name: "Show Less", exact: true }).click();
   await expect(rows).toHaveCount(3);
+});
+
+test("Settings connects a Civitai account by its key, and lets it go @shared", async ({ page }) => {
+  await open(page, "/settings/civitai");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Connect Civitai", exact: true });
+  await form.getByLabel("API Key", { exact: true }).fill("fixture-key");
+  await form.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByText("painter", { exact: true })).toBeVisible();
+  // The first sync ends, and the key isn't shown again.
+  await expect(page.getByRole("button", { name: "Sync Now", exact: true })).toBeEnabled();
+  await expect(page.getByText("fixture-key")).toHaveCount(0);
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Disconnect Civitai", exact: true })
+    .getByRole("button", { name: "Disconnect", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
 });

@@ -278,6 +278,26 @@ export const useDeleteCivitaiList = () =>
       api.request("DELETE /api/plugins/civitai/lists/{id}", { params: { id: String(id) } }),
     onSettled: relist,
   }));
+export const useCivitaiSync = () => useQuery(() => civitaiQueries.sync());
+/** Keeps the account's Civitai API key and starts a sync, then calls `done`. */
+export const useConnectCivitai = (done: () => void) =>
+  useMutation(() => ({
+    mutationFn: (key: string) => api.request("PUT /api/plugins/civitai/sync", { body: { key } }),
+    // The key leaves the mutation cache with the form.
+    gcTime: 0,
+    meta: { inlineError: true },
+    onSuccess: (status) => {
+      queryClient.setQueryData(civitaiKeys.sync, status);
+      done();
+    },
+  }));
+export const useSyncCivitai = () =>
+  useMutation(() => ({ mutationFn: () => api.request("POST /api/plugins/civitai/sync") }));
+export const useDisconnectCivitai = () =>
+  useMutation(() => ({
+    mutationFn: () => api.request("DELETE /api/plugins/civitai/sync"),
+    onSuccess: () => void queryClient.setQueryData(civitaiKeys.sync, { syncing: false }),
+  }));
 /** Marks an item imported in every listing on hand, so none asks Civitai again for it. */
 function markImported(id: number, mediaId: number) {
   const mark = (i: CivitaiItem) => (i.id === id ? { ...i, mediaId } : i);

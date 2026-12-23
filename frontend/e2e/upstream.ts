@@ -70,6 +70,10 @@ const image = (id: number, type: "image" | "video", prompt?: string) => ({
 
 function civitai(path: string, query: URLSearchParams, response: ServerResponse) {
   if (path === "/enums") return json(response, { ActiveBaseModel: ["Flux.1 D", "SDXL 1.0"] });
+  // An account's own key names it, and it has no collections yet.
+  if (path === "/me") return json(response, { id: 1, username: "painter" });
+  if (path === "/trpc/collection.getAllUser")
+    return json(response, { result: { data: { json: [] } } });
   if (path === "/models") return json(response, { items: [model], metadata: {} });
   if (path === "/models/7") return json(response, model);
   if (path === "/model-versions/70")
