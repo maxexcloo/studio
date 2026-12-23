@@ -393,7 +393,7 @@ export function ExternalViewer(props: {
                     icon={a().icon}
                     iconed
                     aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
-                    class="aria-pressed:bg-on-media/15"
+                    data-mark
                     disabled={a().busy}
                     onClick={() => a().run()}
                   />

@@ -25,13 +25,17 @@ export const ActionBar = (props: { page?: boolean; dock?: boolean; children: JSX
   </div>
 );
 
-/** 48 px; a plain action narrows to the 44 px touch minimum in a container under 20rem. */
-export function ActionButton(props: ButtonProps & { label: string; on?: boolean }) {
-  const rest = omit(props, "on", "class");
+/**
+ * 48 px; a plain action narrows to the 44 px touch minimum in a container under 20rem. A `mark`
+ * (Like, Dislike, Save) that is on shows by its filled icon, without a toggle's fill.
+ */
+export function ActionButton(props: ButtonProps & { label: string; on?: boolean; mark?: boolean }) {
+  const rest = omit(props, "on", "mark", "class");
   return (
     <Button
       variant="ghost"
       aria-pressed={props.on === undefined ? undefined : props.on ? "true" : "false"}
+      data-mark={props.mark ? "" : undefined}
       {...rest}
       class={[
         "size-12! [&_svg]:size-[1.35rem]!",

@@ -17,6 +17,7 @@ export function LoraRating(props: { name: string }) {
           variant="ghost"
           label="Like"
           aria-pressed={String(pick(0).checked)}
+          data-mark
           onClick={pick(0).onSelect}
         >
           <Show when={pick(0).checked} fallback={<Icon of={LIKE} />}>
@@ -27,6 +28,7 @@ export function LoraRating(props: { name: string }) {
           variant="ghost"
           label="Dislike"
           aria-pressed={String(pick(1).checked)}
+          data-mark
           onClick={pick(1).onSelect}
         >
           <Show when={pick(1).checked} fallback={<Icon of={DISLIKE} />}>

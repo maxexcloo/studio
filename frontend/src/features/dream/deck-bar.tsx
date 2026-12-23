@@ -35,8 +35,7 @@ const Light = (props: { to: Fling; class: string }) => (
 
 /** The verdicts are circles, larger than the quiet tools and set apart from them. */
 const CIRCLE = "relative border";
-const LIKED =
-  "border-star/30 bg-star/15 text-star hover:bg-star/20! aria-pressed:border-star aria-pressed:bg-star/25 aria-pressed:ring-2 aria-pressed:ring-star/40";
+const LIKED = "border-star/30 bg-star/15 text-star hover:bg-star/20!";
 const PASSED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hover:bg-danger/20!";
 /** Rounds the verdicts' buttons whole, through the radius their controls read. */
 const ROUND = { "--field-radius": "9999px" };
@@ -44,7 +43,7 @@ const ROUND = { "--field-radius": "9999px" };
 /**
  * A deck's bar, one row at every width: the create menus and Upscale named on desktop and quiet icons on
  * phones, as in the viewer, then past a separator a plain Undo and the verdicts as circles: Like in the rating's own
- * colour, Pass in red (which dislikes; Review calls it Dislike) with filled thumbs icons, and the
+ * colour, its thumb filled once given, Pass in red (which dislikes; Review calls it Dislike) with a filled thumb, and the
  * view's one filled answer, Accept or Review's Skip, named where there is room. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or
  * right-clicking it offers its settings and results, as Pass offers its reasons. Each create
  * trigger carries `data-menu`, so keys can find it.
@@ -149,11 +148,12 @@ export function DeckBar(props: {
             keys={SHORTCUTS.Deck.like.keys}
             disabled={props.disabled}
             on={props.liked}
+            mark
             class={[CIRCLE, LIKED]}
             onClick={props.like}
           >
             <Light to="down" class="inset-0 bg-star/25" />
-            <Icon of={LIKE} class="relative fill-current" />
+            <Icon of={LIKE} class={["relative", { "pop fill-current": props.liked }]} />
           </ActionButton>
           <ContextMenu
             items={() => [
