@@ -148,7 +148,14 @@ function refetchBeside(client: QueryClient, query: Query) {
       staleTime: 0,
     })
     .then(
-      (fresh) => void client.setQueryData(query.queryKey, fresh),
+      (fresh) => {
+        // A list that paged on meanwhile would lose those pages, and its reader their place: it
+        // reads again instead.
+        const now = client.getQueryData<Pages<unknown>>(query.queryKey);
+        if ((now?.pages.length ?? 0) > fresh.pages.length)
+          return refreshSoon(client, query.queryKey, true);
+        client.setQueryData(query.queryKey, fresh);
+      },
       () => void client.invalidateQueries({ exact: true, queryKey: query.queryKey }),
     )
     .finally(() => beside.delete(query.queryHash));

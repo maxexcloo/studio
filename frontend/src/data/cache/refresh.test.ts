@@ -128,6 +128,30 @@ test("a shown list refreshes beside its query, so changes meanwhile show at once
   unsubscribe();
 });
 
+test("a list that pages on while it refreshes keeps the pages it gained", async () => {
+  vi.useFakeTimers();
+  const client = new QueryClient();
+  const key = keys.media({ q: "gum" });
+  let answer!: (value: Pages<StoreMedia>["pages"][number]) => void;
+  client.setQueryData(key, pages([[media(9), media(8)]]));
+  const unsubscribe = new InfiniteQueryObserver(client, {
+    getNextPageParam: () => undefined,
+    initialPageParam: undefined as string | undefined,
+    queryFn: () => new Promise<Pages<StoreMedia>["pages"][number]>((resolve) => (answer = resolve)),
+    queryKey: key,
+    staleTime: Infinity,
+  }).subscribe(() => {});
+  refreshSoon(client, key, true);
+  vi.advanceTimersByTime(500);
+  vi.useRealTimers();
+  // The next page lands before the refresh of the first does.
+  client.setQueryData(key, pages([[media(9), media(8)], [media(7)]]));
+  answer(pages([[media(9), media(8)]]).pages[0]);
+  await new Promise((later) => setTimeout(later));
+  expect(ids(client, key)).toEqual([[9, 8], [7]]);
+  unsubscribe();
+});
+
 test("the models are read again for as long as Radiance isn't answering, another failure twice", () => {
   const retry = queries.models().retry as (failures: number, error: Error) => boolean;
   const failed = (status: number) => new StudioError("GET /api/models", status, "");
