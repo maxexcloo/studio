@@ -34,8 +34,8 @@ type settings struct {
 	VideoModels []string `yaml:"video-models" options:"models:video+cloud" unset:"Every Model in Library" doc:"Video models Dream may use, best first." example:"[video-model]" app:"true"`
 	Images      string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
 	Videos      string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
-	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
-	VideoLimit  int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
+	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true" required:"true"`
+	VideoLimit  int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true" required:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override    string `yaml:"override" options:"values:on,off" doc:"Turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
 	UnseenLimit int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
