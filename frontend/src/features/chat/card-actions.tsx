@@ -14,7 +14,7 @@ import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { cachedMedia, useItem } from "../../queries/media";
+import { cachedMedia, useShownItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon, LIKE } from "../../ui/icon";
@@ -116,7 +116,7 @@ export function CardActions(props: {
   /** What follows More on the same row, such as a call's Details. */
   end?: JSX.Element;
 }) {
-  const item = useItem(
+  const item = useShownItem(
     () => props.id,
     () => !!cachedMedia(props.id) || props.ready !== false,
   );

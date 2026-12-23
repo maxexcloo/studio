@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/solid-query";
 import type { CloudGenerationModel, QueueCapabilities, StudioResponse } from "../api/types.gen";
 import { keys, queries } from "../data/core";
 import { cloudQueries } from "../data/plugins/cloud/queries";
-import { queryClient } from "./client";
+import { queryClient, shared } from "./client";
 import { gated } from "./gate";
 import { hasPlugin, useMe } from "./settings";
 
@@ -14,8 +14,12 @@ export type Model = NonNullable<StudioResponse<"GET /api/models">["data"]>[numbe
 /** Reads the models' states again, which change in Radiance without an event. */
 export const rereadModels = () =>
   queryClient.refetchQueries({ exact: true, queryKey: keys.models });
-export const useModels = () =>
-  useQuery(() => ({ ...queries.models(), select: (models) => models.data ?? [] }));
+export const useModels = shared(() =>
+  useQuery(
+    () => ({ ...queries.models(), select: (models) => models.data ?? [] }),
+    () => queryClient,
+  ),
+);
 /** Whether Radiance has yet to answer a read of its models, one tried again by itself included. */
 export const unanswered = (models: { isError: boolean; failureCount: number }) =>
   models.isError || models.failureCount > 0;
@@ -30,13 +34,17 @@ export function useCloud<T, R = T>(
   select?: (data: T) => R,
 ) {
   const me = useMe();
-  return useQuery(() => ({
-    ...gated(options() as Parameters<typeof gated<T, T>>[0], hasPlugin(me, "cloud"), off),
-    select,
-  }));
+  return useQuery(
+    () => ({
+      ...gated(options() as Parameters<typeof gated<T, T>>[0], hasPlugin(me, "cloud"), off),
+      select,
+    }),
+    () => queryClient,
+  );
 }
-export const useCloudModels = () =>
-  useCloud(cloudQueries.models, { data: null }, (models) => models.data ?? []);
+export const useCloudModels = shared(() =>
+  useCloud(cloudQueries.models, { data: null }, (models) => models.data ?? []),
+);
 /** A model's name on everyday screens, Radiance's or the cloud's: nothing while unknown, never its ID. */
 export function useModelName() {
   const local = useModels(),
