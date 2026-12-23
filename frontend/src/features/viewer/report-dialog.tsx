@@ -4,6 +4,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { collate } from "../../lib/sort";
 import { useReadsImages } from "../../queries/chat";
+import { noop } from "../../queries/client";
 import { useInspect, useRating } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
@@ -12,7 +13,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { noop, useItemJobs } from "../gallery/item-jobs";
+import { useItemJobs } from "../gallery/item-jobs";
 
 const PICTURE = {
   Anatomy: "correct anatomy and proportions",

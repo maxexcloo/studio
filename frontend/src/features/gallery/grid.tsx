@@ -5,6 +5,7 @@ import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { nextScrollFrame } from "../../lib/scroll-frame";
 import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
+import { useRating } from "../../queries/media";
 import { type Model } from "../../queries/models";
 import { runTitle, useRenameRun } from "../../queries/runs";
 import { scaled, tileGap } from "../../theme/presets";
@@ -15,7 +16,7 @@ import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
-import { useItemActions } from "./actions";
+import { useItemContext } from "./action-menus";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
@@ -76,7 +77,8 @@ const EMPTY = layout([], 0, 1, 0);
  * on the tile it was opened on.
  */
 export function Grid(props: GridProps) {
-  const actions = useItemActions({ keys: "gallery" });
+  const context = useItemContext({ keys: "gallery" });
+  const rating = useRating();
   const rename = useRenameRun();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
@@ -315,7 +317,7 @@ export function Grid(props: GridProps) {
                     ]
                   : []),
                 ...newTab(comparisonOf(target()!) ?? viewerPath(target()!)),
-                ...group(actions.context(target()!)),
+                ...group(context(target()!)),
               ]
             : []
       }
@@ -373,10 +375,10 @@ export function Grid(props: GridProps) {
               selected={selection(props.kind).has(t().item.id)}
               eager={t().box.top < fold}
               upscale={upscaling().get(t().item.id)}
-              held={actions.held(t().item)}
+              held={rating.held(t().item)}
               badge={differs().get(t().item.id)?.badge}
-              onStar={actions.star}
-              onHide={actions.hide}
+              onStar={rating.star}
+              onHide={rating.hide}
             />
           )}
         </For>

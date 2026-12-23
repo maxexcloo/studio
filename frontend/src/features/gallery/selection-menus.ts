@@ -3,6 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
+import { noop } from "../../queries/client";
 import { useCompareMedia } from "../../queries/compare";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useAddToCollection, useCollections, useRemoveFromCollection } from "../../queries/views";
@@ -11,7 +12,6 @@ import type { MenuItem } from "../../ui/menu";
 import { addItemReference, referenceFailed } from "../composer/draft";
 import { ABOUT } from "./about";
 import type { useItemActions } from "./actions";
-import { noop } from "./item-jobs";
 import { selection, setSelection } from "./selection-state";
 import { choices, type Kind } from "./state";
 

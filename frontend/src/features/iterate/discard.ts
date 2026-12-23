@@ -2,11 +2,10 @@ import { api, StudioError } from "../../api/client";
 import type { StoreJob } from "../../api/types.gen";
 import { keys, queries } from "../../data/core";
 import { count } from "../../lib/format";
-import { queryClient, reportError } from "../../queries/client";
+import { noop, queryClient, reportError } from "../../queries/client";
 import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
 import { confirmAction } from "../../ui/dialogs";
-import { noop } from "../gallery/item-jobs";
 import type { Step, Trail } from "./steps";
 import { dropStep, keepTrail, leaveTrail } from "./trail";
 

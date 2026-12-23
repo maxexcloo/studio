@@ -8,6 +8,7 @@ import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
+import { noop } from "../../queries/client";
 import { mediaOf } from "../../queries/dream";
 import {
   useAttachChat,
@@ -27,7 +28,6 @@ import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
-import { noop } from "../gallery/item-jobs";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";

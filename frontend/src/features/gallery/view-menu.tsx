@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
-import { ready } from "../../queries/client";
+import { noop, ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -20,7 +20,6 @@ import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
-import { noop } from "./actions";
 import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";

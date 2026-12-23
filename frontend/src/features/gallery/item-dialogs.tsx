@@ -1,14 +1,14 @@
-// The views of the item dialogs: mounted once, so they outlive the menu that opened them.
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+// The views of the item dialogs: mounted once, so they outlive the menu that opened them.
+import { noop } from "../../queries/client";
 import { useRename } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 import { rename, renaming, setRenaming } from "./dialogs";
-import { noop } from "./item-jobs";
 import { ReviewPrompt } from "./review-prompt";
 
 export function ItemDialogs() {

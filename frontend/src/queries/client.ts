@@ -18,6 +18,8 @@ export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
 /** The one failure notice, for changes sent outside a mutation too. */
 export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));
+/** Failures already show through the mutation cache's toast. */
+export const noop = () => {};
 
 /**
  * A fresh copy of a query's data. The store that holds a view's data in @tanstack/solid-query
