@@ -22,18 +22,23 @@ import {
 } from "./profile";
 import { useCurrent } from "./submit";
 
-/** A small outline of an aspect ratio. */
+/** A small outline of an aspect ratio, in a square box so a column of them lines up. */
 export function Shape(props: { aspect: string; size?: number }) {
-  const box = () => {
-    const [w, h] = props.aspect.split(":").map(Number),
-      s = props.size ?? 16;
+  const s = () => props.size ?? 16;
+  const outline = () => {
+    const [w, h] = props.aspect.split(":").map(Number);
     return {
-      width: `${(s * w) / Math.max(w, h)}px`,
-      height: `${(s * h) / Math.max(w, h)}px`,
+      width: `${(s() * w) / Math.max(w, h)}px`,
+      height: `${(s() * h) / Math.max(w, h)}px`,
     };
   };
   return (
-    <span class="inline-block shrink-0 rounded-xs border-[1.5px] border-current" style={box()} />
+    <span
+      class="inline-grid shrink-0 place-items-center"
+      style={{ width: `${s()}px`, height: `${s()}px` }}
+    >
+      <span class="rounded-xs border-[1.5px] border-current" style={outline()} />
+    </span>
   );
 }
 
@@ -194,7 +199,10 @@ function SizePicker(props: {
           onChange={(r) => updateDraft({ resolution: r === AUTO ? undefined : r })}
           options={[
             { value: AUTO, label: AUTO },
-            ...props.resolutions.map((value) => ({ value, label: resolutionLabel(value) })),
+            ...props.resolutions.map((value) => ({
+              value,
+              label: resolutionLabel(value),
+            })),
           ]}
         />
       </Show>
@@ -240,7 +248,10 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
   const [typed, setTyped] = createSignal<{ w?: string; h?: string }>({});
   const now = () => {
     const { w, h } = parse(props.size);
-    return { w: typed().w ?? (w ? String(w) : ""), h: typed().h ?? (h ? String(h) : "") };
+    return {
+      w: typed().w ?? (w ? String(w) : ""),
+      h: typed().h ?? (h ? String(h) : ""),
+    };
   };
   const type = (next: { w?: string; h?: string }) => {
     const both = { ...now(), ...next };
