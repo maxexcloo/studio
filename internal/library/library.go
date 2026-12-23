@@ -10,6 +10,7 @@ import (
 	"io/fs"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -158,6 +159,17 @@ func (l library) prepare(ctx context.Context, account store.Account, job *store.
 				if _, set := params[key]; !set && (key != "size" || params["target"] == nil) {
 					params[key] = value
 				}
+			}
+		}
+	}
+	if named := store.LoRAsOf(params); len(named) > 0 {
+		restricted, err := RestrictedLoRAs(ctx, l.Store, account)
+		if err != nil {
+			return err
+		}
+		for _, lora := range named {
+			if restricted[lora.Name] {
+				return queue.FieldError{Field: "request.loras", Err: store.FeatureError("uncensoredModels")}
 			}
 		}
 	}

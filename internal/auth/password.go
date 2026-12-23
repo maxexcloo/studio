@@ -151,11 +151,14 @@ func (s *Service) HasPassword(ctx context.Context, account int64) (bool, error) 
 // confirm checks an account's current password before a change to how it signs in. A wrong one
 // waits a second.
 func (s *Service) confirm(ctx context.Context, account int64, current string) error {
+	checking.Lock()
 	hash, err := s.db.PasswordHash(ctx, account)
+	wrong := err == nil && (hash == "" || bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil)
+	checking.Unlock()
 	if err != nil {
 		return err
 	}
-	if hash == "" || bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
+	if wrong {
 		sleep(ctx, time.Second)
 		return ErrWrongPassword
 	}

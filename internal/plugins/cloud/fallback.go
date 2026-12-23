@@ -73,8 +73,7 @@ func userError(err error) error {
 	return err
 }
 
-// rerun refunds a job the cloud refused and moves it onto a local model, keeping its ID and
-// links. Where no local model takes it, the job fails with the sanitised cloud error.
+// rerun moves a job the cloud refused onto a local model, keeping its ID and links. Where no local model takes it, the job fails with the sanitised cloud error.
 func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err error) error {
 	reason := refusal(err)
 	if reason == "" {
@@ -83,30 +82,24 @@ func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err
 	return p.rerunReason(ctx, j, r, reason, err)
 }
 
-// rerunReason refunds a failed cloud job and moves it onto a local model; where none takes it, the
-// job fails with the sanitised error.
+// rerunReason moves a failed cloud job onto a local model; where none takes it, the job fails with
+// the sanitised error.
 func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporter, reason string, err error) error {
-	clean := userError(err)
-	if refund := p.refund(ctx, j); refund != nil {
-		return errors.Join(clean, refund)
-	}
 	moved, fallback := r.Fallback(ctx, j, reason)
-	if !moved {
-		failure := errors.Join(clean, fallback)
-		if reason == queue.FallbackRefused {
-			// The provider would refuse the prompt again.
-			failure = queue.Permanent{Err: failure}
-		}
-		return refunded{failure}
+	if moved {
+		return fallback
 	}
-	if fallback != nil {
-		return refunded{fallback}
+	failure := errors.Join(userError(err), fallback)
+	if reason == queue.FallbackRefused {
+		// The provider would refuse the prompt again.
+		failure = queue.Permanent{Err: failure}
 	}
-	return nil
+	return failure
 }
 
-// refund returns a refused job's cloud generations to the day it was charged to.
-func (p provider) refund(ctx context.Context, j store.Job) error {
+// Refund returns a job's cloud generations to the day it was charged to. The queue asks for it
+// when a charged job ends without a result or moves to a local model.
+func (p provider) Refund(ctx context.Context, j store.Job) error {
 	if !limited(j) {
 		return nil
 	}
@@ -148,7 +141,7 @@ func fallbackMessage(reason string) string {
 	switch reason {
 	case queue.FallbackRefused:
 		return queue.AfterRefusal
-	case "failed", queue.FallbackAsked:
+	case queue.FallbackAsked:
 		return queue.AfterFailure
 	}
 	return queue.AtCloudLimit

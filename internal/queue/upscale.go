@@ -96,7 +96,7 @@ func (q *Queue) UpscaleOptions(ctx context.Context, a store.Account) (UpscaleOpt
 	engines := []UpscaleEngine{}
 	for _, model := range models {
 		if model.Capabilities.ImageUpscale {
-			e := UpscaleEngine{ID: model.ID, Name: cmp.Or(model.Metadata.Name, radiance.ModelName(model.ID)), Scales: model.Capabilities.UpscaleScales,
+			e := UpscaleEngine{ID: model.ID, Name: radiance.NameOfCard(ctx, p.db, model.ID, model), Scales: model.Capabilities.UpscaleScales,
 				Targets: slices.Clone(upscaleTargets), Videos: upscalesVideo(model)}
 			if e.Videos {
 				e.MaxVideoSide, e.VideoMultiple = model.Capabilities.UpscaleMaxClipSide, model.Capabilities.UpscaleClipMultiple
@@ -372,7 +372,7 @@ func (p *Upscale) Run(ctx context.Context, job store.Job, reporter *Reporter) er
 // upscaleVideo queues a clip's upscale on Radiance, or follows the one already queued, as any video
 // job.
 func (p *Upscale) upscaleVideo(ctx context.Context, job store.Job, source store.Media, scale int, reporter *Reporter) error {
-	reason := HoldReason(p.client, job.Model)
+	reason := HoldReason(p.client, p.db, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		clip, err := p.files.Open(source, false)
 		if err != nil {

@@ -36,3 +36,28 @@ func ImportedReferences(ctx context.Context, db *store.Store, ids []string, unce
 	})
 	return result, err
 }
+
+// RestrictedLoRAs are the LoRAs marked uncensored, which an account without Uncensored Models may
+// not see or use; none for an account with it.
+func RestrictedLoRAs(ctx context.Context, db *store.Store, a store.Account) (map[string]bool, error) {
+	restricted := map[string]bool{}
+	if a.Access.Features["uncensoredModels"] {
+		return restricted, nil
+	}
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM library_items WHERE owner_id=0 AND kind='loras' AND uncensored=1`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			restricted[id] = true
+		}
+		return rows.Err()
+	})
+	return restricted, err
+}

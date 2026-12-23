@@ -11,7 +11,6 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -46,25 +45,8 @@ type picture struct {
 	URL  string `json:"url"`
 }
 
-// Run makes a job's result. A job that fails without one gets its cloud generations back, so a
-// retry, which is charged again, isn't charged twice; one Studio's stop cut resumes as it was.
+// Run makes a job's result.
 func (p provider) Run(ctx context.Context, j store.Job, r *queue.Reporter) error {
-	err := p.generate(ctx, j, r)
-	var done refunded
-	if err != nil && !errors.As(err, &done) && (p.studio == nil || p.studio.Err() == nil) {
-		if err := p.refund(context.WithoutCancel(ctx), j); err != nil {
-			slog.Warn("Refund a failed cloud job", "job", j.ID, "error", err)
-		}
-	}
-	return err
-}
-
-// refunded marks a failure whose cloud generations were already returned.
-type refunded struct{ error }
-
-func (e refunded) Unwrap() error { return e.error }
-
-func (p provider) generate(ctx context.Context, j store.Job, r *queue.Reporter) error {
 	// The queue sends references as Radiance takes them: an edit's images and a video's first and
 	// last frames, as PNG data URLs.
 	var in struct {
@@ -86,10 +68,7 @@ func (p provider) generate(ctx context.Context, j store.Job, r *queue.Reporter) 
 	// picks Grok for.
 	if j.RadianceID == "" && p.grok.held(ctx) {
 		if moved, err := r.Fallback(ctx, j, "credits"); moved || err != nil {
-			if err = errors.Join(err, p.refund(ctx, j)); err != nil {
-				return refunded{err}
-			}
-			return nil
+			return err
 		}
 	}
 	args.Model = j.Model
@@ -240,14 +219,15 @@ func (p provider) video(ctx context.Context, j store.Job, args request, m store.
 				return r.Save(dlCtx, media.Input{Record: m, Body: content})
 			case "failed", "error", "expired", "cancelled", "canceled":
 				detail := strings.ToLower(string(response.Error))
-				reason := "failed"
+				failure := pollError(response.Status, response.Error)
 				switch {
 				case radiance.IsBillingError(0, detail, ""):
-					reason = "quota"
+					return p.rerunReason(ctx, j, r, "quota", failure)
 				case strings.Contains(detail, "moderat") || strings.Contains(detail, "policy") || strings.Contains(detail, "safety"):
-					reason = queue.FallbackRefused
+					return p.rerunReason(ctx, j, r, queue.FallbackRefused, failure)
 				}
-				return p.rerunReason(ctx, j, r, reason, pollError(response.Status, response.Error))
+				// Any other failure is the queue's to retry, then to move to a local model.
+				return failure
 			case "pending", "queued", "running", "in_progress", "processing":
 				if err := r.Progress(response.Progress); err != nil {
 					return err

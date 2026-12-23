@@ -95,7 +95,7 @@ func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]ra
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
 // member of its pool while none is resident, loading, waiting for room or failed to load; empty
 // while it only waits its turn.
-func HoldReason(client *radiance.Client, model string) func(context.Context) string {
+func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) string {
 	return func(ctx context.Context) string {
 		fleet, err := client.FleetLoad(ctx)
 		if err != nil {
@@ -109,7 +109,7 @@ func HoldReason(client *radiance.Client, model string) func(context.Context) str
 		for _, m := range rows {
 			switch m.State {
 			case "loading":
-				return "Loading " + cmp.Or(cards[m.ID].Metadata.Name, radiance.ModelName(m.ID)) + loadDetail(m.LoadProgress)
+				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress)
 			case "waiting":
 				return WaitingForMemory
 			case "failed":
@@ -186,9 +186,9 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 	reporter.Submitted()
 	ctx = radiance.WithLoading(ctx, func(loading string) {
 		reporter.Loading(loading)
-		_ = reporter.hold("Loading " + cmp.Or(cards[loading].Metadata.Name, radiance.ModelName(loading)))
+		_ = reporter.hold("Loading " + radiance.NameOfCard(ctx, reporter.queue.db, loading, cards[loading]))
 	})
-	defer reporter.watchHold(ctx, stop, HoldReason(p.client, model))()
+	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model))()
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -342,7 +342,7 @@ func (p videoProvider) Run(ctx context.Context, job store.Job, reporter *Reporte
 	if err != nil {
 		return err
 	}
-	reason := HoldReason(p.client, job.Model)
+	reason := HoldReason(p.client, reporter.queue.db, job.Model)
 	submit := submitVideo(ctx, reporter, reason, func(ctx context.Context) (radiance.Video, error) {
 		return p.start(ctx, job, request)
 	})

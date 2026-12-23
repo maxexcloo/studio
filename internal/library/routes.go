@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -147,7 +148,7 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 	type summary struct {
 		Model json.RawMessage `json:"model"`
-		// Name is the card's display name, else its record's, else its ID read as words.
+		// Name is the record's name, else its card's, else its ID read as words.
 		Name string `json:"name"`
 		// Uncensored models are listed only to accounts with Uncensored Models access.
 		Uncensored bool `json:"uncensored,omitempty"`
@@ -201,9 +202,19 @@ func (l library) loras(w http.ResponseWriter, r *http.Request, a store.Account) 
 		Object string                       `json:"object"`
 		Data   []map[string]json.RawMessage `json:"data"`
 	}
-	if plugin.Respond(w, json.Unmarshal(result, &list), notFound) {
-		plugin.JSON(w, 200, list)
+	if !plugin.Respond(w, json.Unmarshal(result, &list), notFound) {
+		return
 	}
+	restricted, err := RestrictedLoRAs(r.Context(), l.Store, a)
+	if !plugin.Respond(w, err, notFound) {
+		return
+	}
+	list.Data = slices.DeleteFunc(list.Data, func(d map[string]json.RawMessage) bool {
+		var id string
+		_ = json.Unmarshal(d["id"], &id)
+		return restricted[id]
+	})
+	plugin.JSON(w, 200, list)
 }
 
 func loraUpstream(w http.ResponseWriter, err error) {

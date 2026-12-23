@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,21 @@ type AccountProvider interface {
 	Admit(context.Context, *sql.Tx, store.Job) error
 	// Credits is how many of the account's daily cloud generations the job uses.
 	Credits(store.Job) int
+}
+
+// Refunder gives back what Admit charged for a job.
+type Refunder interface {
+	Refund(context.Context, store.Job) error
+}
+
+// refund gives back what a job was charged when it ends without a result or leaves its provider,
+// so a retry, which is charged again, isn't charged twice.
+func (q *Queue) refund(job store.Job) {
+	if provider, ok := q.providers[job.Route()].(Refunder); ok {
+		if err := provider.Refund(context.WithoutCancel(q.ctx), job); err != nil {
+			slog.Warn("Refund a job that never ran", "job", job.ID, "error", err)
+		}
+	}
 }
 
 var ErrInvalidJob = errors.New("Invalid generation request")

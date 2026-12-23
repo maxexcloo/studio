@@ -128,13 +128,13 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/models":
-			io.WriteString(w, `{"data":[{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true}}]}`)
+			io.WriteString(w, `{"data":[{"id":"qwen-image-2.1-iq8r","capabilities":{"image_generation":true},"metadata":{"lora_base_models":["Qwen"]}}]}`)
 		case "GET /v1/loras":
 			if r.URL.Query().Get("model") != "qwen-image-2.1-iq8r" {
 				http.Error(w, "model missing", 400)
 				return
 			}
-			io.WriteString(w, `{"data":[{"id":"fixture-adapter"}]}`)
+			io.WriteString(w, `{"data":[{"id":"fixture-adapter","metadata":{"base_model":"Qwen"}}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -190,6 +190,29 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	if !listed("/api/models") || !listed(base+"/models") {
 		t.Fatal("a model stayed hidden after its flag was turned off")
 	}
+
+	// A flagged LoRA is neither offered nor run without Uncensored Models, and its earlier versions hide with it.
+	lora := base + "/items/loras/fixture-adapter"
+	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()
+	request(t, f, "PUT", lora, `{"name":"Fixture","data":{}}`, nil, 201).Body.Close()
+	request(t, f, "PUT", lora, `{"version":1,"name":"Fixture","uncensored":true,"data":{}}`, nil, 200).Body.Close()
+	queued := `{"kind":"image","model":"qwen-image-2.1-iq8r","request":{"prompt":"a tree","loras":[{"name":"fixture-adapter","strength":0.8}]}}`
+	offered := func() bool {
+		response := request(t, f, "GET", base+"/loras?model=qwen-image-2.1-iq8r", "", nil, 200)
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		return strings.Contains(string(body), "fixture-adapter")
+	}
+	if !offered() {
+		t.Fatal("a flagged LoRA was not offered with Uncensored Models")
+	}
+	request(t, f, "GET", base+"/versions/loras/fixture-adapter", "", nil, 200).Body.Close()
+	request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	if offered() {
+		t.Fatal("a flagged LoRA was offered without Uncensored Models")
+	}
+	request(t, f, "POST", "/api/jobs", queued, nil, 403).Body.Close()
+	request(t, f, "GET", base+"/versions/loras/fixture-adapter", "", nil, 404).Body.Close()
 }
 
 func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {

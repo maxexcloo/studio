@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -243,8 +244,23 @@ func (s *Store) gallery(ctx context.Context, account int64, filter GalleryFilter
 		if err != nil || offset >= len(order) {
 			return []Media{}, err
 		}
-		filter.IDs, filter.Sort = order[offset:min(len(order), offset+limit)], ""
-		return s.gallery(ctx, account, filter, nil, limit)
+		page := filter
+		page.IDs, page.Sort = order[offset:min(len(order), offset+limit)], ""
+		items, err := s.gallery(ctx, account, page, nil, limit)
+		if err != nil || len(items) == len(page.IDs) {
+			return items, err
+		}
+		// What left the gallery since leaves the order too, so a page is short only at the end.
+		listed := map[int64]bool{}
+		for _, m := range items {
+			listed[m.ID] = true
+		}
+		gone := map[int64]bool{}
+		for _, id := range page.IDs {
+			gone[id] = !listed[id]
+		}
+		s.shuffles.put(shuffleKey(account, filter), slices.DeleteFunc(slices.Clone(order), func(id int64) bool { return gone[id] }))
+		return s.gallery(ctx, account, filter, cursor, limit)
 	}
 	direction, comparison := " DESC", "<"
 	if filter.Sort == "oldest" {
@@ -297,14 +313,11 @@ func shuffle(seed string) (int64, int64) {
 // shuffleOrder takes one member of each set at a time, then alternates lanes of origin, model
 // and 90-day age. Ordering the whole filtered gallery costs a window pass, so each seed's order
 // is kept (a few recent ones per Store) and pages slice it: a page reflects the gallery as it was
-// when the seed was first read, so new items wait for a new seed and removed ones drop out of
-// their page, leaving it short.
+// when the seed was first read, so new items wait for a new seed and removed ones leave the order
+// as a page finds them gone.
 func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryFilter, clause string, args []any) ([]int64, error) {
-	key, _ := json.Marshal(struct {
-		Account int64
-		Filter  GalleryFilter
-	}{account, filter})
-	if order, ok := s.shuffles.get(string(key)); ok {
+	key := shuffleKey(account, filter)
+	if order, ok := s.shuffles.get(key); ok {
 		return order, nil
 	}
 	a, b := shuffle(filter.Seed)
@@ -327,8 +340,16 @@ func (s *Store) shuffleOrder(ctx context.Context, account int64, filter GalleryF
 	if err != nil {
 		return nil, err
 	}
-	s.shuffles.put(string(key), order)
+	s.shuffles.put(key, order)
 	return order, nil
+}
+
+func shuffleKey(account int64, filter GalleryFilter) string {
+	key, _ := json.Marshal(struct {
+		Account int64
+		Filter  GalleryFilter
+	}{account, filter})
+	return string(key)
 }
 
 func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {

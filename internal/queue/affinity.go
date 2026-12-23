@@ -255,12 +255,13 @@ func (q *Queue) waitsForLoad(job store.Job) string {
 	return "Waiting for " + q.modelName(other) + " to finish"
 }
 
-// modelName is a model as its card names it, else its ID read as words; q.mu is held.
+// modelName is a model as Studio names it everywhere; q.mu is held.
 func (q *Queue) modelName(model string) string {
-	if q.view == nil {
-		return radiance.ModelName(model)
+	var card radiance.Model
+	if q.view != nil {
+		card = q.view.cards[model]
 	}
-	return cmp.Or(q.view.cards[model].Metadata.Name, radiance.ModelName(model))
+	return radiance.NameOfCard(q.ctx, q.db, model, card)
 }
 
 // showWait shows on a waiting job why it waits unless it already does. Callers must not hold q.mu.

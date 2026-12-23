@@ -36,16 +36,36 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 	if from == "" || from == to {
 		return nil
 	}
+	queued := false
+	err = l.Store.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs, json_each(jobs.loras) j
+			WHERE NOT (`+finished+`) AND (j.value=?1 OR j.value LIKE ?1||':%'))`, from).Scan(&queued)
+	})
+	if err != nil {
+		return err
+	}
+	if err := l.moveLora(ctx, from, to, landed.Civitai.Version); err != nil {
+		return err
+	}
+	if queued {
+		return nil
+	}
+	var missing *agent.Error
+	if err := l.dropFile(ctx, "loras", from+".safetensors"); err != nil && !(errors.As(err, &missing) && missing.Status == 404) {
+		return err
+	}
+	return nil
+}
+
+// moveLora moves a LoRA's record to the file that took its place, keeping the old name as an alias
+// so what was made with it and what names it follow. version is the new file's Civitai version,
+// 0 for the same file under another name. A file without a record has nothing to move.
+func (l library) moveLora(ctx context.Context, from, to string, version int64) error {
 	var old, saved Entry
-	recorded, queued := true, false
-	err = l.Store.Write(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs, json_each(jobs.loras) j
-			WHERE NOT (`+finished+`) AND (j.value=?1 OR j.value LIKE ?1||':%'))`, from).Scan(&queued); err != nil {
-			return err
-		}
+	recorded := true
+	err := l.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
 		old, err = scan(tx.QueryRowContext(ctx, "SELECT "+fields+" FROM library_items WHERE owner_id=0 AND kind='loras' AND id=?", from))
-		// A file without a record has nothing to move.
 		if recorded = !errors.Is(err, sql.ErrNoRows); !recorded {
 			return nil
 		}
@@ -61,7 +81,9 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 		aliases = append(aliases, from)
 		slices.Sort(aliases)
 		data["aliases"], _ = json.Marshal(slices.Compact(aliases))
-		data["versionId"], _ = json.Marshal(landed.Civitai.Version)
+		if version != 0 {
+			data["versionId"], _ = json.Marshal(version)
+		}
 		next := old
 		next.ID, next.Version = to, 0
 		if next.Data, err = json.Marshal(data); err != nil {
@@ -76,19 +98,9 @@ func (l library) replaceLora(ctx context.Context, file string) error {
 		_, err = tx.ExecContext(ctx, "DELETE FROM library_lora_updates WHERE id=?", from)
 		return err
 	})
-	if err != nil {
-		return err
-	}
-	if recorded {
+	if err == nil && recorded {
 		l.changed(ctx, "item.saved", saved)
 		l.changed(ctx, "item.deleted", old)
 	}
-	if queued {
-		return nil
-	}
-	var missing *agent.Error
-	if err := l.dropFile(ctx, "loras", from+".safetensors"); err != nil && !(errors.As(err, &missing) && missing.Status == 404) {
-		return err
-	}
-	return nil
+	return err
 }

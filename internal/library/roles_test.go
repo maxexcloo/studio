@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -65,5 +66,19 @@ func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {
 	}
 	if got := k.Combine([]string{"ana"}, "ana in fog", nil); len(got) != 1 {
 		t.Fatalf("a character the prompt names should stay: %v", got)
+	}
+}
+
+// A model reads the same in pickers, the gallery and the queue: its record's name over its card's.
+func TestModelNameIsTheRecordsThenTheCards(t *testing.T) {
+	card := radiance.Model{ID: "harbour-i8"}
+	card.Metadata.Name = "Harbour Card"
+	for saved, want := range map[string]string{"Harbour": "Harbour", "": "Harbour Card"} {
+		if got := ModelName(card, saved); got != want {
+			t.Errorf("saved %q: %q, want %q", saved, got, want)
+		}
+	}
+	if got := ModelName(radiance.Model{ID: "harbour-i8"}, ""); got != radiance.ModelName("harbour-i8") {
+		t.Errorf("unnamed model: %q", got)
 	}
 }

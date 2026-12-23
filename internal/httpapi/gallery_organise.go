@@ -5,15 +5,15 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/plugin"
+
 	"github.com/maxexcloo/studio/internal/auth"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -65,7 +65,7 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 		if v.Label == v.Value {
 			parts := strings.Split(v.Value, ", ")
 			for j, part := range parts {
-				parts[j] = library.NameOfModel(r.Context(), a.DB, part)
+				parts[j] = radiance.NameOfModel(r.Context(), a.DB, part)
 			}
 			facets.Models[i].Label = strings.Join(parts, ", ")
 		}

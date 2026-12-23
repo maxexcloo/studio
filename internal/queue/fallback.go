@@ -118,6 +118,7 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	if err == nil {
 		r.run.job = updated
 		q.hub.Publish(job.AccountID, "job.fallback", updated)
+		q.refund(job)
 	}
 	r.run.mu.Unlock()
 	if err != nil {
