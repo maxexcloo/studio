@@ -55,6 +55,10 @@ func (l library) refreshNames(ctx context.Context) {
 				loras = append(loras, lora{id, name, held.Base, held.Aliases})
 				continue
 			}
+			// A cloud model's record named by its ID is unnamed: the cloud's own name stands.
+			if name == id && strings.HasPrefix(id, radiance.CloudFamily+"-") {
+				name = radiance.CloudModelName(id)
+			}
 			records[id] = name
 			for _, alias := range append([]string{id}, held.Aliases...) {
 				add("model", alias, id, name)
