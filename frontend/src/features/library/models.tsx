@@ -20,6 +20,7 @@ import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { modelLine, recordLine } from "../../lib/record-line";
 import { useFirstFrame, useRevealed } from "../../lib/reveal";
+import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useRadianceAction } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -223,8 +224,9 @@ export function Models() {
         savedOf(m.id)?.description,
         modelLine({ family: named(m.id)?.familyName, kind: kindOf(m) }),
       ),
-      guideOf(m.id),
-      usedOf(m.id),
+      // A phone's row has room for what the model is and when it changed, not its guide and runs.
+      desktop() && guideOf(m.id),
+      desktop() && usedOf(m.id),
       savedLine(savedOf(m.id)),
     ]
       .filter((v, i, all) => v && v !== name && all.indexOf(v) === i)
