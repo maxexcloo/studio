@@ -143,7 +143,7 @@ export function Posts(props: {
             </Show>
           }
         >
-          <div class="mx-auto flex max-w-2xl flex-col gap-3">
+          <div class="mx-auto flex max-w-2xl flex-col gap-4">
             <For each={props.posts} keyed={(p) => p.id}>
               {(p) => <PostCard {...card(p)} onOpenAt={(i) => press(p(), i)} />}
             </For>

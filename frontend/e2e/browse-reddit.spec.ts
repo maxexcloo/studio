@@ -238,9 +238,8 @@ test("A post's subreddit and author link to their places in Browse @shared", asy
   const toggle = page.getByRole("button", { name: "Details", exact: true });
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
   const details = page.getByRole("complementary", { name: "Details" });
-  await expect(
-    details.getByText(/^r\/birds · u\/heronwatcher · Gallery of 2 · \w+$/),
-  ).toBeVisible();
+  // One line, split: where and by whom, then what it holds and its age.
+  await expect(details.getByText(/^Gallery of 2 · \w+$/)).toBeVisible();
   await expect(details.locator("time").first()).toHaveAttribute("title", /\d{2}:\d{2}, /);
   const sub = details.getByRole("link", { name: "r/birds", exact: true });
   await expect(sub).toHaveAttribute("href", "/browse/reddit/r/birds");

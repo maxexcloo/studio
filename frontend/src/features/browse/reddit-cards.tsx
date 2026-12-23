@@ -281,7 +281,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         props.selected ? "bg-default" : "bg-surface",
       ]}
     >
-      <div class="space-y-1.5 px-4 pt-3 pb-3">
+      <div class="space-y-2 px-4 py-3">
         {/* As tall as the tick, so selecting moves nothing. */}
         <div
           class={["flex min-h-6 items-center justify-between gap-3", above()]}
@@ -292,18 +292,21 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             <Tick on={props.selected} inline />
           </Show>
         </div>
-        {/* It covers the card, so a press anywhere on it opens it, or while selecting chooses it. */}
-        <CardLink
-          href={props.reddit.link(props.post)}
-          selecting={props.selecting}
-          selected={props.selected}
-          stretch
-          onPress={() => props.onOpen()}
-          class="w-full text-left text-base font-medium wrap-break-word focus-visible:status-focused"
-        >
-          {props.post.title}
-        </CardLink>
-        <Flags post={props.post} comfy={madeWith() === "ComfyUI"} />
+        {/* The title, its flags in line after it; it covers the card, so a press anywhere on it opens
+            it, or while selecting chooses it. */}
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <CardLink
+            href={props.reddit.link(props.post)}
+            selecting={props.selecting}
+            selected={props.selected}
+            stretch
+            onPress={() => props.onOpen()}
+            class="min-w-0 text-left text-base font-medium wrap-break-word focus-visible:status-focused"
+          >
+            {props.post.title}
+          </CardLink>
+          <Flags post={props.post} comfy={madeWith() === "ComfyUI"} />
+        </div>
       </div>
       <Show when={media().length}>
         <div
@@ -366,7 +369,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </Show>
         </div>
       </Show>
-      <div class={["flex min-h-12 items-center gap-1 pr-1 pl-4", above()]}>
+      <div class={["flex min-h-12 items-center gap-1 py-1 pr-1 pl-4", above()]}>
         <Counts
           post={props.post}
           onComments={

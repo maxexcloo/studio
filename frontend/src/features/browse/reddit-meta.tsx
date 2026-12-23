@@ -56,21 +56,22 @@ export const Posted = (props: { created: number }) => (
 const Place = (props: { name: string; place: string; onOpen: (place: string) => void }) => (
   <a
     href={`/browse/reddit${props.place}`}
-    class="min-w-0 content-center truncate outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
+    class="min-w-0 touch-target outline-none hover:text-foreground focus-visible:status-focused"
     onClick={(e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       props.onOpen(props.place);
     }}
   >
-    {props.name}
+    {/* Cut here, as clipping the link would clip its touch target too. */}
+    <span class="block truncate">{props.name}</span>
   </a>
 );
-/** Where, by whom, what and when a post was made, on one line: `r/sub · u/author · Video · 3h`. */
+/** One line, split: where and by whom a post was made on the left, what it holds and its age on the right. */
 export const Byline = (props: { post: RedditPost; onOpen?: (place: string) => void }) => {
   const to = (place: string) => (props.onOpen ?? open)(place);
   return (
-    <p class="flex min-w-0 items-center text-xs text-muted tabular-nums">
+    <p class="flex w-full min-w-0 items-center text-xs text-muted tabular-nums">
       <Place name={`r/${props.post.subreddit}`} place={`/r/${props.post.subreddit}`} onOpen={to} />
       <Show when={props.post.author}>
         <Dot />
@@ -80,16 +81,17 @@ export const Byline = (props: { post: RedditPost; onOpen?: (place: string) => vo
           onOpen={to}
         />
       </Show>
-      <Show when={holds(props.post)}>
-        {(what) => (
-          <>
-            <Dot />
-            <span class="shrink-0">{what()}</span>
-          </>
-        )}
-      </Show>
-      <Dot />
-      <Posted created={props.post.created} />
+      <span class="ml-auto flex shrink-0 pl-3">
+        <Show when={holds(props.post)}>
+          {(what) => (
+            <>
+              {what()}
+              <Dot />
+            </>
+          )}
+        </Show>
+        <Posted created={props.post.created} />
+      </span>
     </p>
   );
 };
