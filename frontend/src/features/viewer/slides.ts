@@ -86,6 +86,8 @@ export function slideContent(
     const src = e.content.data.src!;
     // A clip waits for Play and plays with sound once, as a player does.
     const audio = !!e.content.data.audio;
+    // Set when another version took this slide: where its video left off, to wait at paused.
+    const at = e.content.data.at as number | undefined;
     const v = Object.assign(document.createElement("video"), {
       src,
       poster: e.content.data.msrc!,
@@ -93,8 +95,9 @@ export function slideContent(
       loop: !audio,
       playsInline: true,
       preload: Math.abs(e.content.index - viewer.currIndex) <= 1 ? "auto" : "metadata",
-      autoplay: active && !audio,
+      autoplay: active && !audio && at === undefined,
     });
+    if (at !== undefined) v.currentTime = at;
     // A neighbour says nothing; it loads again once it is the one shown.
     const state = (retry?: () => void) =>
       e.content.slide?.isActive && setLoadState({ id: items()[e.content.index].id, retry });
@@ -149,7 +152,8 @@ export function slideContent(
         ? { id, retry: reloads.get(content) }
         : undefined,
     );
-    if (v && !content.data.audio) {
+    if (v && content.data.at !== undefined) delete content.data.at;
+    else if (v && !content.data.audio) {
       v.muted = sound.muted;
       void v.play().catch(() => {
         v.muted = true;
