@@ -45,9 +45,13 @@ func (s *Store) SaveSession(ctx context.Context, account int64, hash, userAgent 
 // Session is a session's account and when the session was last used.
 func (s *Store) Session(ctx context.Context, hash string) (Account, time.Time, error) {
 	var used int64
-	a, err := scanAccount(withExtra{s.read.QueryRowContext(ctx, "SELECT "+accountFields+`,s.used_at
+	read, err := s.prepared(ctx, "SELECT "+accountFields+`,s.used_at
 		FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN account_groups g ON g.id=a.group_id
-		WHERE s.token_hash=? AND `+enabledAccount, hash), []any{&used}})
+		WHERE s.token_hash=? AND `+enabledAccount)
+	if err != nil {
+		return Account{}, time.Time{}, err
+	}
+	a, err := scanAccount(withExtra{read.QueryRowContext(ctx, hash), []any{&used}})
 	return a, time.Unix(used, 0), err
 }
 

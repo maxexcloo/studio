@@ -183,8 +183,11 @@ func (s *Store) Media(ctx context.Context, account, id int64) (Media, error) {
 // MediaFile reads only what serving an item's files needs: its path, kind, MIME type and ThumbHash.
 func (s *Store) MediaFile(ctx context.Context, account, id int64) (Media, error) {
 	m := Media{ID: id, AccountID: account}
-	err := s.read.QueryRowContext(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL", account, id).Scan(&m.Path, &m.Kind, &m.MIME, &m.Thumbhash)
-	return m, err
+	read, err := s.prepared(ctx, "SELECT path, kind, mime, thumbhash FROM media WHERE account_id = ? AND id = ? AND deleted_at IS NULL")
+	if err != nil {
+		return m, err
+	}
+	return m, read.QueryRowContext(ctx, account, id).Scan(&m.Path, &m.Kind, &m.MIME, &m.Thumbhash)
 }
 
 // SetThumbhash records the ThumbHash of every item sharing a stored file.

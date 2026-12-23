@@ -139,3 +139,26 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 		}
 	}
 }
+
+// BenchmarkRequestReads times the reads every request makes before its own: the session, and the
+// item whose file it serves.
+func BenchmarkRequestReads(b *testing.B) {
+	db, account := galleryBench(b, 1000)
+	if err := db.SaveSession(b.Context(), account, "bench", ""); err != nil {
+		b.Fatal(err)
+	}
+	b.Run("Session", func(b *testing.B) {
+		for b.Loop() {
+			if _, _, err := db.Session(b.Context(), "bench"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("MediaFile", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := db.MediaFile(b.Context(), account, 500); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
