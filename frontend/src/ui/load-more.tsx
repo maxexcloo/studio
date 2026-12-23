@@ -19,6 +19,8 @@ export function More(props: {
   paused?: boolean;
   /** Names the wait, where the pages read are searched for the few that match. */
   searching?: boolean;
+  /** How far it has read, beside Search More. */
+  note?: string;
   /** What scrolls the listing, where that isn't the page's pane. */
   root?: () => Element | null;
 }) {
@@ -61,6 +63,9 @@ export function More(props: {
                   <Button variant="secondary" onClick={() => void props.query.fetchNextPage()}>
                     Search More
                   </Button>
+                  <Show when={props.note}>
+                    <span class="text-sm text-muted tabular-nums">{props.note}</span>
+                  </Show>
                 </Show>
               }
             >
