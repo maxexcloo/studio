@@ -143,7 +143,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, invalid(problem)
 		}
 	}
-	if err := s.wanted(ctx, a, prompts...); err != nil {
+	if err := s.wanted(ctx, a, true, prompts...); err != nil {
 		return nil, err
 	}
 	if args.Kind == "" {
@@ -369,18 +369,22 @@ func (s services) mask(ctx context.Context, a store.Account, args generateArgs) 
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data.Bytes()), nil
 }
 
-// wanted refuses prompts naming what the account's Taste never includes, so a chat rewrites them.
-func (s services) wanted(ctx context.Context, a store.Account, prompts ...string) error {
-	if s.Taste == nil || s.Taste.Never == nil {
+// wanted refuses prompts naming what the account's Taste never includes, and whole prompts (not a
+// part added or swapped in) lacking what it always includes, so a chat rewrites them.
+func (s services) wanted(ctx context.Context, a store.Account, whole bool, prompts ...string) error {
+	if s.Taste == nil || s.Taste.Broken == nil {
 		return nil
 	}
 	for _, prompt := range prompts {
-		phrase, err := s.Taste.Never(ctx, a.ID, prompt)
+		never, missing, err := s.Taste.Broken(ctx, a.ID, prompt)
 		if err != nil {
 			return err
 		}
-		if phrase != "" {
-			return invalid(fmt.Sprintf("the user's taste never includes %q; rewrite the prompt without it", phrase))
+		if never != "" {
+			return invalid(fmt.Sprintf("the user's taste never includes %q; rewrite the prompt without it", never))
+		}
+		if missing != "" && whole {
+			return invalid(fmt.Sprintf("the user's taste always includes %q; rewrite the prompt with it", missing))
 		}
 	}
 	return nil
@@ -1276,15 +1280,17 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		}
 		args.Count = cmp.Or(args.Count, 1)
 	}
-	written := []string{args.Add}
-	if args.Prompt != nil {
-		written = append(written, *args.Prompt)
-	}
+	parts := []string{args.Add}
 	if args.Swap != nil {
-		written = append(written, args.Swap.To)
+		parts = append(parts, args.Swap.To)
 	}
-	if err := s.wanted(ctx, a, written...); err != nil {
+	if err := s.wanted(ctx, a, false, parts...); err != nil {
 		return nil, err
+	}
+	if args.Prompt != nil {
+		if err := s.wanted(ctx, a, true, *args.Prompt); err != nil {
+			return nil, err
+		}
 	}
 	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings, Enhance: args.Enhance}
 	if args.Swap != nil {

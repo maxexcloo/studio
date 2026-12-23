@@ -2,7 +2,7 @@ import type { TastePreferenceEditInput, TasteProfile } from "../../api/types.gen
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Chips } from "../../ui/chips";
 import { Group } from "../../ui/group";
-import { Side } from "./side";
+import { Rule, Side } from "./side";
 
 /** Each area's ID, label and the plugin it belongs to. */
 const AREAS: [string, string, string][] = [
@@ -12,7 +12,7 @@ const AREAS: [string, string, string][] = [
   ["suggestions", "Suggestions", "chat"],
 ];
 
-/** Likes and dislikes in the person's words, with their models and LoRAs, and where Studio uses them. */
+/** What Studio always includes and never uses, then likes and dislikes in the person's words, with their models and LoRAs, and where Studio uses them. */
 export function TastePreferences(props: {
   prefs: TasteProfile["preferences"];
   onSave: (patch: TastePreferenceEditInput) => void;
@@ -22,6 +22,18 @@ export function TastePreferences(props: {
   const areas = () => AREAS.filter(([, , plugin]) => hasPlugin(me, plugin));
   return (
     <>
+      <Rule
+        title="Always"
+        hint="Every prompt Studio writes includes these."
+        side={props.prefs.likes}
+        onSave={(likes) => props.onSave({ likes })}
+      />
+      <Rule
+        title="Never"
+        hint="Studio leaves these out everywhere."
+        side={props.prefs.dislikes}
+        onSave={(dislikes) => props.onSave({ dislikes })}
+      />
       <Side
         title="Likes"
         side={props.prefs.likes}
@@ -36,7 +48,7 @@ export function TastePreferences(props: {
       />
       <Group
         title="Use Taste In"
-        hint="Where likes, dislikes and learnt taste apply. Never and learnt avoidances apply everywhere."
+        hint="Where likes, dislikes and learnt taste apply. Always, Never and learnt avoidances apply everywhere."
         plain
       >
         <Chips

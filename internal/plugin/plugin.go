@@ -149,10 +149,11 @@ type Shares struct {
 	Run func(ctx context.Context, account, group int64) (string, error)
 }
 
-// Taste lets core tools hold a prompt to an account's hard exclusions.
+// Taste lets core tools hold a prompt to an account's rules.
 type Taste struct {
-	// Never is the first word or tag the account never wants that text names, or "".
-	Never func(ctx context.Context, account int64, text string) (string, error)
+	// Broken is the first word or tag the account never wants that text names, and the first it
+	// always wants that text lacks, each "" when none.
+	Broken func(ctx context.Context, account int64, text string) (never, missing string, err error)
 }
 
 // Library is what the Library plugin offers other plugins.

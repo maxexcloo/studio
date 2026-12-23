@@ -3194,9 +3194,9 @@ export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLear
 
 export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
-export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
+export type TasteRef = { "always"?: boolean; "id": string; "kind": string; "never"?: boolean; };
 
-export type TasteRefInput = { "id": string; "kind": string; "never"?: boolean; };
+export type TasteRefInput = { "always"?: boolean; "id": string; "kind": string; "never"?: boolean; };
 
 export type TasteResolution = { "id": string; "name": string; };
 

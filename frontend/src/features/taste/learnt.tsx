@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Ban, Ellipsis } from "lucide";
+import { Ban, Check, Ellipsis } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
@@ -18,10 +18,12 @@ import { KIND, useRefName } from "./names";
 
 type Add = (side: "likes" | "dislikes", ref: TasteRef) => void;
 
-/** A learnt value's menu: like it, dislike it or mark it Never, whichever way Studio read it. */
+/** A learnt value's menu: like it, dislike it or make it a rule, whichever way Studio read it. */
 function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add }) {
   const label = () => props.label;
   const ref = () => ({ kind: props.kind, id: props.id });
+  // Only a word or tag can be in every prompt.
+  const word = () => ["words", "tags"].includes(props.kind);
   return (
     <Menu
       label={`${label()} Actions`}
@@ -41,10 +43,20 @@ function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add })
           icon: <Icon of={DISLIKE} />,
           onSelect: () => props.onAdd("dislikes", ref()),
         },
+        ...(word()
+          ? [
+              {
+                label: "Add to Always",
+                icon: <Icon of={Check} />,
+                divider: true,
+                onSelect: () => props.onAdd("likes", { ...ref(), always: true }),
+              },
+            ]
+          : []),
         {
-          label: "Add to Dislikes as Never",
-          description: "Makes it a rule everywhere.",
+          label: "Add to Never",
           icon: <Icon of={Ban} />,
+          divider: !word(),
           onSelect: () => props.onAdd("dislikes", { ...ref(), never: true }),
         },
       ]}

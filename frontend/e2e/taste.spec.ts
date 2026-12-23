@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { expect, open, test, unique } from "./fixtures";
 
 // Likes and Dislikes save whole sides, so their tests take turns.
@@ -25,11 +27,48 @@ test("Taste adds, edits and removes a note @shared", async ({ page }) => {
   await expect(page.getByText(edited, { exact: true })).toBeHidden();
 });
 
+/** One of Taste's lists: Always, Never, Likes or Dislikes. */
+const list = (page: Page, name: string) =>
+  page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
+
+test("Taste keeps Always and Never as lists of their own @shared", async ({ page }) => {
+  await open(page, "/library/taste");
+  // Only a prompt can always include something, so Always takes words alone.
+  const always = list(page, "Always");
+  await expect(always.getByRole("button", { name: /^Add / })).toHaveText(["Add Word"]);
+  await always.getByRole("button", { name: "Add Word", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Add Word to Always", exact: true });
+  await dialog.getByRole("textbox", { name: "Word or Phrase", exact: true }).fill("film grain");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  const word = always.getByRole("button", { name: "Remove film grain", exact: true });
+  await expect(word).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove film grain", exact: true })).toHaveCount(1);
+
+  const never = list(page, "Never");
+  await never.getByRole("button", { name: "Add Shape", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Portrait", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const shape = never.getByRole("button", { name: "Remove Portrait", exact: true });
+  await expect(shape).toBeVisible();
+  // Adding it to Dislikes moves it there: a value sits in one list.
+  await list(page, "Dislikes").getByRole("button", { name: "Add Shape", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Portrait", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(shape).toBeHidden();
+  await list(page, "Dislikes")
+    .getByRole("button", { name: "Remove Portrait", exact: true })
+    .click();
+  await word.click();
+  await expect(word).toBeHidden();
+});
+
 test("Taste adds a model to Likes from a searchable picker and takes it off again @shared", async ({
   page,
 }) => {
   await open(page, "/library/taste");
-  await page.getByRole("button", { name: "Add Model", exact: true }).first().click();
+  await list(page, "Likes").getByRole("button", { name: "Add Model", exact: true }).click();
   const picker = page.getByRole("dialog", {
     name: "Add Model to Likes",
     exact: true,
@@ -50,7 +89,7 @@ test("Taste adds a shape to Dislikes from its own menu and takes it off again @s
   page,
 }) => {
   await open(page, "/library/taste");
-  await page.getByRole("button", { name: "Add Shape", exact: true }).last().click();
+  await list(page, "Dislikes").getByRole("button", { name: "Add Shape", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Square", "Landscape", "Portrait"]);
   const landscape = menu.getByRole("menuitemcheckbox", { name: "Landscape", exact: true });
@@ -67,7 +106,7 @@ test("Taste adds a resolution range to Likes, as the gallery's Size filter names
   page,
 }) => {
   await open(page, "/library/taste");
-  await page.getByRole("button", { name: "Add Resolution", exact: true }).first().click();
+  await list(page, "Likes").getByRole("button", { name: "Add Resolution", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
     "Up to 1K",
@@ -85,7 +124,7 @@ test("Taste adds a resolution range to Likes, as the gallery's Size filter names
 
 test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ page }) => {
   await open(page, "/library/taste");
-  await page.getByRole("button", { name: "Add Role", exact: true }).last().click();
+  await list(page, "Dislikes").getByRole("button", { name: "Add Role", exact: true }).click();
   const menu = page.getByRole("menu");
   await menu.getByRole("menuitemcheckbox", { name: "Style", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -97,7 +136,7 @@ test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ pa
 
 test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
   await open(page, "/library/taste");
-  await page.getByRole("button", { name: "Add Trait", exact: true }).first().click();
+  await list(page, "Likes").getByRole("button", { name: "Add Trait", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
     "Censored",

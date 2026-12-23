@@ -23,6 +23,8 @@ type Props = {
   title: string;
   refs: TasteRef[];
   onToggle: (ref: TasteRef) => void;
+  /** Offers only Add Word. */
+  wordsOnly?: boolean;
 };
 type Row = { ref: TasteRef; label: string; group: string; description: string };
 
@@ -84,39 +86,41 @@ export function AddRefs(props: Props) {
   );
   return (
     <div class="flex flex-wrap gap-1 pointer-coarse:gap-2">
-      <Show when={listed().length}>
-        {add("Family", () =>
-          listed().map((f) => ({ ref: { kind: "families", id: f.id }, label: f.name })),
+      <Show when={!props.wordsOnly}>
+        <Show when={listed().length}>
+          {add("Family", () =>
+            listed().map((f) => ({ ref: { kind: "families", id: f.id }, label: f.name })),
+          )}
+        </Show>
+        <PickRefs {...props} kind="loras" name="LoRA" />
+        <PickRefs {...props} kind="models" name="Model" />
+        {add("Resolution", () =>
+          (taste.data?.resolutions ?? []).map((r) => ({
+            ref: { kind: "resolutions", id: r.id },
+            label: r.name,
+          })),
+        )}
+        {add("Role", () =>
+          ROLES.map((r) => ({
+            ref: { kind: "roles", id: r.value },
+            label: r.label,
+          })),
+        )}
+        {add("Shape", () =>
+          SHAPES.map((s) => ({
+            ref: { kind: "shapes", id: s.id },
+            label: s.name,
+            icon: <Shape aspect={s.aspect} />,
+          })),
+        )}
+        {add("Trait", () =>
+          traits().map((t, i) => ({
+            ref: { kind: "traits", id: t.id },
+            label: t.name,
+            divider: i > 0 && i % 2 === 0,
+          })),
         )}
       </Show>
-      <PickRefs {...props} kind="loras" name="LoRA" />
-      <PickRefs {...props} kind="models" name="Model" />
-      {add("Resolution", () =>
-        (taste.data?.resolutions ?? []).map((r) => ({
-          ref: { kind: "resolutions", id: r.id },
-          label: r.name,
-        })),
-      )}
-      {add("Role", () =>
-        ROLES.map((r) => ({
-          ref: { kind: "roles", id: r.value },
-          label: r.label,
-        })),
-      )}
-      {add("Shape", () =>
-        SHAPES.map((s) => ({
-          ref: { kind: "shapes", id: s.id },
-          label: s.name,
-          icon: <Shape aspect={s.aspect} />,
-        })),
-      )}
-      {add("Trait", () =>
-        traits().map((t, i) => ({
-          ref: { kind: "traits", id: t.id },
-          label: t.name,
-          divider: i > 0 && i % 2 === 0,
-        })),
-      )}
       <Button
         size="sm"
         variant="ghost"

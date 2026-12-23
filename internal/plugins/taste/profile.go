@@ -21,11 +21,13 @@ import (
 // the Library's), "shapes" (an orientation: square, landscape or portrait), "resolutions" (a
 // gallery Size band's ID, such as "1k-1.5k"), "traits" (one of TraitPairs, such as "loras") or "tags".
 // A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
-// and anything else never used.
+// and anything else never used. A liked word or tag marked always is its opposite: every prompt
+// Studio writes includes it.
 type Ref struct {
-	Kind  string `json:"kind"`
-	ID    string `json:"id"`
-	Never bool   `json:"never,omitempty"`
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Never  bool   `json:"never,omitempty"`
+	Always bool   `json:"always,omitempty"`
 }
 
 // A Side is what the person likes or dislikes: their own words and the values they pick.
@@ -34,7 +36,7 @@ type Side struct {
 	Refs []Ref  `json:"refs"`
 }
 
-// Preferences are the person's own steering. Dislikes marked never apply everywhere; the rest of
+// Preferences are the person's own steering. Likes marked always and dislikes marked never apply everywhere; the rest of
 // Likes, Dislikes and what Studio learnt apply only in the areas listed.
 type Preferences struct {
 	Likes    Side     `json:"likes"`
@@ -85,24 +87,24 @@ func (s Side) ids(kind string) []string {
 	return out
 }
 
-// split separates the references marked never from the rest.
-func (s Side) split() (never, rest Side) {
+// split separates the references marked always or never, a side's rules, from the rest.
+func (s Side) split() (rules, rest Side) {
 	for _, r := range s.Refs {
-		if r.Never {
-			never.Refs = append(never.Refs, r)
+		if r.Always || r.Never {
+			rules.Refs = append(rules.Refs, r)
 		} else {
 			rest.Refs = append(rest.Refs, r)
 		}
 	}
 	rest.Text = s.Text
-	return never, rest
+	return rules, rest
 }
 
-// phrases lists the words and tags a side marks never.
+// phrases lists the words and tags a side marks always or never.
 func (s Side) phrases() []string {
 	var out []string
 	for _, r := range s.Refs {
-		if r.Never && (r.Kind == "words" || r.Kind == "tags") {
+		if (r.Always || r.Never) && (r.Kind == "words" || r.Kind == "tags") {
 			out = append(out, r.ID)
 		}
 	}
@@ -173,10 +175,11 @@ func (e preferenceEdit) apply(p *Preferences) bool {
 		if !ok {
 			return false
 		}
-		if edit.mine == &p.Likes {
-			for i := range side.Refs {
-				side.Refs[i].Never = false
-			}
+		// Only a liked word or tag is marked always, and only a dislike never.
+		for i, r := range side.Refs {
+			likes := edit.mine == &p.Likes
+			side.Refs[i].Always = r.Always && likes && (r.Kind == "words" || r.Kind == "tags")
+			side.Refs[i].Never = r.Never && !likes
 		}
 		*edit.mine = side
 		edit.other.Refs = slices.DeleteFunc(edit.other.Refs, func(r Ref) bool { return slices.ContainsFunc(side.Refs, r.same) })
@@ -358,13 +361,15 @@ func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 }
 
-// Steering is what an area's prompt writer receives of an account's taste: the dislikes marked
-// never and the learnt avoidances always; likes, the other dislikes and what Studio learnt while the area is on.
+// Steering is what an area's prompt writer receives of an account's taste: the likes marked always,
+// the dislikes marked never and the learnt avoidances whatever the area; the other likes and
+// dislikes and what Studio learnt while the area is on.
 type Steering struct {
 	On       bool   `json:"on"`
 	Likes    Side   `json:"likes"`
 	Dislikes Side   `json:"dislikes"`
 	Learnt   string `json:"learnt"`
+	Always   Side   `json:"always"`
 	Never    Side   `json:"never"`
 	// Shapes are the learnt scores of the orientations their liked results had.
 	Shapes map[string]float64 `json:"shapes,omitempty"`
@@ -378,19 +383,35 @@ var variety = []string{"adventurous", "different", "diverse", "eclectic", "exper
 // Phrases lists the words and tags never to include.
 func (s Steering) Phrases() []string { return s.Never.phrases() }
 
-// never is the first word or tag the account never wants that text names, or "".
-func (s *service) never(ctx context.Context, account int64, text string) (string, error) {
+// Complete is a prompt with each word or tag the account always includes that it doesn't name,
+// added at its end; an empty prompt stays empty.
+func (s Steering) Complete(prompt string) string {
+	if strings.TrimSpace(prompt) == "" {
+		return prompt
+	}
+	for _, phrase := range s.Always.phrases() {
+		if !Mentions(prompt, phrase) {
+			prompt = strings.TrimRight(prompt, " .,;\n") + ", " + phrase
+		}
+	}
+	return prompt
+}
+
+// broken is the first word or tag the account never wants that text names, and the first it always
+// wants that text lacks, each "" when none.
+func (s *service) broken(ctx context.Context, account int64, text string) (never, missing string, err error) {
 	var p Preferences
-	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		p, _, err = effective(ctx, tx, account)
 		return err
 	})
-	for _, phrase := range p.Dislikes.phrases() {
-		if Mentions(text, phrase) {
-			return phrase, err
-		}
+	if i := slices.IndexFunc(p.Dislikes.phrases(), func(phrase string) bool { return Mentions(text, phrase) }); i >= 0 {
+		never = p.Dislikes.phrases()[i]
 	}
-	return "", err
+	if i := slices.IndexFunc(p.Likes.phrases(), func(phrase string) bool { return !Mentions(text, phrase) }); i >= 0 {
+		missing = p.Likes.phrases()[i]
+	}
+	return never, missing, err
 }
 
 // Lean is how much to favour a model, family, LoRA, role, shape or resolution (kind as a Ref's): none for one marked never,
@@ -432,7 +453,7 @@ func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
 	return s
 }
 
-// Lines labels the steering for a text model, Never last.
+// Lines labels the steering for a text model, Always and Never last.
 func (s Steering) Lines() []string {
 	var lines []string
 	add := func(label string, values ...string) {
@@ -480,6 +501,7 @@ func (s Steering) Lines() []string {
 	add("Prefer results: ", traits(s.Likes)...)
 	add("Prefer fewer results: ", traits(s.Dislikes)...)
 	add("Their taste, as Studio learned it: ", s.Learnt)
+	add(prompts.AlwaysLead, s.Always.phrases()...)
 	add(prompts.NeverLead, s.Phrases()...)
 	add("Never use these models: ", s.Never.ids("models")...)
 	add("Never use these model families: ", s.Never.ids("families")...)
@@ -511,12 +533,13 @@ func (s *service) steering(ctx context.Context, account int64, area string) (Ste
 	}); err != nil {
 		return Steering{}, err
 	}
+	always, likes := p.Likes.split()
 	never, rest := p.Dislikes.split()
-	out := Steering{On: slices.Contains(p.Areas, area), Never: never}
+	out := Steering{On: slices.Contains(p.Areas, area), Always: always, Never: never}
 	if !out.On {
 		return out, nil
 	}
-	out.Likes, out.Dislikes = p.Likes, rest
+	out.Likes, out.Dislikes = likes, rest
 	out.Explore = slices.ContainsFunc(slices.Concat([]string{p.Likes.Text}, p.Likes.ids("words"), phrasesOf(asks, want)), func(text string) bool {
 		return slices.ContainsFunc(variety, func(word string) bool { return Mentions(text, word) })
 	})

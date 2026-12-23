@@ -140,8 +140,8 @@ func TestShapesBecomeOrientations(t *testing.T) {
 		{"kind":"shapes","id":"0.67"},{"kind":"words","id":"lantern"},{"kind":"shapes","id":"0.8"},{"kind":"shapes","id":"1.05"}]},
 		"dislikes":{"text":"","refs":[{"kind":"shapes","id":"1.78"},{"kind":"shapes","id":"1.5","never":true},{"kind":"shapes","id":"0.56"},{"kind":"models","id":"beta"}]},
 		"areas":["dream"]}`)
-	if fmt.Sprint(p.Likes.Refs) != "[{shapes portrait false} {words lantern false} {shapes square false}]" ||
-		fmt.Sprint(p.Dislikes.Refs) != "[{shapes landscape true} {models beta false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
+	if fmt.Sprint(p.Likes.Refs) != "[{shapes portrait false false} {words lantern false false} {shapes square false false}]" ||
+		fmt.Sprint(p.Dislikes.Refs) != "[{shapes landscape true false} {models beta false false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
 		t.Fatalf("shapes not converted to orientations: %+v", p)
 	}
 }
@@ -152,8 +152,8 @@ func TestResolutionTiersBecomeGalleryBands(t *testing.T) {
 		"dislikes":{"text":"","refs":[{"kind":"resolutions","id":"720p"},{"kind":"resolutions","id":"1.5k","never":true},{"kind":"resolutions","id":"1080p"},
 			{"kind":"resolutions","id":"480p"},{"kind":"models","id":"beta"}]},
 		"areas":["dream"]}`)
-	if fmt.Sprint(p.Likes.Refs) != "[{resolutions up-to-1k false} {words lantern false} {resolutions 1.5k-2k false}]" ||
-		fmt.Sprint(p.Dislikes.Refs) != "[{resolutions 1k-1.5k true} {models beta false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
+	if fmt.Sprint(p.Likes.Refs) != "[{resolutions up-to-1k false false} {words lantern false false} {resolutions 1.5k-2k false false}]" ||
+		fmt.Sprint(p.Dislikes.Refs) != "[{resolutions 1k-1.5k true false} {models beta false false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
 		t.Fatalf("resolution tiers not converted to the gallery's bands: %+v", p)
 	}
 	if side, ok := cleanSide(p.Likes); !ok || len(side.Refs) != 3 {
@@ -208,7 +208,7 @@ func TestTraitsAreDetectedAndExclusive(t *testing.T) {
 		t.Errorf("a local result with LoRAs read as %v", got)
 	}
 	side, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "no-loras"}, {Kind: "traits", ID: "cloud"}, {Kind: "traits", ID: "loras"}}})
-	if !ok || fmt.Sprint(side.Refs) != "[{traits cloud false} {traits loras false}]" {
+	if !ok || fmt.Sprint(side.Refs) != "[{traits cloud false false} {traits loras false false}]" {
 		t.Errorf("liking With LoRAs should take Without LoRAs off: %v %v", side.Refs, ok)
 	}
 	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "upscaled"}}}); ok {

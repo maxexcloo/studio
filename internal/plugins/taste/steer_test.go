@@ -107,3 +107,24 @@ func TestLearntWordsAndAsksSkipNoise(t *testing.T) {
 		t.Errorf("noise alone should name nothing: %q %q", avoid, want)
 	}
 }
+
+// Always marks only a liked word or tag, and Complete adds each one a prompt doesn't name.
+func TestAlwaysWordsCompleteAPrompt(t *testing.T) {
+	var p Preferences
+	likes := Side{Refs: []Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha", Always: true}, {Kind: "words", ID: "dunes", Never: true}}}
+	dislikes := Side{Refs: []Ref{{Kind: "words", ID: "neon", Always: true, Never: true}}}
+	if !(preferenceEdit{Likes: &likes, Dislikes: &dislikes}).apply(&p) {
+		t.Fatal("the edit was refused")
+	}
+	want := []Ref{{Kind: "words", ID: "film grain", Always: true}, {Kind: "models", ID: "alpha"}, {Kind: "words", ID: "dunes"}}
+	if !slices.Equal(p.Likes.Refs, want) || !slices.Equal(p.Dislikes.Refs, []Ref{{Kind: "words", ID: "neon", Never: true}}) {
+		t.Fatalf("marks kept: likes %+v, dislikes %+v", p.Likes.Refs, p.Dislikes.Refs)
+	}
+	always, _ := p.Likes.split()
+	s := Steering{Always: always}
+	for prompt, want := range map[string]string{"a quiet street.": "a quiet street, film grain", "dunes with film grain": "dunes with film grain", "": ""} {
+		if got := s.Complete(prompt); got != want {
+			t.Errorf("Complete(%q) = %q, want %q", prompt, got, want)
+		}
+	}
+}
