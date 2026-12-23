@@ -3,7 +3,6 @@ import { createSignal, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamCard, DreamProject, StoreMedia } from "../../api/types.gen";
-import { dateTime } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { useCardNotes } from "../../queries/dream";
 import { useModelName } from "../../queries/models";
@@ -15,11 +14,12 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { Facts } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
+import { Details as ItemDetails } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import { modelOf, sourceLabel } from "./card";
 import { useCardAsks } from "./menus";
 
-/** Why Dream made this card, its notes (Dream reads them) and the shown take's details. */
+/** Why Dream made this card and its notes (Dream reads them), then the shown result's details as the viewer shows them. */
 export function Details(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -115,17 +115,8 @@ export function Details(props: {
       }
     >
       <Section title="Why Dream Made This">
-        <p class="text-sm">{props.card.reason}</p>
-      </Section>
-      <Show when={props.card.prompt}>
-        {(prompt) => (
-          <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
-            <p class="text-sm leading-relaxed select-text">{prompt()}</p>
-          </Section>
-        )}
-      </Show>
-      <Section>
-        <div class="divide-y divide-separator">
+        <p class="mb-1 text-sm">{props.card.reason}</p>
+        <div>
           <Facts
             rows={[
               [
@@ -143,7 +134,8 @@ export function Details(props: {
               // A card made from one item links to it below instead.
               ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],
               ["Styles", inputs()?.styles],
-              ["Model", modelOf(props.card, modelName, props.media?.id)],
+              // A result names its model under Generation below.
+              ["Model", !props.media && modelOf(props.card, modelName)],
               ["Dream's Review", review()],
               ["Failed", props.card.error && "Couldn't make every result."],
             ]}
@@ -171,18 +163,26 @@ export function Details(props: {
           placeholder="Tell Dream what to change next time"
         />
       </Section>
-      <Show when={props.media}>
+      {/* The shown result's details, as the viewer gives them; a link in them leaves for the viewer. */}
+      <Show
+        when={props.media}
+        fallback={
+          <Show when={props.card.prompt}>
+            {(prompt) => (
+              <Section title="Prompt" copy={{ text: prompt(), label: "Copy Prompt" }}>
+                <p class="text-sm leading-relaxed select-text">{prompt()}</p>
+              </Section>
+            )}
+          </Show>
+        }
+      >
         {(m) => (
-          <Section title={m().title}>
-            <div class="divide-y divide-separator">
-              <Facts
-                rows={[
-                  ["Size", <span class="tabular-nums">{`${m().width} × ${m().height}`}</span>],
-                  ["Made", <span class="tabular-nums">{dateTime(m().createdAt)}</span>],
-                ]}
-              />
-            </div>
-          </Section>
+          <div
+            onClick={(e) => (e.target as Element).closest("a") && props.onOpenChange(false)}
+            class="border-t border-separator"
+          >
+            <ItemDetails item={m()} />
+          </div>
         )}
       </Show>
     </Sheet>

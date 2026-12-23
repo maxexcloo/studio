@@ -27,6 +27,8 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"DELETE FROM schema_migrations WHERE scope = '' AND name >= '074_viewed_before_tracking.sql'",
 		"ALTER TABLE sets DROP COLUMN pinned",
 		"DROP INDEX jobs_account_started",
+		"DROP INDEX jobs_retry_of",
+		"ALTER TABLE jobs DROP COLUMN retry_of",
 		"ALTER TABLE jobs DROP COLUMN error_detail",
 		"ALTER TABLE jobs DROP COLUMN enhance_skipped",
 		"ALTER TABLE jobs DROP COLUMN upscale_model",

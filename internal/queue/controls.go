@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -259,6 +260,7 @@ func (q *Queue) rerun(ctx context.Context, a store.Account, id int64, next func(
 	if err != nil {
 		return old, err
 	}
+	fresh.RetryOf = cmp.Or(old.RetryOf, old.ID)
 	if !old.Retryable {
 		return old, ErrLinkedJob
 	}
