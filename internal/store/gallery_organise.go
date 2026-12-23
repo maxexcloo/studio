@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -125,7 +126,8 @@ func (s *Store) Facets(ctx context.Context, account int64, filter GalleryFilter)
 		Account, Names int64
 		Filter         GalleryFilter
 	}{account, s.names.Load(), filter})
-	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == ""
+	// Days moves with the clock, which no revision follows.
+	keep := filter.Collection == "" && filter.Comparison == "" && filter.Viewed == nil && filter.Review == "" && filter.Search == "" && filter.Days == 0
 	if hit, ok := s.facets.get(string(key)); ok && keep && hit.revision == revision {
 		return hit.value, nil
 	}
@@ -503,5 +505,14 @@ func (s *Store) ArchiveUnrated(ctx context.Context, before int64, limit int) (ma
 		}
 		out[account] = append(out[account], id)
 	}
-	return out, rows.Err()
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	// The gallery's counts leave archived items out, and review alone doesn't move the revision they are kept by.
+	for account := range out {
+		if _, err := s.write.ExecContext(ctx, "INSERT INTO media_revisions VALUES (?, 1) ON CONFLICT DO UPDATE SET revision = revision + 1", account); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

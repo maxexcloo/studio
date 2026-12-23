@@ -235,7 +235,15 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	if result["total"], err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
+	if len(filter.IDs) > 0 {
+		// Similar's matches, which the count doesn't narrow to.
+		var matched []int64
+		matched, err = s.Store.GalleryIDs(ctx, a.ID, filter)
+		result["total"] = len(matched)
+	} else {
+		result["total"], err = s.Store.CountGallery(ctx, a.ID, filter)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if len(items) > args.Limit {
