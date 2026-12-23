@@ -131,7 +131,8 @@ export function Frame(props: {
       {/* The blur sits behind the header rather than on it, so a list the search opens blurs the page too. */}
       <header
         ref={tapToTop(scroller)}
-        class="sticky top-0 z-(--layer-dock) shrink-0 before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
+        // Clips sideways, as the page stack does, so a button's touch target past the screen's edge adds no scroll.
+        class="sticky top-0 z-(--layer-dock) shrink-0 overflow-x-clip before:absolute before:inset-0 before:-z-1 before:frosted max-md:pt-[env(safe-area-inset-top)]"
       >
         {/* As tall and inset as Studio's top bar, so the mark keeps its place switching between them. */}
         <div data-line class="flex h-[3.75rem] items-center gap-2 px-3 md:px-4">
@@ -157,7 +158,7 @@ export function Frame(props: {
           </Show>
         </div>
       </header>
-      <div class="flex min-h-0 flex-1">
+      <div class="flex min-h-0 flex-1 overflow-x-clip">
         <div
           ref={pane}
           data-browse-scroller
