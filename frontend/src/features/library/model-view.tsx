@@ -43,7 +43,7 @@ export const STATE: Record<string, [string, "default" | "warning" | "danger"]> =
   parked: ["Parked", "default"],
 };
 
-export const FACETS = ["Family", "Guide", "Status", "Type"] as const;
+export const FACETS = ["Content", "Family", "Guide", "Status", "Type"] as const;
 export type Facet = (typeof FACETS)[number];
 export type Facets = Record<Facet, string>;
 export type Filters = Partial<Facets>;
@@ -68,7 +68,10 @@ export function ModelFilters(props: {
       onReset={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
     >
       <FilterFacets
-        facets={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f]).map((f) => ({
+        // Content has one choice, Uncensored, as LoRAs' and Templates' has.
+        facets={FACETS.filter(
+          (f) => props.options[f].length > (f === "Content" ? 0 : 1) || props.filters[f],
+        ).map((f) => ({
           title: f,
           value: props.filters[f] ?? "",
           options: props.options[f].map((value) => ({ value, label: value })),

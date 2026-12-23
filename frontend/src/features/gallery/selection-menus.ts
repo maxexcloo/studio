@@ -49,18 +49,43 @@ const applied = (
   return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
 };
 
+/**
+ * The first item's rows with a bare `Automatic` where the others' Automatic comes to another model,
+ * as it names one only while every selected item would run on it.
+ */
+const agreed = (rows: MenuItem[], others: MenuItem[][]): MenuItem[] =>
+  rows.map((row, k) => {
+    const theirs = others.map((o) => o[k]);
+    const next = row.items
+      ? {
+          ...row,
+          items: agreed(
+            row.items,
+            theirs.map((t) => t?.items ?? []),
+          ),
+        }
+      : row;
+    return row.label.startsWith("Automatic · ") && theirs.some((t) => t?.label !== row.label)
+      ? { ...next, label: "Automatic" }
+      : next;
+  });
+
 /** The first item's Animate choices, each run on every selected item in one request. */
 export const animateItems = (sel: Applied): MenuItem[] =>
-  sel.actions.menus
-    .animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep })
-    .filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
+  agreed(
+    sel.actions.menus.animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep }),
+    sel.picked.slice(1).map((m) => sel.actions.menus.animate(m, false)),
+  ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
 /** Edit's choices, each run on every selected image; Reference in Composer takes them all at once. */
 export const editItems = (sel: Applied, reference: (sel: Applied) => void): MenuItem[] =>
-  applied(
-    sel,
-    (m) => sel.actions.menus.edit(m, false),
-    (i) => i.checked !== undefined || !!i.section?.includes("Model"),
+  agreed(
+    applied(
+      sel,
+      (m) => sel.actions.menus.edit(m, false),
+      (i) => i.checked !== undefined || !!i.section?.includes("Model"),
+    ),
+    sel.picked.slice(1).map((m) => sel.actions.menus.edit(m, false)),
   )
     .filter(
       (i) =>

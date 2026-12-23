@@ -67,7 +67,7 @@ export const divide = (list: ItemAction[]): ItemAction[] =>
   );
 
 // Audio has no picture to make from or ask about, only the waveform or cover standing in for one.
-const PICTURE_ONLY = ["animate", "chat", "discover", "edit", "upscale"];
+const PICTURE_ONLY = ["animate", "chat", "edit", "upscale"];
 
 export function useItemActions(options: Options = {}) {
   const navigate = useNavigate();
@@ -177,8 +177,10 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
-      // Discover's rows sit in the item's menus themselves; `all` puts them in this place.
-      { id: "discover", group: "discover", label: "Discover" },
+      // Discover's rows are the item's menus' own; until those load, the row that stands in has no id.
+      ...menus
+        .discover(m)
+        .map((d, i) => ({ id: `discover-${i}`, ...d, group: "discover" as const })),
       ...copies.map((c) => ({ ...c, group: "share" as const })),
       {
         id: "download",
@@ -238,12 +240,10 @@ export function useItemActions(options: Options = {}) {
   const all = (m: StoreMedia) =>
     divide(
       every(m).flatMap((a): ItemAction[] =>
-        (m.kind === "audio" && PICTURE_ONLY.includes(a.id)) ||
+        (m.kind === "audio" && (PICTURE_ONLY.includes(a.id) || a.id.startsWith("discover-"))) ||
         (a.id === "upscale" && !menus.upscale.available(m))
           ? []
-          : a.id === "discover"
-            ? menus.discover(m).map((d) => ({ ...d, id: d.label, group: "discover" }))
-            : [a],
+          : [a],
       ),
     );
 

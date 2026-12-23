@@ -84,6 +84,7 @@ export function useModelList(
     return `${count(u.runs, "Run")}${failed}${liked}`;
   };
   const facetsOf = (m: Card): Facets => ({
+    Content: uncensoredOf(m.id) ? "Uncensored" : "",
     Family: named(m.id)?.familyName ?? "No Family",
     Guide: guideOf(m.id) ?? "No Guide",
     Status: statusOf(m),
@@ -108,7 +109,10 @@ export function useModelList(
   const options = createMemo(
     () =>
       Object.fromEntries(
-        FACETS.map((f) => [f, [...new Set(listed().map((m) => facetsOf(m)[f]))].sort(collate)]),
+        FACETS.map((f) => [
+          f,
+          [...new Set(listed().map((m) => facetsOf(m)[f]))].filter(Boolean).sort(collate),
+        ]),
       ) as Record<Facet, string[]>,
   );
   const cards = createMemo(() => {
@@ -122,13 +126,7 @@ export function useModelList(
       .filter(
         (r) =>
           matches(
-            [
-              r.m.id,
-              r.name,
-              savedOf(r.m.id)?.description,
-              uncensoredOf(r.m.id) && "Uncensored",
-              ...Object.values(r.facets),
-            ].join(" "),
+            [r.m.id, r.name, savedOf(r.m.id)?.description, ...Object.values(r.facets)].join(" "),
             search,
           ) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
