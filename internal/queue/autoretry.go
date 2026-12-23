@@ -3,6 +3,7 @@ package queue
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -122,7 +123,7 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 			}
 		}
 	}
-	if errors.Is(err, ErrJobState) {
+	if errors.Is(err, ErrJobState) || errors.Is(err, sql.ErrNoRows) {
 		return
 	}
 	if !errors.Is(err, errNoSwitch) {

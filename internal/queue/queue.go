@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -498,10 +499,19 @@ func (q *Queue) ownWorkInFlight() bool {
 	return false
 }
 
+// pausedModels lists the models paused after failures as a JSON array. Callers must not hold q.mu.
+func (q *Queue) pausedModels() string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	// Never null, which no model would differ from.
+	models, _ := json.Marshal(slices.AppendSeq([]string{}, maps.Keys(q.paused)))
+	return string(models)
+}
+
 // ownWorkWaitsDB reports whether anyone's own work waits unheld in the database. Callers must not
 // hold q.mu. When the queue can't be read, Dream's work waits for a later release.
 func (q *Queue) ownWorkWaitsDB() bool {
-	waits, err := q.db.OwnWorkWaits(q.ctx)
+	waits, err := q.db.OwnWorkWaits(q.ctx, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting work; Dream's waits", "error", err)
 	}
@@ -522,7 +532,7 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 // Dream's counting only for Dream's video. Callers must not hold q.mu. When the queue can't be
 // read, the video waits for a later release.
 func (q *Queue) imagesWaitDB(dream bool) bool {
-	waits, err := q.db.ImagesWait(q.ctx, dream)
+	waits, err := q.db.ImagesWait(q.ctx, dream, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting images; the video waits", "error", err)
 	}
