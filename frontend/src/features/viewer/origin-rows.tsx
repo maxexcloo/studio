@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { PenLine } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -6,7 +7,9 @@ import { follow } from "../../lib/link";
 import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
+import { openRename } from "../gallery/dialogs";
 import { originName } from "../gallery/origins";
 import { chatOf } from "../gallery/stack";
 import { GALLERIES, narrow, openNarrowed, type Kind } from "../gallery/state";
@@ -54,24 +57,35 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={props.item.setId}>
         {(id) => (
           <Row dense label="Run">
-            <Button
-              as="a"
-              href={GALLERIES[kind()]}
-              size="sm"
-              variant="secondary"
-              onClick={(e: MouseEvent) =>
-                // oxlint-disable-next-line solid/reactivity -- a click calls it
-                follow(e, () =>
-                  inGallery({
-                    // A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
-                    thread: chatOf(props.item),
-                    set: { id: id(), title: runTitle(props.item) },
-                  }),
-                )
-              }
-            >
-              {props.item.origin === "chat" ? "Results From This Run" : "Show Run"}
-            </Button>
+            <span class="flex items-center gap-1">
+              <Button
+                as="a"
+                href={GALLERIES[kind()]}
+                size="sm"
+                variant="secondary"
+                onClick={(e: MouseEvent) =>
+                  // oxlint-disable-next-line solid/reactivity -- a click calls it
+                  follow(e, () =>
+                    inGallery({
+                      // A chat's run keeps its chat, so the chip offers Whole Chat as a reply's link does.
+                      thread: chatOf(props.item),
+                      set: { id: id(), title: runTitle(props.item) },
+                    }),
+                  )
+                }
+              >
+                {props.item.origin === "chat" ? "Results From This Run" : "Show Run"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Run Title & Notes"
+                class="-mr-2"
+                onClick={() => openRename(props.item, true)}
+              >
+                <Icon of={PenLine} />
+              </Button>
+            </span>
           </Row>
         )}
       </Show>

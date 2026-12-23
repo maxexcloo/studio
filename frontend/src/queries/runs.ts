@@ -15,8 +15,10 @@ export const useThreadRuns = (filter: () => SetFilter | undefined) =>
 
 export const useRenameRun = () =>
   useMutation(() => ({
-    mutationFn: ({ id, title }: { id: number; title: string }) =>
-      api.request("PUT /api/sets/{set}", { params: { set: String(id) }, body: { title } }),
+    mutationFn: ({ id, title, notes }: { id: number; title: string; notes?: string }) =>
+      api.request("PUT /api/sets/{set}", { params: { set: String(id) }, body: { title, notes } }),
+    // Title & Notes shows the failure in place.
+    meta: { inlineError: true },
   }));
 /** Pins a run at once in the lists read whole, until Studio's set.updated refreshes them. */
 export const usePinRun = () =>

@@ -1,4 +1,4 @@
-import { Pencil, SquareCheck } from "lucide";
+import { PenLine, SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -7,16 +7,15 @@ import { desktop } from "../../lib/viewport";
 import { createVirtualizer } from "../../lib/virtual";
 import { useRating } from "../../queries/media";
 import { type Model } from "../../queries/models";
-import { runTitle, useRenameRun } from "../../queries/runs";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
-import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
+import { openRename } from "./dialogs";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
@@ -80,6 +79,9 @@ const EMPTY = layout([], 0, 1, 0);
  * at once (or selects while selecting), a phone hold starts selecting, and the context menu acts
  * on the tile it was opened on.
  */
+/** A tile that stands for a run (View › Runs). */
+const inRuns = (m: StoreMedia) => stacked(m) && !ofChats(m) && !comparisonOf(m);
+
 export function Grid(props: GridProps) {
   const context = useItemContext({
     keys: "gallery",
@@ -87,7 +89,6 @@ export function Grid(props: GridProps) {
     accept: (m) => props.onAccept && (() => props.onAccept!(m)),
   });
   const rating = useRating();
-  const rename = useRenameRun();
   const [width, setWidth] = createSignal(0);
   const [margin, setMargin] = createSignal(0);
   // Tiles within the first screen load first; read once, as reading it can force a layout.
@@ -315,21 +316,12 @@ export function Grid(props: GridProps) {
                   icon: icon(SquareCheck),
                   onSelect: () => input.select(target()!),
                 },
-                ...(stacked(target()!) && !ofChats(target()!) && !comparisonOf(target()!)
+                ...(inRuns(target()!)
                   ? [
                       {
-                        label: "Rename Run…",
-                        icon: icon(Pencil),
-                        onSelect: () => {
-                          const m = target()!;
-                          askText({
-                            title: "Rename Run",
-                            label: "Title",
-                            action: "Rename",
-                            initial: runTitle(m),
-                            run: (title) => void rename.mutate({ id: m.setId!, title }),
-                          });
-                        },
+                        label: "Run Title & Notes…",
+                        icon: icon(PenLine),
+                        onSelect: () => openRename(target()!, true),
                       },
                     ]
                   : []),
@@ -386,7 +378,9 @@ export function Grid(props: GridProps) {
               item={t().item}
               box={t().box}
               captions={captions()}
-              detail={tileDetail(t().item, models())}
+              // A run's tile is told by the run: its title, and its notes where it has them.
+              title={inRuns(t().item) ? t().item.setTitle : undefined}
+              detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}

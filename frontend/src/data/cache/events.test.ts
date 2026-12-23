@@ -85,11 +85,14 @@ test("a titled set renames its items and refreshes the sets", () => {
   const client = seed([{}], pages([[media(9, { setId: 3 }), media(5)]]));
   client.setQueryData(keys.sets, []);
   send(client, {
-    payload: gallerySet(3, { title: "Night" }),
+    payload: gallerySet(3, { title: "Night", notes: "For the poster." }),
     type: "set.updated",
   });
   const items = client.getQueryData<Pages<StoreMedia>>(keys.media({}))?.pages[0]?.items;
-  expect(items?.map((item) => item.setTitle)).toEqual(["Night", undefined]);
+  expect(items?.map((item) => [item.setTitle, item.setNotes])).toEqual([
+    ["Night", "For the poster."],
+    [undefined, undefined],
+  ]);
   expect(client.getQueryState(keys.sets)?.isInvalidated).toBe(true);
 });
 
