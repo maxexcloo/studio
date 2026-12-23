@@ -7,7 +7,7 @@ import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
@@ -50,6 +50,8 @@ export type ExternalAction = {
   busy?: boolean;
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
+  /** Its kind: the bar divides making from it (`main`, `make`) from the item's own (`save`, `browse`). */
+  group?: "main" | "make" | "save" | "browse";
 };
 
 const typing = (t: EventTarget | null) =>
@@ -121,6 +123,8 @@ export function ExternalViewer(props: {
   let shownKey: string | undefined;
   const item = () => props.items[index()];
   const actions = () => props.actions(index());
+  /** Where the item's own actions start, after those that make from it. */
+  const own = () => actions().findIndex((a) => a.group === "save" || a.group === "browse");
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -413,16 +417,21 @@ export function ExternalViewer(props: {
             {/* Its own short row, as these aren't Studio's items until imported. */}
             <div role="toolbar" class="flex items-center justify-center gap-0.5 px-1 py-1">
               <For each={actions()} keyed={(a) => a.label}>
-                {(a) => (
-                  <NamedAction
-                    label={a().label}
-                    icon={a().icon}
-                    iconed
-                    aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
-                    data-mark
-                    disabled={a().busy}
-                    onClick={() => a().run()}
-                  />
+                {(a, i) => (
+                  <>
+                    <Show when={i() === own() && own() > 0}>
+                      <BarDivider />
+                    </Show>
+                    <NamedAction
+                      label={a().label}
+                      icon={a().icon}
+                      iconed
+                      aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
+                      data-mark
+                      disabled={a().busy}
+                      onClick={() => a().run()}
+                    />
+                  </>
                 )}
               </For>
             </div>

@@ -2,7 +2,7 @@ import { Check, Clapperboard, Maximize2, Pencil, RefreshCw, SkipForward, Undo2 }
 import { createEffect, For, Show } from "solid-js";
 
 import { SHORTCUTS } from "../../lib/shortcuts";
-import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionBar, ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -124,7 +124,7 @@ export function DeckBar(props: {
           </Show>
         </div>
         <Show when={props.menus}>
-          <span aria-hidden="true" class="mx-1.5 h-6 w-px shrink-0 bg-separator max-md:mx-1" />
+          <BarDivider />
         </Show>
         <div
           class={["flex shrink-0 items-center gap-1.5", { "ml-2 max-md:ml-1": !props.menus }]}

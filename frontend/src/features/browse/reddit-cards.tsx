@@ -17,6 +17,7 @@ import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/quer
 import { compact, duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useRedditMetadata } from "../../queries/browse";
+import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -374,15 +375,6 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         />
         <span class="ml-auto" />
         <Show when={!props.selecting}>
-          <Show when={props.post.metadata?.prompt}>
-            <Button
-              variant="ghost"
-              label="Use Prompt"
-              onClick={() => props.reddit.usePrompt(props.post.metadata!)}
-            >
-              <Icon of={WandSparkles} />
-            </Button>
-          </Show>
           <Show when={media().length}>
             <Button
               variant="ghost"
@@ -394,6 +386,18 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                 <Icon of={allImported(props.post) ? Check : Download} />
               </Show>
             </Button>
+          </Show>
+          <Show when={props.post.metadata?.prompt}>
+            <Button
+              variant="ghost"
+              label="Use Prompt"
+              onClick={() => props.reddit.usePrompt(props.post.metadata!)}
+            >
+              <Icon of={WandSparkles} />
+            </Button>
+          </Show>
+          <Show when={media().length || props.post.metadata?.prompt}>
+            <BarDivider />
           </Show>
           <Button
             variant="ghost"

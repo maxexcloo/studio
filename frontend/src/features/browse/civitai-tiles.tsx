@@ -6,6 +6,7 @@ import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { compact, duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { scaled } from "../../theme/presets";
+import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
@@ -395,11 +396,6 @@ export function FeedCard(
         </span>
         <span class="ml-auto" />
         <Show when={!props.selecting}>
-          <Show when={prompt()}>
-            <Button variant="ghost" label="Use Prompt" onClick={() => props.onPrompt()}>
-              <Icon of={WandSparkles} />
-            </Button>
-          </Show>
           <Show when={item()}>
             <Button
               variant="ghost"
@@ -419,6 +415,14 @@ export function FeedCard(
             <Button variant="ghost" label="Install" onClick={() => props.onInstall!()}>
               <Icon of={Download} />
             </Button>
+          </Show>
+          <Show when={prompt()}>
+            <Button variant="ghost" label="Use Prompt" onClick={() => props.onPrompt()}>
+              <Icon of={WandSparkles} />
+            </Button>
+          </Show>
+          <Show when={prompt() || item() || props.onInstall}>
+            <BarDivider />
           </Show>
           <Button
             variant="ghost"
