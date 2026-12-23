@@ -40,23 +40,23 @@ test.beforeEach(({ page }) => {
 test("Swiping sideways moves between the pages and stops at each end", async ({ page }) => {
   await open(page, "/images");
   await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
-  for (const [name, path] of [
-    ["Videos", "videos"],
-    ["Audio", "audio"],
-    ["Iterate", "iterate"],
-    ["Dream", "dream"],
+  // Dream's toolbar swipes as its card doesn't.
+  for (const [name, path, y] of [
+    ["Videos", "videos", 400],
+    ["Dream", "dream", 400],
+    ["Iterate", "iterate", 84],
   ] as const) {
-    await left(page);
+    await left(page, y);
     await expect(page).toHaveURL(new RegExp(`/${path}$`));
     await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
     await clean(page);
   }
-  // Nothing lies past Dream, whose toolbar swipes as its card doesn't.
-  await left(page, 84);
-  await expect(page).toHaveURL(/\/dream$/);
-  await clean(page);
-  await right(page, 84);
+  // Nothing lies past Iterate.
+  await left(page, 300);
   await expect(page).toHaveURL(/\/iterate$/);
+  await clean(page);
+  await right(page, 300);
+  await expect(page).toHaveURL(/\/dream$/);
 });
 
 test("Swiping crosses Chat and Iterate cleanly without opening their lists", async ({
@@ -65,23 +65,21 @@ test("Swiping crosses Chat and Iterate cleanly without opening their lists", asy
 }) => {
   const { id, title } = await createChat(request, "Swiped Along");
   await openChat(page, { id, title });
-  // Swiping right at Chat's open thread stops at the first page instead of opening the list.
+  // Swiping right at Chat's open thread goes on to Audio instead of opening the list.
   await right(page, 300);
+  await expect(page).toHaveURL(/\/audio$/);
+  await left(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
   await left(page, 300);
   await expect(page).toHaveURL(/\/images$/);
   await right(page, 300);
   await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
-  // Swiping across Iterate crosses straight between Audio and Dream without trapping on the Trails list.
-  await open(page, "/audio");
-  await left(page, 300);
-  await expect(page).toHaveURL(/\/iterate$/);
-  await left(page, 300);
-  await expect(page).toHaveURL(/\/dream$/);
-  await right(page, 84);
+  // Swiping back from Iterate goes straight to Dream without trapping on the Trails list.
+  await open(page, "/dream");
+  await left(page, 84);
   await expect(page).toHaveURL(/\/iterate$/);
   await right(page, 300);
-  await expect(page).toHaveURL(/\/audio$/);
+  await expect(page).toHaveURL(/\/dream$/);
   await clean(page);
 });
 
@@ -187,20 +185,20 @@ const record = (page: Page, name: string) =>
 const recorded = (page: Page) => page.evaluate(() => (window as never as { seen: number[] }).seen);
 
 test("A pull past the first page gives way, then bounces back", async ({ page }) => {
-  await open(page, "/chat");
+  await open(page, "/audio");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const lift = await touchDrag(page, [60, 500], [330, 500], true);
-  const pulled = await across(page, "Chat");
+  const pulled = await across(page, "Audio");
   expect(pulled).toBeGreaterThan(60);
   expect(pulled).toBeLessThan(160);
-  await record(page, "Chat");
+  await record(page, "Audio");
   await page.waitForTimeout(150);
   await lift();
   await clean(page);
-  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page).toHaveURL(/\/audio$/);
   // It passes its place a little before resting there.
   expect(Math.min(...(await recorded(page)))).toBeLessThan(-0.5);
-  expect(await across(page, "Chat")).toBe(0);
+  expect(await across(page, "Audio")).toBe(0);
 });
 
 test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) => {
@@ -212,6 +210,20 @@ test("A gallery not visited yet is drawn as it is dragged in", async ({ page }) 
   await expect(tiles.first()).toBeInViewport();
   await lift();
   await expect(page).toHaveURL(/\/images$/);
+});
+
+test("A gallery a swipe lands on keeps the tiles it slid in with", async ({ page }) => {
+  await open(page, "/videos");
+  const tiles = page.locator('.page-view[aria-label="Images"] [data-id]');
+  await expect(tiles.first()).toBeAttached({ timeout: 15_000 });
+  await tiles.first().evaluate((tile) => Object.assign(window, { tile }));
+  await right(page);
+  await expect(page).toHaveURL(/\/images$/);
+  await clean(page);
+  await expect(tiles.nth(1)).toBeVisible();
+  expect(await page.evaluate(() => (window as never as { tile: Element }).tile.isConnected)).toBe(
+    true,
+  );
 });
 
 test("A finger catches a page on its way and can send it back", async ({ page }) => {
@@ -268,10 +280,11 @@ test.describe("On iOS", () => {
     // Held back, the event stream can't open other specs' newest trail on Iterate, which scrolls to
     // its end.
     await page.route(/\/api\/events/, () => {});
-    await open(page, "/chat/new");
+    await open(page, "/audio");
     await tall(page);
-    for (const name of ["Chat", "Images", "Videos", "Audio", "Iterate", "Dream"]) {
-      if (name !== "Chat") await carried(page, 330, 60, 300);
+    for (const name of ["Audio", "Chat", "Images", "Videos", "Dream", "Iterate"]) {
+      // Dream's toolbar swipes as its card doesn't.
+      if (name !== "Audio") await carried(page, 330, 60, name === "Iterate" ? 84 : 300);
       await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
       await expect(page.locator("html")).toHaveAttribute("data-scroll", "page");
       await clean(page);
@@ -318,9 +331,10 @@ test.describe("On iOS", () => {
       await page.waitForTimeout(200);
       expect(await scrollY(page)).toBe(300);
     }).toPass();
-    await right(page);
-    await expect(page).toHaveURL(/\/videos$/);
-    await expect.poll(() => scrollY(page)).toBe(0);
+    await left(page);
+    await expect(page).toHaveURL(/\/chat$/);
+    // Chat takes its own place, at its end.
+    await expect.poll(() => scrollY(page)).not.toBe(300);
     await page.evaluate(() => {
       const places = new Set<number>();
       Object.assign(window, { places });
@@ -331,7 +345,7 @@ test.describe("On iOS", () => {
       };
       look();
     });
-    await left(page);
+    await right(page);
     await expect(page).toHaveURL(/\/audio$/);
     await expect.poll(() => scrollY(page)).toBe(300);
     // It takes the window and its place in one frame, so it never flashes at another.
