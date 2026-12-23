@@ -81,5 +81,3 @@ export const revive = (id: number) => {
   undone = undefined;
   return j;
 };
-
-export const [discardsOpen, setDiscardsOpen] = createSignal(false);

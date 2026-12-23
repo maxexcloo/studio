@@ -1,110 +1,67 @@
 import { Check } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
+import { kept } from "../../lib/entry";
 import { follow } from "../../lib/link";
-import { desktop } from "../../lib/viewport";
+import type { DreamKind } from "../../queries/dream";
 import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { Empty, LoadingState } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { DISLIKE, Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { Sheet } from "../../ui/sheet";
+import { Segmented } from "../../ui/segmented";
+import { Toolbar } from "../../ui/toolbar";
 import { useOpenViewer } from "../viewer/link";
-import { KINDS } from "./deck-head";
-import { discardsOpen, prefs, setDiscardsOpen } from "./state";
 
-/** This week's discards of the deck's kind, each of which can still be kept, and Delete All. */
+const KINDS: { value: DreamKind | ""; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "image", label: "Images" },
+  { value: "video", label: "Videos" },
+];
+
+/** Library › Discards: this week's discards from Dream's deck, each of which can still be kept, and Delete All. */
 export function Discards() {
-  // Held here, as the list closes when a discard opens in the viewer, which accepts through it too.
+  const [kind, setKind] = kept<DreamKind | "">("discards:kind", "");
+  const past = usePast(kind, () => "discarded");
   const accept = useAcceptDiscard();
-  return (
-    <Sheet
-      open={discardsOpen()}
-      onOpenChange={setDiscardsOpen}
-      title={`Discarded ${KINDS.find((k) => k.value === prefs.kind)!.label}`}
-      placement="right"
-      tall={!desktop()}
-      reopens
-      actions={
-        <Show when={discardsOpen()}>
-          <Loading fallback={null}>
-            <DeleteAll />
-          </Loading>
-        </Show>
-      }
-    >
-      <Show when={discardsOpen()}>
-        <Loading fallback={<LoadingState label="Loading Discards" />}>
-          <List accept={(id) => accept.mutate(id)} />
-        </Loading>
-      </Show>
-    </Sheet>
-  );
-}
-
-const useDiscards = () =>
-  usePast(
-    () => prefs.kind,
-    () => "discarded",
-  );
-
-/** Deletes every discard of the kind, after asking. */
-function DeleteAll() {
-  const past = useDiscards();
   const purge = useDeleteDiscards();
-  const [confirming, setConfirming] = createSignal(false);
-  return (
-    <>
-      <Button
-        variant="secondary"
-        size="sm"
-        class="text-danger"
-        disabled={!past.data.pages.some((p) => p.results?.length)}
-        onClick={() => setConfirming(true)}
-      >
-        Delete All
-      </Button>
-      <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title="Delete All Discards"
-        action="Delete"
-        danger
-        onConfirm={() => purge.mutate()}
-      >
-        Discarded results are permanently deleted. Kept ones stay.
-      </Confirm>
-    </>
-  );
-}
-
-function List(props: { accept: (mediaId: number) => void }) {
   const openViewer = useOpenViewer();
-  const past = useDiscards();
+  const [confirming, setConfirming] = createSignal(false);
   const results = () => past.data.pages.flatMap((p) => p.results ?? []);
-  const open = (mediaId: number, kind: string) => {
-    setDiscardsOpen(false);
-    openViewer(
-      { id: mediaId, kind },
-      results().map((x) => x.mediaId),
-      props.accept,
-    );
-  };
+  const ids = () => results().map((x) => x.mediaId);
   return (
-    <div class="flex flex-1 flex-col gap-3 pb-4">
+    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
+      <Toolbar
+        noun="Discards"
+        start={<Segmented label="Kind" value={kind()} options={KINDS} onChange={setKind} />}
+        tools={
+          <Button
+            variant="secondary"
+            size="sm"
+            class="text-danger"
+            disabled={!results().length}
+            onClick={() => setConfirming(true)}
+          >
+            Delete All
+          </Button>
+        }
+      />
       <Show when={results().length} fallback={<Empty>No Discards</Empty>}>
-        <div class="grid grid-cols-3 gap-1">
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-1 md:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
           <For each={results()} keyed={(r) => r.mediaId}>
             {(r) => (
               <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
                 <a
-                  href={openViewer.href(
-                    { id: r().mediaId, kind: r().kind },
-                    results().map((x) => x.mediaId),
-                  )}
-                  onClick={(e) => follow(e, () => open(r().mediaId, r().kind))}
+                  href={openViewer.href({ id: r().mediaId, kind: r().kind }, ids())}
+                  onClick={(e) =>
+                    follow(e, () =>
+                      openViewer({ id: r().mediaId, kind: r().kind }, ids(), (id) =>
+                        accept.mutate(id),
+                      ),
+                    )
+                  }
                   draggable="false"
                   aria-label={r().prompt}
                   class="block size-full outline-none focus-visible:status-focused"
@@ -124,7 +81,7 @@ function List(props: { accept: (mediaId: number) => void }) {
                   size="sm"
                   label="Accept"
                   class="absolute top-1 right-1"
-                  onClick={() => props.accept(r().mediaId)}
+                  onClick={() => accept.mutate(r().mediaId)}
                 >
                   <Icon of={Check} />
                 </Button>
@@ -134,6 +91,16 @@ function List(props: { accept: (mediaId: number) => void }) {
         </div>
       </Show>
       <More query={past} />
+      <Confirm
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title="Delete All Discards"
+        action="Delete"
+        danger
+        onConfirm={() => purge.mutate()}
+      >
+        Discarded results are permanently deleted. Kept ones stay.
+      </Confirm>
     </div>
   );
 }

@@ -15,9 +15,8 @@ import { page, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
 import { KindSwitch, PauseToggle, undoLast } from "./deck-head";
-import { Discards } from "./discards";
 import { DreamDeck } from "./dream-deck";
-import { lastJudged, prefs, setDiscardsOpen } from "./state";
+import { lastJudged, prefs } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
@@ -35,10 +34,10 @@ function DreamMenu() {
         )}
         items={[
           {
-            label: "Discards…",
+            label: "Discards",
             description: "This week's discards.",
             icon: <Icon of={ArchiveRestore} />,
-            onSelect: () => setDiscardsOpen(true),
+            onSelect: () => navigate("/library/discards"),
           },
           ...status.rows().filter((r) => r.label < "Settings"),
           {
@@ -112,7 +111,6 @@ export default function Dream() {
           <DreamDeck />
         </Loading>
       </div>
-      <Discards />
     </div>
   );
 }

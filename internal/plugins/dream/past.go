@@ -20,12 +20,12 @@ type pastResult struct {
 	Hidden bool `json:"hidden"`
 }
 
-// past is Dream › Past: decided results of one kind, newest first, all, kept (kept or liked) or
-// discarded.
+// past is Dream › Past: decided results of one kind or of both, newest first, all, kept (kept or
+// liked) or discarded.
 func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) {
 	query := r.URL.Query()
 	kind, choice := query.Get("kind"), query.Get("choice")
-	if kind != "image" && kind != "video" {
+	if kind != "" && kind != "image" && kind != "video" {
 		plugin.Problem(w, http.StatusBadRequest, "Choose image or video")
 		return
 	}
@@ -40,18 +40,18 @@ func (s *service) past(w http.ResponseWriter, r *http.Request, a store.Account) 
 		rows, err := tx.QueryContext(ctx, `WITH past(key,media,choice,decided,prompt) AS (
 			SELECT 'next:'||printf('%020d:%020d',c.id,m.media_id),m.media_id,m.choice,c.decided_at,c.prompt
 			FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
-			WHERE c.account_id=?1 AND c.kind=?2 AND c.status='decided' AND m.choice!=''
+			WHERE c.account_id=?1 AND (?2='' OR c.kind=?2) AND c.status='decided' AND m.choice!=''
 		)
-		SELECT p.key,p.media,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden
-		FROM past p JOIN media x ON x.id=p.media AND x.account_id=?1 AND x.kind=?2 AND x.deleted_at IS NULL
+		SELECT p.key,p.media,x.kind,p.choice,p.decided,p.prompt,p.choice='pass' AND x.hidden
+		FROM past p JOIN media x ON x.id=p.media AND x.account_id=?1 AND (?2='' OR x.kind=?2) AND x.deleted_at IS NULL
 		WHERE (?3='' OR (?3='kept')=(p.choice!='pass')) AND (?4='' OR p.key<?4)
 		ORDER BY p.key DESC LIMIT ?5`, a.ID, kind, choice, query.Get("cursor"), limit+1)
 		if err != nil {
 			return err
 		}
 		results, err = store.Collect(rows, func(rows *sql.Rows) (pastResult, error) {
-			row := pastResult{Kind: kind}
-			err := rows.Scan(&row.Key, &row.MediaID, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden)
+			var row pastResult
+			err := rows.Scan(&row.Key, &row.MediaID, &row.Kind, &row.Choice, &row.DecidedAt, &row.Prompt, &row.Hidden)
 			return row, err
 		})
 		return err
