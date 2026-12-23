@@ -171,6 +171,9 @@ export function Results(props: {
   jobs: number[];
   /** Already-resolved jobs from a parent Generation card, avoiding duplicate job queries. */
   resolvedJobs?: () => (StoreJob | undefined)[];
+  /** Whether those jobs are still being read, and the shape they were asked for: each holds a tile's place until then. */
+  reading?: () => boolean;
+  aspect?: string;
   /** Follow-up job IDs started from items in this card (hoisted from Messages). */
   followUps?: () => StoreJob[];
   /** Shared item actions from Messages, avoiding per-card action/menu observer trees. */
@@ -221,6 +224,7 @@ export function Results(props: {
   });
   const followUpJobs = useJobs(extraIds);
   const jobs = createMemo(() => [...baseJobs(), ...followUpJobs.list()]);
+  const reading = () => (props.resolvedJobs ? !!props.reading?.() : ownJobs.loading());
   const made = createMemo(() => [
     ...props.media.map((m) => ({
       id: m.id,
@@ -361,7 +365,17 @@ export function Results(props: {
           </For>
           <For each={jobs()} keyed={false}>
             {(j) => (
-              <Show when={j()?.status !== "done" && j()}>
+              <Show
+                when={j()?.status !== "done" && j()}
+                fallback={
+                  // A thread scrolled back through would otherwise grow as each card's jobs arrive.
+                  <Show when={!j() && reading()}>
+                    <Slot ratio={ratio(props.aspect || "1:1")} small={props.small}>
+                      <div class="size-full rounded-tile bg-default" />
+                    </Slot>
+                  </Show>
+                }
+              >
                 {(x) => (
                   <For each={pendingOf(x())}>{(index) => <Pending job={x()} index={index} />}</For>
                 )}

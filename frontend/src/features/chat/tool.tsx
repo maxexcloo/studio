@@ -475,6 +475,8 @@ function Generation(props: {
           media={props.outcome.media}
           jobs={props.outcome.jobs}
           resolvedJobs={jobs.list}
+          reading={jobs.loading}
+          aspect={inputs()?.aspect}
           actions={props.actions}
           itemActions={props.itemActions}
           followUps={props.followUps}
