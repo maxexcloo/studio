@@ -84,6 +84,7 @@ export function Tile(props: {
   badge?: string;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
+  onAccept?: (m: StoreMedia) => void;
 }) {
   const clip = useHoverPlay(() => props.item.kind === "video");
   const [broken, setBroken] = createSignal(false);
@@ -244,6 +245,7 @@ export function Tile(props: {
           item={props.item}
           onStar={props.onStar}
           onHide={props.onHide}
+          onAccept={props.onAccept}
           quiet={!desktop()}
         />
       </Show>

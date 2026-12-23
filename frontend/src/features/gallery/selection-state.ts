@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 
 import type { HttpapiMediaSelectionInput } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
-import { perKind, type Kind } from "./state";
+import { perKind, type Scope } from "./state";
 
 /** The selection: one per output, so switching pages keeps each. */
 const selections = perKind(() => createSignal<ReadonlySet<number>>(new Set()));
@@ -12,7 +12,7 @@ const everything = perKind(() =>
   createSignal<{ query: string; ids: ReadonlySet<number>; upTo: number } | undefined>(),
 );
 /** Notes what Select All chose, as it selects it. */
-export function setEverything(kind: Kind, query: string, ids: number[]) {
+export function setEverything(kind: Scope, query: string, ids: number[]) {
   everything[kind][1]({
     query,
     ids: new Set(ids),
@@ -24,7 +24,7 @@ export function setEverything(kind: Kind, query: string, ids: number[]) {
  * The selection as a bulk request takes it: its IDs, or, when Select All chose more than a request
  * may name, Select All's query up to its highest ID, less what was unselected since.
  */
-export function chosen(kind: Kind): HttpapiMediaSelectionInput {
+export function chosen(kind: Scope): HttpapiMediaSelectionInput {
   const ids = [...selection(kind)],
     all = everything[kind][0]();
   if (!all || ids.length <= 100 || !ids.every((id) => all.ids.has(id))) return { ids };
@@ -35,20 +35,20 @@ export function chosen(kind: Kind): HttpapiMediaSelectionInput {
     except: [...all.ids].filter((id) => !kept.has(id)),
   };
 }
-export const selection = (kind: Kind) => selections[kind][0]();
-export const setSelection = (kind: Kind, ids: Iterable<number>) =>
+export const selection = (kind: Scope) => selections[kind][0]();
+export const setSelection = (kind: Scope, ids: Iterable<number>) =>
   selections[kind][1](new Set(ids));
-export const selecting = (kind: Kind) => modes[kind][0]();
+export const selecting = (kind: Scope) => modes[kind][0]();
 /** Selects nothing, staying in selection mode. */
-export function clearSelection(kind: Kind) {
+export function clearSelection(kind: Scope) {
   setSelection(kind, []);
   everything[kind][1](undefined);
 }
-export function setSelecting(kind: Kind, on: boolean) {
+export function setSelecting(kind: Scope, on: boolean) {
   modes[kind][1](on);
   if (!on) clearSelection(kind);
 }
-export function toggleSelected(kind: Kind, id: number) {
+export function toggleSelected(kind: Scope, id: number) {
   const next = new Set(selection(kind));
   if (!next.delete(id)) next.add(id);
   setSelection(kind, next);

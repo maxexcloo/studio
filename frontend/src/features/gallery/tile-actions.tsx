@@ -1,4 +1,4 @@
-import { Ellipsis, Pause, Play } from "lucide";
+import { Check, Ellipsis, Pause, Play } from "lucide";
 import { createSignal, onCleanup } from "solid-js";
 
 import { fileUrl } from "../../api/media";
@@ -85,6 +85,8 @@ export function TileThumbs(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
+  /** Accept takes Dislike's place on an item held back from the gallery. */
+  onAccept?: (m: StoreMedia) => void;
   /** Only the given one, as a mark a tap passes through to the tile. */
   quiet?: boolean;
 }) {
@@ -97,6 +99,7 @@ export function TileThumbs(props: {
     }`;
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
+  const second = () => (props.onAccept ? "Accept" : disliked() ? "Undo Dislike" : "Dislike");
   return (
     <span class="absolute right-0.5 bottom-0.5 flex pointer-coarse:-mr-0.5 pointer-coarse:-mb-0.5">
       <button
@@ -117,16 +120,16 @@ export function TileThumbs(props: {
       <button
         type="button"
         tabindex="-1"
-        title={disliked() ? "Undo Dislike" : "Dislike"}
-        aria-label={disliked() ? "Undo Dislike" : "Dislike"}
-        class={thumb(disliked(), "text-danger-foreground [&>span]:bg-danger")}
+        title={second()}
+        aria-label={second()}
+        class={thumb(!props.onAccept && disliked(), "text-danger-foreground [&>span]:bg-danger")}
         onClick={(e) => {
           e.stopPropagation();
-          props.onHide(props.item);
+          (props.onAccept ?? props.onHide)(props.item);
         }}
       >
         <span class="grid size-7 place-items-center rounded-full">
-          <Icon of={DISLIKE} class="size-3.5" />
+          <Icon of={props.onAccept ? Check : DISLIKE} class="size-3.5" />
         </span>
       </button>
     </span>

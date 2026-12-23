@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, generate, open, test, unique } from "./fixtures";
+import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { action } from "./helpers";
 import { showCard } from "./helpers-dream";
 
@@ -292,7 +292,7 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   expect(undone).toEqual([`${9000 + second}`, `${9000 + first}`]);
 });
 
-test("Dream's Discards keep a discarded result @shared", async ({ page, request }) => {
+test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const prompt = unique("A discarded reed");
   const { results } = await generate(request, { prompt, count: 1 });
   await page.route("**/api/plugins/dream/past?*", (route) =>
@@ -322,16 +322,32 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Discards", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/discards$/);
-  const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
+  // A phone's layer is named by the section its title picks.
+  const sheet = page.getByRole("dialog", {
+    name: isPhone(page) ? "Discards" : "Settings",
+    exact: true,
+  });
   await expect(sheet.getByRole("radiogroup", { name: "Kind", exact: true })).toHaveText(
     "AllImagesVideos",
   );
   await expect(sheet.getByRole("button", { name: "Delete All", exact: true })).toBeEnabled();
-  await expect(sheet.getByRole("link", { name: prompt, exact: true })).toBeVisible();
-  await sheet.getByRole("button", { name: "Accept", exact: true }).click();
+  // The gallery's own tile: Accept takes Dislike's place on it, and a phone's is accepted once selected.
+  const tile = sheet.locator(`a[data-id="${results[0]}"]`);
+  await expect(tile).toBeVisible();
+  if (isPhone(page)) {
+    await sheet.getByRole("button", { name: "Select", exact: true }).click();
+    await tile.click();
+    const bar = sheet.getByRole("toolbar", { name: "Selection", exact: true });
+    await expect(bar).toContainText("1 Selected");
+    await bar.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(bar).toBeHidden();
+  } else {
+    await expect(tile.getByRole("button", { name: "Dislike" })).toHaveCount(0);
+    await tile.getByRole("button", { name: "Accept", exact: true }).click();
+  }
   await expect.poll(() => kept).toEqual([String(results[0])]);
   // Opened for a closer look, it is accepted from the viewer's bar.
-  await sheet.getByRole("link", { name: prompt, exact: true }).click();
+  await tile.click();
   // Accept takes Dislike's place, which keeps a phone's bar on one row.
   const bar = page.getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Accept", exact: true })).toBeVisible();

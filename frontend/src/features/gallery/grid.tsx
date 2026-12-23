@@ -26,13 +26,13 @@ import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
 import { comparisonOf, ofChats, stacked } from "./stack";
-import { galleryPage, type Kind } from "./state";
+import { GALLERIES, galleryPage, type Scope } from "./state";
 import { Tile, tileDetail } from "./tile";
 import { useTileDetails } from "./tile-details";
 import { Lines } from "./tile-lines";
 
 type GridProps = {
-  kind: Kind;
+  kind: Scope;
   cells: Cell[];
   days: boolean;
   columns: number;
@@ -59,6 +59,10 @@ type GridProps = {
   jump?: string;
   /** Exposes the rows, for the date scrubber's jumps and thumb. */
   ref?: (api: GridApi) => void;
+  /** Opens an item in place of its own viewer address, as a list the gallery holds back does. */
+  onOpen?: (m: StoreMedia) => void;
+  /** Accepts an item held back from the gallery: Accept takes Dislike's place on its tile and joins its menu. */
+  onAccept?: (m: StoreMedia) => void;
 };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -77,7 +81,11 @@ const EMPTY = layout([], 0, 1, 0);
  * on the tile it was opened on.
  */
 export function Grid(props: GridProps) {
-  const context = useItemContext({ keys: "gallery" });
+  const context = useItemContext({
+    keys: "gallery",
+    // oxlint-disable-next-line solid/reactivity -- read as a menu opens
+    accept: (m) => props.onAccept && (() => props.onAccept!(m)),
+  });
   const rating = useRating();
   const rename = useRenameRun();
   const [width, setWidth] = createSignal(0);
@@ -260,7 +268,7 @@ export function Grid(props: GridProps) {
       ?.box.height;
     if (top === undefined || height === undefined) return false;
     const s = props.scroller(),
-      seen = s.clientHeight - parseFloat(getComputedStyle(props.pane).scrollPaddingBottom),
+      seen = s.clientHeight - (parseFloat(getComputedStyle(props.pane).scrollPaddingBottom) || 0),
       view = s.scrollTop - margin();
     if (top < view || top + height > view + seen)
       s.scrollTo({ top: Math.max(0, top + height / 2 + margin() - seen / 2), behavior: "instant" });
@@ -280,10 +288,17 @@ export function Grid(props: GridProps) {
     return true;
   };
   createEffect(
-    () => page() === galleryPage(props.kind),
+    () => props.kind in GALLERIES && page() === galleryPage(props.kind as keyof typeof GALLERIES),
     (open) => (open ? registerReveal(reveal, follow) : undefined),
   );
-  const input = useGridInput(() => props.kind, item, order, reveal, pin);
+  const input = useGridInput(
+    () => props.kind,
+    item,
+    order,
+    reveal,
+    pin,
+    () => props.onOpen,
+  );
   const { target } = input;
   return (
     <ContextMenu
@@ -379,6 +394,7 @@ export function Grid(props: GridProps) {
               badge={differs().get(t().item.id)?.badge}
               onStar={rating.star}
               onHide={rating.hide}
+              onAccept={props.onAccept}
             />
           )}
         </For>
