@@ -407,7 +407,7 @@ export function ExternalViewer(props: {
               class="pointer-events-auto absolute inset-y-0 right-0 flex animate-view-enter flex-col border-l border-border bg-background text-foreground"
               style={{ width: `${PANEL}px` }}
             >
-              <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6">
+              <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 select-text">
                 {props.details!(index())}
               </div>
               <div class="flex shrink-0 gap-2 border-t border-border px-4 py-3 *:min-w-0 *:flex-1 empty:hidden">
@@ -426,7 +426,7 @@ export function ExternalViewer(props: {
             title="Details"
             footer={props.detailActions?.(index())}
           >
-            {details()(index())}
+            <div class="select-text">{details()(index())}</div>
           </Sheet>
         )}
       </Show>

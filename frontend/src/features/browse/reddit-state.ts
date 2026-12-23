@@ -171,5 +171,4 @@ export const veil = (p: RedditPost) =>
       ? "Spoiler"
       : undefined;
 /** The view's choices away from their defaults that hide posts. */
-export const hiding = () =>
-  +prefs.hideImported + +(prefs.nsfw === "hide") + +(prefs.spoilers === "hide");
+export const hiding = () => +(prefs.nsfw === "hide") + +(prefs.spoilers === "hide");

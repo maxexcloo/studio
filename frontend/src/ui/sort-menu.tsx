@@ -16,7 +16,7 @@ export type SortChoice<T extends string> = {
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
- * Use Default. `named` shows the current choice in place of the icon, as Browse's sources do.
+ * Use Default. `named` shows the current choice and a caret in place of the icon, as Browse's sources do.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -67,6 +67,7 @@ export function SortMenu<T extends string>(props: {
           aria-label="Sort"
           title="Sort"
           disabled={props.disabled}
+          menu={props.named}
           class={props.named ? "min-w-11 shrink px-2!" : undefined}
         >
           <Show when={props.named} fallback={<Icon of={ArrowDownUp} />}>

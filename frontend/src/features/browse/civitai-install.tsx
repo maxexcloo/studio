@@ -47,7 +47,7 @@ export function useInstall(version: () => number | undefined, replaces?: () => s
 export function InstallButton(props: {
   version: number;
   size?: "sm" | "md";
-  /** The label before it starts, such as Update over an older version. */
+  /** The label before it starts, naming what it installs or updates to. */
   label?: string;
   /** The Library record this version takes the place of. */
   replaces?: string;
@@ -62,6 +62,7 @@ export function InstallButton(props: {
       size={props.size}
       variant={props.size === "sm" ? "secondary" : "primary"}
       class="shrink-0 tabular-nums"
+      title={props.label}
       disabled={install.running() || state() === "done"}
       onClick={install.start}
     >
@@ -70,11 +71,13 @@ export function InstallButton(props: {
         fallback={
           <>
             <Icon of={Download} />
-            {state() === "done"
-              ? "Installed"
-              : state() === "failed"
-                ? "Retry"
-                : (props.label ?? "Install")}
+            <span class="min-w-0 truncate">
+              {state() === "done"
+                ? "Installed"
+                : state() === "failed"
+                  ? "Retry"
+                  : (props.label ?? "Install")}
+            </span>
           </>
         }
       >

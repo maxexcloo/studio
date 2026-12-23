@@ -1,13 +1,12 @@
 import { LayoutGrid, X } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
-import { Chips, ToggleChip } from "../../ui/chips";
-import { CountBadge } from "../../ui/count-badge";
+import { Chips } from "../../ui/chips";
 import { FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -74,6 +73,13 @@ export function Choice(props: Choices) {
 function Typed(props: { label: string; value: string; onChange: (v: string) => void }) {
   const [text, setText] = createSignal(untrack(() => props.value));
   const apply = () => text().trim() !== props.value && props.onChange(text().trim());
+  // A chip removing it, or Use Default, empties the field too, so leaving it never puts the filter back.
+  createEffect(
+    () => props.value,
+    (value) => {
+      if (untrack(text).trim() !== value) setText(value);
+    },
+  );
   return (
     <FilterSection title={props.label}>
       <form
@@ -169,13 +175,14 @@ export function Filters(props: { mine: Mine }) {
     +!!view.bases.length +
     +!!view.ratings.length +
     +!!view.creator +
+    +view.hideOwned +
     (isMedia()
       ? +view.prompted + +!!(view.model || view.version) + +!!view.mediaTag
       : +!!view.types.length + +!!view.tag);
   return (
     <FilterPopup active={active()} changed={!!active() || !view.mine} onReset={clearFilters}>
       <Show when={!desktop()}>
-        <ActiveChips mine={props.mine} />
+        <ActiveChips />
       </Show>
       <Show when={isMedia()}>
         <SwitchRow
@@ -185,6 +192,12 @@ export function Filters(props: { mine: Mine }) {
           onChange={(prompted) => setView({ prompted })}
         />
       </Show>
+      <SwitchRow
+        label="Hide Imported"
+        hint="Skips models and media you have."
+        checked={view.hideOwned}
+        onChange={(hideOwned) => setView({ hideOwned })}
+      />
       <Show when={!scoped()}>
         <FilterSection title="Base Model">
           <Bases mine={props.mine} />
@@ -216,7 +229,7 @@ export function Filters(props: { mine: Mine }) {
 
 /** How the listing shows, kept per account: its layout, then what each card shows. */
 export function ViewOptions() {
-  const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
+  const toggle = (label: string, description: string, key: "badges" | "facts") => ({
     label,
     description,
     checked: view[key],
@@ -235,54 +248,21 @@ export function ViewOptions() {
         })),
         { ...toggle("Badges", "Type, prompt and what you have.", "badges"), section: "Show" },
         toggle("Details", "Base model, downloads, likes.", "facts"),
-        toggle("Hide Imported", "Skips models and media you have.", "hideOwned"),
       ]}
       trigger={(p) => (
-        <Button {...p} variant="ghost" label="View" class="relative">
+        <Button {...p} variant="ghost" label="View">
           <Icon of={LayoutGrid} />
-          <Show when={view.hideOwned}>
-            <CountBadge count={1} />
-          </Show>
         </Button>
       )}
     />
   );
 }
 
-/** A listing's line beside its tabs: quick filters and what else narrows it; phones show only whose it is. */
-export function ListingStrip(props: { mine: Mine }) {
+/** A listing's line beside its tabs: what narrows it, as the gallery's chips; phones show only whose it is. */
+export function ListingStrip() {
   return (
     <Show when={desktop()} fallback={<Scope />}>
-      <Show when={props.mine.bases().length && !scoped()}>
-        <ToggleChip
-          pressed={view.mine && !view.bases.length}
-          onChange={(mine) => setView({ mine, bases: [] })}
-        >
-          My Models
-        </ToggleChip>
-      </Show>
-      <Show
-        when={isMedia()}
-        fallback={
-          <For each={["model", "lora"]}>
-            {(t) => (
-              <ToggleChip
-                pressed={view.types.includes(t)}
-                onChange={(on) =>
-                  setView({ types: on ? [...view.types, t] : view.types.filter((x) => x !== t) })
-                }
-              >
-                {TYPES[t]}
-              </ToggleChip>
-            )}
-          </For>
-        }
-      >
-        <ToggleChip pressed={view.prompted} onChange={(prompted) => setView({ prompted })}>
-          Has Prompt
-        </ToggleChip>
-      </Show>
-      <ActiveChips mine={props.mine} inline />
+      <ActiveChips inline />
     </Show>
   );
 }
@@ -351,22 +331,24 @@ function Scope() {
   );
 }
 
-/** What narrows the listing, each removed at a tap; desktop's quick filters already show theirs. */
-function ActiveChips(props: { mine: Mine; inline?: boolean }) {
-  const quick = (type: string) => desktop() && (type === "model" || type === "lora");
+/** What is chosen in Filters, in its order, each removed at a tap; nothing when nothing is. */
+function ActiveChips(props: { inline?: boolean }) {
   const chips = (): { label: string; off: () => void }[] => [
-    ...(view.mine && !view.bases.length && !scoped() && !desktop() && props.mine.bases().length
-      ? [{ label: "My Models", off: () => setView({ mine: false }) }]
+    ...(isMedia() && view.prompted
+      ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
       : []),
+    ...(view.hideOwned ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }] : []),
     ...(scoped() ? [] : view.bases).map((b) => ({
       label: b,
       off: () => setView({ bases: view.bases.filter((x) => x !== b) }),
     })),
+    ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
+    ...view.ratings.map((r) => ({
+      label: RATINGS[r]!,
+      off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
+    })),
     ...(isMedia()
       ? [
-          ...(view.prompted && !desktop()
-            ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
-            : []),
           ...(view.version
             ? [{ label: view.version.name, off: () => setView({ version: undefined }) }]
             : []),
@@ -378,19 +360,12 @@ function ActiveChips(props: { mine: Mine; inline?: boolean }) {
             : []),
         ]
       : [
-          ...view.types
-            .filter((t) => !quick(t))
-            .map((t) => ({
-              label: TYPES[t] ?? t,
-              off: () => setView({ types: view.types.filter((x) => x !== t) }),
-            })),
           ...(view.tag ? [{ label: view.tag, off: () => setView({ tag: "" }) }] : []),
+          ...view.types.map((t) => ({
+            label: TYPES[t] ?? t,
+            off: () => setView({ types: view.types.filter((x) => x !== t) }),
+          })),
         ]),
-    ...view.ratings.map((r) => ({
-      label: RATINGS[r]!,
-      off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
-    })),
-    ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
   ];
   return (
     <div class="shrink-0 empty:hidden">

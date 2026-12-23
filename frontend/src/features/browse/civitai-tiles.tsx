@@ -135,7 +135,6 @@ export function ModelTile(
           <Poster src={cover()?.thumbnail} />
           <Show when={view.badges && !props.selecting}>
             <span class={PILLS}>
-              <span class={PILL}>{typeName(props.model.type)}</span>
               <Show when={cover()?.hasPositivePrompt}>
                 <PromptMark />
               </Show>
@@ -151,7 +150,12 @@ export function ModelTile(
           </Show>
         </span>
         <span class="block w-full shrink-0 px-2 py-1.5" style={{ height: `${modelFoot()}px` }}>
-          <span class="block truncate text-sm font-medium">{props.model.name}</span>
+          <span class="flex items-baseline gap-2">
+            <span class="min-w-0 flex-1 truncate text-sm font-medium">{props.model.name}</span>
+            <Show when={view.badges}>
+              <span class="shrink-0 text-xs text-muted">{typeName(props.model.type)}</span>
+            </Show>
+          </span>
           <Show when={view.facts}>
             <span class="flex items-center justify-between gap-2 text-xs text-muted tabular-nums">
               <span class="min-w-0 truncate">

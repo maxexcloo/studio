@@ -17,6 +17,7 @@ import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { toast } from "../../ui/toast";
+import { Markdown } from "../chat/markdown";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
@@ -66,7 +67,7 @@ function useModelPage(props: Props) {
         v.id !== current()?.id &&
         v.baseModel === current()?.baseModel &&
         props.mine.lora(v.libraryId)?.installed,
-    )?.libraryId;
+    );
   /** A version this Studio already has, as its tiles say it. */
   const inLibrary = (v?: { libraryId?: string; imported: boolean }) =>
     props.mine.lora(v?.libraryId)?.installed ? "Installed" : v?.imported && "In Library";
@@ -85,7 +86,10 @@ function useModelPage(props: Props) {
     inLibrary,
     ref,
     admin: () => isAdmin(me),
-    install: useInstall(() => current()?.id, older),
+    install: useInstall(
+      () => current()?.id,
+      () => older()?.libraryId,
+    ),
     file: () => current()?.files?.find((f) => f.install),
     saved: () => !!saved.of(ref()),
     save: () => saved.toggle(ref()),
@@ -240,26 +244,37 @@ export function CivitaiModel(props: Props) {
 }
 
 /**
- * A model's Details, in the main viewer's order: its name and what it is, its description, tags and
- * creator, then its trigger words, the version with whether this Studio has it, its file and its
- * figures. Its files' names and hashes show only to an administrator.
+ * A model's Details, in the main viewer's order: its name, what it is and its figures, its
+ * description, tags and creator, then its trigger words and one Version group: the version with
+ * whether this Studio has it and that version's facts. Its files' names and hashes show only to an
+ * administrator.
  */
 function ModelDetails(props: { page: Page; heading?: boolean }) {
   const p = () => props.page;
   const m = () => props.page.m()!;
   return (
-    <div class="flex flex-col gap-3 pb-4 text-sm">
+    <div class="flex flex-col gap-3 pb-4 text-sm select-text">
       <div>
         <Show when={props.heading}>
-          <h2 class="truncate text-base font-medium">{m().name}</h2>
+          <h2 class="text-base font-medium break-words">{m().name}</h2>
         </Show>
-        <p class="truncate text-muted">
+        <p class="text-muted">
           {[typeName(m().type), p().current()?.baseModel, p().runs()].filter(Boolean).join(" · ")}
+        </p>
+        <p class="text-muted tabular-nums">
+          {[
+            m().stats && count(m().stats!.downloadCount, "download"),
+            m().stats && count(m().stats!.thumbsUpCount, "like"),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </div>
       <Show when={m().description}>
         <DetailSection title="Description">
-          <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
+          <div class="text-muted">
+            <Markdown text={m().description!} />
+          </div>
         </DetailSection>
       </Show>
       <Show when={m().tags?.length}>
@@ -306,86 +321,86 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           </div>
         </DetailSection>
       </Show>
-      <div class="flex items-center gap-3">
-        <span class="shrink-0 text-muted">Version</span>
-        <Select
-          label="Version"
-          class="min-w-0 flex-1"
-          value={String(p().current()?.id ?? "")}
-          options={p()
-            .versions()
-            .map((v) => ({
-              value: String(v.id),
-              label: v.name,
-              description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
-            }))}
-          onChange={(v) => p().setVersion(Number(v))}
-        />
-        <Show when={p().inLibrary(p().current())}>
-          {(state) => (
-            <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-              <Icon of={Check} class="size-3.5" />
-              {state()}
-            </span>
+      <DetailSection title="Version">
+        <div class="flex items-center gap-3 pb-1">
+          <Select
+            label="Version"
+            class="min-w-0 flex-1"
+            value={String(p().current()?.id ?? "")}
+            options={p()
+              .versions()
+              .map((v) => ({
+                value: String(v.id),
+                label: v.name,
+                description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
+              }))}
+            onChange={(v) => p().setVersion(Number(v))}
+          />
+          <Show when={p().inLibrary(p().current())}>
+            {(state) => (
+              <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+                <Icon of={Check} class="size-3.5" />
+                {state()}
+              </span>
+            )}
+          </Show>
+        </div>
+        <Show when={!p().installed() && p().canInstall() && p().older()}>
+          {(old) => <p class="pb-1 text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
+        </Show>
+        <Show when={p().install.download()}>
+          {(d) => (
+            <div class="space-y-1 pb-1">
+              <Show when={d().state === "downloading"}>
+                <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
+              </Show>
+              <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
+                {d().error ??
+                  (d().state === "done"
+                    ? "Downloaded. Adding to Library…"
+                    : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
+              </p>
+            </div>
           )}
         </Show>
-      </div>
-      <Show when={p().install.download()}>
-        {(d) => (
-          <div class="space-y-1">
-            <Show when={d().state === "downloading"}>
-              <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
-            </Show>
-            <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
-              {d().error ??
-                (d().state === "done"
-                  ? "Downloaded. Adding to Library…"
-                  : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
-            </p>
-          </div>
-        )}
-      </Show>
-      <DetailSection title="File">
         <div class="tabular-nums">
           <Facts
             rows={[
-              [
-                "File",
-                p().file() &&
-                  [p().file()!.metadata.format, bytes(p().file()!.sizeKB * 1024), scan(p().file()!)]
-                    .filter(Boolean)
-                    .join(" · "),
-              ],
-              ["Licence", m().licence ?? "No restrictions listed"],
-            ]}
-          />
-        </div>
-      </DetailSection>
-      <Show when={p().admin() && p().current()?.files?.length}>
-        <DetailSection title="Files">
-          <Facts
-            rows={p()
-              .current()!
-              .files!.map((f) => [
-                bytes(f.sizeKB * 1024),
-                [f.name, f.hashes.SHA256].filter(Boolean).join(" · "),
-              ])}
-          />
-        </DetailSection>
-      </Show>
-      <DetailSection title="Stats">
-        <div class="tabular-nums">
-          <Facts
-            rows={[
+              ["Base Model", p().current()?.baseModel],
               [
                 "Published",
                 p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
               ],
-              ["Downloads", m().stats?.downloadCount.toLocaleString("en-AU")],
-              ["Likes", m().stats?.thumbsUpCount.toLocaleString("en-AU")],
+              [
+                "Size",
+                p().file() &&
+                  [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format]
+                    .filter(Boolean)
+                    .join(" · "),
+              ],
+              ["Scan", p().file() && scan(p().file()!)],
+              ["Licence", m().licence ?? "No restrictions listed"],
             ]}
           />
         </div>
+        {/* Names and hashes are for an administrator: the file once, or each of several with its size. */}
+        <Show when={p().admin() && p().current()?.files}>
+          {(files) => (
+            <For each={files()} keyed={(f) => f.name}>
+              {(f) => (
+                <p class="pt-1 break-all">
+                  {f().name}
+                  <span class="text-muted">
+                    {[files().length > 1 && bytes(f().sizeKB * 1024), f().hashes.SHA256]
+                      .filter(Boolean)
+                      .map((x) => ` · ${x}`)
+                      .join("")}
+                  </span>
+                </p>
+              )}
+            </For>
+          )}
+        </Show>
       </DetailSection>
       <Show when={p().saved()}>
         <DetailSection title="Collections">
@@ -408,8 +423,8 @@ function ModelActions(props: { page: Page }) {
             {(v) => (
               <InstallButton
                 version={v().id}
-                replaces={p().older()}
-                label={p().older() ? "Update" : "Install"}
+                replaces={p().older()?.libraryId}
+                label={`${p().older() ? "Update to" : "Install"} ${v().name}`}
               />
             )}
           </Show>

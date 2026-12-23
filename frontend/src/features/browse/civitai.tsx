@@ -57,6 +57,7 @@ import {
   TABS,
   trail,
   TYPES,
+  USUAL,
   view,
 } from "./civitai-options";
 import {
@@ -236,8 +237,15 @@ export default function Civitai() {
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
   // The Models landing opens with what this Studio has, of the kinds and base models asked for.
+  // Another sort lists Civitai's order alone, so what leads it is what the sort names.
   const landing = () =>
-    view.tab === "models" && !view.q && !view.tag && !view.creator && !view.hideOwned;
+    view.tab === "models" &&
+    !view.q &&
+    !view.tag &&
+    !view.creator &&
+    !view.hideOwned &&
+    sort() === USUAL.models.sort &&
+    period() === USUAL.models.period;
   const owned = useCivitaiOwnedModels(
     () => (mine.owned() ?? []).slice(0, 100),
     () => {
@@ -435,7 +443,7 @@ export default function Civitai() {
           </Show>
           <Show when={desktop()}>{filters()}</Show>
           <Show when={view.tab !== "saved"}>
-            <ListingStrip mine={mine} />
+            <ListingStrip />
           </Show>
         </>
       }
@@ -447,8 +455,8 @@ export default function Civitai() {
       filters={filters()}
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
-      view={<ViewOptions />}
       tools={<SavedSearches listing={listing} />}
+      view={<ViewOptions />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={() => (view.tab === "saved" ? savedEntries.refresh() : void source().refetch())}
