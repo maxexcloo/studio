@@ -38,7 +38,6 @@ type cloud struct {
 	download *remote.Client
 	limit    int
 	hosts    []string
-	fallback map[string]string
 	grok     *grokUsage
 	listed   *gatewayModels
 }
@@ -63,11 +62,7 @@ type settings struct {
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`
-	Fallback   struct {
-		Image string `yaml:"image" options:"models:image" doc:"Local image model for cloud work past the daily limit, and for refused or failed cloud work after the account's own default." example:"image-model" app:"true"`
-		Video string `yaml:"video" options:"models:video" doc:"Local video model for cloud work past the daily limit, and for refused or failed cloud work after the account's own default." example:"video-model" app:"true"`
-	} `yaml:"fallback" doc:"Optional local models that take cloud work past the daily limit, refused or failed."`
-	Chat *chatGateway `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud/ chat models."`
+	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud/ chat models."`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -102,16 +97,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, err
 	}
-	fallback := map[string]string{}
-	for kind, model := range map[string]string{"image": cfg.Fallback.Image, "video": cfg.Fallback.Video} {
-		if model == "" {
-			continue
-		}
-		if strings.TrimSpace(model) != model || matches(kind, model) {
-			return plugin.Contribution{}, errors.New("fallback names a local image or video model per kind")
-		}
-		fallback[kind] = model
-	}
 	shared := &plugin.Cloud{}
 	if cfg.Chat != nil {
 		if shared, err = cfg.Chat.cloud(deps.Store); err != nil {
@@ -119,7 +104,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 	}
 	c := &cloud{studio: deps.Context, db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
-		fallback: fallback, grok: grok, listed: &gatewayModels{client: client}}
+		grok: grok, listed: &gatewayModels{client: client}}
 	shared.Generation = func(id string) (queue.Capabilities, bool) {
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
