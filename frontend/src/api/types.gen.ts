@@ -820,14 +820,6 @@ export interface StudioRoutes {
     response: CloudQuotaStatus;
     transport: "json";
   };
-  "GET /api/plugins/compare/comparisons": {
-    params: Record<string, never>;
-    query: { "archived"?: string; "cursor"?: string; "kind"?: string; "media"?: string; "q"?: string; "sort"?: string; "status"?: string; "verdict"?: string; };
-    headers: Record<string, never>;
-    request: void;
-    response: { "comparisons": Array<CompareComparison> | null; "nextCursor": string; };
-    transport: "json";
-  };
   "GET /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;

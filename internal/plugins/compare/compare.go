@@ -38,7 +38,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Migrations: files,
 		Events:     []string{"changed"},
 		Routes: []plugin.Route{
-			{Method: "GET", Path: "/comparisons", Handler: s.list},
 			{Method: "POST", Path: "/comparisons", Handler: s.run},
 			{Method: "GET", Path: "/comparisons/{id}", Handler: s.detail},
 			{Method: "PATCH", Path: "/comparisons/{id}", Handler: s.edit},
