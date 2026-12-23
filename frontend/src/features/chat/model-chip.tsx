@@ -1,6 +1,5 @@
 import { Show } from "solid-js";
 
-import { chatLine } from "../../lib/record-line";
 import { byName } from "../../lib/sort";
 import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
 import { GroupedPicker } from "../../ui/grouped-picker";
@@ -10,7 +9,7 @@ import { Segmented } from "../../ui/segmented";
 import { chatPrefs } from "./current";
 
 /** Chat models to pick from: a search, the current and recent ones, then families A–Z, Other and
- * Cloud, each by name with what it reads. */
+ * Cloud, each by name alone. */
 export function ChatModelList(props: { model: string; onPick: (id: string) => void }) {
   const models = useChatModels(),
     family = useChatFamily();
@@ -37,14 +36,10 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
       id={(m) => m.id}
       loading={models.isPending}
       loadingLabel="Loading Models"
-      empty={models.data?.length ? "No models match." : "No models yet."}
+      empty={models.data?.length ? "No Matches" : "No Models"}
     >
       {(m) => (
-        <Choice
-          on={props.model === m().id}
-          onClick={() => props.onPick(m().id)}
-          description={chatLine(m())}
-        >
+        <Choice on={props.model === m().id} onClick={() => props.onPick(m().id)}>
           <span class="block truncate">{m().name}</span>
         </Choice>
       )}

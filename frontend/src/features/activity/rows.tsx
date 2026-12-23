@@ -156,7 +156,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       !props.run && !reason() && name(),
       reason(),
       queued() && held() && "Paused",
-      queued() && typical() && `Usually ${elapsed(typical()!)}`,
+      // Unbroken, so a phone never leaves the unit alone on a second line.
+      queued() && typical() && `Usually ${elapsed(typical()!)}`.replaceAll(" ", "\u00a0"),
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
       // A job of its own sits under its origin's heading.
       !props.run && job().originDetail,

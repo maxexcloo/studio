@@ -9,16 +9,16 @@ import { LoadingState } from "../../ui/empty";
 import { Mark } from "../../ui/mark";
 import { TextField } from "../../ui/text-field";
 
-// What Studio's single sign-on callback reports in `sign-in`; any outcome stops the automatic redirect.
+// What went wrong, as Studio's single sign-on callback reports it in `sign-in`; any outcome, a
+// plain sign-out too, stops the automatic redirect.
 const BANNERS: Record<string, string> = {
   failed: "Single sign-on didn't finish. Try again.",
   refused: "Account disabled or deleted. Ask an admin.",
-  "signed-out": "Signed out.",
   unavailable: "Single sign-on is unavailable right now.",
 };
 const LOGIN = "/api/auth/login";
 
-/** Sign-in, standalone: loading and offline states, the local card or first-run set-up, single sign-on, and outcome banners. */
+/** Sign-in, standalone: loading and offline states, the local card or first-run set-up, single sign-on, and a line for what went wrong. */
 export default function SignIn() {
   const [search] = useSearchParams<{ "sign-in"?: string }>();
   const banner = () => BANNERS[search["sign-in"] ?? ""];
@@ -32,10 +32,7 @@ export default function SignIn() {
       </div>
       <Show when={banner()}>
         {(b) => (
-          <p
-            role="status"
-            class="w-full max-w-sm rounded-md border border-border px-4 py-3 text-sm"
-          >
+          <p role="status" class="w-full max-w-sm text-center text-sm text-danger">
             {b()}
           </p>
         )}

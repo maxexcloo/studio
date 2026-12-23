@@ -40,7 +40,7 @@ test("New Iterate starts an empty one @shared", async ({ page }) => {
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step).toBeVisible();
   await page.getByRole("button", { name: "New Iterate", exact: true }).click();
-  await expect(page.getByText("Start Iterating")).toBeVisible();
+  await expect(page.getByText("No Steps", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: first, exact: true })).toBeHidden();
 });
 
@@ -249,7 +249,7 @@ test("A trail's changes are written by the chat model picked in its composer", a
   ).toHaveAttribute("aria-pressed", "true");
   await picker.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(
-    picker.getByRole("button", { name: "Fixture Chat Reads Images", exact: true }).first(),
+    picker.getByRole("button", { name: "Fixture Chat", exact: true }).first(),
   ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
@@ -291,7 +291,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
     await expect(composer).toBeHidden();
     // Back returns to the trail the list took the place of.
     await page.goBack();
-    await expect(page.getByText("Start Iterating")).toBeVisible();
+    await expect(page.getByText("No Steps", { exact: true })).toBeVisible();
     await expect(composer).toBeVisible();
     await backToTrails(page);
   }
@@ -314,7 +314,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   if (isPhone(page)) await backToTrails(page);
   const search = page.getByRole("textbox", { name: "Search Iterate", exact: true });
   await search.fill("no such trail");
-  await expect(trailList(page).getByText("No iterates match.")).toBeVisible();
+  await expect(trailList(page).getByText("No Matches", { exact: true })).toBeVisible();
   await search.fill(first.toUpperCase());
   await expect(trailList(page).locator("[data-trail]")).toHaveCount(1);
   const menu = row(page, first).getByRole("button", { name: `More for ${first}`, exact: true });

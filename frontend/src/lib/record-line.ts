@@ -11,8 +11,3 @@ export const modelLine = (
 ) => [!grouped && m.family, m.kind, m.cloud && "Cloud"].filter(Boolean).join(" · ");
 /** A template's or style's fallback: the first line of its instruction. */
 export const firstLine = (text?: string) => text?.trim().split("\n")[0] ?? "";
-/** A chat model's line: what it reads and whether it thinks, as a media model's abilities. */
-export const chatLine = (m: { images?: boolean; documents?: boolean; reasoning?: boolean }) =>
-  [m.images && "Reads Images", m.documents && "Reads Documents", m.reasoning && "Thinks"]
-    .filter(Boolean)
-    .join(" · ");

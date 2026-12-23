@@ -9,9 +9,10 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { Icon } from "../../ui/icon";
+import { Stats } from "../../ui/stat-table";
 import { TextArea } from "../../ui/text-field";
 import type { useItemActions } from "../gallery/actions";
-import { Actions, makeImages, statsLine } from "./actions";
+import { Actions, makeImages, replyStats } from "./actions";
 import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import { Markdown } from "./markdown";
@@ -144,9 +145,10 @@ export function Reply(props: {
         <div class="flex flex-wrap items-center gap-x-2">
           <Show when={name()}>
             {/* How fast the model wrote is fleet detail, for administrators only. */}
-            <p class="text-xs text-muted">
-              {isAdmin(me) ? `${name()} · ${statsLine(props.message.stats!)}` : name()}
-            </p>
+            <p class="text-xs text-muted">{name()}</p>
+            <Show when={isAdmin(me)}>
+              <Stats stats={replyStats(props.message.stats!)} />
+            </Show>
           </Show>
           <Actions
             id={props.id}
