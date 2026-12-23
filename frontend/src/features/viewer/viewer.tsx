@@ -10,6 +10,7 @@ import { desktop } from "../../lib/viewport";
 import { noop, ready } from "../../queries/client";
 import { cachedMedia, fetchItem, lastCreated, useMarks, useMediaList } from "../../queries/media";
 import { useModels } from "../../queries/models";
+import { SKIP, skip } from "../../ui/video-controls";
 import { recreate } from "../composer/draft";
 import { useItemActions } from "../gallery/actions";
 import { listFilter } from "../gallery/filters";
@@ -326,10 +327,6 @@ export default function Viewer() {
   );
 
   const k = SHORTCUTS.Viewer;
-  const skip = (by: number) => {
-    const v = video();
-    if (v) v.currentTime = Math.max(v.currentTime + by, 0);
-  };
   const keys = [
     ...sideShortcuts(together, offered, (by) => (by < 0 ? pswp?.prev() : pswp?.next())),
     { ...k.like, run: () => item() && star(item()!) },
@@ -347,8 +344,8 @@ export default function Viewer() {
         else v?.pause();
       },
     },
-    { ...k.back, run: () => skip(-5) },
-    { ...k.forward, run: () => skip(5) },
+    { ...k.back, run: () => video() && skip(video()!, -SKIP) },
+    { ...k.forward, run: () => video() && skip(video()!, SKIP) },
     { ...k.alone, run: () => setUi(!ui()) },
     { ...k.strip, run: toggleStrip },
     { ...k.details, run: showDetails },

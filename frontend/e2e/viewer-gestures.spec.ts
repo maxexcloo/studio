@@ -126,3 +126,38 @@ test("A video's bar scrubs with the time over its thumb, and lands where it is l
   // The viewer stayed on its item: the drag was the bar's alone.
   await expect(page).toHaveURL(new RegExp(`/videos/${clip}$`));
 });
+
+test("A video skips back and forward by its buttons, and by Shift and an arrow", async ({
+  page,
+  request,
+}) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A clip to skip") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  const video = page.locator(".pswp__item:not([aria-hidden='true']) video");
+  const at = () => video.evaluate((v: HTMLVideoElement) => v.currentTime);
+  const midway = () =>
+    video.evaluate((v: HTMLVideoElement) => {
+      v.pause();
+      v.currentTime = 0.6;
+    });
+  await midway();
+  await page.getByRole("button", { name: "Forward 15 Seconds", exact: true }).click();
+  // Its end, which a looping clip may take for its start.
+  await expect.poll(at).not.toBeCloseTo(0.6, 1);
+  await midway();
+  await page.getByRole("button", { name: "Back 15 Seconds", exact: true }).click();
+  await expect.poll(at).toBe(0);
+  await midway();
+  // A phone has no keys; its double tap is checked on a clip big enough to tap, in Browse.
+  if (isPhone(page)) return;
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(at).toBe(0);
+  // The viewer stayed on its item.
+  await expect(page).toHaveURL(new RegExp(`/videos/${clip}$`));
+});

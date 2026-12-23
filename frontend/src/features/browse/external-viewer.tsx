@@ -11,7 +11,7 @@ import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
-import { play, VideoControls } from "../../ui/video-controls";
+import { play, SKIP, skip, VideoControls } from "../../ui/video-controls";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import { MediaBox } from "../viewer/media-box";
@@ -275,7 +275,10 @@ export function ExternalViewer(props: {
       // A dialog or menu opened over the viewer answers its own Escape.
       if (e.key === "Escape" && !untrack(sheet) && layerAbove(viewer.element)) return;
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
-      if (e.key === "ArrowLeft") pswp?.prev();
+      const v = untrack(video);
+      if (v && e.shiftKey && e.key === "ArrowLeft") skip(v, -SKIP);
+      else if (v && e.shiftKey && e.key === "ArrowRight") skip(v, SKIP);
+      else if (e.key === "ArrowLeft") pswp?.prev();
       else if (e.key === "ArrowRight") pswp?.next();
       else if (e.key === "Escape" && untrack(sheet)) setSheet(false);
       else if (e.key === "Escape") pswp?.close();
@@ -363,6 +366,7 @@ export function ExternalViewer(props: {
                   video={v}
                   muted={sound.muted}
                   onMute={(muted) => saveSound({ muted })}
+                  skipKeys={{ back: "Shift+ArrowLeft", forward: "Shift+ArrowRight" }}
                   class="pointer-events-auto right-3 bottom-6"
                 />
               </MediaBox>
