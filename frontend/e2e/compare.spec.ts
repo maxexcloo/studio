@@ -25,6 +25,12 @@ async function listComparisons(page: Page) {
 
 /** A comparison's tile, which opens it. */
 const tile = (page: Page, id: number) => page.locator(`a[href="/compare/${id}"]`);
+/** The comparison's own More; a page-wide lookup can find a tile's on the gallery beneath. */
+const more = (page: Page) =>
+  page
+    .getByRole("dialog", { name: "Comparison", exact: true })
+    .getByRole("button", { name: "More", exact: true })
+    .first();
 const heading = (page: Page, title: string) => page.getByRole("heading", { name: title, level: 1 });
 
 test("A comparison opens from its tile, and Back returns to the list @shared", async ({
@@ -177,7 +183,7 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
     await upload(request, "Spare B.png", [shade(), shade(), shade()]),
   ]);
   await open(page, `/compare/${id}`);
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
+  await more(page).click();
   await pick(page, "Archive");
   await expect(page).toHaveURL(/\/images$/);
   await expect
@@ -214,7 +220,7 @@ test("Compare in Composer stages the comparison along the axis its variants vary
   });
   const { id } = (await response.json()) as { id: number };
   await open(page, `/compare/${id}`);
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
+  await more(page).click();
   await pick(page, "Compare in Composer");
   await expect(page).toHaveURL(/\/create$/);
 });
@@ -228,7 +234,7 @@ test("Compare Again runs every variant afresh as a new comparison", async ({ pag
   });
   const { id } = (await response.json()) as { id: number };
   await open(page, `/compare/${id}`);
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
+  await more(page).click();
   await pick(page, "Compare Again");
   await expect(page).toHaveURL(/\/compare\/\d+$/);
   await expect(page).not.toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
@@ -243,7 +249,7 @@ test("Show in Gallery lists a comparison's results @shared", async ({ page, requ
   });
   const { id } = (await response.json()) as { id: number };
   await open(page, `/compare/${id}`);
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
+  await more(page).click();
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
 });
