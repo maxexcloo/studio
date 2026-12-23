@@ -145,8 +145,8 @@ const firstLine = (text = "") =>
     .find(Boolean) ?? "";
 
 /**
- * The rows, under Pinned, then Today and Earlier when latest change first; a row's menu opens from
- * its ⋯, a right-click or a hold. `filtered` says filters are in use.
+ * The rows, under Pinned, then Today, Yesterday, Previous 7 Days and Earlier when latest change
+ * first; a row's menu opens from its ⋯, a right-click or a hold. `filtered` says filters are in use.
  */
 export function Rows(props: { view: ChatView; filtered?: boolean }) {
   const navigate = useNavigate();
@@ -166,19 +166,27 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
   const rows = () => (all() ? chatItems(chats.data) : chatItems(chats.data).slice(0, 15));
   const groups = createMemo(() => {
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const start = (daysAgo: number) =>
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
     const pinned: ChatConversation[] = [],
       today: ChatConversation[] = [],
+      yesterday: ChatConversation[] = [],
+      week: ChatConversation[] = [],
       earlier: ChatConversation[] = [];
     for (const c of rows()) {
       if (c.pinned) pinned.push(c);
       else if (props.view.sort) earlier.push(c);
-      else if (c.updatedAt >= todayStart) today.push(c);
+      else if (c.updatedAt >= start(0)) today.push(c);
+      else if (c.updatedAt >= start(1)) yesterday.push(c);
+      else if (c.updatedAt >= start(7)) week.push(c);
       else earlier.push(c);
     }
     return [
       { label: "Pinned", items: pinned },
       { label: "Today", items: today },
+      // Under its own heading a row needn't say Yesterday again.
+      { label: "Yesterday", items: yesterday, timed: true },
+      { label: "Previous 7 Days", items: week },
       { label: props.view.sort ? "" : "Earlier", items: earlier },
     ].filter((g) => g.items.length);
   });
@@ -218,6 +226,7 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
                     <Row
                       chat={c()}
                       unread={isUnread(c())}
+                      timed={"timed" in g()}
                       navigate={navigate}
                       project={projectMenu}
                       onOpen={() => {
@@ -249,6 +258,7 @@ export function Rows(props: { view: ChatView; filtered?: boolean }) {
 function Row(props: {
   chat: ChatConversation;
   unread: boolean;
+  timed: boolean;
   navigate: (to: string) => void;
   project: (chat: string) => MenuItem[];
   onOpen: () => void;
@@ -308,7 +318,7 @@ function Row(props: {
                 },
               ]}
             >
-              {when(c().updatedAt)}
+              {props.timed ? timeLabel(c().updatedAt) : when(c().updatedAt)}
             </span>
           </span>
           <span class="truncate text-sm text-muted md:text-xs">
