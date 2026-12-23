@@ -289,7 +289,9 @@ export default function Viewer() {
     const next = m && slide(m);
     if (i < 0 || data![i].src === next!.src) return;
     items[i] = m!;
-    data![i] = next!;
+    // The video on screen stops with its version; the other one waits, paused, where it left off.
+    const v = i === pswp!.currIndex && m!.kind === "video" ? untrack(video) : undefined;
+    data![i] = v ? { ...next!, at: v.currentTime } : next!;
     setList([...items]);
     pswp!.refreshSlideContent(i);
   });

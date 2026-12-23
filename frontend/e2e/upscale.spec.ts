@@ -148,6 +148,43 @@ test("The viewer's Upscales dropdown and U switch between the original and its u
   await expect(shownFile(page)).toHaveAttribute("src", upscaled);
 });
 
+test("Switching a clip's version stops it, and the other waits paused", async ({
+  page,
+  request,
+}) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A clip that switches versions") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  await generate(request, { scale: 2 }, "done", {
+    kind: "upscale",
+    model: "fixture-seedvr2",
+    parentId: clip!,
+  });
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  // The open slide's video, and how many of the viewer's videos play.
+  const state = () =>
+    page.locator(".pswp video").evaluateAll((all: HTMLVideoElement[]) => {
+      const shown = all.find((v) => !v.closest(".pswp__item[aria-hidden='true']"));
+      return [shown?.src, shown?.paused, all.filter((v) => !v.paused).length];
+    });
+  await expect.poll(state).toEqual([expect.not.stringContaining(`/media/${clip}/`), false, 1]);
+
+  await page.keyboard.press("u");
+  await expect.poll(state).toEqual([expect.stringContaining(`/media/${clip}/`), true, 0]);
+  // Play starts it as usual.
+  await page.keyboard.press("Space");
+  await expect.poll(state).toEqual([expect.stringContaining(`/media/${clip}/`), false, 1]);
+
+  await page.getByRole("button", { name: /^Upscales: / }).click();
+  const entry = page.getByRole("menuitemradio", { name: "Fixture SeedVR2", exact: true });
+  await (isPhone(page) ? entry.tap() : entry.click());
+  await expect.poll(state).toEqual([expect.not.stringContaining(`/media/${clip}/`), true, 0]);
+});
+
 test("A clip's Upscale menu offers only the sizes and upscalers that fit it", async ({
   page,
   request,
