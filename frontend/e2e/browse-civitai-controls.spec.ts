@@ -167,3 +167,30 @@ test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's
   const tile = browser(page).locator("[data-tile]").filter({ hasText: "Ink Wash" }).first();
   await expect(tile.getByText("LoRA", { exact: true })).toBeVisible();
 });
+
+test("A Civitai model's menu lists what its viewer's bar does, and reads the sample when one is chosen", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A right-click opens the menu");
+  await openSource(page, "Civitai");
+  await browser(page)
+    .getByRole("link", { name: "Ink Wash", exact: true })
+    .click({ button: "right" });
+  const names = (await page.getByRole("menu").getByRole("menuitem").allTextContents())
+    .map((name) => name.trim())
+    // The main action and Use Prompt are there only where the account and the sample allow them.
+    .filter((name) => !/^(Install|Update|Show in Library|Use Prompt)$/.test(name));
+  expect(names).toEqual([
+    "Select",
+    "Reference",
+    "Recreate",
+    "Animate",
+    "Save to Collection",
+    "More Images",
+    "More Videos",
+    "Open on Civitai",
+  ]);
+  const sample = page.waitForRequest(/\/api\/plugins\/civitai\/media\?ids=/);
+  await page.getByRole("menuitem", { name: "Reference", exact: true }).click();
+  await sample;
+});

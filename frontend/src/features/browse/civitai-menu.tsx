@@ -2,6 +2,7 @@ import {
   Bookmark,
   Clapperboard,
   Download,
+  Library,
   ExternalLink,
   Image as ImageIcon,
   Images,
@@ -10,15 +11,19 @@ import {
   WandSparkles,
 } from "lucide";
 
-import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
+import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
+import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { copy } from "../../lib/clipboard";
+import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { toast } from "../../ui/toast";
 import { menuOf, type Act } from "./actions";
 import type { Handoff } from "./civitai-actions";
 import { civitaiPage } from "./civitai-link";
 import { collectionItems, type Ref, type Saved } from "./civitai-lists";
-import { mature } from "./civitai-options";
+import type { Mine } from "./civitai-mine";
+import { installable, mature } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { USES, type Use } from "./use";
 
@@ -112,6 +117,84 @@ export const moreActs = (more: (tab: "images" | "videos") => void): Act[] => [
 ];
 
 /**
+ * A model's making actions in its tile's menu, the ones its viewer's bar has for the first sample.
+ * The sample is read when one is chosen, as a listing carries only its picture.
+ */
+function sampleActs(v: CivitaiModelVersion, handoff: Handoff): Act[] {
+  const first = v.images?.[0];
+  if (!first?.id) return [];
+  const run = (then: (item: CivitaiItem) => void) => () =>
+    void queryClient.fetchQuery(civitaiQueries.savedMedia([first.id])).then(
+      ([item]) => (item ? then(item) : void toast.error("Couldn't read that sample")),
+      () => void toast.error("Couldn't read that sample"),
+    );
+  const use = (wanted: Use): Act => {
+    const u = USES.find((x) => x.use === wanted)!;
+    return {
+      group: "make",
+      label: u.label,
+      icon: <Icon of={u.icon} />,
+      run: run((item) => handoff.use(item, wanted)),
+    };
+  };
+  return [
+    ...(first.hasPositivePrompt
+      ? [
+          {
+            group: "make" as const,
+            label: "Use Prompt",
+            icon: <Icon of={WandSparkles} />,
+            run: run((item) => handoff.usePrompt(item)),
+          },
+        ]
+      : []),
+    use("reference"),
+    use("recreate"),
+    use("animate"),
+  ];
+}
+
+/** A model's main action, as its viewer's bar leads with it: where it is in the Library, or installing or updating it. */
+function modelMain(
+  m: Model,
+  v: CivitaiModelVersion,
+  on: {
+    mine: Mine;
+    admin: boolean;
+    /** Whether the account may install it now. */
+    installs: boolean;
+    handoff: Handoff;
+    install: (version: number | { id: number; replaces: string }) => void;
+  },
+): Act | undefined {
+  if (on.mine.lora(v.libraryId)?.installed)
+    return on.admin
+      ? {
+          group: "main",
+          label: "Show in Library",
+          icon: <Icon of={Library} />,
+          run: () => on.handoff.inLibrary(v.libraryId!),
+        }
+      : undefined;
+  if (v.earlyAccess || !on.installs || !installable(m.type)) return undefined;
+  const old = (m.modelVersions ?? []).find(
+    (o) => o.id !== v.id && o.baseModel === v.baseModel && on.mine.lora(o.libraryId)?.installed,
+  );
+  return {
+    group: "main",
+    label: old ? "Update" : "Install",
+    icon: <Icon of={Download} />,
+    run: () => on.install(old ? { id: v.id, replaces: old.libraryId! } : v.id),
+  };
+}
+
+/** What a model tile's menu leads with, as its viewer's bar does: the main action, then making from its sample. */
+export function modelActs(m: Model, v: CivitaiModelVersion, on: Parameters<typeof modelMain>[2]) {
+  const main = modelMain(m, v, on);
+  return [...(main ? [main] : []), ...sampleActs(v, on.handoff)];
+}
+
+/**
  * What a tile's menu offers, in its viewer's order; `install` is there for a LoRA this Studio can
  * install, `onSelect` for a listing's tile and `onMore` for a model's images or videos.
  */
@@ -120,7 +203,8 @@ export function tileMenu(
   on: {
     handoff: Handoff;
     saved: Saved;
-    install?: () => void;
+    /** A model's leading actions: its main one, then making from its sample. */
+    model?: Act[];
     onSelect?: () => void;
     onMore?: (tab: "images" | "videos") => void;
   },
@@ -130,16 +214,7 @@ export function tileMenu(
     "item" in e
       ? mediaActs(e.item, on)
       : [
-          ...(on.install
-            ? [
-                {
-                  group: "main" as const,
-                  label: "Install",
-                  icon: <Icon of={Download} />,
-                  run: on.install,
-                },
-              ]
-            : []),
+          ...(on.model ?? []),
           saveAct(on.saved, refOf(e)),
           ...(on.onMore ? moreActs(on.onMore) : []),
           openAct(pageOf(e)),
