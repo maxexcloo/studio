@@ -36,7 +36,7 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
-/** Title & Notes with the notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
+/** Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -140,21 +140,25 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator select-text">
-      {/* The bar above holds the title. */}
-      <Section
-        title="Title & Notes"
-        action={
+      <section class="py-2">
+        {/* A phone's bar cuts a long title short, so Details holds it whole, beside its Edit and Copy. */}
+        <div class="flex min-h-11 items-start gap-2">
+          <p class="mt-2.5 line-clamp-2 flex-1 text-base font-medium" title={props.item.title}>
+            {props.item.title}
+          </p>
           <Button
             size="sm"
             variant="ghost"
-            label="Edit"
-            class="-mr-2"
+            label="Title & Notes"
+            class={["mt-1 md:mt-1.5", { "-mr-2": !props.item.title }]}
             onClick={() => openRename(props.item)}
           >
             <Icon of={PenLine} />
           </Button>
-        }
-      >
+          <Show when={props.item.title}>
+            <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
+          </Show>
+        </div>
         <Show when={props.item.notes}>
           <div class="flex items-start justify-between gap-2">
             <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
@@ -187,7 +191,7 @@ function Body(props: { item: StoreMedia }) {
             </For>
           </div>
         </Show>
-      </Section>
+      </section>
       {/* A sound's words are on its stage. */}
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>

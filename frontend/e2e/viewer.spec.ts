@@ -203,7 +203,7 @@ test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page,
   }
 });
 
-test("Title & Notes sits in Details, and the title shows in the bar after saving @shared", async ({
+test("Title & Notes sits in Details, and the title heads them after saving @shared", async ({
   page,
   request,
 }) => {
@@ -211,11 +211,11 @@ test("Title & Notes sits in Details, and the title shows in the bar after saving
   const title = unique("A named jetty");
   // Desktop opens with Details beside the media.
   const details = page.getByRole("complementary", { name: "Details", exact: true });
-  await details.getByRole("button", { name: "Edit", exact: true }).click();
+  await details.getByRole("button", { name: "Title & Notes", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Title & Notes", exact: true });
   await dialog.getByRole("textbox", { name: "Title", exact: true }).fill(title);
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+  await expect(details.getByText(title, { exact: true })).toBeVisible();
 });
 
 test("Compare keeps both sides in view as one is picked, and Z shows it alone @shared", async ({

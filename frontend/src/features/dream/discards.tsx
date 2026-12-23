@@ -1,7 +1,7 @@
 import { Check } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
+import { displayUrl, thumbUrl } from "../../api/media";
 import { kept } from "../../lib/entry";
 import { follow } from "../../lib/link";
 import type { DreamKind } from "../../queries/dream";
@@ -12,6 +12,7 @@ import { Empty } from "../../ui/empty";
 import { DISLIKE, Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
+import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { Toolbar } from "../../ui/toolbar";
 import { useOpenViewer } from "../viewer/link";
 
@@ -52,40 +53,17 @@ export function Discards() {
         <div class="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-1 md:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
           <For each={results()} keyed={(r) => r.mediaId}>
             {(r) => (
-              <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
-                <a
-                  href={openViewer.href({ id: r().mediaId, kind: r().kind }, ids())}
-                  onClick={(e) =>
-                    follow(e, () =>
-                      openViewer({ id: r().mediaId, kind: r().kind }, ids(), (id) =>
-                        accept.mutate(id),
-                      ),
-                    )
-                  }
-                  draggable="false"
-                  aria-label={r().prompt}
-                  class="block size-full outline-none focus-visible:status-focused"
-                >
-                  <img
-                    src={thumbUrl({ id: r().mediaId })}
-                    alt=""
-                    loading="lazy"
-                    class="size-full object-cover opacity-50"
-                  />
-                </a>
-                <Show when={r().hidden}>
-                  <Icon of={DISLIKE} class="pointer-events-none absolute bottom-1 left-1" />
-                </Show>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label="Accept"
-                  class="absolute top-1 right-1"
-                  onClick={() => accept.mutate(r().mediaId)}
-                >
-                  <Icon of={Check} />
-                </Button>
-              </div>
+              <Tile
+                kind={r().kind}
+                id={r().mediaId}
+                prompt={r().prompt}
+                hidden={r().hidden}
+                href={openViewer.href({ id: r().mediaId, kind: r().kind }, ids())}
+                onOpen={() =>
+                  openViewer({ id: r().mediaId, kind: r().kind }, ids(), (id) => accept.mutate(id))
+                }
+                onAccept={() => accept.mutate(r().mediaId)}
+              />
             )}
           </For>
         </div>
@@ -101,6 +79,52 @@ export function Discards() {
       >
         Discarded results are permanently deleted. Kept ones stay.
       </Confirm>
+    </div>
+  );
+}
+
+/** A discard's dimmed still, which opens it, with Accept; a video plays under the mouse as other tiles' do. */
+function Tile(props: {
+  kind: string;
+  id: number;
+  prompt: string;
+  hidden?: boolean;
+  href: string;
+  onOpen: () => void;
+  onAccept: () => void;
+}) {
+  const clip = useHoverPlay(() => props.kind === "video");
+  return (
+    <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
+      <a
+        href={props.href}
+        onClick={(e) => follow(e, props.onOpen)}
+        onPointerEnter={clip.enter}
+        onPointerLeave={clip.leave}
+        draggable="false"
+        aria-label={props.prompt}
+        class="relative block size-full outline-none focus-visible:status-focused"
+      >
+        <img
+          src={thumbUrl({ id: props.id })}
+          alt=""
+          loading="lazy"
+          class="size-full object-cover opacity-50"
+        />
+        <HoverClip src={displayUrl({ id: props.id })} playing={clip.playing()} />
+      </a>
+      <Show when={props.hidden}>
+        <Icon of={DISLIKE} class="pointer-events-none absolute bottom-1 left-1" />
+      </Show>
+      <Button
+        variant="secondary"
+        size="sm"
+        label="Accept"
+        class="absolute top-1 right-1"
+        onClick={props.onAccept}
+      >
+        <Icon of={Check} />
+      </Button>
     </div>
   );
 }

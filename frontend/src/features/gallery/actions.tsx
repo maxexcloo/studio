@@ -207,6 +207,8 @@ export function useItemActions(options: Options = {}) {
             },
           ]
         : []),
+      // Revoke Links undoes Copy Link, so it stays beside it.
+      ...(revoke ? [{ ...revoke, group: "share" as const }] : []),
       {
         id: "report",
         group: "record",
@@ -221,8 +223,6 @@ export function useItemActions(options: Options = {}) {
         icon: icon(PenLine),
         onSelect: () => openRename(m),
       },
-      // Destructive actions keep their own group, Delete last.
-      ...(revoke ? [{ ...revoke, group: "delete" as const }] : []),
       {
         id: "delete",
         group: "delete",
