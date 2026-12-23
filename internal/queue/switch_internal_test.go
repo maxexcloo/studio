@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -202,5 +204,12 @@ func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 	request := map[string]json.RawMessage{"guidance_scale": json.RawMessage("3")}
 	if nameNegative(request, cards["cold"]); request["negative_prompt"] != nil {
 		t.Fatalf("a cold model guided by default was sent negative_prompt %s", request["negative_prompt"])
+	}
+}
+
+// An invalid request never runs again, whether Radiance or the cloud refused it.
+func TestAnInvalidCloudRequestNeverRetries(t *testing.T) {
+	if !permanent(fmt.Errorf("cloud: %w", &remote.Error{Status: 422})) || permanent(&remote.Error{Status: 503}) {
+		t.Fatal("a cloud 422 should be permanent and a 503 temporary")
 	}
 }

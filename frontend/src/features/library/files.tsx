@@ -180,7 +180,7 @@ export function Files() {
           {(d) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span class="min-w-0 truncate font-mono">{d.directory}</span>
+                <span class="min-w-0 truncate">{FOLDERS[d.directory] ?? d.directory}</span>
                 <span class="text-muted tabular-nums">
                   {bytes(d.free)} free of {bytes(d.total)}
                 </span>

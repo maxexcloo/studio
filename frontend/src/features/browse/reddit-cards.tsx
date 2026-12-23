@@ -8,7 +8,6 @@ import {
   Images,
   Link as LinkIcon,
   Play,
-  Sparkles,
   Type,
   WandSparkles,
 } from "lucide";
@@ -31,6 +30,7 @@ import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Dot, Flags, Posted } from "./reddit-meta";
 import { allImported, flush, listing, prefs, setReading, spot, veil } from "./reddit-state";
 import { memberOf } from "./redlib";
+import { ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
 
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
 const shapes = new Map<string, number>();
@@ -112,7 +112,7 @@ const Veil = (props: { of?: string }) => (
 function Pills(props: { post: RedditPost; madeWith?: string }) {
   const media = () => props.post.media ?? [];
   return (
-    <span class="pointer-events-none absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1 [&_svg]:size-3.5">
+    <span class={PILLS}>
       <Show when={media().length > 1}>
         <span class={PILL}>
           <Icon of={Images} />
@@ -125,23 +125,12 @@ function Pills(props: { post: RedditPost; madeWith?: string }) {
         </span>
       </Show>
       <Show when={props.madeWith}>
-        <Show
-          when={props.madeWith === "ComfyUI"}
-          fallback={
-            <span class={PILL} role="img" aria-label="Has Prompt" title="Has Prompt">
-              <Icon of={Sparkles} />
-            </span>
-          }
-        >
-          <span class={PILL} title="Has ComfyUI Metadata">
-            Comfy
-          </span>
+        <Show when={props.madeWith === "ComfyUI"} fallback={<PromptMark />}>
+          <ComfyMark />
         </Show>
       </Show>
       <Show when={allImported(props.post)}>
-        <span class={PILL} role="img" aria-label="Imported" title="Imported">
-          <Icon of={Check} />
-        </span>
+        <ImportedMark />
       </Show>
     </span>
   );
@@ -209,26 +198,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
             <Show when={desktop()}>
               <TileActions />
             </Show>
-            {/* A phone's tile stays quiet: only a saved post's mark shows. */}
-            <Show when={desktop() || saved()}>
-              <button
-                type="button"
-                aria-label={saved() ? "Saved" : "Save"}
-                aria-pressed={saved() ? "true" : "false"}
-                title={saved() ? "Saved" : "Save"}
-                onClick={() => props.reddit.toggleSaved(props.post)}
-                class="absolute right-0.5 bottom-0.5 grid h-9 w-8 cursor-pointer place-items-center rounded-full text-on-media outline-none pointer-coarse:size-11 [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus"
-              >
-                <span
-                  class={[
-                    "grid size-7 place-items-center rounded-full",
-                    saved() ? "bg-accent text-accent-foreground" : "bg-scrim hover:bg-shade/75",
-                  ]}
-                >
-                  <Icon of={Bookmark} class={["size-3.5", { "fill-current": saved() }]} />
-                </span>
-              </button>
-            </Show>
+            <TileSave saved={saved()} onToggle={() => props.reddit.toggleSaved(props.post)} />
           </span>
         </Show>
       </div>

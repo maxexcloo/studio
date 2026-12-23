@@ -25,7 +25,7 @@ type Config struct {
 	DataDir    string            `yaml:"data-dir" doc:"The folder holding Studio's database and media, relative to where Studio starts (/ in the image, so /data)." default:"data"`
 	Auth       Auth              `yaml:"auth" doc:"How people sign in."`
 	Radiance   Radiance          `yaml:"radiance" doc:"The Radiance server that runs local models."`
-	Assistant  Assistant         `yaml:"assistant" doc:"The chat models that write for Studio itself; each is optional."`
+	Assistant  Assistant         `yaml:"assistant" doc:"The text models that write for Studio itself; each is optional."`
 	Agent      *Agent            `yaml:"agent" doc:"studio-agent, which manages Radiance's model and LoRA files and its fleet file for administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir and lora-dir have Studio run it itself on Radiance's computer. Unset, Studio offers none of this."`
 	Models     Models            `yaml:"models" doc:"The Radiance models Studio's own AI work uses; each is optional."`
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
@@ -62,8 +62,8 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where it can: a Radiance chat model, used only while resident, or a cloud chat model. Unset, any resident Radiance chat model writes them." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" doc:"Writes suggestions, outlines and titles, and Dream's prompts unless Dream names a writer, while nothing but Dream is running or queued; a Radiance one is also loaded for next steps a person asks for while the cloud model is out. Unset, the While You're Here model writes them." example:"text-chat" app:"true"`
+	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where it can: a Radiance text model, used only while resident, or a cloud text model. Unset, any resident Radiance text model writes them." example:"cloud/text-model" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model" doc:"Writes suggestions, outlines and titles, and Dream's prompts unless Dream names a writer, while nothing but Dream is running or queued; a Radiance one is also loaded for next steps a person asks for while the cloud model is out. Unset, the While You're Here model writes them." example:"text-chat" app:"true"`
 }
 
 type Agent struct {
@@ -78,7 +78,7 @@ type Agent struct {
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision chat model that captions, titles and tags gallery media, describes Library imports and reviews Dream project results." example:"vision-chat" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision model that captions, titles and tags gallery media, describes Library imports and reviews Dream project results." example:"vision-chat" app:"true"`
 	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
 }
 
@@ -103,7 +103,7 @@ type Background struct {
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12"`
 	// Each switch below turns one background task on or off.
 	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true"`
-	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a chat model until captions reach them." default:"true"`
+	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a text model until captions reach them." default:"true"`
 	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true"`
 	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with the vision model." default:"true"`
 	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true"`

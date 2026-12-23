@@ -23,6 +23,8 @@ type appSetting struct {
 	Source  string
 	Options string
 	Restart bool
+	// Effective is what stands in for an unset setting.
+	Effective string
 }
 
 func TestAppSettingsLockFileValuesAndCheckChanges(t *testing.T) {
@@ -94,6 +96,16 @@ models: { vision: from-file }
 	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":null}`, nil, 200))
 	if s := find(got, "models.embedding"); s.Source != "" || s.Restart {
 		t.Errorf("cleared setting %+v", s)
+	}
+
+	// Unset, While You're Away takes after While You're Here: nothing while that is unset too, never
+	// its key, then its model.
+	if s := find(got, "assistant.away-model"); s.Effective != "" {
+		t.Errorf("While You're Away with nothing to take after reads %q", s.Effective)
+	}
+	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/assistant.model", `{"value":"writer"}`, nil, 200))
+	if s := find(got, "assistant.away-model"); s.Effective != "writer" {
+		t.Errorf("While You're Away reads %q, want While You're Here's model", s.Effective)
 	}
 
 	request(t, f, "POST", "/api/admin/restart", "", nil, 202).Body.Close()
