@@ -1,21 +1,18 @@
 name: Studio
 
-# Pull requests get quick checks. Each push to main runs the full suite. Main releases only on the
-# schedule (every 3 hours, 08:00-23:00 in Sydney during daylight saving, an hour earlier otherwise) or by hand.
+# Pull requests get quick checks. Each push to main runs the full suite and leaves a candidate that
+# Release (release.yaml) publishes by hand without building or testing it again.
 on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: 17 0,3,6,9,12,21 * * * # off the hour: GitHub drops on-the-hour schedules under load
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 # A newer push supersedes the older run.
 concurrency:
-  # Main finishes the run it started, so releases aren't starved; a newer push replaces only the waiting run.
+  # Main finishes the run it started, so a commit to release always comes; a newer push replaces only the waiting run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   group: studio-${{ github.ref }}
 
@@ -23,52 +20,31 @@ env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}
   # studio-agent, beside Radiance, released only when its inputs change (Release).
   AGENT_IMAGE: ghcr.io/${{ github.repository }}-agent
-  KUBELAB_REPOSITORY: maxexcloo/kubelab
 
 jobs:
-  # A scheduled run stops here when main is already released; a manual one still verifies but then releases only a new commit.
-  due:
-    name: Due
+  # A pull request builds the images only when it changes what they're built from, such as a base image.
+  changes:
+    name: Changes
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
-      contents: read
       pull-requests: read
     outputs:
       image: ${{ steps.compare.outputs.image }}
-      new: ${{ steps.compare.outputs.new }}
-      run: ${{ steps.compare.outputs.run }}
-      tested: ${{ steps.compare.outputs.tested }}
     steps:
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          released="$(gh release view --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish 2> /dev/null || true)"
-          new=true
-          [[ "$released" != "$GITHUB_SHA" ]] || new=false
-          run=true
-          [[ "$GITHUB_EVENT_NAME" != schedule || "$new" == true ]] || run=false
-          # A pull request builds the images only when it changes what they're built from, such as a base image.
           image=true
-          if [[ -n "$PR" ]]; then
-            files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
-            grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
-          fi
-          # A release of a commit whose push run passed needs only its build, not the tests again.
-          tested=false
-          if [[ "$GITHUB_EVENT_NAME" != push && "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF" == refs/heads/main && "$new" == true ]]; then
-            passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow studio.yaml --commit "$GITHUB_SHA" --event push --status success --json databaseId --jq length)"
-            [[ "$passed" == 0 ]] || tested=true
-          fi
-          printf '%s\n' "image=$image" "new=$new" "run=$run" "tested=$tested" >> "$GITHUB_OUTPUT"
+          files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')"
+          grep -qxE '\.dockerignore|\.github/workflows/studio\.yaml|\.mise\.toml|Dockerfile|go\.(mod|sum)' <<< "$files" || image=false
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
   check:
     name: Check
-    needs: due
-    if: needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -103,8 +79,7 @@ jobs:
   # The race detector makes the Go tests about ten times slower, so only main runs them with it, beside Check, split in two.
   race:
     name: Race (${{ matrix.packages }})
-    needs: due
-    if: github.event_name != 'pull_request' && needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -128,11 +103,11 @@ jobs:
           project-tools: true
       - run: go list ./... | grep ${{ matrix.packages == 'core' && '-v' || '' }} /internal/plugins/ | xargs go test -vet=off -race
 
-  # Builds and smoke-tests both images without pushing; Release pushes them from this run's build cache.
+  # Builds and smoke-tests both images without pushing; Candidate pushes them from this run's build cache.
   image:
     name: Image
-    needs: due
-    if: needs.due.outputs.image == 'true' && needs.due.outputs.run == 'true'
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.image == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -181,7 +156,7 @@ jobs:
         with:
           name: release
           path: .studio-ci/release/
-          retention-days: 1
+          retention-days: 14
       - uses: docker/setup-buildx-action@v4
       - name: Build Image
         uses: docker/build-push-action@v7
@@ -230,8 +205,6 @@ jobs:
   # Functional browser specs against Studio and the fake Radiance, one job per project.
   browser:
     name: Browser (${{ matrix.project }})
-    needs: due
-    if: needs.due.outputs.run == 'true' && needs.due.outputs.tested != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -283,29 +256,26 @@ jobs:
 
   verified:
     name: Verified
-    needs: [browser, check, due, image, race]
-    if: ${{ !cancelled() && needs.due.outputs.run == 'true' }}
+    needs: [browser, changes, check, image, race]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           RESULTS: ${{ toJSON(needs) }}
-        # Each job's own condition decides whether it runs; Release still needs Image to succeed.
+        # Each job's own condition decides whether it runs.
         run: jq -e 'all(.result == "success" or .result == "skipped")' <<< "$RESULTS" > /dev/null
 
-  release:
-    name: Release
-    needs: [due, image, verified]
-    # Skipped tests upstream (a commit already tested) would otherwise skip this job too.
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.due.outputs.new == 'true' && needs.image.result == 'success' && needs.verified.result == 'success' }}
+  # Pushes what Image built, untagged, for Release to tag. Its own job, as only it may write packages.
+  candidate:
+    name: Candidate
+    needs: image
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
       packages: write
-    # Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
-    concurrency:
-      group: studio-release
     steps:
       - uses: actions/checkout@v7
         with:
@@ -325,6 +295,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
       - name: Push Image
+        id: studio
         uses: docker/build-push-action@v7
         with:
           build-args: STUDIO_BINARY_STAGE=prebuilt
@@ -334,57 +305,13 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          outputs: type=image,name=${{ env.IMAGE_NAME }},push=true,push-by-digest=true
           platforms: linux/amd64
           provenance: mode=max
-          push: true
           sbom: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:${{ needs.image.outputs.version }}
-            ${{ env.IMAGE_NAME }}:latest
-      - name: Publish Binaries
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-          VERSION: ${{ needs.image.outputs.version }}
-        run: |
-          # Runs finish out of order; only the newest version becomes the latest release.
-          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2> /dev/null || true)"
-          newest="$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -1)"
-          gh release create "$VERSION" .studio-ci/release/* --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "Studio $VERSION" \
-            --latest="$([[ "$newest" == "$VERSION" ]] && echo true || echo false)" \
-            --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
-      - name: Update Kubelab
-        id: kubelab
-        env:
-          INPUTS: ${{ needs.image.outputs.agent }}
-          VERSION: ${{ needs.image.outputs.version }}
-        run: |
-          git clone --depth 1 --quiet "https://github.com/$KUBELAB_REPOSITORY.git" "$RUNNER_TEMP/kubelab"
-          cd "$RUNNER_TEMP/kubelab"
-          # Chart values give the tag on the line after the repository.
-          deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
-          # A rerun of an older run never replaces the same or a newer release.
-          if [[ "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
-            echo "::notice::kubelab already deploys $deployed."
-            exit 0
-          fi
-          git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
-          # The agent gets a version only when its inputs changed since the deployed one, so
-          # Radiance's agent restarts only for that; before kubelab deploys one, every release tags it.
-          title="Deploy Studio $VERSION"
-          current="$(git grep -h -A1 -e "repository: $AGENT_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
-          if [[ -z "$current" || "$INPUTS" != "$(docker buildx imagetools inspect "$AGENT_IMAGE:$current" --format '{{json .Image}}' |
-            jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.agent.inputs"] // empty')" ]]; then
-            echo "agent=$INPUTS" >> "$GITHUB_OUTPUT"
-            if [[ -n "$current" ]]; then
-              git grep -lz -e "repository: $AGENT_IMAGE\$" | xargs -0 -r sed -i "\#repository: $AGENT_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
-              title+=" and its agent"
-            fi
-          fi
-          echo "title=$title" >> "$GITHUB_OUTPUT"
       # The label records the agent's inputs for the next release to compare.
       - name: Push Agent Image
-        if: steps.kubelab.outputs.agent
+        id: agent
         uses: docker/build-push-action@v7
         with:
           cache-from: type=gha,scope=agent
@@ -393,49 +320,20 @@ jobs:
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            studio.agent.inputs=${{ steps.kubelab.outputs.agent }}
+            studio.agent.inputs=${{ needs.image.outputs.agent }}
+          outputs: type=image,name=${{ env.AGENT_IMAGE }},push=true,push-by-digest=true
           platforms: linux/amd64
           provenance: mode=max
-          push: true
           sbom: true
-          tags: |
-            ${{ env.AGENT_IMAGE }}:${{ needs.image.outputs.version }}
-            ${{ env.AGENT_IMAGE }}:latest
           target: agent
-      - name: Deploy Through Kubelab
-        if: steps.kubelab.outputs.title
+      - name: Record Candidate
         env:
-          GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
-          TITLE: ${{ steps.kubelab.outputs.title }}
+          AGENT_DIGEST: ${{ steps.agent.outputs.digest }}
+          DIGEST: ${{ steps.studio.outputs.digest }}
+          INPUTS: ${{ needs.image.outputs.agent }}
           VERSION: ${{ needs.image.outputs.version }}
-        run: |
-          repo=$KUBELAB_REPOSITORY
-          cd "$RUNNER_TEMP/kubelab"
-          gh auth setup-git
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          git switch --create studio-release --quiet
-          git commit --all --message "$TITLE" --quiet
-          git push --force --quiet origin studio-release
-          pr="$(gh api "repos/$repo/pulls" --method GET -f head="${repo%/*}:studio-release" --jq '.[0].number // empty')"
-          if [[ -n "$pr" ]]; then
-            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="$TITLE" --silent
-          else
-            pr="$(gh api "repos/$repo/pulls" -f title="$TITLE" \
-              -f body="Studio's Release workflow verified and published Studio $VERSION." \
-              -f head=studio-release -f base=main --jq .number)"
-          fi
-          gh pr merge "$pr" --repo "$repo" --auto --squash
-          # kubelab requires an up-to-date branch, so keep this one current, and merge it as soon as
-          # Check passes rather than waiting for auto-merge.
-          for _ in {1..200}; do
-            case "$(gh pr view "$pr" --repo "$repo" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
-              MERGED*) exit 0 ;;
-              CLOSED*) echo "::error::kubelab#$pr was closed."; exit 1 ;;
-              *BEHIND) gh pr update-branch "$pr" --repo "$repo" || [[ "$(gh pr view "$pr" --repo "$repo" --json state --jq .state)" == MERGED ]] ;;
-              *CLEAN) gh pr merge "$pr" --repo "$repo" --squash || true ;;
-            esac
-            sleep 5
-          done
-          echo "::error::kubelab#$pr hasn't merged; check its Check run."
-          exit 1
+        run: printf '%s\n' "AGENT_DIGEST=$AGENT_DIGEST" "DIGEST=$DIGEST" "INPUTS=$INPUTS" "SHA=$GITHUB_SHA" "VERSION=$VERSION" > candidate.env
+      - uses: actions/upload-artifact@v7
+        with:
+          name: candidate
+          path: candidate.env
