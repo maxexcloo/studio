@@ -25,7 +25,6 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
   await expect(model.getByText(/Credit required/)).toBeVisible();
-  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("1 / 1");
 });
 
 test("A pasted Civitai link opens its model, which the address keeps over a reload @shared", async ({
@@ -102,7 +101,6 @@ test("A model's other version takes the viewer's place, and one without pictures
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
   const model = await modelDetails(page);
   const place = page.getByRole("status", { name: "Current Result" });
-  await expect(place).toHaveText("1 / 1");
   await model.getByRole("button", { name: /^Version/ }).click();
   // Beside the viewer the list opens inside it, so it is dark as the viewer is.
   if (!isPhone(page))

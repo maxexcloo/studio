@@ -15,7 +15,7 @@ import {
   viewButton,
   withLoras,
 } from "./helpers";
-import { browser, openSource } from "./helpers-browse";
+import { browser, civitaiViewer, openSource } from "./helpers-browse";
 import { routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send } from "./helpers-iterate";
 import { TOUR_DIR, type TourSeed, tourSeed } from "./tour";
@@ -354,7 +354,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await openSource(c.page, "Civitai");
       await browser(c.page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-      await expect(c.page.getByText("1 / 1")).toBeVisible();
+      await expect(civitaiViewer(c.page)).toBeAttached();
     },
   ],
   ["browse-reddit", (c) => openSource(c.page, "Reddit")],

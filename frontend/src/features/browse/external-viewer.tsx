@@ -389,13 +389,15 @@ export function ExternalViewer(props: {
                 </Show>
               </p>
             </NoticeSlot>
-            <span
-              role="status"
-              aria-label="Current Result"
-              class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-            >
-              {index() + 1} / {props.items.length}
-            </span>
+            <Show when={props.items.length > 1}>
+              <span
+                role="status"
+                aria-label="Current Result"
+                class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
+              >
+                {index() + 1} / {props.items.length}
+              </span>
+            </Show>
             <Show when={props.details}>
               <ActionButton
                 label="Details"
@@ -433,6 +435,8 @@ export function ExternalViewer(props: {
                       label={a().label}
                       icon={a().icon}
                       iconed
+                      // A portrait tablet has no room for eight names.
+                      compact={!roomy()}
                       aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
                       data-mark
                       disabled={a().busy}

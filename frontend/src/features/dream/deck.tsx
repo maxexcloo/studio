@@ -277,7 +277,7 @@ export function Deck(props: {
           "flex min-h-0 flex-1 flex-col",
           bare() && card()
             ? "fixed inset-0 z-(--layer-raised) bg-media pt-[env(safe-area-inset-top)] pb-(--safe-bottom)"
-            : "relative px-(--media-inset)",
+            : "relative mx-(--media-inset)",
         ]}
         style={{ "container-type": "size" }}
       >
