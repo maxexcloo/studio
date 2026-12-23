@@ -249,9 +249,9 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       </DropdownMenu.ItemDescription>
                     </Show>
                   </span>
-                  {/* The tick sits before the hint, so a list's hints keep one column. */}
+                  {/* The tick sits before the hint, so a list's hints keep one column; a logo's row has no label to push it to the end. */}
                   <Show when={item().checked}>
-                    <Icon of={Check} />
+                    <Icon of={Check} class="ml-auto" />
                   </Show>
                   <Show when={item().hint}>
                     <span class="text-xs text-muted tabular-nums">{item().hint}</span>
