@@ -386,10 +386,10 @@ test("Browse has its own address: a reload keeps it and Back closes it in one st
   page,
 }) => {
   await openSource(page, "Civitai");
-  await expect(page).toHaveURL(/\/browse\/civitai\/mine\?sort=/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
   await page.reload();
   await expect(browser(page)).toBeVisible();
-  await expect(page).toHaveURL(/\/browse\/civitai\/mine\?sort=/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);

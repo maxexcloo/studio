@@ -53,6 +53,22 @@ test("A phone's sort ends the line under its search, named whole", async ({ page
   expect(box.x + box.width).toBeGreaterThan(page.viewportSize()!.width - 24);
 });
 
+test("Civitai's picker has one Models view; My Models' old address opens it narrowed to Installed", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await open(page, "/browse/civitai/mine");
+  await expectTab(page, "Models");
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?/);
+  await expect(browser(page).getByText("My Models", { exact: true })).toHaveCount(0);
+  // The stand-in's Studio has none installed, and its filter says so.
+  await expect(browser(page).getByText("No Matches", { exact: true })).toBeVisible();
+  const panel = await openFilters(page);
+  await panel.locator("label", { hasText: "Installed" }).click();
+  await page.keyboard.press("Escape");
+  await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
+});
+
 test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {
   test.skip(isPhone(page), "Desktop's history");
   await civitaiPictures(page);
@@ -71,10 +87,10 @@ test("Back steps through Civitai's tabs and items before it leaves Browse", asyn
   await expectTab(page, "Images");
   // Then the tab it came from, in the page too, and only then Studio.
   await browser(page).getByRole("button", { name: "Back", exact: true }).click();
-  await expectTab(page, "My Models");
+  await expectTab(page, "Models");
   await showTab(page, "Images");
   await page.goBack();
-  await expectTab(page, "My Models");
+  await expectTab(page, "Models");
   await expect(browser(page)).toBeVisible();
   await page.goBack();
   await expect(browser(page)).toBeHidden();
@@ -88,9 +104,9 @@ test("Civitai's chips are its active filters alone, and a removed Creator stays 
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const chips = browser(page).getByRole("button", { name: /^Remove / });
-  // Nothing is chosen: My Models is a view of its own, and the types are in Filters.
+  // Nothing is chosen: the types and Installed are in Filters.
   await expect(chips).toHaveCount(0);
-  await expectTab(page, "My Models");
+  await expectTab(page, "Models");
   const panel = await openFilters(page);
   await expect(panel.getByText("Hide Imported", { exact: true })).toBeVisible();
   await panel.getByText("LoRAs", { exact: true }).click();

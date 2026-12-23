@@ -94,8 +94,8 @@ export type View = {
   types: string[];
   /** Base models chosen by name. */
   bases: string[];
-  /** My Models: the Models tab narrowed to what this Studio's models take, led by those it has. */
-  mine: boolean;
+  /** Only the models this Studio has: its installed LoRAs' and those Radiance serves. */
+  installed: boolean;
   /** Rating levels, none for every level the account may see. */
   ratings: string[];
   /** Only images and videos that list their prompt. */
@@ -141,7 +141,7 @@ export const [view, setView] = persisted<View>(
   "civitai",
   {
     tab: "models",
-    mine: true,
+    installed: false,
     sorts: USUAL,
     hideOwned: false,
     badges: true,
@@ -159,13 +159,13 @@ export const [view, setView] = persisted<View>(
   ["q", "savedQ", "creator", "tag", "mediaTag", "model", "version", "list"],
 );
 
-/** The view the picker shows: My Models is the Models tab narrowed to this Studio's. */
-export const myModels = () => view.tab === "models" && view.mine;
+/** Whether the models listed are only those this Studio has. */
+export const installedOnly = () => view.tab === "models" && view.installed;
 export const isMedia = () => view.tab === "images" || view.tab === "videos";
 /** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
 /** Use Default: no filters. */
-export const clearFilters = () => setView({ ...FILTERS, hideOwned: false });
+export const clearFilters = () => setView({ ...FILTERS, hideOwned: false, installed: false });
 /** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
   isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator;
@@ -225,7 +225,7 @@ export function listingPath(bases: string[]) {
 }
 
 /** What a saved search of the listing on screen is called: whose or what it is, then what narrows it. */
-export function listingName(mine: boolean) {
+export function listingName() {
   const tab = TABS.find((t) => t.value === view.tab)!.label;
   const media = isMedia();
   const usual = USUAL[kind()];
@@ -235,7 +235,7 @@ export function listingName(mine: boolean) {
     ...(media ? [view.model?.name, view.version?.name, view.mediaTag?.name] : [view.tag]),
     ...view.ratings.map((r) => RATINGS[r]),
     ...(media ? [] : view.types.map((t) => TYPES[t])),
-    ...(view.bases.length ? view.bases : mine ? ["My Models"] : []),
+    ...view.bases,
     sort() !== usual.sort && sort(),
     period() !== (scoped() || sort() === NEWEST ? "AllTime" : usual.period) && PERIODS[period()],
   ]
@@ -260,7 +260,6 @@ export function openPath(path: string) {
     q: p.get("query") ?? p.get("prompt") ?? "",
     types: p.getAll("types"),
     bases: p.getAll("baseModels"),
-    mine: false,
     ratings: p.getAll("rating"),
     creator: p.get("username") ?? "",
     sorts: {
@@ -305,7 +304,7 @@ export function place(open: Open = {}) {
     if (sort() !== NEWEST && !scoped()) p.set("period", period());
   }
   const { model, media } = open;
-  const here = myModels() ? "mine" : view.tab;
+  const here = view.tab;
   const shown = model ? "models" : media ? (media.kind === "video" ? "videos" : "images") : here;
   if (model?.version) p.set("version", String(model.version));
   // What is open names its own kind, so the tab it lies over goes beside it.
@@ -329,7 +328,8 @@ export function openPlace(place: string) {
   const asked = listed && SORTS[listed].find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
-    ...(tab === "models" && { mine: name === "mine" }),
+    // My Models was a view of its own once; its address opens Models narrowed to what is installed.
+    ...(name === "mine" && { installed: true }),
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",
     tag: p.get("tag") ?? "",

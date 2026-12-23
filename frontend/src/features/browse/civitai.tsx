@@ -51,8 +51,8 @@ import {
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
+  installedOnly,
   kept,
-  myModels,
   listingName,
   listingPath,
   installable,
@@ -70,7 +70,6 @@ import {
   TYPES,
   SCREENFUL,
   stalled,
-  USUAL,
   view,
 } from "./civitai-options";
 import {
@@ -126,7 +125,7 @@ export default function Civitai() {
     handoff = useHandoff(mine),
     listing = () => {
       const path = listingPath(mine.asked());
-      return path ? { name: listingName(mine.asked().length > 0), path } : undefined;
+      return path ? { name: listingName(), path } : undefined;
     };
   const installs = useInstalls(),
     install = useCivitaiInstall(),
@@ -245,8 +244,8 @@ export default function Civitai() {
     ...(view.model ? { modelId: String(view.model.id) } : {}),
     ...(view.mediaTag ? { tagId: String(view.mediaTag.id) } : {}),
   }));
-  const models = useCivitaiModels(modelQuery, () => view.tab === "models" && mine.ready()),
-    media = useCivitaiMedia(mediaQuery, () => isMedia() && mine.ready());
+  const models = useCivitaiModels(modelQuery, () => view.tab === "models" && !view.installed),
+    media = useCivitaiMedia(mediaQuery, isMedia);
   const source = () => (isMedia() ? media : models);
   /** The listing with what narrows it here, whose place in the scroll is its own. */
   const place = () =>
@@ -260,37 +259,31 @@ export default function Civitai() {
   const mediaPages = () => (media.data?.pages ?? []).map((p) => p.items ?? []);
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
-  // My Models opens with what this Studio has, of the kinds and base models asked for.
-  // Another sort lists Civitai's order alone, so what leads it is what the sort names.
-  const landing = () =>
-    myModels() &&
-    !view.q &&
-    !view.tag &&
-    !view.creator &&
-    !view.hideOwned &&
-    sort() === USUAL.models.sort &&
-    period() === USUAL.models.period;
+  // Installed lists what this Studio has, of the kinds, base models and ratings asked for.
   const owned = useCivitaiOwnedModels(
     () => (mine.owned() ?? []).slice(0, 100),
     () => {
       const { baseModel, kind, rating }: CivitaiModelQuery = modelQuery();
       return { ...(baseModel && { baseModel }), ...(kind && { kind }), ...(rating && { rating }) };
     },
-    landing,
+    installedOnly,
   );
-  /** Those models, nothing where the listing takes none, and undefined until they are known. */
-  const heading = () => {
-    if (!landing()) return [];
-    const ids = mine.owned();
-    if (!ids || (ids.length && owned.isPending)) return undefined;
-    return (ready(owned) ?? []).slice(0, 20);
-  };
+  const has = (m: Model) =>
+    m.name.toLowerCase().includes(view.q.toLowerCase()) &&
+    (!view.creator || m.creator?.username?.toLowerCase() === view.creator.toLowerCase()) &&
+    (!view.tag || !!m.tags?.includes(view.tag));
   const shownModels = createMemo(() =>
-    unique([
-      ...(heading() ?? []),
-      ...(models.data?.pages ?? []).flatMap((p) => p.items ?? []),
-    ]).filter((m) => !view.hideOwned || !m.imported),
+    unique(
+      installedOnly()
+        ? (ready(owned) ?? []).filter(has)
+        : (models.data?.pages ?? []).flatMap((p) => p.items ?? []),
+    ).filter((m) => !view.hideOwned || !m.imported),
   );
+  /** Whether the listing has answered: what is installed is read from this Studio first. */
+  const listed = () =>
+    installedOnly()
+      ? !!mine.owned() && (!mine.owned()!.length || !owned.isPending)
+      : !!source().data?.pages;
   const savedEntries = useSavedEntries(saved, () => view.tab === "saved");
   const entries = createMemo((): Entry[] =>
     view.tab === "saved"
@@ -454,22 +447,10 @@ export default function Civitai() {
     setSeen(undefined);
     setModel({ id, version, name, stepped: true });
   };
-  // My Models is a view of its own beside Models, where this Studio has models to narrow to.
-  const views = () =>
-    TABS.flatMap((t) =>
-      t.value === "models" && mine.bases().length
-        ? [t, { value: "mine" as const, label: "My Models" }]
-        : [t],
-    );
-  const shown = () => (myModels() && mine.bases().length ? "mine" : view.tab);
   const show = (to: string) => {
     setSelected(undefined);
     step();
-    setView(
-      to === "mine" || to === "models"
-        ? { tab: "models", mine: to === "mine" }
-        : { tab: to as Tab },
-    );
+    setView({ tab: to as Tab });
   };
   const filters = () => (
     <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
@@ -489,13 +470,13 @@ export default function Civitai() {
           {/* A phone has no room for five tabs beside what narrows them, so there they are one picker. */}
           <Show
             when={desktop()}
-            fallback={<Choice label="Show" value={shown()} options={views()} onChange={show} />}
+            fallback={<Choice label="Show" value={view.tab} options={TABS} onChange={show} />}
           >
             <Segmented
               label="Show"
-              value={shown()}
+              value={view.tab}
               onChange={show}
-              options={views()}
+              options={TABS}
               class="shrink-0"
             />
           </Show>
@@ -541,8 +522,8 @@ export default function Civitai() {
           <MediaSearch read={read()} found={shownMedia().length} />
         </Show>
         <Show
-          when={source().data?.pages && (isMedia() || heading())}
-          fallback={<Pending what="Civitai" query={source()} />}
+          when={listed()}
+          fallback={<Pending what="Civitai" query={installedOnly() ? owned : source()} />}
         >
           <Show
             when={entries().length}
