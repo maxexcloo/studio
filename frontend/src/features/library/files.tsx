@@ -11,6 +11,7 @@ import { collate } from "../../lib/sort";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
 import { useFamilyName } from "../../queries/models";
+import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -175,6 +176,16 @@ export function Files() {
           </Button>
         }
       />
+      <ActiveFilters active={active() > 0}>
+        <For each={facets().filter((f) => f.value)} keyed={(f) => f.title}>
+          {(f) => (
+            <FilterChip
+              label={f().options.find((o) => o.value === f().value)?.label ?? f().value}
+              onRemove={() => f().onChange("")}
+            />
+          )}
+        </For>
+      </ActiveFilters>
       <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (

@@ -20,7 +20,7 @@ describe("fieldChanges", () => {
     expect(fieldChanges(project, draft, { model: (id) => id, lora: (id) => id }, (t) => t)).toEqual(
       [
         { label: "Avoid", before: "", after: "fog" },
-        { label: "Turns", before: "Enabled", after: "Disabled" },
+        { label: "Status", before: "Enabled", after: "Disabled" },
       ],
     );
   });

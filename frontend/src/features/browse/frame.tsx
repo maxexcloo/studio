@@ -187,12 +187,11 @@ export function Frame(props: {
   );
 }
 
-/** The selection bar, with All, or None once all are chosen, before what can be done with them. */
+/** The selection bar, with All before what can be done with them, as the gallery's. */
 export const SelectingBar = (props: {
   count: number;
   total: number;
   onAll: () => void;
-  onNone: () => void;
   onDone: () => void;
   children?: JSX.Element;
 }) => (
@@ -202,9 +201,10 @@ export const SelectingBar = (props: {
         variant="ghost"
         size="sm"
         class="shrink-0"
-        onClick={() => (props.count < props.total ? props.onAll() : props.onNone())}
+        disabled={props.count >= props.total}
+        onClick={() => props.onAll()}
       >
-        {props.count < props.total ? "All" : "None"}
+        All
       </Button>
       <Show when={props.count}>{props.children}</Show>
     </SelectionBar>

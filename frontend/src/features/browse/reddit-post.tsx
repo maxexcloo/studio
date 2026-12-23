@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowBigUp, Bookmark, Download, ExternalLink, WandSparkles } from "lucide";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { ArrowBigUp, Bookmark, Check, Download, ExternalLink, WandSparkles } from "lucide";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { MediaAIMetadata } from "../../api/types.gen";
 import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
@@ -9,13 +9,13 @@ import { useRedditMetadata, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
-import { Empty, LoadingState } from "../../ui/empty";
+import { Empty, LoadingState, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { Embedded } from "./embedded";
 import type { Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags, Posted } from "./reddit-meta";
-import { openText } from "./reddit-state";
+import { allImported, openText } from "./reddit-state";
 
 const BLOCKS: Record<string, string> = {
   P: "wrap-anywhere",
@@ -241,6 +241,12 @@ export function PostSheet(props: {
   onClose: () => void;
 }) {
   const saved = () => props.reddit.saved().has(props.post.id);
+  const [busy, setBusy] = createSignal(false);
+  const take = async () => {
+    setBusy(true);
+    await props.reddit.importAll(props.post);
+    setBusy(false);
+  };
   return (
     <Sheet
       open={props.open}
@@ -250,22 +256,16 @@ export function PostSheet(props: {
       onOpenChange={(o) => !o && props.onClose()}
       actions={
         <>
-          <Button
-            variant="ghost"
-            label="Open on Reddit"
-            onClick={() =>
-              void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer")
-            }
-          >
-            <Icon of={ExternalLink} />
-          </Button>
           <Show when={props.post.media?.length}>
             <Button
               variant="ghost"
-              label="Import"
-              onClick={() => void props.reddit.importAll(props.post)}
+              label={allImported(props.post) ? "Imported" : "Import"}
+              disabled={busy() || allImported(props.post)}
+              onClick={() => void take()}
             >
-              <Icon of={Download} />
+              <Show when={!busy()} fallback={<Spinner />}>
+                <Icon of={allImported(props.post) ? Check : Download} />
+              </Show>
             </Button>
           </Show>
           <Button
@@ -275,6 +275,15 @@ export function PostSheet(props: {
             onClick={() => props.reddit.toggleSaved(props.post)}
           >
             <Icon of={Bookmark} class={{ "fill-current": saved() }} />
+          </Button>
+          <Button
+            variant="ghost"
+            label="Open on Reddit"
+            onClick={() =>
+              void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer")
+            }
+          >
+            <Icon of={ExternalLink} />
           </Button>
         </>
       }

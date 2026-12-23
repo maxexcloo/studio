@@ -11,12 +11,11 @@ import { Slider } from "../../ui/slider";
 import { Stepper } from "../../ui/stepper";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
-import { composer, draft, updateDraft, type Draft } from "./draft";
+import { composer, draft, randomSeed, updateDraft, type Draft } from "./draft";
 import { lengths, qualityLabel, rebalanceLabel } from "./profile";
 import { useCount, useCurrent, useStandardLength } from "./submit";
 import { UpscaleAfter } from "./upscale-after";
 
-const randomSeed = () => String(Math.floor(Math.random() * 4e9));
 /** Whether a recommended range leaves a choice: unknown or wider than one value. */
 const open = (range?: number[]) => !range || range[0] !== range[1];
 
@@ -302,7 +301,7 @@ export function SettingsChip() {
                 <Button
                   variant="secondary"
                   label="Random Seed"
-                  onClick={() => updateDraft({ seed: randomSeed() })}
+                  onClick={() => updateDraft({ seed: String(randomSeed()) })}
                 >
                   <Icon of={Dices} />
                 </Button>

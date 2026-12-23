@@ -249,7 +249,6 @@ export default function Reddit() {
           count={selected()?.size ?? 0}
           total={posts().length}
           onAll={() => setSelected(new Set(posts().map((p) => p.id)))}
-          onNone={() => setSelected(new Set<string>())}
           onDone={() => setSelected(undefined)}
         >
           <Show when={chosen().some((p) => p.media?.length)}>

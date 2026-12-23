@@ -35,7 +35,7 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
-import { draft, switchKind, updateDraft } from "../composer/draft";
+import { usePrompt as promptDraft } from "../composer/draft";
 import { narrow, openNarrowed } from "../gallery/state";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
@@ -50,16 +50,6 @@ export const SAVED_LIST = "Saved";
 /** The feed New Feed or Edit Feed asks about while open. */
 export type FeedAsked = { id?: string; name?: string; subreddits: string[] };
 export const [asking, setAsking] = createSignal<{ feed: FeedAsked }>();
-
-/** Puts a shared prompt in the composer's image draft, with Undo for one it replaces. */
-function writePrompt(m: MediaAIMetadata) {
-  switchKind("image");
-  flush();
-  const before = { prompt: draft().prompt, negative: draft().negative, seed: draft().seed };
-  updateDraft({ prompt: m.prompt ?? "", negative: m.negative ?? "", seed: m.seed ?? "" });
-  if (before.prompt.trim() && before.prompt !== m.prompt)
-    undoable("Prompt replaced", () => updateDraft(before));
-}
 
 type SavedPost = { post: RedditPost; lists: string[]; savedAt: number };
 /** Saved posts by ID with the collections each is in, newest first. */
@@ -191,7 +181,7 @@ export function useReddit() {
   const use = (p: RedditPost, index: number, how: Use) =>
     take(p, index).then((item) => used(item, how), failed);
   const usePrompt = (m: MediaAIMetadata) => {
-    writePrompt(m);
+    promptDraft("image", m.prompt ?? "", m.negative ?? "", m.seed ?? "");
     setBrowsing(undefined);
     navigate("/create");
   };

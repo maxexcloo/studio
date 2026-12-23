@@ -9,7 +9,7 @@ import { Menu } from "../../ui/menu";
 import { composer, draft, updateDraft, type ReferenceField } from "./draft";
 import { clipSlots, slots } from "./profile";
 import { ReferencePreview } from "./reference-preview";
-import { move, withoutAt } from "./reference-slots";
+import { forgetReference, move, withoutAt } from "./reference-slots";
 import { FIELDS } from "./references";
 import { useCurrent } from "./submit";
 
@@ -35,14 +35,7 @@ export function ReferenceStrip() {
     (Object.keys(FIELDS) as ReferenceField[]).filter(
       (f) => rolesOf(f).length && draft()[f].some(Boolean),
     );
-  // A deleted upload leaves every slot it filled.
-  const forget = (id: number) => {
-    for (const f of Object.keys(FIELDS) as ReferenceField[]) {
-      let list = draft()[f];
-      while (list.includes(id)) list = withoutAt(list, rolesOf(f), list.indexOf(id));
-      if (list !== draft()[f]) updateDraft({ [f]: list });
-    }
-  };
+  const forget = (id: number) => forgetReference(id, rolesOf);
   return (
     <Show when={groups().length}>
       <div

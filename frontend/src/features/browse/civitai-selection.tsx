@@ -52,7 +52,6 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
       count={props.entries.length}
       total={props.total}
       onAll={() => props.onAll()}
-      onNone={() => props.onSelect(new Set())}
       onDone={done}
     >
       <Show when={fresh().length}>
