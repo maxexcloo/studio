@@ -26,8 +26,6 @@ export function SortMenu<T extends string>(props: {
   /** The usual sort, which leaves the button plain. */
   fallback?: T;
   disabled?: boolean;
-  /** Shows the word beside the icon, where the row has room and no other labels to place it. */
-  labelled?: boolean;
 }) {
   const changed = () =>
     props.fallback !== undefined && (props.value !== props.fallback || !!props.descending);
@@ -64,11 +62,10 @@ export function SortMenu<T extends string>(props: {
         <Button
           {...p}
           variant={changed() ? "secondary" : "ghost"}
-          label={props.labelled ? undefined : "Sort"}
+          label="Sort"
           disabled={props.disabled}
         >
           <Icon of={ArrowDownUp} />
-          {props.labelled && "Sort"}
         </Button>
       )}
     />

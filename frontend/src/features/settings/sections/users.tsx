@@ -149,7 +149,6 @@ export default function Users() {
       <PageControls>
         <SearchField class="min-w-0 flex-1" label="Search Users" value={q()} onChange={setQ} />
         <SortMenu
-          labelled
           groups={SORTS}
           value={sorting.by}
           onChange={(by) => setSorting({ by })}

@@ -55,3 +55,28 @@ export const Facts = (props: { rows: readonly (readonly [string, JSX.Element])[]
     )}
   </For>
 );
+
+/** Long text cut in the middle, so both ends stay readable. */
+const middle = (text: string) =>
+  text.length > 40 ? `${text.slice(0, 18)}…${text.slice(-18)}` : text;
+
+/**
+ * A setting's value as read-only text in its row, the whole of it in its tooltip. An inherited one
+ * too long for a line (`Default · /models/radiance`) puts what it comes to under `Default`.
+ */
+export const RowValue = (props: { text: string; title?: string }) => {
+  const parts = () => {
+    const [lead, ...rest] = props.text.split(" · ");
+    return props.text.length > 24 && rest.length && (lead === "Default" || lead === "Automatic")
+      ? [lead, rest.join(" · ")]
+      : [props.text];
+  };
+  return (
+    <span
+      class="flex min-w-0 flex-col text-sm text-muted md:max-w-80 md:items-end"
+      title={props.title ?? props.text}
+    >
+      <For each={parts()}>{(part) => <span class="max-w-full truncate">{middle(part)}</span>}</For>
+    </span>
+  );
+};

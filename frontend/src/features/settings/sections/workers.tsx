@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
@@ -60,24 +61,28 @@ export default function Workers() {
   const [status, setStatus] = createSignal<Status>("waiting");
   return (
     <>
-      <PageControls
-        onRefresh={() => {
-          void jobs.refetch();
-          void services.refetch();
-          void cards.refetch();
-        }}
-      >
-        <Segmented
-          label="Show"
-          value={status()}
-          onChange={setStatus}
-          options={[
-            { value: "waiting", label: "Running & Waiting" },
-            { value: "failed", label: "Failed & Stopped" },
-          ]}
-        />
-      </PageControls>
-      <Unfinished status={status()} />
+      <Unfinished
+        status={status()}
+        head={
+          <PageControls
+            onRefresh={() => {
+              void jobs.refetch();
+              void services.refetch();
+              void cards.refetch();
+            }}
+          >
+            <Segmented
+              label="Show"
+              value={status()}
+              onChange={setStatus}
+              options={[
+                { value: "waiting", label: "Running & Waiting" },
+                { value: "failed", label: "Failed & Stopped" },
+              ]}
+            />
+          </PageControls>
+        }
+      />
       <Group title="Generations">
         <SwitchRow
           label="Hold Generations"
@@ -215,15 +220,17 @@ export default function Workers() {
           )}
         </For>
         <Show when={cards.data?.length}>
-          <Row label="GPU Memory" stack>
-            <span class="text-sm text-muted tabular-nums">
-              {cards
-                .data!.map(
-                  (c) =>
-                    `${cards.data!.length > 1 ? `Card ${c.card} ` : ""}${gib(c.freeBytes / 2 ** 30)} Free`,
-                )
-                .join(" · ")}
-            </span>
+          <Row label="GPU Memory">
+            <div class="flex flex-col items-end text-sm text-muted tabular-nums">
+              <For each={cards.data!} keyed={(c) => c.card}>
+                {(c) => (
+                  <span>
+                    {cards.data!.length > 1 && `Card ${c().card} · `}
+                    {gib(c().freeBytes / 2 ** 30)} Free
+                  </span>
+                )}
+              </For>
+            </div>
           </Row>
         </Show>
       </Group>
@@ -233,7 +240,7 @@ export default function Workers() {
 }
 
 /** Each person's queued and running work, then failed and cancelled, with Stop, Retry and Clear. */
-function Unfinished(props: { status: Status }) {
+function Unfinished(props: { status: Status; head: JSX.Element }) {
   const status = () => props.status;
   const jobs = useAdminJobs();
   const act = useAdminJobAction();
@@ -282,7 +289,7 @@ function Unfinished(props: { status: Status }) {
   );
   return (
     <Group
-      title={status() === "failed" ? "Failed & Stopped" : "Running & Waiting"}
+      head={props.head}
       empty={
         !shown().length &&
         (status() === "failed"
