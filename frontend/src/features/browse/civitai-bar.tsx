@@ -235,7 +235,7 @@ export function ViewOptions() {
         })),
         { ...toggle("Badges", "Type, prompt and what you have.", "badges"), section: "Show" },
         toggle("Details", "Base model, downloads, likes.", "facts"),
-        toggle("Hide What I Have", "Skips models and media you have.", "hideOwned"),
+        toggle("Hide Imported", "Skips models and media you have.", "hideOwned"),
       ]}
       trigger={(p) => (
         <Button

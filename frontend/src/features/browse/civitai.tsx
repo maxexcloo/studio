@@ -46,7 +46,7 @@ import {
   view,
 } from "./civitai-options";
 import {
-  SavedKind,
+  SavedFilters,
   SavedSearches,
   SavedSort,
   SavedStrip,
@@ -385,7 +385,7 @@ export default function Civitai() {
       }
       filters={
         <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
-          <SavedKind />
+          <SavedFilters />
         </Show>
       }
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
