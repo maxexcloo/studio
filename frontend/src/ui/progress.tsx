@@ -16,23 +16,36 @@ export function Progress(props: { value: number; label: string; class?: string }
 }
 
 /**
- * Progress as a ring in the middle of a round control, which is `relative`: the size of the header's
- * avatar, so it stays inside the bar, with the control's icon and badge inside it.
+ * Progress as a ring in the middle of a round control, which is `relative`: the header avatar's
+ * circle, its stroke inside the edge, with the control's icon and badge inside it. A button gives
+ * its icons margins and a size, which the ring's drawing takes none of. Its fill eases to
+ * each new value; while there is none to show (a model loading, work that reports no progress) an
+ * arc turns instead.
  */
 export function ProgressRing(props: { value: number; label: string }) {
+  const unknown = () => props.value <= 0;
   return (
-    <KProgress value={props.value} class="pointer-events-none absolute inset-0 m-auto size-8.5">
+    <KProgress
+      value={props.value}
+      indeterminate={unknown()}
+      class="pointer-events-none absolute inset-0 m-auto size-8.5"
+    >
       <KProgress.Label class="sr-only">{props.label}</KProgress.Label>
-      <svg viewBox="0 0 40 40" fill="none" stroke-width="2" class="size-full -rotate-90">
+      <svg
+        viewBox="0 0 40 40"
+        fill="none"
+        stroke-width="2"
+        class={["m-0 size-full", unknown() ? "spinner-spin" : "-rotate-90"]}
+      >
         <circle cx="20" cy="20" r="19" class="stroke-default" />
         <circle
           cx="20"
           cy="20"
           r="19"
           pathLength="100"
-          stroke-dasharray={`${props.value} 100`}
           stroke-linecap="round"
-          class="stroke-brand"
+          class="stroke-brand transition-[stroke-dasharray] duration-(--duration-settle) ease-(--ease-smooth)"
+          style={{ "stroke-dasharray": `${unknown() ? 25 : props.value} 100` }}
         />
       </svg>
     </KProgress>
