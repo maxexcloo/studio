@@ -270,6 +270,12 @@ export function Messages(props: {
     // A reply that streamed in already shows.
     return m.role === "user" || (!m.content && !thoughts[m.id]);
   };
+  // Off screen, a row skips its rendering and keeps the size it last drew at, so a long thread
+  // scrolls as a short one does. It draws once first, so that size is its own and nothing moves.
+  const settle = (el: HTMLElement) =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => el.classList.add("[content-visibility:auto]")),
+    );
   // A chat with nothing said yet reads as a new one does, not as a blank page.
   const empty = () => !messages().length && !running();
   return (
@@ -297,8 +303,12 @@ export function Messages(props: {
               </div>
             </Show>
             <div
+              ref={settle}
               data-message={m().id}
-              class={["below-bars", { "animate-step-in": untrack(() => arrives(m())) }]}
+              class={[
+                "below-bars [contain-intrinsic-size:auto_20rem]",
+                { "animate-step-in": untrack(() => arrives(m())) },
+              ]}
             >
               <Switch>
                 <Match when={m().role === "user"}>
