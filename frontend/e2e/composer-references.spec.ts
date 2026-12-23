@@ -68,10 +68,13 @@ test("Dragging across tiles picks each one swept @shared", async ({ page, reques
 
 test("A tile's corner button previews a choice without picking it", async ({ page, request }) => {
   const { pictures } = await inpaintPictures(page, request);
+  // Safari leaves focus where it was on a click, here in the picker's search: Escape still closes
+  // the viewer alone.
+  await page.getByRole("textbox", { name: "Search References", exact: true }).focus();
   await pictures
     .getByRole("button", { name: /^Preview / })
     .first()
-    .click();
+    .dispatchEvent("click");
   // The cut-down viewer opens over the picker, which stays open beneath it once it closes.
   const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
   await expect(viewer).toBeVisible();
