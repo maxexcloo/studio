@@ -43,7 +43,7 @@ export default function Account() {
         <Show when={hasPlugin(me, "chat") && me.data?.access.features?.promptAssistant}>
           <Row
             label="Enhance Prompts"
-            hint="Rewrites each prompt to suit its model before it runs. AI Tools in the composer can change it for one prompt."
+            hint="Rewrites each prompt to suit its model before it runs."
             stack
           >
             <Select

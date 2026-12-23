@@ -24,9 +24,9 @@ test("a written label is Title Case, without a full stop", () => {
 
 test("a job waits and is stopped, and nothing reads Not Set", () => {
   const off = sources.flatMap(([path, text]) =>
-    [
-      ...text.matchAll(/["'`>][^"'`<>\n]*\b(Queued|Cancelled|Not Set)\b(?! Up)[^"'`<>\n]*["'`<]/g),
-    ].map((m) => `${path}: ${m[0]}`),
+    [...text.matchAll(/["'`>][^"'`<>\n]*\b(Queued|Cancelled|Not Set)\b[^"'`<>\n]*["'`<]/g)].map(
+      (m) => `${path}: ${m[0]}`,
+    ),
   );
   expect(off).toEqual([]);
 });

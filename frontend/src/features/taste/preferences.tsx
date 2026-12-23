@@ -8,8 +8,8 @@ import { Side } from "./side";
 const AREAS: [string, string, string][] = [
   ["chats", "Chats", "chat"],
   ["dream", "Dream", "dream"],
-  ["suggestions", "Suggestions", "chat"],
   ["writing", "Prompt Writing", "chat"],
+  ["suggestions", "Suggestions", "chat"],
 ];
 
 /** Likes and dislikes in the person's words, with their models and LoRAs, and where Studio uses them. */
@@ -37,25 +37,24 @@ export function TastePreferences(props: {
       <Group
         title="Use Taste In"
         hint="Where likes, dislikes and learnt taste apply. Never and learnt avoidances apply everywhere."
+        plain
       >
-        <div class="py-4">
-          <Chips
-            label="Use Taste In"
-            options={areas().map(([, l]) => l)}
-            value={areas()
-              .filter(([a]) => props.prefs.areas?.includes(a))
-              .map(([, l]) => l)}
-            onChange={(labels) =>
-              props.onSave({
-                areas: AREAS.filter(([a, l]) =>
-                  areas().some(([x]) => x === a)
-                    ? labels.includes(l)
-                    : props.prefs.areas?.includes(a),
-                ).map(([a]) => a),
-              })
-            }
-          />
-        </div>
+        <Chips
+          label="Use Taste In"
+          options={areas().map(([, l]) => l)}
+          value={areas()
+            .filter(([a]) => props.prefs.areas?.includes(a))
+            .map(([, l]) => l)}
+          onChange={(labels) =>
+            props.onSave({
+              areas: AREAS.filter(([a, l]) =>
+                areas().some(([x]) => x === a)
+                  ? labels.includes(l)
+                  : props.prefs.areas?.includes(a),
+              ).map(([a]) => a),
+            })
+          }
+        />
       </Group>
     </>
   );

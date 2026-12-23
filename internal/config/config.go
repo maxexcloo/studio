@@ -62,8 +62,8 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines results, and reads images where it can: a Radiance text model, used only while resident, or a cloud text model. Unset, any resident Radiance text model writes them." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model" doc:"Writes suggestions, outlines and titles, and Dream's prompts unless Dream names a writer, while nothing but Dream is running or queued; a Radiance one is also loaded for next steps a person asks for while the cloud model is out. Unset, the While You're Here model writes them." example:"text-chat" app:"true"`
+	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines, and reads images where it can." example:"cloud/text-model" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true"`
 }
 
 type Agent struct {
@@ -78,8 +78,8 @@ type Agent struct {
 }
 
 type Models struct {
-	Vision    string `yaml:"vision" options:"models:vision" doc:"The vision model that captions, titles and tags gallery media, describes Library imports and reviews Dream project results." example:"vision-chat" app:"true"`
-	Embedding string `yaml:"embedding" options:"models:embedding" doc:"The embedding model that finds Similar items and that Taste learns with; Taste needs it." example:"embedding-model" app:"true"`
+	Vision    string `yaml:"vision" options:"models:vision" doc:"Captions and tags media, describes imports and reviews Dream." example:"vision-chat" app:"true"`
+	Embedding string `yaml:"embedding" options:"models:embedding" doc:"Finds Similar items and teaches Taste, which needs it." example:"embedding-model" app:"true"`
 }
 
 type Generation struct {
@@ -93,11 +93,11 @@ type Generation struct {
 }
 
 type Gallery struct {
-	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives composer and MCP results nobody has rated or used after this many days; rating one brings it back. 0 keeps them." default:"0" app:"true"`
+	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives unrated, unused composer and MCP results after this many days. 0 keeps them." default:"0" app:"true"`
 }
 
 type Background struct {
-	Window       string `yaml:"window" doc:"The daily span of local time when captions and Dream reviews run; embeddings run whenever Radiance is idle. Unset, any time." example:"01:00-07:00" app:"true"`
+	Window       string `yaml:"window" doc:"When captions and Dream reviews run each day. Unset, any time." example:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"UTC" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12"`

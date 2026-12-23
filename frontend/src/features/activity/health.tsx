@@ -12,12 +12,12 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 
-/** Radiance's services in Studio's order, two to a row in the queue: Images and Chat, then Videos and Cloud. */
+/** Radiance's services in Studio's order, two to a row in Activity: Images and Videos, then Cloud and Chat. */
 export const KINDS: Record<string, string> = {
   images: "Images",
-  text: "Chat",
   videos: "Videos",
   cloud: "Cloud",
+  text: "Chat",
 };
 const STATE: Record<string, { label: string; dot: string }> = {
   configured: { label: "Idle", dot: "bg-success" },

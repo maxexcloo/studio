@@ -53,14 +53,9 @@
 
 # # The text models that write for Studio itself; each is optional.
 # assistant:
-#   # Writes next steps and outlines results, and reads images where it can: a Radiance text model,
-#   # used only while resident, or a cloud text model. Unset, any resident Radiance text model
-#   # writes them. (app)
+#   # Writes next steps and outlines, and reads images where it can. (app)
 #   model: cloud/text-model
-#   # Writes suggestions, outlines and titles, and Dream's prompts unless Dream names a writer,
-#   # while nothing but Dream is running or queued; a Radiance one is also loaded for next steps a
-#   # person asks for while the cloud model is out. Unset, the While You're Here model writes them.
-#   # (app)
+#   # Writes suggestions, titles and Dream's prompts. (app)
 #   away-model: text-chat
 
 # # studio-agent, which manages Radiance's model and LoRA files and its fleet file for
@@ -86,10 +81,9 @@
 
 # # The Radiance models Studio's own AI work uses; each is optional.
 # models:
-#   # The vision model that captions, titles and tags gallery media, describes Library imports and
-#   # reviews Dream project results. (app)
+#   # Captions and tags media, describes imports and reviews Dream. (app)
 #   vision: vision-chat
-#   # The embedding model that finds Similar items and that Taste learns with; Taste needs it. (app)
+#   # Finds Similar items and teaches Taste, which needs it. (app)
 #   embedding: embedding-model
 
 # # How Studio treats generations that fail.
@@ -117,16 +111,14 @@
 
 # # How the gallery keeps results nobody rates.
 # gallery:
-#   # Archives composer and MCP results nobody has rated or used after this many days; rating one
-#   # brings it back. 0 keeps them. (app)
+#   # Archives unrated, unused composer and MCP results after this many days. 0 keeps them. (app)
 #   archive-unrated-days: 0
 
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
 # # and Dream reviews and proposals), which yields to people and runs only while its model is
 # # resident or a card has room for it.
 # background:
-#   # The daily span of local time when captions and Dream reviews run; embeddings run whenever
-#   # Radiance is idle. Unset, any time. (app)
+#   # When captions and Dream reviews run each day. Unset, any time. (app)
 #   window: 01:00-07:00
 #   # The window's time zone. (app)
 #   timezone: UTC

@@ -1,9 +1,7 @@
-import { For } from "solid-js";
-
 import { activeShortcuts, registeredShortcuts } from "../../lib/shortcuts";
 import { Sheet } from "../../ui/sheet";
 import { setShortcutsOpen, shortcutsOpen } from "./sheets";
-import { Keys } from "./shortcut-keys";
+import { ShortcutGroups } from "./shortcut-list";
 
 /** The ? help sheet: the keys of the surface in front, then Studio's own. */
 export function ShortcutsSheet() {
@@ -20,27 +18,8 @@ export function ShortcutsSheet() {
       placement="right"
     >
       <div class="space-y-5">
-        <For each={scopes()}>
-          {(scope) => (
-            <section>
-              <h3 class="mb-1 text-xs text-muted">{scope.name}</h3>
-              <ShortcutList list={scope.list} />
-            </section>
-          )}
-        </For>
+        <ShortcutGroups scopes={scopes()} />
       </div>
     </Sheet>
   );
 }
-
-/** A surface's keys, one row each: what it does, then its keys. */
-const ShortcutList = (props: { list: { keys: string; label: string }[] }) => (
-  <For each={props.list}>
-    {(s) => (
-      <div class="flex min-h-10 items-center justify-between gap-4 text-sm">
-        <span>{s.label}</span>
-        <Keys keys={s.keys} />
-      </div>
-    )}
-  </For>
-);

@@ -87,7 +87,7 @@ export default function Appearance() {
       <Group title="Gallery">
         <SwitchRow
           label="Compact Days"
-          hint="Days that fit in one row share it, each under its own heading."
+          hint="Days that fit share one row."
           checked={preferences.data?.compactDays ?? false}
           onChange={(compactDays) => save.mutate({ compactDays })}
         />
