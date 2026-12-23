@@ -29,6 +29,9 @@ func MenuKey(label string) string {
 	}, label)
 }
 
+// AlwaysLead introduces what the person wants in every prompt.
+const AlwaysLead = "Always include these, worded to suit the prompt: "
+
 // NeverLead introduces what the person never wants in a prompt.
 const NeverLead = "Never include these or anything equivalent, not even negated: "
 

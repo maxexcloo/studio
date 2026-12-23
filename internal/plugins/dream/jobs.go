@@ -159,7 +159,7 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return ok
 		}
 		fitLoRAs(params, loras, prompt, families[memberModel], fits)
-		params["prompt"] = prompt
+		params["prompt"] = lean.steering.Complete(prompt)
 		// A recreated change keeps its source's seed.
 		if _, kept := params["seed"]; !kept || c.Source != "change" {
 			params["seed"] = memberSeed

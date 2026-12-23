@@ -242,8 +242,8 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	patch(`{"dislikes":{"text":"Busy scenes","refs":[{"kind":"models","id":"fixture-image"},{"kind":"words","id":"Clown","never":true},{"kind":"words","id":"neon","never":true}]}}`)
 	p = read()
 	got := p.Preferences
-	if got.Likes.Text != "Warm palettes" || fmt.Sprint(got.Likes.Refs) != "[{shapes portrait false} {words lantern false} {tags red dress false}]" ||
-		fmt.Sprint(got.Dislikes.Refs) != "[{models fixture-image false} {words Clown true} {words neon true}]" || got.Dislikes.Text != "Busy scenes" {
+	if got.Likes.Text != "Warm palettes" || fmt.Sprint(got.Likes.Refs) != "[{shapes portrait false false} {words lantern false false} {tags red dress false false}]" ||
+		fmt.Sprint(got.Dislikes.Refs) != "[{models fixture-image false false} {words Clown true false} {words neon true false}]" || got.Dislikes.Text != "Busy scenes" {
 		t.Fatalf("preferences not cleaned and saved: %+v", got)
 	}
 	if n := names(p); strings.Contains(n, "words:clown ") || strings.Contains(n, "lantern") || strings.Contains(n, "fixture-image") || !strings.Contains(n, "clownfish") {

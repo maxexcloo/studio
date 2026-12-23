@@ -259,6 +259,18 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("generate", `{"prompt":"a street without neon","dry_run":true}`); reply.IsError {
 		t.Fatalf("generate refused a prompt that leaves the word out: %+v", reply)
 	}
+	// A prompt lacking what their taste always includes is refused, naming it, until it has it.
+	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[{"kind":"words","id":"film grain","always":true}]}}`, &edited)
+	if instructions := initialize(); !strings.Contains(instructions, "Always include these, worded to suit the prompt: film grain") {
+		t.Fatalf("the instructions lack what the user always includes: %s", instructions)
+	}
+	if reply := call("generate", `{"prompt":"a quiet street"}`); !reply.IsError || !strings.Contains(reply.Content[0].Text, `always includes "film grain"`) {
+		t.Fatalf("generate ran a prompt lacking what their taste always includes: %+v", reply)
+	}
+	if reply := call("generate", `{"prompt":"a quiet street, film grain","dry_run":true}`); reply.IsError {
+		t.Fatalf("generate refused a prompt with the word: %+v", reply)
+	}
+	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[]}}`, &edited)
 	var discards struct{ Items []any }
 	ok("dream", `{"action":"discards"}`, &discards)
 	if reply := call("judge_dream", `{"action":"undo","proposal":999}`); !reply.IsError {

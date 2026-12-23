@@ -1,22 +1,58 @@
-import { Ban } from "lucide";
-import { createSignal, For, Show, untrack } from "solid-js";
+import { For, Show, createSignal, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
 import { Chip } from "../../ui/chips";
 import { Group } from "../../ui/group";
-import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
 import { AddRefs } from "./add-refs";
 import { KIND, sameRef, TRAITS, useRefName } from "./names";
 
-/** One side's free text, saved as you type, and the families, LoRAs, models, resolutions, roles, shapes, traits and words added to it. A tapped Dislike is marked Never. */
+/** A rule is a like marked always or a dislike marked never; it lists under Always or Never, not with the rest of its side. */
+const isRule = (r: TasteRef) => !!(r.always || r.never);
+
+/** The values of a list as chips, each with its kind and a remove button. */
+function RefChips(props: { refs: TasteRef[]; onRemove: (ref: TasteRef) => void }) {
+  const refName = useRefName();
+  return (
+    <Show when={props.refs.length}>
+      <div class="flex flex-wrap items-center gap-2">
+        <For each={props.refs}>
+          {(r) => (
+            <Chip
+              removeLabel={`Remove ${refName(r.kind, r.id)}`}
+              onRemove={() => props.onRemove(r)}
+            >
+              <span class="text-muted">{KIND[r.kind]}</span>
+              {refName(r.kind, r.id)}
+            </Chip>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+}
+
+/** The side's refs with one added or taken off; a trait takes the place of its opposite. */
+const toggled = (refs: TasteRef[], ref: TasteRef) => {
+  const opposite =
+    ref.kind === "traits" ? TRAITS.find((t) => t.id === ref.id)?.opposite : undefined;
+  return refs.some((r) => sameRef(r, ref) && isRule(r) === isRule(ref))
+    ? refs.filter((r) => !sameRef(r, ref))
+    : [
+        ...refs.filter(
+          (r) => !sameRef(r, ref) && !sameRef(r, { kind: "traits", id: opposite ?? "" }),
+        ),
+        ref,
+      ];
+};
+
+/** One side's free text, saved as you type, and the families, LoRAs, models, resolutions, roles, shapes, traits and words added to it. */
 export function Side(props: {
   title: string;
   side: TasteSide;
   placeholder: string;
   onSave: (side: TasteSide) => void;
 }) {
-  const refName = useRefName();
   // The profile seeds the text; typing stays local so a save landing mid-word can't rewind it.
   const [text, setText] = createSignal(untrack(() => props.side.text));
   let timer = 0;
@@ -25,7 +61,8 @@ export function Side(props: {
     clearTimeout(timer);
     timer = window.setTimeout(() => props.onSave({ ...props.side, text: v }), 500);
   };
-  const refs = () => props.side.refs ?? [];
+  const all = () => props.side.refs ?? [];
+  const refs = () => all().filter((r) => !isRule(r));
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
   return (
     <Group title={props.title} plain>
@@ -37,55 +74,36 @@ export function Side(props: {
           placeholder={props.placeholder}
           rows={2}
         />
-        <Show when={refs().length}>
-          <div class="flex flex-wrap items-center gap-2">
-            <For each={refs()}>
-              {(r) => {
-                const name = () => refName(r.kind, r.id);
-                return (
-                  <Chip
-                    disabled={props.title !== "Dislikes"}
-                    title={
-                      props.title === "Dislikes"
-                        ? r.never
-                          ? "Never: Studio avoids it entirely"
-                          : "Tap to mark Never"
-                        : undefined
-                    }
-                    pressed={!!r.never}
-                    onClick={() =>
-                      save(refs().map((x) => (x === r ? { ...x, never: !x.never } : x)))
-                    }
-                    removeLabel={`Remove ${name()}`}
-                    onRemove={() => save(refs().filter((x) => x !== r))}
-                  >
-                    <Show when={r.never}>
-                      <Icon of={Ban} class="size-3.5 text-danger" />
-                    </Show>
-                    <span class="text-muted">{KIND[r.kind]}</span>
-                    {name()}
-                  </Chip>
-                );
-              }}
-            </For>
-          </div>
-        </Show>
+        <RefChips refs={refs()} onRemove={(r) => save(all().filter((x) => x !== r))} />
+        <AddRefs title={props.title} refs={refs()} onToggle={(ref) => save(toggled(all(), ref))} />
+      </div>
+    </Group>
+  );
+}
+
+/**
+ * Always or Never: the side's rules, which apply everywhere. Always takes words, as only a prompt
+ * can always include something; Never takes whatever Dislikes does.
+ */
+export function Rule(props: {
+  title: "Always" | "Never";
+  hint: string;
+  side: TasteSide;
+  onSave: (side: TasteSide) => void;
+}) {
+  const mark = () => (props.title === "Always" ? { always: true } : { never: true });
+  const all = () => props.side.refs ?? [];
+  const refs = () => all().filter(isRule);
+  const save = (next: TasteRef[]) => props.onSave({ ...props.side, refs: next });
+  return (
+    <Group title={props.title} hint={props.hint} plain>
+      <div class="space-y-3">
+        <RefChips refs={refs()} onRemove={(r) => save(all().filter((x) => x !== r))} />
         <AddRefs
           title={props.title}
           refs={refs()}
-          onToggle={(ref) => {
-            // A trait takes the place of its opposite.
-            const opposite =
-              ref.kind === "traits" ? TRAITS.find((t) => t.id === ref.id)?.opposite : undefined;
-            save(
-              refs().some((r) => sameRef(r, ref))
-                ? refs().filter((r) => !sameRef(r, ref))
-                : [
-                    ...refs().filter((r) => !sameRef(r, { kind: "traits", id: opposite ?? "" })),
-                    ref,
-                  ],
-            );
-          }}
+          wordsOnly={props.title === "Always"}
+          onToggle={(ref) => save(toggled(all(), { ...ref, ...mark() }))}
         />
       </div>
     </Group>
