@@ -84,7 +84,8 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     () => props.kind,
     () => facetChips().length > 0,
   );
-  // A facet's own label names a Library record however its items spell it.
+  // A facet's own label names a Library record however its items spell it, and reads a model
+  // nothing names as words; until the facets load, a model reads as its list names it.
   const name = (f: Facet, v: string) =>
     facets.values(f).find((x) => x.value === v)?.label ??
     (f === "model" ? modelName(v) : f === "origin" ? originName(v) : v);

@@ -1,4 +1,4 @@
-import { firstReady, modelState } from "../../data/models";
+import { canRun, firstReady } from "../../data/models";
 import type { MediaModel } from "../../queries/models";
 
 /**
@@ -13,5 +13,4 @@ export const automaticEditor = (editors: MediaModel[], family: string | undefine
  * can run, else the first ready. A cloud model runs only when a person picks it.
  */
 export const automaticVideo = (list: MediaModel[], model: string) =>
-  list.find((x) => x.id === model && !x.cloud && modelState(x.state)[1] !== "Unavailable") ??
-  firstReady(list);
+  list.find((x) => x.id === model && !x.cloud && canRun(x)) ?? firstReady(list);

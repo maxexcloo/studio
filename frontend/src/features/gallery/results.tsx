@@ -189,7 +189,7 @@ export function Results(props: {
                           setTransient(props.kind, {});
                         }}
                       >
-                        Clear Filters
+                        Use Default
                       </Button>
                     </Show>
                   </div>

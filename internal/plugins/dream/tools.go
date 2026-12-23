@@ -68,7 +68,8 @@ func (s *service) tools() map[string]plugin.Tool {
 		"project": {Title: "Dream Project", Call: s.projectTool("list", "get", "results"), InputSchema: plugin.Schema(`
 "action":{"enum":["list","get","results"],"description":"List projects, read one, or read its results."},
 `+project+`,
-"archived":{"type":"boolean","description":"list: archived projects instead."}`, `"action"`),
+"archived":{"type":"boolean","description":"list: archived projects instead."},
+"cursor":{"type":"string","description":"results: the nextCursor of the previous page."}`, `"action"`),
 			Description: "List the user's Dream projects, read one with its brief and limits, or read its results."},
 		"edit_project": {Title: "Edit Dream Project", Mutates: true, Call: s.projectTool("create", "update", "undo"), InputSchema: plugin.Schema(`
 "action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
@@ -161,6 +162,7 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		Action   string `json:"action"`
 		ID       int64  `json:"id"`
 		Archived bool   `json:"archived"`
+		Cursor   string `json:"cursor"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -181,7 +183,7 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 	case "get":
 		return call(s.project, http.MethodGet, "/", id, nil)
 	case "results":
-		return call(s.projectResults, http.MethodGet, "/", id, nil)
+		return call(s.projectResults, http.MethodGet, "/?cursor="+url.QueryEscape(args.Cursor), id, nil)
 	case "create", "update":
 		if !a.Access.Features["dream"] {
 			return nil, store.FeatureError("dream")

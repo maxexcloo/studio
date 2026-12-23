@@ -286,12 +286,12 @@ func ModelName(m radiance.Model, saved string) string {
 }
 
 // NameOfModel names a model from its ID alone, wherever a list holds IDs: as its Library record
-// does, else its ID read as words, as one that is gone or the cloud's is.
+// does, else its ID or file name read as words, as one that is gone or the cloud's is.
 func NameOfModel(ctx context.Context, db *store.Store, id string) string {
 	if name := db.LibraryName(ctx, "model", id); name != id {
 		return name
 	}
-	return radiance.CloudModelName(id)
+	return radiance.CloudModelName(strings.TrimSuffix(id, ".safetensors"))
 }
 
 // ModelNames are the names the Library's shared model records give Radiance models, by model ID.

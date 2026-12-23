@@ -1,13 +1,9 @@
 import {
-  Clapperboard,
   Columns2,
   Download,
   Ellipsis,
   FolderPlus,
   type IconNode,
-  Maximize2,
-  Pencil,
-  RefreshCw,
   Square,
   SquareCheckBig,
   Trash2,
@@ -24,7 +20,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
-import { useItemActions } from "./actions";
+import { createAction, useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
 import { selectAll } from "./select-all";
@@ -86,18 +82,18 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       : props.kind === "audio"
         ? // Uploaded clips have no text to run again.
           picked().some((m) => m.prompt)
-          ? [{ label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) }]
+          ? [{ ...createAction("recreate"), items: recreateItems(sel(), each) }]
           : []
         : [
-            { label: "Animate", icon: icon(Clapperboard), items: animateItems(sel()) },
+            { ...createAction("animate"), items: animateItems(sel()) },
             ...(compareSelected(sel())
               ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
               : []),
             ...(props.kind === "image"
-              ? [{ label: "Edit", icon: icon(Pencil), items: editItems(sel(), referenceSelected) }]
+              ? [{ ...createAction("edit"), items: editItems(sel(), referenceSelected) }]
               : []),
-            { label: "Recreate", icon: icon(RefreshCw), items: recreateItems(sel(), each) },
-            { label: "Upscale", icon: icon(Maximize2), items: upscaleItems(each, actions) },
+            { ...createAction("recreate"), items: recreateItems(sel(), each) },
+            { ...createAction("upscale"), items: upscaleItems(each, actions) },
           ],
     rate: [
       { label: like(), icon: icon(LIKE), onSelect: rate("star") },

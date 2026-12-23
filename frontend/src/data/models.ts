@@ -14,6 +14,9 @@ const states: Record<string, [status: string, group: string, color: string]> = {
 export const modelState = (state: string) =>
   states[state] ?? (["Offline", "Unavailable", "red"] as const);
 
+/** Whether a model in this Radiance state can take work. */
+export const canRun = (m: { state: string }) => modelState(m.state)[1] !== "Unavailable";
+
 /**
  * The model new work starts on when no one has chosen one: Radiance's resident model, else the first
  * it offers, which loads on use. A cloud model runs only when a person picks it or makes it a default.

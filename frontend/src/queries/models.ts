@@ -44,8 +44,10 @@ export function useModelName() {
 export const useCloudUsage = () => useCloud(cloudQueries.usage, null);
 
 /**
- * A model's name where a row must show one nothing names by its ID: admin views and saved choices.
- * An item's own model, on its tile and in the viewer, shows such an ID muted through `NameOrId`.
+ * A model's name where a row must show one nothing names by its ID: admin views and saved choices
+ * (Iterate's filter, Taste's references, a project's limits). An item's own model, on its tile and
+ * in the viewer, shows such an ID muted through `NameOrId`; the gallery's Filters take the server's
+ * label, which reads it as words.
  */
 export function useModelNameOrId() {
   const named = useModelName();
