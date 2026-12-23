@@ -45,15 +45,16 @@ const viewer = async (page: Page, path: string) => {
   await open(page, path);
   await expect(action(page, "Details")).toBeVisible();
 };
-const composer = async (page: Page, chip?: string) => {
+/** Opens the composer, then the popup of one of its chips. */
+const composer = async (page: Page, chip?: string | RegExp) => {
   await open(page, "/create");
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toBeVisible();
   if (!chip) return;
   await button(page, chip).click();
-  await expect(dialog(page, chip)).toBeVisible();
+  await expect(button(page, chip)).toHaveAttribute("aria-expanded", "true");
 };
 const library = (section: string) => (c: Context) =>
-  at(c.page, `/library/${section}`, (p) => p.getByRole("dialog", { name: "Library", exact: true }));
+  at(c.page, `/library/${section}`, (p) => p.getByRole("dialog"));
 const settings = (section: string) => async (c: Context) => {
   await open(c.page, `/settings/${section}`);
   // A section this deployment hides falls back to another, which its own screenshot covers.
@@ -130,7 +131,10 @@ const SCREENS: Screen[] = [
   ["chat", (c) => at(c.page, "/chat", (p) => p.getByRole("textbox", { name: "Search Chats" }))],
   [
     "chat-open",
-    (c) => at(c.page, `/chat/${c.seeded.conversation}`, (p) => p.getByText("Try a low sun behind")),
+    (c) =>
+      at(c.page, `/chat/${c.seeded.conversation}`, (p) =>
+        p.getByRole("log").getByText("Try a low sun behind"),
+      ),
   ],
   [
     "chat-results",
@@ -249,11 +253,15 @@ const SCREENS: Screen[] = [
 
   // The composer
   ["composer", (c) => composer(c.page)],
-  ["composer-model", (c) => composer(c.page, "Model")],
-  ["composer-size", (c) => composer(c.page, "Size & Aspect")],
-  ["composer-references", (c) => composer(c.page, "References")],
+  ["composer-model", (c) => composer(c.page, /^Fixture Image/)],
   ["composer-loras", (c) => composer(c.page, "LoRAs")],
-  ["composer-recent", (c) => composer(c.page, "Recent")],
+  ["composer-references", (c) => composer(c.page, "References")],
+  ["composer-size", (c) => composer(c.page, "Size & Aspect")],
+  ["composer-count", (c) => composer(c.page, /^1 Image/)],
+  ["composer-settings", (c) => composer(c.page, "Settings")],
+  ["composer-ai-tools", (c) => composer(c.page, "AI Tools")],
+  ["composer-compare", (c) => composer(c.page, "Compare")],
+  ["composer-recent", (c) => composer(c.page, "Recent"), "desktop"],
   [
     "composer-video",
     async (c) => {
@@ -270,7 +278,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await viewer(c.page, `/images/${c.seeded.media[0]}`);
       await action(c.page, "Details").click();
-      await expect(c.page.getByText("Files & Variants").first()).toBeVisible();
+      await expect(c.page.getByText("Dimensions").first()).toBeVisible();
     },
   ],
   [
@@ -299,7 +307,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await openSource(c.page, "Civitai");
       await browser(c.page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-      await expect(dialog(c.page, "Ink Wash")).toBeVisible();
+      await expect(c.page.getByText("Trigger Words")).toBeVisible();
     },
   ],
   ["browse-reddit", (c) => openSource(c.page, "Reddit")],
