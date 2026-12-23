@@ -240,9 +240,11 @@ export function PostTile(props: CardProps & { square: boolean }) {
           stretch
           onPress={() => props.onOpen()}
           // Its focus ring sits over the picture, inside the tile.
-          class="line-clamp-2 text-left text-sm after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
+          class="text-left text-sm after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
         >
-          <Show when={prefs.titles && src()}>{props.post.title}</Show>
+          <Show when={prefs.titles && src()}>
+            <span class="line-clamp-2">{props.post.title}</span>
+          </Show>
         </CardLink>
         <Show when={prefs.titles}>
           <p class="flex items-center text-xs text-muted tabular-nums">
