@@ -166,6 +166,12 @@ export function ModelTile(
   );
 }
 
+/** The model that made an item, by the name Civitai gives it, else its base model. */
+const madeWith = (item: CivitaiItem) =>
+  item.generation?.resources?.find((r) => /^(checkpoint|model)$/i.test(r.type ?? ""))?.name ||
+  item.generation?.model ||
+  item.baseModel;
+
 export const mediaName = (item: CivitaiItem) =>
   `${item.kind === "video" ? "Video" : "Image"} by ${item.username}`;
 
@@ -208,7 +214,7 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
           title={mediaName(props.item)}
           detail={
             <>
-              <span class="min-w-0 truncate">{props.item.baseModel}</span>
+              <span class="min-w-0 truncate">{madeWith(props.item)}</span>
               <span class="flex shrink-0 items-center gap-0.5">
                 <Icon of={Heart} />
                 {compact(reactions(props.item.stats))}
@@ -283,7 +289,7 @@ export function FeedCard(
           model()!.modelVersions?.[0]?.baseModel,
           model()!.creator?.username && `by ${model()!.creator!.username}`,
         ]
-      : [item()!.baseModel]
+      : [madeWith(item()!)]
     )
       .filter(Boolean)
       .join(" · ");

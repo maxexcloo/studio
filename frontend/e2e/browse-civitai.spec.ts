@@ -180,6 +180,26 @@ test("Civitai's images narrow to those with a prompt, and search reads it", asyn
   await expect(tile).toHaveCount(2);
 });
 
+test("A Civitai image names what made it: its model on the tile, and each model and LoRA with its version and strength in Details", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  const tile = browser(page).locator("[data-tile='media:9']");
+  await expect(tile.getByText("inkpunk_v3", { exact: true })).toBeAttached();
+  await tile.getByRole("link", { name: "Image by painter", exact: true }).click();
+  const details = await modelDetails(page);
+  const used = details.locator("section", {
+    has: page.getByText("Models & LoRAs", { exact: true }),
+  });
+  // Its name opens the model in Browse.
+  const lora = used.getByRole("button", { name: /^Ink Wash/ });
+  await expect(lora).toContainText("LoRA · v2 · at 0.8");
+  await lora.click();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+});
+
 test("A Civitai image's prompt goes to Composer, and the browser returns where it was", async ({
   page,
 }) => {
