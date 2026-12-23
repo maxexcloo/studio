@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
-import { makes, useModels } from "../../queries/models";
+import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
@@ -17,7 +17,7 @@ import { Popup } from "../../ui/popup";
 import { Shape } from "../composer/size-chip";
 import { ROLES } from "../library/fields";
 import { dataOf } from "../library/parts";
-import { sameRef, SHAPES, TRAITS } from "./names";
+import { sameRef, SHAPES, TRAITS, useFamilies } from "./names";
 
 type Props = {
   title: string;
@@ -46,7 +46,6 @@ const AddButton = (props: { name: string }) => (p: object) => (
  */
 export function AddRefs(props: Props) {
   const me = useMe();
-  const models = useModels();
   const taste = useTaste();
   // Local and Cloud mean something only where the Cloud plugin runs, and Censored and Uncensored
   // only to someone who may use uncensored models.
@@ -56,15 +55,8 @@ export function AddRefs(props: Props) {
         (hasPlugin(me, "cloud") || !["local", "cloud"].includes(t.id)) &&
         (me.data?.access.features?.uncensoredModels || !["censored", "uncensored"].includes(t.id)),
     );
-  // The families of the models that make images or videos, A–Z by name.
-  const families = () =>
-    [
-      ...new Map(
-        (models.data ?? [])
-          .filter((m) => m.family && (makes(m, "image") || makes(m, "video")))
-          .map((m) => [m.family!, m.familyName ?? m.family!]),
-      ),
-    ].sort(([, a], [, b]) => familyOrder(a, b));
+  const families = useFamilies();
+  const listed = () => families().sort((a, b) => familyOrder(a.name, b.name));
   const on = (ref: TasteRef) => props.refs.some((x) => sameRef(x, ref));
   const menu = (
     items: {
@@ -92,9 +84,9 @@ export function AddRefs(props: Props) {
   );
   return (
     <div class="flex flex-wrap gap-1 pointer-coarse:gap-2">
-      <Show when={families().length}>
+      <Show when={listed().length}>
         {add("Family", () =>
-          families().map(([id, label]) => ({ ref: { kind: "families", id }, label })),
+          listed().map((f) => ({ ref: { kind: "families", id: f.id }, label: f.name })),
         )}
       </Show>
       <PickRefs {...props} kind="loras" name="LoRA" />
