@@ -115,7 +115,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	if a.Agent != nil {
 		folders, _ = a.Agent.Folders(ctx)
 	}
-	// Unset, the While You're Here model is a chat model open on Radiance; with none open, or
+	// Unset, the While You're Here model is a text model open on Radiance; with none open, or
 	// Radiance slow to say, it is left to the work at hand.
 	resident := sync.OnceValue(func() string {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -124,6 +124,16 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		id, _ := radiance.ResidentChat(models, "")
 		return id
 	})
+	// What a setting comes to: its own value, else what Studio picks while it has none.
+	comes := func(key string) string {
+		if text, _ := values[key].Value.(string); text != "" {
+			return text
+		}
+		if key == "assistant.model" {
+			return resident()
+		}
+		return ""
+	}
 	out := make([]appSetting, len(app))
 	for i, setting := range app {
 		v := values[setting.Key]
@@ -134,24 +144,20 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		if folder, ok := strings.CutPrefix(setting.Key, "agent."); ok {
 			out[i].Effective = folders[folder]
 		}
-		if setting.Key == "assistant.model" {
-			out[i].Effective = resident()
-		}
-		// Unset, a setting shows what stands in for it, as its field says: the first setting it takes
-		// after that has a value, else the words that end the list.
+		// Unset, a setting shows what stands in for it, as its field says: Studio's own pick, else
+		// the first setting it takes after that comes to something, else the words that end the list.
 		if setting.Unset == "" {
 			continue
 		}
+		out[i].Effective = comes(setting.Key)
 		for from := range strings.SplitSeq(setting.Unset, ",") {
-			if !slices.ContainsFunc(s.List, func(other config.Setting) bool { return other.Key == from }) {
-				out[i].Effective = from
-			} else if text, _ := values[from].Value.(string); text != "" {
-				out[i].Effective = text
-			} else if from == "assistant.model" {
-				out[i].Effective = resident()
-			}
 			if out[i].Effective != "" {
 				break
+			}
+			if slices.ContainsFunc(s.List, func(other config.Setting) bool { return other.Key == from }) {
+				out[i].Effective = comes(from)
+			} else {
+				out[i].Effective = from
 			}
 		}
 	}

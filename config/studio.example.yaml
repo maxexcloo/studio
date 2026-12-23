@@ -140,7 +140,7 @@
 #   # Suggest projects to Dream's Inbox; Suggest Now still works.
 #   dream-proposals: true
 
-# # The benchmark tools administrators run on Radiance's chat models from Settings › Admin ›
+# # The benchmark tools administrators run on Radiance's text models from Settings › Admin ›
 # # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
 # # sidecar, and its image holds neither.
 # benchmarks:
@@ -226,14 +226,9 @@
 #   dream:
 #     # Makes new images and videos while Radiance is idle, guided by Taste. (app)
 #     enabled: false
-#     # Image models Dream may use. With no Radiance model, Dream uses every image model with a
-#     # Library record once a daily image limit is set. MiniMax H3 Image stays out until Radiance
-#     # confirms it for Dream. (app)
+#     # Image models Dream may use. (app)
 #     image-models: [image-model]
-#     # Video models Dream may use, best first; a liked video is remastered on the first that
-#     # improves on it. With no Radiance model, Dream uses every video model with a Library record
-#     # once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file.
-#     # (app)
+#     # Video models Dream may use, best first. (app)
 #     video-models: [video-model]
 #     # Where Dream makes its images: on Radiance or in the cloud. (app)
 #     images: radiance
@@ -251,9 +246,7 @@
 #     # Minutes the queue is idle before Dream makes anything or changes the Radiance image model
 #     # loaded for other work. (app)
 #     idle-minutes: 5
-#     # The cloud text model that writes Dream's prompts; an uncensored one only for accounts with
-#     # uncensored models. Unset, unavailable or failing, the While You're Away model writes them.
-#     # (app)
+#     # The cloud text model that writes Dream's prompts. (app)
 #     writer-model: cloud/text-model
 #   mcp:
 #     # Lets MCP clients make and manage media with a token from Settings. (app)

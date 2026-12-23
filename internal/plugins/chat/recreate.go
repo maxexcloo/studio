@@ -35,7 +35,7 @@ const (
 	recreateBudget = 4 * time.Minute
 )
 
-var errNoVision = errors.New("No chat model can read this image")
+var errNoVision = errors.New("No text model can read this image")
 
 // recreation is a prompt written to recreate an item on a generation model, or why Studio could not
 // write it.

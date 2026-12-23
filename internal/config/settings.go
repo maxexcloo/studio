@@ -31,7 +31,7 @@ type Setting struct {
 	App     bool   `json:"-"`
 	Example string `json:"-"`
 	// Unset is what stands in while the setting has no value: the keys of the settings it takes
-	// after, the first with a value winning, else the words that say it.
+	// after, the first that comes to something winning, else the words that say it.
 	Unset string `json:"-"`
 }
 

@@ -31,7 +31,7 @@ type Config struct {
 	Generation Generation        `yaml:"generation" doc:"How Studio treats generations that fail."`
 	Gallery    Gallery           `yaml:"gallery" doc:"How the gallery keeps results nobody rates."`
 	Background Background        `yaml:"background" doc:"Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors, and Dream reviews and proposals), which yields to people and runs only while its model is resident or a card has room for it."`
-	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's chat models from Settings › Admin › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds neither."`
+	Benchmarks Benchmarks        `yaml:"benchmarks" doc:"The benchmark tools administrators run on Radiance's text models from Settings › Admin › Performance; optional. Studio offers each one it finds installed where it runs or answering as a sidecar, and its image holds neither."`
 	Library    Library           `yaml:"library" doc:"Library, Studio's records of models, LoRAs, styles and guides."`
 	Plugins    map[string]Plugin `yaml:"plugins" doc:"The compiled-in plugins; Chat, Compare, Push and Shares run unless turned off, the rest once enabled."`
 }
@@ -62,8 +62,8 @@ type Radiance struct {
 }
 
 type Assistant struct {
-	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines, and reads images where it can." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true"`
+	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and outlines, and reads images where it can." example:"cloud/text-model" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true"`
 }
 
 type Agent struct {

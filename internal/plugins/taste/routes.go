@@ -134,7 +134,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	if input.Model == "" || len(input.Prompt) > 4000 {
-		plugin.Problem(w, 400, "Choose an available chat model and keep the optional prompt under 4,000 bytes")
+		plugin.Problem(w, 400, "Choose an available text model and keep the optional prompt under 4,000 bytes")
 		return
 	}
 	if !a.Access.Features["promptAssistant"] {
@@ -147,7 +147,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if cloud {
 		if s.Cloud == nil || s.Cloud.Chat == nil || !a.Access.Features["cloudModels"] ||
 			strings.HasSuffix(input.Model, "-uncensored") && !a.Access.Features["uncensoredModels"] {
-			plugin.Problem(w, 400, "Choose an available chat model")
+			plugin.Problem(w, 400, "Choose an available text model")
 			return
 		}
 		if s.Cloud.Models != nil {
@@ -158,7 +158,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 			}
 			i := slices.IndexFunc(listed, func(m radiance.Model) bool { return m.ID == input.Model && m.Capabilities.Chat })
 			if i < 0 {
-				plugin.Problem(w, 400, "Choose an available chat model")
+				plugin.Problem(w, 400, "Choose an available text model")
 				return
 			}
 			reads = listed[i].Capabilities.ImageInput

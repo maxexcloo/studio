@@ -395,7 +395,7 @@ test("A change the writer can't use stays in the field @shared", async ({ page }
   await expect(pictures(page, first).first()).toBeVisible();
   // The fake writer's plain reply has no prompt in it.
   await send(page, "Add a long tail");
-  await expect(page.getByText("The chat model returned an unusable reply")).toBeVisible();
+  await expect(page.getByText("The text model returned an unusable reply")).toBeVisible();
   await expect(prompt(page)).toHaveValue("Add a long tail");
 });
 

@@ -185,7 +185,7 @@ func TestATrailStepIsWrittenInTheBackground(t *testing.T) {
 	}
 
 	unusable := ask("trail:three", map[string]any{"change": "Add a long tail"})
-	if unusable.Error != "The chat model returned an unusable reply" || len(unusable.JobIDs) != 0 {
+	if unusable.Error != "The text model returned an unusable reply" || len(unusable.JobIDs) != 0 {
 		t.Fatalf("an unusable reply: %+v", unusable)
 	}
 

@@ -353,11 +353,11 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	return draft, err
 }
 
-// assistantModel is the chat model the assistant writes with, unless it failed to load.
+// assistantModel is the text model the assistant writes with, unless it failed to load.
 func (s *service) assistantModel(ctx context.Context, a store.Account, id string) (radiance.Model, error) {
 	writer, err := s.model(ctx, a, id)
 	if err == nil && writer.State == "failed" {
-		err = fmt.Errorf("%w: %s failed to load in Radiance; set another text model in Settings › Models", errModel, writer.ID)
+		err = fmt.Errorf("%w: %s failed to load", errModel, s.modelName(ctx, writer.ID))
 	}
 	return writer, err
 }

@@ -184,7 +184,7 @@ func TestViewerActionsReuseAnimateEditMoreAndReport(t *testing.T) {
 		return readJSON[map[string]string](t, request(t, f, "POST", change, fmt.Sprintf(`{"id":%d,"model":"fixture-chat",%s}`, item.ID, fields), nil, status))
 	}
 	// A failed or empty rewrite queues nothing rather than rerunning the source without it.
-	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "The chat model returned an unusable reply" {
+	if refused := changed(`"template":"change:relight"`, 502); refused["error"] != "The text model returned an unusable reply" {
 		t.Fatalf("failed edit hid the assistant's reason: %+v", refused)
 	}
 	changed(`"change":"fixture:reply {}"`, 400)
@@ -763,7 +763,7 @@ func TestNextStepsAreNotAvailableWhileNothingCanWriteThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	problem := readJSON[struct{ Error string }](t, request(t, c.f, "GET", saved, "", nil, 503))
-	if written.Error != "No chat model is free right now" || problem.Error != written.Error || len(c.local()) != 0 {
+	if written.Error != "No text model is free right now" || problem.Error != written.Error || len(c.local()) != 0 {
 		t.Fatalf("next steps event %+v then %+v after asking Radiance %v, want no chat model free", written, problem, c.local())
 	}
 }
