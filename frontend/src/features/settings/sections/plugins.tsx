@@ -29,8 +29,6 @@ const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
 };
-/** The model settings Studio fills while unset with whichever text model is ready; the rest do nothing unset. */
-const AUTOMATIC = new Set(["assistant.model", "assistant.away-model"]);
 /** Group titles that say more than a block's key. */
 const BLOCKS: Record<string, string> = { background: "Schedule" };
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
@@ -290,10 +288,8 @@ function Setting(props: {
                           typeof s().default === "string" && s().default
                             ? `Default · ${named(models(), s().default as string)}`
                             : s().effective
-                              ? `${AUTOMATIC.has(s().key) ? "Automatic" : "Default"} · ${named(models(), s().effective!)}`
-                              : AUTOMATIC.has(s().key)
-                                ? "Default · Any Ready Text Model"
-                                : "None"
+                              ? `Default · ${named(models(), s().effective!)}`
+                              : "None"
                         }
                         disabled={locked()}
                         onChange={(id) => set(id ?? null)}

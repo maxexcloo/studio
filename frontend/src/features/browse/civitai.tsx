@@ -27,7 +27,7 @@ import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
-import { ListsDialog, openLists, useSaved } from "./civitai-lists";
+import { ListsDialog, useSaved } from "./civitai-lists";
 import { mediaEntry, modelEntry, pageOf, refOf, tileMenu, type Entry } from "./civitai-menu";
 import { useMine } from "./civitai-mine";
 import {
@@ -293,7 +293,6 @@ export default function Civitai() {
         ? toggle(e().key, ev.shiftKey)
         : openEntry(e()),
     onSave: () => saved.toggle(refOf(e())),
-    onLists: () => openLists([refOf(e())]),
   });
 
   // The tile a hold or right-click landed on, whose actions the menu lists.

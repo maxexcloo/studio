@@ -89,7 +89,10 @@ test("A video model whose card takes a song sends one from the Audio gallery as 
     .locator("button[aria-pressed=false]")
     .first()
     .click();
-  await expect(page.getByRole("button", { name: "Preview Song", exact: true })).toBeVisible();
+  // The strip's thumb and the slot both preview it.
+  await expect(
+    page.getByRole("button", { name: "Preview Song", exact: true }).first(),
+  ).toBeVisible();
   const more = page
     .locator("[data-slot=stepper]", { hasText: "Song Starts At" })
     .getByRole("button", { name: "Increase", exact: true });

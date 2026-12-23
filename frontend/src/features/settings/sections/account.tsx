@@ -151,7 +151,7 @@ export default function Account() {
       <Group title="Danger Zone">
         <Row
           label="Reset All Settings"
-          hint="Returns every setting of yours to Studio's defaults. Your gallery, chats and library stay."
+          hint="Returns your settings to Studio's defaults; your gallery, chats and library stay."
         >
           <Button
             size="sm"

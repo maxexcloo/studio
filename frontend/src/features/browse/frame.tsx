@@ -197,16 +197,13 @@ export const SelectingBar = (props: {
   children?: JSX.Element;
 }) => (
   <Floating>
-    <SelectionBar inline count={props.count} onExit={() => props.onDone()}>
-      <Button
-        variant="ghost"
-        size="sm"
-        class="shrink-0"
-        disabled={props.count >= props.total}
-        onClick={() => props.onAll()}
-      >
-        All
-      </Button>
+    <SelectionBar
+      inline
+      count={props.count}
+      total={props.total}
+      onAll={() => props.onAll()}
+      onExit={() => props.onDone()}
+    >
       <Show when={props.count}>{props.children}</Show>
     </SelectionBar>
   </Floating>

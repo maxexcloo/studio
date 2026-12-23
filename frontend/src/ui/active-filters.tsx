@@ -1,7 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
-import { Show } from "solid-js";
+import { For, Show } from "solid-js";
 
+import type { FilterFacet } from "./filter-popup";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
@@ -60,3 +61,17 @@ export function ActiveFilters(props: {
     </Show>
   );
 }
+
+/** A Filters panel's chosen facets as chips, in the panel's order. */
+export const FacetChips = (props: { facets: FilterFacet[] }) => (
+  <ActiveFilters active={props.facets.some((f) => f.value)}>
+    <For each={props.facets.filter((f) => f.value)} keyed={(f) => f.title}>
+      {(f) => (
+        <FilterChip
+          label={f().options.find((o) => o.value === f().value)?.label ?? f().value}
+          onRemove={() => f().onChange("")}
+        />
+      )}
+    </For>
+  </ActiveFilters>
+);

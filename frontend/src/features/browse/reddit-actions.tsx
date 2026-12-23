@@ -240,6 +240,7 @@ export function useReddit() {
       title: "New Collection",
       label: "Name",
       action: "Create",
+      refuse: taken(collections().map((name) => ({ name }))),
       run: (list) => {
         for (const post of posts) void add({ kind: "post", id: post.id, list, post });
       },

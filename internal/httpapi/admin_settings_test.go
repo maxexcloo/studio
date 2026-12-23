@@ -99,10 +99,12 @@ models: { vision: from-file }
 		t.Errorf("cleared setting %+v", s)
 	}
 
-	// Unset, While You're Away takes after While You're Here: nothing while that is unset too, never
-	// its key, then its model.
-	if s := find(got, "assistant.away-model"); s.Effective != "" {
-		t.Errorf("While You're Away with nothing to take after reads %q", s.Effective)
+	// Unset, While You're Away takes after While You're Here: the words for any model while that is
+	// unset too and none is open, never its key, then its model.
+	for _, key := range []string{"assistant.model", "assistant.away-model"} {
+		if s := find(got, key); s.Effective != "Any Ready Text Model" {
+			t.Errorf("%s with nothing to take after reads %q", key, s.Effective)
+		}
 	}
 	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/assistant.model", `{"value":"writer"}`, nil, 200))
 	if s := find(got, "assistant.away-model"); s.Effective != "writer" {

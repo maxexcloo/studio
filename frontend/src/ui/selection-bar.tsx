@@ -6,11 +6,10 @@ import { onCleanup, Show } from "solid-js";
 import { fadeOutCopy } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
-import { Menu, type MenuItem } from "./menu";
 
 /**
- * The selection bar's frame: Exit when given, the count, the Select menu when given and the bulk
- * actions after them, wrapping rather than scrolling. It floats over the page, or with `inline` sits in the panel
+ * The selection bar's frame: Exit when given, the count, All when given and the bulk actions after
+ * them, wrapping rather than scrolling. It floats over the page, or with `inline` sits in the panel
  * that holds the list.
  */
 export function SelectionBar(props: {
@@ -18,7 +17,9 @@ export function SelectionBar(props: {
   /** A bulk action is running, so the count is announced once it settles. */
   busy?: boolean;
   onExit?: () => void;
-  select?: MenuItem[];
+  /** Selects everything listed; `total` greys it once all of them are. */
+  onAll?: () => void;
+  total?: number;
   inline?: boolean;
   children?: JSX.Element;
 }) {
@@ -47,18 +48,17 @@ export function SelectionBar(props: {
       >
         {props.count} Selected
       </span>
-      <Show when={props.select}>
-        {(items) => (
-          <Menu
-            label="Select"
-            placement="top-start"
-            items={items()}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" size="sm" menu class="shrink-0">
-                Select
-              </Button>
-            )}
-          />
+      <Show when={props.onAll}>
+        {(all) => (
+          <Button
+            variant="ghost"
+            size="sm"
+            class="shrink-0"
+            disabled={props.total !== undefined && props.count >= props.total}
+            onClick={() => all()()}
+          >
+            All
+          </Button>
         )}
       </Show>
       {props.children}

@@ -30,8 +30,8 @@ func (Plugin) Description() string {
 }
 
 type settings struct {
-	ImageModels []string `yaml:"image-models" options:"models:image+cloud" unset:"Every Model in Library" doc:"Image models Dream may use. With no Radiance model, Dream uses every image model with a Library record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms it for Dream." example:"[image-model]" app:"true"`
-	VideoModels []string `yaml:"video-models" options:"models:video+cloud" unset:"Every Model in Library" doc:"Video models Dream may use, best first; a liked video is remastered on the first that improves on it. With no Radiance model, Dream uses every video model with a Library record once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file." example:"[video-model]" app:"true"`
+	ImageModels []string `yaml:"image-models" options:"models:image+cloud" unset:"Every Model in Library" doc:"Image models Dream may use." example:"[image-model]" app:"true"`
+	VideoModels []string `yaml:"video-models" options:"models:video+cloud" unset:"Every Model in Library" doc:"Video models Dream may use, best first." example:"[video-model]" app:"true"`
 	Images      string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
 	Videos      string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
 	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
@@ -40,7 +40,7 @@ type settings struct {
 	Override    string `yaml:"override" options:"values:on,off" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
 	UnseenLimit int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
 	IdleMinutes int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes anything or changes the Radiance image model loaded for other work." default:"5" app:"true"`
-	WriterModel string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model" doc:"The cloud text model that writes Dream's prompts; an uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the While You're Away model writes them." example:"cloud/text-model" app:"true"`
+	WriterModel string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"The cloud text model that writes Dream's prompts." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

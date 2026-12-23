@@ -8,7 +8,7 @@ import (
 )
 
 // ErrUnusable is a writer's reply that failed its check twice.
-var ErrUnusable = errors.New("The chat model returned an unusable reply")
+var ErrUnusable = errors.New("The text model returned an unusable reply")
 
 type writingKey struct{}
 

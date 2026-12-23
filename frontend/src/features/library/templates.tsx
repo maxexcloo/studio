@@ -11,10 +11,10 @@ import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
 import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
-import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { ItemButtons } from "../../ui/menu";
@@ -52,14 +52,12 @@ const [sorting, setSorting] = persisted("library-templates-sort", {
   descending: false,
 });
 const [filter, setFilter] = persisted("library-templates-filter", { modifier: "", uncensored: "" });
-const labelOf = (list: { value: string; label: string }[], value: string) =>
-  list.find((o) => o.value === value)?.label ?? "";
 
 /** Templates: the instructions behind Animate, Edit, Recreate and Improve Prompt, the built-ins among them. */
 export function Templates() {
   const [q, setQ] = kept("templates:q", "");
-  const [menuOf, setMenuOf] = createSignal("");
-  const [status, setStatus] = createSignal("");
+  const [menuOf, setMenuOf] = kept("templates:menu", "");
+  const [status, setStatus] = kept("templates:status", "");
   // A switch shows its new value at once; it lapses when the saved version arrives or the save fails.
   const [flipped, setFlipped] = createSignal<Record<string, { version: number; on: boolean }>>({});
   const items = useLibraryItems(() => "styles");
@@ -127,6 +125,33 @@ export function Templates() {
       data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
     }).catch(() => {});
   const importRecord = useImportRecord("styles");
+  const facets = (): FilterFacet[] => [
+    ...(anyUncensored()
+      ? [
+          {
+            title: "Content",
+            value: uncensored(),
+            options: [{ value: "yes", label: "Uncensored" }],
+            onChange: (uncensored: string) => setFilter({ uncensored }),
+          },
+        ]
+      : []),
+    ...(anyModifier()
+      ? [
+          {
+            title: "Modifier",
+            value: modifier(),
+            options: [{ value: "yes", label: "Modifiers" }],
+            onChange: (modifier: string) => setFilter({ modifier }),
+          },
+        ]
+      : []),
+    { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
+    // One menu leaves nothing to narrow to.
+    ...(menus().length > 1
+      ? [{ title: "Used In", value: menuOf(), options: menus(), onChange: setMenuOf }]
+      : []),
+  ];
   return (
     <>
       <Toolbar
@@ -172,52 +197,11 @@ export function Templates() {
               setFilter({ modifier: "", uncensored: "" });
             }}
           >
-            <FilterFacets
-              facets={[
-                ...(anyUncensored()
-                  ? [
-                      {
-                        title: "Content",
-                        value: uncensored(),
-                        options: [{ value: "yes", label: "Uncensored" }],
-                        onChange: (uncensored: string) => setFilter({ uncensored }),
-                      },
-                    ]
-                  : []),
-                ...(anyModifier()
-                  ? [
-                      {
-                        title: "Modifier",
-                        value: modifier(),
-                        options: [{ value: "yes", label: "Modifiers" }],
-                        onChange: (modifier: string) => setFilter({ modifier }),
-                      },
-                    ]
-                  : []),
-                { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-                // One menu leaves nothing to narrow to.
-                ...(menus().length > 1
-                  ? [{ title: "Used In", value: menuOf(), options: menus(), onChange: setMenuOf }]
-                  : []),
-              ]}
-            />
+            <FilterFacets facets={facets()} />
           </FilterPopup>
         }
       />
-      <ActiveFilters active={menuOf() || status() || modifier() || uncensored()}>
-        <Show when={menuOf()}>
-          {(m) => <FilterChip label={labelOf(MENUS, m())} onRemove={() => setMenuOf("")} />}
-        </Show>
-        <Show when={status()}>
-          {(s) => <FilterChip label={labelOf(STATUSES, s())} onRemove={() => setStatus("")} />}
-        </Show>
-        <Show when={modifier()}>
-          <FilterChip label="Modifiers" onRemove={() => setFilter({ modifier: "" })} />
-        </Show>
-        <Show when={uncensored()}>
-          <FilterChip label="Uncensored" onRemove={() => setFilter({ uncensored: "" })} />
-        </Show>
-      </ActiveFilters>
+      <FacetChips facets={facets()} />
       <For
         each={revealed.groups()}
         keyed={(g) => g.title}

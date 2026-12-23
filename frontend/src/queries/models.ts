@@ -61,6 +61,23 @@ export function useFamilyName() {
   const models = useModels();
   return (family: string) => models.data?.find((m) => m.family === family)?.familyName ?? family;
 }
+/**
+ * A model's or file's kind as people read it, wherever one is named. A card's capabilities are
+ * read in this order, so a model that does several is named for the first.
+ */
+export const KINDS: Record<string, string> = {
+  chat: "Text",
+  embedding: "Embedding",
+  video: "Video",
+  audio: "Audio",
+  image: "Image",
+  image_mask: "Mask",
+  mask: "Mask",
+  upscale: "Upscale",
+  embed: "Embedding",
+  lora: "LoRA",
+  other: "Other",
+};
 /** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Library › Models. */
 export const makes = (m: Model, kind: "image" | "video" | "audio") => m.capabilities.kind === kind;
 

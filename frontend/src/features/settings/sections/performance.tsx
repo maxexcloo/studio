@@ -11,7 +11,7 @@ import {
   useRunBenchmark,
   useStopBenchmark,
 } from "../../../queries/admin";
-import { useModels } from "../../../queries/models";
+import { KINDS, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
@@ -25,15 +25,6 @@ import { StatTable } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
 import { averages, benchmarkResult, benchmarkRun, fleetTimes, traffic } from "./measures";
 
-const KINDS: Record<string, string> = {
-  audio: "Audio",
-  chat: "Text",
-  embed: "Embedding",
-  image: "Image",
-  mask: "Mask",
-  upscale: "Upscale",
-  video: "Video",
-};
 const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
   media: "Smoke Test",

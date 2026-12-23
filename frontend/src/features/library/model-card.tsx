@@ -2,10 +2,9 @@ import { Show } from "solid-js";
 
 import { modelState } from "../../data/models";
 import { useLibraryModels } from "../../queries/library";
-import { useModels, type Model } from "../../queries/models";
+import { KINDS, useModels, type Model } from "../../queries/models";
 import { Labelled } from "../../ui/group";
 import { Facts } from "../../ui/row";
-import { KINDS } from "./model-view";
 
 const yes = (v: unknown) => (v ? "Yes" : "No");
 

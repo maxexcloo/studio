@@ -138,7 +138,7 @@ function Body(props: { project: DreamProject }) {
         <Show when={hasPlugin(me, "taste")}>
           <SwitchRow
             label="Contribute to Taste"
-            hint="Future ratings shape your account's Taste. The project keeps them either way."
+            hint="Future ratings shape your account's Taste too."
             checked={!p().localTaste}
             onChange={(on) => set({ localTaste: !on })}
           />

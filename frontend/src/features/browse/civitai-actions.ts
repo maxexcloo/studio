@@ -67,6 +67,7 @@ export function useHandoff(mine: Mine) {
         item.kind === "video" ? "video" : "image",
         item.generation!.prompt!,
         item.generation!.negative ?? "",
+        item.generation!.seed ?? "",
       );
       go("/create");
     },

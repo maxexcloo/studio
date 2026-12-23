@@ -94,7 +94,7 @@ func (s *service) draftOf(id string) *draft {
 }
 
 var errInput = errors.New("Invalid Chat input")
-var errModel = errors.New("Choose an available chat model")
+var errModel = errors.New("Choose an available text model")
 
 // errToolRounds ends a turn whose model kept calling tools instead of replying.
 var errToolRounds = errors.New("Chat reached its tool-round limit")
@@ -104,7 +104,7 @@ var errIdle = errors.New("No reply is running in this conversation")
 var errStopped = errors.New("stopped by the user")
 var errRunning = errors.New("A reply is already running in this conversation")
 var errStopping = errors.New("Studio is stopping")
-var errUnavailable = errors.New("No chat model is free right now")
+var errUnavailable = errors.New("No text model is free right now")
 
 func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]uint64{}, latest: map[savedKey]uint64{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
@@ -234,7 +234,7 @@ func respond(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, errReply):
 		plugin.Problem(w, 502, err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
-		plugin.Problem(w, 504, "The chat model took too long to answer")
+		plugin.Problem(w, 504, "The text model took too long to answer")
 	case errors.Is(err, errRunning), errors.Is(err, errIdle):
 		plugin.Problem(w, 409, err.Error())
 	case errors.Is(err, errUnavailable), errors.Is(err, errStopping):

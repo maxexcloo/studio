@@ -43,12 +43,12 @@ export default function Taste() {
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
         <Asks
           title="Often Asked For"
-          hint="Things you often ask for. Studio leans towards them."
+          hint="Things you often ask for, which Studio leans towards."
           asks={asks("want")}
         />
         <Asks
           title="Learnt Avoidances"
-          hint="Things you often ask to leave out. Studio avoids them everywhere until you remove them."
+          hint="Things you often ask to leave out, avoided everywhere until removed."
           asks={asks("avoid").filter((a) => !a.suggested)}
         />
         <Learnt

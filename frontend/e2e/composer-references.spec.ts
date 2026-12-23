@@ -90,7 +90,7 @@ test("The chosen references reorder under the prompt and open in the viewer @sha
   await tiles.nth(1).click({ modifiers: ["Shift"] });
   await page.keyboard.press("Escape");
   const strip = page.getByRole("group", { name: "Chosen References", exact: true });
-  const thumbs = strip.getByRole("button", { name: /^View / });
+  const thumbs = strip.getByRole("button", { name: /^Preview / });
   await expect(thumbs).toHaveCount(2);
   const order = () =>
     thumbs.locator("img").evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));

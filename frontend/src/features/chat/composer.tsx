@@ -211,7 +211,10 @@ export function Composer(props: {
         if (e.dataTransfer?.files.length) attach(e.dataTransfer.files);
       }}
     >
-      <div class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30">
+      <div
+        data-popup-anchor
+        class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30"
+      >
         <Attachments
           items={readable()}
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
