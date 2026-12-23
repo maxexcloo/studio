@@ -66,7 +66,7 @@ export function chatMenu(
     {
       label: "Show in Gallery",
       divider: project.length > 0,
-      description: "Opens the gallery on what this chat made.",
+      description: "Shows what this chat made.",
       hint: results ? String(results) : undefined,
       icon: <Icon of={Images} />,
       onSelect: () =>
@@ -104,7 +104,7 @@ export function chatMenu(
     },
     {
       label: "Export as Markdown",
-      description: "Downloads the conversation as a text file.",
+      description: "Downloads it as a text file.",
       icon: <Icon of={FileDown} />,
       onSelect: () => void exportChat(c),
     },

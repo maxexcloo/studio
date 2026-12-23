@@ -146,7 +146,7 @@ export function useCompareSelected() {
     sel.picked.length <= MAX_COMPARED
       ? {
           label: "Compare",
-          description: "Opens the selected images side by side.",
+          description: "Opens them side by side.",
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
               navigate(`/compare/${id}`);

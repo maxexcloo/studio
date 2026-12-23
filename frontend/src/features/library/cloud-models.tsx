@@ -74,7 +74,7 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
                   : []),
                 {
                   label: "Guide…",
-                  description: "How prompts are written for this model's family.",
+                  description: "How its family is prompted.",
                   icon: <Icon of={BookOpen} />,
                   onSelect: () => guide(m()),
                 },

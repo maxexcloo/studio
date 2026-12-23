@@ -108,10 +108,6 @@ export default function Users() {
   const [dialog, setDialog] = createSignal<Dialog>();
   const settings = (a: StoreAdminAccount) => ({
     label: "Settings…",
-    description: `Their ${new Intl.ListFormat("en-AU").format([
-      "generation settings",
-      ...["Dream", "Taste"].filter((name) => hasPlugin(me, name.toLowerCase())),
-    ])}.`,
     icon: <Icon of={SlidersHorizontal} />,
     onSelect: () => setDialog({ kind: "settings", account: a }),
   });
@@ -191,8 +187,8 @@ export default function Users() {
                         label: a.role === "administrator" ? "Make User" : "Make Administrator",
                         description:
                           a.role === "administrator"
-                            ? "Takes away Studio's settings and accounts."
-                            : "Gives full access, settings and accounts included.",
+                            ? "Removes admin access."
+                            : "Gives full admin access.",
                         icon: <Icon of={Shield} />,
                         onSelect: () => setDialog({ kind: "role", account: a }),
                       },
@@ -216,7 +212,7 @@ export default function Users() {
                         label: a.disabled ? "Enable" : "Disable",
                         description: a.disabled
                           ? "Lets them sign in again."
-                          : "Blocks sign-in and keeps their gallery.",
+                          : "Blocks sign-in; gallery stays.",
                         icon: <Icon of={a.disabled ? UserCheck : UserX} />,
                         divider: true,
                         onSelect: () =>
@@ -232,7 +228,7 @@ export default function Users() {
                         ? [
                             {
                               label: "Reset Learnt Taste",
-                              description: "Forgets what Studio learnt of their taste.",
+                              description: "Forgets their learnt taste.",
                               icon: <Icon of={RotateCcw} />,
                               onSelect: () => setDialog({ kind: "taste", account: a }),
                             },
@@ -249,7 +245,7 @@ export default function Users() {
                         ? [
                             {
                               label: "Delete Gallery",
-                              description: "Deletes what they made and keeps the account.",
+                              description: "Deletes their work only.",
                               icon: <Icon of={ImageOff} />,
                               danger: true,
                               onSelect: () => setDialog({ kind: "gallery", account: a }),

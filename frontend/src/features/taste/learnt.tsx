@@ -43,7 +43,7 @@ function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add })
         },
         {
           label: "Add to Dislikes as Never",
-          description: "Makes it a rule everywhere, not just a leaning.",
+          description: "Makes it a rule everywhere.",
           icon: <Icon of={Ban} />,
           onSelect: () => props.onAdd("dislikes", { ...ref(), never: true }),
         },

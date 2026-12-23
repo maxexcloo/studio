@@ -81,7 +81,7 @@ function Tools() {
       <hr class="my-1 border-separator first:hidden" />
       <Choice
         lead={<Icon of={CircleMinus} />}
-        description="Writes what to keep out of the picture."
+        description="Writes what to keep out."
         onClick={() =>
           run("Writing Negative…", input("negative"), close, (out) => {
             if (!out.text) return;
@@ -146,7 +146,7 @@ function Tools() {
             >
               <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
               <Choice
-                description="Rewrites the prompt with a change you describe."
+                description="Applies a change you describe."
                 onClick={() => {
                   close();
                   askText({

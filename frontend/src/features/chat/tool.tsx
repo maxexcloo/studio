@@ -387,7 +387,7 @@ function Generation(props: {
   const menu = (i: CallInputs): MenuItem[] => [
     {
       label: "Edit & Run…",
-      description: "Changes what was asked for, then runs it again.",
+      description: "Changes it, then runs it again.",
       icon: <Icon of={Pencil} />,
       disabled: props.busy,
       onSelect: () => setEditing(true),

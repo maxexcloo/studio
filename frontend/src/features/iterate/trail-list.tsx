@@ -88,7 +88,7 @@ export function useTrailMenu() {
       : []),
     {
       label: "Show in Gallery",
-      description: "Opens the gallery on what this iterate made.",
+      description: "Shows what this iterate made.",
       icon: <Icon of={Images} />,
       disabled: !t.first,
       onSelect: () => navigate(`/images?origin-ref=${t.ref}&title=${encodeURIComponent(t.name)}`),
