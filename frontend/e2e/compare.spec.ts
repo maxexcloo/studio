@@ -190,10 +190,9 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
   await listComparisons(page);
   await expect(tile(page, kept)).toHaveCount(1);
   await expect(tile(page, id)).toHaveCount(0);
-  // An archived comparison still opens, and its one action brings it back.
+  // An archived comparison still opens, and its one action is its own button.
   await open(page, `/compare/${id}`);
-  await page.getByRole("button", { name: "More", exact: true }).first().click();
-  await pick(page, "Restore");
+  await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .not.toHaveProperty("archivedAt");
