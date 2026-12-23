@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { Check, Pencil, Sparkles, X } from "lucide";
+import { Check, ListX, Pencil, Sparkles, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
@@ -69,6 +69,7 @@ export function Suggestions() {
           <Show when={proposals.data.length && !only()}>
             <Button
               variant="ghost"
+              label="Clear Suggestions"
               onClick={() =>
                 askText({
                   title: "Clear Suggestions",
@@ -80,7 +81,7 @@ export function Suggestions() {
                 })
               }
             >
-              Clear
+              <Icon of={ListX} />
             </Button>
           </Show>
         }

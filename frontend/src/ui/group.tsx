@@ -3,7 +3,6 @@ import { Ellipsis, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
-import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Chip } from "./chips";
 import { Empty } from "./empty";
@@ -18,16 +17,8 @@ export const PageControls = (props: { children?: JSX.Element; onRefresh?: () => 
   <div class="flex flex-wrap items-center gap-2 [&>[data-slot=select]]:w-44">
     {props.children}
     <Show when={props.onRefresh}>
-      {/* An icon alone on phones, where the row has no room for its name. */}
-      <Button
-        size="sm"
-        variant="secondary"
-        class="ml-auto"
-        label={desktop() ? undefined : "Refresh"}
-        onClick={() => props.onRefresh!()}
-      >
+      <Button variant="ghost" class="ml-auto" label="Refresh" onClick={() => props.onRefresh!()}>
         <Icon of={RefreshCw} />
-        {desktop() && "Refresh"}
       </Button>
     </Show>
   </div>
@@ -40,6 +31,8 @@ export const PageControls = (props: { children?: JSX.Element; onRefresh?: () => 
  */
 export const Group = (props: {
   title?: JSX.Element;
+  /** In the title's place, the switch between the lists this one group shows, with their Refresh. */
+  head?: JSX.Element;
   hint?: JSX.Element;
   /** The ⋯ menu of what the heading names, as a run's in Activity; never a button or a filter. */
   menu?: JSX.Element;
@@ -49,6 +42,9 @@ export const Group = (props: {
   children?: JSX.Element;
 }) => (
   <section>
+    <Show when={props.head}>
+      <div class="pb-2">{props.head}</div>
+    </Show>
     <Show when={props.title}>
       {/* Beside a menu the title sits level with it; alone it sits on the card. */}
       <div class={["flex min-h-8 gap-3 px-4 pt-3 pb-2", props.menu ? "items-center" : "items-end"]}>

@@ -12,7 +12,7 @@ import {
 import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
+import { Row, RowValue } from "../../../ui/row";
 import { DefaultRows, ModelRows } from "./default-rows";
 import { Placed } from "./plugins";
 
@@ -38,12 +38,10 @@ export default function Models() {
       <Show when={hasPlugin(me, "chat")}>
         <Group title="Chat">
           <Row label="Chat Instructions" hint="New chats follow these." stack>
-            <span
-              class="min-w-0 truncate text-sm text-muted md:max-w-80"
+            <RowValue
+              text={preferences.data?.chatInstructions?.split("\n")[0] || "None"}
               title={preferences.data?.chatInstructions}
-            >
-              {preferences.data?.chatInstructions?.split("\n")[0] || "None"}
-            </span>
+            />
             <Button
               variant="secondary"
               size="sm"

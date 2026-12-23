@@ -14,7 +14,7 @@ import { Group } from "../../../ui/group";
 import { GroupedPicker } from "../../../ui/grouped-picker";
 import { familyOrder } from "../../../ui/menu-items";
 import { Choice as PickerChoice, PickerChip } from "../../../ui/picker-chip";
-import { Row } from "../../../ui/row";
+import { Row, RowValue } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
@@ -43,9 +43,6 @@ const names = (key: string) => {
   if (parts.length === 1) return { group: "Studio", label: title(parts) };
   return { group: BLOCKS[parts[0]] ?? title([parts[0]]), label: title(parts.slice(1)) };
 };
-/** Long text cut in the middle, so both ends stay readable. */
-const middle = (text: string) =>
-  text.length > 40 ? `${text.slice(0, 18)}…${text.slice(-18)}` : text;
 /** A value as text: what is set, else what Studio uses in its place. */
 const effective = (s: HttpapiAppSetting, agent: boolean) => {
   const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : String(v));
@@ -238,12 +235,7 @@ function Setting(props: {
                   when={props.choices && s().kind === "text"}
                   fallback={
                     <>
-                      <span
-                        class="min-w-0 truncate text-sm text-muted md:max-w-80"
-                        title={effective(s(), !!props.agent)}
-                      >
-                        {middle(effective(s(), !!props.agent))}
-                      </span>
+                      <RowValue text={effective(s(), !!props.agent)} />
                       <Button
                         size="sm"
                         variant="secondary"
