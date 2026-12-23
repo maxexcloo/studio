@@ -46,6 +46,12 @@ func unserved(job store.Job, err error) bool {
 	return ok && response.Status == http.StatusNotFound && paced(job) && job.RadianceID == ""
 }
 
+// unloaded reports a run that ended because its model couldn't load, however often it was asked for.
+func unloaded(err error) bool {
+	held, ok := errors.AsType[HeldError](err)
+	return memoryWait(err) || ok && held.Failed
+}
+
 // errNoSwitch says no other model can take a job whose retries on its own are spent.
 var errNoSwitch = errors.New("no other model can take this job")
 
@@ -89,7 +95,7 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	// A model Radiance doesn't serve, or couldn't load however often the run asked while another
 	// could take the job, goes straight to that one: asking again would only have Radiance unload
 	// other models to fail the same load.
-	if job.RetryAttempts < maximum && (unserved(job, cause) || memoryWait(cause) && len(q.Nearest(q.ctx, job.Kind, job.Model)) > 0) {
+	if job.RetryAttempts < maximum && (unserved(job, cause) || unloaded(cause) && len(q.Nearest(q.ctx, job.Kind, job.Model)) > 0) {
 		job.RetryAttempts = maximum
 	}
 	if job.RetryAttempts == maximum {

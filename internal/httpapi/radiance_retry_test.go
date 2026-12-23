@@ -20,7 +20,7 @@ func TestRadianceBusyAndRestartsAreRetried(t *testing.T) {
 		switch {
 		case r.URL.Path == "/v1/images/generations" && images.Add(1) == 1:
 			w.Header().Set("Retry-After", "1")
-			http.Error(w, `{"error":{"message":"model 'image' could not be loaded","code":"insufficient_memory"}}`, http.StatusServiceUnavailable)
+			http.Error(w, `{"error":{"message":"model 'image' is loading and did not open within the load timeout; try again","code":"load_timeout"}}`, http.StatusServiceUnavailable)
 			return
 		case r.Method == "POST" && r.URL.Path == "/v1/videos":
 			videos.Add(1)

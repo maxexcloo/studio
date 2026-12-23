@@ -56,7 +56,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 				return false
 			}
 			// A check that finds no reason keeps what the reply last showed, such as Loading.
-			if why := reason(attempt); why != "" {
+			if why, _ := reason(attempt); why != "" {
 				s.wait(account, c.ID, named(why, name))
 			}
 			if time.Since(start) >= holdLimit {

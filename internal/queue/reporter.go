@@ -22,6 +22,8 @@ type Reporter struct {
 	// when checkHold last asked why.
 	heldSince time.Time
 	checked   time.Time
+	// failedLoads counts the times this hold found the model's last load failed, guarded by run.mu.
+	failedLoads int
 }
 
 // started moves a job that waits for Radiance to start it to running. The caller holds r.run.mu.
@@ -240,10 +242,22 @@ const (
 // WaitingForMemory is a request held while its model waits for room to load.
 const WaitingForMemory = "Waiting for Memory"
 
-// HeldError is a run Studio stopped once Radiance had held it HoldLimit for why.
-type HeldError struct{ Why string }
+// LoadFailLimit is how many times in one hold Studio may find the model's load failed before the
+// run fails with it: Radiance tries a failed load again every 15 seconds while a request waits,
+// unloading the other models each time, so the request is withdrawn rather than left to wait.
+const LoadFailLimit = 4
+
+// HeldError is a run Studio stopped once Radiance had held it HoldLimit for why, or, with Failed,
+// once the model's load had kept failing with why.
+type HeldError struct {
+	Why    string
+	Failed bool
+}
 
 func (e HeldError) Error() string {
+	if e.Failed {
+		return e.Why
+	}
 	return fmt.Sprintf("%s for %.0f minutes, so Studio stopped waiting", e.Why, HoldLimit.Minutes())
 }
 
@@ -270,13 +284,33 @@ func (r *Reporter) hold(why string) error {
 	if counts && time.Since(r.heldSince) > HoldLimit {
 		// The error names what held the run, without the load progress last seen.
 		what, _, _ := strings.Cut(why, " · ")
-		return HeldError{what}
+		return HeldError{Why: what}
+	}
+	return nil
+}
+
+// holdFor holds the run for why, as hold does, and counts a load found failed, returning
+// HeldError with failure once that has happened LoadFailLimit times since the hold began.
+func (r *Reporter) holdFor(why, failure string) error {
+	if err := r.hold(why); err != nil {
+		return err
+	}
+	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
+	switch {
+	case why == "":
+		r.failedLoads = 0
+	case failure != "":
+		r.failedLoads++
+	}
+	if r.failedLoads >= LoadFailLimit {
+		return HeldError{Why: failure, Failed: true}
 	}
 	return nil
 }
 
 // checkHold asks reason why Radiance holds the run at most every HoldPoll, then holds it for that.
-func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) string) error {
+func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) (string, string)) error {
 	if r.checked.IsZero() {
 		r.checked = time.Now()
 	}
@@ -284,12 +318,13 @@ func (r *Reporter) checkHold(ctx context.Context, reason func(context.Context) s
 		return nil
 	}
 	r.checked = time.Now()
-	return r.hold(reason(ctx))
+	return r.holdFor(reason(ctx))
 }
 
-// watchHold holds a streamed run for what reason says every HoldPoll while Radiance hasn't started
-// it, stopping the request with HeldError past HoldLimit; the returned func ends the watch.
-func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) string) func() {
+// watchHold holds a request for what reason says every HoldPoll while Radiance hasn't started it,
+// stopping the request with HeldError past HoldLimit or once its model's load keeps failing; the
+// returned func ends the watch. A streamed run's watch (queued) ends once its job starts.
+func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, reason func(context.Context) (string, string), queued bool) func() {
 	done := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(HoldPoll)
@@ -303,12 +338,12 @@ func (r *Reporter) watchHold(ctx context.Context, stop context.CancelCauseFunc, 
 			case <-ticker.C:
 			}
 			r.run.mu.Lock()
-			queued := r.run.job.Status == "queued"
+			started := r.run.job.Status != "queued"
 			r.run.mu.Unlock()
-			if !queued {
+			if queued && started {
 				return
 			}
-			if err := r.hold(reason(ctx)); err != nil {
+			if err := r.holdFor(reason(ctx)); err != nil {
 				stop(err)
 				return
 			}

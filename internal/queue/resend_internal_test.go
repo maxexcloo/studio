@@ -19,11 +19,10 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 		{&radiance.HTTPError{Status: 503}, 0, true, 5 * time.Second},
 		{&radiance.HTTPError{Status: 429, Code: "server_overloaded", RetryAfter: 7 * time.Second}, 0, true, 7 * time.Second},
 		{&radiance.HTTPError{Status: 503, Code: "load_timeout", RetryAfter: 3 * time.Second}, 0, true, 3 * time.Second},
-		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, 1, true, 2 * refusalDelay},
-		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, refusalTries, false, 0},
+		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, 0, false, 0},
 		{&radiance.HTTPError{Status: 503, Code: "load_failed", RetryAfter: time.Second}, 0, true, time.Second},
 		{refusal, 0, true, refusalDelay},
-		{refusal, 1, true, 2 * refusalDelay},
+		{refusal, 2, true, 4 * refusalDelay},
 		{refusal, refusalTries, false, 0},
 		{&radiance.HTTPError{Status: 500, Code: "unsupported", Message: "fixture cannot run here"}, 0, false, 0},
 		{&radiance.HTTPError{Status: 500, Code: "weights_unavailable", Message: "model 'h3' could not be loaded"}, 0, false, 0},
@@ -40,7 +39,7 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 func TestALoadThatFoundNoMemoryCountsAgainstItsModel(t *testing.T) {
 	for err, want := range map[error]bool{
 		&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}: true,
-		HeldError{WaitingForMemory}:                                   true,
+		HeldError{Why: WaitingForMemory}:                              true,
 		context.Canceled:                                              false,
 		&radiance.HTTPError{Status: 400, Message: "bad size"}:         false,
 	} {

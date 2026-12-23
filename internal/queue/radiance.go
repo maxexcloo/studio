@@ -94,33 +94,35 @@ func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]ra
 
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
 // member of its pool while none is resident, loading, waiting for room or failed to load; empty
-// while it only waits its turn.
-func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) string {
-	return func(ctx context.Context) string {
+// while it only waits its turn. failure is what the run fails with if the load keeps failing,
+// empty unless Radiance's last try to load the model failed.
+func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) (why, failure string) {
+	return func(ctx context.Context) (string, string) {
 		fleet, err := client.FleetLoad(ctx)
 		if err != nil {
-			return ""
+			return "", ""
 		}
 		cards, _ := cards(ctx, client)
 		rows := modelRows(fleet, cards, model)
 		if slices.ContainsFunc(rows, resident) {
-			return ""
+			return "", ""
 		}
 		for _, m := range rows {
 			switch m.State {
 			case "loading":
-				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress)
+				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress), ""
 			case "waiting":
-				return WaitingForMemory
+				return WaitingForMemory, ""
 			case "failed":
 				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
 				if m.ErrorCode == "unsupported" {
-					return WaitingForMemory
+					return WaitingForMemory, radiance.LoadRefusal
 				}
-				return cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+				failure := cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+				return failure, failure
 			}
 		}
-		return ""
+		return "", ""
 	}
 }
 
@@ -188,7 +190,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		reporter.Loading(loading)
 		_ = reporter.hold("Loading " + radiance.NameOfCard(ctx, reporter.queue.db, loading, cards[loading]))
 	})
-	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model))()
+	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), true)()
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -447,18 +449,22 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 // Radiance takes to load a model; past it the job fails with Radiance's last refusal.
 const refusalLimit = 15 * time.Minute
 
-// refusalDelay is the first wait after Radiance fails to load a model for memory, doubling with
-// each of refusalTries failures. Radiance tries the load over and over while a request waits for
-// it, unloading whatever else is open each time, so a few refusals are already many failed loads.
+// refusalDelay is the first wait after Radiance refuses to load a model, doubling with each of
+// refusalTries refusals.
 var refusalDelay = 20 * time.Second
 
-const refusalTries = 2
+const refusalTries = 5
 
 // resend reports how long to wait before sending a refused request again, given how many times
-// Radiance has failed to load the model for memory: while it loads the model, is busy or can't be
-// reached, after its Retry-After, or refusalTries times, each wait twice the last, while the load
-// finds no memory, as every try may unload a model that is working.
+// Radiance has refused to load the model: while it loads the model, is busy or can't be reached,
+// after its Retry-After, or refusalTries times, each wait twice the last, while it refuses the
+// load, as every try may unload a model that is working. A load that found no memory isn't asked
+// for again: Radiance has by then tried it over and over for as long as it lets a request wait,
+// unloading the other models each time.
 func resend(err error, refusals int) (time.Duration, bool) {
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && response.Code == "insufficient_memory" {
+		return 0, false
+	}
 	if memoryWait(err) {
 		return refusalDelay << refusals, refusals < refusalTries
 	}
@@ -484,13 +490,21 @@ func refused(reporter *Reporter, err error, refusals *int) {
 }
 
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
-func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Context) string, start func(context.Context) (radiance.Video, error)) func() (string, error) {
+// Radiance answers only once the model is open, so the submit is held for what reason says
+// meanwhile and withdrawn once it has been held too long or the load keeps failing.
+func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Context) (string, string), start func(context.Context) (radiance.Video, error)) func() (string, error) {
 	return func() (string, error) {
 		first := time.Now()
 		refusals := 0
 		for {
 			id, err := reporter.Submit(func(ctx context.Context) (string, error) {
+				ctx, stop := context.WithCancelCause(ctx)
+				defer stop(nil)
+				defer reporter.watchHold(ctx, stop, reason, false)()
 				video, err := start(ctx)
+				if held, ok := errors.AsType[HeldError](context.Cause(ctx)); ok {
+					return "", held
+				}
 				if err == nil && video.ID == "" {
 					err = errors.New("Radiance returned no video job ID")
 				}
@@ -517,7 +531,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 // followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
 // clip as record describes it.
 func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
-	reporter *Reporter, reason func(context.Context) string, record func(radiance.Video) (store.Media, error)) error {
+	reporter *Reporter, reason func(context.Context) (string, string), record func(radiance.Video) (store.Media, error)) error {
 	for {
 		video, err := client.Video(ctx, id)
 		var response *radiance.HTTPError
