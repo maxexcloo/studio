@@ -304,7 +304,9 @@ export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
   if (view.following) p.set("following", "1");
-  for (const key of NAMED) if (view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
+  // A model's, version's or tag's scope is of images and videos, so Models' address leaves it out.
+  for (const key of NAMED)
+    if (isMedia() && view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (view.tab !== "saved") {
     p.set("sort", sort());
     if (sort() !== NEWEST && !scoped()) p.set("period", period());

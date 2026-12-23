@@ -35,6 +35,7 @@ export function Select(props: {
       return out;
     }, []);
   const [open, setOpen] = createSignal(false);
+  const [trigger, setTrigger] = createSignal<HTMLElement>();
   const close = () => setOpen(false);
   useOverlay(open, close);
   // Picking the current option changes nothing, so it only closes the list.
@@ -94,7 +95,7 @@ export function Select(props: {
       )}
     >
       <KSelect.Label class="sr-only">{props.label}</KSelect.Label>
-      <KSelect.Trigger class={TRIGGER}>
+      <KSelect.Trigger ref={setTrigger} class={TRIGGER}>
         <KSelect.Value<Choice> class="min-w-0 flex-1 truncate text-start text-base text-current md:text-sm">
           {(s) => s.selectedOption()?.label}
         </KSelect.Value>
@@ -102,7 +103,10 @@ export function Select(props: {
           <Icon of={ChevronDown} />
         </KSelect.Icon>
       </KSelect.Trigger>
-      <KSelect.Portal>
+      {/* Inside a part that sets its own scheme, such as the dark viewer, the list takes it too. */}
+      <KSelect.Portal
+        mount={trigger()?.closest<HTMLElement>(":not(html)[data-theme]") ?? undefined}
+      >
         <KSelect.Content
           onCloseAutoFocus={closeFocus}
           class="popover z-(--layer-popover) flex min-w-(--kb-popper-anchor-width) flex-col overflow-y-auto overscroll-contain"

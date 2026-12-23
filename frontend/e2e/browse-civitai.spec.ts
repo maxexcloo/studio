@@ -104,6 +104,9 @@ test("A model's other version takes the viewer's place, and one without pictures
   const place = page.getByRole("status", { name: "Current Result" });
   await expect(place).toHaveText("1 / 1");
   await model.getByRole("button", { name: /^Version/ }).click();
+  // Beside the viewer the list opens inside it, so it is dark as the viewer is.
+  if (!isPhone(page))
+    await expect(page.locator('html [data-theme="dark"] [role="listbox"]')).toBeVisible();
   await page.getByRole("option", { name: /^v0\.9/ }).click();
   await expect(place).toHaveText("1 / 2");
   await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v0.9");
