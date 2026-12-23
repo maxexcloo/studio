@@ -63,29 +63,11 @@ export const StackCount = (props: { item: StoreMedia }) => (
 );
 
 /**
- * A run's or chat's takes under a mouse moved along its tile's lower edge, oldest at the left. They
- * are the stack's own list, read once the pointer first skims, so dealing it out finds them loaded.
+ * Where a mouse moved along a stacked tile's lower edge sits across it, from 0 at the left; undefined
+ * anywhere else.
  */
 export function useSkim(item: () => StoreMedia) {
   const [at, setAt] = createSignal<number>();
-  const takes = useInfiniteQuery(
-    () => ({
-      ...queries.media({
-        kind: item().kind,
-        sort: "newest",
-        ...(ofChats(item())
-          ? { origin: ["chat"], "origin-ref": item().originRef }
-          : { set: String(item().setId) }),
-      }),
-      enabled: at() !== undefined && !comparisonOf(item()),
-    }),
-    () => queryClient,
-  );
-  const shown = () => {
-    const list = takes.isSuccess ? (takes.data.pages[0]?.items ?? []) : [];
-    const f = at();
-    return f === undefined ? undefined : list[list.length - 1 - Math.floor(f * list.length)];
-  };
   const move = (e: PointerEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const low = e.pointerType === "mouse" && e.clientY > r.bottom - r.height / 3;
@@ -93,18 +75,41 @@ export function useSkim(item: () => StoreMedia) {
     const on = low && stacked(item()) && !(e.target as HTMLElement).closest("button");
     setAt(on ? Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width)) : undefined);
   };
-  return { move, leave: () => setAt(undefined), shown };
+  return { at, move, leave: () => setAt(undefined) };
 }
 
-export const Skim = (props: { shown?: StoreMedia }) => (
-  <Show when={props.shown}>
-    {(m) => (
-      <img
-        src={thumbUrl(m())}
-        alt=""
-        draggable="false"
-        class="absolute inset-0 size-full object-cover select-none"
-      />
-    )}
-  </Show>
-);
+/**
+ * The take of a run or chat under the pointer, oldest at the left. They are the stack's own list,
+ * read once the pointer first skims, so dealing it out finds them loaded.
+ */
+export function Skim(props: { item: StoreMedia; at: number }) {
+  const takes = useInfiniteQuery(
+    () => ({
+      ...queries.media({
+        kind: props.item.kind,
+        sort: "newest",
+        ...(ofChats(props.item)
+          ? { origin: ["chat"], "origin-ref": props.item.originRef }
+          : { set: String(props.item.setId) }),
+      }),
+      enabled: !comparisonOf(props.item),
+    }),
+    () => queryClient,
+  );
+  const shown = () => {
+    const list = takes.isSuccess ? (takes.data.pages[0]?.items ?? []) : [];
+    return list[list.length - 1 - Math.floor(props.at * list.length)];
+  };
+  return (
+    <Show when={shown()}>
+      {(m) => (
+        <img
+          src={thumbUrl(m())}
+          alt=""
+          draggable="false"
+          class="absolute inset-0 size-full object-cover select-none"
+        />
+      )}
+    </Show>
+  );
+}
