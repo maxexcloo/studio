@@ -254,6 +254,36 @@ jobs:
           name: browser-${{ strategy.job-index }}
           path: frontend/test-results/
 
+  # Screenshots of every screen for review by eye, on main only and outside Verified.
+  tour:
+    name: Tour
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v6
+        with:
+          key: browser-${{ github.sha }}
+          path: |
+            ~/.cache/go-build
+            ~/.npm
+            ~/go/pkg/mod
+          restore-keys: browser-
+      - name: Set Up Project Tools
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          project-tools: true
+      - run: mise run setup
+      - run: mise run tour
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: tour
+          path: .studio-ci/tour/
+
   verified:
     name: Verified
     needs: [browser, changes, check, image, race]

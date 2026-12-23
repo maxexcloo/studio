@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 // Phones are touch screens: a touch-capable context reports a coarse pointer, which Studio treats
 // as a touch screen (touch targets, no tooltips).
-const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+export const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 // Device- and engine-independent cases run on desktop alone.
 const shared = /(?:^|\s)@shared(?:$|\s)/;
 
@@ -13,6 +13,8 @@ export default defineConfig({
   reporter: process.env.CI ? "github" : "list",
   retries: process.env.CI ? 1 : 0,
   testDir: "./e2e",
+  // The screen tour has its own configuration (`mise run tour`).
+  testIgnore: /tour\.(setup|spec)\.ts$/,
   projects: [
     { name: "desktop", use: { viewport: { width: 1440, height: 1000 } } },
     { name: "phone", grepInvert: shared, use: phone },
