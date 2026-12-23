@@ -80,6 +80,7 @@ export function AttachChip(props: {
         <Show when={props.images} fallback={<div class="grid w-24">{upload()}</div>}>
           <div class="flex flex-col gap-3 md:min-h-0 md:flex-1">
             <PickerBar
+              noun="Files"
               q={typed()}
               onSearch={setQ}
               filters={filters()}

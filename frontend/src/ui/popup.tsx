@@ -20,7 +20,11 @@ type PopupProps = {
   actions?: JSX.Element;
   /** As a phone's sheet, full height from the start, and as a popover at least `--picker-min-height`, so content arriving doesn't resize it. */
   tall?: boolean;
-  /** As a popover, a fixed height for content that fills it and scrolls in parts of its own. */
+  /**
+   * As a popover, a fixed height for content that fills it and scrolls in parts of its own. Too wide
+   * for its trigger, it opens from the `data-popup-anchor` around it instead, as the composer's does
+   * above the composer and within its edges.
+   */
   fill?: boolean;
   /** The trigger already names it, so the anchored popover shows no title (phones' sheets keep theirs). */
   untitled?: boolean;
@@ -66,6 +70,9 @@ export function Popup(props: PopupProps) {
         onOpenChange={setOpen}
         placement={props.placement ?? "top-start"}
         gutter={8}
+        anchorRef={() =>
+          (props.fill && trigger?.closest<HTMLElement>("[data-popup-anchor]")) || undefined
+        }
       >
         <Popover.Trigger
           as={(p: { ref?: unknown }) =>

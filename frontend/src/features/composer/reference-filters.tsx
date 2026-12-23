@@ -57,6 +57,8 @@ export const typeOf = (f: PickerFilter, types: typeof PICTURE_TYPES) =>
  * videos where `types`, and rating. Upload shows on uploads alone.
  */
 export function PickerBar(props: {
+  /** What the search finds, as `Search References`. */
+  noun: string;
   q: string;
   onSearch: (q: string) => void;
   filters: PickerFilter;
@@ -109,7 +111,7 @@ export function PickerBar(props: {
     <div class="flex shrink-0 items-center gap-1 select-none">
       <SearchField
         class="min-w-0 flex-1"
-        label="Search"
+        label={`Search ${props.noun}`}
         value={props.q}
         onChange={props.onSearch}
       />

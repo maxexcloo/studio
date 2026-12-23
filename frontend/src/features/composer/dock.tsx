@@ -256,6 +256,7 @@ export function Dock() {
       >
         <form
           aria-label="Composer"
+          data-popup-anchor
           onPointerEnter={preloadPanel}
           onPointerDown={preloadPanel}
           onSubmit={(e) => e.preventDefault()}

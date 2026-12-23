@@ -25,7 +25,7 @@ test("The reference picker keeps its search, sort and filters on one line @share
   await open(page, "/create");
   await page.getByRole("button", { name: "References", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "References", exact: true });
-  const search = picker.getByRole("textbox", { name: "Search", exact: true });
+  const search = picker.getByRole("textbox", { name: "Search References", exact: true });
   const sort = picker.getByRole("button", { name: "Sort", exact: true });
   const filters = picker.getByRole("button", { name: "Filters", exact: true });
   // Upload shows on Uploads alone.
@@ -37,6 +37,14 @@ test("The reference picker keeps its search, sort and filters on one line @share
   };
   expect(Math.abs((await middle(search)) - (await middle(sort)))).toBeLessThan(2);
   expect(Math.abs((await middle(search)) - (await middle(filters)))).toBeLessThan(2);
+  // On desktop it opens above the composer and within its edges, covering none of it.
+  if (!isPhone(page)) {
+    const over = (await picker.boundingBox())!,
+      form = (await page.getByRole("form", { name: "Composer", exact: true }).boundingBox())!;
+    expect(over.y + over.height).toBeLessThanOrEqual(form.y);
+    expect(over.x).toBeGreaterThanOrEqual(form.x - 1);
+    expect(over.x + over.width).toBeLessThanOrEqual(form.x + form.width + 1);
+  }
   // The Filters panel opens over the picker, which stays open beneath it.
   await filters.click();
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });
