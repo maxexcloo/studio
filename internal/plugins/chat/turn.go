@@ -894,6 +894,19 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 							slog.Warn("Chat could not write out prompts that refer back", "conversation", c.ID, "error", err)
 						}
 					}
+					// A run the model left unnamed gets its title and notes from the request.
+					var request string
+					for _, m := range slices.Backward(records[:prior]) {
+						if m.Role == "user" && m.Content != "" {
+							request = m.Content
+							break
+						}
+					}
+					if named, err := s.nameRun(ctx, a, c.Model, request, args); err == nil {
+						args = named
+					} else {
+						slog.Warn("Chat could not name a run", "conversation", c.ID, "error", err)
+					}
 				}
 				// The reply is saved with its calls.
 				if result, err = s.callTool(ctx, a, c, name, tool, args); err != nil {

@@ -111,7 +111,7 @@ func TestChatSaysGenerationIsQueued(t *testing.T) {
 		requests <- asked{system: messages[0].Content, last: messages[len(messages)-1]}
 		if len(requests) == 1 {
 			call := radiance.ChatCall{ID: "call", Type: "function"}
-			call.Function.Name, call.Function.Arguments = "generate", `{"prompts":["A heron at dawn"]}`
+			call.Function.Name, call.Function.Arguments = "generate", `{"prompts":["A heron at dawn"],"title":"Heron at Dawn","notes":"A heron, as asked."}`
 			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{call}}, nil
 		}
 		return radiance.ChatMessage{Role: "assistant", Content: "I queued one picture of a heron."}, nil
