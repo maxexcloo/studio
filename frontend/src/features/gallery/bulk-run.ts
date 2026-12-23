@@ -38,10 +38,10 @@ export function useBulkRun(kind: () => Kind) {
       const stale = !!params && (params.has("verdict") || params.has("review"));
       const keeps = (action === "star" || action === "neutral") && !stale;
       if (!keeps) setSelection(kind(), failed);
-      if (action === "star") undoable(`${count(list.length, "Item")} Liked`, back);
+      if (action === "star") undoable(`${count(list.length, "item")} liked`, back);
       // A selection's verdicts can't be put back one by one, so its Dislike keeps Undo.
-      if (action === "hide") undoable(`${count(list.length, "Item")} Disliked`, back);
-      if (action === "neutral") undoable(`${count(list.length, "Item")} Unrated`, back);
+      if (action === "hide") undoable(`${count(list.length, "item")} disliked`, back);
+      if (action === "neutral") undoable(`${count(list.length, "item")} unrated`, back);
       if (!failed.length && !keeps) setSelecting(kind(), false);
     }, noop);
   };
