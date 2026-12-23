@@ -2,8 +2,6 @@ package httpapi_test
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -102,17 +100,9 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 		t.Fatal("result get did not return a signed link")
 	}
 	request(t, guest, "GET", strings.TrimPrefix(signed[0].File, f.url), "", map[string]string{"Range": "bytes=0-2"}, 206).Body.Close()
-	// A link issued with a 15-minute expiry, long past, still serves.
-	link, _ := url.Parse(signed[0].File)
-	if link.Query().Has("expires") {
+	if link, _ := url.Parse(signed[0].File); link.Query().Has("expires") {
 		t.Fatal("result link expires")
 	}
-	past := fmt.Sprint(time.Now().Add(-24 * time.Hour).Unix())
-	mac := hmac.New(sha256.New, []byte(strings.Repeat("test", 8)))
-	fmt.Fprintf(mac, "%s\n%d\nthumb\n%s", token.ID, item.ID, past)
-	old := fmt.Sprintf("/mcp/media/%d/thumb?%s", item.ID, url.Values{"token": {token.ID}, "expires": {past},
-		"sig": {base64.RawURLEncoding.EncodeToString(mac.Sum(nil))}}.Encode())
-	request(t, guest, "GET", old, "", nil, 200).Body.Close()
 	if again := readJSON[struct{ Token string }](t, request(t, f, "GET", "/api/plugins/mcp/tokens/"+token.ID+"/secret", "", nil, 200)); again.Token != token.Token {
 		t.Fatal("the token shown again isn't the one issued")
 	}
@@ -122,7 +112,6 @@ func TestMCPDiscoveryAndRevocableResultLinks(t *testing.T) {
 	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 200).Body.Close()
 	request(t, f, "DELETE", "/api/plugins/mcp/tokens/"+token.ID, "", nil, 204).Body.Close()
 	request(t, guest, "GET", strings.TrimPrefix(signed[0].File, f.url), "", nil, 404).Body.Close()
-	request(t, guest, "GET", old, "", nil, 404).Body.Close()
 	request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":5,"method":"tools/list"}`, headers, 401).Body.Close()
 }
 

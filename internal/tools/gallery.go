@@ -70,7 +70,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
-			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame or edit a video."},
+			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame or edit a video. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -274,6 +274,13 @@ func brief(m store.Media) map[string]any {
 	return item
 }
 
+// changed is an item in brief with the field an action set, where brief leaves it out.
+func changed(m store.Media, field string, value any) map[string]any {
+	item := brief(m)
+	item["media"].(map[string]any)[field] = value
+	return item
+}
+
 type galleryArgs struct {
 	Action string   `json:"action"`
 	IDs    []int64  `json:"ids"`
@@ -410,14 +417,17 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		if err == nil {
 			s.PublishCore(a.ID, "media.verdict", item)
 		}
-		return plugin.MediaLinks(item), err
+		return brief(item), err
 	}
 	mark := func(marks store.MediaMarks) (any, error) {
 		item, err := s.Store.MarkMedia(ctx, a.ID, id, marks)
 		if err == nil {
 			s.PublishCore(a.ID, "media.marked", item)
 		}
-		return plugin.MediaLinks(item), err
+		if marks.Review != nil {
+			return changed(item, "review", item.Review), err
+		}
+		return changed(item, "viewedAt", item.ViewedAt), err
 	}
 	yes := true
 	switch args.Action {
@@ -435,7 +445,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		if err == nil {
 			s.PublishCore(a.ID, "media.marked", item)
 		}
-		return plugin.MediaLinks(item), err
+		return changed(item, "issue", item.Issue), err
 	case "viewed":
 		return mark(store.MediaMarks{Viewed: &yes})
 	case "review":
@@ -451,7 +461,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		if err == nil {
 			s.PublishCore(a.ID, "media.updated", item)
 		}
-		return plugin.MediaLinks(item), err
+		return changed(item, "notes", item.Notes), err
 	case "save_frame", "video_edit":
 		item, err := s.Store.Media(ctx, a.ID, id)
 		if err != nil {

@@ -190,9 +190,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("review did not return the image: %+v", reply)
 	}
 
-	var acted []struct{ Media store.Media }
+	// An action answers in brief with what it changed, not the whole item.
+	var acted []struct{ Media map[string]any }
 	ok("gallery", fmt.Sprintf(`{"action":"report","ids":[%d],"issue":"Text: garbled"}`, uploaded.Media.ID), &acted)
-	if len(acted) != 1 || acted[0].Media.Issue == "" || acted[0].Media.Review != "reviewed" {
+	if len(acted) != 1 || acted[0].Media["issue"] != "Text: garbled" || acted[0].Media["mime"] != nil {
 		t.Fatalf("gallery report: %+v", acted)
 	}
 	var found struct{ Items []struct{ Media store.Media } }
