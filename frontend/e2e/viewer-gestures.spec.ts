@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
-import { closeViewer, searchFor, tile } from "./helpers";
+import { closeViewer, searchFor, tile, viewerReady } from "./helpers";
 
 test("A double tap zooms in at the point and a second one back out to fit", async ({
   page,
@@ -89,4 +89,40 @@ test("The app behind the viewer is inert once it has opened, until it has closed
   await expect(shell).toHaveAttribute("inert");
   await closeViewer(page);
   await expect(shell).not.toHaveAttribute("inert");
+});
+
+test("A video's bar scrubs with the time over its thumb, and lands where it is let go", async ({
+  page,
+  request,
+}) => {
+  const [clip] = (
+    await generate(request, { prompt: unique("A clip to scrub") }, "done", {
+      kind: "video",
+      model: "fixture-video",
+    })
+  ).results;
+  await open(page, `/videos/${clip}`);
+  await viewerReady(page);
+  const bar = page.getByRole("slider", { name: "Position", exact: true });
+  const video = page.locator(".pswp__item:not([aria-hidden='true']) video");
+  const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused);
+  await expect.poll(paused).toBe(false);
+  await expect(bar).toHaveAttribute("aria-valuemax", "1");
+  const box = (await bar.boundingBox())!;
+  const y = box.y + box.height - 4;
+  await page.mouse.move(box.x + box.width * 0.2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, y, { steps: 4 });
+  // It waits while scrubbed, and says where the thumb is.
+  await expect(bar.getByText("0:00 / 0:01", { exact: true })).toBeVisible();
+  expect(await paused()).toBe(true);
+  await expect(bar).toHaveAttribute("aria-valuenow", "0.5");
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeCloseTo(0.5, 1);
+  await page.mouse.up();
+  await expect(bar.getByText("0:00 / 0:01", { exact: true })).toBeHidden();
+  await expect.poll(paused).toBe(false);
+  // The viewer stayed on its item: the drag was the bar's alone.
+  await expect(page).toHaveURL(new RegExp(`/videos/${clip}$`));
 });
