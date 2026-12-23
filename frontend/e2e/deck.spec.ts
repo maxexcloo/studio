@@ -292,7 +292,7 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
   expect(undone).toEqual([`${9000 + second}`, `${9000 + first}`]);
 });
 
-test("Dream's Discards keep a discarded result @shared", async ({ page, request }) => {
+test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const prompt = unique("A discarded reed");
   const { results } = await generate(request, { prompt, count: 1 });
   await page.route("**/api/plugins/dream/past?*", (route) =>
@@ -322,7 +322,11 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Discards", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/discards$/);
-  const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
+  // A phone's layer is named by the section its title picks.
+  const sheet = page.getByRole("dialog", {
+    name: isPhone(page) ? "Discards" : "Settings",
+    exact: true,
+  });
   await expect(sheet.getByRole("radiogroup", { name: "Kind", exact: true })).toHaveText(
     "AllImagesVideos",
   );
