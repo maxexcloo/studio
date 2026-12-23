@@ -104,7 +104,7 @@ export function Layer(props: LayerProps) {
         />
         <div
           ref={frame}
-          class="layer pointer-events-none fixed inset-0 z-(--layer-overlay) flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-10"
+          class="layer pointer-events-none fixed inset-0 z-(--layer-overlay) flex h-(--visual-viewport-height) md:items-center md:justify-center md:p-4 lg:p-10"
         >
           <Dialog.Content
             aria-label={props.label}

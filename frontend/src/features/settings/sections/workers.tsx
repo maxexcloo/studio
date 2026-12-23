@@ -133,7 +133,7 @@ export default function Workers() {
                   s().running && `${s().running} running`,
                   s().queued && `${s().queued} waiting`,
                   s().failed && `${s().failed} failed`,
-                  s().models && `${s().resident} of ${s().models} models loaded`,
+                  s().models && `${s().resident} of ${count(s().models, "model")} loaded`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}

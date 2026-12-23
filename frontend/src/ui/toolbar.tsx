@@ -104,7 +104,7 @@ export function Toolbar(
   const field = (onQ: (q: string) => void, phone: boolean) => (
     <SearchField
       ref={(el) => (input = el)}
-      class={phone ? "min-w-0 flex-1 animate-view-enter" : "mr-1 w-72 min-w-0"}
+      class={phone ? "min-w-0 flex-1 animate-view-enter" : "mr-1 w-72 min-w-32"}
       label={`Search ${props.noun}`}
       autofocus={phone}
       disabled={props.searchDisabled}
@@ -157,7 +157,8 @@ export function Toolbar(
           <div
             class={[
               "flex items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
-              desktop() ? "min-w-0" : "shrink-0",
+              // Search gives way before what follows it, such as active filters.
+              desktop() ? "min-w-0 shrink-[4]" : "shrink-0",
             ]}
           >
             <Show when={props.onQ}>

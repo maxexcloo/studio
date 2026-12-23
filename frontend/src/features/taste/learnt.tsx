@@ -7,7 +7,6 @@ import { likeRateMinimum } from "../../data/plugins/dream/queries";
 import { sortedBy } from "../../lib/sort";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
@@ -76,7 +75,7 @@ export function Learnt(props: {
       hint={props.hint}
       empty={!props.traits.length && !action() && "Nothing Yet"}
     >
-      <Preview items={props.traits} fallback={<Empty>Nothing Yet</Empty>} action={action()}>
+      <Preview items={props.traits} empty="Nothing Yet" action={action()}>
         {(t) => (
           <Row label={t.modelName ?? name(t.kind, t.name)} hint={KIND[t.kind]}>
             <RefMenu

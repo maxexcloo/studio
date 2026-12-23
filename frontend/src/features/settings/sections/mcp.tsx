@@ -15,7 +15,6 @@ import { useDeployment } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { CopyButton } from "../../../ui/copy-button";
-import { Empty } from "../../../ui/empty";
 import { Group, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
@@ -53,7 +52,7 @@ export default function Mcp() {
       <Group title="Tokens">
         <Preview
           items={sortedBy(tokens.data, (t) => t.label)}
-          fallback={<Empty>No Tokens</Empty>}
+          empty="No Tokens"
           action={
             <Button
               size="sm"

@@ -226,6 +226,7 @@ export function Templates() {
                       "Uncensored",
                   ]}
                   meta={meta(e(), g().title)}
+                  wrapMeta
                   onOpen={() => openEditor({ entry: e() })}
                   trailing={
                     <Show when={isAdmin(me)}>

@@ -160,7 +160,8 @@ export default function Usage() {
               ["Results", number(r.outputs)],
               ["Liked", r.starred ? `${Math.round((r.starred / r.marked) * 100)}%` : undefined],
               ["Failed", number(r.failed)],
-              ["GPU Time", r.ms ? long(r.ms) : undefined],
+              // Under half a second rounds to nothing.
+              ["GPU Time", r.ms >= 500 ? long(r.ms) : undefined],
             ],
           }))}
         />

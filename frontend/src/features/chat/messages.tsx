@@ -40,7 +40,7 @@ import { Queued } from "./queued";
 import { toolOutcome } from "./tools";
 
 /** What an empty chat says, a new one or one with nothing said yet. */
-export const NEW_CHAT = "New Chat";
+export const NEW_CHAT = "No Messages";
 
 // Rows a chat mounts as it opens, then small batches as the reader nears the top so scrolling up
 // avoids one-by-one synchronous layout loops.

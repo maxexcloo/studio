@@ -309,7 +309,8 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           {...p}
           variant="ghost"
           menu
-          class="-ml-1 min-w-0 gap-1.5 px-2! text-base font-medium md:text-sm"
+          // Beside a desktop's search, which gives way first, the name shows whole.
+          class="-ml-1 min-w-0 gap-1.5 px-2! text-base font-medium md:shrink-0 md:text-sm"
         >
           <span class="truncate">{label()}</span>
           <Show when={total() !== undefined}>

@@ -29,14 +29,13 @@ export function DefaultRows(props: {
   account?: boolean;
 }) {
   const studio = useStudioDefaults();
-  // 0 is unset, shown with what it comes to: an account follows Studio's value, and Studio's own
-  // falls back to `studioUnset`.
+  // 0 is unset, shown with what it comes to: an account's is `Default` where Studio sets a value,
+  // and otherwise `Automatic`, as Studio's own and the model rows are.
   const unsetNumber = (
     studioValue: number | undefined,
     name: (n: number) => string,
-    studioUnset: string,
     studioLabel: string,
-  ) => (props.account ? `Default · ${studioValue ? name(studioValue) : studioUnset}` : studioLabel);
+  ) => (props.account && studioValue ? `Default · ${name(studioValue)}` : studioLabel);
   return (
     <>
       <Row label="Image Count" hint="Images a run makes unless the composer sets a count." stack>
@@ -45,9 +44,7 @@ export function DefaultRows(props: {
           value={String(props.value.imageCount ?? 0)}
           options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
             value: String(n),
-            label: n
-              ? String(n)
-              : unsetNumber(studio.data?.imageCount, String, "1", "Automatic · 1"),
+            label: n ? String(n) : unsetNumber(studio.data?.imageCount, String, "Automatic · 1"),
           }))}
           onChange={(v) => props.onChange({ imageCount: Number(v) })}
         />
@@ -64,12 +61,7 @@ export function DefaultRows(props: {
             value: String(n),
             label: n
               ? seconds(n)
-              : unsetNumber(
-                  studio.data?.videoSeconds,
-                  seconds,
-                  "Model's Own",
-                  "Automatic · Model's Own",
-                ),
+              : unsetNumber(studio.data?.videoSeconds, seconds, "Automatic · Model's Own"),
           }))}
           onChange={(v) => props.onChange({ videoSeconds: Number(v) })}
         />

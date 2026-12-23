@@ -55,16 +55,22 @@ export function ActionButton(props: ButtonProps & { label: string; on?: boolean;
 
 /**
  * A create action (Animate, Edit, Recreate, Upscale): its name on desktop, with a small arrow where
- * a press opens a menu, and its icon alone on phones. `iconed` keeps the icon before the name, as
- * Browse's viewer does.
+ * a press opens a menu, and its icon alone on phones, or with `compact` where a bar has no room
+ * for names. `iconed` keeps the icon before the name, as Browse's viewer does.
  */
 export function NamedAction(
-  props: ButtonProps & { label: string; icon: JSX.Element; menu?: boolean; iconed?: boolean },
+  props: ButtonProps & {
+    label: string;
+    icon: JSX.Element;
+    menu?: boolean;
+    iconed?: boolean;
+    compact?: boolean;
+  },
 ) {
-  const rest = omit(props, "label", "icon", "menu", "iconed", "class", "children");
+  const rest = omit(props, "label", "icon", "menu", "iconed", "compact", "class", "children");
   return (
     <Show
-      when={desktop()}
+      when={desktop() && !props.compact}
       fallback={
         <ActionButton {...rest} label={props.label} class={props.class}>
           {props.icon}

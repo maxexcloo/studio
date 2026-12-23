@@ -179,8 +179,7 @@
 #     url: https://cloud-gateway.example.org
 #     # Environment variable holding the gateway API key.
 #     api-key-env: STUDIO_CLOUD_API_KEY
-#     # Daily cloud generation limit per account for Chat, MCP and Dream (direct composer/item runs
-#     # are uncounted). (app)
+#     # Daily cloud runs per account from Chat, MCP and Dream. (app)
 #     daily-limit: 10
 #     # Allowed hosts for downloading cloud-generated media. (app)
 #     media-hosts: [media.example.org]
@@ -240,11 +239,9 @@
 #     video-daily-limit: 4
 #     # Turns Dream on or off for every account; unset leaves each account's choice. (app)
 #     override: off
-#     # The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never
-#     # pauses. (app)
+#     # The highest unseen count anyone can pause Dream at; 0 never pauses. (app)
 #     unseen-limit: 1000
-#     # Minutes the queue is idle before Dream makes anything or changes the Radiance image model
-#     # loaded for other work. (app)
+#     # Idle minutes before Dream starts or changes the loaded model. (app)
 #     idle-minutes: 5
 #     # Draws a model less often once Dream's own checks of its images keep marking them poorly;
 #     # Administration's Quality shows the marks either way. (app)

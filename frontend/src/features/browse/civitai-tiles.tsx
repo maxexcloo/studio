@@ -252,6 +252,7 @@ export const Sample = (props: { thumbnail?: string; url?: string; still: boolean
         loading="lazy"
         decoding="async"
         draggable={false}
+        onError={(e) => (e.currentTarget.hidden = true)}
         class="absolute inset-0 size-full object-contain"
       />
     </Show>

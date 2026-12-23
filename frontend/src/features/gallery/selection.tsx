@@ -11,7 +11,7 @@ import {
 import { For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { desktop } from "../../lib/viewport";
+import { desktop, wide } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
@@ -128,8 +128,10 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const g = groups();
     return selection(props.kind).size ? keys.flatMap((k) => group(g[k])) : [];
   };
-  // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last.
-  const overflow = (): MenuItem[] => sections(["create", "record", "share", "delete"]);
+  // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last. A portrait
+  // tablet names the create actions too, so the bar stays one row.
+  const overflow = (): MenuItem[] =>
+    sections(desktop() ? ["record", "share", "delete"] : ["create", "record", "share", "delete"]);
   // Right-click while selecting offers everything the bar does.
   setSelectionMenu(() => () => [
     { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
@@ -160,7 +162,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           <Icon of={DISLIKE} class={all("hide") ? "fill-danger text-danger" : undefined} />
         </ActionButton>
         <Show
-          when={desktop()}
+          when={wide()}
           fallback={
             <Menu
               label="More"

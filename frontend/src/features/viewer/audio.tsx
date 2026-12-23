@@ -45,7 +45,12 @@ export function AudioPanel(props: {
             when={ready(wave)?.cover}
             fallback={<Icon of={Music} class="size-1/3! text-on-media/80" />}
           >
-            <img src={thumbUrl(props.item)} alt="" class="size-full object-cover" />
+            <img
+              src={thumbUrl(props.item)}
+              alt=""
+              onError={(e) => (e.currentTarget.hidden = true)}
+              class="size-full object-cover"
+            />
           </Show>
         </div>
         <Show when={rows().length > 0}>

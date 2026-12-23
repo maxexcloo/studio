@@ -188,6 +188,7 @@ export function CardFace(props: FaceProps) {
 export const Still = (props: { media: StoreMedia; fill?: boolean }) => (
   <img
     onLoad={(e) => void e.currentTarget.decode().catch(() => {})}
+    onError={(e) => (e.currentTarget.hidden = true)}
     src={props.media.kind === "image" ? displayUrl(props.media) : posterUrl(props.media)}
     alt={props.media.title}
     draggable="false"

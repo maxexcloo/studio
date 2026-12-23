@@ -6,7 +6,6 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { useRemoveNote, useSaveNote } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
-import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
@@ -44,7 +43,7 @@ export function Notes(props: { notes: TasteNote[] }) {
     <Group title="Notes" hint={hint()}>
       <Preview
         items={props.notes}
-        fallback={<Empty>No Notes</Empty>}
+        empty="No Notes"
         action={
           <Button size="sm" variant="secondary" onClick={() => write()}>
             New Note

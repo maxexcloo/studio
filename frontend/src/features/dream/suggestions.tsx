@@ -99,20 +99,23 @@ export function Suggestions() {
           />
         }
         filters={
-          <Show when={suggested().length > 1 || only()}>
-            <FilterPopup active={+!!only()} onReset={() => narrow("")}>
-              <FilterFacets
-                facets={[
-                  {
-                    title: "Project",
-                    value: only() ? String(only()!.id) : "",
-                    options: suggested(),
-                    onChange: narrow,
-                  },
-                ]}
-              />
-            </FilterPopup>
-          </Show>
+          <FilterPopup
+            active={+!!only()}
+            onReset={() => narrow("")}
+            // Greyed with nothing to filter by, as the gallery's.
+            disabled={suggested().length < 2 && !only()}
+          >
+            <FilterFacets
+              facets={[
+                {
+                  title: "Project",
+                  value: only() ? String(only()!.id) : "",
+                  options: suggested(),
+                  onChange: narrow,
+                },
+              ]}
+            />
+          </FilterPopup>
         }
         primary={
           <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>

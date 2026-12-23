@@ -104,7 +104,9 @@ export function Popup(props: PopupProps) {
             <div
               ref={[hold, fluidBox]}
               class={[
-                "flex max-w-[calc(100vw-1rem)] flex-col overflow-clip rounded-[inherit]",
+                "flex flex-col overflow-clip rounded-[inherit]",
+                // Over the composer it is never wider than it.
+                props.fill ? "max-w-(--kb-popper-anchor-width)" : "max-w-[calc(100vw-1rem)]",
                 props.class ?? "w-80",
                 { "min-h-(--held)": props.tall },
                 props.fill
