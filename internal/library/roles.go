@@ -169,12 +169,12 @@ func (k LoRAs) Of(name string) LoRA {
 	return LoRA{Role: role, OnOff: role == RoleEnhancer, names: []string{name}}
 }
 
-// Name is what the Library calls the LoRA: its record's name, else its ID read as words.
-func (l LoRA) Name() string {
-	if len(l.names) == 2 && l.names[1] != "" {
+// Name is what the Library calls a LoRA: its record's name, else its ID read as words.
+func (k LoRAs) Name(id string) string {
+	if l := k[id]; len(l.names) == 2 && l.names[1] != "" {
 		return l.names[1]
 	}
-	return radiance.ModelName(l.names[0])
+	return radiance.ModelName(id)
 }
 
 // Range is the strengths the LoRA takes: its record's, else -2 to 2.
