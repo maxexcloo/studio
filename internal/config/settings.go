@@ -30,6 +30,9 @@ type Setting struct {
 	Max     *int   `json:"max,omitempty"`
 	App     bool   `json:"-"`
 	Example string `json:"-"`
+	// Unset is what stands in while the setting has no value: the keys of the settings it takes
+	// after, the first with a value winning, else the words that say it.
+	Unset string `json:"-"`
 }
 
 // PluginType describes a compiled-in plugin: its settings type (a struct pointer, or nil for none)
@@ -106,7 +109,7 @@ func leaves(prefix string, t reflect.Type) []Setting {
 		if s.App && !slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind) {
 			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
 		}
-		s.Options, s.Needs = f.Tag.Get("options"), f.Tag.Get("needs")
+		s.Options, s.Needs, s.Unset = f.Tag.Get("options"), f.Tag.Get("needs"), f.Tag.Get("unset")
 		s.Min, s.Max = bound(s.Key, f.Tag, "min"), bound(s.Key, f.Tag, "max")
 		if (s.Options != "" && s.Kind != "text" && s.Kind != "list") || ((s.Min != nil || s.Max != nil) && s.Kind != "number") {
 			panic("config: " + s.Key + "'s options or bounds don't fit a " + s.Kind)

@@ -15,13 +15,12 @@ import {
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { askText, taken } from "../../ui/dialogs";
+import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { toast } from "../../ui/toast";
 import { Choice, rows } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, reactions, setView, view } from "./civitai-options";
@@ -41,53 +40,74 @@ export function SavedSearches(props: {
   const all = () => ready(pages) ?? [];
   const current = () => all().find((p) => p.path === props.listing()?.path);
   type Page = { id: string; name: string; path: string };
-  const rename = (page: Page) =>
+  const name = (page: Page, saved: boolean) =>
     askText({
-      title: "Rename Search",
+      title: saved ? "Rename Search" : "Save Search",
       label: "Name",
-      action: "Rename",
+      action: saved ? "Rename" : "Save",
       initial: page.name,
-      refuse: taken(all(), page.name),
+      refuse: taken(all(), saved ? page.name : undefined),
       run: (name) => void save.mutate({ ...page, name }).catch(() => {}),
     });
-  const add = () => {
-    const page = { id: crypto.randomUUID(), ...props.listing()! };
-    void save
-      .mutate(page)
-      .then(() =>
-        toast.success(`Saved ${page.name}`, {
-          action: { label: "Rename", onClick: () => rename(page) },
-        }),
-      )
-      .catch(() => {});
-  };
+  // As the gallery's Saved Views: each one to open, then renaming and saving, then Delete on its own.
   const items = (): MenuItem[] => [
-    ...(current()
-      ? [
-          {
-            label: "Rename Search…",
-            icon: <Icon of={Pencil} />,
-            onSelect: () => rename(current()!),
-          },
-          {
-            label: "Delete Search",
-            icon: <Icon of={Trash2} />,
-            danger: true,
-            onSelect: () => void remove.mutate(current()!.id).catch(() => {}),
-          },
-        ]
-      : props.listing()
-        ? [{ label: "Save Search", icon: <Icon of={Plus} />, onSelect: add }]
-        : []),
-    ...byLabel(all()).map((p, i) => ({
-      section: i ? undefined : "Saved Searches",
+    ...byLabel(all()).map((p) => ({
       label: p.name,
       checked: p.id === current()?.id,
       onSelect: () => openPath(p.path),
     })),
+    ...(current()
+      ? [
+          {
+            divider: true,
+            label: "Rename Search…",
+            icon: <Icon of={Pencil} />,
+            onSelect: () => name(current()!, true),
+          },
+          {
+            divider: true,
+            label: "Delete Search",
+            icon: <Icon of={Trash2} />,
+            danger: true,
+            onSelect: () => {
+              const { id, name } = current()!;
+              confirmAction({
+                title: "Delete Search",
+                action: "Delete",
+                body: `${name} is deleted; the listing stays as it is.`,
+                danger: true,
+                run: () => void remove.mutate(id).catch(() => {}),
+              });
+            },
+          },
+        ]
+      : props.listing()
+        ? [
+            {
+              divider: all().length > 0,
+              label: "Save Search…",
+              icon: <Icon of={Plus} />,
+              onSelect: () => name({ id: crypto.randomUUID(), ...props.listing()! }, false),
+            },
+          ]
+        : []),
   ];
   return (
-    <Show when={items().length}>
+    <Show
+      when={all().length}
+      fallback={
+        // With nothing saved, the lone action is its own button.
+        <Show when={props.listing()}>
+          <Button
+            variant="ghost"
+            label="Save Search…"
+            onClick={() => name({ id: crypto.randomUUID(), ...props.listing()! }, false)}
+          >
+            <Icon of={Bookmark} />
+          </Button>
+        </Show>
+      }
+    >
       <Menu
         label="Saved Searches"
         placement={desktop() ? undefined : "top-end"}
@@ -117,6 +137,7 @@ function ListMenu(props: { saved: Saved }) {
       label: "Name",
       action: list ? "Rename" : "Create",
       initial: list?.name,
+      refuse: taken(props.saved.lists(), list?.name),
       run: (name) =>
         void save
           .mutate({ id: list?.id, name })

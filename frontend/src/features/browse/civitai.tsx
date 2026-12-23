@@ -342,6 +342,7 @@ export default function Civitai() {
                     have={modelOf(e()) && have(modelOf(e())!)}
                     onInstall={installOf(e())}
                     busy={handoff.busy()}
+                    menu={() => tileMenu(e(), { handoff, saved, install: installOf(e()) })}
                     onImport={() => void handoff.use(mediaOf(e())!, "import")}
                     onPrompt={() => handoff.usePrompt(mediaOf(e())!)}
                   />

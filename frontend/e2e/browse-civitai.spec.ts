@@ -276,15 +276,20 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   const searches = browser(page).getByRole("button", { name: "Saved Searches", exact: true });
   const row = (name: string | RegExp) => page.getByRole("menuitem", { name });
   const saved = (name: string | RegExp) => page.getByRole("menuitemradio", { name });
-  await searches.click();
-  await row("Save Search").click();
-  await expect(page.getByText(`Saved Models · "${term}"`)).toBeVisible();
+  // It asks its name first, offering the listing's: from its own button while nothing is saved,
+  // else from the menu.
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await searches
+    .or(browser(page).getByRole("button", { name: "Save Search…", exact: true }))
+    .click();
+  await expect(field.or(row("Save Search…"))).toBeVisible();
+  if (!(await field.isVisible())) await row("Save Search…").click();
+  await expect(field).toHaveValue(new RegExp(`^Models · "${term}"`));
+  await field.press("Enter");
   // Renamed from its own menu, it opens again from any other listing.
   await searches.click();
   await row("Rename Search…").click();
   const name = unique("Mossy");
-  // The notice offers Rename too, so Enter submits the dialog's own.
-  const field = page.getByRole("textbox", { name: "Name", exact: true });
   await field.fill(name);
   await field.press("Enter");
   await browser(page).getByText("Videos", { exact: true }).click();
@@ -295,7 +300,16 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await searches.click();
   await expect(saved(name)).toHaveAttribute("aria-checked", "true");
   await row("Delete Search").click();
-  await searches.click();
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.ok());
+  await page
+    .getByRole("dialog", { name: "Delete Search", exact: true })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await deleted;
+  // Gone from the menu, or with nothing left saved the menu itself gives way to Save Search….
+  const lone = browser(page).getByRole("button", { name: "Save Search…", exact: true });
+  await expect(searches.or(lone)).toBeVisible();
+  if (await searches.isVisible()) await searches.click();
   await expect(saved(name)).toHaveCount(0);
 });
 

@@ -114,9 +114,9 @@ export function CallEditor(props: {
             </Row>
           </Show>
           <Show when={generate()}>
-            <Row label="Shape" stack>
+            <Row label="Aspect" stack>
               <Select
-                label="Shape"
+                label="Aspect"
                 value={inputs().aspect}
                 onChange={(aspect) => set({ aspect })}
                 options={[{ value: "", label: "Default" }, ...ASPECTS[inputs().kind]]}

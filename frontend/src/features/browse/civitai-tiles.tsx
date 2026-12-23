@@ -3,10 +3,10 @@ import {
   Bookmark,
   Check,
   Download,
+  Ellipsis,
   Heart,
   ListPlus,
   Play,
-  Text,
   ThumbsUp,
   WandSparkles,
 } from "lucide";
@@ -14,17 +14,20 @@ import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { compact, duration } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL } from "../gallery/clip";
+import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
 import { flush, reactions, typeName, view } from "./civitai-options";
 import { InlineGallery } from "./inline-gallery";
+import { ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
 
-const PILL =
-  "flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
 /** The room under a model's picture for its name and, with details shown, its facts. */
 export const modelFoot = () => scaled(view.facts ? 50 : 32);
 
@@ -48,17 +51,6 @@ export function Thumb(props: { src?: string; class?: string }) {
   );
 }
 
-/** Marks a picture that lists the prompt it was made with. */
-export const PromptMark = () => (
-  <span
-    class="grid size-6 place-items-center rounded-full bg-scrim text-on-media"
-    title="Has Prompt"
-  >
-    <Icon of={Text} class="size-3.5" />
-    <span class="sr-only">Has Prompt</span>
-  </span>
-);
-
 type TileProps = {
   selecting: boolean;
   selected?: boolean;
@@ -69,40 +61,6 @@ type TileProps = {
   onSave: () => void;
   onLists: () => void;
 };
-
-/** A round control in a tile's corner: a mouse finds it by pointing at the tile, a finger always. */
-const Corner = (props: {
-  label: string;
-  on?: boolean;
-  of: typeof Bookmark;
-  class?: string;
-  onClick: () => void;
-}) => (
-  <button
-    type="button"
-    aria-label={props.label}
-    aria-pressed={props.on === undefined ? undefined : props.on ? "true" : "false"}
-    title={props.label}
-    onClick={() => props.onClick()}
-    class={[
-      "grid size-9 cursor-pointer place-items-center outline-none pointer-coarse:size-11 [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus",
-      {
-        "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100":
-          !props.on,
-      },
-      props.class,
-    ]}
-  >
-    <span
-      class={[
-        "grid size-7 place-items-center rounded-full",
-        props.on ? "bg-accent text-accent-foreground" : "bg-scrim text-on-media",
-      ]}
-    >
-      <Icon of={props.of} class={["size-4", { "fill-current": props.on }]} />
-    </span>
-  </button>
-);
 
 /**
  * A browser's tile, pressed, focused and selected as the gallery's: a tap opens it at once, or while
@@ -144,9 +102,12 @@ function Tile(props: {
   );
 }
 
-/** A tile with Save top-right, and Save to List beside it for a mouse. */
+/**
+ * A tile with its corners as the gallery's: pills top left, `⋯` top right on desktop and Save bottom
+ * right, where Like sits, all over its picture, which ends `foot` above the tile's own end.
+ */
 function Savable(
-  props: TileProps & { label: string; name: string; id: string; children: JSX.Element },
+  props: TileProps & { label: string; id: string; foot?: number; children: JSX.Element },
 ) {
   return (
     <div data-tile={props.id} class="group relative size-full">
@@ -161,26 +122,19 @@ function Savable(
         {props.children}
       </Tile>
       <Show when={!props.selecting}>
-        <div class="absolute top-0 right-0 flex">
-          <Corner
-            label={`Save ${props.name} to List`}
-            of={ListPlus}
-            class="-mr-2 pointer-coarse:hidden"
-            onClick={() => props.onLists()}
-          />
-          <Corner
-            label={props.saved ? `Saved ${props.name}` : `Save ${props.name}`}
-            on={!!props.saved}
-            of={Bookmark}
-            onClick={() => props.onSave()}
-          />
-        </div>
+        <span
+          class="pointer-events-none absolute inset-x-0 top-0 z-2 [&_button]:pointer-events-auto"
+          style={{ bottom: `${props.foot ?? 0}px` }}
+        >
+          <Show when={desktop()}>
+            <TileActions />
+          </Show>
+          <TileSave saved={props.saved} onToggle={() => props.onSave()} />
+        </span>
       </Show>
     </div>
   );
 }
-
-const badges = "pointer-events-none absolute flex items-center gap-1";
 
 export function ModelTile(
   props: TileProps & {
@@ -192,28 +146,23 @@ export function ModelTile(
   const version = () => props.model.modelVersions?.[0];
   const cover = () => version()?.images?.[0];
   return (
-    <Savable
-      {...props}
-      id={`model:${props.model.id}`}
-      label={props.model.name}
-      name={props.model.name}
-    >
+    <Savable {...props} id={`model:${props.model.id}`} label={props.model.name} foot={modelFoot()}>
       <span class="flex size-full flex-col">
         <span class="relative block min-h-0 w-full flex-1 overflow-hidden bg-default">
           <Thumb src={cover()?.thumbnail} />
-          <Show when={view.badges}>
-            <Show when={props.have && !props.selecting}>
-              <span class={`${badges} ${PILL} top-(--tile-inset) left-(--tile-inset)`}>
-                {props.have}
-                <Show when={!props.have!.startsWith("Installing")}>
-                  <Icon of={Check} class="size-3" />
-                </Show>
-              </span>
-            </Show>
-            <span class={`${badges} bottom-(--tile-inset) left-(--tile-inset)`}>
+          <Show when={view.badges && !props.selecting}>
+            <span class={PILLS}>
               <span class={PILL}>{typeName(props.model.type)}</span>
               <Show when={cover()?.hasPositivePrompt}>
                 <PromptMark />
+              </Show>
+              <Show when={props.have}>
+                <span class={PILL}>
+                  {props.have}
+                  <Show when={!props.have!.startsWith("Installing")}>
+                    <Icon of={Check} />
+                  </Show>
+                </span>
               </Show>
             </span>
           </Show>
@@ -249,54 +198,40 @@ export const mediaName = (item: CivitaiItem) =>
 
 export function MediaTile(props: TileProps & { item: CivitaiItem }) {
   return (
-    <Savable
-      {...props}
-      id={`media:${props.item.id}`}
-      label={mediaName(props.item)}
-      name={mediaName(props.item)}
-    >
+    <Savable {...props} id={`media:${props.item.id}`} label={mediaName(props.item)}>
       <span class="relative block size-full overflow-hidden bg-default">
         <Thumb src={props.item.thumbnail} />
         <Show when={!props.selecting}>
-          <span class={`${badges} top-(--tile-inset) left-(--tile-inset)`}>
+          <span class={PILLS}>
             <Show when={props.item.kind === "video"}>
-              <span
-                class={
-                  props.item.duration
-                    ? PILL
-                    : "grid size-6 place-items-center rounded-full bg-scrim text-on-media"
-                }
-              >
-                <Icon of={Play} class="size-3" />
+              <span class={PILL} role="img" aria-label="Video" title="Video">
+                <Icon of={Play} />
                 {props.item.duration ? duration(props.item.duration) : ""}
               </span>
             </Show>
-            <Show when={view.badges && props.item.mediaId}>
-              <span class={PILL}>
-                Imported
-                <Icon of={Check} class="size-3" />
-              </span>
+            <Show when={view.badges}>
+              <Show when={props.item.generation?.tool === "ComfyUI"}>
+                <ComfyMark />
+              </Show>
+              <Show
+                when={props.item.generation?.prompt && props.item.generation.tool !== "ComfyUI"}
+              >
+                <PromptMark />
+              </Show>
+              <Show when={props.item.mediaId}>
+                <ImportedMark />
+              </Show>
             </Show>
           </span>
         </Show>
-        <span class={`${badges} inset-x-(--tile-inset) bottom-(--tile-inset) justify-between`}>
-          <Show when={view.facts} fallback={<span />}>
-            <span class={PILL}>
-              <Icon of={Heart} class="size-3" />
-              {compact(reactions(props.item.stats))}
-            </span>
-          </Show>
-          <span class="flex items-center gap-1">
-            <Show when={view.badges && props.item.generation?.tool === "ComfyUI"}>
-              <span class={PILL} title="Has ComfyUI Metadata">
-                Comfy
-              </span>
-            </Show>
-            <Show when={view.badges && props.item.generation?.prompt}>
-              <PromptMark />
-            </Show>
+        <Show when={view.facts}>
+          <span
+            class={`pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) [&_svg]:size-3.5 ${PILL}`}
+          >
+            <Icon of={Heart} />
+            {compact(reactions(props.item.stats))}
           </span>
-        </span>
+        </Show>
       </span>
     </Savable>
   );
@@ -339,6 +274,8 @@ export function FeedCard(
     /** Installs a LoRA this Studio can, at one press. */
     onInstall?: () => void;
     busy: boolean;
+    /** What ⋯ offers: the tile menu's rows, without Select. */
+    menu: () => MenuItem[];
     onImport: () => void;
     onPrompt: () => void;
   },
@@ -488,6 +425,15 @@ export function FeedCard(
           >
             <Icon of={Bookmark} class={{ "fill-current": props.saved }} />
           </Button>
+          <Menu
+            label={label()}
+            items={props.menu()}
+            trigger={(p) => (
+              <Button {...p} variant="ghost" label="More">
+                <Icon of={Ellipsis} />
+              </Button>
+            )}
+          />
         </Show>
       </div>
       <Show when={props.selected}>

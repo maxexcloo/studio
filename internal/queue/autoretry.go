@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -26,9 +27,15 @@ func (e Permanent) Unwrap() error { return e.Err }
 // prompt a provider refused or a source it can't read (Permanent), and a request Studio or the
 // generator refused as asked. Every other failure runs again.
 func permanent(err error) bool {
-	response, ok := errors.AsType[*radiance.HTTPError](err)
+	status := 0
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok {
+		status = response.Status
+	} else if response, ok := errors.AsType[*remote.Error](err); ok {
+		// The cloud's, whose moderation refusals its provider has already moved to a local model.
+		status = response.Status
+	}
 	return errors.As(err, new(Permanent)) || Refusal(err) ||
-		ok && (response.Status == http.StatusBadRequest || response.Status == http.StatusUnprocessableEntity)
+		status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
 }
 
 // unserved reports a request Radiance refused because it serves no such model, which no retry on

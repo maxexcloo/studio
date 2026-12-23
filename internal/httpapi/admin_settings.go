@@ -1,11 +1,11 @@
 package httpapi
 
 import (
-	"cmp"
 	"encoding/json"
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/auth"
@@ -121,16 +121,20 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		if folder, ok := strings.CutPrefix(setting.Key, "agent."); ok {
 			out[i].Effective = folders[folder]
 		}
-		switch setting.Key {
-		// Unset, background work is written by the While You're Here model.
-		case "assistant.away-model":
-			out[i].Effective, _ = values["assistant.model"].Value.(string)
-		// Unset, Dream's prompts are written by the While You're Away model, else While You're Here's.
-		case "plugins.dream.writer-model":
-			out[i].Effective, _ = cmp.Or(values["assistant.away-model"].Value, values["assistant.model"].Value).(string)
-		// Unset, Dream may use every model the Library has a record of.
-		case "plugins.dream.image-models", "plugins.dream.video-models":
-			out[i].Effective = "Every Model in Library"
+		// Unset, a setting shows what stands in for it, as its field says: the first setting it takes
+		// after that has a value, else the words that end the list.
+		if setting.Unset == "" {
+			continue
+		}
+		for from := range strings.SplitSeq(setting.Unset, ",") {
+			if !slices.ContainsFunc(s.List, func(other config.Setting) bool { return other.Key == from }) {
+				out[i].Effective = from
+			} else if text, _ := values[from].Value.(string); text != "" {
+				out[i].Effective = text
+			}
+			if out[i].Effective != "" {
+				break
+			}
 		}
 	}
 	plugin.JSON(w, http.StatusOK, out)
