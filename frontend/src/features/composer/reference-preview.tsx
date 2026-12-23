@@ -39,6 +39,8 @@ export function ReferencePreview(props: {
   // A song may be a video, so the item says what it is once it is read.
   const kind = () => (ready(item)?.id === props.id ? ready(item)!.kind : props.kind);
   const ids = () => props.ids ?? [props.id!];
+  // The one opened is read as it loads; the cache holds the others paged to.
+  const media = (n: number) => (ready(item)?.id === n ? ready(item) : cachedMedia(n));
   return (
     <>
       <Show when={kind() !== "audio" && props.id} keyed>
@@ -47,14 +49,14 @@ export function ReferencePreview(props: {
             layer="var(--layer-submenu)"
             items={ids().map((n) => ({
               key: String(n),
-              kind: (cachedMedia(n)?.kind ?? kind()) as "image" | "video",
+              kind: (media(n)?.kind ?? kind()) as "image" | "video",
               url: fileUrl({ id: n }),
               thumbnail: thumbUrl({ id: n }),
-              title: cachedMedia(n)?.title || "Reference",
+              title: media(n)?.title || "Reference",
             }))}
             start={Math.max(0, ids().indexOf(id))}
             actions={(i) =>
-              cachedMedia(ids()[i]!)?.origin === "upload"
+              media(ids()[i]!)?.origin === "upload"
                 ? [{ label: "Delete", icon: <Icon of={Trash2} />, run: () => remove(ids()[i]!) }]
                 : []
             }
