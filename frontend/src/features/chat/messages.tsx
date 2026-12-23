@@ -270,15 +270,11 @@ export function Messages(props: {
     // A reply that streamed in already shows.
     return m.role === "user" || (!m.content && !thoughts[m.id]);
   };
-  // Off screen, a row skips its rendering and keeps the size it last drew at, so a long thread
-  // scrolls as a short one does. It draws once first, so that size is its own and nothing moves.
-  // A tool's result draws nothing; left alone, its row's margins still fold into its neighbours'.
-  const settle = (el: HTMLElement) =>
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (el.firstElementChild) el.classList.add("[content-visibility:auto]");
-      }),
-    );
+  // Off screen, an earlier message skips its rendering and keeps the size it last drew at, so a
+  // long thread scrolls as a short one does. It draws once first, so that size is its own and
+  // nothing moves. The newest messages, which the thread follows as they grow, always draw, and a
+  // tool's result draws nothing: its empty row's margins still fold into its neighbours'.
+  const newest = createMemo(() => messages().at(-OPENING)?.id ?? 0);
   // A chat with nothing said yet reads as a new one does, not as a blank page.
   const empty = () => !messages().length && !running();
   return (
@@ -295,52 +291,59 @@ export function Messages(props: {
         <div ref={top} aria-hidden="true" class="h-px" />
       </Show>
       <For each={shown()} keyed={(m) => m.id}>
-        {(m) => (
-          <>
-            <Show when={m().id === contextStart()}>
+        {(m) => {
+          const [drawn, setDrawn] = createSignal(false, { ownedWrite: true });
+          return (
+            <>
+              <Show when={m().id === contextStart()}>
+                <div
+                  role="separator"
+                  class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
+                >
+                  Earlier messages are outside this model's context
+                </div>
+              </Show>
               <div
-                role="separator"
-                class="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-separator after:h-px after:flex-1 after:bg-separator"
+                ref={() => requestAnimationFrame(() => requestAnimationFrame(() => setDrawn(true)))}
+                data-message={m().id}
+                class={[
+                  "below-bars [contain-intrinsic-size:auto_20rem]",
+                  {
+                    "animate-step-in": untrack(() => arrives(m())),
+                    "[content-visibility:auto]":
+                      drawn() && m().id < newest() && m().role !== "tool",
+                  },
+                ]}
               >
-                Earlier messages are outside this model's context
+                <Switch>
+                  <Match when={m().role === "user"}>
+                    <Mine id={props.id} message={m()} model={model()} busy={running()} />
+                  </Match>
+                  <Match when={m().role === "assistant"}>
+                    <Reply
+                      id={props.id}
+                      message={m()}
+                      results={derived().results}
+                      text={derived().turnText.get(m().turn) ?? ""}
+                      model={model()}
+                      ends={
+                        derived().turnEnd.get(m().turn) === m().id &&
+                        !(running() && m().turn === lastTurn())
+                      }
+                      last={m().turn === lastTurn()}
+                      busy={running()}
+                      versions={derived().versionsOf.get(m().id)}
+                      made={made(m().turn)}
+                      lost={derived().lost}
+                      itemActions={itemActions}
+                      followUps={followUps}
+                    />
+                  </Match>
+                </Switch>
               </div>
-            </Show>
-            <div
-              ref={settle}
-              data-message={m().id}
-              class={[
-                "below-bars [contain-intrinsic-size:auto_20rem]",
-                { "animate-step-in": untrack(() => arrives(m())) },
-              ]}
-            >
-              <Switch>
-                <Match when={m().role === "user"}>
-                  <Mine id={props.id} message={m()} model={model()} busy={running()} />
-                </Match>
-                <Match when={m().role === "assistant"}>
-                  <Reply
-                    id={props.id}
-                    message={m()}
-                    results={derived().results}
-                    text={derived().turnText.get(m().turn) ?? ""}
-                    model={model()}
-                    ends={
-                      derived().turnEnd.get(m().turn) === m().id &&
-                      !(running() && m().turn === lastTurn())
-                    }
-                    last={m().turn === lastTurn()}
-                    busy={running()}
-                    versions={derived().versionsOf.get(m().id)}
-                    made={made(m().turn)}
-                    lost={derived().lost}
-                    itemActions={itemActions}
-                    followUps={followUps}
-                  />
-                </Match>
-              </Switch>
-            </div>
-          </>
-        )}
+            </>
+          );
+        }}
       </For>
       <Show when={draft()}>
         {(r) => (
