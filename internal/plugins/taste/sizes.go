@@ -1,7 +1,6 @@
 package taste
 
 import (
-	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -59,15 +58,3 @@ var TraitPairs = map[string]string{"loras": "no-loras", "no-loras": "loras", "cl
 
 var traitNames = map[string]string{"loras": "With LoRAs", "no-loras": "Without LoRAs", "cloud": "Cloud", "local": "Local",
 	"uncensored": "From uncensored models", "censored": "From censored models", "fast": "From fast models", "slow": "From slow models"}
-
-// Traits are the broad traits of a result made on model with loras.
-func Traits(model string, loras []string) []string {
-	out := []string{"no-loras", "local"}
-	if len(loras) > 0 {
-		out[0] = "loras"
-	}
-	if radiance.CloudModel(model) {
-		out[1] = "cloud"
-	}
-	return out
-}
