@@ -41,6 +41,15 @@ export function useModelList(
     () => new Map((models.data ?? []).map((row) => [(row.model as unknown as Card).id, row.name])),
   );
   const nameOf = (id: string) => named(id)?.name || cardNames().get(id) || id;
+  const flagged = createMemo(
+    () =>
+      new Set(
+        (models.data ?? [])
+          .filter((row) => row.uncensored)
+          .map((row) => (row.model as unknown as Card).id),
+      ),
+  );
+  const uncensoredOf = (id: string) => flagged().has(id);
   const savedOf = (id: string) => recordMap().get(id);
   // A model's guide is filed under its family, or its own ID without one.
   const keyOf = (id: string) => named(id)?.family || id;
@@ -113,7 +122,13 @@ export function useModelList(
       .filter(
         (r) =>
           matches(
-            [r.m.id, r.name, savedOf(r.m.id)?.description, ...Object.values(r.facets)].join(" "),
+            [
+              r.m.id,
+              r.name,
+              savedOf(r.m.id)?.description,
+              uncensoredOf(r.m.id) && "Uncensored",
+              ...Object.values(r.facets),
+            ].join(" "),
             search,
           ) && FACETS.every((f) => !chosen[f] || r.facets[f] === chosen[f]),
       )
@@ -127,5 +142,5 @@ export function useModelList(
           : byName(a, b);
     return rows.sort((a, b) => sign * byField(a, b) || byName(a, b)).map((r) => r.m);
   });
-  return { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides };
+  return { cards, options, named, nameOf, savedOf, uncensoredOf, keyOf, guideOf, usedOf, guides };
 }

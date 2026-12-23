@@ -173,7 +173,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "account.changed":
     case "group.changed":
     case "group.default":
-    case "model.policy.changed":
       for (const queryKey of [keys.me, keys.models, keys.admin, settingsKeys.owners])
         invalidate(client, { queryKey });
       break;

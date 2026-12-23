@@ -19,11 +19,10 @@ type AdminAccount struct {
 }
 
 type AdminState struct {
-	Features         []Feature      `json:"features"`
-	Accounts         []AdminAccount `json:"accounts"`
-	Groups           []Group        `json:"groups"`
-	RestrictedModels []string       `json:"restrictedModels"`
-	DefaultGroup     string         `json:"defaultGroup"`
+	Features     []Feature      `json:"features"`
+	Accounts     []AdminAccount `json:"accounts"`
+	Groups       []Group        `json:"groups"`
+	DefaultGroup string         `json:"defaultGroup"`
 }
 
 func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
@@ -64,22 +63,6 @@ func (s *Store) Admin(ctx context.Context, actor int64) (AdminState, error) {
 			state.Groups = append(state.Groups, g)
 		}
 		if err := groups.Err(); err != nil {
-			return err
-		}
-		policies, err := tx.QueryContext(ctx, "SELECT model FROM restricted_models ORDER BY model")
-		if err != nil {
-			return err
-		}
-		defer policies.Close()
-		state.RestrictedModels = []string{}
-		for policies.Next() {
-			var model string
-			if err := policies.Scan(&model); err != nil {
-				return err
-			}
-			state.RestrictedModels = append(state.RestrictedModels, model)
-		}
-		if err := policies.Err(); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, "SELECT group_id FROM account_defaults").Scan(&state.DefaultGroup)
@@ -303,18 +286,4 @@ func (s *Store) RestrictedModels(ctx context.Context) (map[string]bool, error) {
 		result[model] = true
 	}
 	return result, rows.Err()
-}
-
-func (s *Store) SetRestrictedModel(ctx context.Context, actor int64, model string, restricted bool) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		if err := requireAdmin(ctx, tx, actor); err != nil {
-			return err
-		}
-		query := "DELETE FROM restricted_models WHERE model=?"
-		if restricted {
-			query = "INSERT OR IGNORE INTO restricted_models VALUES(?)"
-		}
-		_, err := tx.ExecContext(ctx, query, model)
-		return err
-	})
 }
