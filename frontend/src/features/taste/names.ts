@@ -1,6 +1,6 @@
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
-import { useFamilyName, useModelNameOrId } from "../../queries/models";
+import { makes, useModelNameOrId, useModels } from "../../queries/models";
 import { useTaste } from "../../queries/taste";
 import { ROLES } from "../library/fields";
 
@@ -35,15 +35,36 @@ export const KIND: Record<string, string> = {
   words: "Word",
 };
 
+/**
+ * The families of the models that make images or videos, by key, each named as its models show it;
+ * families that share a name add what they make, such as "MiniMax H3 (Videos)".
+ */
+export function useFamilies() {
+  const models = useModels();
+  return () => {
+    const made = (models.data ?? []).filter(
+      (m) => m.family && (makes(m, "image") || makes(m, "video")),
+    );
+    const names = new Map(made.map((m) => [m.family!, m.familyName ?? m.family!]));
+    const shared = (name: string) => [...names.values()].filter((n) => n === name).length > 1;
+    return [...names].map(([id, name]) => ({
+      id,
+      name: shared(name)
+        ? `${name} (${made.find((m) => m.family === id)!.capabilities.kind === "video" ? "Videos" : "Images"})`
+        : name,
+    }));
+  };
+}
+
 /** A reference's or learnt value's name as a person reads it, each kind by what names it elsewhere. */
 export function useRefName() {
   const modelName = useModelNameOrId();
-  const familyName = useFamilyName();
+  const families = useFamilies();
   const loras = useLibraryItems(() => "loras");
   const taste = useTaste();
   return (kind: string, id: string) =>
     (kind === "families"
-      ? familyName(id)
+      ? families().find((f) => f.id === id)?.name
       : kind === "loras"
         ? loras.data?.find((l) => l.id === id)?.name
         : kind === "models"
