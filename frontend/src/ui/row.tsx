@@ -2,6 +2,19 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
 /** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
+// A row stacks below the width that holds its label, a select and the gap on one line: wider with
+// a hint, whose one line needs the room. Its unit follows Size, as the text and select do.
+const STACK = {
+  row: "@max-lg:flex-col @max-lg:items-stretch @max-lg:gap-2",
+  control:
+    "@max-lg:w-full @max-lg:justify-between @max-lg:[&>[data-slot=select]]:flex-1 @max-lg:[&>[role=radiogroup]]:flex-1",
+};
+const STACK_HINTED = {
+  row: "@max-2xl:flex-col @max-2xl:items-stretch @max-2xl:gap-2",
+  control:
+    "@max-2xl:w-full @max-2xl:justify-between @max-2xl:[&>[data-slot=select]]:flex-1 @max-2xl:[&>[role=radiogroup]]:flex-1",
+};
+
 export const Row = (props: {
   label: JSX.Element;
   hint?: JSX.Element;
@@ -18,7 +31,7 @@ export const Row = (props: {
       class={[
         "flex items-center justify-between gap-4",
         props.dense ? "min-h-8 py-1 text-sm" : "min-h-13 py-2 md:min-h-12",
-        { "@max-lg:flex-col @max-lg:items-stretch @max-lg:gap-2": props.stack },
+        props.stack && (props.hint ? STACK_HINTED : STACK).row,
         props.class,
       ]}
     >
@@ -34,10 +47,7 @@ export const Row = (props: {
           props.dense
             ? "min-w-0 truncate"
             : "flex shrink-0 items-center gap-2 [&_[data-slot=stepper]>.label]:sr-only [&>[data-slot=select]]:w-72",
-          {
-            "@max-lg:w-full @max-lg:justify-between @max-lg:[&>[data-slot=select]]:flex-1 @max-lg:[&>[role=radiogroup]]:flex-1":
-              props.stack,
-          },
+          props.stack && (props.hint ? STACK_HINTED : STACK).control,
         ]}
       >
         {props.children}
