@@ -260,7 +260,7 @@ export default function Civitai() {
   };
 
   const openEntry = (e: Entry) => {
-    if ("model" in e) return setModel({ id: e.model.id, name: e.model.name });
+    if ("model" in e) return setModel({ id: e.model.id, name: e.model.name, seed: e.model });
     const media = isMedia();
     setViewer({
       items: viewable,
@@ -512,13 +512,14 @@ export default function Civitai() {
           <More query={more} paused={paused()} />
         </Show>
       </Show>
-      <CivitaiModel
-        open={model()}
-        mine={mine}
-        handoff={handoff}
-        onClose={() => setModel(undefined)}
-        onSamples={(items, start) => setViewer({ items, start })}
-      />
+      <Show when={model()?.id} keyed>
+        <CivitaiModel
+          open={model()!}
+          mine={mine}
+          handoff={handoff}
+          onClose={() => setModel(undefined)}
+        />
+      </Show>
       <ListsDialog />
       <Show when={viewer()} keyed>
         {(v) => (

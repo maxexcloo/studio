@@ -22,22 +22,33 @@ async function civitaiPictures(page: Page) {
   );
 }
 
+const viewer = (page: Page) => page.getByRole("dialog", { name: "Viewer", exact: true });
+
+/** A model's Details: beside its pictures on desktop, a sheet on a phone. */
+async function modelDetails(page: Page) {
+  await expect(viewer(page)).toBeAttached();
+  if (!isPhone(page)) return page.getByRole("complementary", { name: "Details", exact: true });
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  return sheet(page, "Details");
+}
+
 async function openModel(page: Page) {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-  const model = sheet(page, "Ink Wash");
-  await expect(model).toBeVisible();
-  return model;
+  return modelDetails(page);
 }
 
-test("Civitai lists models and opens one with its version, trigger words and licence", async ({
+test("Civitai lists models and opens one in the viewer with its version, trigger words and licence", async ({
   page,
 }) => {
   const model = await openModel(page);
-  await expect(model.getByText("Flux.1 D", { exact: true })).toBeVisible();
+  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
+  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
   await expect(model.getByText(/Credit required/)).toBeVisible();
+  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("1 / 1");
 });
 
 test("A pasted Civitai link opens its model, which the address keeps over a reload @shared", async ({
@@ -48,10 +59,53 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
   await search.fill("https://civitai.com/models/7/ink-wash?modelVersionId=70");
   await search.press("Enter");
-  await expect(sheet(page, "Ink Wash")).toBeVisible();
+  await expect(viewer(page)).toBeAttached();
   await expect(page).toHaveURL(/\?civitai=models%3Fopen%3D7/);
   await page.reload();
-  await expect(sheet(page, "Ink Wash")).toBeVisible();
+  const model = await modelDetails(page);
+  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  // Back closes the model and leaves the listing.
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(browser(page)).toBeVisible();
+});
+
+test("A model's other version takes the viewer's place, and one without pictures opens as a sheet", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // The stand-in's model with an older version of two pictures and an oldest of none.
+  await page.route("**/api/plugins/civitai/models/7", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const [first] = json.modelVersions;
+    const picture = first.images[0];
+    json.modelVersions.push(
+      {
+        ...first,
+        id: 71,
+        name: "v0.9",
+        images: [12, 13].map((id) => ({ ...picture, url: picture.url.replace("9", String(id)) })),
+      },
+      { ...first, id: 72, name: "v0.1", images: [] },
+    );
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Civitai");
+  await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
+  const model = await modelDetails(page);
+  const place = page.getByRole("status", { name: "Current Result" });
+  await expect(place).toHaveText("1 / 1");
+  await model.getByRole("button", { name: /^Version/ }).click();
+  await page.getByRole("option", { name: /^v0\.9/ }).click();
+  await expect(place).toHaveText("1 / 2");
+  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v0.9");
+  await model.getByRole("button", { name: /^Version/ }).click();
+  await page.getByRole("option", { name: /^v0\.1/ }).click();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(sheet(page, "Ink Wash").getByRole("button", { name: /^Version/ })).toHaveText(
+    "v0.1",
+  );
 });
 
 test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
@@ -74,7 +128,10 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   const add = model.getByRole("button", { name: "Save", exact: true });
   if (await add.isVisible()) await add.click();
   await expect(model.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
-  await model.getByRole("button", { name: "Close", exact: true }).click();
+  // A phone's Details close first, then the viewer.
+  if (isPhone(page)) await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(viewer(page)).toHaveCount(0);
   await browser(page).getByText("Saved", { exact: true }).click();
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });

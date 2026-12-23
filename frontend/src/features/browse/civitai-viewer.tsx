@@ -12,6 +12,17 @@ import { Recipe } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 
+/**
+ * The copy the viewer shows. Originals run to many megabytes: Civitai's own viewer shows a picture at
+ * this size, and a video plays transcoded to the screen's. Import keeps the original.
+ */
+export const shownUrl = (m: { url: string; width: number }, video: boolean) =>
+  video
+    ? m.url.replace("/original=true/", `/transcode=true,width=${desktop() ? 1080 : 720}/`)
+    : m.width > 1600
+      ? m.url.replace("/original=true/", "/width=1600/")
+      : m.url;
+
 /** Civitai's images and videos in the viewer, stepping through the listing as it loads. */
 export function CivitaiViewer(props: {
   items: CivitaiItem[];
@@ -27,14 +38,7 @@ export function CivitaiViewer(props: {
     props.items.map((m) => ({
       key: String(m.id),
       kind: m.kind === "video" ? "video" : "image",
-      // Originals run to many megabytes: Civitai's own viewer shows a picture at this size, and a
-      // video plays transcoded to the screen's. Import keeps the original.
-      url:
-        m.kind === "video"
-          ? m.url.replace("/original=true/", `/transcode=true,width=${desktop() ? 1080 : 720}/`)
-          : m.width > 1600
-            ? m.url.replace("/original=true/", "/width=1600/")
-            : m.url,
+      url: shownUrl(m, m.kind === "video"),
       thumbnail: m.thumbnail,
       width: m.width,
       height: m.height,

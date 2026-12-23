@@ -1,7 +1,7 @@
 import { Portal, type JSX } from "@solidjs/web";
 import { Info, X } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
@@ -52,13 +52,19 @@ export type ExternalAction = {
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-/** An open dialog, menu or list other than the viewer itself, ignoring those playing their exit. */
+/** A dialog, menu or list opened over the viewer, ignoring those playing their exit. */
 const layerAbove = (viewer: HTMLElement | undefined) =>
   [
     ...document.querySelectorAll(
       '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
     ),
-  ].some((el) => el !== viewer && !el.closest("[inert]"));
+  ].some(
+    (el) =>
+      !el.closest("[inert]") &&
+      // What opens later follows it in the page; Browse, which it opened over, comes before.
+      !!viewer &&
+      !!(viewer.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+  );
 
 /** A video's size, or a wide frame's while it isn't known. */
 const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
@@ -100,6 +106,8 @@ export function ExternalViewer(props: {
   const panel = () => !!props.details && roomy() && wide();
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
+  /** The first item's key, which tells a list that grew from another one. */
+  let shownKey: string | undefined;
   const item = () => props.items[index()];
   // An action shows Details; it never puts them away.
   const openDetails = () => void (untrack(panel) || showDetails());
@@ -110,6 +118,7 @@ export function ExternalViewer(props: {
 
   function show() {
     setViewing(true);
+    shownKey = props.items[0]?.key;
     const viewer = new PhotoSwipe({
       ...viewerOptions(
         props.items.map(slide),
@@ -173,6 +182,8 @@ export function ExternalViewer(props: {
     // oxlint-disable-next-line solid/reactivity
     viewer.on("close", () => {
       pauseAll(viewer);
+      // Taken away by its caller rather than closed.
+      if (pswp !== viewer) return;
       pswp = undefined;
       closed();
     });
@@ -241,21 +252,29 @@ export function ExternalViewer(props: {
     () => true,
     () => pswp?.close(),
   );
-  createEffect(
-    () => props.items.length > 0,
-    (ready) => {
-      if (ready) return untrack(show);
-    },
-  );
+  // A memo, as an effect runs again whenever what it reads does, which would open it anew.
+  const any = createMemo(() => props.items.length > 0);
+  createEffect(any, (ready) => {
+    if (ready) return untrack(show);
+  });
 
-  // Pages joining the list reach the open viewer's end.
+  // Pages joining the list reach the open viewer's end; another list, such as a model's other
+  // version, takes its place from the first.
   createEffect(
-    () => props.items.length,
-    (n) => {
+    () => props.items,
+    (items) => {
       const source = pswp?.options.dataSource as SlideData[] | undefined;
-      if (!source || n <= source.length) return;
-      source.push(...props.items.slice(source.length).map(slide));
-      pswp?.refreshSlideContent(source.length - 1);
+      if (!pswp || !source || !items.length) return;
+      if (items[0]!.key === shownKey) {
+        if (items.length <= source.length) return;
+        source.push(...items.slice(source.length).map(slide));
+        return pswp.refreshSlideContent(source.length - 1);
+      }
+      shownKey = items[0]!.key;
+      source.splice(0, source.length, ...items.map(slide));
+      pswp.contentLoader.destroy();
+      pswp.goTo(0);
+      for (const i of [0, 1]) pswp.refreshSlideContent(i);
     },
   );
   createEffect(ui, (on) => {

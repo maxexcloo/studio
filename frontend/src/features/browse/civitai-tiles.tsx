@@ -26,7 +26,7 @@ import { InlineGallery } from "./inline-gallery";
 const PILL =
   "flex items-center gap-1 rounded-full bg-scrim px-2 py-0.5 text-xs text-on-media tabular-nums";
 /** The room under a model's picture for its name and, with details shown, its facts. */
-export const modelFoot = () => (view.facts ? 56 : 34);
+export const modelFoot = () => scaled(view.facts ? 50 : 32);
 
 /** A thumbnail fading in once loaded, over the placeholder that already holds its space. */
 export function Thumb(props: { src?: string; class?: string }) {

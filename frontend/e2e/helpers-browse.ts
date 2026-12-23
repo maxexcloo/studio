@@ -14,7 +14,7 @@ export async function openSource(page: Page, source: "Civitai" | "Reddit") {
   return browser(page);
 }
 
-/** A post or model opens in a sheet named by its title; its dialog stands apart from Browse's. */
+/** A sheet by its title, as a post or model without pictures opens in; its dialog stands apart from Browse's. */
 export const sheet = (page: Page, title: string) =>
   page.getByRole("dialog", { name: title, exact: true });
 
