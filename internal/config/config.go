@@ -63,7 +63,7 @@ type Radiance struct {
 
 type Assistant struct {
 	Model     string `yaml:"model" options:"models:chat+cloud" doc:"Writes next steps and outlines, and reads images where it can." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model" doc:"Writes suggestions, titles and Dream's prompts while nobody is here." example:"text-chat" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true"`
 }
 
 type Agent struct {
