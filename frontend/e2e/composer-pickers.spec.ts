@@ -75,6 +75,29 @@ test("A stacked LoRA is replaced by another in its place, and All Off switches t
   ).not.toBeChecked();
   await picker.getByRole("button", { name: "All On", exact: true }).click();
   await expect(stack.getByRole("switch", { name: "Enable Soft Light", exact: true })).toBeChecked();
+  // Clear becomes Undo in its place, which puts the stack back.
+  await picker.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(stack).toBeHidden();
+  await picker.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(stack.getByRole("button", { name: /^Replace / })).toHaveText([
+    "Soft Light",
+    "Film Grain",
+  ]);
+});
+
+test("Compare's prompts run without a prompt of the draft's own", async ({ page }) => {
+  await open(page, "/create");
+  await chip(page, "Compare").click();
+  const panel = page.getByRole("dialog", { name: "Compare", exact: true });
+  await panel.getByRole("button", { name: /^Vary/ }).click();
+  await page.getByRole("option", { name: "Prompt", exact: true }).click();
+  await panel
+    .getByRole("textbox", { name: "Prompts", exact: true })
+    .fill("a lighthouse at dusk\na lighthouse at dawn");
+  await expect(panel).toContainText("2 runs open side by side in Compare.");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Compare · 2", exact: true }).click();
+  await expect(page).toHaveURL(/\/compare\/\d+$/);
 });
 
 test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths, and names each side by its LoRA", async ({

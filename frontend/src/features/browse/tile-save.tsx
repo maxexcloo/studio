@@ -20,13 +20,8 @@ export const TileSave = (props: { saved: boolean; onToggle: () => void }) => (
       onClick={() => props.onToggle()}
       class="absolute right-0.5 bottom-0.5 grid h-9 w-8 cursor-pointer place-items-center rounded-full text-on-media outline-none pointer-coarse:size-11 [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus"
     >
-      <span
-        class={[
-          "grid size-7 place-items-center rounded-full",
-          props.saved ? "bg-accent text-accent-foreground" : "bg-scrim hover:bg-shade/75",
-        ]}
-      >
-        <Icon of={Bookmark} class={["size-3.5", { "fill-current": props.saved }]} />
+      <span class="grid size-7 place-items-center rounded-full bg-scrim hover:bg-shade/75">
+        <Icon of={Bookmark} class={["size-3.5", { "fill-star text-star": props.saved }]} />
       </span>
     </button>
   </Show>

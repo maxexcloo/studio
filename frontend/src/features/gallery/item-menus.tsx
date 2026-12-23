@@ -26,23 +26,18 @@ import { askMask } from "../composer/mask-ask";
 import { proposeChange, queueChange, useReviewFirst, type ChangeAsk } from "../viewer/change";
 import { useAnimateMenu, useAnimateRun } from "./animate-menu";
 import { useEditMenu, useEditSettings } from "./edit-menu";
-import { useItemChoices, whileWriting, type Options, type useItemJobs } from "./item-jobs";
+import {
+  useItemChoices,
+  whileWriting,
+  withChange,
+  type Options,
+  type useItemJobs,
+} from "./item-jobs";
 import { useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
 import { openNarrowed, showSimilar, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
-
-/**
- * A prompt with a change added: at the end of an H3 prompt's description, ahead of its sound
- * sections, else at its end.
- */
-const withChange = (prompt: string, change: string) => {
-  const at = prompt.indexOf("\noverall_soundscape:");
-  return at < 0
-    ? `${prompt}, ${change}`
-    : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
-};
 
 /** How many variations More Like This writes, the most Studio takes at once by default. */
 const MORE_COUNTS = [1, 2, 3, 4];

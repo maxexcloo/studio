@@ -6,6 +6,7 @@ import { collate } from "../../lib/sort";
 import { useReadsImages } from "../../queries/chat";
 import { noop } from "../../queries/client";
 import { useInspect, useRating } from "../../queries/media";
+import { useMediaModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
@@ -13,7 +14,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { useItemJobs } from "../gallery/item-jobs";
+import { useItemJobs, withChange } from "../gallery/item-jobs";
 
 const PICTURE = {
   Anatomy: "correct anatomy and proportions",
@@ -45,6 +46,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   const rating = useRating(),
     { again } = useItemJobs({}),
     inspect = useInspect(),
+    models = useMediaModels(),
     reads = useReadsImages();
   const [chosen, setChosen] = createSignal<string[]>([], { ownedWrite: true });
   const [other, setOther] = createSignal("", { ownedWrite: true });
@@ -73,8 +75,17 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     rating.report(m, issue());
     if (fix) {
       const want = said(reasons());
-      // The same seed and settings, so the fix changes only what was reported.
-      void again(m, { prompt: `${m.prompt}, ${want}`, seed: m.settings.seed, count: 1 });
+      // A clip's prompt is its words, so its fix goes in its instructions where the model takes
+      // them, and it is otherwise another take. The rest keep their seed and settings, so the fix
+      // changes only what was reported.
+      if (m.kind !== "audio")
+        void again(m, { prompt: withChange(m.prompt, want), seed: m.settings.seed, count: 1 });
+      else if (models.loaded("audio").find((x) => x.id === m.model)?.caps.instructions)
+        void again(m, {
+          instructions: [m.settings.instructions, want].filter(Boolean).join(", "),
+          seed: m.settings.seed,
+        });
+      else void again(m);
     }
     toast(fix ? "Reported · running again" : "Reported");
     props.onClose();

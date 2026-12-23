@@ -409,9 +409,10 @@ export function FeedCard(
             variant="ghost"
             label={props.saved ? "Saved" : "Save"}
             aria-pressed={props.saved ? "true" : "false"}
+            data-mark
             onClick={() => props.onSave()}
           >
-            <Icon of={Bookmark} class={{ "fill-current": props.saved }} />
+            <Icon of={Bookmark} class={{ "fill-star text-star": props.saved }} />
           </Button>
           <Menu
             label={label()}

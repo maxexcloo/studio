@@ -8,6 +8,7 @@ import {
   FACETS,
   SORTS,
   transient,
+  viewIsOrigin,
   type Choices,
   type DateRange,
   type Kind,
@@ -68,13 +69,18 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
     folded: c.view === "runs" ? "1" : undefined,
     chats: c.view === "chats" ? "1" : undefined,
     comparisons: c.view === "comparisons" ? "1" : undefined,
-    from: c.date ? String(since(c.date)) : undefined,
+    from:
+      t.jump && c.sort === "oldest"
+        ? String(Math.max(t.jump.from, c.date ? since(c.date) : 0))
+        : c.date
+          ? String(since(c.date))
+          : undefined,
     "min-duration": kind === "video" ? span(c.length).min?.toString() : undefined,
     "max-duration": kind === "video" ? span(c.length).max?.toString() : undefined,
     set: t.set ? String(t.set.id) : undefined,
     similar: t.similar ? String(t.similar.id) : undefined,
     strictness: t.similar && c.similar !== "similar" ? c.similar : undefined,
-    until: t.jump ? String(t.jump.until) : undefined,
+    until: t.jump && c.sort !== "oldest" ? String(t.jump.until) : undefined,
     "origin-ref": t.thread?.ref,
     ...Object.fromEntries(
       FACETS.filter((k) => k !== "origin" && c[k].length).map((k) => [k, c[k]]),
@@ -91,7 +97,7 @@ export const ratingOf = (c: Choices) => (c.view === "liked" ? "" : c.rating);
 
 /** How many filters narrow the list, for the Filters button's badge. */
 export const activeCount = (c: Choices) =>
-  FACETS.reduce((n, k) => n + c[k].length, 0) +
+  FACETS.reduce((n, k) => n + (k === "origin" && viewIsOrigin(c) ? 0 : c[k].length), 0) +
   (c.date ? 1 : 0) +
   (ratingOf(c) ? 1 : 0) +
   (c.viewed ? 1 : 0) +

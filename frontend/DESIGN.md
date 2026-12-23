@@ -88,7 +88,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 - The same item offers the same actions, icons and order on every surface: tile, menu, viewer, selection bar, Civitai and Reddit.
 - Item actions start `Animate`, `Edit`, `Recreate` and end with `Delete`; `New X` and the main action are right-most.
 - Every action whose icon isn't obvious has a tooltip, on every icon button app-wide.
-- Icon and plain buttons are highlighted only under the pointer, with focus or a press: a fill stays only on a toggle that is on (`Select`) and on a trigger while its menu is open, never for a changed `Sort` or `Filters`, whose badge says so.
+- Icon and plain buttons are highlighted only under the pointer, with focus or a press: a fill stays only on a toggle that is on (`Select`) and on a trigger while its menu is open, never for a changed `Sort` or `Filters`, whose badge says so. The one exception is a mark that is on (`Like`, `Dislike`, a saved bookmark): only its icon changes, filled in the accent colour (`Dislike` in red), with no fill behind it, on tiles, the viewer bar, Dream's deck, Review, Chat's results, Compare and Browse (`ActionButton` `mark`, `data-mark`).
 - What shows on hover stays while it is pressed or its menu is open, and nothing depends on hover on touch.
 - Back always returns to where you were: closing the viewer lands on its item, leaving Civitai or Reddit on the same page and place.
 - One menu or layer closes at a time; an outside tap closes it without passing through.

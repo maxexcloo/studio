@@ -139,8 +139,13 @@ function blockers(d: Draft, p: MediaModel | undefined, all: MediaModel[]): Block
     clipReferences(d, p.caps).length;
   // A prompt being varied needs nothing typed: Studio then chooses what to vary.
   const varying = iterating() && varyingPrompt() && !d.compare;
+  // A comparison of prompts runs its own.
+  const prompts = d.compare?.axis === "prompt" && d.compare.values.length > 0;
   return [
-    !d.prompt.trim() && !varying && !refs && { why: "Write a prompt or add a reference." },
+    !d.prompt.trim() &&
+      !varying &&
+      !prompts &&
+      !refs && { why: "Write a prompt or add a reference." },
     unavailable,
     uploading() && { why: "Wait for the reference upload to finish." },
     busy() && { why: "Wait for the assistant to finish." },
@@ -241,7 +246,12 @@ export function useGenerate() {
   });
   const submitDraft = async () => {
     const d = draft(),
-      body = job();
+      asked = job(),
+      // A comparison of prompts is checked on its first, as it runs none of the draft's own.
+      body =
+        d.compare?.axis === "prompt" && d.compare.values[0]
+          ? { ...asked, request: { ...asked.request, prompt: d.compare.values[0] } }
+          : asked;
     try {
       if (d.compare) {
         const problems = (await checkJob(body)).problems ?? [];
@@ -313,7 +323,7 @@ export function useGenerate() {
           parentId: d.parentId ?? null,
           action: d.parentId ? "recreate" : undefined,
         });
-        if (missing()) toast(`${missing()} isn't available, so Studio used ${current()!.name}.`);
+        if (missing()) toast(`That model isn't available, so Studio used ${current()!.name}.`);
       }
       return true;
     } catch (e) {

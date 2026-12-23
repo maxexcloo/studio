@@ -93,10 +93,8 @@ export function TileThumbs(props: {
   // One string, set at once, rather than a list the renderer adds token by token.
   const thumb = (on: boolean, color: string) =>
     `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:size-11 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
-      on
-        ? `${color} [&_svg]:fill-current`
-        : "text-on-media [&>span]:bg-scrim hover:[&>span]:bg-shade/75"
-    }`;
+      on ? `${color} [&_svg]:fill-current` : "text-on-media"
+    } [&>span]:bg-scrim hover:[&>span]:bg-shade/75`;
   const liked = () => props.item.verdict === "star",
     disliked = () => props.item.verdict === "hide";
   const second = () => (props.onAccept ? "Accept" : disliked() ? "Undo Dislike" : "Dislike");
@@ -107,7 +105,7 @@ export function TileThumbs(props: {
         tabindex="-1"
         title={liked() ? "Undo Like" : "Like"}
         aria-label={liked() ? "Undo Like" : "Like"}
-        class={thumb(liked(), "text-brand-foreground [&>span]:bg-brand")}
+        class={thumb(liked(), "text-star")}
         onClick={(e) => {
           e.stopPropagation();
           props.onStar(props.item);
@@ -122,7 +120,7 @@ export function TileThumbs(props: {
         tabindex="-1"
         title={second()}
         aria-label={second()}
-        class={thumb(!props.onAccept && disliked(), "text-danger-foreground [&>span]:bg-danger")}
+        class={thumb(!props.onAccept && disliked(), "text-danger")}
         onClick={(e) => {
           e.stopPropagation();
           (props.onAccept ?? props.onHide)(props.item);

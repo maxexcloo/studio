@@ -90,6 +90,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
             label={label()}
             keys={KEYS[id]}
             on={verdict ? given() : undefined}
+            mark={!!verdict}
             disabled={a().disabled}
             onClick={() => (id === "like" ? props.onStar() : a().onSelect?.())}
           >

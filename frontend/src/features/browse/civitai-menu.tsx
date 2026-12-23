@@ -88,7 +88,7 @@ export function mediaActs(item: CivitaiItem, on: { handoff: Handoff; saved: Save
 export const saveAct = (saved: Saved, ref: Ref, kept = !!saved.of(ref)): Act => ({
   group: "save",
   label: kept ? "Saved" : "Save",
-  icon: <Icon of={Bookmark} class={{ "fill-current": kept }} />,
+  icon: <Icon of={Bookmark} class={{ "fill-star text-star": kept }} />,
   on: kept,
   run: () => saved.toggle(ref),
   row: {

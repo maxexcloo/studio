@@ -58,16 +58,14 @@ export function Results(props: {
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
   const label = () => TABS[galleryPage(props.kind)].label;
-  // Items newer than a date jump, oldest first from the jump; without a jump this is the main list's own (cached) query.
+  // Items before a date jump in the list's order, read backwards from the jump; without a jump this is the main list's own (cached) query.
   const newer = useMediaList(() => {
     const t = transient(props.kind);
-    return t.jump
-      ? {
-          ...filterOf(props.kind, c(), { ...t, jump: undefined }),
-          from: String(t.jump.until + 1),
-          sort: "oldest",
-        }
-      : filterOf(props.kind, c(), t);
+    if (!t.jump) return filterOf(props.kind, c(), t);
+    const rest = filterOf(props.kind, c(), { ...t, jump: undefined });
+    return c().sort === "oldest"
+      ? { ...rest, until: String(t.jump.from), sort: "newest" }
+      : { ...rest, from: String(t.jump.until), sort: "oldest" };
   });
   const me = useMe();
   const upscaling = useQueueJobs((list) =>
@@ -122,16 +120,16 @@ export function Results(props: {
   const moreNewer = () => {
     if (jumped() && newer.hasNextPage && !newer.isFetchingNextPage) void newer.fetchNextPage();
   };
-  // A day not yet loaded restarts the list there, with newer items paging in above.
+  // A day not yet loaded restarts the list there, with the days before it paging in above.
   const jump = (day: string) => {
     if (grid?.scrollToDay(day)) return;
-    if (c().sort !== "newest") return;
     const [y, m, d] = day.split("-").map(Number);
     setTransient(props.kind, {
       ...transient(props.kind),
       jump: {
         day,
-        until: new Date(y, m - 1, d + 1).getTime() - 1,
+        from: new Date(y, m - 1, d).getTime(),
+        until: new Date(y, m - 1, d + 1).getTime(),
         label: dayLabel(new Date(y, m - 1, d).getTime()),
       },
     });

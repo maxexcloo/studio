@@ -21,7 +21,7 @@ const meta = (m: StoreMedia, model: string) =>
 
 /**
  * The header's two lines, each truncating: the item's title (else its time), then its origin, model
- * and size, which the time leads under a title.
+ * and size, which the time leads under a title or a sound's name.
  */
 export function Heading(props: { item: StoreMedia; models: Model[] | undefined }) {
   const it = () => props.item;
@@ -32,7 +32,10 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
   };
   const time = () => `${timeLabel(it().createdAt)}, ${dayLabel(it().createdAt)}`;
   const before = () =>
-    [it().title ? time() : "", it().origin === "composer" ? "" : originName(it().origin)]
+    [
+      it().title || it().kind === "audio" ? time() : "",
+      it().origin === "composer" ? "" : originName(it().origin),
+    ]
       .filter(Boolean)
       .join(" · ");
   const after = () => meta(it(), model().name ?? model().id);

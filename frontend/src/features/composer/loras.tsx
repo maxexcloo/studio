@@ -1,60 +1,20 @@
 import { Layers, Sparkles } from "lucide";
-import { createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 
-import { persisted } from "../../lib/persisted";
-import { collate, byName } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
-import { useFamilyName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Empty, LoadingState, Spinner } from "../../ui/empty";
-import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
-import { pickerKeys } from "../../ui/picker-keys";
-import { type SortChoice, SortMenu } from "../../ui/sort-menu";
-import { SearchField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { loraLine } from "../library/parts";
 import { draft, updateDraft } from "./draft";
-import { LoraChoice } from "./lora-choice";
+import { LoraChoices } from "./lora-choices";
 import { LoraStack, MAX } from "./lora-stack";
-import { PickerColumns, PickerSwitch, SCROLLS } from "./picker";
+import { PickerColumns, PickerSwitch } from "./picker";
 import { editing, useCurrent } from "./submit";
-
-const sort = (value: string): SortChoice<string> => ({ value, label: value });
-const SORTS = [
-  [sort("Liked First"), sort("Disliked First")],
-  [sort("Most Used"), sort("Least Used")],
-  [
-    { value: "Name", label: "Name A–Z" },
-    { value: "Name Z–A", label: "Name Z–A" },
-  ],
-];
-/** Liked, then unrated, then disliked. */
-export const liked = (l: LibraryLora) => Number(l.rating === "star") - Number(l.rating === "hide");
-const sorters = (
-  titleOf: (name: string) => string,
-): Record<string, (a: LibraryLora, b: LibraryLora) => number> => {
-  const byTitle = (a: LibraryLora, b: LibraryLora) =>
-    byName({ name: titleOf(a.name) }, { name: titleOf(b.name) });
-  return {
-    "Liked First": (a, b) => liked(b) - liked(a) || byTitle(a, b),
-    "Disliked First": (a, b) => liked(a) - liked(b) || byTitle(a, b),
-    "Most Used": (a, b) => b.uses - a.uses || byTitle(a, b),
-    "Least Used": (a, b) => a.uses - b.uses || byTitle(a, b),
-    Name: byTitle,
-    "Name Z–A": (a, b) => byTitle(b, a),
-  };
-};
-/** The picker's choices, kept between openings. */
-const [browse, setBrowse] = persisted("lora-picker", {
-  scope: "fits" as "fits" | "all",
-  sort: "Liked First",
-  family: "",
-});
 
 /** The LoRAs chip, shown when the model takes LoRAs: those it offers beside the stack of chosen ones. */
 export function LorasChip() {
@@ -131,43 +91,10 @@ function Picker(props: {
   const me = useMe();
   const model = useAssistantModel();
   const titleOf = useLoraTitle();
-  const familyOf = useFamilyName();
-  const [q, setQ] = createSignal("");
   const [finding, setFinding] = createSignal(false);
   const stack = () => draft().loras;
   const chosen = (name: string) => stack().some((s) => s.name === name);
   const enabled = () => stack().filter((l) => l.enabled && props.usable(l.name)).length;
-  // A LoRA the Library hides, or a speed one, isn't offered, nor one for edits outside an edit.
-  const offered = createMemo(() =>
-    props.all.filter(
-      (l) =>
-        !l.hidden &&
-        l.role !== "speed" &&
-        (browse.scope === "all" || props.usable(l.name)) &&
-        (l.role !== "edit" || chosen(l.name) || editing(draft(), current())),
-    ),
-  );
-  const families = createMemo(() =>
-    [...new Set(offered().map((l) => l.family))]
-      .filter(Boolean)
-      .map((value) => ({ value, label: familyOf(value) }))
-      .sort((a, b) => collate(a.label, b.label)),
-  );
-  // A family kept from another model's LoRAs filters nothing here.
-  const family = () => (families().some((f) => f.value === browse.family) ? browse.family : "");
-  const list = createMemo(() => {
-    const needle = q().trim().toLowerCase();
-    return offered()
-      .filter(
-        (l) =>
-          (!family() || l.family === family()) &&
-          [titleOf(l.name), l.name, l.description, ...l.triggers]
-            .join(" ")
-            .toLowerCase()
-            .includes(needle),
-      )
-      .sort(sorters(titleOf)[browse.sort]);
-  });
   // The stacked LoRA the next choice takes the place of, keeping its strength and switch.
   const [replace, setReplace] = createSignal<string>();
   const replacing = () => stack().find((s) => s.name === replace());
@@ -227,44 +154,13 @@ function Picker(props: {
       adding={props.adding}
       even
       choices={
-        <div class="contents" {...pickerKeys}>
-          <div class="flex items-center gap-1">
-            <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
-            <SortMenu
-              groups={SORTS}
-              value={browse.sort}
-              onChange={(sort) => setBrowse({ sort })}
-              fallback="Liked First"
-            />
-            <FilterPopup
-              active={Number(browse.scope === "all") + Number(!!family())}
-              onReset={() => setBrowse({ scope: "fits", family: "" })}
-            >
-              <FilterFacets
-                facets={[
-                  ...(families().length > 1
-                    ? [
-                        {
-                          title: "Family",
-                          value: family(),
-                          options: families(),
-                          onChange: (family: string) => setBrowse({ family }),
-                        },
-                      ]
-                    : []),
-                  {
-                    title: "Show",
-                    value: browse.scope,
-                    options: [
-                      { value: "fits", label: "Fits This Model" },
-                      { value: "all", label: "All LoRAs" },
-                    ],
-                    onChange: (scope) => setBrowse({ scope: scope as "fits" | "all" }),
-                    required: true,
-                  },
-                ]}
-              />
-            </FilterPopup>
+        <LoraChoices
+          all={props.all}
+          loading={props.loading}
+          usable={props.usable}
+          chosen={chosen}
+          onPick={toggle}
+          action={
             <Show when={hasPlugin(me, "chat") && model() && draft().prompt.trim()}>
               <Button
                 variant="ghost"
@@ -277,39 +173,8 @@ function Picker(props: {
                 </Show>
               </Button>
             </Show>
-          </div>
-          <Show
-            when={list().length}
-            fallback={
-              <Show when={!props.loading} fallback={<LoadingState label="Loading LoRAs" />}>
-                <Empty compact>{q().trim() || family() ? "No Matches" : "No LoRAs"}</Empty>
-              </Show>
-            }
-          >
-            <div class={SCROLLS}>
-              <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
-                <For each={list()} keyed={(l) => l.name}>
-                  {(l) => (
-                    <LoraChoice
-                      lora={l()}
-                      title={titleOf(l().name)}
-                      detail={[
-                        l().family && familyOf(l().family),
-                        loraLine(l()),
-                        l().liked !== null && `${l().liked}% Liked`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                      on={chosen(l().name)}
-                      disabled={!props.usable(l().name) && !chosen(l().name)}
-                      onClick={() => toggle(l())}
-                    />
-                  )}
-                </For>
-              </ul>
-            </div>
-          </Show>
-        </div>
+          }
+        />
       }
       chosen={
         <LoraStack

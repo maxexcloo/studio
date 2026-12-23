@@ -30,7 +30,8 @@ export function OriginRows(props: { item: StoreMedia }) {
     <>
       <Row dense label="From">
         <Show
-          when={thread()}
+          // A comparison's own row opens it.
+          when={props.item.origin === "compare" ? undefined : thread()}
           fallback={
             originName(props.item.origin) +
             (props.item.originDetail ? ` · ${props.item.originDetail}` : "")

@@ -46,7 +46,8 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     savePrefs = useSavePreferences();
   const go = (view: string) => {
     setTransient(props.kind, {});
-    choose(props.kind, { view });
+    // Leaving a saved view keeps it as the one Update saves to.
+    choose(props.kind, { view, saved: undefined, edited: c().saved ?? c().edited });
   };
   // Each gallery lists the views saved in it.
   const mine = () =>

@@ -166,6 +166,7 @@ export function SideBar(props: {
           <ActionButton
             label={m().verdict === "star" ? "Undo Like" : "Like"}
             on={m().verdict === "star"}
+            mark
             onClick={() => rating.star(m())}
           >
             <Icon of={LIKE} class={{ "pop fill-star text-star": m().verdict === "star" }} />
@@ -173,6 +174,7 @@ export function SideBar(props: {
           <ActionButton
             label={m().verdict === "hide" ? "Undo Dislike" : "Dislike"}
             on={m().verdict === "hide"}
+            mark
             onClick={() => rating.hide(m())}
           >
             <Icon

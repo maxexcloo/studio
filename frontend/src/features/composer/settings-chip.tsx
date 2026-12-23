@@ -135,8 +135,10 @@ export function LengthChip() {
 
 /** A set seed shows as a chip; a tap clears it. */
 export function SeedChip() {
+  const { current } = useCurrent();
+  // A cloud model takes no seed: it waits in the draft for one that does.
   return (
-    <Show when={draft().seed}>
+    <Show when={draft().seed && !current()?.cloud}>
       <Button
         size="sm"
         variant="secondary"
@@ -165,35 +167,40 @@ export function SettingsChip() {
     !!draft().sampler ||
     draft().rebalance !== undefined;
   const quality = () => current()?.qualities?.[0];
-  const differs = () =>
-    !!draft().seed ||
-    draft().upscale ||
-    (current()?.cloud
+  // What the panel shows, but for the seed, which has a chip of its own.
+  const changed = () =>
+    current()?.cloud
       ? (!!draft().quality && draft().quality !== quality()) || draft().sound === false
-      : tuned() || draft().transparent);
+      : tuned() || draft().transparent || draft().upscale;
+  const differs = () => changed() || (!!draft().seed && !current()?.cloud);
   return (
     <PickerChip
       label="Settings"
       panel
       icon={<Icon of={SlidersHorizontal} />}
       text="Settings"
-      active={tuned()}
+      active={changed()}
       useDefault={{
         differs: differs(),
+        // A cloud model's panel resets its own two; the rest waits in the draft unseen.
         reset: () =>
-          updateDraft({
-            steps: undefined,
-            guidance: undefined,
-            sampler: undefined,
-            rebalance: undefined,
-            transparent: false,
-            seed: "",
-            upscale: false,
-            upscaleModel: undefined,
-            upscaleSize: undefined,
-            quality: quality(),
-            sound: undefined,
-          }),
+          updateDraft(
+            current()?.cloud
+              ? { quality: quality(), sound: undefined }
+              : {
+                  steps: undefined,
+                  guidance: undefined,
+                  sampler: undefined,
+                  rebalance: undefined,
+                  transparent: false,
+                  seed: "",
+                  upscale: false,
+                  upscaleModel: undefined,
+                  upscaleSize: undefined,
+                  quality: quality(),
+                  sound: undefined,
+                },
+          ),
       }}
     >
       {() => (

@@ -396,9 +396,10 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             variant="ghost"
             label={saved() ? "Saved" : "Save"}
             aria-pressed={saved() ? "true" : "false"}
+            data-mark
             onClick={() => props.reddit.toggleSaved(props.post)}
           >
-            <Icon of={Bookmark} class={{ "fill-current": saved() }} />
+            <Icon of={Bookmark} class={{ "fill-star text-star": saved() }} />
           </Button>
           <Menu
             label="Post"

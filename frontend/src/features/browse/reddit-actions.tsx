@@ -348,7 +348,7 @@ export function useReddit() {
       {
         group: "save",
         label: kept ? "Saved" : "Save",
-        icon: <Icon of={Bookmark} class={{ "fill-current": kept }} />,
+        icon: <Icon of={Bookmark} class={{ "fill-star text-star": kept }} />,
         on: kept,
         run: () => toggleSaved(p),
         row: { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },

@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { Plus } from "lucide";
-import { Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
@@ -59,30 +59,61 @@ export function PickerColumns(props: {
   );
 }
 
-/** The chosen part's heading: its name, how many of the most it takes, an action of its own and Clear. */
-export const ChosenHeading = (props: {
+/**
+ * The chosen part's heading: its name, how many of the most it takes, an action of its own and
+ * Clear, which becomes Undo until something is chosen again. `onClear` returns what puts it back.
+ */
+export function ChosenHeading(props: {
   title: string;
   count: number;
   most: number;
-  onClear: () => void;
+  onClear: () => () => void;
   empty: boolean;
   action?: JSX.Element;
-}) => (
-  <div class="flex min-h-9 shrink-0 items-center gap-2">
-    <h3 class="flex-1 text-sm font-medium">
-      {props.title}
-      <span class="ml-2 font-normal text-muted tabular-nums">
-        {props.count} of {props.most}
-      </span>
-    </h3>
-    <Show when={!props.empty}>
-      {props.action}
-      <Button size="sm" variant="ghost" class="-mr-3" onClick={() => props.onClear()}>
-        Clear
-      </Button>
-    </Show>
-  </div>
-);
+}) {
+  const [undo, setUndo] = createSignal<() => void>();
+  createEffect(
+    () => props.empty,
+    (empty) => {
+      if (!empty) setUndo(undefined);
+    },
+  );
+  return (
+    <div class="flex min-h-9 shrink-0 items-center gap-2">
+      <h3 class="flex-1 text-sm font-medium">
+        {props.title}
+        <span class="ml-2 font-normal text-muted tabular-nums">
+          {props.count} of {props.most}
+        </span>
+      </h3>
+      <Show
+        when={!props.empty}
+        fallback={
+          <Show when={undo()}>
+            {(back) => (
+              <Button size="sm" variant="ghost" class="-mr-3" onClick={() => back()()}>
+                Undo
+              </Button>
+            )}
+          </Show>
+        }
+      >
+        {props.action}
+        <Button
+          size="sm"
+          variant="ghost"
+          class="-mr-3"
+          onClick={() => {
+            const back = props.onClear();
+            setUndo(() => back);
+          }}
+        >
+          Clear
+        </Button>
+      </Show>
+    </div>
+  );
+}
 
 /** Switches a phone's picker between its parts, from the sheet's title row. */
 export const PickerSwitch = (props: {
