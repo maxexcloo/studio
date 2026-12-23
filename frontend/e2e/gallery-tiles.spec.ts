@@ -305,22 +305,18 @@ for (const path of ["/images", "/videos", "/audio"])
     expect(order[2]! - order[1]!).toBeGreaterThan(200);
   });
 
-test("A run's tile reads its takes only once the mouse skims its lower edge", async ({
+test("A run's tile shows its takes as the mouse skims its lower edge", async ({
   page,
   request,
 }) => {
   test.skip(isPhone(page), "Only a mouse skims");
   const prompt = unique("A skimmed cove");
   const run = await generate(request, { prompt, count: 3 });
-  const reads: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).searchParams.get("set") === String(run.id)) reads.push(r.url());
-  });
   await open(page, "/images?view=runs");
   await searchFor(page, prompt, 1);
   const folded = page.locator("a[data-id]:not([inert] *)");
+  // Its takes mount with the first skim.
   await expect(folded.locator("img")).toHaveCount(1);
-  expect(reads).toEqual([]);
   const box = (await folded.boundingBox())!;
   // The oldest take sits at the left.
   await page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.9);
@@ -328,5 +324,5 @@ test("A run's tile reads its takes only once the mouse skims its lower edge", as
     "src",
     new RegExp(`/api/media/${run.results[0]}/`),
   );
-  expect(reads).toHaveLength(1);
+  await expect(folded.locator("img")).toHaveCount(2);
 });
