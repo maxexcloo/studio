@@ -153,7 +153,9 @@ export function Tile(props: {
           : audio()
             ? "after:ring-1 after:ring-border"
             : "md:after:ring-1 md:after:ring-on-media/10",
-        { "bg-surface": audio(), [PILE]: stacked(props.item) },
+        // Its own fill, so a sound or a clip without a poster stands off the page and backs its pills.
+        "bg-default",
+        { [PILE]: stacked(props.item) },
       ]}
       style={{
         ...place(props.box, stacked(props.item)),
@@ -207,7 +209,7 @@ export function Tile(props: {
       <div
         class={`pointer-events-none absolute inset-x-0 bottom-0 pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 transition-opacity duration-(--duration-fast) ${
           audio()
-            ? "bg-linear-to-t from-surface via-surface/90 to-transparent text-foreground"
+            ? "bg-linear-to-t from-default via-default/90 to-transparent text-foreground"
             : "bg-linear-to-t from-shade/50 to-transparent text-on-media"
         } ${
           // Unpinned, the caption shows only on hover or focus, and never stays after a touch;
