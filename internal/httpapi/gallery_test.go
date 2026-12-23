@@ -117,11 +117,6 @@ func TestGroupGrantsAndAdminIsolation(t *testing.T) {
 	if err := f.db.SaveGroup(t.Context(), user.ID, group); err != store.ErrForbidden {
 		t.Fatalf("ordinary user edited group: %v", err)
 	}
-	request(t, f, "PUT", "/api/admin/model-policy", `{"model":"allowed","uncensored":true}`, nil, 204).Body.Close()
-	restricted, err := f.db.RestrictedModel(t.Context(), "allowed")
-	if err != nil || !restricted {
-		t.Fatalf("model policy not saved: %v", err)
-	}
 	request(t, f, "DELETE", "/api/admin/groups/"+group.ID, "", nil, 409).Body.Close()
 	request(t, f, "DELETE", "/api/admin/accounts/1", "", nil, 409).Body.Close()
 	// Single-user mode keeps accounts it creates under local, where no one signs in as them.

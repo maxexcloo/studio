@@ -43,7 +43,6 @@ export const MOVED: Record<string, string> = {
   configuration: "plugins",
   defaults: "models",
   metadata: "upkeep",
-  "model-policy": "studio-models",
   "studio-defaults": "studio-models",
 };
 

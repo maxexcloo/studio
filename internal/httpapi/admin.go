@@ -224,24 +224,6 @@ func (a API) personalFeatures(w http.ResponseWriter, r *http.Request, session au
 	}
 }
 
-func (a API) adminModelPolicy(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	var form struct {
-		Model      string
-		Uncensored bool
-	}
-	if !plugin.Decode(w, r, &form) {
-		return
-	}
-	if form.Model == "" || len(form.Model) > 256 {
-		plugin.Problem(w, http.StatusBadRequest, "Provide a model ID")
-		return
-	}
-	if adminResult(w, a.DB.SetRestrictedModel(r.Context(), session.Account.ID, form.Model, form.Uncensored)) {
-		a.notifyAccess(r, "model.policy.changed", 0, "*")
-		w.WriteHeader(http.StatusNoContent)
-	}
-}
-
 func ptrValue(s *string) string {
 	if s == nil {
 		return ""

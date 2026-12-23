@@ -1025,7 +1025,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "model": JSONValue; "name": string; }> | null; };
+    response: { "data": Array<{ "model": JSONValue; "name": string; "uncensored"?: boolean; }> | null; };
     transport: "json";
   };
   "GET /api/plugins/library/normalise": {
@@ -2300,14 +2300,6 @@ export interface StudioRoutes {
     response: StoreGroup;
     transport: "json";
   };
-  "PUT /api/admin/model-policy": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "model": string; "uncensored": boolean; };
-    response: void;
-    transport: "json";
-  };
   "PUT /api/admin/queue": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2621,7 +2613,6 @@ export interface StudioEventMap {
   "media.updated": StoreMedia;
   "media.verdict": StoreMedia;
   "model.loading": { "model": string; };
-  "model.policy.changed": { "accountId": number; "groupId": string; };
   "models.paused": QueuePausedModels;
   "preferences.changed": StorePreferences;
   "prompt.changed": StorePromptRecord;
@@ -2697,7 +2688,6 @@ export const STUDIO_EVENT_NAMES = [
   "media.updated",
   "media.verdict",
   "model.loading",
-  "model.policy.changed",
   "models.paused",
   "preferences.changed",
   "prompt.changed",
@@ -3082,7 +3072,7 @@ export type StoreAccountStats = { "activeDays": number; "audio": number; "busies
 
 export type StoreAdminAccount = { "disabled": boolean; "groupId": string | null; "id": number; "identity": string; "name": string; "password": boolean; "role": string; };
 
-export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; "restrictedModels": Array<string> | null; };
+export type StoreAdminState = { "accounts": Array<StoreAdminAccount> | null; "defaultGroup": string; "features": Array<StoreFeature> | null; "groups": Array<StoreGroup> | null; };
 
 export type StoreAppearance = { "accent"?: StoreAccent; "colourScheme"?: StoreColourScheme; "density"?: StoreDensity; "motion"?: StoreMotion; "preset"?: StorePreset; "size"?: StoreSize; "width"?: StoreWidth; };
 

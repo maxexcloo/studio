@@ -149,14 +149,20 @@ func (l library) models(w http.ResponseWriter, r *http.Request, a store.Account)
 		Model json.RawMessage `json:"model"`
 		// Name is the card's display name, else its record's, else its ID read as words.
 		Name string `json:"name"`
+		// Uncensored models are listed only to accounts with Uncensored Models access.
+		Uncensored bool `json:"uncensored,omitempty"`
+	}
+	restricted, err := l.Store.RestrictedModels(r.Context())
+	if !plugin.Respond(w, err, notFound) {
+		return
 	}
 	out := []summary{}
 	for _, m := range models {
 		// A pool's members are its variants, listed once as the pool, as /api/models lists them.
-		if m.Member || records[m.ID].Uncensored && !a.Access.Features["uncensoredModels"] {
+		if m.Member {
 			continue
 		}
-		out = append(out, summary{Model: m.Card, Name: ModelName(m, records[m.ID].Name)})
+		out = append(out, summary{Model: m.Card, Name: ModelName(m, records[m.ID].Name), Uncensored: restricted[m.ID]})
 	}
 	plugin.JSON(w, 200, map[string]any{"data": out})
 }

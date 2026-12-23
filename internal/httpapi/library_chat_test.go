@@ -167,6 +167,29 @@ func TestLibraryVersionsInboxAndRadiance(t *testing.T) {
 	if len(visible.Items) != 1 || visible.Items[0].ID != "qwen-image-2.1-iq8r" || visible.NextCursor != "" {
 		t.Fatalf("model pagination exposed a restricted preset or cursor: %+v", visible)
 	}
+
+	// A model flagged in Library is hidden from an account without Uncensored Models, and shown
+	// again once the flag is off.
+	listed := func(path string) bool {
+		response := request(t, f, "GET", path, "", nil, 200)
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		return strings.Contains(string(body), "qwen-image-2.1-iq8r")
+	}
+	flag := func(version int, on bool) {
+		request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":false}`, nil, 200).Body.Close()
+		request(t, f, "PUT", target, fmt.Sprintf(`{"version":%d,"name":"Updated Model","uncensored":%t,"data":{"kind":"image"}}`, version, on), nil, 200).Body.Close()
+		request(t, f, "PUT", "/api/me/features", `{"uncensoredModels":true}`, nil, 200).Body.Close()
+	}
+	flag(2, true)
+	if listed("/api/models") || listed(base+"/models") || listed(base+"/items/models") {
+		t.Fatal("a flagged model was listed without Uncensored Models")
+	}
+	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"qwen-image-2.1-iq8r","request":{"prompt":"a tree"}}`, nil, 403).Body.Close()
+	flag(3, false)
+	if !listed("/api/models") || !listed(base+"/models") {
+		t.Fatal("a model stayed hidden after its flag was turned off")
+	}
 }
 
 func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {

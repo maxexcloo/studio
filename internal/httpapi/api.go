@@ -107,7 +107,6 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/admin/groups/{group}", a.authenticated(a.adminGroup))
 	mux.HandleFunc("DELETE /api/admin/groups/{group}", a.authenticated(a.adminGroup))
 	mux.HandleFunc("PUT /api/admin/default-group", a.authenticated(a.adminDefault))
-	mux.HandleFunc("PUT /api/admin/model-policy", a.authenticated(a.adminModelPolicy))
 	if a.Settings != nil {
 		mux.HandleFunc("GET /api/admin/settings", a.authenticated(a.appSettings))
 		mux.HandleFunc("PUT /api/admin/settings/{key}", a.authenticated(a.appSettings))

@@ -69,11 +69,8 @@ export function Models() {
   const [card, setCard] = createSignal<Card>();
   const [filters, setFilters] = createSignal<Filters>({});
   const browse = useBrowseItems();
-  const { cards, options, named, nameOf, savedOf, keyOf, guideOf, usedOf, guides } = useModelList(
-    q,
-    filters,
-    sorting,
-  );
+  const { cards, options, named, nameOf, savedOf, uncensoredOf, keyOf, guideOf, usedOf, guides } =
+    useModelList(q, filters, sorting);
   const me = useMe();
   const admin = () => isAdmin(me);
   const act = useRadianceAction();
@@ -186,6 +183,7 @@ export function Models() {
               ...blank("models"),
               id: m.id,
               name: nameOf(m.id),
+              uncensored: uncensoredOf(m.id),
               data: { kind: output(m) ?? (m.capabilities?.chat ? "chat" : "image") },
             },
           },
@@ -278,7 +276,7 @@ export function Models() {
             {(m) => (
               <RecordRow
                 name={nameOf(m().id)}
-                flags={[m().pinned && "Pinned"]}
+                flags={[m().pinned && "Pinned", uncensoredOf(m().id) && "Uncensored"]}
                 meta={metaFor(m())}
                 onOpen={() => editModel(m())}
                 trailing={
