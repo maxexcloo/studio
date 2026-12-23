@@ -201,10 +201,10 @@ func TestResolutionIsTheGalleryBandOfTheLongEdge(t *testing.T) {
 }
 
 func TestTraitsAreDetectedAndExclusive(t *testing.T) {
-	if got := Traits("cloud/grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud"}) {
+	if got := (Facts{}).resultTraits("grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud", "censored"}) {
 		t.Errorf("a cloud result without LoRAs read as %v", got)
 	}
-	if got := Traits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
+	if got := (Facts{}).resultTraits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
 		t.Errorf("a local result with LoRAs read as %v", got)
 	}
 	side, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "no-loras"}, {Kind: "traits", ID: "cloud"}, {Kind: "traits", ID: "loras"}}})

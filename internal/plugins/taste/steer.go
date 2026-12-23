@@ -52,7 +52,7 @@ func (s sample) values(f Facts) map[string][]string {
 		out["resolutions"] = []string{s.resolution}
 	}
 	if s.model != "" {
-		out["traits"] = append(Traits(s.model, s.loras), f.traits(s.model)...)
+		out["traits"] = f.resultTraits(s.model, s.loras)
 	}
 	return out
 }

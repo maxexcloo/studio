@@ -87,6 +87,19 @@ func (f Facts) traits(model string) []string {
 	return f.ModelTraits[model]
 }
 
+// resultTraits are the broad traits of a result made on model with loras: whether it loaded
+// LoRAs, whether a cloud generation model made it, then the model's own.
+func (f Facts) resultTraits(model string, loras []string) []string {
+	out := []string{"no-loras", "local"}
+	if len(loras) > 0 {
+		out[0] = "loras"
+	}
+	if f.family(model) == radiance.CloudFamily {
+		out[1] = "cloud"
+	}
+	return append(out, f.traits(model)...)
+}
+
 // roles are the roles of a result's LoRAs.
 func (f Facts) roles(loras []string) []string {
 	var out []string
