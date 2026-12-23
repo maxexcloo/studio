@@ -5,7 +5,7 @@ import { scrollTop } from "../../lib/taps";
 import { hasPlugin, useMe } from "../../queries/settings";
 
 /** The owner's page order. */
-export const PAGES = ["chat", "images", "videos", "audio", "iterate", "dream"] as const;
+export const PAGES = ["audio", "chat", "images", "videos", "dream", "iterate"] as const;
 export type Page = (typeof PAGES)[number];
 export const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
 /** `plugin` marks a page that goes while that plugin is off. */
