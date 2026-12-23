@@ -194,8 +194,10 @@ test("Uploads arriving while the list refreshes both show @shared", async ({ pag
   await chooseView(page, "Uploads");
   await expect(tile(page, first)).toBeVisible();
   // The list's refresh answers late, so the second upload's event arrives while it is under way.
+  // Only its first page waits, so a refresh takes as long however many pages Uploads holds.
   await page.route("**/api/media?*", async (route) => {
-    await new Promise((later) => setTimeout(later, 1500));
+    if (!new URL(route.request().url()).searchParams.has("cursor"))
+      await new Promise((later) => setTimeout(later, 1500));
     await route.continue();
   });
   const second = await upload(request, `${unique("A second kite")}.png`, [160, 40, 90]);
