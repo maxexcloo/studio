@@ -111,14 +111,21 @@ const Several = (props: {
   />
 );
 
+const byName = (a: string, b: string) => a.localeCompare(b);
+
 /** The base models to narrow to: this Studio's own at one tap, then each by name, found by a search. */
 function Bases(props: { mine: Mine }) {
   const [all, setAll] = createSignal(false);
   const [q, setQ] = createSignal("");
   const term = () => q().trim().toLowerCase();
   const own = () => props.mine.bases();
-  const first = () => [...new Set([...own(), ...view.bases])];
-  const rest = () => props.mine.all().filter((b) => !first().includes(b));
+  // This Studio's own and those chosen first, each group A–Z.
+  const first = () => [...new Set([...own(), ...view.bases])].sort(byName);
+  const rest = () =>
+    props.mine
+      .all()
+      .filter((b) => !first().includes(b))
+      .sort(byName);
   const shown = () =>
     term()
       ? [...first(), ...rest()].filter((b) => b.toLowerCase().includes(term()))
@@ -151,7 +158,7 @@ function Bases(props: { mine: Mine }) {
   );
 }
 
-/** Every filter in one panel: for models their type, tag and base; for media the prompt switch. */
+/** Every filter in one panel, A–Z: for models their tag and type too; for media the prompt switch. */
 export function Filters(props: { mine: Mine }) {
   const me = useMe();
   const ratings = () =>
@@ -183,6 +190,7 @@ export function Filters(props: { mine: Mine }) {
           <Bases mine={props.mine} />
         </FilterSection>
       </Show>
+      <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
       <FilterSection title="Rating">
         <Several
           label="Rating"
@@ -192,6 +200,7 @@ export function Filters(props: { mine: Mine }) {
         />
       </FilterSection>
       <Show when={!isMedia()}>
+        <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
         <FilterSection title="Type">
           <Several
             label="Type"
@@ -200,10 +209,6 @@ export function Filters(props: { mine: Mine }) {
             onChange={(types) => setView({ types })}
           />
         </FilterSection>
-      </Show>
-      <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
-      <Show when={!isMedia()}>
-        <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
       </Show>
     </FilterPopup>
   );
