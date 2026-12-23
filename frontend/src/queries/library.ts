@@ -6,7 +6,7 @@ import type { LibraryEntry } from "../api/types.gen";
 import { settingsQueries } from "../data/core";
 import { likeRateMinimum } from "../data/plugins/dream/queries";
 import { libraryKeys, libraryQueries } from "../data/plugins/library/queries";
-import { queryClient, ready } from "./client";
+import { queryClient, ready, shared } from "./client";
 import { useLikeRates } from "./dream";
 import { gated } from "./gate";
 import { hasPlugin, isAdmin, meQuery, useDeployment, useMe } from "./settings";
@@ -58,10 +58,13 @@ export type LibraryKind = "guides" | "loras" | "models" | "styles";
 
 /** Every record of a kind, pages joined; records are A–Z by ID as Studio sends them. */
 export const useLibraryItems = (kind: () => LibraryKind) => {
-  const list = useInfiniteQuery(() => ({
-    ...libraryQueries.items(kind()),
-    select: (data) => data.pages.flatMap((page) => page.items ?? []),
-  }));
+  const list = useInfiniteQuery(
+    () => ({
+      ...libraryQueries.items(kind()),
+      select: (data) => data.pages.flatMap((page) => page.items ?? []),
+    }),
+    () => queryClient,
+  );
   createEffect(
     () => list.hasNextPage && !list.isFetchingNextPage,
     (more) => void (more && list.fetchNextPage()),
@@ -76,27 +79,27 @@ export const loadedIds = (kind: LibraryKind) =>
       ?.pages.flatMap((page) => (page.items ?? []).map((e) => e.id)),
   );
 /** A LoRA's title by its ID, or nothing for one the Library doesn't hold or while it loads. */
-export const useLoraTitles = () => {
+export const useLoraTitles = shared(() => {
   const entries = useLibraryItems(() => "loras");
   const titles = createMemo(
     () => new Map((ready(entries) ?? []).map((e) => [e.id, e.name || e.id])),
   );
   return (name: string) => titles().get(name);
-};
+});
 /** A LoRA's title by its ID, the ID itself while the Library names none or is still loading. */
 export const useLoraTitle = () => {
   const titles = useLoraTitles();
   return (name: string) => titles(name) ?? name;
 };
 /** The strength a LoRA runs at when none is given: its Library record's, else 1, as the server runs it. */
-export const useLoraStrength = () => {
+export const useLoraStrength = shared(() => {
   const entries = useLibraryItems(() => "loras");
   const strengths = createMemo(
     () =>
       new Map((ready(entries) ?? []).map((e) => [e.id, (e.data as LoraRecord | null)?.strength])),
   );
   return (name: string) => strengths().get(name) ?? 1;
-};
+});
 /** The LoRAs Radiance offers for a model, or every installed one. */
 export const useLoras = (model: () => string | undefined = () => undefined) => {
   const entries = useLibraryItems(() => "loras");

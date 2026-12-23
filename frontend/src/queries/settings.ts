@@ -17,7 +17,7 @@ import {
 } from "../data/core";
 import { adopt } from "../lib/account";
 import { disablePush } from "../pwa/push";
-import { optimistic, queryClient } from "./client";
+import { optimistic, queryClient, shared } from "./client";
 
 type Me = StudioResponse<"GET /api/me">;
 
@@ -59,7 +59,12 @@ export const meQuery = queryOptions({
       },
     ),
 });
-export const useMe = () => useQuery(() => meQuery);
+export const useMe = shared(() =>
+  useQuery(
+    () => meQuery,
+    () => queryClient,
+  ),
+);
 type MeQuery = ReturnType<typeof useMe>;
 /** Whether the signed-in account administers Studio. */
 export const isAdmin = (me: MeQuery) => me.data?.role === "administrator";

@@ -13,7 +13,7 @@ import {
   type Drafts,
   type Thread,
 } from "../data/plugins/chat/queries";
-import { optimistic, queryClient } from "./client";
+import { optimistic, queryClient, shared } from "./client";
 import { onEvent } from "./events";
 import { gated } from "./gate";
 import { useModels } from "./models";
@@ -54,35 +54,38 @@ const useModelsAnswer = () => {
     });
 };
 /** Radiance's chat models by name, then the Cloud plugin's. */
-export const useChatModels = () => {
+export const useChatModels = shared(() => {
   const models = useModelsAnswer();
-  return useQuery(() => ({
-    ...models(),
-    select: (r) =>
-      (r.data ?? []).flatMap((card) => {
-        const c = card as {
-          id?: string;
-          name?: string;
-          cloud?: boolean;
-          member?: boolean;
-          capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
-        } | null;
-        return c?.id
-          ? [
-              {
-                id: c.id,
-                name: c.name || c.id,
-                cloud: c.cloud === true,
-                images: c.capabilities?.image === true,
-                documents: c.capabilities?.documents === true,
-                reasoning: c.capabilities?.reasoning === true,
-                member: c.member === true,
-              },
-            ]
-          : [];
-      }) as ChatModel[],
-  }));
-};
+  return useQuery(
+    () => ({
+      ...models(),
+      select: (r) =>
+        (r.data ?? []).flatMap((card) => {
+          const c = card as {
+            id?: string;
+            name?: string;
+            cloud?: boolean;
+            member?: boolean;
+            capabilities?: { image?: boolean; documents?: boolean; reasoning?: boolean };
+          } | null;
+          return c?.id
+            ? [
+                {
+                  id: c.id,
+                  name: c.name || c.id,
+                  cloud: c.cloud === true,
+                  images: c.capabilities?.image === true,
+                  documents: c.capabilities?.documents === true,
+                  reasoning: c.capabilities?.reasoning === true,
+                  member: c.member === true,
+                },
+              ]
+            : [];
+        }) as ChatModel[],
+    }),
+    () => queryClient,
+  );
+});
 /** A chat model's family as model menus head it: Cloud, its Radiance family, else Other. */
 export function useChatFamily() {
   const models = useModels();
@@ -120,7 +123,12 @@ export const useChatResults = (id: () => string) =>
     select: (r) => r.ids?.length ?? 0,
   }));
 /** The tools chat offers, by name, with their titles. */
-export const useChatTools = () => useQuery(() => chatQueries.tools());
+export const useChatTools = shared(() =>
+  useQuery(
+    () => chatQueries.tools(),
+    () => queryClient,
+  ),
+);
 /** Text and reasoning streaming in for each conversation's running turn. */
 export const useDrafts = () => useQuery(() => chatQueries.drafts());
 

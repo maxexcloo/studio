@@ -88,6 +88,16 @@ export const useItem = (id: () => number, enabled?: () => boolean) =>
     enabled: enabled ? enabled() : true,
     initialData: () => cachedMedia(id()),
   }));
+/**
+ * An item for one of many rows on a page, such as a chat's results: the same read as plain signals,
+ * which costs a row far less to make than Solid Query's hook. Its `data` never suspends.
+ */
+export const useShownItem = (id: () => number, enabled: () => boolean) =>
+  useObserved(() => ({
+    ...queries.item(id()),
+    enabled: enabled(),
+    initialData: () => cachedMedia(id()),
+  }));
 /** An item's versions, read once per family as the viewer steps through it. */
 export const useVersions = (id: () => number) =>
   useQuery(() => ({
