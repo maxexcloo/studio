@@ -1,0 +1,169 @@
+import { expect, isPhone, test } from "./fixtures";
+import { openFilters } from "./helpers";
+import {
+  browser,
+  civitaiPictures,
+  civitaiViewer as viewer,
+  expectTab,
+  openModel,
+  openSource,
+  showTab,
+} from "./helpers-browse";
+
+// Civitai's controls: its sort, views, filters and chips, and the order of its actions.
+test("One sort menu picks Civitai's sort and its time range, kept per kind of listing @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const sort = browser(page).getByRole("button", { name: /^Sort/ });
+  // The menu stays short: a ranked sort's time ranges open beside it.
+  const pick = async (name: string, range: string) => {
+    await sort.click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+    await page.getByRole("menuitemradio", { name: range, exact: true }).click();
+  };
+  await showTab(page, "Images");
+  const asked = page.waitForRequest(
+    (r) => /\/civitai\/media\?/.test(r.url()) && /period=Week/.test(r.url()),
+  );
+  await pick("Most Collected", "This Week");
+  expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
+  await expect(sort).toHaveText("Most Collected · This Week");
+  // Models keep their own.
+  await showTab(page, "Models");
+  await expect(sort).toHaveText("Highest Rated · All Time");
+  await showTab(page, "Images");
+  await expect(sort).toHaveText("Most Collected · This Week");
+});
+
+test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {
+  test.skip(isPhone(page), "Desktop's history");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  const details = page.getByRole("complementary", { name: "Details", exact: true });
+  await details.getByRole("button", { name: /^Ink Wash/ }).click();
+  await expect(details.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\/9\?/);
+  await expect(viewer(page)).toBeAttached();
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
+  await expectTab(page, "Images");
+  // Then the tab it came from, in the page too, and only then Studio.
+  await browser(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expectTab(page, "My Models");
+  await showTab(page, "Images");
+  await page.goBack();
+  await expectTab(page, "My Models");
+  await expect(browser(page)).toBeVisible();
+  await page.goBack();
+  await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Civitai's chips are its active filters alone, and a removed Creator stays out of its field", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "Desktop shows the chips beside Filters");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const chips = browser(page).getByRole("button", { name: /^Remove / });
+  // Nothing is chosen: My Models is a view of its own, and the types are in Filters.
+  await expect(chips).toHaveCount(0);
+  await expectTab(page, "My Models");
+  const panel = await openFilters(page);
+  await expect(panel.getByText("Hide Imported", { exact: true })).toBeVisible();
+  await panel.getByText("LoRAs", { exact: true }).click();
+  const creator = panel.getByRole("textbox", { name: "Creator", exact: true });
+  await creator.fill("painter");
+  await creator.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(chips).toHaveCount(2);
+  await browser(page).getByRole("button", { name: "Remove By painter", exact: true }).click();
+  await expect(chips).toHaveCount(1);
+  // Leaving the emptied field never puts the filter back.
+  await openFilters(page);
+  await expect(creator).toHaveValue("");
+  await creator.focus();
+  await creator.blur();
+  await page.keyboard.press("Escape");
+  await expect(chips).toHaveCount(1);
+});
+
+test("More Videos lists a model's videos, the model a token in the search", async ({ page }) => {
+  await openModel(page);
+  if (isPhone(page)) await page.keyboard.press("Escape");
+  await page
+    .locator("[data-chrome]")
+    .getByRole("toolbar")
+    .getByRole("button", { name: "More Videos", exact: true })
+    .click();
+  await expect(viewer(page)).toHaveCount(0);
+  const token = browser(page).getByRole("button", { name: /^Remove Ink Wash/ });
+  await expect(token).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/civitai\/videos\?/);
+  await token.click();
+  await expect(token).toHaveCount(0);
+});
+
+test("A Civitai image's viewer and menu list the same actions in one order", async ({ page }) => {
+  test.skip(isPhone(page), "A right-click opens the menu");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true }).first();
+  // Importing it, making from it, saving it, then where it leads; another test may have imported it.
+  const main = /^(Import|Show in Gallery)$/;
+  const make = [/^Use Prompt$/, /^Reference$/, /^Recreate$/, /^Animate$/];
+  const matches = (names: string[], order: RegExp[]) => {
+    expect(names.length).toBe(order.length);
+    names.forEach((name, i) => expect(name.trim()).toMatch(order[i]!));
+  };
+  await tile.click({ button: "right" });
+  matches(await page.getByRole("menu").getByRole("menuitem").allTextContents(), [
+    main,
+    /^Select$/,
+    ...make,
+    /^Save to Collection$/,
+    /^Open on Civitai$/,
+    /^Copy Prompt$/,
+  ]);
+  await page.keyboard.press("Escape");
+  await tile.click();
+  await expect(viewer(page)).toBeAttached();
+  matches(
+    await page.locator("[data-chrome]").getByRole("toolbar").getByRole("button").allTextContents(),
+    [main, ...make, /^Saved?$/, /^Open on Civitai$/],
+  );
+});
+
+test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's tiles carry captions", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "Desktop's toolbar");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Grid", exact: true }).click();
+  await browser(page).getByRole("button", { name: "View", exact: true }).click();
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Captions/ })).toBeChecked();
+  await page.keyboard.press("Escape");
+  const x = async (role: "button" | "slider", name: string | RegExp) =>
+    (await browser(page).getByRole(role, { name, exact: true }).boundingBox())!.x;
+  const order = [
+    await x("slider", "Zoom"),
+    await x("button", /^Sort/),
+    await x("button", "View"),
+    await x("button", "Refresh"),
+    await x("button", "Select"),
+  ];
+  expect(order).toEqual([...order].sort((a, b) => a - b));
+  // The caption lies over the picture: the name, its type at the end.
+  const tile = browser(page).locator("[data-tile]").filter({ hasText: "Ink Wash" }).first();
+  await expect(tile.getByText("LoRA", { exact: true })).toBeVisible();
+});

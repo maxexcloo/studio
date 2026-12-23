@@ -31,7 +31,7 @@ import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
 import { useHandoff, useInstalls } from "./civitai-actions";
-import { Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
+import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
@@ -54,6 +54,7 @@ import {
   setView,
   showOnly,
   step,
+  type Tab,
   TABS,
   trail,
   TYPES,
@@ -441,6 +442,15 @@ export default function Civitai() {
         : [t],
     );
   const shown = () => (myModels() && mine.bases().length ? "mine" : view.tab);
+  const show = (to: string) => {
+    setSelected(undefined);
+    step();
+    setView(
+      to === "mine" || to === "models"
+        ? { tab: "models", mine: to === "mine" }
+        : { tab: to as Tab },
+    );
+  };
   const filters = () => (
     <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
       <SavedFilters />
@@ -456,17 +466,19 @@ export default function Civitai() {
               <Icon of={ArrowLeft} />
             </Button>
           </Show>
-          <Segmented
-            label="Show"
-            value={shown()}
-            onChange={(to) => {
-              setSelected(undefined);
-              step();
-              setView(to === "mine" ? { tab: "models", mine: true } : { tab: to, mine: false });
-            }}
-            options={views()}
-            class="shrink-0 max-md:grow"
-          />
+          {/* A phone has no room for five tabs beside what narrows them, so there they are one picker. */}
+          <Show
+            when={desktop()}
+            fallback={<Choice label="Show" value={shown()} options={views()} onChange={show} />}
+          >
+            <Segmented
+              label="Show"
+              value={shown()}
+              onChange={show}
+              options={views()}
+              class="shrink-0"
+            />
+          </Show>
           <Show when={view.tab === "saved"}>
             <SavedStrip saved={saved} />
           </Show>
