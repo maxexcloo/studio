@@ -35,8 +35,7 @@ const Floating = (props: { children: JSX.Element }) => (
 );
 
 /**
- * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`), which on desktop holds Filters. Its controls (Zoom, the sort
+ * A browser's page under a header of two lines at most: Studio's mark, the search and Close, then where it is (`strip`), which on desktop holds Filters. Its controls (Zoom, the sort
  * as text, Save, View, Refresh, then Select last) end the second line on desktop;
  * phones float them, after Filters, over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
@@ -134,8 +133,8 @@ export function Frame(props: {
           </div>
           <Button
             variant="ghost"
-            label="Back to Studio"
-            class="-mr-2"
+            label="Close"
+            class="-mr-2 shrink-0"
             onClick={() => closeScreen(() => setBrowsing(undefined))}
           >
             <Icon of={X} />

@@ -367,12 +367,10 @@ export function ExternalViewer(props: {
                 <Icon of={Info} />
               </ActionButton>
             </Show>
-            {/* A phone swipes down or goes back instead. */}
-            <Show when={desktop()}>
-              <ActionButton label="Close" onClick={() => pswp?.close()}>
-                <Icon of={X} />
-              </ActionButton>
-            </Show>
+            {/* On a phone too, beside the swipe down: Browse opens over Studio, so its way out shows. */}
+            <ActionButton label="Close" onClick={() => pswp?.close()}>
+              <Icon of={X} />
+            </ActionButton>
           </header>
           <div
             data-chrome
