@@ -49,14 +49,12 @@ import { USES, useImported, type Use } from "./use";
 const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";
 
-/** The subreddit and the author a post can be followed by. */
+/** The subreddit and the author a post can be followed by, named as the post writes them. */
 export const followable = (p: RedditPost): Member[] => [
   ...(p.subreddit && !p.subreddit.startsWith("u_")
-    ? [{ kind: "subreddit" as const, name: p.subreddit.toLowerCase() }]
+    ? [{ kind: "subreddit" as const, name: p.subreddit }]
     : []),
-  ...(p.author && p.author !== "[deleted]"
-    ? [{ kind: "user" as const, name: p.author.toLowerCase() }]
-    : []),
+  ...(p.author && p.author !== "[deleted]" ? [{ kind: "user" as const, name: p.author }] : []),
 ];
 
 /** The feed New Feed or Edit Feed asks about while open. */
@@ -116,9 +114,10 @@ export function useReddit() {
       .filter((b) => b.kind === kind)
       .map((b): Member => ({ kind, name: b.id }))
       .toSorted((a, b) => collate(a.name, b.name));
-  const follows = (m: Member) => marks().some((b) => b.kind === m.kind && b.id === m.name);
-  const follow = (m: Member) =>
-    void (follows(m) ? remove({ kind: m.kind, id: m.name }) : add({ kind: m.kind, id: m.name }));
+  // A place is followed by its lowercased name, however a post writes it.
+  const mark = (m: Member) => ({ kind: m.kind, id: m.name.toLowerCase() });
+  const follows = (m: Member) => marks().some((b) => b.kind === m.kind && b.id === mark(m).id);
+  const follow = (m: Member) => void (follows(m) ? remove(mark(m)) : add(mark(m)));
 
   /** Follow or Unfollow for a subreddit or user, as a menu's row. */
   const followRow = (m: Member): MenuItem => ({
@@ -126,10 +125,10 @@ export function useReddit() {
     icon: icon(Star),
     onSelect: () => follow(m),
   });
-  /** The feeds, and one of every subreddit followed. */
+  /** The feeds, and one of every subreddit followed; a lone one is its own page. */
   const places = createMemo((): RedditFeed[] => {
     const subreddits = members("subreddit").map((m) => m.name);
-    return subreddits.length
+    return subreddits.length > 1
       ? [...feeds(), { id: "following", name: "Following", subreddits }]
       : feeds();
   });
