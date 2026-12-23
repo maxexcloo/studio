@@ -20,7 +20,6 @@ import { useModels } from "../../queries/models";
 import { useMe, usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
-import { More } from "../../ui/load-more";
 import { TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
@@ -120,7 +119,6 @@ export function Results(props: {
   // over it) is hidden.
   const shown = () => desktop() || props.scroller() === documentScroller();
   const scrubbing = () => (props.days?.length ?? 0) > 3 && byDay(c());
-  // Review asks for the next page as its deck runs low.
   const more = () => {
     if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
   };
@@ -263,16 +261,28 @@ export function Results(props: {
               scroller={props.scroller}
               shown={shown()}
               pane={props.pane}
+              onEnd={more}
               onStart={moreNewer}
               jump={jumped()?.day}
               ref={(g) => (grid = g)}
             />
           </div>
         </Show>
-        <More
-          query={list}
-          root={() => (props.scroller() === documentScroller() ? null : props.scroller())}
-        />
+        <Show when={list.isFetchingNextPage}>
+          <LoadingState label="Loading More" />
+        </Show>
+        <Show when={list.isFetchNextPageError}>
+          <Empty
+            class="py-6"
+            action={
+              <Button variant="secondary" onClick={() => void list.fetchNextPage()}>
+                Try Again
+              </Button>
+            }
+          >
+            Couldn't load more.
+          </Empty>
+        </Show>
       </Show>
       <Show when={scrubbing()}>
         <Scrubber
