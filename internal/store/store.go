@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,25 @@ type Store struct {
 	names atomic.Int64
 	// samples holds how requests ran until KeepSamples writes them.
 	samples chan ModelSample
+	// statements holds, by its text, each read every request makes, compiled once a connection.
+	statements sync.Map
+}
+
+// prepared is a read of fixed text that SQLite compiles once for each connection rather than on
+// every call. A read whose text varies would grow the store, so it is for the few every request makes.
+func (s *Store) prepared(ctx context.Context, query string) (*sql.Stmt, error) {
+	if kept, ok := s.statements.Load(query); ok {
+		return kept.(*sql.Stmt), nil
+	}
+	statement, err := s.read.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if kept, raced := s.statements.LoadOrStore(query, statement); raced {
+		statement.Close()
+		return kept.(*sql.Stmt), nil
+	}
+	return statement, nil
 }
 
 // revised is a value computed from an account's media at a media revision.

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 type MediaMarks struct {
@@ -68,8 +70,11 @@ func zoneOffset(zone *time.Location, column string, first, last sql.NullInt64) s
 func (s *Store) Timeline(ctx context.Context, account int64, filter GalleryFilter, zone *time.Location, period string) ([]GalleryPeriod, error) {
 	where, args := galleryWhere(account, filter)
 	clause := strings.Join(where, " AND ")
+	// The zone's offsets span the account's dated items, which the gallery's index reads from its ends
+	// rather than by finding the filter's own.
 	var first, last sql.NullInt64
-	if err := s.read.QueryRowContext(ctx, "SELECT min(created_at), max(created_at) FROM media WHERE created_at > 0 AND "+clause, args...).
+	if err := s.read.QueryRowContext(ctx, `SELECT (SELECT min(created_at) FROM media WHERE account_id = ?1 AND (deleted_at IS NOT NULL) = 0 AND created_at > 0),
+		(SELECT max(created_at) FROM media WHERE account_id = ?1 AND (deleted_at IS NOT NULL) = 0 AND created_at > 0)`, account).
 		Scan(&first, &last); err != nil {
 		return nil, err
 	}
@@ -448,34 +453,31 @@ type GalleryCounts struct {
 
 // CountPages counts what the gallery's pages hold for one kind of output; Review counts what its
 // page opens on, the pending items not yet viewed. All, Dream, Liked and Review share one scan of what
-// the gallery lists; uploads list apart.
+// the gallery lists; uploads list apart. Each count reads on a connection of its own, beside the others.
 func (s *Store) CountPages(ctx context.Context, account int64, kind string) (GalleryCounts, error) {
 	var out GalleryCounts
-	where, args := galleryWhere(account, GalleryFilter{Kind: kind})
-	err := s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'dream'), 0),
-		coalesce(sum(verdict = 'star'), 0), coalesce(sum(review = 'pending' AND viewed_at IS NULL), 0)
-		FROM media WHERE `+strings.Join(where, " AND "), args...).
-		Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
-	if err != nil {
-		return out, err
+	group, ctx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		where, args := galleryWhere(account, GalleryFilter{Kind: kind})
+		return s.read.QueryRowContext(ctx, `SELECT count(*), coalesce(sum(origin = 'dream'), 0),
+			coalesce(sum(verdict = 'star'), 0), coalesce(sum(review = 'pending' AND viewed_at IS NULL), 0)
+			FROM media WHERE `+strings.Join(where, " AND "), args...).
+			Scan(&out.All, &out.Dream, &out.Liked, &out.Review)
+	})
+	for count, filter := range map[*int]GalleryFilter{
+		&out.Uploads:     {Kind: kind, Origins: uploadOrigins},
+		&out.Archived:    {Kind: kind, Review: "archived"},
+		&out.Compared:    {Kind: kind, Comparison: "compared"},
+		&out.Chats:       {Kind: kind, Chats: true},
+		&out.Comparisons: {Kind: kind, Comparisons: true},
+		&out.Runs:        {Kind: kind, Folded: true},
+	} {
+		group.Go(func() (err error) {
+			*count, err = s.CountGallery(ctx, account, filter)
+			return err
+		})
 	}
-	if out.Uploads, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Origins: uploadOrigins}); err != nil {
-		return out, err
-	}
-	if out.Archived, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Review: "archived"}); err != nil {
-		return out, err
-	}
-	if out.Compared, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Comparison: "compared"}); err != nil {
-		return out, err
-	}
-	if out.Chats, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Chats: true}); err != nil {
-		return out, err
-	}
-	if out.Comparisons, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Comparisons: true}); err != nil {
-		return out, err
-	}
-	out.Runs, err = s.CountGallery(ctx, account, GalleryFilter{Kind: kind, Folded: true})
-	return out, err
+	return out, group.Wait()
 }
 
 // ArchiveUnrated archives up to limit composer and MCP results made before `before` that nobody
