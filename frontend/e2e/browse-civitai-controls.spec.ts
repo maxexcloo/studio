@@ -195,7 +195,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
   await sample;
 });
 
-test("Civitai's viewer and page each close with × at the top bar's end, back to where they opened @shared", async ({
+test("Civitai's viewer and page each close with × at the top bar's end, back to where they opened", async ({
   page,
 }) => {
   await civitaiPictures(page);

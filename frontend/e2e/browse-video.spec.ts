@@ -13,7 +13,7 @@ const CLIP = Buffer.from(
   "base64",
 );
 
-test("A Browse video's controls sit on its picture, whatever size its source names @shared", async ({
+test("A Browse video's controls sit on its picture, whatever size its source names", async ({
   browserName,
   page,
 }) => {

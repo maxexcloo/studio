@@ -308,6 +308,7 @@ export function FeedCard(
       ...p,
       key: `${tileKey()}:${i}`,
       video: p.kind === "video" ? { file: p.url, poster: p.thumbnail } : undefined,
+      ahead: [p.thumbnail, p.kind === "image" ? wider(p.url) : undefined],
     }));
   return (
     <article

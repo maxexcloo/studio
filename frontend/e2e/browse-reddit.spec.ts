@@ -499,3 +499,23 @@ test("A Reddit video plays in its card, and its corner opens the viewer", async 
   await expect(page.getByRole("slider", { name: "Position", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^(Mute|Unmute)$/ })).toBeVisible();
 });
+
+test("A Reddit gallery fetches its next picture before it is swiped to", async ({ page }) => {
+  let second = "";
+  await page.route("**/api/plugins/reddit/listing?*", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const gallery = json.items?.find((p: { media?: unknown[] }) => (p.media?.length ?? 0) > 1);
+    second = gallery?.media[1].file ?? second;
+    await route.fulfill({ response: res, json });
+  });
+  const asked: string[] = [];
+  page.on("request", (r) => asked.push(new URL(r.url()).pathname + new URL(r.url()).search));
+  await openSource(page, "Reddit");
+  await expect.poll(() => second).not.toBe("");
+  // Still on its first picture, the second is already asked for.
+  await expect(browser(page).getByText("1 of 2", { exact: true })).toBeVisible();
+  await expect
+    .poll(() => asked.some((path) => second.endsWith(path) || path === second))
+    .toBe(true);
+});
