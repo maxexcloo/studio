@@ -173,10 +173,19 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
     expect(point).toBeTruthy();
   }).toPass();
   // A phone's mouse events and click can arrive after the menu has gone: hold the tap's own back
-  // and send them once it has.
+  // and send them once it has. Held back whole, or a click on a row still closing would follow
+  // its link and load the page anew.
   await page.evaluate(() => {
     for (const type of ["mousedown", "mouseup", "click"])
-      window.addEventListener(type, (e) => e.isTrusted && e.stopImmediatePropagation(), true);
+      window.addEventListener(
+        type,
+        (e) => {
+          if (!e.isTrusted) return;
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        },
+        true,
+      );
   });
   await page.touchscreen.tap(point!.x, point!.y);
   await expect(page.getByRole("menu")).toBeHidden();
