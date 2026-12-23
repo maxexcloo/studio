@@ -39,8 +39,8 @@ const KINDS: { value: DreamKind | ""; label: string }[] = [
 const NONE = new Map<number, never>();
 
 /**
- * Settings › Discards: this week's discards from Dream's deck in the gallery's grid, each of which
- * can still be kept, and Delete All.
+ * Settings › Discards: what Dream's deck discarded, in the gallery's grid, each of which can still be
+ * kept, and Delete All.
  */
 export function Discards() {
   const [kind, setKind] = kept<DreamKind | "">("discards:kind", "");
