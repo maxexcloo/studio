@@ -1,5 +1,13 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  untrack,
+} from "solid-js";
 
 import { columnsOn } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
@@ -37,7 +45,10 @@ export function Masonry<T extends { key: string }>(props: {
   children: (item: () => T) => JSX.Element;
 }) {
   const place = untrack(() => props.place);
+  // A listing come back to shows as it was left, without the fade a new one arrives with.
+  let back = places.has(place);
   const left = places.get(place) ?? 0;
+  places.set(place, left);
   const [box, setBox] = createSignal<{ width: number; top: number }>(
     { width: 0, top: 0 },
     { equals: (a, b) => a.width === b.width && a.top === b.top, ownedWrite: true },
@@ -84,21 +95,23 @@ export function Masonry<T extends { key: string }>(props: {
     },
   );
   let root!: HTMLElement;
+  const measure = () => {
+    const at = scrollerOf(root);
+    if (!at) return;
+    setScroller(at);
+    setBox({
+      width: root.clientWidth,
+      // The document's own box moves as it scrolls; a pane's stays.
+      top:
+        root.getBoundingClientRect().top +
+        at.scrollTop -
+        (at === document.scrollingElement ? 0 : at.getBoundingClientRect().top),
+    });
+  };
+  // Laid out as it mounts, so a listing come back to never shows a frame without its tiles.
+  onSettled(measure);
   const mount = (el: HTMLElement) => {
     root = el;
-    const measure = () => {
-      const at = scrollerOf(el);
-      if (!at) return;
-      setScroller(at);
-      setBox({
-        width: el.clientWidth,
-        // The document's own box moves as it scrolls; a pane's stays.
-        top:
-          el.getBoundingClientRect().top +
-          at.scrollTop -
-          (at === document.scrollingElement ? 0 : at.getBoundingClientRect().top),
-      });
-    };
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     // What loads above the grid, such as Saved's searches, moves it down.
@@ -119,7 +132,10 @@ export function Masonry<T extends { key: string }>(props: {
   );
   createEffect(
     () => view.display,
-    () => fadeIn(root),
+    () => {
+      if (!back) fadeIn(root);
+      back = false;
+    },
   );
   return (
     <div
