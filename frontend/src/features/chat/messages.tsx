@@ -272,9 +272,12 @@ export function Messages(props: {
   };
   // Off screen, a row skips its rendering and keeps the size it last drew at, so a long thread
   // scrolls as a short one does. It draws once first, so that size is its own and nothing moves.
+  // A tool's result draws nothing; left alone, its row's margins still fold into its neighbours'.
   const settle = (el: HTMLElement) =>
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => el.classList.add("[content-visibility:auto]")),
+      requestAnimationFrame(() => {
+        if (el.firstElementChild) el.classList.add("[content-visibility:auto]");
+      }),
     );
   // A chat with nothing said yet reads as a new one does, not as a blank page.
   const empty = () => !messages().length && !running();
