@@ -258,6 +258,9 @@ function Expanded(props: PanelProps) {
               </Show>
               <LengthChip />
               <NextFrame when={props.flush}>
+                <Show when={composer.kind !== "audio"}>
+                  <AssistantChip />
+                </Show>
                 <Show
                   when={
                     !gen.current()?.cloud ||
@@ -268,9 +271,6 @@ function Expanded(props: PanelProps) {
                   <SettingsChip />
                 </Show>
                 <SeedChip />
-                <Show when={composer.kind !== "audio"}>
-                  <AssistantChip />
-                </Show>
                 <Show when={composer.kind === "image" && hasPlugin(me, "compare")}>
                   <CompareChip />
                 </Show>

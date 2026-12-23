@@ -25,7 +25,8 @@ const KEYS: Record<string, number | "row"> = {
 /**
  * The items to pick from, named by what they are, as gallery tiles: a tap picks or takes back one,
  * Shift picks the run from the last one tapped, and a mouse dragged across tiles picks the run
- * swept once let go. Arrow keys move between tiles; Space or a tile's corner button previews one.
+ * swept once let go. A tile's tick shows once picked or hovered, always on a touch screen. Arrow
+ * keys move between tiles; Space or a tile's corner button previews one.
  */
 export function Grid(props: {
   label: string;
@@ -138,7 +139,7 @@ export function Grid(props: {
           return (
             <div
               style={{ background: placeholderOf(m()) }}
-              class="relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-[[data-index]:focus-visible]:ring-2 has-[[data-index]:focus-visible]:ring-focus has-[[data-index][aria-disabled]]:opacity-40"
+              class="group relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-[[data-index]:focus-visible]:ring-2 has-[[data-index]:focus-visible]:ring-focus has-[[data-index][aria-disabled]]:opacity-40"
             >
               <button
                 type="button"
@@ -163,6 +164,7 @@ export function Grid(props: {
                   class="size-full object-cover"
                 />
                 <Tick
+                  hover
                   on={on()}
                   n={props.numbered && at() >= 0 && !swept(i()) ? at() + 1 : undefined}
                 />

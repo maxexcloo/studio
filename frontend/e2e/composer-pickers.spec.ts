@@ -99,6 +99,9 @@ test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths
     0,
   );
   await choices.getByRole("button", { name: /^Ink Wash/ }).click();
+  // As the LoRAs picker, the choices sit beside the strengths, and a phone shows one at a time.
+  if (isPhone(page))
+    await panel.getByRole("button", { name: "Strengths · 1", exact: true }).click();
   const strengths = panel.getByRole("group", { name: "Ink Wash Strengths", exact: true });
   const remove = strengths.getByRole("button", { name: /^Remove / });
   // Five across Ink Wash's suggested 0.4 to 1.1.
@@ -110,7 +113,10 @@ test("Compare's LoRA axis picks several LoRAs, each from its suggested strengths
   await strengths.getByRole("textbox", { name: "Add Strength", exact: true }).press("Enter");
   await expect(remove.last()).toHaveAccessibleName("Remove 1.5");
   // A second LoRA runs alone at its own strengths beside the first.
+  if (isPhone(page)) await panel.getByRole("button", { name: "Add LoRAs", exact: true }).click();
   await choices.getByRole("button", { name: /^Film Grain/ }).click();
+  if (isPhone(page))
+    await panel.getByRole("button", { name: "Strengths · 2", exact: true }).click();
   await expect(
     panel
       .getByRole("group", { name: "Film Grain Strengths", exact: true })

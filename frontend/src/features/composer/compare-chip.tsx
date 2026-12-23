@@ -13,6 +13,7 @@ import { maxVariants, strengthSweep, variantCount } from "./compare";
 import { LoraAxis } from "./compare-lora";
 import { draft, randomSeed, updateDraft, type Compare } from "./draft";
 import { ModelList } from "./model-list";
+import { PickerSwitch } from "./picker";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
 
@@ -36,7 +37,10 @@ const [last, saveLast] = persisted("compare-setup", {
   mix: false,
 });
 
-/** The Compare chip (images): one setting varies across a set of runs that open side by side. */
+/**
+ * The Compare chip (images): one setting varies across a set of runs that open side by side. Its
+ * popup is the LoRAs picker's size, and splits as that does while LoRAs vary.
+ */
 export function CompareChip() {
   const { list, current } = useCurrent();
   const loras = useLoras(() => current()?.id);
@@ -104,6 +108,31 @@ export function CompareChip() {
     updateDraft({ compare: first[axis]() });
   };
   const axisName = () => Object.keys(AXES).find((k) => AXES[k] === (c()?.axis ?? "")) ?? "Off";
+  const vary = () => (
+    <div class="flex shrink-0 items-center justify-between gap-3">
+      <span class="text-sm">Vary</span>
+      <Select
+        label="Vary"
+        value={axisName()}
+        options={Object.keys(AXES)}
+        onChange={start}
+        class="w-40"
+      />
+    </div>
+  );
+  const note = () => (
+    <Show when={c()}>
+      <p class="text-xs text-muted">
+        {c()!.axis === "lora" && !c()!.loras?.length
+          ? "Choose a LoRA to compare."
+          : variantCount(c()!) < 2
+            ? "Pick at least two to compare."
+            : `${variantCount(c()!)} runs open side by side in Compare.`}
+      </p>
+    </Show>
+  );
+  // A phone's sheet shows a LoRA comparison's choices or their strengths.
+  const [adding, setAdding] = createSignal(true, { ownedWrite: true });
   return (
     <PickerChip
       label="Compare"
@@ -111,73 +140,91 @@ export function CompareChip() {
       icon={<Icon of={Columns2} />}
       active={!!c()}
       text={c() ? `Compare · ${variantCount(c()!)}` : "Compare"}
+      wide
+      actions={
+        <Show when={c()?.axis === "lora"}>
+          <PickerSwitch
+            adding={adding()}
+            onChange={setAdding}
+            noun="LoRAs"
+            title="Strengths"
+            count={c()!.loras?.length ?? 0}
+          />
+        </Show>
+      }
     >
-      {() => (
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm">Vary</span>
-            <Select
-              label="Vary"
-              value={axisName()}
-              options={Object.keys(AXES)}
-              onChange={start}
-              class="w-40"
+      {() => {
+        setAdding(true);
+        return (
+          <Show
+            when={c()?.axis === "lora"}
+            fallback={
+              // On desktop it scrolls alone to the popup's edge, on phones with the sheet; it keeps
+              // to the half the LoRA choices take, so Vary stays where it is.
+              <div class="md:-mx-4 md:-mb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-4 md:pb-4">
+                <div class="space-y-3 md:w-[calc(50%-0.5rem)]">
+                  {vary()}
+                  {note()}
+                  <Show when={c()?.axis === "model"}>
+                    <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
+                  </Show>
+                  <Show when={c()?.axis === "seed"}>
+                    <div class="flex items-center justify-between gap-2">
+                      <Stepper
+                        label="Seeds"
+                        value={c()!.values.length}
+                        onChange={(n) => set({ values: seeds(n) })}
+                        min={2}
+                        max={maxVariants}
+                      />
+                      <Button
+                        variant="ghost"
+                        label="New Seeds"
+                        onClick={() => set({ values: seeds(c()!.values.length) })}
+                      >
+                        <Icon of={Dices} />
+                      </Button>
+                    </div>
+                  </Show>
+                  <Show when={c()?.axis === "prompt"}>
+                    <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
+                    <p class="text-xs text-muted">One prompt per line.</p>
+                  </Show>
+                  <Show when={c()?.axis === "size"}>
+                    <div class="-mx-3">
+                      <For each={sizes()} keyed={(t) => t.name}>
+                        {(t) => (
+                          <Choice
+                            on={c()!.values.includes(t().value)}
+                            onClick={() => toggle(t().value)}
+                            hint={t().label}
+                          >
+                            {t().name}
+                          </Choice>
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                </div>
+              </div>
+            }
+          >
+            <LoraAxis
+              c={c()!}
+              set={set}
+              loras={loras.data ?? []}
+              loading={loras.isPending}
+              adding={adding()}
+              head={
+                <>
+                  {vary()}
+                  {note()}
+                </>
+              }
             />
-          </div>
-          <Show when={c()?.axis === "model"}>
-            <ModelList list={list()} chosen={c()!.values} onPick={(p) => toggle(p.id)} />
           </Show>
-          <Show when={c()?.axis === "seed"}>
-            <div class="flex items-center justify-between gap-2">
-              <Stepper
-                label="Seeds"
-                value={c()!.values.length}
-                onChange={(n) => set({ values: seeds(n) })}
-                min={2}
-                max={maxVariants}
-              />
-              <Button
-                variant="ghost"
-                label="New Seeds"
-                onClick={() => set({ values: seeds(c()!.values.length) })}
-              >
-                <Icon of={Dices} />
-              </Button>
-            </div>
-          </Show>
-          <Show when={c()?.axis === "lora"}>
-            <LoraAxis c={c()!} set={set} loras={loras.data ?? []} loading={loras.isPending} />
-          </Show>
-          <Show when={c()?.axis === "prompt"}>
-            <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
-            <p class="text-xs text-muted">One prompt per line.</p>
-          </Show>
-          <Show when={c()?.axis === "size"}>
-            <div class="-mx-3">
-              <For each={sizes()} keyed={(t) => t.name}>
-                {(t) => (
-                  <Choice
-                    on={c()!.values.includes(t().value)}
-                    onClick={() => toggle(t().value)}
-                    hint={t().label}
-                  >
-                    {t().name}
-                  </Choice>
-                )}
-              </For>
-            </div>
-          </Show>
-          <Show when={c()}>
-            <p class="text-xs text-muted">
-              {c()!.axis === "lora" && !c()!.loras?.length
-                ? "Choose a LoRA to compare."
-                : variantCount(c()!) < 2
-                  ? "Pick at least two to compare."
-                  : `${variantCount(c()!)} runs open side by side in Compare.`}
-            </p>
-          </Show>
-        </div>
-      )}
+        );
+      }}
     </PickerChip>
   );
 }

@@ -1,9 +1,9 @@
 import { Trash2 } from "lucide";
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
-import { fileUrl, thumbUrl } from "../../api/media";
+import { displayUrl, fileUrl, shown, thumbUrl } from "../../api/media";
 import { ready } from "../../queries/client";
-import { cachedMedia, useDelete, useItem } from "../../queries/media";
+import { cachedMedia, useDelete, useItems } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Modal } from "../../ui/modal";
 import { ExternalViewer } from "../browse/external-viewer";
@@ -22,10 +22,16 @@ export function ReferencePreview(props: {
   onClose: () => void;
   onDeleted: (id: number) => void;
 }) {
-  const item = useItem(
-    () => props.id ?? 0,
-    () => props.id !== null,
-  );
+  const ids = () => props.ids ?? (props.id === null ? [] : [props.id]);
+  // Those no list has read yet, such as a draft's references after a reload.
+  const unread = createMemo(() => ids().filter((n) => !cachedMedia(n)));
+  const read = useItems(unread);
+  // Each one's size is known before the viewer opens, so it fits and centres from the start.
+  const items = createMemo(() => {
+    const found = unread().length ? ready(read) : [];
+    if (!found) return [];
+    return ids().flatMap((n) => cachedMedia(n) ?? found.find((m) => m.id === n) ?? []);
+  });
   const del = useDelete();
   const remove = (id: number) =>
     // oxlint-disable-next-line solid/reactivity -- runs from the confirmation's button
@@ -37,25 +43,36 @@ export function ReferencePreview(props: {
       );
     });
   // A song may be a video, so the item says what it is once it is read.
-  const kind = () => (ready(item)?.id === props.id ? ready(item)!.kind : props.kind);
-  const ids = () => props.ids ?? [props.id!];
+  const kind = () => items().find((m) => m.id === props.id)?.kind ?? props.kind;
   return (
     <>
       <Show when={kind() !== "audio" && props.id} keyed>
         {(id) => (
           <ExternalViewer
             layer="var(--layer-submenu)"
-            items={ids().map((n) => ({
-              key: String(n),
-              kind: (cachedMedia(n)?.kind ?? kind()) as "image" | "video",
-              url: fileUrl({ id: n }),
-              thumbnail: thumbUrl({ id: n }),
-              title: cachedMedia(n)?.title || "Reference",
+            items={items().map((m) => ({
+              key: String(m.id),
+              kind: m.kind as "image" | "video",
+              url: displayUrl(shown(m)),
+              original: fileUrl(shown(m)),
+              thumbnail: thumbUrl(m),
+              width: shown(m).width,
+              height: shown(m).height,
+              title: m.title || "Reference",
             }))}
-            start={Math.max(0, ids().indexOf(id))}
+            start={Math.max(
+              0,
+              items().findIndex((m) => m.id === id),
+            )}
             actions={(i) =>
-              cachedMedia(ids()[i]!)?.origin === "upload"
-                ? [{ label: "Delete", icon: <Icon of={Trash2} />, run: () => remove(ids()[i]!) }]
+              items()[i]?.origin === "upload"
+                ? [
+                    {
+                      label: "Delete",
+                      icon: <Icon of={Trash2} />,
+                      run: () => remove(items()[i]!.id),
+                    },
+                  ]
                 : []
             }
             onClose={() => props.onClose()}
