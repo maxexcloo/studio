@@ -63,7 +63,8 @@ models: { vision: from-file }
 			return nil
 		},
 		Restart: func() { close(restarted) }}
-	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings}.Handler())
+	// Nothing answers at Radiance's address, so the unset assistant models name none.
+	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}.Handler())
 	defer server.Close()
 	f := fixture{url: server.URL, client: newClient(server), db: db}
 	find := func(list []appSetting, key string) appSetting {

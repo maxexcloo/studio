@@ -1,16 +1,20 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -111,6 +115,15 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	if a.Agent != nil {
 		folders, _ = a.Agent.Folders(ctx)
 	}
+	// Unset, the While You're Here model is a chat model open on Radiance; with none open, or
+	// Radiance slow to say, it is left to the work at hand.
+	resident := sync.OnceValue(func() string {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		models, _ := a.Radiance.Catalogue(ctx, a.DB, session.Account)
+		id, _ := radiance.ResidentChat(models, "")
+		return id
+	})
 	out := make([]appSetting, len(app))
 	for i, setting := range app {
 		v := values[setting.Key]
@@ -120,6 +133,9 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		}
 		if folder, ok := strings.CutPrefix(setting.Key, "agent."); ok {
 			out[i].Effective = folders[folder]
+		}
+		if setting.Key == "assistant.model" {
+			out[i].Effective = resident()
 		}
 		// Unset, a setting shows what stands in for it, as its field says: the first setting it takes
 		// after that has a value, else the words that end the list.
@@ -131,6 +147,8 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 				out[i].Effective = from
 			} else if text, _ := values[from].Value.(string); text != "" {
 				out[i].Effective = text
+			} else if from == "assistant.model" {
+				out[i].Effective = resident()
 			}
 			if out[i].Effective != "" {
 				break

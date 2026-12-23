@@ -289,7 +289,7 @@ function Setting(props: {
                           typeof s().default === "string" && s().default
                             ? `Default · ${named(models(), s().default as string)}`
                             : s().effective
-                              ? `Default · ${named(models(), s().effective!)}`
+                              ? `${AUTOMATIC.has(s().key) ? "Automatic" : "Default"} · ${named(models(), s().effective!)}`
                               : AUTOMATIC.has(s().key)
                                 ? "Automatic"
                                 : "None"
@@ -365,35 +365,38 @@ function ZoneSelect(props: {
     return [...regions].sort(([a], [b]) => familyOrder(a, b));
   };
   return (
-    <PickerChip
-      label={props.label}
-      tall
-      shrink
-      disabled={props.disabled}
-      useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
-      text={props.zones.find((z) => z.value === props.value)?.label ?? props.unset}
-    >
-      {(close) => (
-        <GroupedPicker
-          label="Search Time Zones"
-          groups={groups}
-          id={(z) => z.value}
-          empty="No Matches"
-        >
-          {(z) => (
-            <PickerChoice
-              on={props.value === z().value}
-              onClick={() => {
-                props.onChange(z().value);
-                close();
-              }}
-            >
-              {z().label}
-            </PickerChoice>
-          )}
-        </GroupedPicker>
-      )}
-    </PickerChip>
+    <div data-slot="select" class="flex min-w-0">
+      <PickerChip
+        label={props.label}
+        tall
+        fill
+        size="md"
+        disabled={props.disabled}
+        useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
+        text={props.zones.find((z) => z.value === props.value)?.label ?? props.unset}
+      >
+        {(close) => (
+          <GroupedPicker
+            label="Search Time Zones"
+            groups={groups}
+            id={(z) => z.value}
+            empty="No Matches"
+          >
+            {(z) => (
+              <PickerChoice
+                on={props.value === z().value}
+                onClick={() => {
+                  props.onChange(z().value);
+                  close();
+                }}
+              >
+                {z().label}
+              </PickerChoice>
+            )}
+          </GroupedPicker>
+        )}
+      </PickerChip>
+    </div>
   );
 }
 
