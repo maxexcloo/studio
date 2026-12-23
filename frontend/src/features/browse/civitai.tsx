@@ -182,7 +182,11 @@ export default function Civitai() {
     const items = await queryClient
       .fetchQuery(civitaiQueries.savedMedia([link.media]))
       .catch(() => undefined);
-    return items?.length ? setViewer({ items: () => items, start: 0 }) : missing();
+    const [item] = items ?? [];
+    if (!item) return missing();
+    // The listing follows it, so the viewer steps on from an address as from a tile.
+    const rest = () => viewable().filter((i) => i.id !== item.id);
+    setViewer({ items: () => [item, ...rest()], start: 0, more: () => further() });
   };
   /** Shows what an address names: its listing, and the model, image or video open over it. */
   const visit = (to: string) => {
@@ -326,20 +330,18 @@ export default function Civitai() {
     },
   };
 
+  const further = () =>
+    isMedia() &&
+    source().hasNextPage &&
+    !source().isFetchingNextPage &&
+    !paused() &&
+    void source().fetchNextPage();
   const openEntry = (e: Entry) => {
     if ("model" in e) return setModel({ id: e.model.id, name: e.model.name, seed: e.model });
-    const media = isMedia();
     setViewer({
       items: viewable,
       start: viewable().findIndex((i) => i.id === e.item.id),
-      more: media
-        ? () =>
-            media &&
-            source().hasNextPage &&
-            !source().isFetchingNextPage &&
-            !paused() &&
-            void source().fetchNextPage()
-        : undefined,
+      more: further,
     });
   };
   // Shift selects everything from the last tile pressed, as in the gallery.
