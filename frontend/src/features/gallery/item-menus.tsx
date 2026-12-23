@@ -1,15 +1,17 @@
 import { useLocation, useNavigate } from "@solidjs/router";
-import { ScanSearch, Sparkles } from "lucide";
+import { Hash, ScanSearch, Sparkles } from "lucide";
 
 import { api } from "../../api/client";
 import type { StoreMedia } from "../../api/types.gen";
 import { leave } from "../../lib/back";
+import { persisted } from "../../lib/persisted";
 import { ready } from "../../queries/client";
 import { useAssistantModel, useTemplates } from "../../queries/composer";
 import { useMoreLikeThis } from "../../queries/edits";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
+import { choice, group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import {
   addItemReference,
@@ -41,6 +43,10 @@ const withChange = (prompt: string, change: string) => {
     ? `${prompt}, ${change}`
     : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
 };
+
+/** How many variations More Like This writes, the most Studio takes at once by default. */
+const MORE_COUNTS = [1, 2, 3, 4];
+const [likeThis, setLikeThis] = persisted("more-like-this", { count: 4 });
 
 /**
  * The submenus of an item's actions: Animate, Edit, Recreate, Upscale and Discover, one
@@ -131,6 +137,34 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   );
   const changeTemplates = () => ready(templates) ?? [];
 
+  // More Like This runs at once on the item's own model, and offers what Run Again does: every
+  // other model, Original Model and Choose…, under how many to make.
+  const moreLikeThis = (m: StoreMedia): MenuItem => {
+    const row: MenuItem = {
+      label: "More Like This",
+      icon: <Icon of={Sparkles} />,
+      disabled: !m.prompt || !writer(),
+    };
+    const run = (generationModel?: string) =>
+      more.mutate({ id: m.id, model: writer()!, generationModel, count: likeThis.count });
+    const picked = rerun(m, row, run, true);
+    if (!picked.items) return picked;
+    return {
+      ...picked,
+      onSelect: rerun(m, row, run).onSelect,
+      items: [
+        choice(
+          "Count",
+          <Icon of={Hash} />,
+          MORE_COUNTS.map((n) => ({ label: String(n), value: n })),
+          likeThis.count,
+          (count) => setLikeThis({ count }),
+        ),
+        ...group(picked.items),
+      ],
+    };
+  };
+
   const menus = {
     animate: useAnimateMenu(jobs, animating, suggestions, (m) =>
       compose(() => {
@@ -183,22 +217,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     }),
     // An item's menus list these as rows of their own, beside Add to Collection.
     discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
-      ...(hasPlugin(me, "chat")
-        ? [
-            Object.assign(
-              rerun(
-                m,
-                {
-                  label: "More Like This",
-                  icon: <Icon of={Sparkles} />,
-                  disabled: !m.prompt || !writer(),
-                },
-                (generationModel) => more.mutate({ id: m.id, model: writer()!, generationModel }),
-              ),
-              { id: "discover-more" },
-            ),
-          ]
-        : []),
+      ...(hasPlugin(me, "chat") ? [{ ...moreLikeThis(m), id: "discover-more" }] : []),
       {
         id: "discover-similar",
         label: "Similar",
