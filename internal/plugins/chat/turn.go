@@ -43,6 +43,7 @@ func (s *service) start(w http.ResponseWriter, r *http.Request, a store.Account)
 	if !respond(w, err) {
 		return
 	}
+	s.Queue.Attend()
 	id := r.PathValue("id")
 	// A sent message is no longer the conversation's unsent one.
 	sent := func(c Conversation) {

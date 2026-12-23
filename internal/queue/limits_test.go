@@ -231,7 +231,14 @@ func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
 		if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "queued" || len(image.started) != 0 {
 			t.Fatalf("Dream's job should wait out the quiet: %+v", got)
 		}
+		// Someone writing in the composer or Chat is still here, with no job to show for it.
+		q.Attend()
 		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if got, _ := db.Job(ctx, account.ID, dream.ID); q.Unattended(ctx) || got.Status != "queued" || len(image.started) != 0 {
+			t.Fatalf("Dream's job should wait while someone writes: %+v", got)
+		}
+		time.Sleep(4 * time.Minute)
 		synctest.Wait()
 		if !q.Unattended(ctx) {
 			t.Fatal("nobody is here once the quiet has passed")
