@@ -161,7 +161,11 @@ export function Sent(props: { message: ChatMessage; small?: boolean }) {
               aria-label="Open Image"
               class="overflow-hidden rounded-md outline-none focus-visible:status-focused"
             >
-              <img src={thumbUrl({ id })} alt="" class={props.small ? "size-16" : "size-24"} />
+              <img
+                src={thumbUrl({ id })}
+                alt=""
+                class={["object-cover", props.small ? "size-16" : "size-24"]}
+              />
             </a>
           )}
         </For>

@@ -35,6 +35,10 @@ test("Attach Files attaches gallery images from the reference picker @shared", a
   const sent = page.waitForRequest(`**/api/plugins/chat/conversations/${id}/messages`);
   await send(page).click();
   expect((await sent).postDataJSON().images).toHaveLength(1);
+  // A picture that isn't square fills its square cropped, never stretched.
+  await expect(
+    page.getByRole("link", { name: "Open Image", exact: true }).locator("img"),
+  ).toHaveCSS("object-fit", "cover");
 });
 
 // An attached text file is added when sent rather than shown in the message box.
