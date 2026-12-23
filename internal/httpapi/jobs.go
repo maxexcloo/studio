@@ -69,11 +69,16 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 }
 
 // modelTimes is how long each media model usually takes here, from Studio's own finished jobs.
-func (a API) modelTimes(w http.ResponseWriter, r *http.Request, _ auth.Session) {
+func (a API) modelTimes(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	times, err := a.DB.TypicalTimes(r.Context())
 	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read model times")
 		return
+	}
+	for model := range times {
+		if a.DB.CheckModel(r.Context(), session.Account, model) != nil {
+			delete(times, model)
+		}
 	}
 	plugin.JSON(w, http.StatusOK, times)
 }
