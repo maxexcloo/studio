@@ -158,7 +158,6 @@ export const SETTINGS: Section[] = [
     title: "Taste",
     group: "",
     icon: Sparkles,
-    wide: true,
     plugins: ["taste"],
     view: lazy(() => import("../taste/taste")),
   },

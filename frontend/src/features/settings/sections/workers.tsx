@@ -133,7 +133,7 @@ export default function Workers() {
                   s().running && `${s().running} running`,
                   s().queued && `${s().queued} waiting`,
                   s().failed && `${s().failed} failed`,
-                  s().models && `${s().resident} of ${s().models} models loaded`,
+                  s().models && `${s().resident} of ${count(s().models, "model")} loaded`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -220,10 +220,11 @@ export default function Workers() {
             </>
           )}
         </For>
-        <Show when={cards.data?.length}>
+        {/* A card that reports no free memory is left out. */}
+        <Show when={cards.data?.some((c) => c.freeBytes)}>
           <Row label="GPU Memory">
             <div class="flex flex-col items-end text-sm text-muted tabular-nums">
-              <For each={cards.data!} keyed={(c) => c.card}>
+              <For each={cards.data!.filter((c) => c.freeBytes)} keyed={(c) => c.card}>
                 {(c) => (
                   <span>
                     {cards.data!.length > 1 && `Card ${c().card} · `}

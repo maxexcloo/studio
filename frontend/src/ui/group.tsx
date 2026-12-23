@@ -15,7 +15,7 @@ import { Menu, type MenuItem, MoreButton } from "./menu";
  * Sort, with Refresh at the end. It wraps where a phone has no room.
  */
 export const PageControls = (props: { children?: JSX.Element; onRefresh?: () => void }) => (
-  <div class="flex flex-wrap items-center gap-2 [&>[data-slot=select]]:w-44">
+  <div class="flex flex-wrap items-center gap-2 md:flex-nowrap [&>[data-slot=select]]:w-44 [&>[data-slot=select]]:min-w-0">
     {props.children}
     <Show when={props.onRefresh}>
       <Button variant="ghost" class="ml-auto" label="Refresh" onClick={() => props.onRefresh!()}>
@@ -191,7 +191,8 @@ export const ShowMore = (props: {
 export function Preview<T>(props: {
   items: T[];
   children: (item: T) => JSX.Element;
-  fallback?: JSX.Element;
+  /** What an empty list says, on the action's row where it has one. */
+  empty?: string;
   limit?: number;
   /** An action on the whole list, such as Sign Out Others, at the right of Show More. */
   action?: JSX.Element;
@@ -202,7 +203,14 @@ export function Preview<T>(props: {
   const action = createMemo(() => props.action);
   return (
     <>
-      <For each={props.items.slice(0, limit())} fallback={props.fallback}>
+      <For
+        each={props.items.slice(0, limit())}
+        fallback={
+          <Show when={!action() && props.empty}>
+            <Empty compact>{props.empty}</Empty>
+          </Show>
+        }
+      >
         {(item) => props.children(item)}
       </For>
       <Show when={all() && more()}>
@@ -213,7 +221,14 @@ export function Preview<T>(props: {
       <Show when={more() || action()}>
         <ListFooter
           more={
-            <Show when={more()}>
+            <Show
+              when={more()}
+              fallback={
+                <Show when={!props.items.length}>
+                  <span class="text-sm text-muted">{props.empty}</span>
+                </Show>
+              }
+            >
               <ShowMore
                 expanded={all()}
                 onToggle={() => setAll(!all())}

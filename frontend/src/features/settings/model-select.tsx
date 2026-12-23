@@ -28,7 +28,7 @@ export function ModelSelect(props: {
         disabled={props.disabled}
         useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
         text={
-          <span class="flex min-w-0 items-center gap-1.5">
+          <span class="flex min-w-0 items-center gap-1.5 font-normal">
             <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
             <span class="truncate">
               {current() ? modelLabel(current()!, props.models) : props.value || props.unset}

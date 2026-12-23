@@ -55,7 +55,7 @@ type provider struct {
 type settings struct {
 	URL        string           `yaml:"url" doc:"OpenAI-compatible cloud gateway for image and video generation." example:"https://cloud-gateway.example.org" app:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the gateway API key." example:"STUDIO_CLOUD_API_KEY"`
-	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Daily cloud generation limit per account for Chat, MCP and Dream (direct composer/item runs are uncounted)." example:"10" app:"true"`
+	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Daily cloud runs per account from Chat, MCP and Dream." example:"10" app:"true"`
 	Hosts      []string         `yaml:"media-hosts" doc:"Allowed hosts for downloading cloud-generated media." example:"[media.example.org]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
