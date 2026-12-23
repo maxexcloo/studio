@@ -40,6 +40,12 @@ type loraArgument struct {
 	Strength *float64 `json:"strength,omitempty"`
 }
 
+// reuseSettings are the settings reuse changes, their LoRAs named as generate's are.
+type reuseSettings struct {
+	store.Settings
+	LoRAs []loraArgument `json:"loras"`
+}
+
 type generateArgs struct {
 	Prompt         string         `json:"prompt,omitempty"`
 	Prompts        []string       `json:"prompts,omitempty"`
@@ -588,13 +594,32 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 	return nil
 }
 
+// loras are the LoRAs a tool names, each at the strength asked, else its Library record's, else
+// full, as Radiance applies it. Zero leaves one out.
+func loras(known library.LoRAs, asked []loraArgument) ([]store.LoRA, error) {
+	var out []store.LoRA
+	for _, lora := range asked {
+		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
+			return nil, invalid("name each LoRA as the loras tool lists it")
+		}
+		strength := cmp.Or(known.Of(lora.Name).Strength, 1)
+		if lora.Strength != nil {
+			strength = *lora.Strength
+		}
+		if err := strengthFits(known, lora.Name, strength); err != nil {
+			return nil, err
+		}
+		if strength != 0 {
+			out = append(out, store.LoRA{Name: lora.Name, Strength: strength})
+		}
+	}
+	return out, nil
+}
+
 // strengthFits refuses a LoRA strength outside the range its Library record gives, else outside
 // -2 to 2. Zero, which leaves the LoRA out, always fits.
 func strengthFits(known library.LoRAs, name string, strength float64) error {
-	low, high := -2.0, 2.0
-	if r := known.Of(name).StrengthRange; r != nil {
-		low, high = r[0], r[1]
-	}
+	low, high := known.Of(name).Range()
 	if strength != 0 && (strength < low || strength > high) {
 		return invalid(fmt.Sprintf("use a strength from %s to %s for %s", strconv.FormatFloat(low, 'g', -1, 64), strconv.FormatFloat(high, 'g', -1, 64), name))
 	}
@@ -638,23 +663,11 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 				return settings, nil, err
 			}
 		}
-		for _, lora := range args.LoRAs {
-			if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
-				return settings, nil, invalid("name each LoRA as the loras tool lists it")
-			}
-			// Radiance applies a LoRA at full strength unless told otherwise.
-			strength := cmp.Or(known.Of(lora.Name).Strength, 1)
-			if lora.Strength != nil {
-				strength = *lora.Strength
-			}
-			if err := strengthFits(known, lora.Name, strength); err != nil {
-				return settings, nil, err
-			}
-			if strength == 0 {
-				continue
-			}
-			settings.LoRAs = append(settings.LoRAs, store.LoRA{Name: lora.Name, Strength: strength})
+		named, err := loras(known, args.LoRAs)
+		if err != nil {
+			return settings, nil, err
 		}
+		settings.LoRAs = append(settings.LoRAs, named...)
 	}
 	if args.Seconds < 0 {
 		return settings, nil, invalid("choose a positive video length")
@@ -1257,17 +1270,17 @@ func cloudAllowance(used, limit int, fellBack bool) string {
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		IDs      []int64        `json:"ids"`
-		Mode     string         `json:"mode"`
-		Prompt   *string        `json:"prompt"`
-		Model    string         `json:"model"`
-		Kind     string         `json:"kind"`
-		Count    int            `json:"count"`
-		Settings store.Settings `json:"settings"`
-		Enhance  string         `json:"enhance"`
-		Set      int64          `json:"set"`
-		Only     string         `json:"only"`
-		Add      string         `json:"add"`
+		IDs      []int64       `json:"ids"`
+		Mode     string        `json:"mode"`
+		Prompt   *string       `json:"prompt"`
+		Model    string        `json:"model"`
+		Kind     string        `json:"kind"`
+		Count    int           `json:"count"`
+		Settings reuseSettings `json:"settings"`
+		Enhance  string        `json:"enhance"`
+		Set      int64         `json:"set"`
+		Only     string        `json:"only"`
+		Add      string        `json:"add"`
 		Swap     *struct{ From, To string }
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
@@ -1309,7 +1322,16 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 			return nil, err
 		}
 	}
-	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings, Enhance: args.Enhance}
+	if len(args.Settings.LoRAs) > 0 {
+		known, err := library.LoadLoRAs(ctx, s.Store)
+		if err != nil {
+			return nil, err
+		}
+		if args.Settings.Settings.LoRAs, err = loras(known, args.Settings.LoRAs); err != nil {
+			return nil, err
+		}
+	}
+	r := queue.Reuse{Prompt: args.Prompt, Model: args.Model, Kind: args.Kind, Count: args.Count, Settings: args.Settings.Settings, Enhance: args.Enhance}
 	if args.Swap != nil {
 		if args.Swap.From == "" {
 			return nil, invalid("give swap a from")

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/maxexcloo/studio/internal/library"
 	"net/http/httptest"
@@ -76,6 +77,15 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 	args.LoRAs = []loraArgument{{"slider", &over}}
 	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil || !strings.Contains(err.Error(), "use a strength from -1 to 1 for slider") {
 		t.Fatalf("a strength outside the record's range: %v", err)
+	}
+	// Reuse's settings name LoRAs the same way, over the item's other settings.
+	var reused reuseSettings
+	if err := json.Unmarshal([]byte(`{"steps":4,"loras":[{"name":"slider"},{"name":"off","strength":0}]}`), &reused); err != nil {
+		t.Fatal(err)
+	}
+	known, _ := library.LoadLoRAs(t.Context(), db)
+	if named, err := loras(known, reused.LoRAs); err != nil || !reflect.DeepEqual(named, []store.LoRA{{Name: "slider", Strength: 0.6}}) || *reused.Steps != 4 {
+		t.Fatalf("reuse's LoRAs %+v, %v", named, err)
 	}
 	over = 3
 	args = generateArgs{Kind: "video", Settings: store.Settings{LoRAs: []store.LoRA{{Name: "soft", Strength: over}}}}

@@ -6,7 +6,7 @@ import { modelLine } from "../../lib/record-line";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
-import { useCloudModels, useFamilyName } from "../../queries/models";
+import { KINDS, useCloudModels, useFamilyName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -43,7 +43,7 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
     for (const m of cloud.data ?? []) {
       if (!matches(`${m.id} ${m.name}`, props.q)) continue;
       const row = byId.get(m.id) ?? { id: m.id, name: m.name, family: m.family, kinds: [] };
-      row.kinds.push(m.kind === "video" ? "Video" : "Image");
+      row.kinds.push(KINDS[m.kind]);
       byId.set(m.id, row);
     }
     return [...byId.values()].sort(byName);

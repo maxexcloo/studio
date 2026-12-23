@@ -2,6 +2,7 @@ import { ScanSearch } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { useReadsImages } from "../../queries/chat";
 import { useInspect, useRating } from "../../queries/media";
 import { Button } from "../../ui/button";
@@ -57,7 +58,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     },
   );
   const reasons = () => REASONS[props.item.kind] ?? REASONS.image;
-  const options = () => [...Object.keys(reasons()).sort(), OTHER];
+  const options = () => [...Object.keys(reasons()).sort(collate), OTHER];
   // What is chosen in the order shown, by name or as the fix it asks for, and Other in its own words.
   const said = (fixes?: Record<string, string>) =>
     options()

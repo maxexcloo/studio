@@ -398,7 +398,7 @@ func TestClipsTryUnjudgedLoRAs(t *testing.T) {
 			c, err := b.animate()
 			var in inputs
 			_ = json.Unmarshal(c.Inputs, &in)
-			if stack := stackOf(in.Params["loras"]); len(stack) == 1 && stack[0] == (lora{"motion", 1}) && strings.Contains(c.Reason, "motion") {
+			if stack := stackOf(in.Params["loras"]); len(stack) == 1 && stack[0] == (lora{"motion", 1}) && strings.Contains(c.Reason, "the Motion LoRA") {
 				tried++
 			} else if len(stack) > 0 {
 				t.Errorf("an odd stack: %v", stack)

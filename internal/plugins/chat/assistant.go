@@ -474,17 +474,18 @@ func (s *service) generation(ctx context.Context, models []radiance.Model, id st
 }
 
 // loraPicks are a reply's usable LoRAs: up to three of the candidates, each once, at the strength
-// its Library record gives (recorded, 0 for none), else the reply's or the default where that makes no sense.
-func loraPicks(candidates []string, reply []loraPick, recorded func(name string) float64) []loraPick {
+// its Library record gives, else the reply's, or the default where that is outside what it takes.
+func loraPicks(candidates []string, reply []loraPick, known func(name string) library.LoRA) []loraPick {
 	picks := []loraPick{}
 	for _, pick := range reply {
 		if !slices.Contains(candidates, pick.Name) || slices.ContainsFunc(picks, func(p loraPick) bool { return p.Name == pick.Name }) {
 			continue
 		}
-		if pick.Strength <= 0 || pick.Strength > 2 {
+		l := known(pick.Name)
+		if _, high := l.Range(); pick.Strength <= 0 || pick.Strength > high {
 			pick.Strength = 0.8
 		}
-		pick.Strength = cmp.Or(recorded(pick.Name), pick.Strength)
+		pick.Strength = cmp.Or(l.Strength, pick.Strength)
 		picks = append(picks, pick)
 		if len(picks) == 3 {
 			break
@@ -551,7 +552,7 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 	if err != nil {
 		return assistantDraft{}, err
 	}
-	draft := assistantDraft{LoRAs: loraPicks(names, picked.LoRAs, func(name string) float64 { return k.Of(name).Strength })}
+	draft := assistantDraft{LoRAs: loraPicks(names, picked.LoRAs, k.Of)}
 	var chosen []string
 	for _, pick := range draft.LoRAs {
 		chosen = append(chosen, pick.Name)

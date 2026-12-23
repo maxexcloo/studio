@@ -107,7 +107,7 @@ export default function Account() {
           hint={
             admin()
               ? "Full access, including Studio's settings and accounts."
-              : "Your group sets the models and features you can use. An admin can change it."
+              : "Your group sets the models and features you can use."
           }
         >
           <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>

@@ -13,7 +13,7 @@ import {
   useProposals,
   useSaveProject,
 } from "../../queries/dream-projects";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
@@ -55,6 +55,9 @@ export function Projects() {
   const open = () => Number(search.project) || undefined;
   const [q, setQ] = kept("projects:q", "");
   const [status, setStatus] = createSignal("");
+  const facets = () => [
+    { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
+  ];
   // Created lists the newest first, as its menu offers that direction first.
   const order = (by: Sort, sign: number) => (a: DreamProject, b: DreamProject) =>
     sign * (by === "created" ? b.id - a.id : byName(a, b));
@@ -85,11 +88,7 @@ export function Projects() {
         }
         filters={
           <FilterPopup active={+!!status()} onReset={() => setStatus("")}>
-            <FilterFacets
-              facets={[
-                { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-              ]}
-            />
+            <FilterFacets facets={facets()} />
           </FilterPopup>
         }
         tools={
@@ -114,16 +113,7 @@ export function Projects() {
           </Button>
         }
       />
-      <ActiveFilters active={status()}>
-        <Show when={status()}>
-          {(on) => (
-            <FilterChip
-              label={STATUSES.find((o) => o.value === on())!.label}
-              onRemove={() => setStatus("")}
-            />
-          )}
-        </Show>
-      </ActiveFilters>
+      <FacetChips facets={facets()} />
       <Show when={projects.data.length}>
         <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
       </Show>

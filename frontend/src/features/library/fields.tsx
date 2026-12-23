@@ -215,7 +215,7 @@ export function Fields(props: {
         <Show when={hasPlugin(me, "dream")}>
           <SwitchRow
             label="Compare as On/Off"
-            hint="Dream only compares results with and without it. On by default for enhancers."
+            hint="Dream only compares results with and without it."
             checked={d().compareOnOff ?? d().role === "enhancer"}
             onChange={(on) =>
               props.set({ compareOnOff: on === (d().role === "enhancer") ? undefined : on })

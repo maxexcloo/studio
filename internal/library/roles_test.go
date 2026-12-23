@@ -44,6 +44,9 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 	if k.Of("widen").Role != RoleEdit {
 		t.Fatalf("a record's edit role should decide: %+v", k)
 	}
+	if k.Name("civitai:2") != "Glow" || k.Name("soft_film-grain") != "Soft Film Grain" {
+		t.Fatalf("a LoRA is named by its record, else by its ID as words: %q, %q", k.Name("civitai:2"), k.Name("soft_film-grain"))
+	}
 }
 
 func TestTwoLoRAsDoingOneJobNeverStack(t *testing.T) {

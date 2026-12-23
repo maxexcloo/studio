@@ -39,10 +39,7 @@ export default function Metadata() {
       </Row>
       <Row
         label="Normalise"
-        hint={
-          found(true) ??
-          "Maps what no longer exists to its one current match. Studio does this itself when models change."
-        }
+        hint={found(true) ?? "Maps what no longer exists to its one current match."}
       >
         <Button
           size="sm"

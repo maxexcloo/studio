@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -102,7 +103,7 @@ func checkLoRAs(c writerCase, reply string) []string {
 	if radiance.ReplyJSON(reply, &parsed) != nil {
 		return []string{"unreadable"}
 	}
-	picks := loraPicks(c.Candidates, parsed.LoRAs, func(name string) float64 { return c.Strengths[name] })
+	picks := loraPicks(c.Candidates, parsed.LoRAs, func(name string) library.LoRA { return library.LoRA{Strength: c.Strengths[name]} })
 	var failed []string
 	fail := func(check string, bad bool) {
 		if bad {
