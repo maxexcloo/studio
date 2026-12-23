@@ -154,7 +154,8 @@ export const [view, setView] = persisted<View>(
 export const isMedia = () => view.tab === "images" || view.tab === "videos";
 /** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
-export const clearFilters = () => setView({ ...FILTERS, mine: false });
+/** Use Default: the filters as the browser starts, narrowed to My Models. */
+export const clearFilters = () => setView({ ...FILTERS });
 /** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
   isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator;

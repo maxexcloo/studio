@@ -165,15 +165,16 @@ export function Filters(props: { mine: Mine }) {
     Object.fromEntries(
       Object.entries(RATINGS).slice(0, me.data?.access.features?.uncensoredModels ? undefined : 2),
     );
+  // My Models is how the listing starts, so it counts for nothing; turning it off is still a change.
   const active = () =>
-    +!!(view.bases.length || (view.mine && !scoped() && props.mine.bases().length)) +
+    +!!view.bases.length +
     +!!view.ratings.length +
     +!!view.creator +
     (isMedia()
       ? +view.prompted + +!!(view.model || view.version) + +!!view.mediaTag
       : +!!view.types.length + +!!view.tag);
   return (
-    <FilterPopup active={active()} onReset={clearFilters}>
+    <FilterPopup active={active()} changed={!!active() || !view.mine} onReset={clearFilters}>
       <Show when={!desktop()}>
         <ActiveChips mine={props.mine} />
       </Show>
