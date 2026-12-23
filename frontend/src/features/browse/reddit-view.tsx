@@ -24,7 +24,7 @@ const VEILS: { value: Veil; label: string }[] = [
   { value: "hide", label: "Hide" },
 ];
 
-/** How posts show, as the gallery's View menu: their layout, then what shows, A–Z. */
+/** How posts show, as Civitai's View menu: their layout, then what shows, A–Z. */
 export function ViewMenu() {
   return (
     <Menu
@@ -36,18 +36,15 @@ export function ViewMenu() {
           checked: prefs.display === l.value,
           onSelect: () => savePrefs({ display: l.value }),
         })),
-        ...(prefs.display === "feed"
-          ? []
-          : [captions(prefs.captions, (on) => savePrefs({ captions: on }))]),
-        {
-          label: "Media Only",
-          description: "Skips posts without media.",
-          checked: prefs.mediaOnly,
-          toggle: true,
-          onSelect: () => savePrefs({ mediaOnly: !prefs.mediaOnly }),
-        },
-        choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
-        choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
+        ...[
+          ...(prefs.display === "feed"
+            ? []
+            : [captions(prefs.captions, (on) => savePrefs({ captions: on }))]),
+          choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+          choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) =>
+            savePrefs({ spoilers }),
+          ),
+        ].map((row, i) => (i ? row : { ...row, section: "Show" })),
       ]}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View" class="relative">
@@ -70,11 +67,14 @@ const Chosen = (props: { inline?: boolean }) => (
   </div>
 );
 
+/** Use Default: posts with media, imported ones too. */
+const reset = () => savePrefs({ hideImported: false, mediaOnly: true });
+
 /** Filters, as Civitai's: its chips follow it on desktop and lead its panel on a phone. */
 export function Filters() {
   return (
     <>
-      <FilterPopup active={+prefs.hideImported} onReset={() => savePrefs({ hideImported: false })}>
+      <FilterPopup active={+prefs.hideImported + +!prefs.mediaOnly} onReset={reset}>
         <Show when={!desktop()}>
           <Chosen />
         </Show>
@@ -83,6 +83,12 @@ export function Filters() {
           hint="Skips posts already imported."
           checked={prefs.hideImported}
           onChange={(hideImported) => savePrefs({ hideImported })}
+        />
+        <SwitchRow
+          label="Media Only"
+          hint="Skips posts without media."
+          checked={prefs.mediaOnly}
+          onChange={(mediaOnly) => savePrefs({ mediaOnly })}
         />
       </FilterPopup>
       <Show when={desktop()}>

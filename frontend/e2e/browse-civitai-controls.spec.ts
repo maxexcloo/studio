@@ -37,6 +37,18 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await expect(sort).toHaveText("Most Collected · Week");
 });
 
+test("A phone's sort drops its Most, so its range and the search beside it show whole", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Desktop names the whole sort");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await expect(browser(page).getByRole("button", { name: /^Sort/ })).toHaveText(
+    "Reactions · Month",
+  );
+});
+
 test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {
   test.skip(isPhone(page), "Desktop's history");
   await civitaiPictures(page);

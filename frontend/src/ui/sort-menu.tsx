@@ -1,6 +1,7 @@
 import { ArrowDownUp } from "lucide";
 import { Show } from "solid-js";
 
+import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
@@ -13,6 +14,8 @@ import { Menu, type MenuItem } from "./menu";
 export type SortChoice<T extends string> = {
   value: T;
   label: string;
+  /** Its name on a phone's button, where the whole label has no room. */
+  short?: string;
   order?: [string, string];
   ranges?: { value: T; label: string; short: string }[];
 };
@@ -38,7 +41,8 @@ export function SortMenu<T extends string>(props: {
   const within = (c: SortChoice<T>) => c.ranges?.find((r) => r.value === props.value);
   const chosen = () => {
     const c = props.groups.flat().find((c) => c.value === props.value || within(c));
-    return c && (within(c) ? `${c.label} · ${within(c)!.short}` : c.label);
+    const name = c && ((!desktop() && c.short) || c.label);
+    return c && within(c) ? `${name} · ${within(c)!.short}` : name;
   };
   const usual = (group: SortChoice<T>[]) =>
     group.some(

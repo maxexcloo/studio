@@ -271,6 +271,8 @@ export function ListingSort() {
     SORTS[kind()].map((s) => ({
       value: s,
       label: s,
+      // Rated, Reactions: the sort without its Most or Highest.
+      short: s.replace(/^(Most|Highest) /, ""),
       ...(ranged(s) && {
         ranges: Object.entries(PERIODS).map(([p, name]) => ({
           value: `${s}:${p}`,
