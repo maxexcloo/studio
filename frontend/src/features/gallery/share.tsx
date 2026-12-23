@@ -81,8 +81,7 @@ function details(m: StoreMedia, modelName: (id: string) => string, admin: boolea
     ["Model", admin ? m.modelName : plainModelName(m.modelName)],
     [
       "Ran On",
-      served &&
-        (admin ? [modelName(served), `(${served})`].filter(Boolean).join(" ") : modelName(served)),
+      admin && served ? [modelName(served), `(${served})`].filter(Boolean).join(" ") : undefined,
     ],
     ["Fallback", m.fallback],
     ["LoRAs", p.loras?.map((l) => `${m.loraNames?.[l.name] ?? l.name} ${l.strength}`).join(", ")],

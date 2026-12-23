@@ -4,7 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
 import { ago, count, timeLabel } from "../../../lib/format";
-import { byName } from "../../../lib/sort";
+import { byName, collate } from "../../../lib/sort";
 import {
   useAdminJobAction,
   useAdminJobs,
@@ -252,7 +252,7 @@ function Unfinished(props: { status: Status; head: JSX.Element }) {
   const people = () => {
     const by = new Map<string, StoreAccountJob[]>();
     for (const j of shown()) by.set(j.account, [...(by.get(j.account) ?? []), j]);
-    return [...by].sort(([a], [b]) => a.localeCompare(b));
+    return [...by].sort(([a], [b]) => collate(a, b));
   };
   const TIPS = {
     clear: "Removes it from this list.",

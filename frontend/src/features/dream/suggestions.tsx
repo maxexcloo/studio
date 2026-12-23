@@ -122,7 +122,7 @@ export function Suggestions() {
         }
         tools={
           <Show when={proposals.data.length && !only()}>
-            // A bulk action on the list, in words as Delete All and Withdraw Failed are.
+            {/* A bulk action on the list, in words as Delete All and Withdraw Failed are. */}
             <Button
               variant="secondary"
               size="sm"

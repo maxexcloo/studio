@@ -20,7 +20,7 @@ What the owner asks for again and again, one line each with an example. Check ev
 ### Menus & Pickers
 
 - Groups, sections and options go A–Z unless an order is natural (sizes small to large, `Images`, `Videos`, `Text`); the default group comes first.
-- Special choices end a list after a divider: `Original Model`, then `Choose…`; `Custom…` last.
+- Special choices end a list after a divider: `Original Model`, then `Choose…`; `Custom…` last. A list without `Original Model` (Upscale) ends with `Choose…` undivided.
 - No menu, submenu, group or extra level for a single item: the lone action is its own button (a lone choice or place keeps its menu).
 - A few actions are action-bar buttons, not a menu; a desktop menu that fits shows flat, without scrolling.
 - The chosen option carries a check after its name, everywhere.

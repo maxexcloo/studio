@@ -27,10 +27,10 @@ import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
 
 const VIDEO_EDITS = [
-  ["Back & Forth", "loop", ArrowLeftRight, "Plays forwards, then backwards, to loop cleanly."],
+  ["Back & Forth", "loop", ArrowLeftRight, "Loops forwards, then back."],
   ["Reverse", "reverse", Rewind, undefined],
-  ["Slow Motion", "slow", Snail, "Plays at half speed, with frames added between."],
-  ["Smooth Motion", "smooth", Waves, "Doubles the frame rate, up to 60 a second."],
+  ["Slow Motion", "slow", Snail, "Half speed, frames added."],
+  ["Smooth Motion", "smooth", Waves, "Doubles the frame rate."],
 ] as const;
 
 /** The settings an image is edited with, as its Edit menu's rows: Model, where there are several. */

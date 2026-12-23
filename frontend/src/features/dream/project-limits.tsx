@@ -2,6 +2,7 @@ import { Plus } from "lucide";
 import { For, Show } from "solid-js";
 
 import type { DreamConstraints, DreamSpan } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { useModelNameOrId, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
@@ -83,7 +84,7 @@ export function ProjectLimits(props: {
     (loras.data ?? [])
       .filter((l) => !have.includes(l.id))
       .map((l) => ({ label: l.name, onSelect: () => add([...have, l.id]) }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a, b) => collate(a.label, b.label));
   const chosen = (kind: Kind) => c().resolutions?.[kind] ?? [];
   const setSizes = (kind: Kind, sizes: string[]) =>
     set({ resolutions: { ...c().resolutions, [kind]: sizes } });

@@ -2,6 +2,7 @@ import { Plus } from "lucide";
 import { Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -171,7 +172,7 @@ function PickRefs(props: Props & { kind: "loras" | "models"; name: string }) {
         out.set(r.group, [...(out.get(r.group) ?? []), r]);
     return [...out]
       .sort(([a], [b]) => familyOrder(a, b))
-      .map(([g, items]) => [g, items.sort((a, b) => a.label.localeCompare(b.label))] as const);
+      .map(([g, items]) => [g, items.sort((a, b) => collate(a.label, b.label))] as const);
   };
   return (
     <Popup

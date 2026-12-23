@@ -2,6 +2,7 @@ import { Bookmark, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import {
   useCivitaiPages,
@@ -307,8 +308,8 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
               : view.savedSort === "newest"
                 ? b.savedAt - a.savedAt
                 : view.savedSort === "nameReverse"
-                  ? name(b).localeCompare(name(a))
-                  : 0) || name(a).localeCompare(name(b)),
+                  ? collate(name(b), name(a))
+                  : 0) || collate(name(a), name(b)),
       );
   });
   return {

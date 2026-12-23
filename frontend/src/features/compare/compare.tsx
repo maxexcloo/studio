@@ -142,10 +142,13 @@ function Workspace(props: { id: number; back: () => void }) {
         if (m && canPick()) toggleWinner(m);
       },
     },
-    { ...k.clear, run: () => c().winnerId && canPick() && clearWinner() },
+    // One key: Split's Fit, as the viewer's, and Grid's Clear Winner.
+    {
+      ...k.clear,
+      run: () => (layout() === "split" ? zoomFit() : c().winnerId && canPick() && clearWinner()),
+    },
     { ...k.zoomIn, run: zoomIn },
     { ...k.zoomOut, run: zoomOut },
-    { ...k.fit, run: zoomFit },
     { ...k.back, run: () => props.back() },
     { ...SHORTCUTS.Studio.help, run: openShortcuts },
   ]);

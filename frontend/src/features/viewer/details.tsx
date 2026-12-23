@@ -6,6 +6,7 @@ import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
 import { follow } from "../../lib/link";
+import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
 import { useCloudModels, useModelNameOrId, useModels } from "../../queries/models";
@@ -74,7 +75,7 @@ function Body(props: { item: StoreMedia }) {
   type Fact = [label: string, value: string | undefined, stored?: boolean];
   const shown = (list: Fact[], keep = false) => {
     const out = list.filter(([, v]) => v);
-    return keep ? out : out.sort(([a], [b]) => a.localeCompare(b));
+    return keep ? out : out.sort(([a], [b]) => collate(a, b));
   };
   // A section's rows as Copy gives them: one "Label: value" line each.
   const text = (list: Fact[], keep = false) =>
