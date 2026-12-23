@@ -14,7 +14,7 @@ import (
 
 var workSchema = `"imageModel":{"type":"string","description":"Default image model ID; empty leaves the choice to the client."},
 "videoModel":{"type":"string","description":"Default video model ID."},
-"textModel":{"type":"string","description":"Default chat model for prompt writing."},
+"textModel":{"type":"string","description":"Default text model ID for prompt writing."},
 "imageCount":{"type":"integer","minimum":0,"maximum":` + strconv.Itoa(store.MaxImageCount) + `,"description":"Starting image count; 0 means one."},
 "videoSeconds":{"enum":[0,5,8,10,15],"description":"Starting video length; 0 keeps each model's own."}`
 

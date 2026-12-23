@@ -44,7 +44,7 @@ import {
 
 const SAVED_SORTS: SortChoice<SavedSort>[][] = [
   [
-    { value: "saved", label: "Last Saved" },
+    { value: "saved", label: "Newest Saved" },
     { value: "new", label: "Newest" },
   ],
   [
