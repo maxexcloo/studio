@@ -68,10 +68,13 @@ test("The reference picker keeps its search, sort and filters on one line @share
   await expect(picker).toBeVisible();
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
-  await expect(sort).toHaveClass(/button--secondary/);
-  await sort.click();
-  await page.getByRole("menuitemradio", { name: "Newest First", exact: true }).click();
+  // A changed sort leaves its button plain: the menu's check says which is chosen.
   await expect(sort).toHaveClass(/button--ghost/);
+  await sort.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Oldest First", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("menuitemradio", { name: "Newest First", exact: true }).click();
 });
 
 test("The reference picker opens over a gallery with more pages to load @shared", async ({
