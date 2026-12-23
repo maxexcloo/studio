@@ -232,7 +232,10 @@ func (q *Queue) waitsForLoad(job store.Job) string {
 		if r := q.active[id]; r != nil && !r.paced {
 			continue
 		}
-		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit && (due == nil || d.since.Before(due.since)) {
+		// The account whose model least recently took a turn goes first, so one person's many
+		// models don't each go before another person's one.
+		if (d.own || !ownWork(job)) && time.Since(d.since) >= affinityLimit && (due == nil ||
+			cmp.Or(q.turns[d.account].Compare(q.turns[due.account]), d.since.Compare(due.since)) < 0) {
 			due = &d
 		}
 	}
@@ -246,6 +249,7 @@ func (q *Queue) waitsForLoad(job store.Job) string {
 			delete(q.deferred, job.ID)
 		} else if !q.hasTurn(job.Model) {
 			q.turn = turn{job.Model, time.Now()}
+			q.turns[job.AccountID] = q.turn.since
 		}
 		return ""
 	}
