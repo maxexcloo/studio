@@ -83,7 +83,7 @@ test("A video model whose card takes a song sends one from the Audio gallery as 
   await expect(picker).toBeHidden();
   await page.getByRole("button", { name: "References", exact: true }).click();
   await page.getByRole("tab", { name: /^Song/ }).click();
-  await page.getByRole("textbox", { name: "Search", exact: true }).fill(lyrics);
+  await page.getByRole("textbox", { name: "Search References", exact: true }).fill(lyrics);
   await page
     .getByRole("group", { name: "Songs", exact: true })
     .locator("button[aria-pressed=false]")

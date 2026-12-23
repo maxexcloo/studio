@@ -26,6 +26,9 @@ const sideways = (page: Page) =>
     const root = (e: Element | null) =>
       !e || e === document.documentElement || e === document.body || e.id === "root";
     const out: string[] = [];
+    // What no element's box shows, such as a touch target reaching past the edge.
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth) out.push(`the document is ${doc.scrollWidth} wide`);
     for (const e of document.querySelectorAll("*")) {
       const box = e.getBoundingClientRect();
       // Pages left stay mounted, hidden.

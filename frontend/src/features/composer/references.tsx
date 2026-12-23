@@ -291,6 +291,7 @@ function Picker(props: {
               />
             </Show>
             <PickerBar
+              noun="References"
               q={typed()}
               onSearch={setQ}
               filters={filters()}

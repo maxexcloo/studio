@@ -5,6 +5,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
 import { ago } from "../../lib/format";
+import { persisted } from "../../lib/persisted";
+import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import {
   useClearInbox,
@@ -19,7 +21,9 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { Words } from "./project-changes";
@@ -29,6 +33,16 @@ import { fieldChanges } from "./proposal-diff";
 
 /** A suggestion's draft open in the project form, and what accepts it as edited. */
 type Editing = { draft: DreamProjectInput; accept: (draft: DreamProjectInputInput) => void };
+
+type Sort = "suggested" | "title";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "suggested", label: "Suggested", order: ["Newest First", "Oldest First"] }],
+  [{ value: "title", label: "Title", order: ["A–Z", "Z–A"] }],
+];
+const [sorting, setSorting] = persisted("library-suggestions-sort", {
+  by: "suggested" as Sort,
+  descending: false,
+});
 
 /**
  * Dream Suggestions: brief changes Dream proposes from your ratings, each with its evidence;
@@ -45,21 +59,61 @@ export function Suggestions() {
   const navigate = useNavigate();
   const [search] = useSearchParams<{ for?: string }>();
   const only = () => projects.data.find((x) => x.id === Number(search.for));
+  // Suggested lists the newest first, as its menu offers that direction first.
+  const order = (by: Sort, sign: number) => (a: DreamProposal, b: DreamProposal) =>
+    sign *
+    (by === "suggested" ? b.createdAt - a.createdAt || b.id - a.id : collate(a.title, b.title));
   const shown = createMemo(() =>
-    proposals.data.filter(
-      (p) =>
-        (!only() || p.projectId === only()!.id) &&
-        `${p.title} ${p.why} ${projects.data.find((x) => x.id === p.projectId)?.name ?? ""}`
-          .toLowerCase()
-          .includes(q().trim().toLowerCase()),
-    ),
+    proposals.data
+      .filter(
+        (p) =>
+          (!only() || p.projectId === only()!.id) &&
+          `${p.title} ${p.why} ${projects.data.find((x) => x.id === p.projectId)?.name ?? ""}`
+            .toLowerCase()
+            .includes(q().trim().toLowerCase()),
+      )
+      .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
+  // The projects with suggestions, A–Z; one alone leaves nothing to narrow to.
+  const suggested = () =>
+    projects.data
+      .filter((x) => proposals.data.some((p) => p.projectId === x.id))
+      .map((x) => ({ value: String(x.id), label: x.name }))
+      .sort((a, b) => collate(a.label, b.label));
+  const narrow = (id: string) =>
+    navigate(`/library/suggestions${id ? `?for=${id}` : ""}`, { replace: true });
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <Toolbar
         q={q()}
         onQ={setQ}
         noun="Suggestions"
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="suggested"
+          />
+        }
+        filters={
+          <Show when={suggested().length > 1 || only()}>
+            <FilterPopup active={+!!only()} onReset={() => narrow("")}>
+              <FilterFacets
+                facets={[
+                  {
+                    title: "Project",
+                    value: only() ? String(only()!.id) : "",
+                    options: suggested(),
+                    onChange: narrow,
+                  },
+                ]}
+              />
+            </FilterPopup>
+          </Show>
+        }
         primary={
           <Button variant="secondary" disabled={suggest.isPending} onClick={() => suggest.mutate()}>
             <Icon of={Sparkles} />

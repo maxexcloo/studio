@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { ArrowLeft, Ellipsis } from "lucide";
+import { Ellipsis, X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -66,7 +66,7 @@ export default function Compare() {
     <Empty
       action={
         <Button variant="secondary" onClick={back}>
-          Back
+          Close
         </Button>
       }
     >
@@ -152,10 +152,7 @@ function Workspace(props: { id: number; back: () => void }) {
 
   return (
     <>
-      <header class="flex shrink-0 items-center gap-2 px-2 py-2 md:px-4">
-        <Button variant="ghost" label="Back" onClick={() => props.back()}>
-          <Icon of={ArrowLeft} />
-        </Button>
+      <header class="flex shrink-0 items-center gap-2 py-2 ps-4 pe-2 md:px-4">
         <NoticeSlot class="flex-1">
           <div class="min-w-0 flex-1">
             <h1 class="truncate text-base font-medium">
@@ -186,6 +183,9 @@ function Workspace(props: { id: number; back: () => void }) {
             </Button>
           )}
         />
+        <Button variant="ghost" label="Close" onClick={() => props.back()}>
+          <Icon of={X} />
+        </Button>
       </header>
       <Stage
         sides={sides()}
