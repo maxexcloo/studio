@@ -22,8 +22,8 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { SwitchRow } from "../../../ui/switch";
 import { KINDS, running, ServiceState } from "../../activity/health";
-import { Placed } from "./configuration";
 import { gib } from "./measures";
+import { Placed } from "./plugins";
 
 /** The kind of job each Radiance service that Studio pauses and stops runs, and of model each serves. */
 const JOB_KINDS: Record<string, string> = { images: "image", videos: "video" };

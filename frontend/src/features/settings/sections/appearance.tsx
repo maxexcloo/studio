@@ -44,6 +44,12 @@ export default function Appearance() {
   return (
     <>
       <Group title="Display">
+        {segmented(
+          "motion",
+          "Animations",
+          MOTIONS,
+          "Your device's Reduce Motion also turns them off.",
+        )}
         <Row label="Theme" hint="Its colours, corners and spacing." stack>
           <Swatches
             label="Theme"
@@ -52,7 +58,6 @@ export default function Appearance() {
             options={PRESETS}
           />
         </Row>
-        {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
         <Row label="Accent" hint="Colours Generate, Likes and progress." stack>
           <Swatches
             label="Accent"
@@ -65,7 +70,7 @@ export default function Appearance() {
             round
           />
         </Row>
-        {segmented("size", "Size", SIZES, "Text and controls together.")}
+        {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
         <Row label="Density" hint="The space around controls, rows and tiles." stack>
           <Segmented
             label="Density"
@@ -74,15 +79,10 @@ export default function Appearance() {
             options={DENSITIES}
           />
         </Row>
+        {segmented("size", "Size", SIZES, "Text and controls together.")}
         <Show when={desktop()}>
           {segmented("width", "Width", WIDTHS, "Fixed centres the app on a wide screen.")}
         </Show>
-        {segmented(
-          "motion",
-          "Animations",
-          MOTIONS,
-          "Your device's Reduce Motion also turns them off.",
-        )}
       </Group>
       <Group title="Gallery">
         <SwitchRow

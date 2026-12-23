@@ -37,9 +37,7 @@ export function DeckEmpty() {
           title="Dream Is Off"
           action={
             <Show when={isAdmin(me)}>
-              <Button onClick={() => navigate("/settings/configuration")}>
-                Open Configuration
-              </Button>
+              <Button onClick={() => navigate("/settings/plugins")}>Open Plugins</Button>
             </Show>
           }
         >

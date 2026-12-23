@@ -36,7 +36,7 @@ A new Studio asks where Radiance runs. Give the address as Studio's server reach
 
 ### Radiance Isn't Answering / Radiance Did Not Answer in Time
 
-Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Settings › Admin › Configuration). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
+Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Settings › Admin › Workers). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
 
 ### Connected
 
@@ -80,7 +80,7 @@ Studio needs `ffmpeg` for thumbnails and video, and a writable data folder with 
 
 ### Your Daily Cloud Generation Limit Has Been Reached
 
-Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer are not counted. An administrator sets the limit in Settings › Admin › Configuration.
+Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer are not counted. An administrator sets the limit in Settings › Admin › Plugins.
 
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit
 

@@ -6,8 +6,8 @@ import { useCatchUp, useUpkeep } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
-import { Placed } from "./configuration";
 import Metadata from "./metadata";
+import { Placed } from "./plugins";
 
 /** What still waits: captions and vectors only count while their pass is on. */
 const left = (u: GalleryStatus) =>
