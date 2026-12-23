@@ -16,6 +16,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia, useItem } from "../../queries/media";
 import { Button } from "../../ui/button";
+import { ContextMenu } from "../../ui/context-menu";
 import { Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { ABOUT } from "../gallery/about";
@@ -125,7 +126,10 @@ export function CardActions(props: {
   );
 }
 
-/** An action that runs at once, or a menu of models when the item's own model is gone. */
+/**
+ * An action that runs at once, or a menu of models when the item's own model is gone. One that both
+ * runs and has choices runs on a tap, and offers them on a hold or right-click, as Dream's Upscale.
+ */
 function Rerun(props: { row: MenuItem }) {
   return (
     <Show
@@ -139,7 +143,20 @@ function Rerun(props: { row: MenuItem }) {
         />
       }
     >
-      {(items) => <ActMenu label={props.row.label} icon={props.row.icon} items={items} />}
+      {(items) => (
+        <Show
+          when={props.row.onSelect}
+          fallback={<ActMenu label={props.row.label} icon={props.row.icon} items={items} />}
+        >
+          <ContextMenu items={items} class="contents">
+            <Act
+              label={props.row.label}
+              icon={props.row.icon}
+              onClick={() => props.row.onSelect?.()}
+            />
+          </ContextMenu>
+        </Show>
+      )}
     </Show>
   );
 }
