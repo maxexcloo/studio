@@ -6,16 +6,17 @@ import type { RedditComment, RedditPost } from "../../data/plugins/reddit/querie
 import { compact, duration } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
+import { Chip, ToggleChip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { Empty, LoadingState, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { lengthOf } from "./clip-length";
 import { Embedded } from "./embedded";
-import type { Reddit } from "./reddit-actions";
+import { followable, type Reddit } from "./reddit-actions";
 import { Byline, Counts, Flags, Posted } from "./reddit-meta";
 import { allImported, openText } from "./reddit-state";
+import { memberLabel } from "./redlib";
 
 const BLOCKS: Record<string, string> = {
   P: "wrap-anywhere",
@@ -193,6 +194,15 @@ export function PostDetails(props: {
     <div class="flex flex-col gap-3 text-sm">
       <h2 class="text-base font-medium wrap-break-word">{props.post.title}</h2>
       <Byline post={props.post} onOpen={props.onOpen} />
+      <div class="flex flex-wrap gap-2">
+        <For each={followable(props.post)}>
+          {(m) => (
+            <ToggleChip pressed={props.reddit.follows(m)} onChange={() => props.reddit.follow(m)}>
+              {`${props.reddit.follows(m) ? "Following" : "Follow"} ${memberLabel(m)}`}
+            </ToggleChip>
+          )}
+        </For>
+      </div>
       <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
       <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
       <Show when={props.post.link}>

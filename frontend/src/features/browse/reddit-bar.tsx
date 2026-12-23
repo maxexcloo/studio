@@ -113,34 +113,39 @@ export function SortControls(props: Sorting) {
   );
 }
 
-/** Keeps the subreddit or user on screen among the account's places, or puts the subreddit in a feed. */
+/** Follows the subreddit or user on screen, which lists it among the account's places. */
+export function Follow(props: { reddit: Reddit }) {
+  return (
+    <Show when={!spot().q && memberOf(spot().place)}>
+      {(m) => (
+        <Button
+          variant="ghost"
+          label={props.reddit.follows(m()) ? "Following" : "Follow"}
+          aria-pressed={props.reddit.follows(m()) ? "true" : "false"}
+          onClick={() => props.reddit.follow(m())}
+        >
+          <Icon of={Star} class={{ "fill-current": props.reddit.follows(m()) }} />
+        </Button>
+      )}
+    </Show>
+  );
+}
+
+/** Puts the subreddit on screen in a feed. */
 function PlaceActions(props: { reddit: Reddit }) {
   return (
-    <Show when={memberOf(spot().place)}>
+    <Show when={memberOf(spot().place)?.kind === "subreddit" && memberOf(spot().place)}>
       {(m) => (
-        <>
-          <Button
-            variant="ghost"
-            label={props.reddit.follows(m()) ? "In Your Places" : "Add to Your Places"}
-            aria-pressed={props.reddit.follows(m()) ? "true" : "false"}
-            class="shrink-0"
-            onClick={() => props.reddit.follow(m())}
-          >
-            <Icon of={Star} class={{ "fill-current": props.reddit.follows(m()) }} />
-          </Button>
-          <Show when={m().kind === "subreddit"}>
-            <Menu
-              label="Add to Feed"
-              placement="bottom-start"
-              items={props.reddit.feedItems(m().name)}
-              trigger={(p) => (
-                <Button {...p} variant="ghost" label="Add to Feed" class="shrink-0">
-                  <Icon of={ListPlus} />
-                </Button>
-              )}
-            />
-          </Show>
-        </>
+        <Menu
+          label="Add to Feed"
+          placement="bottom-start"
+          items={props.reddit.feedItems(m().name)}
+          trigger={(p) => (
+            <Button {...p} variant="ghost" label="Add to Feed" class="shrink-0">
+              <Icon of={ListPlus} />
+            </Button>
+          )}
+        />
       )}
     </Show>
   );
@@ -242,23 +247,13 @@ export function Strip(props: {
   const [deleting, setDeleting] = createSignal<RedditFeed>();
   const feed = () => props.reddit.feeds().find((f) => feedPlace(f) === spot().place);
   const here = () => spot().place;
-  const named = () => placeLabel(here(), props.reddit.feeds());
+  const named = () => placeLabel(here(), props.reddit.places());
   const title = () => (spot().q && (spot().everywhere || !here()) ? "All of Reddit" : named());
   const more = (): MenuItem[] => {
     const m = memberOf(here());
     return [
       // Settings first, then what it adds to, then leaving for Reddit.
       ...group([
-        ...(!desktop() && m
-          ? [
-              {
-                label: "In Your Places",
-                icon: <Icon of={Star} />,
-                checked: props.reddit.follows(m),
-                onSelect: () => props.reddit.follow(m),
-              },
-            ]
-          : []),
         {
           label: "Open First",
           description: "Reddit opens here.",

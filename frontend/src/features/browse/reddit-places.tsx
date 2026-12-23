@@ -6,6 +6,7 @@ import {
   Layers,
   Plus,
   Rss,
+  Star,
   TrendingUp,
   User,
   type IconNode,
@@ -49,12 +50,17 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
   const titled = (title: string, rows: MenuItem[]) =>
     rows.map((r, i) => (i ? r : { ...r, section: title }));
   const known = (place: string) =>
-    props.reddit.feeds().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase()) ||
+    props.reddit.places().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase()) ||
     (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
     place in HOME;
   const home = (): MenuItem[] => [
     ...Object.entries(HOME).map(([place, label]) => row(place, label, HOMES[place]!)),
     row(SAVED, "Saved", Bookmark, props.reddit.saved().size),
+    // Every subreddit followed, as one feed.
+    ...props.reddit
+      .places()
+      .filter((f) => f.id === "following")
+      .map((f) => row(feedPlace(f), f.name, Star, f.subreddits?.length)),
   ];
   const lists = (): MenuItem[] => [
     ...titled(

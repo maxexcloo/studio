@@ -115,6 +115,8 @@ export type View = {
   q: string;
   savedQ: string;
   creator: string;
+  /** The newest from every creator followed, in place of Civitai's own listing. */
+  following: boolean;
   /** Models filter by a tag's name, media by its ID. */
   tag: string;
   mediaTag?: Named;
@@ -152,11 +154,12 @@ export const [view, setView] = persisted<View>(
     savedSort: "newest",
     q: "",
     savedQ: "",
+    following: false,
     list: undefined,
     ...FILTERS,
   },
   false,
-  ["q", "savedQ", "creator", "tag", "mediaTag", "model", "version", "list"],
+  ["q", "savedQ", "creator", "following", "tag", "mediaTag", "model", "version", "list"],
 );
 
 /** Whether the models listed are only those this Studio has. */
@@ -166,12 +169,13 @@ export const isMedia = () => view.tab === "images" || view.tab === "videos";
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
 /** Use Default: no filters. */
 export const clearFilters = () => setView({ ...FILTERS, hideOwned: false, installed: false });
-/** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
+/** Whether the listing is one creator's or model's, or those followed, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
-  isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator;
+  view.following || (isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator);
 /** The kind of listing on screen; Saved lists none, so it reads as models. */
 export const kind = (): Kind => (view.tab === "saved" ? "models" : view.tab);
-export const sort = () => view.sorts[kind()].sort;
+/** The listing's sort; those followed list newest first. */
+export const sort = () => (view.following ? NEWEST : view.sorts[kind()].sort);
 /** The listing's period: a creator's or model's, and Newest, show from all time. */
 export const period = () => (scoped() || sort() === NEWEST ? "AllTime" : view.sorts[kind()].period);
 export const setSort = (sort: string, period = view.sorts[kind()].period) =>
@@ -192,6 +196,7 @@ const only = (patch: Partial<View>) =>
   setView({
     q: "",
     creator: "",
+    following: false,
     tag: "",
     mediaTag: undefined,
     model: undefined,
@@ -298,6 +303,7 @@ export type Open = {
 export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
+  if (view.following) p.set("following", "1");
   for (const key of NAMED) if (view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (view.tab !== "saved") {
     p.set("sort", sort());
@@ -332,6 +338,7 @@ export function openPlace(place: string) {
     ...(name === "mine" && { installed: true }),
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",
+    following: p.has("following"),
     tag: p.get("tag") ?? "",
     mediaTag: named("mediaTag"),
     model: named("model"),

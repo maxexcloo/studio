@@ -50,6 +50,7 @@ export const civitaiKeys = {
   bookmarks: ["plugin", "civitai", "bookmarks"],
   comments: (kind: string, id: number) => ["plugin", "civitai", "comments", kind, id],
   enums: ["plugin", "civitai", "enums"],
+  follows: ["plugin", "civitai", "follows"],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
   model: (id: number) => ["plugin", "civitai", "model", id],
@@ -84,6 +85,27 @@ async function byId<T>(ids: number[], read: (ids: string[]) => Promise<T[]>) {
   return all;
 }
 
+/**
+ * The newest from each creator, joined as one page: Civitai lists one creator at a time. Four are
+ * asked at once, so a long list of creators stays within Civitai's rate limit.
+ */
+async function fromEach<P extends { items: unknown[] | null }>(
+  creators: string[],
+  read: (username: string) => Promise<P>,
+): Promise<P> {
+  const pages: P[] = [];
+  for (let i = 0; i < creators.length; i += 4)
+    pages.push(...(await Promise.all(creators.slice(i, i + 4).map(read))));
+  return {
+    ...pages[0],
+    items: pages.flatMap((p) => p.items ?? []),
+    hasNext: false,
+    nextCursor: "",
+  };
+}
+const NEWEST = "Newest";
+const ONE_PAGE = { getNextPageParam: () => undefined, initialPageParam: {} as Cursor };
+
 export const civitaiQueries = {
   /** The account's saved models and media, newest first, with its lists. */
   bookmarks: () =>
@@ -97,6 +119,50 @@ export const civitaiQueries = {
       queryFn: () => api.request("GET /api/plugins/civitai/enums"),
       queryKey: civitaiKeys.enums,
       staleTime: Infinity,
+    }),
+  /** The creators the account follows, A–Z. */
+  follows: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/civitai/follows"),
+      queryKey: civitaiKeys.follows,
+    }),
+  /** The newest images or videos of the creators followed, newest first. */
+  followedMedia: (creators: string[], query: CivitaiMediaQuery) =>
+    infiniteQueryOptions({
+      ...ONE_PAGE,
+      queryFn: async (): Promise<CivitaiMediaPage> => {
+        const page = await fromEach(creators, (username) =>
+          api.request("GET /api/plugins/civitai/media", {
+            query: { ...query, username, sort: NEWEST },
+          }),
+        );
+        const made = (i: CivitaiItem) => i.createdAt ?? "";
+        return {
+          ...page,
+          items: (page.items ?? []).toSorted((a, b) => made(b).localeCompare(made(a))),
+        };
+      },
+      queryKey: [...civitaiKeys.media(query), "followed", creators],
+      ...listed,
+    }),
+  /** The newest models of the creators followed, by their latest version, newest first. */
+  followedModels: (creators: string[], query: CivitaiModelQuery) =>
+    infiniteQueryOptions({
+      ...ONE_PAGE,
+      queryFn: async () => {
+        const page = await fromEach(creators, (username) =>
+          api.request("GET /api/plugins/civitai/models", {
+            query: { ...query, username, sort: NEWEST },
+          }),
+        );
+        const made = (m: CivitaiModel) => m.modelVersions?.[0]?.publishedAt ?? "";
+        return {
+          ...page,
+          items: (page.items ?? []).toSorted((a, b) => made(b).localeCompare(made(a))),
+        };
+      },
+      queryKey: [...civitaiKeys.models(query), "followed", creators],
+      ...listed,
     }),
   media: (query: CivitaiMediaQuery) =>
     infiniteQueryOptions({

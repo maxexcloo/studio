@@ -22,7 +22,7 @@ import { Frame, scrollerOf, SelectingBar } from "./frame";
 import { asked, setAsked, setPlace } from "./open";
 import { Pending } from "./pending";
 import { useReddit } from "./reddit-actions";
-import { SortControls, Strip, type SavedSort } from "./reddit-bar";
+import { Follow, SortControls, Strip, type SavedSort } from "./reddit-bar";
 import { Dialogs } from "./reddit-feed";
 import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
@@ -253,6 +253,7 @@ export default function Reddit() {
       }
       columns={prefs.display === "feed" ? undefined : columnsOn(prefs.columns)}
       onColumns={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
+      tools={<Follow reddit={reddit} />}
       view={<ViewMenu />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
@@ -306,7 +307,7 @@ export default function Reddit() {
       <div ref={top} />
       <Show
         when={(!loading().isPending && !loading().isError) || all().length > 0}
-        fallback={<Pending what={placeLabel(spot().place, reddit.feeds())} query={loading()} />}
+        fallback={<Pending what={placeLabel(spot().place, reddit.places())} query={loading()} />}
       >
         <Show when={!onSaved() && !spot().q && pages()[0]?.about?.description}>
           {(text) => (
