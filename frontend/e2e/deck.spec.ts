@@ -167,7 +167,9 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     .filter({ has: page.getByRole("button", { name: "Accept", exact: true }) })
     .getByRole("button");
   await expect
-    .poll(() => buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))))
+    .poll(() =>
+      buttons.evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent)),
+    )
     .toEqual(["Animate", "Edit", "Recreate", "Upscale", "Undo", "Like", "Pass", "Accept"]);
   // The verdicts are larger than the tools, so the row is judged by each button's middle.
   const middles = await buttons.evaluateAll((all) =>

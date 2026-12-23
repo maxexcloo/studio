@@ -14,7 +14,7 @@ import { For, onCleanup, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
-import { ActionButton } from "../../ui/action-bar";
+import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
@@ -201,16 +201,31 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   );
 }
 
-/** A selection row as a bar button, its icon alone, opening its submenu as a menu; `start` opens it from the bar's left. */
+/**
+ * A selection row as a bar button, opening its submenu as a menu; `start` is a create action, shown
+ * by name and opening from the bar's left, and the rest are their icons alone.
+ */
 function BarAction(props: { item: MenuItem; start?: boolean }) {
   const button = (p: object) => (
-    <ActionButton
-      {...p}
-      label={props.item.label}
-      class={props.item.danger ? "text-danger" : undefined}
+    <Show
+      when={props.start}
+      fallback={
+        <ActionButton
+          {...p}
+          label={props.item.label}
+          class={props.item.danger ? "text-danger" : undefined}
+        >
+          {props.item.icon}
+        </ActionButton>
+      }
     >
-      {props.item.icon}
-    </ActionButton>
+      <NamedAction
+        {...p}
+        label={props.item.label}
+        icon={props.item.icon}
+        menu={!!props.item.items}
+      />
+    </Show>
   );
   return (
     <Show

@@ -25,7 +25,9 @@ What the owner asks for again and again, one line each with an example. Check ev
 - A few actions are action-bar buttons, not a menu; a desktop menu that fits shows flat, without scrolling.
 - The chosen option carries a check after its name, everywhere.
 - The same picker everywhere for the same choice: one model picker with the same family headings, one Filters panel.
-- Menus hold no filler icon space, no dividers inside a group, no headings for small groups and no dropdown arrow on `⋯` or action buttons.
+- Menus hold no filler icon space, no dividers inside a group, no headings for small groups and no dropdown arrow on `⋯` or icon action buttons.
+- On desktop `Animate`, `Edit`, `Recreate` and `Upscale` show their name and a small dropdown arrow in every action bar (viewer, selection, Dream, Review, Chat's results); `Like`, `Dislike` and `⋯` stay icons, and a phone's bar is icons only.
+- A control that switches what is shown (the viewer's strip, its Upscales) names or shows the current choice with a small dropdown arrow, never a highlight alone.
 
 ### Toolbars, Sort & Filters
 

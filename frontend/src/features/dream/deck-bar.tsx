@@ -2,7 +2,7 @@ import { Check, Clapperboard, Maximize2, Pencil, RefreshCw, SkipForward, Undo2 }
 import { createEffect, For, Show } from "solid-js";
 
 import { SHORTCUTS } from "../../lib/shortcuts";
-import { ActionBar, ActionButton } from "../../ui/action-bar";
+import { ActionBar, ActionButton, NamedAction } from "../../ui/action-bar";
 import { ContextMenu } from "../../ui/context-menu";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -96,9 +96,14 @@ export function DeckBar(props: {
                           placement="top-start"
                           items={() => m()[key]?.() ?? []}
                           trigger={(p) => (
-                            <ActionButton {...p} data-menu={key} label={label} disabled={!m()[key]}>
-                              <Icon of={icon} />
-                            </ActionButton>
+                            <NamedAction
+                              {...p}
+                              data-menu={key}
+                              label={label}
+                              icon={<Icon of={icon} />}
+                              menu
+                              disabled={!m()[key]}
+                            />
                           )}
                         />
                       </span>
@@ -106,15 +111,14 @@ export function DeckBar(props: {
                   }}
                 </For>
                 <ContextMenu items={() => m().upscale()}>
-                  <ActionButton
+                  <NamedAction
                     data-menu="upscale"
                     label="Upscale"
+                    icon={<Icon of={Maximize2} />}
                     keys={SHORTCUTS.Deck.upscale.keys}
                     disabled={!m().upscaleNow}
                     onClick={() => m().upscaleNow?.()}
-                  >
-                    <Icon of={Maximize2} />
-                  </ActionButton>
+                  />
                 </ContextMenu>
               </>
             )}

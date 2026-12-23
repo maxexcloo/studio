@@ -238,17 +238,12 @@ export function ViewerChrome(props: {
                 </Button>
               )}
             </Show>
-            {/* The actions sit centred; desktop keeps Thumbnails at their left and Upscales and Zoom at their right. */}
+            {/* The actions sit centred while both sides have room; desktop keeps Thumbnails at their left and Upscales and Zoom at their right. */}
             {/* Where the bar is too narrow for both, as beside the panel on a small screen, Zoom goes: keys and pinch still zoom. */}
             <div class="@container/bar w-full">
-              <div
-                class={[
-                  "relative flex w-full py-1",
-                  desktop() ? "px-14 @3xl/bar:px-42 @3xl/bar:has-[[data-upscales]]:px-54" : "px-1",
-                ]}
-              >
-                <Show when={desktop() && props.opened && !comparing(it())}>
-                  <div class="absolute inset-y-0 left-1 flex items-center">
+              <div class="flex w-full items-center px-1 py-1">
+                <div class="flex min-w-0 flex-1 basis-0">
+                  <Show when={desktop() && props.opened && !comparing(it())}>
                     <ActionButton
                       label="Thumbnails"
                       keys={SHORTCUTS.Viewer.strip.keys}
@@ -258,22 +253,21 @@ export function ViewerChrome(props: {
                     >
                       <Icon of={GalleryHorizontal} />
                     </ActionButton>
-                  </div>
-                </Show>
-                {/* The actions' own width decides whether they show by name. */}
-                <div class="@container flex min-w-0 flex-1 justify-center">
+                  </Show>
+                </div>
+                <div class="flex min-w-0 justify-center">
                   <ViewerBar item={it()} actions={props.actions} onStar={() => props.onStar()} />
                 </div>
-                <Show when={desktop() && !comparing(it())}>
-                  <div class="absolute inset-y-0 right-1 flex items-center">
+                <div class="flex min-w-fit flex-1 basis-0 items-center justify-end">
+                  <Show when={desktop() && !comparing(it())}>
                     <Upscales item={it()} placement="top-end" />
                     <Show when={it().kind === "image"}>
                       <div class="hidden @3xl/bar:contents">
                         <ZoomControls by={props.zoom} />
                       </div>
                     </Show>
-                  </div>
-                </Show>
+                  </Show>
+                </div>
               </div>
             </div>
           </div>

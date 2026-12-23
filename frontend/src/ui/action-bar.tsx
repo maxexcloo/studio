@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
-import { omit } from "solid-js";
+import { omit, Show } from "solid-js";
 
+import { desktop } from "../lib/viewport";
 import { Button, type ButtonProps } from "./button";
 
 /**
@@ -39,5 +40,37 @@ export function ActionButton(props: ButtonProps & { label: string; on?: boolean 
         props.class,
       ]}
     />
+  );
+}
+
+/**
+ * A create action (Animate, Edit, Recreate, Upscale): its name on desktop, with a small arrow where
+ * a press opens a menu, and its icon alone on phones.
+ */
+export function NamedAction(
+  props: ButtonProps & { label: string; icon: JSX.Element; menu?: boolean },
+) {
+  const rest = omit(props, "label", "icon", "menu", "class", "children");
+  return (
+    <Show
+      when={desktop()}
+      fallback={
+        <ActionButton {...rest} label={props.label} class={props.class}>
+          {props.icon}
+        </ActionButton>
+      }
+    >
+      <Button
+        variant="ghost"
+        {...rest}
+        menu={props.menu}
+        class={[
+          "h-12! gap-1 px-3 text-sm text-current hover:bg-current/10 [&_svg]:size-3.5!",
+          props.class,
+        ]}
+      >
+        {props.label}
+      </Button>
+    </Show>
   );
 }

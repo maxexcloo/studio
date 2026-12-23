@@ -192,11 +192,12 @@ export function Strip(props: {
           trigger={(p) => (
             <Button
               {...p}
-              size="sm"
               variant="ghost"
-              label={LABELS[source()!]}
+              menu
               aria-label={`Show: ${LABELS[source()!]}`}
-              class="bg-chrome! text-on-media!"
+              label={LABELS[source()!]}
+              // As tall as the thumbnails and on their row, above the room the strip leaves below them.
+              class="mt-0.5 h-(--thumb)! gap-0.5 w-auto! self-start rounded-sm! bg-chrome! px-2! text-on-media! ring-1 ring-on-media/20 [&>svg:last-child]:size-3.5!"
             >
               <Icon of={ICONS[source()!]} />
             </Button>
