@@ -14,7 +14,6 @@ import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
 import { SelectionBar } from "../../ui/selection-bar";
-import { Controls } from "../../ui/toolbar";
 import { Zoom } from "../../ui/zoom";
 import { Wordmark } from "../shell/top-bar";
 import { browsing, setBrowsing } from "./open";
@@ -29,7 +28,7 @@ export const scrollerOf = (el: Element | undefined) =>
 const Floating = (props: { children: JSX.Element }) => (
   <div
     data-browse-bar
-    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:frosted! [&>[role=toolbar]]:shadow-overlay!"
+    class="pointer-events-none @container absolute inset-x-0 bottom-(--dock-bottom) z-(--layer-raised) flex justify-center px-(--dock-inset) max-md:fixed [&>[role=toolbar]]:pointer-events-auto [&>[role=toolbar]]:max-w-full [&>[role=toolbar]]:flex-nowrap [&>[role=toolbar]]:frosted! [&>[role=toolbar]]:shadow-overlay!"
   >
     {props.children}
   </div>
@@ -37,14 +36,16 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`). Its controls, in the gallery's order (Sort, Filters, Zoom and
- * View, then Select and Refresh), end the second line on desktop; phones float them over the foot of the content, where the selection bar takes
+ * Studio, then where it is (`strip`), which on desktop holds Filters. Its controls (the sort as
+ * text, Zoom and View, the tools and Refresh, then Select last) end the second line on desktop;
+ * phones float them, after Filters, over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
 export function Frame(props: {
   search?: JSX.Element;
   strip?: JSX.Element;
   sort?: JSX.Element;
+  /** Filters, which lead a phone's bar; on desktop the strip holds them. */
   filters?: JSX.Element;
   /** The tiles' columns, which the gallery's Zoom sets on desktop and a pinch steps; a feed has none. */
   columns?: number;
@@ -103,28 +104,20 @@ export function Frame(props: {
       </Show>
     </Button>
   );
+  // Browse's own order: what is listed first, as text, then how it shows and the tools, and Select last.
   const controls = () => (
-    <Controls
-      sort={props.sort}
-      filters={props.filters}
-      zoom={
-        <>
-          <Show when={desktop() && props.columns}>
-            {(columns) => (
-              <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
-            )}
-          </Show>
-          {props.view}
-        </>
-      }
-      select={select()}
-      tools={
-        <>
-          {props.tools}
-          {refresh()}
-        </>
-      }
-    />
+    <>
+      {props.sort}
+      <Show when={desktop() && props.columns}>
+        {(columns) => (
+          <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
+        )}
+      </Show>
+      {props.view}
+      {props.tools}
+      {refresh()}
+      {select()}
+    </>
   );
   return (
     <>
@@ -177,7 +170,10 @@ export function Frame(props: {
         fallback={
           <Show when={!desktop() && props.onRefresh}>
             <Floating>
-              <ActionBar page>{controls()}</ActionBar>
+              <ActionBar page>
+                {props.filters}
+                {controls()}
+              </ActionBar>
             </Floating>
           </Show>
         }

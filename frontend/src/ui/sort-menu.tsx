@@ -9,8 +9,6 @@ import { Menu, type MenuItem } from "./menu";
 export type SortChoice<T extends string> = {
   value: T;
   label: string;
-  /** Its name on a `named` button, where the label says more, such as a time range. */
-  name?: string;
   order?: [string, string];
 };
 
@@ -18,7 +16,7 @@ export type SortChoice<T extends string> = {
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first and the button shows while another sort is chosen; a sort has
- * no Use Default. `named` shows the current choice beside the icon, as Browse's sources do.
+ * no Use Default. `named` shows the current choice in place of the icon, as Browse's sources do.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -71,11 +69,10 @@ export function SortMenu<T extends string>(props: {
           aria-label="Sort"
           title="Sort"
           disabled={props.disabled}
-          class={props.named ? "min-w-11 shrink gap-1.5 px-2!" : undefined}
+          class={props.named ? "min-w-11 shrink px-2!" : undefined}
         >
-          <Icon of={ArrowDownUp} class="shrink-0" />
-          <Show when={props.named}>
-            <span class="min-w-0 truncate">{chosen()?.name ?? chosen()?.label}</span>
+          <Show when={props.named} fallback={<Icon of={ArrowDownUp} />}>
+            <span class="min-w-0 truncate">{chosen()?.label}</span>
           </Show>
         </Button>
       )}

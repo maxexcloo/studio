@@ -13,6 +13,7 @@ import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { TextArea, TextField } from "../../ui/text-field";
 
@@ -56,7 +57,29 @@ export function useSaved() {
 }
 export type Saved = ReturnType<typeof useSaved>;
 
-/** A list's name on a line with Add, for a new one. */
+/**
+ * Save to Collection's rows, as Reddit's: Saved, which bookmarks at once, then each collection, a
+ * tick after those holding every item, and a new one.
+ */
+export const collectionItems = (saved: Saved, refs: Ref[]): MenuItem[] => {
+  const row = (label: string, on: boolean, change: () => Promise<unknown>) => ({
+    label,
+    checked: on,
+    toggle: true,
+    onSelect: () => void change().catch(() => {}),
+  });
+  const all = refs.every((r) => saved.of(r));
+  return [
+    row("Saved", all, () => (all ? saved.remove(refs) : saved.list(refs, {}))),
+    ...saved.lists().map((l) => {
+      const within = refs.every((r) => saved.of(r)?.lists?.includes(l.id));
+      return row(l.name, within, () => saved.list(refs, within ? { from: l.id } : { add: l.id }));
+    }),
+    { label: "New Collection…", divider: true, onSelect: () => openLists(refs) },
+  ];
+};
+
+/** A collection's name on a line with Add, for a new one; the code and API call it a list. */
 function NewList(props: { onMade: (id: number) => void }) {
   const save = useSaveCivitaiList();
   const [name, setName] = createSignal("");
@@ -71,13 +94,13 @@ function NewList(props: { onMade: (id: number) => void }) {
   return (
     <form onSubmit={(e) => void submit(e)} class="flex items-center gap-2">
       <TextField
-        label="New List"
+        label="New Collection"
         hideLabel
-        placeholder="New List"
+        placeholder="New Collection"
         value={name()}
         onChange={setName}
       />
-      <Button type="submit" variant="secondary" label="Add List" disabled={!name().trim()}>
+      <Button type="submit" variant="secondary" label="Add Collection" disabled={!name().trim()}>
         <Icon of={Plus} />
       </Button>
     </form>
@@ -130,10 +153,10 @@ function Note(props: { item: Ref; saved: Saved }) {
 }
 
 const [listing, setListing] = createSignal<Ref[]>();
-/** Opens Save to List for these items. */
+/** Opens Save to Collection for these items. */
 export const openLists = (refs: Ref[]) => setListing(refs);
 
-/** Save to List: one dialog for every tile, as a list of them would each build their own. */
+/** Save to Collection: one dialog for every tile, as a list of them would each build their own. */
 export function ListsDialog() {
   const saved = useSaved();
   const refs = () => listing() ?? [];
@@ -143,7 +166,7 @@ export function ListsDialog() {
     <Modal
       open={!!listing()}
       onOpenChange={(open) => !open && done()}
-      title="Save to List"
+      title="Save to Collection"
       size="sm"
       footer={
         <DialogFooter

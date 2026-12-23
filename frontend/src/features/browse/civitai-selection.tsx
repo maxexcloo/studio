@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkX, Download, FolderInput, ListPlus } from "lucide";
+import { Bookmark, BookmarkX, Download, FolderInput } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
@@ -12,7 +12,7 @@ import { Menu } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { importEach } from "./bulk-import";
-import { openLists, type Ref, type Saved } from "./civitai-lists";
+import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import { view } from "./civitai-options";
 import { SelectingBar } from "./frame";
 
@@ -59,28 +59,16 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
           {busy() ? <Spinner /> : <Icon of={Download} />}
         </Button>
       </Show>
-      <Show when={!inSaved()}>
-        <Button
-          variant="ghost"
-          label="Save"
-          onClick={() => {
-            void props.saved.list(refs(), {}).catch(() => {});
-            done();
-          }}
-        >
-          <Icon of={Bookmark} />
-        </Button>
-      </Show>
-      <Button
-        variant="ghost"
-        label="Save to List"
-        onClick={() => {
-          openLists(refs());
-          done();
-        }}
-      >
-        <Icon of={ListPlus} />
-      </Button>
+      <Menu
+        label="Save"
+        placement="top-end"
+        items={() => collectionItems(props.saved, refs())}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label="Save">
+            <Icon of={Bookmark} />
+          </Button>
+        )}
+      />
       <Show when={inSaved()}>
         <Show when={list() && others().length}>
           <Menu
@@ -103,7 +91,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
         {/* Inside a list, Remove takes them out of that list alone; they stay in Saved. */}
         <Button
           variant="ghost"
-          label={list() ? "Remove From List" : "Remove"}
+          label={list() ? "Remove From Collection" : "Remove"}
           onClick={() => {
             const from = list()?.id,
               taken = refs(),

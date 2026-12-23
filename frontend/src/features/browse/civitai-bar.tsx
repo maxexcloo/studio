@@ -310,7 +310,6 @@ export function ListingSort() {
             : Object.entries(PERIODS).map(([p, name]) => ({
                 value: `${s}:${p}`,
                 label: `${s} · ${name}`,
-                name: s,
               })),
         );
   return (

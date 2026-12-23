@@ -85,7 +85,6 @@ export function SortControls(props: Sorting) {
         Object.entries(PERIODS).map(([p, name]) => ({
           value: `${s}:${p}`,
           label: `${names[s]} · ${name}`,
-          name: names[s],
         })),
       ),
     ];

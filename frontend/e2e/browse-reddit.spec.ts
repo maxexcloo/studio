@@ -152,7 +152,7 @@ test("One sort menu picks a sort and its time range at once @shared", async ({ p
   await expect(sort).toHaveText("Hot");
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
-  await expect(sort).toHaveText("Top");
+  await expect(sort).toHaveText("Top · This Week");
   await sort.click();
   await expect(
     page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }),

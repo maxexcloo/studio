@@ -1,10 +1,8 @@
 import {
   Bookmark,
-  BookmarkX,
   Download,
   ExternalLink,
   Image as ImageIcon,
-  ListPlus,
   SquareCheck,
   TextQuote,
   WandSparkles,
@@ -17,7 +15,7 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import type { Handoff } from "./civitai-actions";
 import { civitaiPage } from "./civitai-link";
-import { openLists, type Ref, type Saved } from "./civitai-lists";
+import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import { mature } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { USES, type Use } from "./use";
@@ -78,14 +76,9 @@ export function tileMenu(
     ...group([
       ...uses("reference"),
       {
-        label: saved.of(ref) ? "Remove From Saved" : "Save",
-        icon: <Icon of={saved.of(ref) ? BookmarkX : Bookmark} />,
-        onSelect: () => saved.toggle(ref),
-      },
-      {
-        label: "Save to List…",
-        icon: <Icon of={ListPlus} />,
-        onSelect: () => openLists([ref]),
+        label: "Save to Collection",
+        icon: <Icon of={Bookmark} />,
+        items: collectionItems(saved, [ref]),
       },
     ]),
     ...group([

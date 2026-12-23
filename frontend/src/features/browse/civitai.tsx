@@ -357,6 +357,11 @@ export default function Civitai() {
     setViewer();
     setModel({ id, version, name });
   };
+  const filters = () => (
+    <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
+      <SavedFilters />
+    </Show>
+  );
   return (
     <Frame
       search={<SearchField onLink={(link) => void openLink(link)} />}
@@ -372,8 +377,12 @@ export default function Civitai() {
             options={TABS}
             class="shrink-0 max-md:grow"
           />
-          <Show when={view.tab === "saved"} fallback={<ListingStrip mine={mine} />}>
+          <Show when={view.tab === "saved"}>
             <SavedStrip saved={saved} />
+          </Show>
+          <Show when={desktop()}>{filters()}</Show>
+          <Show when={view.tab !== "saved"}>
+            <ListingStrip mine={mine} />
           </Show>
         </>
       }
@@ -382,11 +391,7 @@ export default function Civitai() {
           <SavedSort />
         </Show>
       }
-      filters={
-        <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
-          <SavedFilters />
-        </Show>
-      }
+      filters={filters()}
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
       view={<ViewOptions />}
