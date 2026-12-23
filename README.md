@@ -50,7 +50,7 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video. It opens at
 
 ## Configuration
 
-Studio runs with defaults and no file. Administrators change settings and turn plugins on in the app; a `studio.yaml` passed with `--config` sets how Studio runs and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key.
+Studio runs with defaults and no file. Administrators change settings and turn plugins on in the app; a `studio.yaml` passed with `--config` sets how Studio runs and fixes any setting it names. [`docs/configuration.md`](docs/configuration.md) has a table for each service and plugin, and [`config/studio.example.yaml`](config/studio.example.yaml) lists every key.
 
 ## Credits & Licence
 

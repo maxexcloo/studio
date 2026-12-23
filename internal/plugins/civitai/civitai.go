@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -157,7 +158,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	client, err := remote.New(cfg.URL, key, 20*time.Second)
 	if err != nil {
-		return plugin.Contribution{}, err
+		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
 	}
 	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
 	tasks := []func(context.Context){s.syncHourly}

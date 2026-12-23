@@ -79,7 +79,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	client, err := remote.New(cfg.URL, key, 90*time.Second)
 	if err != nil {
-		return plugin.Contribution{}, err
+		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
 	}
 	// Large cloud video downloads (up to 128 MiB) must not be cut off by the 90s API client timeout;
 	// each download is bounded by its own request context instead.

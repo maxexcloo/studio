@@ -12,5 +12,5 @@ func Env(field, name string) (string, error) {
 	if value := os.Getenv(name); value != "" {
 		return value, nil
 	}
-	return "", fmt.Errorf("%s is required", name)
+	return "", fmt.Errorf("%s: the environment variable %s is not set", field, name)
 }

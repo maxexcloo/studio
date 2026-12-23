@@ -4,7 +4,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -52,7 +52,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	if len(key) < 32 {
-		return plugin.Contribution{}, errors.New("the MCP signing key must have at least 32 bytes")
+		return plugin.Contribution{}, fmt.Errorf("signing-key-env: %s must hold at least 32 bytes", cfg.SigningKeyEnv)
 	}
 	s := &service{Services: deps, key: []byte(key)}
 	files, _ := fs.Sub(schema, "migrations")
