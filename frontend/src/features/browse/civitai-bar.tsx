@@ -29,7 +29,6 @@ import {
   sort,
   SORTS,
   TYPES,
-  USUAL,
   view,
 } from "./civitai-options";
 
@@ -118,7 +117,7 @@ const Several = (props: {
   />
 );
 
-/** The base models to narrow to: this Studio's own at one tap, then each by name, found by a search. */
+/** The base models to narrow to: this Studio's own first, then each by name, found by a search. */
 function Bases(props: { mine: Mine }) {
   const [all, setAll] = createSignal(false);
   const [q, setQ] = createSignal("");
@@ -139,14 +138,6 @@ function Bases(props: { mine: Mine }) {
         : first();
   return (
     <div class="space-y-2">
-      <Show when={own().length}>
-        <SwitchRow
-          label="My Models"
-          hint="Only what your models can run."
-          checked={view.mine && !view.bases.length}
-          onChange={(mine) => setView({ mine, bases: [] })}
-        />
-      </Show>
       <SearchField label="Search Base Models" value={q()} onChange={setQ} />
       <Chips
         label="Base Model"
@@ -170,7 +161,6 @@ export function Filters(props: { mine: Mine }) {
     Object.fromEntries(
       Object.entries(RATINGS).slice(0, me.data?.access.features?.uncensoredModels ? undefined : 2),
     );
-  // My Models is how the listing starts, so it counts for nothing; turning it off is still a change.
   const active = () =>
     +!!view.bases.length +
     +!!view.ratings.length +
@@ -180,7 +170,7 @@ export function Filters(props: { mine: Mine }) {
       ? +view.prompted + +!!(view.model || view.version) + +!!view.mediaTag
       : +!!view.types.length + +!!view.tag);
   return (
-    <FilterPopup active={active()} changed={!!active() || !view.mine} onReset={clearFilters}>
+    <FilterPopup active={active()} onReset={clearFilters}>
       <Show when={!desktop()}>
         <ActiveChips />
       </Show>
@@ -268,31 +258,28 @@ export function ListingStrip() {
 }
 
 /**
- * Sort, as the gallery's: the usual sort's time ranges first, each a choice of its own
- * (`Most Reactions · This Week`), then the other sorts' and Newest, which ranks none. One creator's
- * or model's listing shows from all time, so its sorts have no ranges.
+ * Sort, short: each ranked sort, whose time ranges open beside it, then Newest, which ranks none. The
+ * button names the whole choice (`Most Reactions · This Week`). One creator's or model's listing
+ * shows from all time, so its sorts have no ranges.
  */
 export function ListingSort() {
   const ranged = (s: string) => s !== NEWEST && !scoped();
   const named = (s: { sort: string; period: string }) =>
     ranged(s.sort) ? `${s.sort}:${s.period}` : s.sort;
-  const groups = (): SortChoice<string>[][] =>
-    scoped()
-      ? [SORTS[kind()].map((s) => ({ value: s, label: s }))]
-      : SORTS[kind()].map((s) =>
-          s === NEWEST
-            ? [{ value: s, label: s }]
-            : Object.entries(PERIODS).map(([p, name]) => ({
-                value: `${s}:${p}`,
-                label: `${s} · ${name}`,
-              })),
-        );
+  const groups = (): SortChoice<string>[][] => [
+    SORTS[kind()].map((s) => ({
+      value: s,
+      label: s,
+      ...(ranged(s) && {
+        ranges: Object.entries(PERIODS).map(([p, name]) => ({ value: `${s}:${p}`, label: name })),
+      }),
+    })),
+  ];
   return (
     <SortMenu
       groups={groups()}
       value={named({ sort: sort(), period: period() })}
       onChange={(chosen) => setSort(...(chosen.split(":") as [string, string?]))}
-      fallback={named(USUAL[kind()])}
       named
     />
   );
@@ -337,7 +324,9 @@ function ActiveChips(props: { inline?: boolean }) {
     ...(isMedia() && view.prompted
       ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
       : []),
-    ...(view.hideOwned ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }] : []),
+    ...(view.hideOwned
+      ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }]
+      : []),
     ...(scoped() ? [] : view.bases).map((b) => ({
       label: b,
       off: () => setView({ bases: view.bases.filter((x) => x !== b) }),

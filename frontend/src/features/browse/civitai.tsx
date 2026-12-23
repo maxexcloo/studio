@@ -43,6 +43,7 @@ import { mediaEntry, modelEntry, pageOf, refOf, tileMenu, type Entry } from "./c
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
+  myModels,
   listingName,
   listingPath,
   installable,
@@ -236,10 +237,10 @@ export default function Civitai() {
   const mediaPages = () => (media.data?.pages ?? []).map((p) => p.items ?? []);
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
-  // The Models landing opens with what this Studio has, of the kinds and base models asked for.
+  // My Models opens with what this Studio has, of the kinds and base models asked for.
   // Another sort lists Civitai's order alone, so what leads it is what the sort names.
   const landing = () =>
-    view.tab === "models" &&
+    myModels() &&
     !view.q &&
     !view.tag &&
     !view.creator &&
@@ -412,6 +413,14 @@ export default function Civitai() {
     setSeen(undefined);
     setModel({ id, version, name, stepped: true });
   };
+  // My Models is a view of its own beside Models, where this Studio has models to narrow to.
+  const views = () =>
+    TABS.flatMap((t) =>
+      t.value === "models" && mine.bases().length
+        ? [t, { value: "mine" as const, label: "My Models" }]
+        : [t],
+    );
+  const shown = () => (myModels() && mine.bases().length ? "mine" : view.tab);
   const filters = () => (
     <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
       <SavedFilters />
@@ -429,13 +438,13 @@ export default function Civitai() {
           </Show>
           <Segmented
             label="Show"
-            value={view.tab}
-            onChange={(tab) => {
+            value={shown()}
+            onChange={(to) => {
               setSelected(undefined);
               step();
-              setView({ tab });
+              setView(to === "mine" ? { tab: "models", mine: true } : { tab: to, mine: false });
             }}
-            options={TABS}
+            options={views()}
             class="shrink-0 max-md:grow"
           />
           <Show when={view.tab === "saved"}>

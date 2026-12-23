@@ -5,18 +5,23 @@ import { Button } from "./button";
 import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
-/** A sort; `order` names its two directions, ascending first, where the menu offers both. */
+/**
+ * A sort; `order` names its two directions, ascending first, where the menu offers both, and
+ * `ranges` its time ranges, which open beside it so the menu stays short.
+ */
 export type SortChoice<T extends string> = {
   value: T;
   label: string;
   order?: [string, string];
+  ranges?: { value: T; label: string }[];
 };
 
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
- * Use Default. `named` shows the current choice and a caret in place of the icon, as Browse's sources do.
+ * Use Default. `named` shows the current choice and a caret in place of the icon, as Browse's sources
+ * do, a ranged sort with its range (`Top · This Week`).
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -29,12 +34,32 @@ export function SortMenu<T extends string>(props: {
   disabled?: boolean;
   named?: boolean;
 }) {
-  const chosen = () => props.groups.flat().find((c) => c.value === props.value);
-  const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
+  const within = (c: SortChoice<T>) => c.ranges?.find((r) => r.value === props.value);
+  const chosen = () => {
+    const c = props.groups.flat().find((c) => c.value === props.value || within(c));
+    return c && (within(c) ? `${c.label} · ${within(c)!.label}` : c.label);
+  };
+  const usual = (group: SortChoice<T>[]) =>
+    group.some(
+      (c) => c.value === props.fallback || c.ranges?.some((r) => r.value === props.fallback),
+    );
   const items = (): MenuItem[] =>
     [...props.groups.filter(usual), ...props.groups.filter((g) => !usual(g))].flatMap((group, g) =>
-      group.flatMap((c, i) => {
+      group.flatMap((c, i): MenuItem[] => {
         const first = { divider: g > 0 && i === 0 };
+        if (c.ranges)
+          return [
+            {
+              ...first,
+              label: c.label,
+              checked: !!within(c),
+              items: c.ranges.map((r) => ({
+                label: r.label,
+                checked: r.value === props.value,
+                onSelect: () => props.onChange(r.value),
+              })),
+            },
+          ];
         if (!props.onDescending)
           return [
             {
@@ -71,7 +96,7 @@ export function SortMenu<T extends string>(props: {
           class={props.named ? "min-w-11 shrink px-2!" : undefined}
         >
           <Show when={props.named} fallback={<Icon of={ArrowDownUp} />}>
-            <span class="min-w-0 truncate">{chosen()?.label}</span>
+            <span class="min-w-0 truncate">{chosen()}</span>
           </Show>
         </Button>
       )}

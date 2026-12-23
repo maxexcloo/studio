@@ -36,8 +36,8 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`), which on desktop holds Filters. Its controls (the sort as
- * text, the tools, Zoom and View, Refresh, then Select last) end the second line on desktop;
+ * Studio, then where it is (`strip`), which on desktop holds Filters. Its controls (Zoom, the sort
+ * as text, Save, View, Refresh, then Select last) end the second line on desktop;
  * phones float them, after Filters, over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
@@ -103,16 +103,16 @@ export function Frame(props: {
       </Show>
     </Button>
   );
-  // Browse's own order: what is listed first, as text, then saving it, how it shows, Refresh, and Select last.
+  // Browse's own order: Zoom, what is listed as text, saving it, how it shows, Refresh, and Select last.
   const controls = () => (
     <>
-      {props.sort}
-      {props.tools}
       <Show when={desktop() && props.columns}>
         {(columns) => (
           <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
         )}
       </Show>
+      {props.sort}
+      {props.tools}
       {props.view}
       {refresh()}
       {select()}

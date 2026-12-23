@@ -24,13 +24,9 @@ const VEILS: { value: Veil; label: string }[] = [
   { value: "hide", label: "Hide" },
 ];
 
-/** How posts show, as the gallery's View menu: their layout, what each shows, then which are veiled or left out. */
+/** How posts show, as the gallery's View menu: their layout, then what shows, A–Z. */
 export function ViewMenu() {
-  const toggle = (
-    label: string,
-    description: string,
-    key: "titles" | "mediaOnly",
-  ): MenuItem => ({
+  const toggle = (label: string, description: string, key: "titles" | "mediaOnly"): MenuItem => ({
     label,
     description,
     checked: prefs[key],
@@ -48,14 +44,11 @@ export function ViewMenu() {
           onSelect: () => savePrefs({ display: l.value }),
         })),
         { ...toggle("Media Only", "Skips posts without media.", "mediaOnly"), section: "Show" },
+        choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+        choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
         ...(prefs.display === "feed"
           ? []
           : [toggle("Titles", "Each tile's title and place.", "titles")]),
-        {
-          ...choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
-          section: "Flagged Posts",
-        },
-        choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
       ]}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View" class="relative">
@@ -82,10 +75,7 @@ const Chosen = (props: { inline?: boolean }) => (
 export function Filters() {
   return (
     <>
-      <FilterPopup
-        active={+prefs.hideImported}
-        onReset={() => savePrefs({ hideImported: false })}
-      >
+      <FilterPopup active={+prefs.hideImported} onReset={() => savePrefs({ hideImported: false })}>
         <Show when={!desktop()}>
           <Chosen />
         </Show>

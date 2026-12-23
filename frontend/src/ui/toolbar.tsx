@@ -25,9 +25,9 @@ export type ToolbarSlots = {
 /** What changes how the list shows, after its search. */
 export const Views = (props: ToolbarSlots) => (
   <>
+    {props.zoom}
     {props.sort}
     {props.filters}
-    {props.zoom}
   </>
 );
 

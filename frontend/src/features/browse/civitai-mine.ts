@@ -5,7 +5,7 @@ import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";
 import { suits } from "./civitai-base";
-import { scoped, view } from "./civitai-options";
+import { myModels, scoped, view } from "./civitai-options";
 
 /** What this Studio can use from Civitai: the base models its own models and LoRAs take, and what it has. */
 export function useMine() {
@@ -43,9 +43,9 @@ export function useMine() {
     bases,
     takers,
     /** The base models the listing asks for: those chosen, else this Studio's own, else every one. */
-    asked: () => (scoped() ? [] : view.bases.length ? view.bases : view.mine ? bases() : []),
+    asked: () => (scoped() ? [] : view.bases.length ? view.bases : myModels() ? bases() : []),
     /** Whether the listing can be asked for without changing once this Studio's models are read. */
-    ready: () => !view.mine || view.bases.length > 0 || scoped() || settled(),
+    ready: () => !myModels() || view.bases.length > 0 || scoped() || settled(),
     lora: (id: string | undefined) => (id ? ready(loras)?.find((l) => l.id === id) : undefined),
     /** The name of the model Radiance serves from a Civitai model's page. */
     served,

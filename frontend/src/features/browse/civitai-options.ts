@@ -92,8 +92,9 @@ export type View = {
   tab: Tab;
   sorts: Record<Kind, Sorting>;
   types: string[];
-  /** Base models chosen by name; `mine` narrows to those this Studio's models take instead. */
+  /** Base models chosen by name. */
   bases: string[];
+  /** My Models: the Models tab narrowed to what this Studio's models take, led by those it has. */
   mine: boolean;
   /** Rating levels, none for every level the account may see. */
   ratings: string[];
@@ -123,7 +124,6 @@ export type View = {
 const FILTERS = {
   types: [] as string[],
   bases: [] as string[],
-  mine: true,
   ratings: [] as string[],
   prompted: false,
   creator: "",
@@ -137,6 +137,7 @@ export const [view, setView] = persisted<View>(
   "civitai",
   {
     tab: "models",
+    mine: true,
     sorts: USUAL,
     hideOwned: false,
     badges: true,
@@ -154,10 +155,12 @@ export const [view, setView] = persisted<View>(
   ["q", "savedQ", "creator", "tag", "mediaTag", "model", "version", "list"],
 );
 
+/** The view the picker shows: My Models is the Models tab narrowed to this Studio's. */
+export const myModels = () => view.tab === "models" && view.mine;
 export const isMedia = () => view.tab === "images" || view.tab === "videos";
 /** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
-/** Use Default: the filters as the browser starts, narrowed to My Models. */
+/** Use Default: no filters. */
 export const clearFilters = () => setView({ ...FILTERS, hideOwned: false });
 /** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
@@ -296,16 +299,11 @@ export function place(open: Open = {}) {
     if (sort() !== NEWEST && !scoped()) p.set("period", period());
   }
   const { model, media } = open;
-  const shown = model
-    ? "models"
-    : media
-      ? media.kind === "video"
-        ? "videos"
-        : "images"
-      : view.tab;
+  const here = myModels() ? "mine" : view.tab;
+  const shown = model ? "models" : media ? (media.kind === "video" ? "videos" : "images") : here;
   if (model?.version) p.set("modelVersionId", String(model.version));
   // What is open names its own kind, so the tab it lies over goes beside it.
-  if (shown !== view.tab) p.set("tab", view.tab);
+  if (shown !== here) p.set("tab", here);
   const id = model?.id ?? media?.id;
   return `/${shown}${id ? `/${id}` : ""}${p.size ? `?${p}` : ""}`;
 }
@@ -315,7 +313,8 @@ export function openPlace(place: string) {
   const url = new URL(place.replace(/^\/?/, "/"), "https://studio.invalid");
   const [shown = "", item] = url.pathname.split("/").filter(Boolean);
   const p = url.searchParams;
-  const tab = TABS.find((t) => t.value === (p.get("tab") ?? shown))?.value;
+  const name = p.get("tab") ?? shown;
+  const tab = name === "mine" ? "models" : TABS.find((t) => t.value === name)?.value;
   const named = (key: string) => {
     const [id, ...name] = (p.get(key) ?? "").split(" ");
     return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
@@ -324,6 +323,7 @@ export function openPlace(place: string) {
   const asked = listed && SORTS[listed].find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
+    ...(tab === "models" && { mine: name === "mine" }),
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",
     tag: p.get("tag") ?? "",
