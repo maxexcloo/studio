@@ -206,7 +206,6 @@ export function Fields(props: {
               {
                 value: NONE,
                 label: "From Its Name",
-                description: "Read from its name.",
               },
               ...ROLES.map((r) => ({ ...r, description: ABOUT_ROLE[r.value] })),
             ]}

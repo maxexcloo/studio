@@ -4,6 +4,7 @@ import { createSignal, For, Show } from "solid-js";
 
 import type { StoreAccountJob } from "../../../api/types.gen";
 import { ago, count, timeLabel } from "../../../lib/format";
+import { byName } from "../../../lib/sort";
 import {
   useAdminJobAction,
   useAdminJobs,
@@ -55,7 +56,7 @@ export default function Workers() {
           m.capabilities.kind === MODEL_KINDS[service] &&
           (m.state === "resident" || m.state === "loading"),
       )
-      .toSorted((a, b) => a.name.localeCompare(b.name));
+      .toSorted(byName);
   // On Radiance mx.61 and later, Unload also cancels a load in progress.
   const unload = (name: string, action: "park" | "unload") => model.mutate({ name, action });
   const [status, setStatus] = createSignal<Status>("waiting");

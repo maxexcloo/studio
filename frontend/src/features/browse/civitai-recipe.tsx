@@ -3,6 +3,7 @@ import { createMemo, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiUsedResource } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
+import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/browse";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
@@ -168,10 +169,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       <Show when={props.item.tags?.length}>
         <DetailSection title="Tags">
           <div class="flex flex-wrap gap-2">
-            <For
-              each={props.item.tags?.toSorted((a, b) => a.name.localeCompare(b.name))}
-              keyed={(t) => t.id}
-            >
+            <For each={props.item.tags?.toSorted(byName)} keyed={(t) => t.id}>
               {(t) => (
                 <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t() } })}>{t().name}</Chip>
               )}

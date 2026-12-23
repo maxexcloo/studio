@@ -314,7 +314,7 @@ export function Grid(props: GridProps) {
                       },
                     ]
                   : []),
-                ...newTab(viewerPath(target()!)),
+                ...newTab(comparisonOf(target()!) ?? viewerPath(target()!)),
                 ...group(actions.context(target()!)),
               ]
             : []

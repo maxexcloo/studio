@@ -16,7 +16,7 @@ import type { StoreAdminAccount, StoreOwnerStats } from "../../../api/types.gen"
 import { bytes, count, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { matches } from "../../../lib/search";
-import { sortedBy } from "../../../lib/sort";
+import { collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange, useOwners } from "../../../queries/admin";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
@@ -126,11 +126,7 @@ export default function Users() {
     const list = sortedBy(admin.data?.accounts, (a) => a.name)
       .filter((a) => matches(`${a.name} ${a.identity} ${access(a)}`, words))
       .sort((a, b) =>
-        by === "name"
-          ? 0
-          : by === "group"
-            ? access(a).localeCompare(access(b))
-            : amount(b) - amount(a),
+        by === "name" ? 0 : by === "group" ? collate(access(a), access(b)) : amount(b) - amount(a),
       );
     return sorting.descending ? list.reverse() : list;
   });
@@ -228,7 +224,6 @@ export default function Users() {
                         ? [
                             {
                               label: "Reset Learnt Taste",
-                              description: "Forgets their learnt taste.",
                               icon: <Icon of={RotateCcw} />,
                               onSelect: () => setDialog({ kind: "taste", account: a }),
                             },

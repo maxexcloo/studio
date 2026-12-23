@@ -338,7 +338,7 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			return plugin.MediaLinks(item), err
 		})
 	}
-	return nil, invalid("choose get, versions or export")
+	return nil, plugin.Choose([]string{"get", "versions", "export"})
 }
 
 // each runs an action per item and reports one item's failure beside the others' results.

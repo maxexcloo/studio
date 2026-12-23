@@ -62,7 +62,7 @@ type settings struct {
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
 	GrokUsage  *grokUsageSource `yaml:"grok-usage" doc:"Optional weekly credit check; falls back locally past 80% usage."`
-	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud/ chat models."`
+	Chat       *chatGateway     `yaml:"chat" doc:"Optional OpenAI-compatible gateway for cloud text models."`
 }
 
 func (Plugin) Settings() any { return &settings{} }
