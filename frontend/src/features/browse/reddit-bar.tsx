@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   Copy,
   Ellipsis,
   ExternalLink,
@@ -24,6 +23,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { BackButton } from "./back-button";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { PlacesMenu } from "./reddit-places";
 import { back, go, listing, open, path, prefs, savePrefs, spot, trail } from "./reddit-state";
@@ -345,11 +345,7 @@ export function Strip(props: {
   };
   return (
     <>
-      <Show when={trail().length}>
-        <Button variant="ghost" label="Back" class="shrink-0" onClick={back}>
-          <Icon of={ArrowLeft} />
-        </Button>
-      </Show>
+      <BackButton steps={trail().length} onBack={back} />
       <Show
         when={here() !== SAVED}
         fallback={
