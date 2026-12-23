@@ -1,4 +1,4 @@
-import { Bookmark, Download, ExternalLink, Image, ImagePlus, WandSparkles } from "lucide";
+import { Bookmark, Download, ExternalLink, Image, ImagePlus } from "lucide";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -65,15 +65,6 @@ export function CivitaiViewer(props: {
             busy: props.handoff.busy(),
             run: () => props.handoff.use(item, "import"),
           },
-      ...(item.generation?.prompt
-        ? [
-            {
-              label: "Use Prompt",
-              icon: <Icon of={WandSparkles} />,
-              run: () => props.handoff.usePrompt(item),
-            },
-          ]
-        : []),
       {
         label: "Reference",
         icon: <Icon of={ImagePlus} />,

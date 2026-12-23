@@ -78,7 +78,7 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
                 label: "Edit Feed…",
                 onSelect: () => setAsking({ feed: { id: f.id, name: f.name, subreddits: subs } }),
               },
-              ...subs.toSorted().map((name, i) => ({
+              ...subs.toSorted(collate).map((name, i) => ({
                 ...row(`/r/${name}`, `r/${name}`, Rss),
                 icon: undefined,
                 divider: !i,

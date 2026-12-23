@@ -101,7 +101,7 @@ export function SavedSearches(props: {
         <Show when={props.listing()}>
           <Button
             variant="ghost"
-            label="Save Search…"
+            label="Save Search"
             onClick={() => name({ id: crypto.randomUUID(), ...props.listing()! }, false)}
           >
             <Icon of={Bookmark} />
