@@ -45,7 +45,7 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   const model = await openModel(page);
   await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
   await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
-  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v1.0");
+  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
   await expect(model.getByText(/Credit required/)).toBeVisible();
   await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("1 / 1");
