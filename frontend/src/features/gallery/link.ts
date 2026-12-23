@@ -4,12 +4,22 @@ import type { Kind, Transient } from "./state";
 export const VIEWS: [
   string,
   string,
-  "all" | "archived" | "chats" | "dream" | "review" | "runs" | "uploads" | undefined,
+  (
+    | "all"
+    | "archived"
+    | "chats"
+    | "comparisons"
+    | "dream"
+    | "review"
+    | "runs"
+    | "uploads"
+    | undefined
+  ),
 ][] = [
   ["all", "All", "all"],
   ["archived", "Archived", "archived"],
   ["chats", "Chats", "chats"],
-  ["comparisons", "Comparisons", undefined],
+  ["comparisons", "Comparisons", "comparisons"],
   ["dream", "Dream", "dream"],
   ["review", "Review", "review"],
   ["runs", "Runs", "runs"],

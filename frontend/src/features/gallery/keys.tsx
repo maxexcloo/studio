@@ -8,7 +8,7 @@ import { selectAll } from "./select-all";
 import { selecting, setSelecting } from "./selection-state";
 import { type Kind } from "./state";
 
-/** Gallery keys, answered only by the gallery on screen; without `grid` (runs, comparisons and Review's own deck) only Search. */
+/** Gallery keys, answered only by the gallery on screen; without `grid` (Review's own deck) only Search. */
 export function GalleryKeys(props: { kind: Kind; search: () => void; grid?: boolean }) {
   const rating = useRating(),
     { media, remove } = useBulkRun(() => props.kind);

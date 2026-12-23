@@ -4,7 +4,6 @@ import { Show } from "solid-js";
 import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
-import { useComparisonCount } from "../../queries/compare";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -47,8 +46,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     saveView = useSaveView(),
     deleteView = useDeleteView(),
     pages = usePageCounts(() => props.kind);
-  const compares = () => props.kind !== "audio" && hasPlugin(me, "compare");
-  const comparisons = useComparisonCount(() => props.kind, compares);
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
@@ -100,7 +97,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       divider: i === 0,
       label: l,
       description: ABOUT[v],
-      hint: (v === "comparisons" ? ready(comparisons) : ready(pages)?.[page!])?.toString(),
+      hint: ready(pages)?.[page!]?.toString(),
       checked: c().view === v && !c().saved,
       onSelect: () => {
         go(v);
