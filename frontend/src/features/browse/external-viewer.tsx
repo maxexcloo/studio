@@ -371,10 +371,13 @@ export function ExternalViewer(props: {
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
-              <p class="min-w-0 flex-1 truncate px-3 text-sm">
-                <span class="font-medium">{item()?.title}</span>
+              {/* Two lines, each truncating, as the main viewer's heading. */}
+              <p class="min-w-0 flex-1 px-3 text-sm">
+                <span class="block truncate font-medium">{item()?.title}</span>
                 <Show when={item()?.subtitle}>
-                  <span class="opacity-60"> · {item()!.subtitle}</span>
+                  <span class="block truncate text-xs opacity-60 tabular-nums">
+                    {item()!.subtitle}
+                  </span>
                 </Show>
               </p>
             </NoticeSlot>

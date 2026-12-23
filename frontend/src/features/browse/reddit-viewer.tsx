@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
+import { ago } from "../../lib/format";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
@@ -41,7 +42,7 @@ export function PostsViewer(props: {
       width: media.width,
       height: media.height,
       title: post.title,
-      subtitle: `r/${post.subreddit}${
+      subtitle: `r/${post.subreddit} · u/${post.author} · ${ago(post.created * 1000)}${
         (post.media?.length ?? 0) > 1 ? ` · ${index + 1} of ${post.media!.length}` : ""
       }`,
     })),
