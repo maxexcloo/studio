@@ -10,8 +10,8 @@ import { matches } from "../../lib/search";
 import { collate } from "../../lib/sort";
 import { useFleet, useRenameFile, useVerifyFile } from "../../queries/fleet";
 import { useDeleteFile, useFiles } from "../../queries/library";
-import { useFamilyName } from "../../queries/models";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { KINDS, useFamilyName } from "../../queries/models";
+import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -29,18 +29,6 @@ import { AddFile } from "./downloads";
 import { FleetDialog, type FleetEdit } from "./fleet";
 
 const DIRS = Object.keys(FOLDERS);
-/** A file's type, as its Library record or card names it. */
-const TYPES: Record<string, string> = {
-  audio: "Audio",
-  chat: "Text",
-  embedding: "Embedding",
-  image: "Image",
-  lora: "LoRA",
-  mask: "Mask",
-  other: "Other",
-  upscale: "Upscale",
-  video: "Video",
-};
 const NO_FILTERS = { family: "", status: "", type: "" };
 type FileFilters = typeof NO_FILTERS;
 type Sort = "name" | "size" | "updated";
@@ -57,7 +45,7 @@ const [sorting, setSorting] = persisted("library-files-sort", {
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
   const [q, setQ] = kept("files:q", "");
-  const [filters, setFilters] = createSignal<FileFilters>(NO_FILTERS);
+  const [filters, setFilters] = kept<FileFilters>("files:filters", NO_FILTERS);
   const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();
   const remove = useDeleteFile();
@@ -127,7 +115,7 @@ export function Files() {
           title: "Type",
           options: choices(
             (f) => f.type,
-            (v) => TYPES[v] ?? v,
+            (v) => KINDS[v] ?? v,
           ),
         },
       ] as const
@@ -176,16 +164,7 @@ export function Files() {
           </Button>
         }
       />
-      <ActiveFilters active={active() > 0}>
-        <For each={facets().filter((f) => f.value)} keyed={(f) => f.title}>
-          {(f) => (
-            <FilterChip
-              label={f().options.find((o) => o.value === f().value)?.label ?? f().value}
-              onRemove={() => f().onChange("")}
-            />
-          )}
-        </For>
-      </ActiveFilters>
+      <FacetChips facets={facets()} />
       <Group title="Disks">
         <For each={files.data?.disks}>
           {(d) => (

@@ -117,12 +117,17 @@ const unfiltered = (kind: Kind) => {
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
   choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
-/** Whether any filter differs from how the page starts. */
+/** How many filters differ from how the page starts, each value of one that holds several counting: the Filters button's badge. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);
+  const c = choices(kind);
   // View › Liked is a rating already, so Rating neither shows nor counts there.
-  const off = (k: (typeof FILTERS)[number]) => k === "rating" && choices(kind).view === "liked";
-  return FILTERS.some((k) => !off(k) && String(choices(kind)[k]) !== String(start[k]));
+  const off = (k: (typeof FILTERS)[number]) => k === "rating" && c.view === "liked";
+  return FILTERS.reduce((n, k) => {
+    const value = c[k];
+    if (off(k) || String(value) === String(start[k])) return n;
+    return n + (Array.isArray(value) ? value.length || 1 : 1);
+  }, 0);
 };
 
 /** Run narrowing: kept in memory only, so a reload or Back to All drops them. */

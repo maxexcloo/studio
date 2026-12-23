@@ -6,7 +6,7 @@ import { persisted } from "../../../lib/persisted";
 import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
-import { useCloudUsage } from "../../../queries/models";
+import { KINDS, useCloudUsage } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Group, PageControls } from "../../../ui/group";
@@ -36,12 +36,6 @@ const SORTS: SortChoice<Sort>[][] = [
     },
   ],
 ];
-const KINDS: Record<string, string> = {
-  audio: "Audio",
-  image: "Image",
-  upscale: "Upscale",
-  video: "Video",
-};
 
 /** A count, or nothing for none. */
 const number = (n: number) => (n ? n.toLocaleString("en-AU") : undefined);

@@ -244,13 +244,8 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
               inline
               count={selected().size}
               onExit={exitSelecting}
-              select={[
-                {
-                  label: "All",
-                  onSelect: () => setSelected(new Set(matches().map((t) => t.ref))),
-                },
-                { label: "None", onSelect: () => setSelected(new Set<string>()) },
-              ]}
+              total={matches().length}
+              onAll={() => setSelected(new Set(matches().map((t) => t.ref)))}
             >
               <Show when={selected().size}>
                 <Button

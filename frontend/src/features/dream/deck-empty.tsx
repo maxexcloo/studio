@@ -20,8 +20,8 @@ export function DeckEmpty() {
   const onTheWay = () => {
     const n = count.data[prefs.kind].pending;
     if (!n) return;
-    const making = `${plural(n, prefs.kind)} on the way`;
-    return quota().unlimited ? making : `${making} · ${quota().used} of ${quota().limit} today`;
+    const making = `${plural(n, prefs.kind === "image" ? "Image" : "Video")} on the Way`;
+    return quota().unlimited ? making : `${making} · ${quota().used} of ${quota().limit} Today`;
   };
   const held = () =>
     (state.data.error || ["offline", "quota_reached"].includes(state.data.status)) &&

@@ -115,13 +115,8 @@ export function ChatList() {
               inline
               count={selected().size}
               onExit={exitSelecting}
-              select={[
-                {
-                  label: "All",
-                  onSelect: () => setSelected(new Set(all().map((c) => c.id))),
-                },
-                { label: "None", onSelect: () => setSelected(new Set<string>()) },
-              ]}
+              total={all().length}
+              onAll={() => setSelected(new Set(all().map((c) => c.id)))}
             >
               <Show when={selected().size}>
                 <Button

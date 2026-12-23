@@ -1,15 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import {
-  Bookmark,
-  Check,
-  Download,
-  Ellipsis,
-  Heart,
-  ListPlus,
-  Play,
-  ThumbsUp,
-  WandSparkles,
-} from "lucide";
+import { Bookmark, Check, Download, Ellipsis, Heart, Play, ThumbsUp, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -59,7 +49,6 @@ type TileProps = {
   href: string;
   onClick: (e: MouseEvent) => void;
   onSave: () => void;
-  onLists: () => void;
 };
 
 /**
@@ -414,9 +403,6 @@ export function FeedCard(
               <Icon of={Download} />
             </Button>
           </Show>
-          <Button variant="ghost" label="Save to List" onClick={() => props.onLists()}>
-            <Icon of={ListPlus} />
-          </Button>
           <Button
             variant="ghost"
             label={props.saved ? "Saved" : "Save"}

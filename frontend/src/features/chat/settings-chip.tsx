@@ -44,7 +44,7 @@ export function ChatSettingsChip(props: {
                 initial: props.instructions,
                 long: true,
                 optional: true,
-                hint: "Every reply in this chat follows them. Studio adds what you ask to keep for the whole chat.",
+                hint: "Every reply in this chat follows them.",
                 run: props.onInstructions,
               });
             }}

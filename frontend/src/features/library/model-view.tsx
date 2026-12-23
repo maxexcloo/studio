@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 
 import { modelState } from "../../data/models";
+import { KINDS } from "../../queries/models";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
@@ -12,16 +13,6 @@ export type Card = {
   state?: string;
   capabilities?: Record<string, unknown>;
   pinned?: boolean;
-};
-export const KINDS: Record<string, string> = {
-  chat: "Text",
-  embedding: "Embedding",
-  video: "Video",
-  audio: "Audio",
-  image: "Image",
-  image_mask: "Mask",
-  mask: "Mask",
-  upscale: "Upscale",
 };
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>

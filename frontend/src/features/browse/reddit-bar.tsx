@@ -18,7 +18,7 @@ import { desktop } from "../../lib/viewport";
 import { useDeleteCollection, useRenameCollection } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { askText } from "../../ui/dialogs";
+import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
@@ -175,6 +175,10 @@ function CollectionMenu(props: {
                 label: "Name",
                 action: "Rename",
                 initial: from,
+                refuse: taken(
+                  props.reddit.collections().map((name) => ({ name })),
+                  from,
+                ),
                 run: (name) => void rename.mutate({ from, name }),
               });
             },

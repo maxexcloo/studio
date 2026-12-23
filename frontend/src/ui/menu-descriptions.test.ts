@@ -9,12 +9,18 @@ const sources = import.meta.glob<string>("../**/*.{ts,tsx}", {
 // A menu row's or option's description as written: the literals of a `description`, of a shared
 // `ABOUT` table and of an `about.ts`.
 const WRITTEN = /\bdescription[:=][\s\S]*?(?:,\n|;\n|\}\n)|\bABOUT\w*[^=\n]*= \{[\s\S]*?\};/g;
+// One passed on by name (`description,`) is written elsewhere in its file, in a table of rows.
+const PASSED = /^\s*description,$|[{,] description[,}]| description \}/m;
+const TABLE = /\bconst \w+ = \[\n[\s\S]*?\n\] as const;/g;
 
 test("a menu description fits one short line", () => {
   const long = Object.entries(sources)
     .filter(([path]) => !path.includes(".test.") && !path.endsWith(".gen.ts"))
     .flatMap(([path, text]) =>
-      (path.endsWith("/about.ts") ? [text] : (text.match(WRITTEN) ?? []))
+      (path.endsWith("/about.ts")
+        ? [text]
+        : [...(text.match(WRITTEN) ?? []), ...(PASSED.test(text) ? (text.match(TABLE) ?? []) : [])]
+      )
         .flatMap((part) => [...part.matchAll(/"([^"\n]*)"/g)])
         .filter((m) => m[1]!.length > 32)
         .map((m) => `${path}: ${m[1]}`),

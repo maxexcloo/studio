@@ -48,7 +48,7 @@ export function TastePreferences(props: {
       />
       <Group
         title="Use Taste In"
-        hint="Where likes, dislikes and learnt taste apply. Always, Never and learnt avoidances apply everywhere."
+        hint="Where taste applies; Always, Never and learnt avoidances apply everywhere."
         plain
       >
         <Chips
