@@ -8,7 +8,8 @@ test("A searched gallery keeps its place when it refreshes while the next page l
   const prompt = unique("A paged shoreline");
   await generate(request, { prompt, count: 100 });
   await generate(request, { prompt, count: 30 });
-  const searched = (url: URL) => url.pathname === "/api/media" && url.searchParams.get("q") === prompt;
+  const searched = (url: URL) =>
+    url.pathname === "/api/media" && url.searchParams.get("q") === prompt;
   // The refresh of the first page waits here, as a slow search does, while the next page lands.
   let hold = false;
   let release = () => {};
