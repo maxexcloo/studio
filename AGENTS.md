@@ -23,5 +23,6 @@
 
 - Run `go generate ./cmd/studiocontract` after changing a Go handler or event payload so `frontend/src/api/types.gen.ts` stays in sync.
 - Run `mise run check` (or `cd frontend && npm run check && npm test` and `go vet ./... && go test -vet=off ./...`).
+- `mise run tour` saves a screenshot of every screen on desktop, tablet and phone, light and dark, in `.studio-ci/tour`; after a visible change to the gallery, viewer, composer or Dream, copy those four into `docs/screenshots`.
 - Browser specs (`frontend/e2e`) run in CI or via `mise run browser` against Studio and `cmd/fake-radiance`; tag device- and engine-independent cases `@shared`. Keep runtime data out of Git and test output, and never generate real media or call cloud providers in tests.
 - Verify live behaviour on the live deployment, never on a local copy of production data. Sign `agent-browser` in with `mise run browser-sign-in [email]` (the Git user without an email), load the state file it prints, and run `mise run browser-sign-out <file>` when done. Agents may read and write on live as the owner's own accounts (including the second account used for Dream); anyone else's account requires the owner's approval. Check Dream, Taste and gallery behaviour on that second account first, as the owner mostly uses it.

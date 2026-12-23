@@ -13,6 +13,16 @@ Studio is a clean, fast app for generating and refining images, videos and audio
 
 Chat, Compare, notifications and share links are plugins that run unless turned off. Civitai, cloud models, Dream, MCP, Reddit and Taste start turned off, and Dream also needs Taste.
 
+## Screenshots
+
+|         | Light                                                                   | Dark                                                           |
+| ------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Desktop | ![The gallery on desktop](docs/screenshots/desktop-light/images.png)    | ![The same in dark](docs/screenshots/desktop-dark/images.png)  |
+| Tablet  | ![The composer on a tablet](docs/screenshots/tablet-light/composer.png) | ![The same in dark](docs/screenshots/tablet-dark/composer.png) |
+| Phone   | ![Dream on a phone](docs/screenshots/phone-light/dream.png)             | ![The same in dark](docs/screenshots/phone-dark/dream.png)     |
+
+[`docs/screenshots`](docs/screenshots) holds the gallery, viewer, composer and Dream on each, taken by `mise run tour` from the fake Radiance's one sample picture.
+
 ## Run
 
 Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew install ffmpeg` on macOS, `sudo apt install ffmpeg` on Debian and Ubuntu or `winget install ffmpeg` on Windows.

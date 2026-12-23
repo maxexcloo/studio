@@ -20,7 +20,7 @@ import { freshTrail, pictures, send } from "./helpers-iterate";
 import { TOUR_DIR, type TourSeed, tourSeed } from "./tour";
 
 type Context = { page: Page; request: APIRequestContext; seeded: Seeded; tour: TourSeed };
-/** A screen: its file name, then how to reach it. `only` leaves it to one layout. */
+/** A screen: its file name, then how to reach it. `only` leaves it to one layout, which a tablet is neither of. */
 type Screen = [
   name: string,
   show: (context: Context) => Promise<unknown>,
@@ -451,8 +451,9 @@ for (const scheme of ["light", "dark"] as const)
   test.describe(scheme, () => {
     test.use({ colorScheme: scheme });
     for (const [name, show, only] of SCREENS)
-      test(name, async ({ page, request, seeded }, info) => {
-        test.skip(only !== undefined && only !== (isPhone(page) ? "phone" : "desktop"));
+      test(name, async ({ hasTouch, page, request, seeded }, info) => {
+        const layout = isPhone(page) ? "phone" : hasTouch ? "tablet" : "desktop";
+        test.skip(only !== undefined && only !== layout);
         await show({ page, request, seeded, tour: tourSeed() });
         await settled(page);
         await page.screenshot({
