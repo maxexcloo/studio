@@ -397,13 +397,7 @@ export function SavedTab(props: {
         <Show when={!props.entries.pending()} fallback={<LoadingState label="Loading Saved" />}>
           <Show
             when={props.entries.entries().length}
-            fallback={
-              <Empty title={props.entries.empty() ? "Nothing Saved" : undefined}>
-                {props.entries.empty()
-                  ? "Saved models, images and videos show here."
-                  : "Nothing saved matches."}
-              </Empty>
-            }
+            fallback={<Empty>{props.entries.empty() ? "Nothing Saved" : "No Matches"}</Empty>}
           >
             {props.children()}
           </Show>

@@ -73,13 +73,7 @@ export function Projects() {
       </Show>
       <Show
         when={shown().length}
-        fallback={
-          projects.data.length ? (
-            <Empty>No projects match.</Empty>
-          ) : (
-            <Empty title="No Projects Yet">A project tells Dream what to explore.</Empty>
-          )
-        }
+        fallback={projects.data.length ? <Empty>No Matches</Empty> : <Empty>No Projects</Empty>}
       >
         <div class="grid gap-3 md:grid-cols-2">
           <For each={shown()} keyed={(p) => p.id}>
@@ -87,7 +81,11 @@ export function Projects() {
           </For>
         </div>
       </Show>
-      <ProjectSheet id={open()} onEdit={setEditing} />
+      <ProjectSheet
+        id={open()}
+        project={projects.data.find((p) => p.id === open())}
+        onEdit={setEditing}
+      />
       <ProjectForm project={editing()} onClose={() => setEditing(undefined)} />
     </div>
   );

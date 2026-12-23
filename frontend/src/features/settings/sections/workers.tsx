@@ -292,9 +292,7 @@ function Unfinished(props: { status: Status; head: JSX.Element }) {
       head={props.head}
       empty={
         !shown().length &&
-        (status() === "failed"
-          ? "Nothing failed or was stopped."
-          : "Nothing is waiting or running.")
+        (status() === "failed" ? "Nothing Failed or Stopped" : "Nothing Running or Waiting")
       }
     >
       <For each={people()} keyed={([account]) => account}>

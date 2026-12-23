@@ -113,7 +113,7 @@ test("A reply shows an administrator its model and length, and keeps them after 
   const { id, title } = await createChat(request, "Stats");
   await openChat(page, { id, title });
   await say(page, "fixture:reply Four words of reply.");
-  const stats = log(page).getByText(/^Fixture Chat · 4 tokens/);
+  const stats = log(page).locator("dl", { hasText: /Tokens\s*4/ });
   await expect(stats).toBeVisible();
   await page.reload();
   await expect(stats).toBeVisible();
@@ -161,7 +161,7 @@ test("An earlier reply regenerates with a chosen model, and deleting it restores
   await page.getByRole("menuitem", { name: "Regenerate With…", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Regenerate With", exact: true });
   await picker.getByRole("textbox", { name: "Search Models" }).fill("Fixture");
-  await picker.getByRole("button", { name: "Fixture Chat Reads Images", exact: true }).click();
+  await picker.getByRole("button", { name: "Fixture Chat", exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(log(page).getByText("Second answer.", { exact: true })).toHaveCount(0);
   await expect(log(page).getByText("First answer.", { exact: true })).toHaveCount(1);

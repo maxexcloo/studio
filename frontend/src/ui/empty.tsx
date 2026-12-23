@@ -4,10 +4,12 @@ import { Show } from "solid-js";
 
 import { Icon } from "./icon";
 
-/** An optional short title, one subdued line, and at most the action that fills the view; `compact` fits it into a popup or list. */
+/**
+ * An empty state's one short Title Case line, centred both ways; `compact` fits it into a popup or
+ * list. Only a failure takes an `action` (Try Again).
+ */
 export const Empty = (props: {
   children?: JSX.Element;
-  title?: string;
   action?: JSX.Element;
   class?: string;
   compact?: boolean;
@@ -19,12 +21,7 @@ export const Empty = (props: {
       props.class,
     ]}
   >
-    <p class="max-w-sm text-balance">
-      <Show when={props.title}>
-        <span class="mb-1 block text-base font-medium text-foreground">{props.title}</span>
-      </Show>
-      {props.children}
-    </p>
+    <p class="max-w-sm text-balance">{props.children}</p>
     <Show when={props.action}>{props.action}</Show>
   </div>
 );

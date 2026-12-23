@@ -1,6 +1,6 @@
 import { shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
-import { bytes, dateTime, duration } from "../../lib/format";
+import { bytes, dateTime, duration, elapsed } from "../../lib/format";
 
 type Row = [string, string | undefined];
 
@@ -8,10 +8,8 @@ const QUANT_SUFFIX =
   /\s+(?:\([^)]*\d[^)]*\)|(?:\d+STEP\s+)?(?:BF16|FP16|FP8|FP4|I8G?|IQ\d+[A-Z]*|Q\d+[A-Z0-9_]*))$/i;
 /** A model's name without the quantisation it was served at, which only admins see. */
 export const plainModelName = (name: string) => name.replace(QUANT_SUFFIX, "");
-const elapsed = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
+/** A stretch of time, left out when nothing was measured. */
+const took = (ms: number) => (ms > 0 ? elapsed(ms) : undefined);
 
 /** Generation settings, where the item has them; a single result goes without saying. Music's instructions are its style, as the composer names them. */
 export function settingRows(m: StoreMedia, music = false): Row[] {
@@ -50,7 +48,8 @@ export function outputRows(m: StoreMedia, original?: StoreMedia, upscale?: strin
     ["Frames", video && m.duration ? String(Math.round(m.duration * video)) : undefined],
     ["File Name", m.fileName],
     ["File Size", m.fileSize ? bytes(m.fileSize) : undefined],
-    ["Type", m.mime],
+    // The format by name: PNG, not image/png.
+    ["Type", m.mime?.split("/")[1]?.replace(/^x-/, "").toUpperCase()],
     ["Made", dateTime(m.createdAt)],
   ];
 }
@@ -58,9 +57,9 @@ export function outputRows(m: StoreMedia, original?: StoreMedia, upscale?: strin
 export function timingRows({ timing: t }: StoreMedia): Row[] {
   if (!t) return [];
   return [
-    ["Waited", t.startedAt ? elapsed(t.startedAt - t.queuedAt) : undefined],
-    ["Active", t.startedAt ? elapsed(t.finishedAt - t.startedAt) : undefined],
-    ["Total", elapsed(t.finishedAt - t.queuedAt)],
+    ["Waited", t.startedAt ? took(t.startedAt - t.queuedAt) : undefined],
+    ["Active", t.startedAt ? took(t.finishedAt - t.startedAt) : undefined],
+    ["Total", took(t.finishedAt - t.queuedAt)],
   ];
 }
 

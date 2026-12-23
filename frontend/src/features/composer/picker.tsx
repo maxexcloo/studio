@@ -34,14 +34,17 @@ export function PickerColumns(props: {
         props.onFiles && e.dataTransfer?.types.includes("Files") && e.preventDefault()
       }
       onDrop={(e) => take(e, e.dataTransfer)}
-      class="md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[minmax(0,1fr)] md:gap-4"
+      // On phones the part showing fills the sheet, so its empty line centres in it.
+      class="max-md:flex max-md:min-h-full max-md:flex-col md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[minmax(0,1fr)] md:gap-4"
     >
-      <div class={["flex min-w-0 flex-col gap-3", { "max-md:hidden": !props.adding }]}>
+      <div
+        class={["flex min-w-0 flex-col gap-3 max-md:flex-1", { "max-md:hidden": !props.adding }]}
+      >
         {props.choices}
       </div>
       <div
         class={[
-          "flex min-w-0 flex-col gap-2 md:-my-4 md:border-l md:border-separator md:py-4 md:pl-4",
+          "flex min-w-0 flex-col gap-2 max-md:flex-1 md:-my-4 md:border-l md:border-separator md:py-4 md:pl-4",
           { "max-md:hidden": props.adding },
         ]}
       >

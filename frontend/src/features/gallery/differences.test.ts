@@ -74,6 +74,6 @@ test("a tile's line gives values, without the model a pinned caption names", () 
     }),
   );
   const { parts } = differences(cells).get(2)!;
-  expect(lineOf(parts)).toMatch(/^MOSS Turbo · 512×\d+$/);
-  expect(lineOf(parts, true)).toMatch(/^512×\d+$/);
+  expect(lineOf(parts)).toMatch(/^MOSS Turbo · 512 × \d+$/);
+  expect(lineOf(parts, true)).toMatch(/^512 × \d+$/);
 });

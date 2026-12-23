@@ -67,9 +67,9 @@ export function Learnt(props: {
     <Group
       title={props.title}
       hint={props.hint}
-      empty={!props.traits.length && !action() && "Nothing yet."}
+      empty={!props.traits.length && !action() && "Nothing Yet"}
     >
-      <Preview items={props.traits} fallback={<Empty>Nothing yet.</Empty>} action={action()}>
+      <Preview items={props.traits} fallback={<Empty>Nothing Yet</Empty>} action={action()}>
         {(t) => (
           <Row label={t.modelName ?? name(t.kind, t.name)} hint={KIND[t.kind]}>
             <RefMenu

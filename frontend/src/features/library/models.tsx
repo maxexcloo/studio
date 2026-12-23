@@ -268,7 +268,7 @@ export function Models() {
         when={cards().length}
         fallback={
           <Empty>
-            {q().trim() || FACETS.some((f) => filters()[f]) ? "No models match." : "No models yet."}
+            {q().trim() || FACETS.some((f) => filters()[f]) ? "No Matches" : "No Models"}
           </Empty>
         }
       >

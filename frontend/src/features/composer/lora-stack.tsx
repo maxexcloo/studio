@@ -72,7 +72,7 @@ export function LoraStack(props: {
       <Show when={enabled() >= MAX}>
         <p class="text-xs text-muted">At most {MAX} LoRAs can be on at once.</p>
       </Show>
-      <Show when={stack().length} fallback={<Empty compact>Choose LoRAs to stack here.</Empty>}>
+      <Show when={stack().length} fallback={<Empty compact>Nothing Chosen</Empty>}>
         <div class={SCROLLS}>
           <ul data-reorder aria-label="LoRA Stack" class="space-y-2">
             <For each={stack()} keyed={(l) => l.name}>

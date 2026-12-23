@@ -20,7 +20,7 @@ export function Sent(props: { job: StoreJob }) {
     return [
       s.count && s.count > 1 && `${s.count} Images`,
       s.aspectRatio,
-      s.size?.replace("x", "×"),
+      s.size?.replace("x", " × "),
       s.seconds && `${s.seconds} s`,
       s.steps && `${s.steps} Steps`,
       s.seed && `Seed ${s.seed}`,

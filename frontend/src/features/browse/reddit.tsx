@@ -10,7 +10,6 @@ import { undoable } from "../../lib/undo";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
-import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -218,9 +217,8 @@ export default function Reddit() {
     });
   };
   const empty = () => {
-    if (onSaved()) return spot().q || collected() ? "No saved posts match." : "No saved posts yet.";
-    if (spot().q) return `No posts match “${spot().q}”.`;
-    return all().length ? "Your view hides every post here." : "No posts here.";
+    if (onSaved()) return spot().q || collected() ? "No Matches" : "No Saved Posts";
+    return spot().q || all().length ? "No Matches" : "No Posts";
   };
   return (
     <Frame
@@ -308,27 +306,7 @@ export default function Reddit() {
           when={posts().length}
           fallback={
             <Show when={onSaved() || !listing.hasNextPage || dry()}>
-              <Empty
-                action={
-                  !onSaved() && all().length ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        savePrefs({
-                          mediaOnly: false,
-                          hideImported: false,
-                          ...(prefs.nsfw === "hide" && { nsfw: "blur" }),
-                          ...(prefs.spoilers === "hide" && { spoilers: "blur" }),
-                        })
-                      }
-                    >
-                      Show All Posts
-                    </Button>
-                  ) : undefined
-                }
-              >
-                {empty()}
-              </Empty>
+              <Empty>{empty()}</Empty>
             </Show>
           }
         >

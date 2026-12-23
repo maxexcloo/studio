@@ -17,7 +17,7 @@ export function useUpscaleNames() {
   const upscalers = useUpscalers();
   const model = (u: StoreUpscale) =>
     ready(upscalers)?.find((e) => e.id === u.model)?.name || u.modelName || "Upscale";
-  const size = (u: StoreUpscale) => `${u.width}×${u.height}`;
+  const size = (u: StoreUpscale) => `${u.width} × ${u.height}`;
   const base = (u: StoreUpscale) => `${model(u)} · ${size(u)}`;
   const name = (u: StoreUpscale, all: StoreUpscale[]) =>
     all.some((o) => o.id !== u.id && base(o) === base(u))

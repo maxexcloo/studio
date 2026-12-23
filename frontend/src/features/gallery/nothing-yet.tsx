@@ -6,8 +6,8 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 
-/** An empty gallery with nothing narrowing it: Radiance's gap when that is why, otherwise a prompt to write one. */
-export function NothingYet(props: { noun: string }) {
+/** An empty gallery with nothing narrowing it: Radiance's gap when that is why, otherwise the page's one line. */
+export function NothingYet(props: { label: string }) {
   const models = useModels(),
     me = useMe();
   // Only an administrator may read the address Radiance is configured at.
@@ -40,10 +40,7 @@ export function NothingYet(props: { noun: string }) {
         )
       }
     >
-      {gap()?.message ??
-        (props.noun === "audio"
-          ? "No audio yet. Write the words below to make a clip."
-          : `No ${props.noun} yet. Write a prompt below to make one.`)}
+      {gap()?.message ?? `No ${props.label}`}
     </Empty>
   );
 }

@@ -70,7 +70,7 @@ export default function Compare() {
         </Button>
       }
     >
-      This comparison no longer exists.
+      Comparison Not Found
     </Empty>
   );
   return (

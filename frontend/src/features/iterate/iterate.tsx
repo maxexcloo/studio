@@ -369,14 +369,7 @@ export default function Iterate() {
             <Show
               when={steps().length}
               fallback={
-                list.isPending ? (
-                  <LoadingState label="Loading Iterate" />
-                ) : (
-                  <Empty title="Start Iterating">
-                    Describe a picture, then type a change such as "Add wings" to make the next
-                    step.
-                  </Empty>
-                )
+                list.isPending ? <LoadingState label="Loading Iterate" /> : <Empty>No Steps</Empty>
               }
             >
               <ContextMenu class="mt-auto" items={() => (menuFor() ? tileMenu(menuFor()!) : [])}>

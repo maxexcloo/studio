@@ -4,7 +4,7 @@ import { searchGallery } from "./helpers";
 test("An empty gallery search centres its line both ways in the gallery", async ({ page }) => {
   await open(page, "/images");
   await searchGallery(page, unique("Nothing matches this lighthouse"));
-  const line = page.getByText("No images match.", { exact: true });
+  const line = page.getByText("No Matches", { exact: true });
   await expect(line).toBeVisible();
   const area = page.getByRole("region", { name: "Images", exact: true });
   // How far the line's centre is from the visible part of the gallery's: under 1 is within 5% across and 15% down.

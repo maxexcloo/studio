@@ -148,9 +148,9 @@ const firstLine = (text = "") =>
 
 /**
  * The rows, under Pinned, then Today and Earlier when latest change first; a row's menu opens from
- * its ⋯, a right-click or a hold. `onReset` clears the filters in use.
+ * its ⋯, a right-click or a hold. `filtered` says filters are in use.
  */
-export function Rows(props: { view: ChatView; onReset?: () => void }) {
+export function Rows(props: { view: ChatView; filtered?: boolean }) {
   const navigate = useNavigate();
   const openChat = useOpenChat();
   const chats = useChats(() => props.view);
@@ -207,21 +207,7 @@ export function Rows(props: { view: ChatView; onReset?: () => void }) {
             each={groups()}
             keyed={(g) => g.label}
             fallback={
-              props.view.q || props.onReset ? (
-                <Empty
-                  action={
-                    props.onReset && (
-                      <Button variant="secondary" onClick={() => props.onReset?.()}>
-                        Use Default
-                      </Button>
-                    )
-                  }
-                >
-                  No chats match.
-                </Empty>
-              ) : (
-                <Empty>No chats yet.</Empty>
-              )
+              props.view.q || props.filtered ? <Empty>No Matches</Empty> : <Empty>No Chats</Empty>
             }
           >
             {(g) => (
@@ -317,7 +303,7 @@ function Row(props: {
             </Show>
             <span
               class={[
-                "shrink-0 text-xs text-muted tabular-nums",
+                "shrink-0 text-base text-muted tabular-nums md:text-sm",
                 {
                   "pointer-fine:group-focus-within:opacity-0 pointer-fine:group-hover:opacity-0 pointer-fine:group-has-aria-expanded:opacity-0":
                     !selecting(),

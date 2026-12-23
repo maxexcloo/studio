@@ -73,7 +73,7 @@ export default function Performance() {
         hint={`Times include any wait at Radiance${
           hasPlugin(me, "cloud") ? " or the cloud" : ""
         }. Slow is the time 95% of runs finish within.`}
-        empty={!performance.data?.models?.length && "No runs in this period."}
+        empty={!performance.data?.models?.length && "No Runs"}
       >
         <StatTable
           sorted="Name"
@@ -104,7 +104,7 @@ export default function Performance() {
             hint="Every client's requests since the gateway started."
             empty={
               !gateway().models?.length &&
-              (gateway().available ? "No requests yet." : "Gateway metrics are unavailable.")
+              (gateway().available ? "No Requests" : "Metrics Unavailable")
             }
           >
             <StatTable
@@ -138,10 +138,7 @@ function Benchmarks() {
       <RunBenchmark />
       <For each={shown()}>
         {(suite) => (
-          <Group
-            title={SUITES[suite]}
-            empty={!of(suite).length && `No ${SUITES[suite]} results yet.`}
-          >
+          <Group title={SUITES[suite]} empty={!of(suite).length && "No Results"}>
             <StatTable
               sorted="Ran"
               rows={of(suite).map((b) => ({

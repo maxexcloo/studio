@@ -1,7 +1,7 @@
 import { Music, Pause, Play } from "lucide";
 import { createEffect, For, onCleanup, Show } from "solid-js";
 
-import { mediaLabel, thumbUrl } from "../../api/media";
+import { thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
@@ -13,9 +13,9 @@ import { Icon } from "../../ui/icon";
 import { usePlayback } from "../../ui/video-controls";
 
 /**
- * A clip's stage between the viewer's bars: its artwork, title, kind and length, the words it was made
- * from (the text spoken or the lyrics), its style or instructions and voice, then its waveform and
- * Play. Only the words, waveform and Play take touches; the rest pass through to the viewer.
+ * A clip's stage between the viewer's bars: its artwork, the words it was made from (the text spoken
+ * or the lyrics), its style or instructions and voice, then its waveform and Play; the bar above
+ * holds its title, model and length. Only the words, waveform and Play take touches; the rest pass through to the viewer.
  */
 export function AudioPanel(props: {
   item: StoreMedia;
@@ -47,13 +47,6 @@ export function AudioPanel(props: {
           >
             <img src={thumbUrl(props.item)} alt="" class="size-full object-cover" />
           </Show>
-        </div>
-        <div class="shrink-0 text-center">
-          <h2 class="line-clamp-2 text-xl font-semibold">{mediaLabel(props.item)}</h2>
-          <p class="text-sm opacity-60">
-            {music() ? "Music" : "Speech"}
-            <Show when={props.item.duration}>{(d) => ` · ${duration(d())}`}</Show>
-          </p>
         </div>
         <Show when={rows().length > 0}>
           <div

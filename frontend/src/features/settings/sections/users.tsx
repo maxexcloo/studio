@@ -154,7 +154,7 @@ export default function Users() {
         />
       </PageControls>
       <Group title={count(admin.data?.accounts?.length ?? 0, "User")}>
-        <For each={accounts()} fallback={q().trim() && <Empty>No users match.</Empty>}>
+        <For each={accounts()} fallback={q().trim() && <Empty>No Matches</Empty>}>
           {(a) => (
             <RecordRow
               name={a.name}

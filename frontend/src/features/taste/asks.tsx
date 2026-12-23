@@ -9,7 +9,7 @@ import { Row } from "../../ui/row";
 export function Asks(props: { title: string; hint: string; asks: TasteAsk[] }) {
   const dismiss = useDismissAsk();
   return (
-    <Group title={props.title} hint={props.hint} empty={!props.asks.length && "Nothing yet."}>
+    <Group title={props.title} hint={props.hint} empty={!props.asks.length && "Nothing Yet"}>
       <Preview items={props.asks}>
         {(ask) => (
           <Row label={ask.phrase} hint={`Learnt from ${count(ask.count, "request")}`}>

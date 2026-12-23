@@ -33,7 +33,7 @@ export function Thread(props: { id: string }) {
     models.isError
       ? "Chat models are unavailable."
       : models.isSuccess && models.data.length === 0
-        ? "No chat models are available."
+        ? "No Chat Models"
         : undefined;
   const conversation = () => (chat.isSuccess ? chat.data.conversation : undefined);
   const [unread, dismiss] = useUnread(

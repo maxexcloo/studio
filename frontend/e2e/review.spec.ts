@@ -32,7 +32,7 @@ test("Review deals unrated results to like, dislike, skip and undo @shared", asy
   await judge("Dislike", "d");
   await expect(left).toContainText("1 Left");
   await judge("Skip", "s");
-  await expect(page.getByText("All caught up.")).toBeVisible();
+  await expect(page.getByText("All Caught Up", { exact: true })).toBeVisible();
   await button("Undo").click();
   await expect(button("Skip")).toBeEnabled();
   await expect(left).toContainText("1 Left");

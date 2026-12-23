@@ -127,7 +127,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
           each={byLabel(suggestions.data?.list ?? [])}
           fallback={
             <p class="truncate px-3 py-2 text-xs text-muted" title={suggestions.data?.error}>
-              {suggestions.data?.error ?? "No suggestions right now."}
+              {suggestions.data?.error ?? "No Suggestions"}
             </p>
           }
         >

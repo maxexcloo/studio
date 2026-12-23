@@ -118,25 +118,37 @@ test("Filters list the gallery's own values with counts, each time they open", a
   }
 });
 
-test("A search with nothing to show offers Clear Search @shared", async ({ page, request }) => {
+test("A search with nothing to show says so in one line, and clearing it shows the gallery @shared", async ({
+  page,
+  request,
+}) => {
   const [id] = (await generate(request, { prompt: unique("A found key") })).results;
   await open(page, "/images");
-  await searchGallery(page, unique("Nothing like this"));
-  await expect(page.getByText("No images match.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Clear Search", exact: true }).click();
+  const field = await searchGallery(page, unique("Nothing like this"));
+  const line = page.getByText("No Matches", { exact: true });
+  await expect(line).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear Search", exact: true })).toHaveCount(0);
+  await field.fill("");
+  await expect(line).toHaveCount(0);
   await expect(tile(page, id!)).toBeVisible();
 });
 
-test("A filter with nothing to show offers Use Default", async ({ page, request }) => {
+test("A filter with nothing to show says so, and Filters' Use Default shows the item again", async ({
+  page,
+  request,
+}) => {
   const prompt = unique("A kept key");
   const [id] = (await generate(request, { prompt })).results;
   await open(page, "/images");
   const filters = await openFilters(page);
   await pickFilter(filters, "Rating", "Disliked");
   await closeFilters(filters);
-  await searchMedia(page, prompt);
-  await expect(page.getByText("No images match.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Use Default", exact: true }).click();
+  // Enter gives a phone its toolbar back.
+  await (await searchMedia(page, prompt)).press("Enter");
+  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  const again = await openFilters(page);
+  await again.getByRole("button", { name: "Use Default", exact: true }).click();
+  await closeFilters(again);
   await expect(tile(page, id!)).toBeVisible();
 });
 

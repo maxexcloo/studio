@@ -215,9 +215,7 @@ export function PostDetails(props: {
             <Show
               when={detail.data?.comments?.length}
               fallback={
-                <Empty compact>
-                  {detail.isError ? "Couldn't load comments." : "No comments yet."}
-                </Empty>
+                <Empty compact>{detail.isError ? "Couldn't load comments." : "No Comments"}</Empty>
               }
             >
               <ul class="-ml-3">

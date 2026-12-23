@@ -93,7 +93,7 @@ export function Stage(props: {
               </div>
             }
           >
-            <Show when={split()} fallback={<Empty>Split needs two finished sides.</Empty>}>
+            <Show when={split()} fallback={<Empty>Split Needs Two Finished Sides</Empty>}>
               <Split
                 sides={done().map((s) => ({ value: s.key, label: s.label }))}
                 left={left().key}

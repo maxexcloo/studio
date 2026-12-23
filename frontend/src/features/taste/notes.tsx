@@ -44,7 +44,7 @@ export function Notes(props: { notes: TasteNote[] }) {
     <Group title="Notes" hint={hint()}>
       <Preview
         items={props.notes}
-        fallback={<Empty>Nothing yet.</Empty>}
+        fallback={<Empty>No Notes</Empty>}
         action={
           <Button size="sm" variant="secondary" onClick={() => write()}>
             New Note

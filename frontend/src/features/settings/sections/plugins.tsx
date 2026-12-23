@@ -378,7 +378,7 @@ function ZoneSelect(props: {
           label="Search Time Zones"
           groups={groups}
           id={(z) => z.value}
-          empty="No time zones match."
+          empty="No Matches"
         >
           {(z) => (
             <PickerChoice

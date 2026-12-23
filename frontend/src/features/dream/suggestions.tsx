@@ -101,13 +101,7 @@ export function Suggestions() {
       <For
         each={shown()}
         keyed={(p) => p.id}
-        fallback={
-          proposals.data.length ? (
-            <Empty>No suggestions match.</Empty>
-          ) : (
-            <Empty title="No Suggestions">Dream suggests changes as you rate cards.</Empty>
-          )
-        }
+        fallback={proposals.data.length ? <Empty>No Matches</Empty> : <Empty>No Suggestions</Empty>}
       >
         {(p) => <Proposal proposal={p()} undo={(id) => undo.mutate(id)} edit={setEditing} />}
       </For>

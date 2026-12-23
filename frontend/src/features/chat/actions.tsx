@@ -2,29 +2,31 @@ import type { JSX } from "@solidjs/web";
 import { Ellipsis, GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
-import { count } from "../../lib/format";
+import { elapsed } from "../../lib/format";
 import { sendMessage, useForkChat } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import type { Stat } from "../../ui/stat-table";
 import { setDeletingMessage } from "./current";
 import { useOpenChat } from "./rows";
 
-/** "812 tokens · 42 tok/s · 0.4 s to first token · 19.7 s total", leaving out what wasn't measured. */
-export function statsLine(stats: ChatStats) {
+/** How a reply was written, as labelled figures; what wasn't measured has no value. */
+export function replyStats(stats: ChatStats): Stat[] {
   const writing = (stats.durationMs - (stats.firstTokenMs ?? 0)) / 1000;
   const speed = stats.outputTokens / writing;
   return [
-    count(stats.outputTokens, "token"),
-    writing > 0 &&
-      stats.outputTokens > 1 &&
-      `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} tok/s`,
-    stats.firstTokenMs && `${(stats.firstTokenMs / 1000).toFixed(1)} s to first token`,
-    stats.durationMs > 0 && `${(stats.durationMs / 1000).toFixed(1)} s total`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    ["Tokens", stats.outputTokens ? String(stats.outputTokens) : undefined],
+    [
+      "Speed",
+      writing > 0 && stats.outputTokens > 1
+        ? `${speed < 10 ? speed.toFixed(1) : Math.round(speed)} tok/s`
+        : undefined,
+    ],
+    ["First Token", stats.firstTokenMs ? elapsed(stats.firstTokenMs) : undefined],
+    ["Total", stats.durationMs > 0 ? elapsed(stats.durationMs) : undefined],
+  ];
 }
 
 /** Make Images: the reply, quoted, as a new message asking the assistant for pictures of it. */

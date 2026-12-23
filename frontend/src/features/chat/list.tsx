@@ -141,7 +141,7 @@ export function ChatList() {
       }
     >
       <Loading fallback={<LoadingState label="Loading Chats" />}>
-        <Rows view={view()} onReset={filters() ? () => setShown(NO_FILTERS) : undefined} />
+        <Rows view={view()} filtered={!!filters()} />
       </Loading>
     </SidebarList>
   );

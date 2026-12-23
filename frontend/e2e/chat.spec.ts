@@ -57,7 +57,7 @@ test("Chat search finds a chat by what its reply said @shared", async ({ page, r
   // A row shows its chat's last line.
   await expect(chats.getByRole("link").filter({ hasText: `Try ${word} on toast.` })).toHaveCount(1);
   await search.fill(`${word} nowhere`);
-  await expect(chats.getByText("No chats match.", { exact: true })).toBeVisible();
+  await expect(chats.getByText("No Matches", { exact: true })).toBeVisible();
 });
 
 test("The chat list stays beside the thread on desktop and opens it over the list on phones", async ({
@@ -169,7 +169,7 @@ test("A chat attaches to a project from its menu, and the project lists it with 
   await page.getByRole("menuitemradio", { name: "Coastal Light", exact: true }).click();
 
   await open(page, `/library/projects?project=${seeded.project}`);
-  const sheet = page.getByRole("dialog", { name: "Project", exact: true });
+  const sheet = page.getByRole("dialog", { name: "Coastal Light", exact: true });
   const row = sheet.getByRole("listitem").filter({ hasText: title });
   await expect(row.getByRole("link", { name: title, exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Remove", exact: true }).click();

@@ -152,7 +152,7 @@ export function FacetValues(props: {
         <SearchField label={`Search ${TITLES[props.facet]}s`} value={typed()} onChange={type} />
       </Show>
       <Show when={q() && !shown().length && !(props.more && found.isPending)}>
-        <Empty compact>No {TITLES[props.facet].toLowerCase()}s match.</Empty>
+        <Empty compact>No Matches</Empty>
       </Show>
       <For each={groups()} keyed={(g) => g.family}>
         {(g) => (

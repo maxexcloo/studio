@@ -111,13 +111,14 @@ export function ViewerChrome(props: {
               <Empty
                 compact
                 class="pointer-events-auto flex-none rounded-xl bg-scrim"
-                title={it().kind === "video" ? "Couldn't Load Video" : "Couldn't Load Image"}
                 action={
                   <Button variant="secondary" onClick={() => state().retry?.()}>
                     Try Again
                   </Button>
                 }
-              />
+              >
+                {it().kind === "video" ? "Couldn't load the video." : "Couldn't load the image."}
+              </Empty>
             </Show>
           </div>
         )}

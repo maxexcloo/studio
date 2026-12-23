@@ -46,14 +46,29 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
 ];
 
 /** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */
-export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => void }) {
+export function ProjectSheet(props: {
+  id?: number;
+  /** The listed project the sheet is of, which names it and takes Edit. */
+  project?: DreamProject;
+  onEdit: (p: DreamProject) => void;
+}) {
   const navigate = useNavigate();
   const close = () => leave(() => navigate("/library/projects", { replace: true }));
   return (
     <Sheet
       open={props.id !== undefined}
       onOpenChange={(o) => !o && close()}
-      title="Project"
+      title={props.project?.name ?? "Project"}
+      actions={
+        <Show when={props.project}>
+          {(p) => (
+            <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
+              <Icon of={Pencil} />
+              Edit
+            </Button>
+          )}
+        </Show>
+      }
       placement="right"
       tall={!desktop()}
       routed
@@ -61,7 +76,7 @@ export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => 
       <Show when={props.id}>
         {(id) => (
           <Loading fallback={<LoadingState label="Loading Project" />}>
-            <Detail id={id()} onEdit={props.onEdit} />
+            <Detail id={id()} />
           </Loading>
         )}
       </Show>
@@ -69,19 +84,19 @@ export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => 
   );
 }
 
-function Detail(props: { id: number; onEdit: (p: DreamProject) => void }) {
+function Detail(props: { id: number }) {
   const project = useProject(() => props.id);
   return (
     <Show
       when={project.isSuccess && !project.data.archived && project.data}
-      fallback={<Empty>That project no longer exists.</Empty>}
+      fallback={<Empty>Project Not Found</Empty>}
     >
-      {(p) => <Body project={p()} onEdit={props.onEdit} />}
+      {(p) => <Body project={p()} />}
     </Show>
   );
 }
 
-function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void }) {
+function Body(props: { project: DreamProject }) {
   const navigate = useNavigate();
   const me = useMe();
   const openViewer = useOpenViewer();
@@ -98,7 +113,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
     save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
   const brief = () =>
     [
-      ["Brief", p().brief.description],
+      ["Description", p().brief.description],
       ["Styles", p().brief.styles],
       ["Avoid", p().brief.avoid],
       ["Preferred LoRAs", (p().brief.loras ?? []).map(names.lora).join(", ")],
@@ -112,13 +127,6 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
     new Map(results.data.flatMap((c) => c.choices ?? []).map((c) => [c.mediaId, c.aiScore]));
   return (
     <div class="space-y-5">
-      <div class="flex items-center gap-2">
-        <h3 class="min-w-0 flex-1 truncate text-lg font-medium">{p().name}</h3>
-        <Button variant="secondary" size="sm" onClick={() => props.onEdit(p())}>
-          <Icon of={Pencil} />
-          Edit
-        </Button>
-      </div>
       <Stats stats={projectStats(p(), true)} />
       <section class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
@@ -164,7 +172,7 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
       </Show>
       <section class="space-y-1">
         <h3 class="text-xs text-muted">Creative Brief</h3>
-        <For each={brief()} fallback={<Empty compact>No brief yet.</Empty>}>
+        <For each={brief()} fallback={<Empty compact>No Brief</Empty>}>
           {([label, value]) => (
             <p class="text-sm">
               <span class="text-muted">{label}: </span>
@@ -173,14 +181,14 @@ function Body(props: { project: DreamProject; onEdit: (p: DreamProject) => void 
           )}
         </For>
       </section>
-      <section class="space-y-1">
-        <h3 class="text-xs text-muted">Generation Limits</h3>
-        <div class="flex flex-wrap gap-1.5">
-          <For each={limits()} fallback={<Empty compact>No limits set.</Empty>}>
-            {(l) => <Chip size="sm">{l}</Chip>}
-          </For>
-        </div>
-      </section>
+      <Show when={limits().length}>
+        <section class="space-y-1">
+          <h3 class="text-xs text-muted">Generation Limits</h3>
+          <div class="flex flex-wrap gap-1.5">
+            <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
+          </div>
+        </section>
+      </Show>
       <Show when={waiting()}>
         <Button variant="secondary" onClick={() => navigate(`/library/suggestions?for=${p().id}`)}>
           {count(waiting(), "Suggestion")} Waiting

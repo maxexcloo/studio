@@ -345,7 +345,7 @@ function Generation(props: {
   };
   const shape = () => {
     const s = known()[0]?.requestSummary;
-    return s?.aspectRatio ?? s?.size?.replace("x", "×") ?? inputs()?.aspect;
+    return s?.aspectRatio ?? s?.size?.replace("x", " × ") ?? inputs()?.aspect;
   };
   const detail = () =>
     [

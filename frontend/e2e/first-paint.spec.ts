@@ -28,7 +28,7 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
       }
     }).observe({ type: "layout-shift", buffered: true });
     new MutationObserver(() => {
-      seen.empty ||= document.documentElement.textContent!.includes("No images yet");
+      seen.empty ||= document.documentElement.textContent!.includes("No Images");
     }).observe(document, { childList: true, subtree: true });
   });
   // Each page's last part to arrive; Gallery's Select shows only once its counts are in.

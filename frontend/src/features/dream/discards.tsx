@@ -95,10 +95,7 @@ function List(props: { accept: (mediaId: number) => void }) {
   };
   return (
     <div class="flex flex-1 flex-col gap-3 pb-4">
-      <Show
-        when={results().length}
-        fallback={<Empty title="No Discards">This week's discards show here.</Empty>}
-      >
+      <Show when={results().length} fallback={<Empty>No Discards</Empty>}>
         <div class="grid grid-cols-3 gap-1">
           <For each={results()} keyed={(r) => r.mediaId}>
             {(r) => (

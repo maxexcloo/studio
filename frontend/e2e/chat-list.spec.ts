@@ -103,8 +103,10 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
   await filters.click();
   await pickFilter(panel, "Media", "Has Media");
   await closeFilters(panel);
-  await expect(side.getByText("No chats match.")).toBeVisible();
-  await side.getByRole("button", { name: "Use Default", exact: true }).click();
+  await expect(side.getByText("No Matches", { exact: true })).toBeVisible();
+  await filters.click();
+  await panel.getByRole("button", { name: "Use Default", exact: true }).click();
+  await closeFilters(panel);
   await expect(rows).toHaveCount(2);
   await expect(filters).not.toContainText("1");
 });

@@ -176,7 +176,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
             each={recent.data ?? []}
             fallback={
               <li class="flex flex-1 flex-col">
-                <Empty compact>{q() ? "No recent prompts match." : "No recent prompts yet."}</Empty>
+                <Empty compact>{q() ? "No Matches" : "No Recent Prompts"}</Empty>
               </li>
             }
           >
