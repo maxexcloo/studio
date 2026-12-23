@@ -2,7 +2,9 @@ package tools
 
 import (
 	"fmt"
+	"github.com/maxexcloo/studio/internal/library"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -49,15 +51,35 @@ func TestSizeForKeepsWithinTheCard(t *testing.T) {
 	}
 }
 
-func TestALoRAAtZeroStrengthIsLeftOut(t *testing.T) {
-	zero, half, full, over := 0.0, 0.5, 1.0, 3.0
-	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", &full}}}
-	settings, _, err := services{}.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
-	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
+// TestLoRAsTakeTheirLibraryStrength checks that a LoRA given no strength runs at its record's (at
+// full without one), that zero leaves it out, and that a strength outside the record's range (or
+// outside -2 to 2 without one) is refused, naming the range.
+func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := library.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := library.Import(t.Context(), db, []library.Entry{{Kind: "loras", ID: "slider", Name: "Slider", Data: []byte(`{"strength":0.6,"strengthRange":[-1,1]}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	s := services{plugin.Services{Store: db}}
+	zero, half, over := 0.0, 0.5, 1.5
+	args := generateArgs{Kind: "video", LoRAs: []loraArgument{{"off", &zero}, {"soft", &half}, {"full", nil}, {"slider", nil}}}
+	settings, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{})
+	if want := []store.LoRA{{Name: "soft", Strength: 0.5}, {Name: "full", Strength: 1}, {Name: "slider", Strength: 0.6}}; err != nil || !reflect.DeepEqual(settings.LoRAs, want) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
 	}
-	args.LoRAs = []loraArgument{{"soft", &over}}
-	if _, _, err := (services{}).requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil {
+	args.LoRAs = []loraArgument{{"slider", &over}}
+	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil || !strings.Contains(err.Error(), "use a strength from -1 to 1 for slider") {
+		t.Fatalf("a strength outside the record's range: %v", err)
+	}
+	over = 3
+	args = generateArgs{Kind: "video", Settings: store.Settings{LoRAs: []store.LoRA{{Name: "soft", Strength: over}}}}
+	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil {
 		t.Fatal("a strength past 2 was accepted")
 	}
 }

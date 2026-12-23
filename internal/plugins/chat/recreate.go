@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -300,11 +299,9 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		out.Negative = menuText(parsed.Negative, 600)
 	}
 	var chosen []string
-	for _, pick := range parsed.LoRAs {
-		if slices.Contains(candidates, pick.Name) && !slices.Contains(chosen, pick.Name) && len(chosen) < 3 {
-			chosen = append(chosen, pick.Name)
-			out.LoRAs = append(out.LoRAs, loraPick{Name: pick.Name, Strength: cmp.Or(min(max(pick.Strength, 0), 2), 0.8)})
-		}
+	out.LoRAs = loraPicks(candidates, parsed.LoRAs, func(name string) float64 { return k.Of(name).Strength })
+	for _, pick := range out.LoRAs {
+		chosen = append(chosen, pick.Name)
 	}
 	if len(chosen) > 0 {
 		kept, err := library.Combination(ctx, s.Store, s.Radiance, chosen, out.Prompt, model)
