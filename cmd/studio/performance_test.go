@@ -118,7 +118,7 @@ func performanceAPI(t testing.TB, data perfDatabase) perfAPI {
 	for _, account := range data.accounts {
 		token := rand.Text()
 		hash := fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
-		if err := data.db.SaveSession(ctx, account.ID, hash, "", time.Now().Add(time.Hour)); err != nil {
+		if err := data.db.SaveSession(ctx, account.ID, hash, ""); err != nil {
 			t.Fatal(err)
 		}
 		f.cookies = append(f.cookies, &http.Cookie{Name: "studio_session", Value: token})

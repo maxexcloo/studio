@@ -312,7 +312,7 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	}
 	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
 	for _, hash := range []string{"other-phone", "other-laptop"} {
-		if err := f.db.SaveSession(t.Context(), me.ID, hash, "", time.Now().Add(time.Hour)); err != nil {
+		if err := f.db.SaveSession(t.Context(), me.ID, hash, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

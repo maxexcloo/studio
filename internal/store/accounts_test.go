@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"database/sql"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -23,13 +24,21 @@ func TestSaveSessionCapsNewestFiftyPerAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := time.Now().Add(time.Hour)
+	// Each session was last used a second after the one before, all before the next starts.
+	base := time.Now().Add(-time.Hour).Unix()
 	for i := range 55 {
-		if err := db.SaveSession(t.Context(), a.ID, store.TokenHash(fmt.Sprintf("a-%02d", i)), "", base.Add(time.Duration(i)*time.Second)); err != nil {
+		hash := store.TokenHash(fmt.Sprintf("a-%02d", i))
+		if err := db.SaveSession(t.Context(), a.ID, hash, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), "UPDATE sessions SET used_at=? WHERE token_hash=?", base+int64(i), hash)
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := db.SaveSession(t.Context(), b.ID, store.TokenHash("b-0"), "", base); err != nil {
+	if err := db.SaveSession(t.Context(), b.ID, store.TokenHash("b-0"), ""); err != nil {
 		t.Fatal(err)
 	}
 	devices, err := db.SessionDevices(t.Context(), a.ID, "")

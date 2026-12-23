@@ -25,33 +25,30 @@ func (s *Store) Account(ctx context.Context, subject, name string) (Account, err
 const maxSessionsPerAccount = 50
 
 // SaveSession starts a session, keeping the browser's user agent to name the device by.
-func (s *Store) SaveSession(ctx context.Context, account int64, hash, userAgent string, expires time.Time) error {
+func (s *Store) SaveSession(ctx context.Context, account int64, hash, userAgent string) error {
 	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", time.Now().Unix()); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,expires_at,public_id,created_at,user_agent) VALUES (?,?,?,?,?,?)", hash, account, expires.Unix(), rand.Text(), time.Now().UnixMilli(), userAgent); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO sessions(token_hash,account_id,used_at,public_id,created_at,user_agent) VALUES (?,?,?,?,?,?)", hash, account, time.Now().Unix(), rand.Text(), time.Now().UnixMilli(), userAgent); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ? AND token_hash NOT IN (
-		SELECT token_hash FROM sessions WHERE account_id = ? ORDER BY expires_at DESC, created_at DESC, token_hash DESC LIMIT ?
+		SELECT token_hash FROM sessions WHERE account_id = ? ORDER BY used_at DESC, created_at DESC, token_hash DESC LIMIT ?
 	)`, account, account, maxSessionsPerAccount); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// Session is a live session's account and when the session ends.
+// Session is a session's account and when the session was last used.
 func (s *Store) Session(ctx context.Context, hash string) (Account, time.Time, error) {
-	var expires int64
-	a, err := scanAccount(withExtra{s.read.QueryRowContext(ctx, "SELECT "+accountFields+`,s.expires_at
+	var used int64
+	a, err := scanAccount(withExtra{s.read.QueryRowContext(ctx, "SELECT "+accountFields+`,s.used_at
 		FROM sessions s JOIN accounts a ON a.id=s.account_id LEFT JOIN account_groups g ON g.id=a.group_id
-		WHERE s.token_hash=? AND s.expires_at>? AND `+enabledAccount, hash, time.Now().Unix()), []any{&expires}})
-	return a, time.Unix(expires, 0), err
+		WHERE s.token_hash=? AND `+enabledAccount, hash), []any{&used}})
+	return a, time.Unix(used, 0), err
 }
 
 // withExtra scans a row's trailing columns into extra.
@@ -62,9 +59,9 @@ type withExtra struct {
 
 func (w withExtra) Scan(dest ...any) error { return w.row.Scan(append(dest, w.extra...)...) }
 
-// RenewSession moves a session's end to expires.
-func (s *Store) RenewSession(ctx context.Context, hash string, expires time.Time) error {
-	_, err := s.write.ExecContext(ctx, "UPDATE sessions SET expires_at=? WHERE token_hash=?", expires.Unix(), hash)
+// TouchSession notes that a session was used now.
+func (s *Store) TouchSession(ctx context.Context, hash string) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE sessions SET used_at=? WHERE token_hash=?", time.Now().Unix(), hash)
 	return err
 }
 

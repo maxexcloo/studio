@@ -265,20 +265,20 @@ func (s *Store) ResetPreferences(ctx context.Context, account int64) (Preference
 type SessionDevice struct {
 	ID        string `json:"id"`
 	CreatedAt int64  `json:"createdAt"`
-	ExpiresAt int64  `json:"expiresAt"`
+	UsedAt    int64  `json:"usedAt"`
 	UserAgent string `json:"userAgent"`
 	Current   bool   `json:"current"`
 }
 
 func (s *Store) SessionDevices(ctx context.Context, account int64, current string) ([]SessionDevice, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT public_id,created_at,expires_at,user_agent,token_hash=? FROM sessions
-		WHERE account_id=? AND expires_at>? ORDER BY created_at DESC,public_id`, current, account, time.Now().Unix())
+	rows, err := s.read.QueryContext(ctx, `SELECT public_id,created_at,used_at,user_agent,token_hash=? FROM sessions
+		WHERE account_id=? ORDER BY created_at DESC,public_id`, current, account)
 	if err != nil {
 		return nil, err
 	}
 	return Collect(rows, func(rows *sql.Rows) (SessionDevice, error) {
 		var d SessionDevice
-		err := rows.Scan(&d.ID, &d.CreatedAt, &d.ExpiresAt, &d.UserAgent, &d.Current)
+		err := rows.Scan(&d.ID, &d.CreatedAt, &d.UsedAt, &d.UserAgent, &d.Current)
 		return d, err
 	})
 }

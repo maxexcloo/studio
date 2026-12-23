@@ -16,10 +16,11 @@ import (
 
 const sessionCookie = "studio_session"
 
-// A session ends after a week unused; each use pushes its end out again, at most hourly.
+// A session lasts until the person signs out. Each use is noted, and the cookie sent again, at
+// most hourly; browsers keep a cookie 400 days at most, counted from when it was last sent.
 const (
-	sessionIdle  = 7 * 24 * time.Hour
-	sessionRenew = time.Hour
+	cookieAge    = 400 * 24 * time.Hour
+	sessionTouch = time.Hour
 )
 
 type Service struct {
@@ -76,13 +77,13 @@ func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string
 func (s *Service) Authenticate(w http.ResponseWriter, r *http.Request) (Session, error) {
 	if cookie, err := r.Cookie(sessionCookie); err == nil && cookie.Value != "" {
 		key := store.TokenHash(cookie.Value)
-		account, expires, err := s.db.Session(r.Context(), key)
+		account, used, err := s.db.Session(r.Context(), key)
 		if err == nil && account.Local == s.local {
-			if time.Until(expires) < sessionIdle-sessionRenew {
-				if err := s.db.RenewSession(r.Context(), key, time.Now().Add(sessionIdle)); err != nil {
+			if time.Since(used) > sessionTouch {
+				if err := s.db.TouchSession(r.Context(), key); err != nil {
 					return Session{}, err
 				}
-				s.cookie(w, sessionCookie, cookie.Value, int(sessionIdle.Seconds()))
+				s.cookie(w, sessionCookie, cookie.Value, int(cookieAge.Seconds()))
 			}
 			return Session{Account: account, Key: key}, nil
 		}
@@ -120,7 +121,7 @@ func (s *Service) session(r *http.Request, account store.Account) (token, key st
 	token = oauth2.GenerateVerifier()
 	key = store.TokenHash(token)
 	userAgent := r.UserAgent()
-	return token, key, s.db.SaveSession(r.Context(), account.ID, key, userAgent[:min(len(userAgent), 512)], time.Now().Add(sessionIdle))
+	return token, key, s.db.SaveSession(r.Context(), account.ID, key, userAgent[:min(len(userAgent), 512)])
 }
 
 func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Account) (Session, error) {
@@ -128,7 +129,7 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request, account store.Ac
 	if err != nil {
 		return Session{}, err
 	}
-	s.cookie(w, sessionCookie, token, int(sessionIdle.Seconds()))
+	s.cookie(w, sessionCookie, token, int(cookieAge.Seconds()))
 	return Session{Account: account, Key: key}, nil
 }
 
