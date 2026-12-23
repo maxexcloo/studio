@@ -1,9 +1,7 @@
-import { createMemo, For, Show } from "solid-js";
+import { createSignal, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
-import { useCivitaiModels } from "../../queries/browse";
-import { Chip } from "../../ui/chips";
-import { isMedia, showOnly, view } from "./civitai-options";
+import { isMedia, SCREENFUL, view } from "./civitai-options";
 
 /** Whether an image or video's prompt, creator, base model or tags hold every word of a search. */
 export function matches(item: CivitaiItem, q: string) {
@@ -22,51 +20,65 @@ export function matches(item: CivitaiItem, q: string) {
     .every((word) => text.includes(word));
 }
 
+/** How many are read for a search before it asks, and the most it reads in all. */
+const STEP = 2000;
+const MOST = 10_000;
+type Pages = {
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  fetchNextPage: () => unknown;
+};
+
 /**
- * A search of images or videos. Civitai can't search their prompts, so this says how many were read
- * and offers what it can list in full: those made with a matching model, with a tag or by a creator.
+ * Reading on for what narrows a listing here, as Civitai can't search prompts: while a stretch
+ * finds less than a screenful it reads 2,000 by itself, then Search More reads 2,000 more, up to
+ * 10,000 in all. Such pages are asked for a moment apart, within Civitai's rate limit.
  */
-export function MediaSearch(props: { read: CivitaiItem[]; found: number }) {
-  const models = useCivitaiModels(
-    () => ({ q: view.q, sort: "Most Downloaded", period: "AllTime" }),
-    () => isMedia() && view.q.length > 1,
-  );
-  const named = () => (models.data?.pages?.[0]?.items ?? []).slice(0, 4);
-  // Civitai lists by a tag's ID, which only the items carrying the tag give.
-  const tags = createMemo(() => {
-    const term = view.q.toLowerCase();
-    const seen = new Map<number, { id: number; name: string; uses: number }>();
-    for (const item of props.read)
-      for (const tag of item.tags ?? []) {
-        if (!tag.name.toLowerCase().includes(term)) continue;
-        const had = seen.get(tag.id);
-        seen.set(tag.id, { ...tag, uses: (had?.uses ?? 0) + 1 });
-      }
-    return [...seen.values()].sort((a, b) => b.uses - a.uses).slice(0, 4);
-  });
-  return (
-    <div class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-2 text-sm">
-      <p role="status" class="mr-1 text-muted tabular-nums">
-        {props.found.toLocaleString("en-AU")} of the {props.read.length.toLocaleString("en-AU")}{" "}
-        {view.tab} read so far
-      </p>
-      <For each={tags()} keyed={(t) => t.id}>
-        {(t) => (
-          <Chip onClick={() => showOnly({ mediaTag: { id: t().id, name: t().name } })}>
-            {`Tagged ${t().name}`}
-          </Chip>
-        )}
-      </For>
-      <For each={named()} keyed={(m) => m.id}>
-        {(m) => (
-          <Chip onClick={() => showOnly({ model: { id: m().id, name: m().name } })}>
-            <span class="max-w-56 truncate">{`Made With ${m().name}`}</span>
-          </Chip>
-        )}
-      </For>
-      <Show when={!/\s/.test(view.q)}>
-        <Chip onClick={() => showOnly({ creator: view.q })}>{`By ${view.q}`}</Chip>
-      </Show>
-    </div>
-  );
+export function useScan(on: {
+  place: () => string;
+  read: () => number;
+  found: () => number;
+  source: () => Pages;
+}) {
+  const [since, setSince] = createSignal({ place: "", read: 0, found: 0 });
+  const [pacing, setPacing] = createSignal(false);
+  const from = () => (since().place === on.place() ? since() : { read: 0, found: 0 });
+  const sparse = () => on.found() - from().found < SCREENFUL;
+  const paused = () => isMedia() && sparse() && on.read() - from().read >= STEP;
+  const spent = () => paused() && on.read() >= MOST;
+  const next = () => {
+    if (untrack(paused))
+      setSince({ place: untrack(on.place), read: untrack(on.read), found: untrack(on.found) });
+    if (!untrack(sparse) || !untrack(on.read)) return on.source().fetchNextPage();
+    setPacing(true);
+    setTimeout(() => {
+      setPacing(false);
+      void on.source().fetchNextPage();
+    }, 250);
+  };
+  return {
+    paused,
+    /** Whether it reads on by itself for matches it is short of. */
+    searching: () => sparse() && on.read() > on.found(),
+    more: {
+      get hasNextPage() {
+        return on.source().hasNextPage && !spent();
+      },
+      get isFetchingNextPage() {
+        return pacing() || on.source().isFetchingNextPage;
+      },
+      get isFetchNextPageError() {
+        return on.source().isFetchNextPageError;
+      },
+      fetchNextPage: next,
+    },
+  };
 }
+
+const count = (n: number) => n.toLocaleString("en-AU");
+/** How many of those read a search of images or videos has found. */
+export const found = (found: number, read: number) =>
+  `${count(found)} of the ${count(read)} ${view.tab} read so far`;
+/** How far a search has read, beside Search More. */
+export const searchedSoFar = (read: number) => `Searched ${count(read)}`;

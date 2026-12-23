@@ -32,7 +32,7 @@ import { BackButton } from "./back-button";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
-import { matches, MediaSearch } from "./civitai-find";
+import { found, matches, searchedSoFar, useScan } from "./civitai-find";
 import { FollowingMenu, useFollowing } from "./civitai-following";
 import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
@@ -67,8 +67,6 @@ import {
   TABS,
   trail,
   TYPES,
-  SCREENFUL,
-  stalled,
   view,
 } from "./civitai-options";
 import {
@@ -305,28 +303,13 @@ export default function Civitai() {
   );
   const viewable = () => entries().flatMap((e) => ("item" in e ? [e.item] : []));
 
-  // Search More reads on from where a search that finds too little stopped.
-  const [searched, setSearched] = createSignal({ search: "", pages: 0 });
-  const thin = () => isMedia() && shownMedia().length < SCREENFUL;
-  const paused = () => {
-    const from = searched().search === place() ? searched().pages : 0;
-    return isMedia() && stalled(mediaPages().slice(from), wanted, thin());
-  };
-  const more = {
-    get hasNextPage() {
-      return source().hasNextPage;
-    },
-    get isFetchingNextPage() {
-      return source().isFetchingNextPage;
-    },
-    get isFetchNextPageError() {
-      return source().isFetchNextPageError;
-    },
-    fetchNextPage: () => {
-      if (untrack(paused)) setSearched({ search: place(), pages: mediaPages().length });
-      return source().fetchNextPage();
-    },
-  };
+  const scan = useScan({
+    place,
+    read: () => read().length,
+    found: () => shownMedia().length,
+    source,
+  });
+  const { paused, more } = scan;
 
   const further = () =>
     isMedia() &&
@@ -526,8 +509,10 @@ export default function Civitai() {
         when={view.tab !== "saved"}
         fallback={<SavedTab entries={savedEntries}>{grid}</SavedTab>}
       >
-        <Show when={isMedia() && view.q}>
-          <MediaSearch read={read()} found={shownMedia().length} />
+        <Show when={isMedia() && view.q && entries().length}>
+          <p role="status" class="px-(--media-text-inset) pb-2 text-sm text-muted tabular-nums">
+            {found(shownMedia().length, read().length)}
+          </p>
         </Show>
         <Show
           when={listed()}
@@ -537,20 +522,40 @@ export default function Civitai() {
             when={entries().length}
             fallback={
               <Show
-                when={!source().hasNextPage || paused()}
+                when={!more.hasNextPage || paused()}
                 fallback={<LoadingState label="Searching" />}
               >
-                <Empty>{source().hasNextPage ? "No Matches Yet" : "No Matches"}</Empty>
+                {/* One block: what was found, how far it read, and reading on. */}
+                <Empty
+                  action={
+                    more.hasNextPage && (
+                      <Button variant="secondary" onClick={() => void more.fetchNextPage()}>
+                        Search More
+                      </Button>
+                    )
+                  }
+                >
+                  <span class="block text-foreground">No Matches</span>
+                  <Show when={isMedia() && read().length}>
+                    <span role="status" class="block tabular-nums">
+                      {found(0, read().length)}
+                    </span>
+                  </Show>
+                </Empty>
               </Show>
             }
           >
             {grid()}
+            <More
+              query={more}
+              paused={paused()}
+              searching={scan.searching()}
+              note={searchedSoFar(read().length)}
+            />
           </Show>
-          <More
-            query={more}
-            paused={paused()}
-            searching={thin() && read().length > shownMedia().length}
-          />
+          <Show when={!entries().length && !paused()}>
+            <More query={more} />
+          </Show>
         </Show>
       </Show>
       <For each={trail()} keyed={false}>
