@@ -243,8 +243,6 @@
   --dock-clear: calc(4.5rem + var(--dock-bottom));
   /* Chat's and Create's composers alike, wide enough for chips and actions on one line. */
   --composer-width: 56rem;
-  /* The least height of popups whose content may be loading, empty or short, so they hold their size. */
-  --picker-min-height: min(20rem, 60dvh);
   --panel-min-height: min(24rem, 45dvh);
   --card-surface: var(--surface);
 

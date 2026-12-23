@@ -18,7 +18,7 @@ type PopupProps = {
   footer?: JSX.Element | ((close: () => void) => JSX.Element);
   /** Controls on the title's row. */
   actions?: JSX.Element;
-  /** As a phone's sheet, full height from the start, and as a popover at least `--picker-min-height`, so content arriving doesn't resize it. */
+  /** As a phone's sheet, full height from the start; as a popover as tall as its content, never shrinking while open, so a search narrowing its list leaves it be. */
   tall?: boolean;
   /**
    * As a popover, a fixed height for content that fills it and scrolls in parts of its own. Too wide
@@ -41,6 +41,14 @@ export function Popup(props: PopupProps) {
   const reopen = untrack(() => props.reopens) ? () => setOpen(true) : undefined;
   useOverlay(() => open() && (desktop() || !!props.floating), close, { reopen });
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
+  // The tallest a tall popover has been since it opened, as `--held`.
+  const hold = (el: HTMLElement) => {
+    let held = 0;
+    new ResizeObserver(() => {
+      held = props.tall ? Math.max(held, el.offsetHeight) : 0;
+      el.style.setProperty("--held", `${held}px`);
+    }).observe(el);
+  };
   return (
     <Show
       when={desktop() || props.floating}
@@ -96,9 +104,10 @@ export function Popup(props: PopupProps) {
           >
             {/* This frame clips rather than the popover, which holds the popups opened from inside it. */}
             <div
+              ref={hold}
               class={[
                 "flex flex-col overflow-clip rounded-[inherit]",
-                { "min-h-(--picker-min-height)": props.tall },
+                { "min-h-(--held)": props.tall },
                 props.fill
                   ? "h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]"
                   : "max-h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]",
