@@ -293,7 +293,7 @@ export default function Reddit() {
           {(text) => (
             <ClampedText
               text={text()}
-              class={`w-full pb-3 text-sm text-muted max-md:px-3 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
+              class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-3 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
             />
           )}
         </Show>
