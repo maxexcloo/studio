@@ -39,7 +39,8 @@ const [last, saveLast] = persisted("compare-setup", {
 
 /**
  * The Compare chip (images): one setting varies across a set of runs that open side by side. Its
- * popup is the LoRAs picker's size, and splits as that does while LoRAs vary.
+ * popup takes the size of what varies: the LoRAs picker's, split as that is, the model picker's, or
+ * just its controls.
  */
 export function CompareChip() {
   const { list, current } = useCurrent();
@@ -140,7 +141,8 @@ export function CompareChip() {
       icon={<Icon of={Columns2} />}
       active={!!c()}
       text={c() ? `Compare · ${variantCount(c()!)}` : "Compare"}
-      wide
+      wide={c()?.axis === "lora"}
+      tall={c()?.axis === "model"}
       actions={
         <Show when={c()?.axis === "lora"}>
           <PickerSwitch
@@ -159,8 +161,7 @@ export function CompareChip() {
           <Show
             when={c()?.axis === "lora"}
             fallback={
-              // On desktop it scrolls alone to the popup's edge, on phones with the sheet.
-              <div class="space-y-3 md:-mx-4 md:-mb-4 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:px-4 md:pb-4">
+              <div class="flex flex-1 flex-col gap-3">
                 {vary()}
                 {note()}
                 <Show when={c()?.axis === "model"}>
