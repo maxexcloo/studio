@@ -15,6 +15,7 @@ import { FacetValues, TITLES, useShownFacets } from "./facets";
 import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
 import { choices, choose, type Choices, type Kind } from "./state";
 
+const ORIGINALS = "Originals Only";
 const options = (o: Record<string, string>) =>
   Object.entries(o).map(([value, label]) => ({ value, label }));
 
@@ -91,13 +92,15 @@ export function FilterBody(props: { kind: Kind }) {
   ];
   return (
     <Show when={step()}>
-      <FilterFacets facets={singles()} />
+      {/* The switch keeps its A–Z place among them; the filters after these wait on their counts. */}
+      <FilterFacets facets={singles().filter((f) => f.title < ORIGINALS)} />
       <SwitchRow
-        label="Originals Only"
+        label={ORIGINALS}
         hint="Leaves out edits, upscales and versions."
         checked={c().originals}
         onChange={(originals) => set({ originals })}
       />
+      <FilterFacets facets={singles().filter((f) => f.title > ORIGINALS)} />
       <Guard compact what="the other filters">
         <For each={facets.shown().slice(0, step() - 1)}>
           {(f) => (

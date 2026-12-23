@@ -55,11 +55,11 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
     props.reddit.feeds().some((f) => feedPlace(f).toLowerCase() === place.toLowerCase()) ||
     (!!memberOf(place) && props.reddit.follows(memberOf(place)!)) ||
     place in HOME;
-  const items = (): MenuItem[] => [
-    ...titled("Home", [
-      ...Object.entries(HOME).map(([place, label]) => row(place, label, HOMES[place]!)),
-      row(SAVED, "Saved", Bookmark, props.reddit.saved().size),
-    ]),
+  const home = (): MenuItem[] => [
+    ...Object.entries(HOME).map(([place, label]) => row(place, label, HOMES[place]!)),
+    row(SAVED, "Saved", Bookmark, props.reddit.saved().size),
+  ];
+  const lists = (): MenuItem[] => [
     ...titled(
       "Feeds",
       props.reddit
@@ -105,6 +105,11 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
         .slice(0, 5)
         .map((p) => row(p, placeLabel(p), p.startsWith("/user/") ? User : Rss)),
     ),
+  ];
+  // Home is headed only once another list follows it.
+  const items = (): MenuItem[] => [
+    ...(lists().length ? titled("Home", home()) : home()),
+    ...lists(),
     {
       label: "Import & Export…",
       icon: <Icon of={Import} />,
