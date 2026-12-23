@@ -121,8 +121,8 @@ func TestNormaliseRewritesOrphansOncePerCatalogue(t *testing.T) {
 	if err != nil || read.Model != "lighthouse-iq8r" || read.Settings.LoRAs[0].Name != "film-grain" || read.LoRANames["film-grain"] != "Film Grain" {
 		t.Fatalf("moved: %+v %v", read, err)
 	}
-	if read, _ := db.Media(ctx, account.ID, kept.ID); read.Model != "harbour-i8" || read.ModelName != "harbour-i8" {
-		t.Fatalf("an ambiguous ID changed or was named: %q %q", read.Model, read.ModelName)
+	if read, _ := db.Media(ctx, account.ID, kept.ID); read.Model != "harbour-i8" || read.ModelName != radiance.ModelName("harbour-i8") {
+		t.Fatalf("an ambiguous ID changed or wasn't read as words: %q %q", read.Model, read.ModelName)
 	}
 
 	// The same catalogue doesn't run again: a spelling stored since stays until it changes.
