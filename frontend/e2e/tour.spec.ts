@@ -185,7 +185,6 @@ const SCREENS: Screen[] = [
     },
   ],
   [
-    "discards",
     "dream",
     async (c) => {
       await routeCards(c.page, c.request, c.seeded.media[0]!, "image", "A tour card", 3);
@@ -366,6 +365,7 @@ const SCREENS: Screen[] = [
     "account",
     "appearance",
     "civitai",
+    "discards",
     "dream",
     "models",
     "notifications",

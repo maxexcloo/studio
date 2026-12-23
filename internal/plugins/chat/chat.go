@@ -297,7 +297,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	fallback, _ := s.writer(r.Context(), a, "")
 	// Vision says Inspect Image has a model to read images with.
 	vision := a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(r.Context(), models)
-	// Automatic is that model with no text model chosen, for Admin › Models to name.
+	// Automatic is that model with no text model chosen, for Administration › Models to name.
 	automatic, _ := tools.UnsetModel(r.Context(), s.Services, a, "chat")
 	plugin.JSON(w, 200, map[string]any{"automatic": automatic, "data": list, "default": fallback, "vision": vision})
 }

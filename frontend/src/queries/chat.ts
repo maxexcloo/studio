@@ -94,7 +94,7 @@ export const useTextModel = () => {
   const models = useModelsAnswer();
   return useQuery(() => ({ ...models(), select: (r) => r.default }));
 };
-/** That model with no text model chosen at all, which Admin › Models names beside Automatic. */
+/** That model with no text model chosen at all, which Administration › Models names beside Automatic. */
 export const useAutomaticTextModel = () => {
   const models = useModelsAnswer();
   return useQuery(() => ({ ...models(), select: (r) => r.automatic }));
