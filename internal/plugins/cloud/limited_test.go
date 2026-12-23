@@ -147,7 +147,7 @@ func TestFailedCloudJobRefundsUnlessStudioStopped(t *testing.T) {
 	}
 	account.Access.Features = map[string]bool{"cloudModels": true}
 
-	// A 500 failure while Studio runs refunds the charged generation (even with nil studio ctx).
+	// A 500 failure while Studio runs refunds the charged generation.
 	setUsed(1)
 	p := provider{cloud: &cloud{db: db, client: rc, limit: 10}, kind: "image"}
 	runThroughQueue(p, job)
@@ -156,22 +156,60 @@ func TestFailedCloudJobRefundsUnlessStudioStopped(t *testing.T) {
 	}
 
 	// A job interrupted by Studio stopping keeps its charge so it resumes without losing it.
-	stopped, stop := context.WithCancel(ctx)
-	stop()
 	setUsed(1)
-	p.studio = stopped
-	runThroughQueue(p, job)
+	started, release := make(chan struct{}), make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(started)
+		<-release
+	}))
+	defer slow.Close()
+	defer close(release)
+	slowClient, err := remote.New(slow.URL, "k", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped, stop := context.WithCancel(ctx)
+	stopHub := events.New()
+	stopFiles, err := media.New(filepath.Join(t.TempDir(), "studio"), db, stopHub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopQueue := queue.New(stopped, db, stopFiles, stopHub, map[string]queue.Provider{
+		"cloud.image": provider{cloud: &cloud{db: db, client: slowClient, limit: 10}, kind: "image"}})
+	if _, err := stopQueue.Admit(ctx, account, job); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	stop()
+	stopQueue.Wait()
 	if got := used(); got != 2 {
 		t.Fatalf("usage after Studio stop = %d, want 2 (charged, not refunded)", got)
 	}
 
 	// Uncounted direct composer runs never decrement cloud_usage on failure.
 	setUsed(2)
-	p.studio = ctx
 	direct := job
 	direct.Origin = store.OriginComposer
 	runThroughQueue(p, direct)
 	if got := used(); got != 2 {
 		t.Fatalf("usage after direct composer failure = %d, want 2", got)
+	}
+
+	// A counted job cancelled while it waits never ran, so its charge comes back.
+	hub := events.New()
+	files, err := media.New(filepath.Join(t.TempDir(), "studio"), db, hub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"cloud.image": p})
+	if _, err := q.Pause(ctx, account.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := q.Admit(ctx, account, job)
+	if err != nil || used() != 3 {
+		t.Fatalf("waiting job: %v, usage %d, want 3", err, used())
+	}
+	if cancelled, err := q.Cancel(ctx, account.ID, waiting.ID); err != nil || cancelled.Status != "cancelled" || used() != 2 {
+		t.Fatalf("cancelled waiting job: %+v %v, usage %d, want 2", cancelled.Status, err, used())
 	}
 }

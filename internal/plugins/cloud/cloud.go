@@ -31,8 +31,6 @@ func (Plugin) Description() string {
 }
 
 type cloud struct {
-	// studio ends as Studio stops.
-	studio   context.Context
 	db       *store.Store
 	client   *remote.Client
 	download *remote.Client
@@ -103,7 +101,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{studio: deps.Context, db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
+	c := &cloud{db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
 		grok: grok, listed: &gatewayModels{client: client}}
 	shared.Generation = func(id string) (queue.Capabilities, bool) {
 		for _, kind := range []string{"image", "video"} {
