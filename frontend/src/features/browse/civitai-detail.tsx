@@ -157,6 +157,7 @@ export function CivitaiModel(props: Props) {
       ...(page.installed()
         ? [
             {
+              group: "main" as const,
               label: "Show in Library",
               icon: <Icon of={Library} />,
               run: () => page.inLibraryPage(page.installed()!),
@@ -165,6 +166,7 @@ export function CivitaiModel(props: Props) {
         : page.canInstall()
           ? [
               {
+                group: "main" as const,
                 label: page.older() ? "Update" : "Install",
                 icon: <Icon of={Download} />,
                 busy: page.install.running() || state === "done",

@@ -25,6 +25,11 @@ export const ActionBar = (props: { page?: boolean; dock?: boolean; children: JSX
   </div>
 );
 
+/** A hairline between a bar's groups of actions. */
+export const BarDivider = () => (
+  <span aria-hidden="true" class="mx-1.5 h-6 w-px shrink-0 bg-separator max-md:mx-1" />
+);
+
 /**
  * 48 px; a plain action narrows to the 44 px touch minimum in a container under 20rem. A `mark`
  * (Like, Dislike, Save) that is on shows by its filled icon, without a toggle's fill.

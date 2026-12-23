@@ -17,6 +17,7 @@ import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/quer
 import { compact, duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useRedditMetadata } from "../../queries/browse";
+import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -280,7 +281,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         props.selected ? "bg-default" : "bg-surface",
       ]}
     >
-      <div class="space-y-1.5 px-4 pt-3 pb-3">
+      <div class="space-y-2 px-4 py-3">
         {/* As tall as the tick, so selecting moves nothing. */}
         <div
           class={["flex min-h-6 items-center justify-between gap-3", above()]}
@@ -291,18 +292,21 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             <Tick on={props.selected} inline />
           </Show>
         </div>
-        {/* It covers the card, so a press anywhere on it opens it, or while selecting chooses it. */}
-        <CardLink
-          href={props.reddit.link(props.post)}
-          selecting={props.selecting}
-          selected={props.selected}
-          stretch
-          onPress={() => props.onOpen()}
-          class="w-full text-left text-base font-medium wrap-break-word focus-visible:status-focused"
-        >
-          {props.post.title}
-        </CardLink>
-        <Flags post={props.post} comfy={madeWith() === "ComfyUI"} />
+        {/* The title, its flags in line after it; it covers the card, so a press anywhere on it opens
+            it, or while selecting chooses it. */}
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <CardLink
+            href={props.reddit.link(props.post)}
+            selecting={props.selecting}
+            selected={props.selected}
+            stretch
+            onPress={() => props.onOpen()}
+            class="min-w-0 text-left text-base font-medium wrap-break-word focus-visible:status-focused"
+          >
+            {props.post.title}
+          </CardLink>
+          <Flags post={props.post} comfy={madeWith() === "ComfyUI"} />
+        </div>
       </div>
       <Show when={media().length}>
         <div
@@ -365,7 +369,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           </Show>
         </div>
       </Show>
-      <div class={["flex min-h-12 items-center gap-1 pr-1 pl-4", above()]}>
+      <div class={["flex min-h-12 items-center gap-1 py-1 pr-1 pl-4", above()]}>
         <Counts
           post={props.post}
           onComments={
@@ -374,15 +378,6 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
         />
         <span class="ml-auto" />
         <Show when={!props.selecting}>
-          <Show when={props.post.metadata?.prompt}>
-            <Button
-              variant="ghost"
-              label="Use Prompt"
-              onClick={() => props.reddit.usePrompt(props.post.metadata!)}
-            >
-              <Icon of={WandSparkles} />
-            </Button>
-          </Show>
           <Show when={media().length}>
             <Button
               variant="ghost"
@@ -394,6 +389,18 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                 <Icon of={allImported(props.post) ? Check : Download} />
               </Show>
             </Button>
+          </Show>
+          <Show when={props.post.metadata?.prompt}>
+            <Button
+              variant="ghost"
+              label="Use Prompt"
+              onClick={() => props.reddit.usePrompt(props.post.metadata!)}
+            >
+              <Icon of={WandSparkles} />
+            </Button>
+          </Show>
+          <Show when={media().length || props.post.metadata?.prompt}>
+            <BarDivider />
           </Show>
           <Button
             variant="ghost"

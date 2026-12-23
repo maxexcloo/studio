@@ -7,7 +7,7 @@ import type { ExternalAction } from "./external-viewer";
  * the main action (Import, Install), making from it, saving it, then where it leads.
  */
 export type Act = ExternalAction & {
-  group: "main" | "make" | "save" | "browse";
+  group: NonNullable<ExternalAction["group"]>;
   /** Its row in a menu where that differs, as Save's collections do. */
   row?: MenuItem;
 };
