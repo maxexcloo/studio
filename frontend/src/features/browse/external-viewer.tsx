@@ -54,19 +54,17 @@ export type ExternalAction = {
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
+/** Whether `el` lies over the viewer: what opens later follows it in the page, and what it opened over comes before. */
+const above = (viewer: HTMLElement | undefined, el: Node) =>
+  !!viewer && !!(viewer.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+
 /** A dialog, menu or list opened over the viewer, ignoring those playing their exit. */
 const layerAbove = (viewer: HTMLElement | undefined) =>
   [
     ...document.querySelectorAll(
       '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
     ),
-  ].some(
-    (el) =>
-      !el.closest("[inert]") &&
-      // What opens later follows it in the page; Browse, which it opened over, comes before.
-      !!viewer &&
-      !!(viewer.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
-  );
+  ].some((el) => !el.closest("[inert]") && above(viewer, el));
 
 /** A video's size, or a wide frame's while it isn't known. */
 const videoSize = (m?: ExternalItem) => ({ width: m?.width || 1600, height: m?.height || 900 });
@@ -239,7 +237,10 @@ export function ExternalViewer(props: {
     viewer.element?.setAttribute("aria-label", "Viewer");
     const zoom = zoomShortcuts(() => pswp);
     const keys = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || typing(e.target)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      // A field in the viewer's own Details keeps its keys; one left focused in the layer beneath,
+      // such as a picker's search, doesn't: the top layer alone answers, so Escape closes only it.
+      if (typing(e.target) && above(viewer.element, e.target as Node)) return;
       // A dialog or menu opened over the viewer answers its own Escape.
       if (e.key === "Escape" && !untrack(sheet) && layerAbove(viewer.element)) return;
       const hit = zoom.find((z) => z.keys.split(" or ").includes(e.key));
