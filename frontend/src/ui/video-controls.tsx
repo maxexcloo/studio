@@ -1,9 +1,13 @@
 import { Pause, Play, Volume2, VolumeX } from "lucide";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
+import { duration } from "../lib/format";
 import { watchSeen } from "../lib/seen";
 import { withKeys } from "../lib/shortcuts";
 import { Icon } from "./icon";
+
+/** A position in a video as minutes and seconds, "0:07". */
+const clock = (s: number) => duration(Math.floor(s));
 
 /** A quiet round control over media, as a video's own controls and a card's corners use. */
 export const MEDIA_CONTROL =
@@ -55,17 +59,25 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
   const [length, setLength] = createSignal(0, { ownedWrite: true });
   createEffect(video, (v) => {
     if (!v) return;
+    // `timeupdate` comes a few times a second, so while it plays the time is read each frame.
+    let frame = 0;
+    const tick = () => {
+      setTime(v.currentTime);
+      frame = v.paused ? 0 : requestAnimationFrame(tick);
+    };
     const sync = () => {
       setPlaying(!v.paused);
       setTime(v.currentTime);
       setLength(v.duration || 0);
+      if (!v.paused && !frame) frame = requestAnimationFrame(tick);
     };
-    const events = ["play", "pause", "timeupdate", "loadedmetadata"];
+    const events = ["play", "pause", "seeking", "seeked", "timeupdate", "loadedmetadata"];
     events.forEach((e) => v.addEventListener(e, sync));
     sync();
     const unwatch = playWhileSeen(v);
     return () => {
       events.forEach((e) => v.removeEventListener(e, sync));
+      cancelAnimationFrame(frame);
       unwatch();
     };
   });
@@ -88,8 +100,10 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
 }
 
 /**
- * A video's controls over its media, in every screen: a thin progress bar along the foot to seek by,
- * and Mute and Play as round buttons placed by `class`. Its parent is the media's box.
+ * A video's controls over its media, in every screen: a progress bar along the foot to seek by, and
+ * Mute and Play as round buttons placed by `class`. Its parent is the media's box. A press on the
+ * bar jumps there and a drag scrubs: the video waits, showing the nearest frame it can find fast,
+ * with the time over the thumb, and lands exactly on release.
  */
 export function VideoControls(props: {
   video: HTMLVideoElement;
@@ -101,15 +115,59 @@ export function VideoControls(props: {
   class?: string | (string | undefined)[];
 }) {
   const { playing, time, length, toggle, seek } = usePlayback(() => props.video);
+  /** Where a drag is, in seconds, while it lasts. */
+  const [drag, setDrag] = createSignal<number>();
+  const at = () => drag() ?? time();
+  const part = () => (length() ? Math.min(at() / length(), 1) : 0);
   // The bar is measured once per press, not on every move.
   let bar = { left: 0, width: 1 };
-  const scrub = (e: PointerEvent) => {
+  let resume = false;
+  // The drag's place, read at once: the signal's write shows only after the handler.
+  let held: number | undefined;
+  // One seek at a time: a move during one waits, and only the last is made.
+  let next: number | undefined;
+  const seeked = () => {
+    if (next === undefined) return;
+    const to = next;
+    next = undefined;
+    rough(to);
+  };
+  const rough = (to: number) => {
+    const v = props.video;
+    if (v.seeking) return void (next = to);
+    if (v.fastSeek) v.fastSeek(to);
+    else v.currentTime = to;
+  };
+  const where = (e: PointerEvent) =>
+    Math.min(Math.max((e.clientX - bar.left) / bar.width, 0), 1) * length();
+  const press = (e: PointerEvent) => {
     const el = e.currentTarget as HTMLElement;
-    if (e.type === "pointerdown") {
-      bar = el.getBoundingClientRect();
-      el.setPointerCapture(e.pointerId);
-    } else if (!e.buttons) return;
-    seek(((e.clientX - bar.left) / bar.width) * length());
+    // The bar's own, so the viewer or a deck never takes it for a swipe.
+    e.stopPropagation();
+    bar = el.getBoundingClientRect();
+    el.setPointerCapture(e.pointerId);
+    resume = !props.video.paused;
+    props.video.pause();
+    props.video.addEventListener("seeked", seeked);
+    held = where(e);
+    setDrag(held);
+    rough(held);
+  };
+  const move = (e: PointerEvent) => {
+    if (held === undefined) return;
+    held = where(e);
+    setDrag(held);
+    rough(held);
+  };
+  const release = () => {
+    const to = held;
+    if (to === undefined) return;
+    held = undefined;
+    props.video.removeEventListener("seeked", seeked);
+    next = undefined;
+    seek(to);
+    setDrag(undefined);
+    if (resume) play(props.video);
   };
   return (
     <>
@@ -119,23 +177,41 @@ export function VideoControls(props: {
         aria-label="Position"
         aria-valuemin={0}
         aria-valuemax={length()}
-        aria-valuenow={time()}
+        aria-valuenow={at()}
+        aria-valuetext={`${clock(at())} of ${clock(length())}`}
         data-no-swipe
+        data-scrubbing={drag() === undefined ? undefined : ""}
         onClick={(e) => e.stopPropagation()}
-        onPointerDown={scrub}
-        onPointerMove={scrub}
+        onPointerDown={press}
+        onPointerMove={move}
+        onPointerUp={release}
+        onPointerCancel={release}
         onKeyDown={(e) => {
           if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
           e.preventDefault();
           e.stopPropagation();
           seek(time() + (e.key === "ArrowLeft" ? -1 : 1));
         }}
-        class="pointer-events-auto absolute inset-x-0 bottom-0 flex h-6 cursor-pointer touch-none items-end focus-visible:status-focused"
+        class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 flex h-6 cursor-pointer touch-none items-end select-none focus-visible:status-focused pointer-coarse:h-11"
       >
-        <span
-          class="h-1 w-full origin-left bg-on-media shadow-[0_0_3px_var(--color-shade)] will-change-transform"
-          style={{ transform: `scaleX(${length() ? time() / length() : 0})` }}
-        />
+        <span class="relative h-1 w-full bg-on-media/30 shadow-[0_0_3px_var(--color-shade)]">
+          <span
+            class="absolute inset-0 origin-left bg-on-media will-change-transform"
+            style={{ transform: `scaleX(${part()})` }}
+          />
+          <span
+            class="absolute top-1/2 -mt-1.5 -ml-1.5 size-3 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-data-scrubbing/seek:scale-150 motion-reduce:transition-none"
+            style={{ left: `clamp(0.375rem, ${part() * 100}%, calc(100% - 0.375rem))` }}
+          />
+          <Show when={drag() !== undefined}>
+            <span
+              class="absolute bottom-5 -translate-x-1/2 rounded-full bg-scrim px-2 py-0.5 text-xs font-medium whitespace-nowrap text-on-media tabular-nums"
+              style={{ left: `clamp(2.5rem, ${part() * 100}%, calc(100% - 2.5rem))` }}
+            >
+              {clock(at())} / {clock(length())}
+            </span>
+          </Show>
+        </span>
       </div>
       <div
         data-no-swipe
