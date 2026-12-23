@@ -11,7 +11,7 @@ import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { TITLES, useShownFacets } from "./facets";
-import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
+import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
 import { originName } from "./origins";
 import {
   arrived,
@@ -92,7 +92,7 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const any = () =>
     facetChips().length ||
     c().date ||
-    c().rating ||
+    ratingOf(c()) ||
     c().viewed ||
     c().comparison ||
     c().originals ||
@@ -173,9 +173,9 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           onRemove={() => choose(props.kind, { length: "any" })}
         />
       </Show>
-      <Show when={c().rating}>
+      <Show when={ratingOf(c())}>
         <FilterChip
-          label={RATINGS[c().rating as keyof typeof RATINGS]}
+          label={RATINGS[ratingOf(c()) as keyof typeof RATINGS]}
           onRemove={() => choose(props.kind, { rating: "" })}
         />
       </Show>
