@@ -39,3 +39,16 @@ test("A colour scheme or theme previews with the account menu still open @shared
   await expect(choice("Bloom")).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-preset", "bloom");
 });
+
+test("A list a click opens rings no row, and one a key opens rings its row @shared", async ({
+  page,
+}) => {
+  await open(page, "/settings");
+  await page.locator("[aria-haspopup=listbox]").first().click();
+  const row = page.locator("[role=option]:focus");
+  await expect(row).toHaveCSS("box-shadow", "none");
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(row).not.toHaveCSS("box-shadow", "none");
+});
