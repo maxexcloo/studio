@@ -1,43 +1,7 @@
 import type { Page } from "@playwright/test";
 
-import { expect, isPhone, open, type Seeded, test } from "./fixtures";
-import { closeFilters, pickFilter } from "./helpers";
-
-const names = ["Ink Wash", "Film Grain", "Soft Light", "Hidden Helper", "Turbo Steps"];
-
-/** A catalogue of LoRAs for this page alone, so the shared one stays as other specs expect. */
-async function withLoras(page: Page, seeded: Seeded) {
-  const id = (title: string) => title.toLowerCase().replaceAll(" ", "-");
-  await page.route(/\/api\/plugins\/library\/loras\?/, (route) =>
-    route.fulfill({ json: { data: names.map((t) => ({ id: id(t), rank: 8 })) } }),
-  );
-  await page.route(/\/api\/plugins\/library\/loras\/usage/, (route) =>
-    route.fulfill({ json: { items: [{ name: id(names[0]!), uses: 3, latest: seeded.media[0] }] } }),
-  );
-  await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
-    route.fulfill({
-      json: {
-        items: names.map((name, i) => ({
-          id: id(name),
-          kind: "loras",
-          name,
-          description: i === 0 ? "Loose brush lines on rough paper." : "",
-          installed: true,
-          uncensored: false,
-          version: 1,
-          data: {
-            family: i % 2 ? "Flux" : "SDXL",
-            triggers: i === 0 ? ["inkwash", "wet brush"] : [],
-            strength: 0.7,
-            ...(i === 0 && { strengthRange: [0.4, 1.1], source: "https://example.com/ink" }),
-            ...(name === "Hidden Helper" && { hidden: true }),
-            ...(name === "Turbo Steps" && { role: "speed" }),
-          },
-        })),
-      },
-    }),
-  );
-}
+import { expect, isPhone, open, test } from "./fixtures";
+import { closeFilters, pickFilter, withLoras } from "./helpers";
 
 const chip = (page: Page, name: string | RegExp) =>
   page

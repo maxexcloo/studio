@@ -12,6 +12,7 @@ import {
   searchGallery,
   tile,
   viewButton,
+  withLoras,
 } from "./helpers";
 import { browser, openSource } from "./helpers-browse";
 import { routeCards } from "./helpers-dream";
@@ -144,6 +145,14 @@ const SCREENS: Screen[] = [
       ),
   ],
   [
+    "chat-new",
+    async (c) => {
+      await open(c.page, "/chat");
+      await button(c.page, "New Chat").click();
+      await expect(c.page.getByRole("heading", { name: "New Chat", exact: true })).toBeVisible();
+    },
+  ],
+  [
     "chat-loading",
     async (c) => {
       await held(c.page, /\/api\/plugins\/chat\/conversations/);
@@ -254,7 +263,7 @@ const SCREENS: Screen[] = [
   // The composer
   ["composer", (c) => composer(c.page)],
   ["composer-model", (c) => composer(c.page, /^Fixture Image/)],
-  ["composer-loras", (c) => composer(c.page, "LoRAs")],
+  ["composer-loras", async (c) => (await withLoras(c.page, c.seeded), composer(c.page, "LoRAs"))],
   ["composer-references", (c) => composer(c.page, "References")],
   ["composer-size", (c) => composer(c.page, "Size & Aspect")],
   ["composer-count", (c) => composer(c.page, /^1 Image/)],
@@ -265,8 +274,11 @@ const SCREENS: Screen[] = [
   [
     "composer-video",
     async (c) => {
-      await open(c.page, "/videos");
-      await open(c.page, "/create");
+      await composer(c.page);
+      await c.page
+        .getByRole("navigation", { name: "Output", exact: true })
+        .getByRole("link", { name: "Video", exact: true })
+        .click();
       await expect(button(c.page, /^Generate/)).toBeVisible();
     },
   ],
@@ -323,6 +335,7 @@ const SCREENS: Screen[] = [
   ],
 
   // Library
+  ["library-loras-listed", async (c) => (await withLoras(c.page, c.seeded), library("loras")(c))],
   ...["loras", "models", "templates", "projects", "suggestions", "taste"].map((section): Screen => [
     `library-${section}`,
     library(section),
@@ -376,6 +389,8 @@ for (const scheme of ["light", "dark"] as const)
         await page.screenshot({
           animations: "disabled",
           caret: "hide",
+          // Settings and Library run past a phone's screen, which scrolls the page.
+          fullPage: /^(settings|library)-/.test(name),
           path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
         });
       });
