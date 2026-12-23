@@ -17,6 +17,7 @@ import { DialogFooter } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
+import { useCloudKind } from "./cloud-fields";
 import { Fields } from "./fields";
 import type { RecordData } from "./parts";
 import { Versions } from "./versions";
@@ -65,6 +66,7 @@ export function Editor() {
 function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const save = useSaveItem(true);
   const me = useMe();
+  const cloudKind = useCloudKind();
   // A copy taken once: a refresh while the form is open leaves its changes be.
   const [entry, setEntry] = createStore<LibraryEntry>(
     untrack(() => structuredClone(snapshot(props.request.entry))),
@@ -193,7 +195,14 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
               })
             }
           />
-          <Show when={isAdmin(me) && me.data?.access.features?.uncensoredModels}>
+          {/* A cloud model has no switch: its provider moderates it. */}
+          <Show
+            when={
+              isAdmin(me) &&
+              me.data?.access.features?.uncensoredModels &&
+              !(entry.kind === "models" && cloudKind(entry.id))
+            }
+          >
             <SwitchRow
               label="Uncensored"
               hint="Shown only to accounts allowed uncensored models."

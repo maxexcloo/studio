@@ -74,7 +74,6 @@ export default function Models() {
 const GROUPS: Record<string, string> = {
   assistant: "Assistant",
   models: "Assistant",
-  "plugins.cloud": "Fallbacks",
   "plugins.dream": "Dream",
 };
 
