@@ -38,7 +38,7 @@ import { ClearUndoButton } from "./undo";
 /**
  * The expanded composer under the prompt: one shared chip layout across Image, Video and Audio
  * (the output switch on desktop, Model, mode inputs such as References, Mask, LoRAs, Size & Aspect or Voice, then Count or
- * Length, then Settings, Seed, AI Tools and Compare), with panel chips icon-only on desktop and
+ * Length, then AI Tools, Settings, Seed and Compare), with panel chips icon-only on desktop and
  * value chips always labelled.
  */
 type PanelProps = {
