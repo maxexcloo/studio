@@ -67,7 +67,7 @@ export type Draft = {
   mask: string;
   compare: Compare | null;
   upscale: boolean;
-  /** Draft Then Upscale's upscaler and size ("2x", "4x" or a long side); unset follows the account's upscale choices. */
+  /** The Upscale switch's upscaler and size ("2x", "4x" or a long side); unset follows the account's upscale choices. */
   upscaleModel?: string;
   upscaleSize?: string;
   videoMode: VideoMode;
