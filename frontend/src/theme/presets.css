@@ -9,9 +9,9 @@
   --page: #ffffff;
   --foreground: #0b0c0f;
   --muted: #474b55;
-  --danger: #c8262c;
-  --success: #14804a;
-  --warning: #8f5a00;
+  --danger: #bd1f26;
+  --success: #0f7040;
+  --warning: #855300;
   --preset-brand: #e59b09;
   --brand-foreground: #0b0c0f;
   --chrome: #111214;
@@ -22,7 +22,7 @@
   --page: #09090b;
   --foreground: #ffffff;
   --muted: #b9bdc7;
-  --danger: #ff6b6f;
+  --danger: #ff7b7e;
   --success: #45dd92;
   --warning: #ffc94d;
   --preset-brand: #ffb31a;
@@ -33,10 +33,10 @@
 [data-preset="darkroom"] {
   --page: #ebe1d1;
   --foreground: #1e140a;
-  --muted: #55432f;
-  --danger: #a3261a;
-  --success: #3c6e22;
-  --warning: #7a4a00;
+  --muted: #4d3c2a;
+  --danger: #9e2418;
+  --success: #2f5c18;
+  --warning: #754700;
   --preset-brand: #c7790a;
   --brand-foreground: #1a0f02;
   --chrome: #1a120a;
@@ -45,7 +45,7 @@
 [data-preset="darkroom"][data-theme="dark"] {
   --page: #120c07;
   --foreground: #f6e9d6;
-  --muted: #c9b293;
+  --muted: #d0bb9d;
   --danger: #ff7a5c;
   --success: #9ad27a;
   --warning: #ffcc66;
@@ -58,9 +58,9 @@
   --page: #f2f7fd;
   --foreground: #04142b;
   --muted: #2f4868;
-  --danger: #c41f3d;
-  --success: #0a7a5a;
-  --warning: #865800;
+  --danger: #b41a36;
+  --success: #076a4e;
+  --warning: #7a5000;
   --preset-brand: #00b4d8;
   --brand-foreground: #02121c;
   --chrome: #06142a;
@@ -70,7 +70,7 @@
   --page: #06101f;
   --foreground: #eef6ff;
   --muted: #a9c1e0;
-  --danger: #ff6b85;
+  --danger: #ff7f96;
   --success: #3ce0a8;
   --warning: #ffd166;
   --preset-brand: #2ee6f0;
@@ -82,9 +82,9 @@
   --page: #f7f0ff;
   --foreground: #1f0b38;
   --muted: #55397a;
-  --danger: #c2185b;
-  --success: #147a5c;
-  --warning: #865800;
+  --danger: #ae1451;
+  --success: #0f6a4f;
+  --warning: #784f00;
   --preset-brand: #7a2cf5;
   --brand-foreground: #ffffff;
   --chrome: #170826;
@@ -94,7 +94,7 @@
   --page: #13081f;
   --foreground: #fbf2ff;
   --muted: #cfb4ea;
-  --danger: #ff6b6b;
+  --danger: #ff7d7d;
   --success: #4fe0b0;
   --warning: #ffd166;
   --preset-brand: #ff4fa0;

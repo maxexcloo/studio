@@ -9,13 +9,11 @@
   .switch {
     @apply flex flex-col items-start gap-1 no-highlight;
     cursor: var(--cursor-interactive);
-    /* An off switch reads clearly inactive in both light and dark themes. */
-    --switch-off: color-mix(in oklab, var(--foreground) 26%, var(--background));
+    /* An off switch's track stands 3:1 clear of the page and of a card in every preset. */
+    --switch-off: color-mix(in oklab, var(--foreground) 48%, var(--background));
     --switch-thumb-off: #ffffff;
   }
   [data-theme="dark"] .switch {
-    /* Clear of a card in a dialog, itself some 15% ink. */
-    --switch-off: color-mix(in oklab, var(--foreground) 32%, var(--background));
     --switch-thumb-off: color-mix(in oklab, var(--foreground) 78%, var(--background));
   }
   .switch__content {
@@ -93,7 +91,7 @@
   .popover {
     --nest-inset: 0.25rem;
     --nest-radius: var(--radius-overlay);
-    @apply nest origin-(--kb-popper-content-transform-origin,center) bg-(--overlay-translucent) p-0 text-sm backdrop-blur-(--blur-surface) backdrop-saturate-150;
+    @apply nest origin-(--kb-popper-content-transform-origin,center) bg-(--overlay-translucent) p-0 text-sm outline-none backdrop-blur-(--blur-surface) backdrop-saturate-150;
     box-shadow: var(--overlay-shadow);
     /* It grows out of its trigger's side as it fades in, and settles back a little as it fades out. */
     &[data-expanded] {
