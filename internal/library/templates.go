@@ -6,10 +6,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -129,6 +131,13 @@ func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, i
 		return Template{}, ErrTemplate
 	}
 	return style, nil
+}
+
+// Drawn is the template as a writer reads it this time: one alternative picked from each "{a|b}"
+// group of its wording, so a template's results don't all take the same direction.
+func (s Template) Drawn(rng *rand.Rand) Template {
+	s.Instruction, s.Video = prompts.Draw(rng, s.Instruction), prompts.Draw(rng, s.Video)
+	return s
 }
 
 // Allows reports whether a change template may be used for an action (edit or recreate).

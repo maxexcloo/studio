@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"slices"
 	"strings"
@@ -82,7 +83,7 @@ type promptIdea struct {
 	Prompt string `json:"prompt"`
 }
 
-var promptIdeasInstruction = prompts.Lines("Propose four genuinely distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; give each of the four a clearly different subject, setting, framing or mood. If a starting prompt is provided, build four varied directions from its intent.",
+var promptIdeasInstruction = prompts.Lines("Propose four distinct, ready-to-run visual generation prompts. Steer toward what the person enjoys while strictly honoring every exclusion. Never copy or paraphrase an example prompt; no two of the four share a setting, an action, a light or a framing. Catch each subject partway through doing something, with their eyes on it rather than on the camera unless their taste says otherwise, light each scene from one named source, and put one small thing in the frame that hints at what happened just before. If a starting prompt is provided, keep its subject and intent and take it four different ways.",
 	prompts.Data("the person's ratings, example prompts and taste profile"), prompts.Craft, prompts.Menu, prompts.AmericanEnglish,
 	prompts.JSON(`{"ideas": [{"label": "<title>", "brief": "<short brief>", "prompt": "<prompt text>"}]}`))
 
@@ -216,7 +217,9 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 	data, _ := json.Marshal(map[string]any{"startingPrompt": input.Prompt, "likedTraits": liked,
 		"dislikedTraits": disliked, "likedExamples": likedPrompts, "taste": steering.Lines()})
 	messages := []radiance.ChatMessage{
-		{Role: "system", Content: ideasInstruction(kind, len(references), input.Offered)},
+		{Role: "system", Content: ideasInstruction(kind, len(references), input.Offered) +
+			"\nChoices drawn for the four ideas, one line each, in order; use each where the starting prompt and their taste leave it open:\n" +
+			strings.Join(prompts.Cues(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())), 4, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions), "\n")},
 		{Role: "user", Content: string(data)},
 	}
 	if reads {
