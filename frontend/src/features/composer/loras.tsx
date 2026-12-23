@@ -219,6 +219,7 @@ function Picker(props: {
   return (
     <PickerColumns
       adding={props.adding}
+      even
       choices={
         <div class="contents" {...pickerKeys}>
           <div class="flex items-center gap-1">

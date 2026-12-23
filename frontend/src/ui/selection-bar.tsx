@@ -80,9 +80,10 @@ export function SelectionBar(props: {
 
 /**
  * A selectable item's tick: in its picture's corner, or `inline` in a row or a card's heading; `n`
- * numbers it where the order of what is picked matters.
+ * numbers it where the order of what is picked matters. `hover` leaves it out until it is on or its
+ * `group` is hovered or focused, where the screen has a hover; a touch screen always shows it.
  */
-export const Tick = (props: { on?: boolean; inline?: boolean; n?: number }) => (
+export const Tick = (props: { on?: boolean; inline?: boolean; n?: number; hover?: boolean }) => (
   <span
     class={[
       "pointer-events-none grid size-6 shrink-0 place-items-center rounded-full border-2",
@@ -93,6 +94,9 @@ export const Tick = (props: { on?: boolean; inline?: boolean; n?: number }) => (
             props.inline ? "border-accent" : "border-on-media",
           ]
         : !props.inline && "border-on-media/80 bg-veil",
+      props.hover &&
+        !props.on &&
+        "transition-opacity duration-(--duration-fast) [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-focus-visible:opacity-100",
     ]}
   >
     <Show when={props.on}>

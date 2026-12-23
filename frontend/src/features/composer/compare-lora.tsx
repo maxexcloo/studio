@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Plus } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
@@ -18,16 +19,23 @@ import { strengthSweep } from "./compare";
 import { draft, type Compare } from "./draft";
 import { LoraChoice } from "./lora-choice";
 import { liked } from "./loras";
+import { PickerColumns, SCROLLS } from "./picker";
 import { editing, useCurrent } from "./submit";
 
 const byStrength = (values: string[]) => [...new Set(values)].sort((a, b) => Number(a) - Number(b));
 
-/** The Compare chip's LoRA axis: several LoRAs, each alone or mixed, at their own strengths. */
+/**
+ * The Compare chip's LoRA axis, laid out as the LoRAs picker: the LoRAs to choose from under `head`,
+ * beside those chosen, each alone or mixed, at their own strengths.
+ */
 export function LoraAxis(props: {
   c: Compare;
   set: (patch: Partial<Compare>) => void;
   loras: LibraryLora[];
   loading: boolean;
+  /** A phone's sheet shows the choices rather than the strengths. */
+  adding: boolean;
+  head: JSX.Element;
 }) {
   const { current } = useCurrent();
   const titleOf = useLoraTitle();
@@ -73,78 +81,89 @@ export function LoraAxis(props: {
         : [...chosen(), { name: l.name, values: strengthSweep(l.range) }],
     });
   return (
-    <>
-      <Show when={chosen().length > 1}>
-        <SwitchRow
-          label="Mix Selected LoRAs"
-          hint="Runs every combination of the strengths."
-          checked={!!props.c.mix}
-          onChange={(mix) => props.set({ mix })}
-        />
-      </Show>
-      <For each={chosen()} keyed={(l) => l.name}>
-        {(l) => (
-          <Labelled label={titleOf(l().name)}>
-            <Strengths
-              label={`${titleOf(l().name)} Strengths`}
-              values={l().values}
-              onChange={(values) =>
-                props.set({
-                  loras: chosen().map((x) => (x.name === l().name ? { ...x, values } : x)),
-                })
-              }
+    <PickerColumns
+      even
+      adding={props.adding}
+      choices={
+        <>
+          {props.head}
+          <SearchField label="Search LoRAs" value={q()} onChange={setQ} />
+          <div class={SCROLLS}>
+            <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
+              <For
+                each={list()}
+                keyed={(x) => x.lora.name}
+                fallback={
+                  <li>
+                    <Show
+                      when={!props.loading}
+                      fallback={<LoadingState label="Loading LoRAs" compact />}
+                    >
+                      <Empty compact>{q().trim() ? "No Matches" : "No LoRAs"}</Empty>
+                    </Show>
+                  </li>
+                }
+              >
+                {(x) => (
+                  <>
+                    <Show when={x().section}>
+                      <li class="px-3 pt-2 pb-1 text-xs text-muted">{x().section}</li>
+                    </Show>
+                    <LoraChoice
+                      lora={x().lora}
+                      title={titleOf(x().lora.name)}
+                      detail={loraLine(x().lora)}
+                      on={has(x().lora.name)}
+                      onClick={() => pick(x().lora)}
+                    />
+                  </>
+                )}
+              </For>
+            </ul>
+          </div>
+        </>
+      }
+      chosen={
+        <div class={["space-y-3", SCROLLS]}>
+          <Show when={chosen().length > 1}>
+            <SwitchRow
+              label="Mix Selected LoRAs"
+              hint="Runs every combination of the strengths."
+              checked={!!props.c.mix}
+              onChange={(mix) => props.set({ mix })}
             />
-            <Show when={props.loras.find((x) => x.name === l().name)?.range}>
-              {(r) => (
-                <p class="text-xs text-muted">
-                  Suggested {r()[0]} to {r()[1]}
-                </p>
-              )}
-            </Show>
-          </Labelled>
-        )}
-      </For>
-      <SwitchRow
-        label="Include Without"
-        hint="Adds a run with them off."
-        checked={!!props.c.without}
-        onChange={(without) => props.set({ without })}
-      />
-      <Labelled label="LoRAs">
-        <SearchField label="Search LoRAs" value={q()} onChange={setQ} />
-        <ul aria-label="LoRA Choices" class="-mx-3 space-y-0.5">
-          <For
-            each={list()}
-            keyed={(x) => x.lora.name}
-            fallback={
-              <li>
-                <Show
-                  when={!props.loading}
-                  fallback={<LoadingState label="Loading LoRAs" compact />}
-                >
-                  <Empty compact>{q().trim() ? "No Matches" : "No LoRAs"}</Empty>
-                </Show>
-              </li>
-            }
-          >
-            {(x) => (
-              <>
-                <Show when={x().section}>
-                  <li class="px-3 pt-2 pb-1 text-xs text-muted">{x().section}</li>
-                </Show>
-                <LoraChoice
-                  lora={x().lora}
-                  title={titleOf(x().lora.name)}
-                  detail={loraLine(x().lora)}
-                  on={has(x().lora.name)}
-                  onClick={() => pick(x().lora)}
+          </Show>
+          <For each={chosen()} keyed={(l) => l.name}>
+            {(l) => (
+              <Labelled label={titleOf(l().name)}>
+                <Strengths
+                  label={`${titleOf(l().name)} Strengths`}
+                  values={l().values}
+                  onChange={(values) =>
+                    props.set({
+                      loras: chosen().map((x) => (x.name === l().name ? { ...x, values } : x)),
+                    })
+                  }
                 />
-              </>
+                <Show when={props.loras.find((x) => x.name === l().name)?.range}>
+                  {(r) => (
+                    <p class="text-xs text-muted">
+                      Suggested {r()[0]} to {r()[1]}
+                    </p>
+                  )}
+                </Show>
+              </Labelled>
             )}
           </For>
-        </ul>
-      </Labelled>
-    </>
+          <SwitchRow
+            label="Include Without"
+            hint="Adds a run with them off."
+            checked={!!props.c.without}
+            onChange={(without) => props.set({ without })}
+          />
+        </div>
+      }
+    />
   );
 }
 

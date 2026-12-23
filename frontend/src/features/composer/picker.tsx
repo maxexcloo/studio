@@ -18,6 +18,8 @@ export function PickerColumns(props: {
   adding: boolean;
   choices: JSX.Element;
   chosen: JSX.Element;
+  /** Halves the width between the two, where what is chosen holds as much as the choices. */
+  even?: boolean;
   /** Takes files pasted or dropped anywhere in the picker. */
   onFiles?: (files: File[]) => void;
 }) {
@@ -35,7 +37,10 @@ export function PickerColumns(props: {
       }
       onDrop={(e) => take(e, e.dataTransfer)}
       // On phones the part showing fills the sheet, so its empty line centres in it.
-      class="max-md:flex max-md:min-h-full max-md:flex-col md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-[minmax(0,1fr)] md:gap-4"
+      class={[
+        "max-md:flex max-md:min-h-full max-md:flex-col md:grid md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] md:gap-4",
+        props.even ? "md:grid-cols-2" : "md:grid-cols-[minmax(0,1fr)_20rem]",
+      ]}
     >
       <div
         class={["flex min-w-0 flex-col gap-3 max-md:flex-1", { "max-md:hidden": !props.adding }]}

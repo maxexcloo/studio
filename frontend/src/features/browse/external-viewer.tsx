@@ -30,6 +30,8 @@ export type ExternalItem = {
   key: string;
   kind: "image" | "video";
   url: string;
+  /** A picture's full-size file, which takes the place of `url` once zoomed in. */
+  original?: string;
   /** A video's HLS playlist, played where the browser can. */
   stream?: string;
   thumbnail: string;
@@ -167,6 +169,15 @@ export function ExternalViewer(props: {
       e.content.element.dataset.media = "";
       e.content.element.append(v);
       e.content.onLoaded();
+    });
+    // Zooming in swaps a display copy for its original, which stays in place until that loads.
+    // oxlint-disable-next-line solid/reactivity
+    viewer.on("zoomPanUpdate", ({ slide }) => {
+      const img = slide.content.element;
+      const original = itemAt(slide.index)?.original;
+      if (!original || !(img instanceof HTMLImageElement)) return;
+      if (slide.currZoomLevel > slide.zoomLevels.initial && !img.src.endsWith(original))
+        img.src = original;
     });
     viewer.on("contentActivate", ({ content }) => {
       const v = content.element?.querySelector("video") ?? undefined;
