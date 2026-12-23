@@ -17,6 +17,7 @@ import { SearchField, TextField } from "../../ui/text-field";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
+  installedOnly,
   isMedia,
   LENGTHS,
   kind,
@@ -170,6 +171,7 @@ export function Filters(props: { mine: Mine }) {
     +!!view.creator +
     +view.hideOwned +
     +timed() +
+    +installedOnly() +
     (isMedia() ? +view.prompted + +!!view.mediaTag : +!!view.types.length + +!!view.tag);
   return (
     <FilterPopup active={active()} onReset={clearFilters}>
@@ -190,6 +192,14 @@ export function Filters(props: { mine: Mine }) {
         checked={view.hideOwned}
         onChange={(hideOwned) => setView({ hideOwned })}
       />
+      <Show when={!isMedia()}>
+        <SwitchRow
+          label="Installed"
+          hint="Only models this Studio has."
+          checked={view.installed}
+          onChange={(installed) => setView({ installed })}
+        />
+      </Show>
       <Show when={!scoped()}>
         <FilterSection title="Base Model">
           <Bases mine={props.mine} />
@@ -335,6 +345,7 @@ function ActiveChips(props: { inline?: boolean }) {
     ...(view.hideOwned
       ? [{ label: "Hide Imported", off: () => setView({ hideOwned: false }) }]
       : []),
+    ...(installedOnly() ? [{ label: "Installed", off: () => setView({ installed: false }) }] : []),
     ...(scoped() ? [] : view.bases).map((b) => ({
       label: b,
       off: () => setView({ bases: view.bases.filter((x) => x !== b) }),

@@ -372,7 +372,7 @@ test("Reddit's address follows the source shown and goes with Back @shared", asy
   await openSource(page, "Reddit");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
   await pickFromMark(page, "Civitai");
-  await expect(page).toHaveURL(/\/browse\/civitai\/mine\?sort=/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
