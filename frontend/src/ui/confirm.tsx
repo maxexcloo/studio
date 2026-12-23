@@ -20,6 +20,7 @@ export function Confirm(props: {
       title={props.title}
       size="sm"
       required
+      top
     >
       <div class="space-y-4 text-sm text-muted">
         {props.children}

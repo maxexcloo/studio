@@ -22,7 +22,7 @@ const widths = {
 
 /** Spread over the screen, centring the dialog. */
 const BACKDROP =
-  "fixed inset-x-0 top-(--vvtop) z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full items-center justify-center";
+  "fixed inset-x-0 top-(--vvtop) flex h-(--visual-viewport-height) w-full items-center justify-center";
 
 /**
  * A centred dialog on Kobalte's, scrolling inside. Keeps mounted while playing its CSS exit
@@ -37,6 +37,8 @@ export function Modal(props: {
   required?: boolean;
   /** No title row: the title names it for assistive tech alone. */
   untitled?: boolean;
+  /** Over popovers and what opens from them, as a question asked from any layer must be. */
+  top?: boolean;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
   /** Opens again when history returns to the page a link inside it left. */
@@ -51,6 +53,7 @@ export function Modal(props: {
   let overlay: HTMLElement | undefined,
     frame: HTMLDivElement | undefined,
     body: HTMLDivElement | undefined;
+  const layer = () => (props.top ? "z-(--layer-submenu)" : "z-(--z-index-overlay)");
   const [present, setPresent] = createSignal(
     untrack(() => props.open),
     { ownedWrite: true },
@@ -102,10 +105,11 @@ export function Modal(props: {
             data-exiting={exiting() ? "true" : undefined}
             class={[
               BACKDROP,
+              layer(),
               "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_var(--duration-fast)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]",
             ]}
           />
-          <div ref={frame} inert={exiting()} class={[BACKDROP, "pointer-events-none"]}>
+          <div ref={frame} inert={exiting()} class={[BACKDROP, layer(), "pointer-events-none"]}>
             <div
               class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
