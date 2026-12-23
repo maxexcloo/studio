@@ -68,7 +68,7 @@ test("An image that fails to load says so, and Try Again loads it @shared", asyn
   const display = /\/api\/media\/\d+\/file\?size=display/;
   await page.route(display, (route) => route.abort());
   await viewNew(page, request);
-  await expect(page.getByText("Couldn't Load Image", { exact: true })).toBeVisible();
+  await expect(page.getByText("Couldn't load the image.", { exact: true })).toBeVisible();
   const retry = page.getByRole("button", { name: "Try Again", exact: true });
   await page.unroute(display);
   await retry.click();

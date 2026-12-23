@@ -7,7 +7,7 @@ import { type MediaModel, useModelName, useModelTimes } from "../../queries/mode
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
-import { abilities, modelLabel, stateOf } from "./profile";
+import { modelLabel, stateOf } from "./profile";
 
 export const Dot = (props: { state: string }) => (
   <span class={["size-2 shrink-0 rounded-full", stateOf(props.state).dot]} />
@@ -39,10 +39,10 @@ export function ModelList(props: {
       .sort(([a], [b]) => familyOrder(a, b))
       .map(([f, items]) => [f, items.sort((a, b) => collate(name(a, all), name(b, all)))] as const);
   };
-  /** How long it usually takes here, then what it can do. */
+  /** How long it usually takes here; what it can do shows as the controls it brings. */
   const details = (p: MediaModel) => {
     const ms = ready(times)?.[p.id];
-    return [ms && `Usually ${elapsed(ms)}`, abilities(p)].filter(Boolean).join(" · ");
+    return ms ? `Usually ${elapsed(ms)}` : "";
   };
   const status = (p: MediaModel) =>
     // The dot shows readiness; only a state that blocks a run is named.

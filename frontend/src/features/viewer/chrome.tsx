@@ -117,7 +117,7 @@ export function ViewerChrome(props: {
                   </Button>
                 }
               >
-                {it().kind === "video" ? "Couldn't Load Video" : "Couldn't Load Image"}
+                {it().kind === "video" ? "Couldn't load the video." : "Couldn't load the image."}
               </Empty>
             </Show>
           </div>

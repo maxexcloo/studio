@@ -21,28 +21,6 @@ export function modelLabel(p: MediaModel, all: MediaModel[]) {
 /** Title-cases a quality tier such as "low" -> "Low". */
 export const qualityLabel = (q: string) => q.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
-/** "Edit · 4 References · LoRAs · Up to 4.2 MP · 8 Steps": what a model can do, for the picker. */
-export function abilities(p: MediaModel) {
-  const c = p.caps;
-  return [
-    c.edit && "Edit",
-    c.inpaint && "Mask",
-    c.references && `${c.references} Reference${c.references > 1 ? "s" : ""}`,
-    c.loras && "LoRAs",
-    c.startFrame && (c.endFrame ? "Start & End Frames" : "Start Frame"),
-    c.videoReferences && "Video Reference",
-    c.audio && "Sound",
-    c.transparent && "Transparent",
-    c.vision && "Reads Images",
-    c.maxPixels && `Up to ${Number((c.maxPixels / 1e6).toFixed(1))} MP`,
-    (c.fixedSteps ?? c.defaultSteps) && `${c.fixedSteps ?? c.defaultSteps} Steps`,
-    p.qualities?.map(qualityLabel).join(" · "),
-    p.resolutions?.map(resolutionLabel).join(" · "),
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 const DOTS: Record<string, string> = {
   gray: "bg-muted",
   green: "bg-success",

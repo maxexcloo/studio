@@ -147,7 +147,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
         ? undefined
         : busy || !data || "status" in data
           ? "Loading…"
-          : "No suggestions.";
+          : "No Suggestions";
     const options: MenuItem[] = status
       ? [{ label: status, icon: status === "Loading…" ? <Spinner /> : undefined, disabled: true }]
       : steps.map((s) => ({

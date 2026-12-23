@@ -86,9 +86,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       <Show
         when={made()?.prompt}
         fallback={
-          <p class="py-2 text-muted">
-            {props.reading ? "Reading image metadata…" : "No prompt listed."}
-          </p>
+          <p class="py-2 text-muted">{props.reading ? "Reading image metadata…" : "No Prompt"}</p>
         }
       >
         {(text) => (
