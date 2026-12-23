@@ -217,6 +217,10 @@ function Setting(props: {
     </>
   );
   const value = () => s().value ?? s().default;
+  const modelName = useModelNameOrId();
+  // A model the setting doesn't offer still reads by its name, as another setting may name it.
+  const named = (models: MediaModel[], id: string) =>
+    models.find((m) => m.id === id)?.name ?? modelName(id);
   // A default among the choices reads as its choice does.
   const unset = () => {
     const named = props.choices?.find((c) => c.value === s().default)?.label;
@@ -283,9 +287,9 @@ function Setting(props: {
                         value={typeof s().value === "string" ? (s().value as string) : undefined}
                         unset={
                           typeof s().default === "string" && s().default
-                            ? `Default · ${models().find((m) => m.id === s().default)?.name ?? s().default}`
+                            ? `Default · ${named(models(), s().default as string)}`
                             : s().effective
-                              ? `Default · ${models().find((m) => m.id === s().effective)?.name ?? s().effective}`
+                              ? `Default · ${named(models(), s().effective!)}`
                               : AUTOMATIC.has(s().key)
                                 ? "Automatic"
                                 : "None"
