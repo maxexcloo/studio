@@ -56,10 +56,18 @@ export const openFocus =
     if (!overlay.contains(document.activeElement)) focus(pick(overlay) ?? overlay);
   };
 
-// Whether the last press was a key, so an overlay closed by a tap or click returns no focus.
+// Whether the last press was a key, so an overlay closed by a tap or click returns no focus. The
+// root's `data-keyed` says so to styles: browsers count the focus Kobalte gives a list's rows as
+// keyboard focus even when a pointer opened the list. Escape leaves it be, so a row under the
+// pointer isn't ringed as its list closes.
 let keyed = false;
-addEventListener("keydown", () => (keyed = true), { capture: true, passive: true });
-addEventListener("pointerdown", () => (keyed = false), { capture: true, passive: true });
+const press = (key: boolean) => (e: Event) => {
+  keyed = key;
+  if ((e as KeyboardEvent).key !== "Escape")
+    document.documentElement.toggleAttribute("data-keyed", key);
+};
+addEventListener("keydown", press(true), { capture: true, passive: true });
+addEventListener("pointerdown", press(false), { capture: true, passive: true });
 
 /**
  * Kobalte's focus on closing: back to the trigger after a key, and nowhere after a tap or click,

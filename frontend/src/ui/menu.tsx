@@ -53,9 +53,9 @@ export const newTab = (href: string): MenuItem[] =>
         },
       ];
 
-/** A row in a pop-up list: 36 px, 44 px on touch screens, shaded under the pointer. */
+/** A row in a pop-up list: 36 px, 44 px on touch screens, shaded under the pointer and ringed only when keys move through it. */
 export const LIST_ITEM =
-  "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none hover:bg-default active:bg-default focus-visible:status-focused pointer-coarse:min-h-11";
+  "relative flex min-h-9 w-full items-center justify-start gap-3 rounded-field px-2 py-1.5 outline-none no-highlight cursor-(--cursor-interactive) transition-colors duration-(--duration-fast) ease-(--ease-out) motion-reduce:transition-none hover:bg-default active:bg-default in-data-keyed:focus-visible:status-focused pointer-coarse:min-h-11";
 const row = `${LIST_ITEM} data-disabled:opacity-50`;
 /** A menu's panel and the list inside it, shared with context menus. */
 export const PANEL =
