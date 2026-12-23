@@ -62,12 +62,12 @@ const middle = (text: string) =>
 
 /**
  * A setting's value as read-only text in its row, the whole of it in its tooltip. An inherited one
- * too long for a line (`Default · /models/radiance`) puts what it comes to under `Default`.
+ * (`Default · /models/radiance`) puts what it comes to under `Default`, each line holding one thing.
  */
 export const RowValue = (props: { text: string; title?: string }) => {
   const parts = () => {
     const [lead, ...rest] = props.text.split(" · ");
-    return props.text.length > 24 && rest.length && (lead === "Default" || lead === "Automatic")
+    return rest.length && (lead === "Default" || lead === "Automatic")
       ? [lead, rest.join(" · ")]
       : [props.text];
   };

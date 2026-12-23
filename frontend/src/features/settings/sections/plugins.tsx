@@ -28,7 +28,7 @@ const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
 };
-/** The model settings Studio fills by itself while unset; the rest do nothing unset. */
+/** The model settings Studio fills while unset with whichever text model is ready; the rest do nothing unset. */
 const AUTOMATIC = new Set(["assistant.model", "assistant.away-model"]);
 /** Group titles that say more than a block's key. */
 const BLOCKS: Record<string, string> = { background: "Schedule" };
@@ -291,7 +291,7 @@ function Setting(props: {
                             : s().effective
                               ? `Default · ${named(models(), s().effective!)}`
                               : AUTOMATIC.has(s().key)
-                                ? "Automatic"
+                                ? "Default · Any Ready Text Model"
                                 : "None"
                         }
                         disabled={locked()}

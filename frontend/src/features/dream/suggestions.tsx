@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { Check, ListX, Pencil, Sparkles, X } from "lucide";
+import { Check, Pencil, Sparkles, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
@@ -68,9 +68,10 @@ export function Suggestions() {
         }
         tools={
           <Show when={proposals.data.length && !only()}>
+            // A bulk action on the list, in words as Delete All and Withdraw Failed are.
             <Button
-              variant="ghost"
-              label="Clear Suggestions"
+              variant="secondary"
+              size="sm"
               onClick={() =>
                 askText({
                   title: "Clear Suggestions",
@@ -82,7 +83,7 @@ export function Suggestions() {
                 })
               }
             >
-              <Icon of={ListX} />
+              Clear Suggestions
             </Button>
           </Show>
         }
