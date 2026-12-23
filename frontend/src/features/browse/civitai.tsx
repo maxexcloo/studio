@@ -1,4 +1,3 @@
-import { ArrowLeft } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -24,13 +23,12 @@ import {
 } from "../../queries/browse";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
+import { BackButton } from "./back-button";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
@@ -471,11 +469,7 @@ export default function Civitai() {
       search={<SearchField onLink={(link) => void openLink(link)} />}
       strip={
         <>
-          <Show when={trail().length}>
-            <Button variant="ghost" label="Back" class="shrink-0" onClick={back}>
-              <Icon of={ArrowLeft} />
-            </Button>
-          </Show>
+          <BackButton steps={trail().length} onBack={back} />
           {/* A phone has no room for five tabs beside what narrows them, so there they are one picker. */}
           <Show
             when={desktop()}

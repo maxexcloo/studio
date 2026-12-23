@@ -69,6 +69,22 @@ test("Civitai's picker has one Models view; My Models' old address opens it narr
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
 
+test("Back keeps its place before Civitai's views, so they never move as it comes into use", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  const back = browser(page).getByRole("button", { name: "Back", exact: true });
+  await expect(back).toBeDisabled();
+  const views = isPhone(page)
+    ? browser(page).getByRole("button", { name: "Show", exact: true })
+    : browser(page).getByRole("radiogroup").first();
+  const before = (await views.boundingBox())!.x;
+  await showTab(page, "Images");
+  await expect(back).toBeEnabled();
+  expect((await views.boundingBox())!.x).toBe(before);
+});
+
 test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {
   test.skip(isPhone(page), "Desktop's history");
   await civitaiPictures(page);
