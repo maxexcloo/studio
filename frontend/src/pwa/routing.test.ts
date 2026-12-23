@@ -37,6 +37,7 @@ test("a chunk a newer deploy removed is told from other failures, in each engine
     "error loading dynamically imported module: https://studio.example/assets/a.js",
   ])
     expect(chunkFailed(new TypeError(message))).toBe(true);
+  expect(chunkFailed(new Error("Unable to preload CSS for /assets/a.css"))).toBe(true);
   expect(chunkFailed(new TypeError("Failed to fetch"))).toBe(false);
   expect(chunkFailed(new Error("Importing a module script failed."))).toBe(false);
 });
