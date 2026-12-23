@@ -69,10 +69,10 @@ func (f *fakeCivitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls[procedure]++
 	var body struct {
 		JSON struct {
-			ID, CollectionID, ModelID, ImageID, ItemID int64
-			Name, Type, Read, Cursor                   string
-			ModelIDs, ImageIDs, ItemIDs                []int64
-			Collections                                []struct{ CollectionID int64 }
+			ID, CollectionID, ModelID, ImageID, ItemID, EntityID int64
+			Name, Type, Read, Cursor, EntityType                 string
+			ModelIDs, ImageIDs, ItemIDs                          []int64
+			Collections                                          []struct{ CollectionID int64 }
 		}
 	}
 	raw := []byte(r.URL.Query().Get("input"))
@@ -154,6 +154,32 @@ func (f *fakeCivitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			delete(f.collections[in.CollectionID].items, id)
 		}
 		answer(map[string]any{})
+	case "commentv3.getSection":
+		// An image's two threads over two pages; a model has none, and anything else isn't there.
+		switch {
+		case in.EntityType == "model":
+			answer(map[string]any{"comments": []any{}, "rootIds": []int64{}, "children": map[string]any{}, "nextCursor": nil})
+		case in.EntityType != "image" || in.EntityID != 10:
+			refuse(404)
+		case in.Cursor == "":
+			answer(map[string]any{
+				"comments": []map[string]any{
+					{"id": 1, "content": "<p>Lovely <strong>ink</strong></p>", "createdAt": "2026-11-02T00:00:00.000Z", "reactionCount": 3, "user": map[string]any{"username": "robin"}},
+					{"id": 2, "content": "<p>Thanks</p>", "createdAt": "2026-11-02T01:00:00.000Z", "user": map[string]any{"username": "painter"}},
+					{"id": 3, "deleted": true, "content": "", "createdAt": "2026-11-02T02:00:00.000Z", "user": nil},
+				},
+				"rootIds":    []int64{1, 3},
+				"children":   map[string]any{"1": map[string]any{"ids": []int64{2}, "nextCursor": nil}},
+				"nextCursor": "next",
+			})
+		default:
+			answer(map[string]any{
+				"comments":   []map[string]any{{"id": 4, "content": "<p>Older</p>", "createdAt": "2026-11-01T00:00:00.000Z", "user": map[string]any{"username": "wren"}}},
+				"rootIds":    []int64{4},
+				"children":   map[string]any{},
+				"nextCursor": nil,
+			})
+		}
 	default:
 		w.WriteHeader(404)
 	}

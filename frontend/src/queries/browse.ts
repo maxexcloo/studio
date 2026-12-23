@@ -183,6 +183,9 @@ export const useCivitaiMedia = (query: () => CivitaiMediaQuery, enabled = () => 
   useObservedPages(() => ({ ...civitaiQueries.media(query()), enabled: enabled() }));
 export const useCivitaiModels = (query: () => CivitaiModelQuery, enabled = () => true) =>
   useObservedPages(() => ({ ...civitaiQueries.models(query()), enabled: enabled() }));
+/** A model's, image's or video's comments on Civitai. */
+export const useCivitaiComments = (kind: "model" | "media", id: () => number) =>
+  useObservedPages(() => civitaiQueries.comments(kind, id()));
 /** The metadata in an image's own file, read only when its listing names no prompt. */
 export const useCivitaiMetadata = (id: () => number) =>
   useQuery(() => civitaiQueries.metadata(id()));

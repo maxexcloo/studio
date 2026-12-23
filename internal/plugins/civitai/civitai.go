@@ -30,7 +30,9 @@ func (Plugin) Description() string { return "Browses Civitai and imports its mod
 
 type service struct {
 	plugin.Services
-	client   *remote.Client
+	client *remote.Client
+	// key is Studio's own Civitai key, empty when it has none.
+	key      string
 	cache    *answers
 	checking atomic.Bool
 	// syncing holds the accounts whose lists are syncing with Civitai now.
@@ -160,7 +162,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if err != nil {
 		return plugin.Contribution{}, fmt.Errorf("url: %w", err)
 	}
-	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
+	s := &service{Services: deps, client: client, key: key, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
 	tasks := []func(context.Context){s.syncHourly}
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
@@ -178,6 +180,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/thumb", Handler: s.thumb},
 			{Method: "GET", Path: "/enums", Handler: s.enums},
 			{Method: "GET", Path: "/resources", Handler: s.resources},
+			{Method: "GET", Path: "/comments", Handler: s.comments},
 			{Method: "POST", Path: "/model-versions/{id}/install", Handler: s.install},
 			{Method: "POST", Path: "/updates/check", Handler: s.checkNow},
 			{Method: "GET", Path: "/bookmarks", Handler: s.bookmarks},

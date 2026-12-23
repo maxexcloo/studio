@@ -740,6 +740,14 @@ export interface StudioRoutes {
     response: { "items": Array<CivitaiBookmark> | null; "lists": Array<CivitaiBookmarkList> | null; };
     transport: "json";
   };
+  "GET /api/plugins/civitai/comments": {
+    params: Record<string, never>;
+    query: { "cursor"?: string; "id"?: string; "kind"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: CivitaiCommentPage;
+    transport: "json";
+  };
   "GET /api/plugins/civitai/enums": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2821,6 +2829,10 @@ export type CivitaiBookmark = { "id": number; "kind": string; "lists": Array<num
 export type CivitaiBookmarkEditInput = { "id": number; "kind": string; "lists"?: Array<number> | null | null; "note"?: string | null; };
 
 export type CivitaiBookmarkList = { "id": number; "name": string; };
+
+export type CivitaiComment = { "author": string; "body": string; "created": number; "depth": number; "likes"?: number; };
+
+export type CivitaiCommentPage = { "cursor"?: string; "items": Array<CivitaiComment> | null; };
 
 export type CivitaiCreator = { "image"?: string; "username": string; };
 

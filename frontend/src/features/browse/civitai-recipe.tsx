@@ -14,6 +14,7 @@ import { Icon } from "../../ui/icon";
 import { Facts } from "../../ui/row";
 import { TagList } from "../../ui/tag-list";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
+import { Comments } from "./civitai-comments";
 import { InstallButton, InstallMissing } from "./civitai-install";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
@@ -195,6 +196,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           <ListPicker refs={[ref()]} />
         </DetailSection>
       </Show>
+      <Comments kind="media" id={props.item.id} />
     </div>
   );
 }
