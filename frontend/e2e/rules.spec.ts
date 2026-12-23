@@ -74,7 +74,8 @@ test("Everyday screens show models by name, never by ID @shared", async ({ page,
 test("No menu holds a single action @shared", async ({ page, seeded }) => {
   for (const route of ["/images", `/images/${seeded.media[0]}`, "/chat", "/dream", "/iterate"]) {
     await shown(page, route);
-    const triggers = page.locator("[aria-haspopup=menu]:visible");
+    // What an open viewer covers is inert.
+    const triggers = page.locator("[aria-haspopup=menu]:visible:not(:disabled):not([inert] *)");
     const names = new Set<string>();
     for (let i = 0; i < (await triggers.count()); i++) {
       const trigger = triggers.nth(i);
