@@ -18,6 +18,7 @@ import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { NameOrId } from "../../ui/stored-id";
+import { TagList } from "../../ui/tag-list";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, type Kind } from "../gallery/state";
 import { outputRows, plainModelName, referencesOf, settingRows, timingRows } from "./facts";
@@ -181,14 +182,18 @@ function Body(props: { item: StoreMedia }) {
           </Show>
         </Show>
         <Show when={props.item.tags?.length}>
-          <div class="mt-2 flex flex-wrap gap-1.5 pointer-coarse:gap-y-3">
-            <For each={props.item.tags}>
+          <div class="mt-2">
+            <TagList
+              items={props.item.tags!}
+              of={props.item.id}
+              class="gap-1.5 pointer-coarse:gap-y-3"
+            >
               {(t) => (
                 <Chip size="sm" onClick={() => searchTag(t)}>
                   {t}
                 </Chip>
               )}
-            </For>
+            </TagList>
           </div>
         </Show>
       </section>

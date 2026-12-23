@@ -1,8 +1,9 @@
-import { For, Show, createEffect, createSignal, untrack } from "solid-js";
+import { Show, createEffect, createSignal, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
 import { Chip } from "../../ui/chips";
 import { Group } from "../../ui/group";
+import { TagList } from "../../ui/tag-list";
 import { TextArea } from "../../ui/text-field";
 import { AddRefs } from "./add-refs";
 import { KIND, sameRef, TRAITS, useRefName } from "./names";
@@ -15,19 +16,14 @@ function RefChips(props: { refs: TasteRef[]; onRemove: (ref: TasteRef) => void }
   const refName = useRefName();
   return (
     <Show when={props.refs.length}>
-      <div class="flex flex-wrap items-center gap-2">
-        <For each={props.refs}>
-          {(r) => (
-            <Chip
-              removeLabel={`Remove ${refName(r.kind, r.id)}`}
-              onRemove={() => props.onRemove(r)}
-            >
-              <span class="text-muted">{KIND[r.kind]}</span>
-              {refName(r.kind, r.id)}
-            </Chip>
-          )}
-        </For>
-      </div>
+      <TagList items={props.refs}>
+        {(r) => (
+          <Chip removeLabel={`Remove ${refName(r.kind, r.id)}`} onRemove={() => props.onRemove(r)}>
+            <span class="text-muted">{KIND[r.kind]}</span>
+            {refName(r.kind, r.id)}
+          </Chip>
+        )}
+      </TagList>
     </Show>
   );
 }

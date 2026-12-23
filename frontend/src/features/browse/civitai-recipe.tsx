@@ -12,6 +12,7 @@ import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Facts } from "../../ui/row";
+import { TagList } from "../../ui/tag-list";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, InstallMissing } from "./civitai-install";
 import { ListPicker, useSaved } from "./civitai-lists";
@@ -100,13 +101,9 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     <div class="flex flex-col pb-4 text-sm">
       <Show when={props.item.tags?.length}>
         <DetailSection title="Tags">
-          <div class="flex flex-wrap gap-2">
-            <For each={props.item.tags?.toSorted(byName)} keyed={(t) => t.id}>
-              {(t) => (
-                <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t() } })}>{t().name}</Chip>
-              )}
-            </For>
-          </div>
+          <TagList items={props.item.tags!.toSorted(byName)}>
+            {(t) => <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>{t.name}</Chip>}
+          </TagList>
         </DetailSection>
       </Show>
       <DetailSection title="Creator">
