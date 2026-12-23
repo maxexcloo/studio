@@ -197,7 +197,8 @@ test("A reload inside Civitai keeps its one entry, and Forward onto a closed dia
   await open(page, "/videos");
   await openSource(page, "Civitai");
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-  const detail = page.getByRole("dialog", { name: "Ink Wash", exact: true });
+  // A model opens in the viewer.
+  const detail = page.getByRole("dialog", { name: "Viewer", exact: true });
   await expect(detail).toBeVisible();
   await page.goBack();
   await expect(detail).toBeHidden();
