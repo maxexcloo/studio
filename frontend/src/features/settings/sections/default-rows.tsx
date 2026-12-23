@@ -2,9 +2,9 @@ import { Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT, type StoreWorkOverrides } from "../../../api/types.gen";
 import { firstReady } from "../../../data/models";
-import { useTextModel } from "../../../queries/chat";
+import { useAutomaticTextModel, useTextModel } from "../../../queries/chat";
 import { type MediaModel, useMediaModels, useModelName } from "../../../queries/models";
-import { hasPlugin, useMe, usePreferences, useStudioDefaults } from "../../../queries/settings";
+import { hasPlugin, useMe, useStudioDefaults } from "../../../queries/settings";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
@@ -120,7 +120,7 @@ function ModelRow(
 function TextModelRow(props: ModelProps) {
   const chat = useChatModelLists();
   const text = useTextModel();
-  const preferences = usePreferences();
+  const automatic = useAutomaticTextModel();
   return (
     <ModelRow
       {...props}
@@ -128,8 +128,7 @@ function TextModelRow(props: ModelProps) {
       label="Text Model"
       hint="New chats and prompt writing start on this model."
       models={[...chat.local(), ...chat.cloud()]}
-      // The text model in use is this account's, so it names Studio's only while the account has none.
-      automatic={props.account || !preferences.data?.textModel ? text.data : undefined}
+      automatic={props.account ? text.data : automatic.data}
     />
   );
 }

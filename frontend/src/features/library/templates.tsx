@@ -51,11 +51,11 @@ const [sorting, setSorting] = persisted("library-templates-sort", {
   by: "name" as Sort,
   descending: false,
 });
-const [filter, setFilter] = persisted("library-templates-filter", { modifier: "", uncensored: "" });
 
 /** Templates: the instructions behind Animate, Edit, Recreate and Improve Prompt, the built-ins among them. */
 export function Templates() {
   const [q, setQ] = kept("templates:q", "");
+  const [filter, setFilter] = kept("templates:filter", { modifier: "", uncensored: "" });
   const [menuOf, setMenuOf] = kept("templates:menu", "");
   const [status, setStatus] = kept("templates:status", "");
   // A switch shows its new value at once; it lapses when the saved version arrives or the save fails.
@@ -70,9 +70,9 @@ export function Templates() {
     return f && f.version === e.version ? f.on : dataOf(e).enabled !== false;
   };
   const anyModifier = () => (items.data ?? []).some((e) => dataOf(e).modifier);
-  const modifier = () => (anyModifier() ? filter.modifier : "");
+  const modifier = () => (anyModifier() ? filter().modifier : "");
   const anyUncensored = () => (items.data ?? []).some((e) => e.uncensored);
-  const uncensored = () => (anyUncensored() ? filter.uncensored : "");
+  const uncensored = () => (anyUncensored() ? filter().uncensored : "");
   // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
     sign * (by === "updated" ? (b.savedAt ?? 0) - (a.savedAt ?? 0) : byName(a, b)) || byName(a, b);
@@ -132,7 +132,7 @@ export function Templates() {
             title: "Content",
             value: uncensored(),
             options: [{ value: "yes", label: "Uncensored" }],
-            onChange: (uncensored: string) => setFilter({ uncensored }),
+            onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
           },
         ]
       : []),
@@ -142,7 +142,7 @@ export function Templates() {
             title: "Modifier",
             value: modifier(),
             options: [{ value: "yes", label: "Modifiers" }],
-            onChange: (modifier: string) => setFilter({ modifier }),
+            onChange: (modifier: string) => setFilter((f) => ({ ...f, modifier })),
           },
         ]
       : []),

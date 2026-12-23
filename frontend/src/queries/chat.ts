@@ -46,7 +46,12 @@ export const useChat = (id: () => string) =>
 const useModelsAnswer = () => {
   const me = useMe();
   return () =>
-    gated(chatQueries.models(), hasPlugin(me, "chat"), { data: null, default: "", vision: false });
+    gated(chatQueries.models(), hasPlugin(me, "chat"), {
+      automatic: "",
+      data: null,
+      default: "",
+      vision: false,
+    });
 };
 /** Radiance's chat models by name, then the Cloud plugin's. */
 export const useChatModels = () => {
@@ -88,6 +93,11 @@ export function useChatFamily() {
 export const useTextModel = () => {
   const models = useModelsAnswer();
   return useQuery(() => ({ ...models(), select: (r) => r.default }));
+};
+/** That model with no text model chosen at all, which Admin › Models names beside Automatic. */
+export const useAutomaticTextModel = () => {
+  const models = useModelsAnswer();
+  return useQuery(() => ({ ...models(), select: (r) => r.automatic }));
 };
 /** Whether the assistant has a model that reads images, which Inspect Image needs. */
 export const useReadsImages = () => {

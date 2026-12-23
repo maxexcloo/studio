@@ -30,4 +30,11 @@ func PickModel(ctx context.Context, s plugin.Services, a store.Account, kind, ti
 	return services{s}.pickModel(ctx, a, kind, tier)
 }
 
+// UnsetModel is the model of a kind PickModel comes to with no default chosen, which Settings names
+// beside Automatic.
+func UnsetModel(ctx context.Context, s plugin.Services, a store.Account, kind string) (string, error) {
+	model, _, err := services{s}.pickFrom(ctx, a, kind, "", "")
+	return model, err
+}
+
 func invalid(reason string) error { return fmt.Errorf("%w: %s", plugin.ErrToolArguments, reason) }

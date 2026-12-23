@@ -1007,6 +1007,11 @@ func (s services) pickModel(ctx context.Context, a store.Account, kind, tier str
 		}
 		chosen = defaults[kind]
 	}
+	return s.pickFrom(ctx, a, kind, tier, chosen)
+}
+
+// pickFrom is pickModel with the kind's default given: chosen, or none.
+func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, chosen string) (string, bool, error) {
 	edit := kind == "edit"
 	if edit {
 		kind = "image"
