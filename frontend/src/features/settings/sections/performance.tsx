@@ -70,12 +70,13 @@ export default function Performance() {
       </PageControls>
       <Group
         title="Averages"
-        hint={`Generation times include any wait at Radiance${
+        hint={`Times include any wait at Radiance${
           hasPlugin(me, "cloud") ? " or the cloud" : ""
-        }. Samples are kept for 30 days.`}
+        }. Slow is the time 95% of runs finish within.`}
         empty={!performance.data?.models?.length && "No runs in this period."}
       >
         <StatTable
+          sorted="Name"
           rows={sortedBy(performance.data?.models, (m) => m.modelName).map((m) => ({
             key: `${m.kind} ${m.model}`,
             name: m.modelName,
@@ -87,6 +88,7 @@ export default function Performance() {
       <Show when={fleet().length}>
         <Group title="Radiance Now" hint="Each model's last load, park and restore.">
           <StatTable
+            sorted="Name"
             rows={sortedBy(fleet(), (f) => f.modelName).map((f) => ({
               key: f.model,
               name: f.modelName,
@@ -106,6 +108,7 @@ export default function Performance() {
             }
           >
             <StatTable
+              sorted="Name"
               rows={sortedBy(gateway().models, (t) => t.modelName ?? "").map((t) => ({
                 key: t.model,
                 name: t.modelName ?? "",
@@ -140,6 +143,7 @@ function Benchmarks() {
             empty={!of(suite).length && `No ${SUITES[suite]} results yet.`}
           >
             <StatTable
+              sorted="Ran"
               rows={of(suite).map((b) => ({
                 key: String(b.id),
                 name: b.modelName,

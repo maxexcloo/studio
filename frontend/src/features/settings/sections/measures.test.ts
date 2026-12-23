@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 
 import { elapsed } from "../../../lib/format.ts";
+import type { Stat } from "../../../ui/stat-table.tsx";
 import { averages, benchmarkResult } from "./measures.ts";
 
 /** The figures with a value, as the table shows them. */
-const read = (stats: readonly (readonly [string, string | undefined])[]) =>
+const read = (stats: readonly Stat[]) =>
   stats.filter(([, value]) => value).map(([label, value]) => `${label} ${value}`);
 
 test("times read in the unit that suits them", () => {
@@ -36,7 +37,7 @@ test("unmeasured values are left out", () => {
         provider: "radiance",
       }),
     ),
-  ).toEqual(["Runs 3", "p50 900 ms", "Decode 41.3 tok/s", "Errors 33.3%"]);
+  ).toEqual(["Runs 3", "Median 0.90", "Decode 41.3", "Failed 33.3"]);
 });
 
 test("quality tasks read best first", () => {
@@ -53,7 +54,7 @@ test("quality tasks read best first", () => {
         tasks: { BFCL: 89, GSM8K: 91.88, IFEval: 80.2 },
       }),
     ).slice(0, 3),
-  ).toEqual(["GSM8K 91.9%", "BFCL 89.0%", "IFEval 80.2%"]);
+  ).toEqual(["GSM8K 91.9", "BFCL 89.0", "IFEval 80.2"]);
 });
 
 test("media results read in seconds and memory, scored out of 10", () => {
@@ -69,11 +70,11 @@ test("media results read in seconds and memory, scored out of 10", () => {
     tasks: { Anatomy: 8.3, Realism: 7.3 },
   };
   expect(read(benchmarkResult(result)).slice(0, 7)).toEqual([
-    "Score 8.3/10",
-    "Warm 3.9 s",
-    "Load 3.9 s",
-    "VRAM 19.2 GiB",
-    "Host 2.6 GiB",
+    "Score 8.3",
+    "Warm 3.9",
+    "Load 3.9",
+    "VRAM 19.2",
+    "Host 2.6",
     "Anatomy 8.3",
     "Realism 7.3",
   ]);
