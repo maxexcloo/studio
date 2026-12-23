@@ -10,14 +10,15 @@ import (
 func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	item := store.Media{Kind: "image", SetTitle: "Harbour Nights", Caption: "An older man in a yellow oilskin coat stands on dark rocks below a white lighthouse at dusk, holding a lantern.", Prompt: "lighthouse keeper at dusk"}
 	brief := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 8, Theme: "Reveal.", Context: "Keep the coastal mood.", Taste: []string{"Likes: moody coastal realism"}, Opening: &item,
-		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2}}
+		Plan: &Plan{Energy: "atmospheric: expressive moment", Shots: 2, Story: Stories[1], Camera: Cameras[4], Lens: Lenses[6], Tone: Tones[2], Speech: Speeches[3]}}
 	h3 := brief.Instruction()
 	for _, want := range []string{"caption, tags and source prompt", "Tell a vivid, watchable story", "at most 2 shots",
 		"where the opening image supports it", "atmospheric: expressive moment", "satisfying closing moment",
 		"Additional context and direction", "Keep the coastal mood.", "The person's taste, as data", "Likes: moody coastal realism",
 		"integrated_multimodal_description:", `"[Shot 2] At 00:03.000, the camera cuts to`, "<d>[English] Tide's turning.</d>",
 		"about 16 spoken words", "non_diegetic_music:", "about 250 words", "whip pan", "rack focus", "never a photograph", "<Picture 1>",
-		"Write no speech unless two or more people", "NEVER make a lone person talk to themselves", "non_diegetic_music: N/A, unless", "Australian"} {
+		"Shape this clip as a reveal:", "Play it as suspense:", "lead camera move is a crane up", "through an anamorphic lens",
+		"This clip has speech, used as a muttered aside", "NEVER invent an off-screen voice", "non_diegetic_music: N/A, unless", "Australian"} {
 		if !strings.Contains(h3, want) {
 			t.Errorf("H3 instruction lacks %q:\n%s", want, h3)
 		}
@@ -33,8 +34,13 @@ func TestInstructionFollowsTheModelAndTheFrames(t *testing.T) {
 	if strings.Contains(h3, "For the target video") {
 		t.Errorf("H3 instruction writes its first-frame line:\n%s", h3)
 	}
+	brief.Plan = &Plan{Shots: 1}
+	if quiet := brief.Instruction(); !strings.Contains(quiet, "This clip has no dialogue unless") || !strings.Contains(quiet, "Prefer an engaging, motivated camera move") {
+		t.Errorf("a plan without a line or a move should carry the clip on sound and leave the camera to the scene:\n%s", quiet)
+	}
 	brief.Plan = nil
-	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, its action") || strings.Contains(themed, "[Shot 2]") {
+	if themed := brief.Instruction(); !strings.Contains(themed, "one continuous take, its action") || strings.Contains(themed, "[Shot 2]") ||
+		!strings.Contains(themed, "Write no speech unless two or more people") || !strings.Contains(themed, "NEVER make a lone person talk to themselves") {
 		t.Errorf("a themed clip opening on a picture without asking for a cut should stay one take:\n%s", themed)
 	}
 	brief.Theme = "Cut once to his face."
@@ -133,5 +139,20 @@ func TestCheckKeepsAnH3ClipOnItsPicture(t *testing.T) {
 	bridge := Brief{Family: H3Family, Seconds: 8, Opening: image, Closing: image}
 	if got := bridge.Instruction(); !strings.Contains(got, "end it on the composition <Picture 2> shows") {
 		t.Errorf("an H3 bridge should name its closing picture:\n%s", got)
+	}
+}
+
+// A long clip is a scene of several beats, with more shots and words than a moment holds.
+func TestLongClipsAreScenes(t *testing.T) {
+	long := Brief{Model: "MiniMax H3", Family: H3Family, Audio: true, Seconds: 30, Scene: "A woman in a red coat runs for a train.", Plan: &Plan{Shots: 6}}
+	got := long.Instruction()
+	for _, want := range []string{"This is a long clip", "4 to 6 beats", "at most 6 shots", "about 570 words", "about 60 spoken words"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a long clip's instruction lacks %q:\n%s", want, got)
+		}
+	}
+	long.Seconds = 8
+	if short := long.Instruction(); strings.Contains(short, "This is a long clip") || !strings.Contains(short, "at most 3 shots") {
+		t.Errorf("an eight-second clip is a moment:\n%s", short)
 	}
 }
