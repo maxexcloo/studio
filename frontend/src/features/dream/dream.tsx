@@ -1,15 +1,14 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, Settings2, Sparkles, ArchiveRestore, Undo2 } from "lucide";
+import { Settings2, Sparkles, ArchiveRestore, Undo2 } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
 import { recordVisit } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { page, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
@@ -27,11 +26,7 @@ function DreamMenu() {
       <Menu
         label="Dream"
         header={<DreamStatus />}
-        trigger={(p) => (
-          <Button {...p} variant="ghost" label="More">
-            <Icon of={Ellipsis} />
-          </Button>
-        )}
+        trigger={(p) => <MoreButton {...p} />}
         items={[
           {
             label: "Discards",

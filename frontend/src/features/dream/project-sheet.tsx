@@ -22,7 +22,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Preview } from "../../ui/group";
+import { Group, Preview } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -128,7 +128,7 @@ function Body(props: { project: DreamProject }) {
   return (
     <div class="space-y-5">
       <Stats stats={projectStats(p(), true)} />
-      <section class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+      <Group>
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
         <SwitchRow
           label="Higher Priority"
@@ -143,7 +143,7 @@ function Body(props: { project: DreamProject }) {
             onChange={(on) => set({ localTaste: !on })}
           />
         </Show>
-      </section>
+      </Group>
       <Show when={chats().length}>
         <section class="space-y-1">
           <h3 class="text-xs text-muted">Chats</h3>

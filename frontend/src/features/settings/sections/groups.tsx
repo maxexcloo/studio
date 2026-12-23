@@ -166,7 +166,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             })
           }
         />
-        <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
+        <Group>
           <For each={sortedBy(offered(), (f) => f.label)}>
             {(f) => (
               <SwitchRow
@@ -181,8 +181,8 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
               />
             )}
           </For>
-        </div>
-        <div class="rounded-lg bg-(--card-surface) px-4">
+        </Group>
+        <Group>
           <SwitchRow
             label="All Local Models"
             hint="Off, the group uses only the models picked below."
@@ -207,7 +207,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
               }
             />
           </Reveal>
-        </div>
+        </Group>
       </form>
     </Modal>
   );

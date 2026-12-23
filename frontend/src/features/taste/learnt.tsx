@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Ban, Check, Ellipsis } from "lucide";
+import { Ban, Check } from "lucide";
 import { createMemo, Show } from "solid-js";
 
 import type { DreamLikeRate, TasteRef, TasteTrait } from "../../api/types.gen";
@@ -7,11 +7,10 @@ import { likeRateMinimum } from "../../data/plugins/dream/queries";
 import { sortedBy } from "../../lib/sort";
 import { useLikeRates } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { ThumbStrip } from "../viewer/thumb-strip";
 import { KIND, useRefName } from "./names";
@@ -27,11 +26,7 @@ function RefMenu(props: { kind: string; id: string; label: string; onAdd: Add })
   return (
     <Menu
       label={`${label()} Actions`}
-      trigger={(p) => (
-        <Button {...p} variant="ghost" label={`More for ${label()}`}>
-          <Icon of={Ellipsis} />
-        </Button>
-      )}
+      trigger={(p) => <MoreButton {...p} for={label()} />}
       items={[
         {
           label: "Add to Likes",

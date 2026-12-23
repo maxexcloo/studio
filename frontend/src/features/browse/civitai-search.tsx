@@ -1,9 +1,7 @@
-import { Search } from "lucide";
 import { createEffect, createSignal, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
-import { Icon } from "../../ui/icon";
-import { TextField } from "../../ui/text-field";
+import { SearchField as Field } from "../../ui/text-field";
 import { civitaiLink, type CivitaiLink } from "./civitai-link";
 import { isMedia, setView, TABS, view } from "./civitai-options";
 
@@ -45,9 +43,8 @@ export function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
       }}
       class="relative min-w-0 flex-1 md:max-w-xl"
     >
-      <TextField
+      <Field
         label="Search Civitai"
-        hideLabel
         placeholder={`Search ${TABS.find((t) => t.value === view.tab)!.label}`}
         token={within()}
         value={text()}
@@ -56,9 +53,6 @@ export function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
           clearTimeout(timer);
           timer = window.setTimeout(() => apply(value), 400);
         }}
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        enterkeyhint="search"
         onClear={() => {
           setText("");
           apply("");

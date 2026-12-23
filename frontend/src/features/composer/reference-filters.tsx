@@ -2,7 +2,6 @@ import { Upload } from "lucide";
 import { Show } from "solid-js";
 
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { SortMenu } from "../../ui/sort-menu";
@@ -134,12 +133,10 @@ export function PickerBar(props: {
             <Button
               variant="ghost"
               label="Upload"
-              disabled={props.uploading}
+              pending={props.uploading}
               onClick={() => input.click()}
             >
-              <Show when={props.uploading} fallback={<Icon of={Upload} />}>
-                <Spinner />
-              </Show>
+              <Icon of={Upload} />
             </Button>
           </Show>
         }

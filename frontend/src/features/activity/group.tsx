@@ -1,4 +1,4 @@
-import { Ellipsis, Pause, Play, RotateCw, Square, X } from "lucide";
+import { Pause, Play, RotateCw, Square, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import {
@@ -9,11 +9,10 @@ import {
   usePauseGroup,
 } from "../../queries/jobs";
 import { useModelName } from "../../queries/models";
-import { Button } from "../../ui/button";
 import { confirmAction } from "../../ui/dialogs";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
 import { runTitle, type Entry } from "./model";
@@ -76,11 +75,7 @@ export function RunGroup(props: {
             <Show when={!props.entry.dream}>
               <Menu
                 label="More"
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" size="sm" label="More">
-                    <Icon of={Ellipsis} />
-                  </Button>
-                )}
+                trigger={(p) => <MoreButton {...p} size="sm" />}
                 items={[
                   {
                     label: held() ? "Resume Run" : "Pause Run",

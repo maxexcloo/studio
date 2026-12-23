@@ -6,7 +6,6 @@ import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import { importCivitaiMedia } from "../../queries/browse";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
@@ -55,8 +54,8 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
       onDone={done}
     >
       <Show when={fresh().length}>
-        <Button variant="ghost" label="Import" disabled={busy()} onClick={() => void run()}>
-          {busy() ? <Spinner /> : <Icon of={Download} />}
+        <Button variant="ghost" label="Import" pending={busy()} onClick={() => void run()}>
+          <Icon of={Download} />
         </Button>
       </Show>
       <Menu

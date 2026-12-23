@@ -1,6 +1,5 @@
 import {
   Copy,
-  Ellipsis,
   ExternalLink,
   House,
   ListPlus,
@@ -19,7 +18,7 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
@@ -375,15 +374,7 @@ export function Strip(props: {
           <Show when={desktop()}>
             <PlaceActions reddit={props.reddit} />
           </Show>
-          <Menu
-            label="More"
-            items={more()}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label="More">
-                <Icon of={Ellipsis} />
-              </Button>
-            )}
-          />
+          <Menu label="More" items={more()} trigger={(p) => <MoreButton {...p} />} />
         </div>
       </Show>
       <Confirm

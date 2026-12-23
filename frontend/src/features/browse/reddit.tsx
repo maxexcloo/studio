@@ -13,7 +13,7 @@ import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/
 import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
-import { Empty, Spinner } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu } from "../../ui/menu";
@@ -270,10 +270,10 @@ export default function Reddit() {
             <Button
               variant="ghost"
               label="Import"
-              disabled={importing()}
+              pending={importing()}
               onClick={() => void importSelected()}
             >
-              {importing() ? <Spinner /> : <Icon of={Download} />}
+              <Icon of={Download} />
             </Button>
           </Show>
           <Menu

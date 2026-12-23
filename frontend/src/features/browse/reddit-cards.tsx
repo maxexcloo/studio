@@ -3,7 +3,6 @@ import {
   Bookmark,
   Check,
   Download,
-  Ellipsis,
   EyeOff,
   Images,
   Link as LinkIcon,
@@ -19,9 +18,8 @@ import { desktop } from "../../lib/viewport";
 import { useRedditMetadata } from "../../queries/browse";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { PILL } from "../gallery/clip";
@@ -382,12 +380,11 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
             <Button
               variant="ghost"
               label={allImported(props.post) ? "Imported" : "Import"}
-              disabled={busy() || allImported(props.post)}
+              disabled={allImported(props.post)}
+              pending={busy()}
               onClick={() => void take()}
             >
-              <Show when={!busy()} fallback={<Spinner />}>
-                <Icon of={allImported(props.post) ? Check : Download} />
-              </Show>
+              <Icon of={allImported(props.post) ? Check : Download} />
             </Button>
           </Show>
           <Show when={props.post.metadata?.prompt}>
@@ -414,11 +411,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
           <Menu
             label="Post"
             items={props.reddit.menu(props.post, at())}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label="More">
-                <Icon of={Ellipsis} />
-              </Button>
-            )}
+            trigger={(p) => <MoreButton {...p} />}
           />
         </Show>
       </div>

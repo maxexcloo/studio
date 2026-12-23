@@ -1,5 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import { Ellipsis, ExternalLink, Lightbulb, Pencil, Plus, Trash2 } from "lucide";
+import { ExternalLink, Lightbulb, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -21,7 +21,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
@@ -180,11 +180,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         </div>
         <Menu
           label={`${p().name} Actions`}
-          trigger={(t) => (
-            <Button {...t} variant="ghost" label={`More for ${p().name}`}>
-              <Icon of={Ellipsis} />
-            </Button>
-          )}
+          trigger={(t) => <MoreButton {...t} for={p().name} />}
           items={[
             {
               label: "Higher Priority",

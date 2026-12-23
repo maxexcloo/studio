@@ -1,13 +1,13 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import type { JSX } from "@solidjs/web";
-import { Check, ChevronLeft, ChevronRight, ExternalLink } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Check, ChevronLeft, ChevronRight, Ellipsis, ExternalLink } from "lucide";
+import { createMemo, createSignal, For, omit, Show } from "solid-js";
 
 import { useBack } from "../lib/back";
 import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
-import { Button } from "./button";
+import { Button, type ButtonProps } from "./button";
 import { Icon } from "./icon";
 import { closeFocus, focus, useOverlay } from "./overlay";
 
@@ -405,6 +405,16 @@ export const ItemButtons = (props: { items: MenuItem[] }) => (
     }}
   </For>
 );
+
+/** The ⋯ button that opens a menu: `More`, or `More for X` on a row among others. */
+export function MoreButton(props: ButtonProps & { for?: string }) {
+  const rest = omit(props, "for");
+  return (
+    <Button variant="ghost" {...rest} label={props.for ? `More for ${props.for}` : "More"}>
+      <Icon of={Ellipsis} />
+    </Button>
+  );
+}
 
 /** The action a menu of one row comes to: a row with its own icon that only runs, not a choice or a place to put something. */
 const loneAction = (items: MenuItem[] | (() => MenuItem[])) => {

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Bookmark, Check, Download, Ellipsis, Heart, Play, ThumbsUp, WandSparkles } from "lucide";
+import { Bookmark, Check, Download, Heart, Play, ThumbsUp, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -9,9 +9,8 @@ import { scaled } from "../../theme/presets";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { PILL } from "../gallery/clip";
@@ -397,14 +396,13 @@ export function FeedCard(
               variant="ghost"
               label={item()!.mediaId ? "Imported" : "Import"}
               disabled={props.busy || !!item()!.mediaId}
+              pending={importing()}
               onClick={() => {
                 setImporting(true);
                 void props.onImport().finally(() => setImporting(false));
               }}
             >
-              <Show when={!importing()} fallback={<Spinner />}>
-                <Icon of={item()!.mediaId ? Check : Download} />
-              </Show>
+              <Icon of={item()!.mediaId ? Check : Download} />
             </Button>
           </Show>
           <Show when={props.onInstall}>
@@ -429,15 +427,7 @@ export function FeedCard(
           >
             <Icon of={Bookmark} class={{ "fill-star text-star": props.saved }} />
           </Button>
-          <Menu
-            label={label()}
-            items={props.menu()}
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label="More">
-                <Icon of={Ellipsis} />
-              </Button>
-            )}
-          />
+          <Menu label={label()} items={props.menu()} trigger={(p) => <MoreButton {...p} />} />
         </Show>
       </div>
       <Show when={props.selected}>

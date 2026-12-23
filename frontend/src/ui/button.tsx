@@ -16,7 +16,7 @@ export type ButtonProps = ComponentProps<typeof KButton> & {
   keys?: string;
   /** Opens a menu: a caret follows the text. */
   menu?: boolean;
-  /** At work on its press: a spinner leads its text and it takes no more presses. */
+  /** At work on its press: a spinner leads its text, or stands in for a lone icon, and it takes no more presses. */
   pending?: boolean;
 };
 
@@ -52,7 +52,7 @@ export function Button(props: ButtonProps) {
       <Show when={props.pending}>
         <Spinner />
       </Show>
-      {props.children}
+      <Show when={!(props.pending && props.label)}>{props.children}</Show>
       <Show when={props.menu}>
         <Icon of={ChevronDown} class="shrink-0 opacity-60" />
       </Show>

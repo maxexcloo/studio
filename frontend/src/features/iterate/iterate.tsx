@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { ArrowLeft, Ellipsis, GitBranch, Pencil, Shuffle } from "lucide";
+import { ArrowLeft, GitBranch, Pencil, Shuffle } from "lucide";
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -18,7 +18,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem, newTab } from "../../ui/menu";
+import { Menu, type MenuItem, newTab, MoreButton } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { NewPill } from "../../ui/new-pill";
 import { DetailHeader } from "../../ui/sidebar";
@@ -348,11 +348,7 @@ export default function Iterate() {
             {(t) => (
               <Menu
                 label="Iterate Actions"
-                trigger={(p) => (
-                  <Button {...p} variant="ghost" label="More" class="-mr-2">
-                    <Icon of={Ellipsis} />
-                  </Button>
-                )}
+                trigger={(p) => <MoreButton {...p} class="-mr-2" />}
                 items={trailMenu(t())}
               />
             )}

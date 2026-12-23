@@ -14,6 +14,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
+import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
@@ -529,9 +530,7 @@ function Inputs(props: { inputs: CallInputs }) {
         </div>
       </Show>
       <Show when={more() > 0}>
-        <Button variant="ghost" size="sm" class="-ml-2" onClick={() => setAll(!all())}>
-          {all() ? "Show Less" : `Show More (${more()})`}
-        </Button>
+        <ShowMore expanded={all()} onToggle={() => setAll(!all())} count={more()} />
       </Show>
       <Show when={props.inputs.loras.length || props.inputs.items.length}>
         <div class="flex flex-wrap items-center gap-1.5">

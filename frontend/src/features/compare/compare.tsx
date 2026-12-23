@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Ellipsis, X } from "lucide";
+import { X } from "lucide";
 import { createMemo, Loading, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -17,7 +17,7 @@ import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen, Screen } from "../../ui/screen";
@@ -182,11 +182,7 @@ function Workspace(props: { id: number; back: () => void }) {
               ? menu(c(), first(), props.back)
               : [...layoutItems(layout(), setLayout), ...group(menu(c(), first(), props.back))]
           }
-          trigger={(p) => (
-            <Button {...p} variant="ghost" label="More">
-              <Icon of={Ellipsis} />
-            </Button>
-          )}
+          trigger={(p) => <MoreButton {...p} />}
         />
         <Button variant="ghost" label="Close" onClick={() => props.back()}>
           <Icon of={X} />

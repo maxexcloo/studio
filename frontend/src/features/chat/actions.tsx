@@ -1,13 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { Ellipsis, GitFork, ImagePlus, Trash2 } from "lucide";
+import { GitFork, ImagePlus, Trash2 } from "lucide";
 
 import type { ChatMessage, ChatStats } from "../../api/types.gen";
 import { elapsed } from "../../lib/format";
 import { sendMessage, useForkChat } from "../../queries/chat";
-import { Button } from "../../ui/button";
 import { CopyButton } from "../../ui/copy-button";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import type { Stat } from "../../ui/stat-table";
 import { setDeletingMessage } from "./current";
 import { useOpenChat } from "./rows";
@@ -85,11 +84,7 @@ export function Actions(props: {
       <Menu
         label="Message Menu"
         placement={props.align === "end" ? "bottom-end" : "bottom-start"}
-        trigger={(t) => (
-          <Button {...t} variant="ghost" size="sm" label="More">
-            <Icon of={Ellipsis} />
-          </Button>
-        )}
+        trigger={(t) => <MoreButton {...t} size="sm" />}
         items={menu}
       />
     </div>
