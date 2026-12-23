@@ -221,7 +221,8 @@ export const heading = (job: StoreJob) =>
 
 /**
  * What a run is: who asked, or for the composer's what it makes, then a comparison, its action and
- * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images").
+ * count, or its count ("Chat · Harbours · 2 Images", "Harbour at Dusk · 2 Images"); a run its maker
+ * titled names that too ("MCP · Gum Trees · 4 Images").
  */
 export function runTitle(e: Entry) {
   const job = e.jobs[0],
@@ -231,7 +232,11 @@ export function runTitle(e: Entry) {
     : action
       ? `${action} ×${e.total}`
       : `${e.total} ${job.kind === "video" ? "Videos" : "Images"}`;
-  return [origin(job) || (!e.varied && job.title && jobTitle(job)), what]
+  return [
+    origin(job),
+    job.setTitle || (!origin(job) && !e.varied && job.title && jobTitle(job)),
+    what,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

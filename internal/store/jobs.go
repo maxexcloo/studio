@@ -28,8 +28,10 @@ type Job struct {
 	// Run names the set the job joins within its origin, such as a chat turn; admission finds or
 	// makes it.
 	Run string `json:"-"`
-	// SetTitle names the set the job joins while it has no title of its own.
-	SetTitle      string `json:"-"`
+	// SetTitle is the title of the set the job joins, which a new job gives a set that has none,
+	// and SetNotes the set's notes.
+	SetTitle      string `json:"setTitle,omitempty"`
+	SetNotes      string `json:"setNotes,omitempty"`
 	QueuePosition int    `json:"queuePosition"`
 	// GroupID joins jobs admitted together; a lone job is its own group.
 	GroupID   int64 `json:"groupId"`
@@ -180,7 +182,8 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
-	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0)`
+	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
+	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), '')`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
 const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', result_title"
 
@@ -193,7 +196,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
 	if err != nil {
 		return j, err
 	}

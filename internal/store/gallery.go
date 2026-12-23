@@ -605,6 +605,8 @@ type GallerySet struct {
 	Name string `json:"name"`
 	// Title is the set's own title, when it has one.
 	Title string `json:"title,omitempty"`
+	// Notes say what the set was for, as whoever made it wrote them.
+	Notes string `json:"notes,omitempty"`
 	// Run is the name its origin finds the set by, such as a chat turn's "conversation:turn".
 	Run string `json:"run,omitempty"`
 	// Members counts the set's items the gallery lists by default, of the filter's kind if it names one.
@@ -652,7 +654,7 @@ func setsFrom(account int64, filter GalleryFilter) (string, []any) {
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	from, args := setsFrom(account, filter)
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
-	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
+	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.notes, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
 		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`) AS shown,
 		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
@@ -663,14 +665,15 @@ func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, o
 	}
 	return Collect(rows, func(rows *sql.Rows) (GallerySet, error) {
 		var set GallerySet
-		err := rows.Scan(&set.ID, &set.Title, &set.Run, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
+		err := rows.Scan(&set.ID, &set.Title, &set.Notes, &set.Run, &set.Name, &set.Members, &set.HasVideo, &set.Latest, &set.Cover, &set.Origin, &set.OriginRef, &set.OriginDetail, &set.Model, &set.Pinned)
 		return set, err
 	})
 }
 
-// UpdateSet names or pins one of the account's sets, leaving nil fields as they are; an empty title clears it.
-func (s *Store) UpdateSet(ctx context.Context, account, set int64, title *string, pinned *bool) error {
-	result, err := s.write.ExecContext(ctx, "UPDATE sets SET title = coalesce(?, title), pinned = coalesce(?, pinned) WHERE account_id = ? AND id = ?", title, pinned, account, set)
+// UpdateSet names, notes or pins one of the account's sets, leaving nil fields as they are; an empty title or notes clears it.
+func (s *Store) UpdateSet(ctx context.Context, account, set int64, title, notes *string, pinned *bool) error {
+	result, err := s.write.ExecContext(ctx, "UPDATE sets SET title = coalesce(?, title), notes = coalesce(?, notes), pinned = coalesce(?, pinned) WHERE account_id = ? AND id = ?",
+		title, notes, pinned, account, set)
 	if err != nil {
 		return err
 	}

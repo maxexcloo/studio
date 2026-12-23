@@ -71,6 +71,7 @@ type generateArgs struct {
 	Scheduler      string         `json:"scheduler,omitempty"`
 	Settings       store.Settings `json:"settings,omitzero"`
 	Title          string         `json:"title,omitempty"`
+	Notes          string         `json:"notes,omitempty"`
 	Titles         []string       `json:"titles,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
 	Upscale        int            `json:"upscale,omitempty"`
@@ -87,6 +88,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
 "title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
+"notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what the run explores and why, shown with it in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"A short Title Case name for each prompt's results, in the prompts' order."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
@@ -158,6 +160,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	}
 	if args.Kind != "image" && args.Kind != "video" || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
 		return nil, invalid(fmt.Sprintf("choose image or video, up to ten models and a count up to %d", maxToolResults))
+	}
+	if len(args.Notes) > 2000 {
+		return nil, invalid("keep notes within 2,000 characters")
 	}
 	if len(args.Title) > store.MaxTitle || slices.ContainsFunc(args.Titles, func(title string) bool { return len(title) > store.MaxTitle }) {
 		return nil, invalid(fmt.Sprintf("keep each title to %d bytes", store.MaxTitle))
@@ -300,10 +305,17 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	} else if err != nil {
 		return nil, err
 	}
-	if args.Title != "" {
+	if args.Title != "" || args.Notes != "" {
 		set, err := s.Store.JobSet(ctx, a.ID, jobs[0].ID)
 		if err == nil {
-			err = s.Store.UpdateSet(ctx, a.ID, set, &args.Title, nil)
+			title, notes := &args.Title, &args.Notes
+			if args.Title == "" {
+				title = nil
+			}
+			if args.Notes == "" {
+				notes = nil
+			}
+			err = s.Store.UpdateSet(ctx, a.ID, set, title, notes, nil)
 		}
 		if err != nil {
 			return nil, err

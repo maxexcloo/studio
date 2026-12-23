@@ -354,6 +354,7 @@ func (a API) listSets(w http.ResponseWriter, r *http.Request, session auth.Sessi
 func (a API) updateSet(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
 		Title  *string
+		Notes  *string
 		Pinned *bool
 	}
 	if !plugin.Decode(w, r, &form) {
@@ -366,12 +367,19 @@ func (a API) updateSet(w http.ResponseWriter, r *http.Request, session auth.Sess
 			return
 		}
 	}
+	if form.Notes != nil {
+		*form.Notes = strings.TrimSpace(*form.Notes)
+		if len(*form.Notes) > store.MaxNotes {
+			plugin.Problem(w, http.StatusBadRequest, "Keep the set notes within their length limit")
+			return
+		}
+	}
 	set, ok := plugin.PathID(w, r, "set", "set")
 	if !ok {
 		return
 	}
 	filter := store.GalleryFilter{Set: set}
-	err := a.DB.UpdateSet(r.Context(), session.Account.ID, set, form.Title, form.Pinned)
+	err := a.DB.UpdateSet(r.Context(), session.Account.ID, set, form.Title, form.Notes, form.Pinned)
 	var found []store.GallerySet
 	if err == nil {
 		found, err = a.DB.Sets(r.Context(), session.Account.ID, filter, 0, 1)

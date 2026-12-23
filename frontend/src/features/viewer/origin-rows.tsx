@@ -75,6 +75,17 @@ export function OriginRows(props: { item: StoreMedia }) {
           </Row>
         )}
       </Show>
+      {/* What whoever made the run called it and said it was for. */}
+      <Show when={props.item.setTitle || props.item.setNotes}>
+        <div class="space-y-0.5 py-1 text-sm">
+          <Show when={props.item.setTitle}>
+            <p class="font-medium">{props.item.setTitle}</p>
+          </Show>
+          <Show when={props.item.setNotes}>
+            <p class="whitespace-pre-line text-muted">{props.item.setNotes}</p>
+          </Show>
+        </div>
+      </Show>
       <Show when={hasPlugin(me, "chat") && props.item.origin === "chat" && props.item.originRef}>
         {(ref) => (
           <Row dense label="Chat">
