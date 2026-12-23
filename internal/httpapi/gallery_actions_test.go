@@ -280,11 +280,21 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	if negative = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?field=negative", "", nil, 200)); len(negative) != 1 || negative[0].Prompt != "watermark" {
 		t.Fatalf("clearing the negative Recent should keep its likes alone: %+v", negative)
 	}
+	// Videos keep their own Recent: a prompt pinned there stays out of the images' and survives their Clear.
+	request(t, f, "POST", "/api/prompts?kind=video", `{"prompt":"fixture recent"}`, nil, 200).Body.Close()
+	request(t, f, "POST", "/api/prompts?kind=video", `{"prompt":"fixture clip"}`, nil, 200).Body.Close()
+	if images := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?kind=image", "", nil, 200)); len(images) != 2 || images[0].Pinned || images[0].Uses != 2 {
+		t.Fatalf("a video's pin reached the images' Recent: %+v", images)
+	}
+	request(t, f, "GET", "/api/prompts?kind=upscale", "", nil, 400).Body.Close()
 	request(t, f, "PATCH", fmt.Sprint("/api/prompts/", history[0].ID), `{"pinned":true}`, nil, 200).Body.Close()
 	request(t, f, "DELETE", "/api/prompts", "", nil, 204).Body.Close()
 	history = readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts", "", nil, 200))
 	if len(history) != 1 || !history[0].Pinned {
 		t.Fatal("clearing recent prompts removed a pin")
+	}
+	if videos := readJSON[[]store.PromptRecord](t, request(t, f, "GET", "/api/prompts?kind=video", "", nil, 200)); len(videos) != 2 || videos[0].Kind != "video" {
+		t.Fatalf("videos should keep their own Recent: %+v", videos)
 	}
 	for _, body := range []string{`{"appearance":{"theme":"dark"}}`, `{"appearance":{"background":"warm"}}`, `{"promptHistory":"off"}`, `{"tileCaptions":"on"}`} {
 		request(t, f, "PATCH", "/api/preferences", body, nil, 400).Body.Close()

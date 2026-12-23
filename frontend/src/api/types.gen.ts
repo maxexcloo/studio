@@ -302,7 +302,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts": {
     params: Record<string, never>;
-    query: { "field"?: string; };
+    query: { "field"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -310,7 +310,7 @@ export interface StudioRoutes {
   };
   "DELETE /api/prompts/{id}": {
     params: { "id": string; };
-    query: { "field"?: string; };
+    query: { "field"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: void;
     response: void;
@@ -1214,7 +1214,7 @@ export interface StudioRoutes {
   };
   "GET /api/prompts": {
     params: Record<string, never>;
-    query: { "field"?: string; "q"?: string; };
+    query: { "field"?: string; "kind"?: string; "q"?: string; };
     headers: Record<string, never>;
     request: void;
     response: Array<StorePromptRecord> | null;
@@ -1478,7 +1478,7 @@ export interface StudioRoutes {
   };
   "PATCH /api/prompts/{id}": {
     params: { "id": string; };
-    query: { "field"?: string; };
+    query: { "field"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: { "pinned": boolean; };
     response: StorePromptRecord;
@@ -2174,7 +2174,7 @@ export interface StudioRoutes {
   };
   "POST /api/prompts": {
     params: Record<string, never>;
-    query: { "field"?: string; };
+    query: { "field"?: string; "kind"?: string; };
     headers: Record<string, never>;
     request: { "prompt": string; };
     response: StorePromptRecord;

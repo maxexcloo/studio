@@ -17,13 +17,17 @@ import { composer, draft, shelf, swapDraft, updateDraft } from "./draft";
 import { propose } from "./proposal";
 
 /**
- * Recent prompts, or negative prompts for their own field: search, pinned first, use counts, Pin,
- * Forget, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo. Above them,
+ * The open kind's recent prompts, or negative prompts for their own field: search, pinned first, use
+ * counts, Pin, Forget, Pin Current, and Clear All with Undo. Loading a prompt replaces it with Undo. Above them,
  * the drafts this output's draft replaced swap back in.
  */
 export function RecentChip(props: { field?: "negative" | "prompt" }) {
   const field = () => props.field ?? "prompt";
-  const all = useRecent(field(), () => "");
+  const all = useRecent(
+    field(),
+    () => composer.kind,
+    () => "",
+  );
   const current = () => (field() === "negative" ? draft().negative : draft().prompt);
   return (
     <PickerChip
@@ -41,7 +45,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
               size="sm"
               disabled={!current().trim()}
               title={withKeys("Pin Current", SHORTCUTS.Composer.pin.keys)}
-              onClick={() => void likePrompt(current().trim(), field())}
+              onClick={() => void likePrompt(current().trim(), composer.kind, field())}
             >
               <Icon of={Pin} />
               Pin Current
@@ -52,7 +56,7 @@ export function RecentChip(props: { field?: "negative" | "prompt" }) {
             variant="ghost"
             size="sm"
             disabled={!(all.data ?? []).some((p) => !p.pinned)}
-            onClick={() => clearRecent(field())}
+            onClick={() => clearRecent(field(), composer.kind)}
           >
             Clear All
           </Button>
@@ -103,6 +107,7 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
   // A popup lists one field for as long as it is open.
   const recent = useRecent(
     untrack(() => props.field),
+    () => composer.kind,
     q,
   );
   const forget = useForget(),

@@ -10,23 +10,30 @@ import { keys } from "./queries.ts";
 
 /** The prompt or the negative prompt, which keep their own Recent. */
 export type PromptField = "negative" | "prompt";
+/** The kind of work a prompt was used for; images, videos and audio each keep their own Recent. */
+export type PromptKind = "audio" | "image" | "video";
 
 export const composerKeys = {
-  prompts: (field: PromptField, search: string) => ["prompts", field, search],
+  prompts: (field: PromptField, kind: PromptKind, search: string) => [
+    "prompts",
+    field,
+    kind,
+    search,
+  ],
   promptLists: ["prompts"],
   references: ["references"],
   work: ["work"],
 } as const;
 
 export const composerQueries = {
-  /** Recent prompts or negative prompts, pinned first; a search reads the matches. */
-  prompts: (field: PromptField, search = "") =>
+  /** A kind's recent prompts or negative prompts, pinned first; a search reads the matches. */
+  prompts: (field: PromptField, kind: PromptKind, search = "") =>
     queryOptions({
       queryFn: () =>
         api.request("GET /api/prompts", {
-          query: search ? { field, q: search } : { field },
+          query: search ? { field, kind, q: search } : { field, kind },
         }),
-      queryKey: composerKeys.prompts(field, search),
+      queryKey: composerKeys.prompts(field, kind, search),
     }),
   references: () =>
     infiniteQueryOptions({

@@ -11,7 +11,7 @@ import type {
   StorePromptRecord,
   StudioRequest,
 } from "../api/types.gen";
-import { composerKeys, composerQueries, type PromptField } from "../data/core";
+import { composerKeys, composerQueries, type PromptField, type PromptKind } from "../data/core";
 import { libraryQueries } from "../data/plugins/library/queries";
 import { undoable } from "../lib/undo";
 import { toast } from "../ui/toast";
@@ -21,32 +21,30 @@ import { sendUpload } from "./uploads";
 
 type Job = StudioRequest<"POST /api/jobs/check">;
 
-export const useRecent = (field: PromptField, q: () => string) =>
+export const useRecent = (field: PromptField, kind: () => PromptKind, q: () => string) =>
   useQuery(() => ({
-    ...composerQueries.prompts(field, q()),
+    ...composerQueries.prompts(field, kind(), q()),
     select: (r) => r ?? [],
   }));
 type Recents = StorePromptRecord[] | null | undefined;
-/** Changes the cached Recent lists (a field's, or all) at once; the undo restores them. */
+/** Changes the cached Recent lists (one field and kind's, or all) at once; the undo restores them. */
 const changeRecents = (
   change: (list: StorePromptRecord[]) => StorePromptRecord[],
-  field?: PromptField,
+  only: [PromptField, PromptKind] | [] = [],
 ) => {
-  const filters = {
-    queryKey: field ? [...composerKeys.promptLists, field] : composerKeys.promptLists,
-  };
+  const filters = { queryKey: [...composerKeys.promptLists, ...only] };
   const previous = queryClient.getQueriesData<Recents>(filters);
   queryClient.setQueriesData<Recents>(filters, (list) => list && change(list));
   return () => previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
 };
 /**
- * Forgets every recent prompt of the field that isn't pinned, once its Undo has passed, so Undo
- * only puts the list back.
+ * Forgets every recent prompt of the field and kind that isn't pinned, once its Undo has passed, so
+ * Undo only puts the list back.
  */
-export const clearRecent = (field: PromptField) => {
-  const restore = changeRecents((list) => list.filter((p) => p.pinned), field);
+export const clearRecent = (field: PromptField, kind: PromptKind) => {
+  const restore = changeRecents((list) => list.filter((p) => p.pinned), [field, kind]);
   const timer = setTimeout(
-    () => api.request("DELETE /api/prompts", { query: { field } }).catch(restore),
+    () => api.request("DELETE /api/prompts", { query: { field, kind } }).catch(restore),
     8000,
   );
   undoable("Recent cleared", () => {
@@ -77,10 +75,10 @@ export const usePin = () => {
     ),
   };
 };
-/** Pins a prompt in Recent, adding it if it isn't there. */
-export const likePrompt = (prompt: string, field: PromptField = "prompt") =>
+/** Pins a prompt in a kind's Recent, adding it if it isn't there. */
+export const likePrompt = (prompt: string, kind: PromptKind, field: PromptField = "prompt") =>
   api
-    .request("POST /api/prompts", { query: { field }, body: { prompt } })
+    .request("POST /api/prompts", { query: { field, kind }, body: { prompt } })
     .then(() => toast("Pinned in Recent"));
 
 /** Library templates of one kind: the assistant's Improve Prompt, Animate (with modifiers) or change templates. */

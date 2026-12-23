@@ -311,9 +311,10 @@ func (s *Store) RevokeOtherSessions(ctx context.Context, account int64, current 
 type PromptRecord struct {
 	ID int64 `json:"id"`
 	// Field is the prompt ("prompt") or the negative prompt ("negative").
-	Field     string `json:"field"`
-	Prompt    string `json:"prompt"`
-	Model     string `json:"model"`
+	Field  string `json:"field"`
+	Prompt string `json:"prompt"`
+	Model  string `json:"model"`
+	// Kind is the kind of work whose Recent holds it: image, video or audio.
 	Kind      string `json:"kind"`
 	UpdatedAt int64  `json:"updatedAt"`
 	Pinned    bool   `json:"pinned"`
@@ -328,9 +329,9 @@ func scanPrompt(row interface{ Scan(...any) error }) (PromptRecord, error) {
 	return r, err
 }
 
-func (s *Store) Prompts(ctx context.Context, account int64, field, q string) ([]PromptRecord, error) {
+func (s *Store) Prompts(ctx context.Context, account int64, field, kind, q string) ([]PromptRecord, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
-		WHERE account_id=? AND field=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, q)
+		WHERE account_id=? AND field=? AND kind=? AND instr(lower(prompt),lower(?))>0 ORDER BY pinned DESC,updated_at DESC,id DESC LIMIT 100`, account, field, kind, q)
 	if err != nil {
 		return nil, err
 	}
@@ -338,16 +339,16 @@ func (s *Store) Prompts(ctx context.Context, account int64, field, q string) ([]
 }
 
 // RecordedPrompt reads the history row a submitted job's prompt left, if the account keeps one.
-func (s *Store) RecordedPrompt(ctx context.Context, account int64, prompt string) (PromptRecord, error) {
+func (s *Store) RecordedPrompt(ctx context.Context, account int64, kind, prompt string) (PromptRecord, error) {
 	return scanPrompt(s.read.QueryRowContext(ctx, `SELECT `+promptColumns+` FROM prompt_history
-		WHERE account_id=? AND field='prompt' AND lower(trim(prompt))=lower(trim(?))`, account, prompt))
+		WHERE account_id=? AND field='prompt' AND kind=? AND lower(trim(prompt))=lower(trim(?))`, account, kind, prompt))
 }
 
-// LikePrompt likes a prompt, recording it first if no run has used it yet.
-func (s *Store) LikePrompt(ctx context.Context, account int64, field, prompt string) (PromptRecord, error) {
+// LikePrompt likes a prompt in a kind's Recent, recording it first if no run of that kind has used it yet.
+func (s *Store) LikePrompt(ctx context.Context, account int64, field, kind, prompt string) (PromptRecord, error) {
 	return scanPrompt(s.write.QueryRowContext(ctx, `INSERT INTO prompt_history(account_id,field,prompt,model,kind,updated_at,pinned)
-		VALUES(?,?,trim(?),'','',?,1) ON CONFLICT(account_id,field,lower(trim(prompt))) DO UPDATE SET pinned=1
-		RETURNING `+promptColumns, account, field, prompt, time.Now().UnixMilli()))
+		VALUES(?,?,trim(?),'',?,?,1) ON CONFLICT(account_id,field,kind,lower(trim(prompt))) DO UPDATE SET pinned=1
+		RETURNING `+promptColumns, account, field, prompt, kind, time.Now().UnixMilli()))
 }
 
 func (s *Store) PinPrompt(ctx context.Context, account, id int64, pinned bool) (PromptRecord, error) {
@@ -359,7 +360,7 @@ func (s *Store) ForgetPrompt(ctx context.Context, account, id int64) error {
 	return s.write.QueryRowContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-func (s *Store) ClearPrompts(ctx context.Context, account int64, field string) error {
-	_, err := s.write.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND pinned=0`, account, field)
+func (s *Store) ClearPrompts(ctx context.Context, account int64, field, kind string) error {
+	_, err := s.write.ExecContext(ctx, `DELETE FROM prompt_history WHERE account_id=? AND field=? AND kind=? AND pinned=0`, account, field, kind)
 	return err
 }

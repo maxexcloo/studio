@@ -58,3 +58,27 @@ test("Up in an empty prompt opens Recent on the newest prompt and Enter loads it
   await page.keyboard.press("Enter");
   await expect(prompt).toHaveValue("A newest wren");
 });
+
+test("Each kind keeps its own Recent @shared", async ({ page }) => {
+  const still = unique("A still orchard"),
+    clip = unique("A drifting orchard");
+  await open(page, "/create");
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  const recent = page.getByRole("dialog", { name: "Recent", exact: true });
+  const search = recent.getByRole("textbox", { name: "Search Recent Prompts", exact: true });
+  const pin = async (text: string) => {
+    await prompt.fill(text);
+    await page.getByRole("button", { name: "Recent", exact: true }).click();
+    await recent.getByRole("button", { name: "Pin Current", exact: true }).click();
+    await search.fill("orchard");
+    await expect(recent.getByText(text, { exact: true })).toBeVisible();
+  };
+  await pin(still);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("navigation", { name: "Output", exact: true })
+    .getByRole("link", { name: "Video", exact: true })
+    .click();
+  await pin(clip);
+  await expect(recent.getByText(still, { exact: true })).toBeHidden();
+});
