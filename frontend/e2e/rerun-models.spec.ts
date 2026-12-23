@@ -50,3 +50,33 @@ test("More Like This offers Count, the other models, Original Model and Chooseâ€
     generationModel: "fixture-inpaint",
   });
 });
+
+test("More Like This offers Count with no other model to run on @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A lone cove");
+  const [made] = (await generate(request, { prompt })).results;
+  await page.route("**/api/models", async (route) => {
+    const models = await (await route.fetch()).json();
+    models.data = models.data.filter(
+      (m: { id: string; capabilities?: { chat?: boolean } }) =>
+        m.id === "fixture-image" || m.capabilities?.chat,
+    );
+    await route.fulfill({ json: models });
+  });
+  await page.route("**/api/plugins/cloud/models", (route) => route.fulfill({ json: { data: [] } }));
+  await page.route("**/api/plugins/chat/more", (route) => route.fulfill({ status: 202, json: [] }));
+  await open(page, "/images");
+  await searchFor(page, prompt, 1);
+  await tile(page, made!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "More Like This", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Count/ }).click();
+  await page.getByRole("menuitemradio", { name: "2", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Chooseâ€¦", exact: true })).toHaveCount(0);
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/api/plugins/chat/more"),
+  );
+  await page.getByRole("menuitem", { name: /^Original Model/ }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ id: made, count: 2 });
+});

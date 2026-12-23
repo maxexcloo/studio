@@ -234,6 +234,7 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
           label="New Password"
           type="password"
           autocomplete="new-password"
+          placeholder="At least 8 characters"
           value={password()}
           onChange={setPassword}
           error={error()}
@@ -245,7 +246,6 @@ function ChangePassword(props: { open: boolean; onDone: () => void }) {
           value={confirm()}
           onChange={setConfirm}
         />
-        <p class="text-xs text-muted">At least 8 characters. Your other devices are signed out.</p>
       </form>
     </Modal>
   );

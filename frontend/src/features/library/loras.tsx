@@ -43,15 +43,11 @@ const [sorting, setSorting] = persisted("library-loras-sort", {
   by: "name" as Sort,
   descending: false,
 });
-const [filter, setFilter] = persisted("library-loras-filter", {
-  family: "",
-  role: "",
-  uncensored: "",
-});
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
   const [q, setQ] = kept("loras:q", "");
+  const [filter, setFilter] = kept("loras:filter", { family: "", role: "", uncensored: "" });
   const [status, setStatus] = kept<Status | "">("loras:status", "");
   const [rating, setRating] = kept("loras:rating", "");
   const [testing, setTesting] = createSignal<LibraryEntry>();
@@ -79,13 +75,13 @@ export function Loras() {
       .sort((a, b) => collate(a.label, b.label)),
   );
   // A family no LoRA is for any longer filters nothing.
-  const family = () => (families().some((f) => f.value === filter.family) ? filter.family : "");
+  const family = () => (families().some((f) => f.value === filter().family) ? filter().family : "");
   const roles = createMemo(() =>
     ROLES.filter((r) => (loras.data ?? []).some((l) => dataOf(l).role === r.value)),
   );
-  const role = () => (roles().some((r) => r.value === filter.role) ? filter.role : "");
+  const role = () => (roles().some((r) => r.value === filter().role) ? filter().role : "");
   const anyUncensored = () => (loras.data ?? []).some((l) => l.uncensored);
-  const uncensored = () => (anyUncensored() ? filter.uncensored : "");
+  const uncensored = () => (anyUncensored() ? filter().uncensored : "");
   // Updated lists the newest first, as its menu offers that direction first; names break ties A–Z either way.
   const order = (by: Sort, sign: number) => (a: LibraryEntry, b: LibraryEntry) =>
     sign *
@@ -196,7 +192,7 @@ export function Loras() {
             title: "Content",
             value: uncensored(),
             options: [{ value: "yes", label: "Uncensored" }],
-            onChange: (uncensored: string) => setFilter({ uncensored }),
+            onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
           },
         ]
       : []),
@@ -206,7 +202,7 @@ export function Loras() {
             title: "Family",
             value: family(),
             options: families(),
-            onChange: (family: string) => setFilter({ family }),
+            onChange: (family: string) => setFilter((f) => ({ ...f, family })),
           },
         ]
       : []),
@@ -226,7 +222,7 @@ export function Loras() {
             title: "Role",
             value: role(),
             options: roles(),
-            onChange: (role: string) => setFilter({ role }),
+            onChange: (role: string) => setFilter((f) => ({ ...f, role })),
           },
         ]
       : []),

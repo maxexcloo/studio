@@ -321,13 +321,14 @@ function Rename(props: { open: boolean; file: AgentFile; onClose: () => void }) 
             .then(props.onClose, (err: Error) => setError(err.message));
         }}
       >
-        <TextField label="File Name" hideLabel value={name()} onChange={setName} />
-        <p class={["text-xs", error() ? "text-danger" : "text-muted"]}>
-          {error() ||
-            (props.file.directory === "loras"
-              ? "LoRAs can go one folder deep, as folder/name."
-              : "")}
-        </p>
+        <TextField
+          label="File Name"
+          hideLabel
+          placeholder={props.file.directory === "loras" ? "name or folder/name" : undefined}
+          value={name()}
+          onChange={setName}
+          error={error()}
+        />
       </form>
     </Modal>
   );

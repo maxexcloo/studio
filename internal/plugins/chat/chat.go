@@ -22,6 +22,7 @@ import (
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 //go:embed migrations/*.sql
@@ -296,7 +297,9 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	fallback, _ := s.writer(r.Context(), a, "")
 	// Vision says Inspect Image has a model to read images with.
 	vision := a.Access.Features["promptAssistant"] && s.Assistant.ReadsImages(r.Context(), models)
-	plugin.JSON(w, 200, map[string]any{"data": list, "default": fallback, "vision": vision})
+	// Automatic is that model with no text model chosen, for Admin › Models to name.
+	automatic, _ := tools.UnsetModel(r.Context(), s.Services, a, "chat")
+	plugin.JSON(w, 200, map[string]any{"automatic": automatic, "data": list, "default": fallback, "vision": vision})
 }
 
 func (s *service) finish(ctx context.Context, a store.Account, c Conversation, last *Message, failure error) {

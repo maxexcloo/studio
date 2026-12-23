@@ -137,8 +137,8 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
   );
   const changeTemplates = () => ready(templates) ?? [];
 
-  // More Like This runs at once on the item's own model, and offers what Run Again does: every
-  // other model, Original Model and Choose…, under how many to make.
+  // More Like This offers what Run Again does (every other model, Original Model and Choose…)
+  // under how many to make.
   const moreLikeThis = (m: StoreMedia): MenuItem => {
     const row: MenuItem = {
       label: "More Like This",
@@ -148,7 +148,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
     const run = (generationModel?: string) =>
       more.mutate({ id: m.id, model: writer()!, generationModel, count: likeThis.count });
     const picked = rerun(m, row, run, true);
-    if (!picked.items) return picked;
+    if (picked.disabled) return picked;
     return {
       ...picked,
       onSelect: rerun(m, row, run).onSelect,
@@ -160,7 +160,16 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
           likeThis.count,
           (count) => setLikeThis({ count }),
         ),
-        ...group(picked.items),
+        // With no other model to run on, its own is the one row under Count.
+        ...group(
+          picked.items ?? [
+            {
+              label: "Original Model",
+              description: "Runs it on its own model.",
+              onSelect: () => run(),
+            },
+          ],
+        ),
       ],
     };
   };

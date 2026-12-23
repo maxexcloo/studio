@@ -705,7 +705,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<JSONValue> | null; "default": string; "vision": boolean; };
+    response: { "automatic": string; "data": Array<JSONValue> | null; "default": string; "vision": boolean; };
     transport: "json";
   };
   "GET /api/plugins/chat/next-steps/{id}": {
