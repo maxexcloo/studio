@@ -70,6 +70,18 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(browser(page)).toBeVisible();
 });
 
+test("A model's Details lead with its tags, and pin Save under what scrolls", async ({ page }) => {
+  const model = await openModel(page);
+  const top = async (name: string) =>
+    (await model.getByRole("heading", { name, exact: true }).boundingBox())!.y;
+  expect(await top("Tags")).toBeLessThan(await top("File"));
+  expect(await top("File")).toBeLessThan(await top("Stats"));
+  // Pinned at the foot, wherever the info is scrolled to.
+  const save = (await model.getByRole("button", { name: /^Saved?$/ }).boundingBox())!;
+  const panel = (await model.boundingBox())!;
+  expect(save.y + save.height).toBeGreaterThan(panel.y + panel.height - 48);
+});
+
 test("A model's other version takes the viewer's place, and one without pictures opens as a sheet", async ({
   page,
 }) => {
