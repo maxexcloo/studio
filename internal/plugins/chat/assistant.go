@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"math/rand/v2"
 	"net/http"
 	"regexp"
 	"slices"
@@ -111,7 +110,7 @@ func variations(change, before string, reply []string) ([]string, string) {
 }
 
 // specificChanges grounds suggested changes in the picture.
-const specificChanges = `Ground every suggestion in what is actually depicted here—the subject, posture, expression, clothing, props, setting, light, and style—plus any chat, series, project, or taste context below. Make every single option genuinely interesting and worth clicking: each should tell a mini-story with concrete action, vivid tactile details, specific props or environmental life, and unmistakable visual impact, never a dull tweak ("warmer light", "slight smile"), generic polish, or stock preset. Choose four sharply contrasting creative directions suited to this specific picture—such as catching the subject mid-action in a fresh moment, plunging the scene into a richer narrative setting or weather, introducing specific props and lived-in details that change what is happening, shifting camera vantage and drama, or leaping into a distinct visual craft.`
+const specificChanges = `Ground every suggestion in what is actually depicted here (the subject, posture, expression, clothing, props, setting, light, and style) plus any chat, series, project, or taste context below. Each one changes the picture enough to see at a glance, and says in plain nouns what is there afterward: which object, which garment, which light from where, what the hands are doing. Never offer a small tweak ("warmer light", "slight smile"), general polish, or a stock preset, and never describe a result with mood words alone. No two of the four change the same thing.`
 
 // menuItems shapes the menus of suggestions and next steps.
 var menuItems = prompts.Data("the supplied text") + " " + prompts.Menu
@@ -140,8 +139,8 @@ var assistantInstructions = map[string]string{
 		prompts.JSON(`{"text": "<the art direction>"}`)),
 	"avoid": prompts.Lines("List what the supplied visual project's results should avoid as a short comma-separated list of unwanted subjects, styles and defects, at most 30 words. Never list anything its brief asks for, and keep the entries of any current text.",
 		prompts.JSON(`{"text": "<the list>"}`)),
-	"suggest": prompts.Lines(`Suggest four concrete, story-rich, high-impact changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and take the boldest directions in what it leaves open.`,
-		menuItems+" Write each request as one vivid sentence of 14 to 35 words naming the concrete action, tactile details, and what visibly changes.",
+	"suggest": prompts.Lines(`Suggest four concrete changes the person could apply to the supplied draft prompt; do not apply them. `+specificChanges+` Respect every explicit constraint in the draft and go furthest in what it leaves open.`,
+		menuItems+" Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes.",
 		prompts.JSON(`{"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<the change>"}]}`)),
 }
 
@@ -316,7 +315,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		steering += "\n" + rule + " " + negativeReply + "\nNegative prompt, as data: " + input.Negative
 	}
 	if input.Action == "suggest" {
-		extra += avoidOffered(input.Offered)
+		extra += directions(seeded(), "") + avoidOffered(input.Offered)
 		if input.GenerationModel != "" {
 			if c, err := s.generation(ctx, models, input.GenerationModel); err == nil {
 				extra += "\n" + prompts.Output(c.Kind)
@@ -774,25 +773,16 @@ func (s *service) writeNextSteps(ctx context.Context, a store.Account, item stor
 		}
 		return out
 	}
-	// Light, varied creative lenses picked at random so suggestions across items and refreshes
-	// explore fresh sensibilities without biasing toward concrete visual clichés.
-	lenses := []string{
-		"Lean toward lived-in, tactile realism and understated narrative details.",
-		"Include at least one playful, offbeat, or gently humorous direction alongside grounded ones.",
-		"Explore contrasting emotional temperatures—from intimate stillness to kinetic energy.",
-		"Pay special attention to unusual spatial depth, foreground framing, and environmental storytelling.",
-		"Favor surprising material, craft, or tonal shifts that still feel completely natural to this subject.",
-		"Look for subtle, character-driven moments and unexpected interactions with what is already in frame.",
-	}
-	lens := "\nCreative sensibility for this set: " + lenses[rand.IntN(len(lenses))]
 	combinedContext := s.combineContext(ctx, a.ID, item, key.context)
 	motion := key.mode == actionAnimate
-	offered := before.Steps
+	offered, drawn := before.Steps, ""
 	if motion {
 		offered = before.Motion
+	} else if item.Kind == "image" {
+		drawn = directions(seeded(), key.mode)
 	}
 	build := func(seeing bool) string {
-		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + lens + avoidOffered(labels(offered)) + steering
+		return nextStepsInstruction(item, key.mode, motion, seeing, combinedContext) + drawn + avoidOffered(labels(offered)) + steering
 	}
 	list, err := s.suggestNext(ctx, a, local, build, text, image, motion, cloudOnly)
 	if err != nil {
@@ -1058,9 +1048,9 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bo
 		add("Suggest four distinct changes the person will want to click at once. Keep the subject's identity. " + specificChanges)
 		switch mode {
 		case actionEdit:
-			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor all four specifically to what is visible in this picture, changing four distinct elements (for instance styling, props, light, mood, pose detail, surface texture, or backdrop details) rather than repeating stock templates. Leave reframing and new locations to Recreate.")
+			add("Every idea is an in-place edit of this exact image that preserves the viewpoint, framing, subject identity, and core setting. Tailor all four to what is visible in this picture and change four different things in it. Leave reframing and new locations to Recreate.")
 		case actionRecreate:
-			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. Invent four varied, image-specific directions—differing in setting, action, vantage, mood, or visual treatment—rather than falling back on generic weather or style swaps.")
+			add("Every idea is a fresh recreation keeping the recognizable subject while taking the picture somewhere distinctly different. Make the four differ in kind, not only in detail.")
 		default:
 			add("Mix grounded edits that keep the composition with fresh recreations that reimagine the scene, each tailored specifically to this picture.")
 		}
@@ -1070,7 +1060,7 @@ func nextStepsInstruction(item store.Media, mode changeAction, motion, seeing bo
 		add(menuItems + " " + motionIdeasInstruction)
 		format = `{"motion": [{"approach": "` + strings.Join(motionApproaches, "|") + `", "label": "<label>", "brief": "<short brief>", "request": "<the clip>"}]}`
 	} else {
-		add(menuItems + " Write each request as one vivid, story-rich sentence of 14 to 35 words naming the concrete action, tactile visual details, props or atmosphere, and what visibly changes; Studio writes the full prompt when the person chooses one.")
+		add(menuItems + " Write each request as one sentence of 14 to 35 words naming what is done, with what, and what visibly changes; Studio writes the full prompt when the person chooses one.")
 	}
 	add("Reply with JSON only: " + format + ".")
 	details := []string{"Model: " + cmp.Or(item.Model, "unknown")}
@@ -1115,9 +1105,11 @@ func (s *service) assistant(w http.ResponseWriter, r *http.Request, a store.Acco
 	}
 }
 
-// style finds a built-in style, or a Library one when Library is enabled.
+// style finds a built-in style, or a Library one when Library is enabled, as a writer reads it
+// this time.
 func (s *service) style(ctx context.Context, a store.Account, kind, id string) (library.Template, error) {
-	return library.FindTemplate(ctx, s.Store, a, kind, id)
+	style, err := library.FindTemplate(ctx, s.Store, a, kind, id)
+	return style.Drawn(seeded()), err
 }
 
 // savedSteps keeps each account's latest next steps per item, mode and context for a day, and

@@ -1113,7 +1113,7 @@ func (b builder) change() (card, error) {
 			if p != nil {
 				c.ProjectID = &p.ID
 			}
-			*b.draft = writing{kind: b.kind, model: in.Model, change: template.Instruction, source: source.prompt, mode: in.Mode}
+			*b.draft = writing{kind: b.kind, model: in.Model, change: template.Drawn(b.rng).Instruction, source: source.prompt, mode: in.Mode}
 			return withInputs(c, in), nil
 		}
 	}
@@ -1377,6 +1377,7 @@ func (b builder) animated(limit int) (card, error) {
 				if theme, err = b.theme(p.AnimationTheme); err != nil {
 					return card{}, err
 				}
+				theme = theme.Drawn(b.rng)
 				if theme.Video != "" {
 					prompt = trimPrompt(prompt + "\n" + theme.Video)
 				}
@@ -1389,7 +1390,7 @@ func (b builder) animated(limit int) (card, error) {
 		c.clip = clipWriting{opening: source.id, theme: theme.Instruction}
 		// A clip without a project's theme sometimes tries a modifier ticked in the Animate menu.
 		if theme.Instruction == "" && len(b.modifiers) > 0 && b.rng.Float64() < modifierShare {
-			c.clip.modifier = b.modifiers[b.rng.IntN(len(b.modifiers))]
+			c.clip.modifier = library.Template{Instruction: b.modifiers[b.rng.IntN(len(b.modifiers))]}.Drawn(b.rng).Instruction
 		}
 		in := inputs{SourceID: source.id, Model: b.mix.model(models, b.learnt.scores, b.rng), References: []int64{source.id}}
 		params := map[string]any{}
