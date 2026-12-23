@@ -63,22 +63,33 @@ test("Taste adds a shape to Dislikes from its own menu and takes it off again @s
   await expect(chip).toBeHidden();
 });
 
-test("Taste adds a resolution to Likes from its own menu @shared", async ({ page }) => {
+test("Taste adds a resolution range to Likes, as the gallery's Size filter names them @shared", async ({
+  page,
+}) => {
   await open(page, "/library/taste");
   await page.getByRole("button", { name: "Add Resolution", exact: true }).first().click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
-    "0.5K",
-    "1K",
-    "1.5K",
-    "2K",
-    "480p",
-    "720p",
-    "1080p",
+    "Up to 1K",
+    "1K–1.5K",
+    "1.5K–2K",
+    "Over 2K",
   ]);
-  await menu.getByRole("menuitemcheckbox", { name: "1.5K", exact: true }).click();
+  await menu.getByRole("menuitemcheckbox", { name: "1K–1.5K", exact: true }).click();
   await page.keyboard.press("Escape");
-  const chip = page.getByRole("button", { name: "Remove 1.5K", exact: true });
+  const chip = page.getByRole("button", { name: "Remove 1K–1.5K", exact: true });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toBeHidden();
+});
+
+test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ page }) => {
+  await open(page, "/library/taste");
+  await page.getByRole("button", { name: "Add Role", exact: true }).last().click();
+  const menu = page.getByRole("menu");
+  await menu.getByRole("menuitemcheckbox", { name: "Style", exact: true }).click();
+  await page.keyboard.press("Escape");
+  const chip = page.getByRole("button", { name: "Remove Style", exact: true });
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(chip).toBeHidden();
@@ -89,10 +100,14 @@ test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
   await page.getByRole("button", { name: "Add Trait", exact: true }).first().click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
+    "Censored",
+    "Uncensored",
+    "Cloud",
+    "Local",
+    "Fast",
+    "Slow",
     "With LoRAs",
     "Without LoRAs",
-    "Local",
-    "Cloud",
   ]);
   // The menu stays open, each pick taking the place of its opposite.
   const withLoRAs = menu.getByRole("menuitemcheckbox", { name: "With LoRAs", exact: true });

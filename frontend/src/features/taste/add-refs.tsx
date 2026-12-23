@@ -1,9 +1,11 @@
 import { Plus } from "lucide";
+import { Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
 import { useLibraryItems } from "../../queries/library";
-import { useModels } from "../../queries/models";
+import { makes, useModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { useTaste } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { askText } from "../../ui/dialogs";
 import { GroupedPicker } from "../../ui/grouped-picker";
@@ -13,8 +15,9 @@ import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
 import { Popup } from "../../ui/popup";
 import { Shape } from "../composer/size-chip";
+import { ROLES } from "../library/fields";
 import { dataOf } from "../library/parts";
-import { RESOLUTIONS, sameRef, SHAPES, TRAITS } from "./names";
+import { sameRef, SHAPES, TRAITS } from "./names";
 
 type Props = {
   title: string;
@@ -38,70 +41,90 @@ const AddButton = (props: { name: string }) => (p: object) => (
 );
 
 /**
- * A side's add buttons, one per kind, each tap of a listed value adding or removing it; on a narrow
- * screen the row scrolls rather than wraps.
+ * A side's add buttons, one per kind A–Z, each tap of a listed value adding or removing it; on a
+ * narrow screen the row wraps.
  */
 export function AddRefs(props: Props) {
   const me = useMe();
-  // Local and Cloud mean something only where the Cloud plugin runs.
+  const models = useModels();
+  const taste = useTaste();
+  // Local and Cloud mean something only where the Cloud plugin runs, and Censored and Uncensored
+  // only to someone who may use uncensored models.
   const traits = () =>
-    TRAITS.filter((t) => hasPlugin(me, "cloud") || !["local", "cloud"].includes(t.id));
+    TRAITS.filter(
+      (t) =>
+        (hasPlugin(me, "cloud") || !["local", "cloud"].includes(t.id)) &&
+        (me.data?.access.features?.uncensoredModels || !["censored", "uncensored"].includes(t.id)),
+    );
+  // The families of the models that make images or videos, A–Z by name.
+  const families = () =>
+    [
+      ...new Map(
+        (models.data ?? [])
+          .filter((m) => m.family && (makes(m, "image") || makes(m, "video")))
+          .map((m) => [m.family!, m.familyName ?? m.family!]),
+      ),
+    ].sort(([, a], [, b]) => familyOrder(a, b));
   const on = (ref: TasteRef) => props.refs.some((x) => sameRef(x, ref));
-  const menu = (items: { ref: TasteRef; label: string; icon?: MenuItem["icon"] }[]) =>
+  const menu = (
+    items: {
+      ref: TasteRef;
+      label: string;
+      icon?: MenuItem["icon"];
+      divider?: boolean;
+    }[],
+  ) =>
     items.map((i): MenuItem => ({
       label: i.label,
       icon: i.icon,
+      divider: i.divider,
       toggle: true,
       checked: on(i.ref),
       onSelect: () => props.onToggle(i.ref),
     }));
+  const add = (name: string, items: () => Parameters<typeof menu>[0]) => (
+    <Menu
+      label={`Add ${name} to ${props.title}`}
+      placement="bottom-start"
+      trigger={AddButton({ name })}
+      items={() => menu(items())}
+    />
+  );
   return (
     <div class="flex flex-wrap gap-1 pointer-coarse:gap-2">
+      <Show when={families().length}>
+        {add("Family", () =>
+          families().map(([id, label]) => ({ ref: { kind: "families", id }, label })),
+        )}
+      </Show>
       <PickRefs {...props} kind="loras" name="LoRA" />
       <PickRefs {...props} kind="models" name="Model" />
-      <Menu
-        label={`Add Shape to ${props.title}`}
-        placement="bottom-start"
-        trigger={AddButton({ name: "Shape" })}
-        items={() =>
-          menu(
-            SHAPES.map((s) => ({
-              ref: { kind: "shapes", id: s.id },
-              label: s.name,
-              icon: <Shape aspect={s.aspect} />,
-            })),
-          )
-        }
-      />
-      <Menu
-        label={`Add Resolution to ${props.title}`}
-        placement="bottom-start"
-        trigger={AddButton({ name: "Resolution" })}
-        items={() =>
-          menu(
-            RESOLUTIONS.map((r, i, all) => ({
-              ref: { kind: "resolutions", id: r.id },
-              label: r.name,
-              section:
-                all[i - 1]?.kind === r.kind ? undefined : r.kind === "image" ? "Images" : "Videos",
-            })),
-          )
-        }
-      />
-      <Menu
-        label={`Add Trait to ${props.title}`}
-        placement="bottom-start"
-        trigger={AddButton({ name: "Trait" })}
-        items={() =>
-          menu(
-            traits().map((t, i) => ({
-              ref: { kind: "traits", id: t.id },
-              label: t.name,
-              divider: i > 0 && i % 2 === 0,
-            })),
-          )
-        }
-      />
+      {add("Resolution", () =>
+        (taste.data?.resolutions ?? []).map((r) => ({
+          ref: { kind: "resolutions", id: r.id },
+          label: r.name,
+        })),
+      )}
+      {add("Role", () =>
+        ROLES.map((r) => ({
+          ref: { kind: "roles", id: r.value },
+          label: r.label,
+        })),
+      )}
+      {add("Shape", () =>
+        SHAPES.map((s) => ({
+          ref: { kind: "shapes", id: s.id },
+          label: s.name,
+          icon: <Shape aspect={s.aspect} />,
+        })),
+      )}
+      {add("Trait", () =>
+        traits().map((t, i) => ({
+          ref: { kind: "traits", id: t.id },
+          label: t.name,
+          divider: i > 0 && i % 2 === 0,
+        })),
+      )}
       <Button
         size="sm"
         variant="ghost"

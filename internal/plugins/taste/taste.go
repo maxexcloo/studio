@@ -61,7 +61,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		},
 		Tools: map[string]plugin.Tool{
 			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
-				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, LoRAs, shapes, resolutions, traits and tags; a dislike marked never is a hard rule), the areas taste applies in what Studio has learnt from their ratings and creations, and what they keep asking for (want) or asking to leave out (avoid, a rule everywhere)."},
+				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a dislike marked never is a hard rule), the areas taste applies in what Studio has learnt from their ratings and creations, and what they keep asking for (want) or asking to leave out (avoid, a rule everywhere)."},
 			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
 				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes, dislikes (marking never what must never appear) and the areas taste applies in. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
@@ -130,8 +130,8 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 
 const tasteSide = `{"type":"object","additionalProperties":false,"required":["text","refs"],"properties":{
 "text":{"type":"string","description":"In the user's words."},
-"refs":{"type":"array","description":"Picked values: words, model IDs, LoRA names, shapes as square, landscape or portrait, resolutions as 0.5k, 1k, 1.5k, 2k, 480p, 720p or 1080p, traits as loras, no-loras, cloud or local, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
-"kind":{"type":"string","enum":["words","models","loras","shapes","resolutions","traits","tags"]},"id":{"type":"string"},
+"refs":{"type":"array","description":"Picked values: words, model IDs, model family keys, LoRA names, LoRA roles as character, concept, edit, enhancer, pose, speed or style, shapes as square, landscape or portrait, resolutions by long edge as up-to-1k, 1k-1.5k, 1.5k-2k or over-2k, traits as loras, no-loras, cloud, local, uncensored, censored, fast or slow, and gallery tags.","items":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{
+"kind":{"type":"string","enum":["words","models","families","loras","roles","shapes","resolutions","traits","tags"]},"id":{"type":"string"},
 "never":{"type":"boolean","description":"Dislikes only: never include or use it, everywhere."}}}}}}`
 
 const tasteEditSchema = `"likes":` + tasteSide + `,"dislikes":` + tasteSide + `,

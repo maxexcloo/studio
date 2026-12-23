@@ -9,7 +9,7 @@ import { TextArea } from "../../ui/text-field";
 import { AddRefs } from "./add-refs";
 import { KIND, sameRef, TRAITS, useRefName } from "./names";
 
-/** One side's free text, saved as you type, and the LoRAs, models, shapes, resolutions and traits added to it. A tapped Dislike is marked Never. */
+/** One side's free text, saved as you type, and the families, LoRAs, models, resolutions, roles, shapes, traits and words added to it. A tapped Dislike is marked Never. */
 export function Side(props: {
   title: string;
   side: TasteSide;

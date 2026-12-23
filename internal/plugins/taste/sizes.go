@@ -1,10 +1,8 @@
 package taste
 
 import (
-	"math"
-	"slices"
-
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // Orientations are the shapes Likes and Dislikes name, as their stored IDs.
@@ -28,48 +26,39 @@ func Orientation(width, height float64) string {
 // orientationNames name each orientation as people read it.
 var orientationNames = map[string]string{"square": "Square", "landscape": "Landscape", "portrait": "Portrait"}
 
-// A Tier is a resolution Likes and Dislikes name, as the composer's resolution tiers: its stored
-// ID, name and pixel count.
-type Tier struct {
-	ID, Name string
-	Pixels   float64
-}
-
-// Tiers are each kind's resolution tiers, smallest first.
-var Tiers = map[string][]Tier{
-	"image": {{"0.5k", "0.5K", 0.5e6}, {"1k", "1K", 1.05e6}, {"1.5k", "1.5K", 2.1e6}, {"2k", "2K", 4.2e6}},
-	"video": {{"480p", "480p", 0.41e6}, {"720p", "720p", 0.92e6}, {"1080p", "1080p", 2.07e6}},
-}
-
-// Resolution is the ID of the kind's tier nearest a size's pixels, "" for a size or kind unknown.
-func Resolution(kind string, width, height float64) string {
+// Resolution is the ID of the gallery's Size band holding a size's long edge, so a resolution
+// Likes and Dislikes name holds what the gallery's Size filter lists under it; "" for a size unknown.
+func Resolution(width, height float64) string {
 	if !(width > 0 && height > 0) {
 		return ""
 	}
-	best, miss := "", math.Inf(1)
-	for _, t := range Tiers[kind] {
-		if off := math.Abs(math.Log(width * height / t.Pixels)); off < miss {
-			best, miss = t.ID, off
+	edge := int(max(width, height))
+	for _, band := range store.GallerySizes {
+		if edge <= band.Max {
+			return band.ID
 		}
 	}
-	return best
+	return ""
 }
 
-// tierNamed is the tier with an ID, of any kind.
-func tierNamed(id string) (Tier, bool) {
-	for _, tiers := range Tiers {
-		if i := slices.IndexFunc(tiers, func(t Tier) bool { return t.ID == id }); i >= 0 {
-			return tiers[i], true
+// resolutionName is a band's name as the gallery's Size filter reads, "" for an ID that is none.
+func resolutionName(id string) string {
+	for _, band := range store.GallerySizes {
+		if band.ID == id {
+			return band.Label
 		}
 	}
-	return Tier{}, false
+	return ""
 }
 
 // TraitPairs are the broad traits Likes and Dislikes name, by stored ID, each with its opposite:
-// whether a result loaded LoRAs and whether it was made on a cloud model.
-var TraitPairs = map[string]string{"loras": "no-loras", "no-loras": "loras", "cloud": "local", "local": "cloud"}
+// whether a result loaded LoRAs, whether it was made on a cloud model, and whether its model is
+// one marked uncensored and a fast one.
+var TraitPairs = map[string]string{"loras": "no-loras", "no-loras": "loras", "cloud": "local", "local": "cloud",
+	"uncensored": "censored", "censored": "uncensored", "fast": "slow", "slow": "fast"}
 
-var traitNames = map[string]string{"loras": "With LoRAs", "no-loras": "Without LoRAs", "cloud": "Cloud", "local": "Local"}
+var traitNames = map[string]string{"loras": "With LoRAs", "no-loras": "Without LoRAs", "cloud": "Cloud", "local": "Local",
+	"uncensored": "From uncensored models", "censored": "From censored models", "fast": "From fast models", "slow": "From slow models"}
 
 // Traits are the broad traits of a result made on model with loras.
 func Traits(model string, loras []string) []string {

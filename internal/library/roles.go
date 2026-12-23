@@ -30,7 +30,8 @@ const (
 	RoleStyle    Role = "style"
 )
 
-var roles = []Role{RoleCharacter, RoleConcept, RoleEdit, RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
+// Roles are the roles a LoRA record may state.
+var Roles = []Role{RoleCharacter, RoleConcept, RoleEdit, RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
 
 // A stack holds at most one LoRA of each exclusive role: two of them would do the same job.
 var exclusive = []Role{RoleEnhancer, RolePose, RoleSpeed, RoleStyle}
@@ -132,7 +133,7 @@ func ReadLoRAs(ctx context.Context, tx *sql.Tx) (LoRAs, error) {
 		if len(data.Range) == 2 && data.Range[0] <= data.Range[1] {
 			l.StrengthRange = data.Range
 		}
-		if !slices.Contains(roles, l.Role) {
+		if !slices.Contains(Roles, l.Role) {
 			l.Role = RoleOf(id, name)
 			// Civitai's character category marks most character LoRAs, whose names rarely say so.
 			if l.Role == RoleConcept && slices.ContainsFunc(data.Civitai.Tags, func(tag string) bool { return strings.EqualFold(tag, "character") }) {

@@ -187,7 +187,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	liked, err := taste.Inspiration(ctx, db, a.ID, "dream")
+	liked, err := taste.Inspiration(ctx, db, taste.Facts{}, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
 	}
