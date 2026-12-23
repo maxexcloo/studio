@@ -4,14 +4,19 @@ const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
   return i === 20 ? 1 : (1 - (1 + t) * Math.exp(-t)).toFixed(4);
 }).join(", ")})`;
 
-/** The theme's durations in ms, as `--duration-fast`, `-base` and `-sheet` in `tokens.css`. */
+/** The theme's durations in ms, as `--duration-fast`, `-base`, `-open` and `-settle` in `tokens.css`. */
 const FAST = 110,
   BASE = 160,
-  SHEET = 180;
+  OPEN = 200,
+  SETTLE = 250;
 const OUT = "var(--ease-out)";
 
-/** Sheets slide in and out. */
-export const SLIDE = { duration: SHEET, easing: OUT };
+/** What opens over the page comes in, as a dialog or the viewer does, and goes a little faster. */
+export const ENTER = { duration: OPEN, easing: OUT };
+export const LEAVE = { duration: BASE, easing: OUT };
+/** A sheet slides in on the spring and out a little faster. */
+export const SLIDE_IN = { duration: SETTLE, easing: settle };
+export const SLIDE_OUT = { duration: OPEN, easing: OUT };
 /** A firmer spring for drags that settle on a snap point. */
 export const SNAP = { duration: 280, easing: settle };
 
@@ -88,6 +93,16 @@ export function fadeOutCopy(el: Element | undefined) {
 
 const sizing = (a: Animation) =>
   a instanceof CSSTransition && /size|height/.test(a.transitionProperty);
+/** Whether `el` is still arriving or leaving: it or what holds it plays an entrance or an exit. */
+const arriving = (el: Element) =>
+  document
+    .getAnimations()
+    .some(
+      (a) =>
+        !(a instanceof CSSTransition) &&
+        a.effect instanceof KeyframeEffect &&
+        a.effect.target?.contains(el),
+    );
 
 function resize(el: HTMLElement, sides: ("height" | "width")[]) {
   let last: Record<string, number> | undefined,
@@ -104,8 +119,9 @@ function resize(el: HTMLElement, sides: ("height" | "width")[]) {
     // Hidden, it has no size to move from or to.
     if (!from?.height || !height || was !== screen || reducedMotion.matches) return;
     const moved = sides.filter((side) => Math.abs(to[side]! - from[side]!) >= 1);
-    // A part inside opening by itself, as a disclosure does, already moves the box smoothly.
-    if (!moved.length || el.getAnimations({ subtree: true }).some(sizing)) return;
+    // A part inside opening by itself, as a disclosure does, already moves the box smoothly; a box
+    // still opening takes its content's size at once, so it arrives whole rather than growing.
+    if (!moved.length || el.getAnimations({ subtree: true }).some(sizing) || arriving(el)) return;
     running = true;
     // What has yet to fit is clipped as the box opens over it, but for a focus ring's width.
     const { height: h, width: w, overflow, overflowClipMargin } = el.style;

@@ -106,12 +106,12 @@ export function Modal(props: {
             class={[
               BACKDROP,
               layer(),
-              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_var(--duration-fast)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]",
+              "cursor-pointer bg-backdrop data-exiting:pointer-events-none motion-safe:data-entering:animate-[fade_var(--duration-open)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]",
             ]}
           />
           <div ref={frame} inert={exiting()} class={[BACKDROP, layer(), "pointer-events-none"]}>
             <div
-              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-base)_var(--ease-out)] motion-safe:data-exiting:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards] md:w-fit md:p-10"
+              class="pointer-events-none flex h-(--visual-viewport-height) w-full min-w-0 flex-1 flex-col items-center p-4 motion-safe:data-entering:animate-[overlay-enter_var(--duration-open)_var(--ease-out)] motion-safe:data-exiting:animate-[overlay-exit_var(--duration-fast)_var(--ease-out)_forwards] md:w-fit md:p-10"
               data-entering={exiting() ? undefined : "true"}
               data-exiting={exiting() ? "true" : undefined}
             >

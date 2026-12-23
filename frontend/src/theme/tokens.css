@@ -94,7 +94,7 @@
   );
   --duration-fast: 110ms;
   --duration-base: 160ms;
-  --duration-sheet: 180ms;
+  --duration-open: 200ms;
   --duration-settle: 250ms;
   /* What a bare `transition` utility runs at. */
   --default-transition-duration: var(--duration-fast);
@@ -379,7 +379,7 @@
 :root[data-motion="fast"] {
   --duration-fast: 55ms;
   --duration-base: 80ms;
-  --duration-sheet: 90ms;
+  --duration-open: 100ms;
   --duration-settle: 125ms;
 }
 

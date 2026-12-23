@@ -98,7 +98,7 @@ export function Popup(props: PopupProps) {
             onInteractOutside={topOnly(() => content)}
             onCloseAutoFocus={closeFocus}
             onEscapeKeyDown={() => focus(trigger)}
-            class="popover z-(--layer-popover) data-closed:pointer-events-none motion-safe:data-expanded:animate-[popover-enter_var(--duration-fast)_var(--ease-out)] motion-safe:data-closed:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]"
+            class="popover z-(--layer-popover)"
           >
             {/* This frame sizes and clips rather than the popover, which holds the popups opened from inside it. */}
             <div

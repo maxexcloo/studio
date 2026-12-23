@@ -1,4 +1,4 @@
-import { animate, reducedMotion, SLIDE, SNAP } from "../theme/motion";
+import { animate, reducedMotion, SLIDE_IN, SLIDE_OUT, SNAP } from "../theme/motion";
 import { drag, flung, pullDown, type Drag } from "./drag";
 
 const FRAME_MS = 16;
@@ -15,16 +15,35 @@ export function createSheetMotion(onDismiss: () => void) {
     slide: Animation | undefined,
     fade: Animation | undefined,
     leaving: Animation[] = [],
-    exitFrame = 0,
-    exitTimer = 0;
+    heldFrame = 0,
+    heldTimer = 0;
+  const release = () => {
+    cancelAnimationFrame(heldFrame);
+    clearTimeout(heldTimer);
+    heldFrame = heldTimer = 0;
+  };
+  // Holds new animations `at` a time until that frame draws: WebKit can draw it hundreds of ms
+  // late (a session's first sheet), by when a running slide would have ended unseen. A frame held
+  // up partway keeps the time it began at, so the slide starts after it.
+  const hold = (animations: Animation[], at: number) => {
+    release();
+    for (const a of animations) {
+      a.currentTime = at;
+      a.pause();
+    }
+    heldFrame = requestAnimationFrame((began) => {
+      heldFrame = 0;
+      const play = () => animations.forEach((a) => a.play());
+      if (performance.now() - began > FRAME_MS) heldTimer = window.setTimeout(play);
+      else play();
+    });
+  };
   const cancelExit = () => {
-    cancelAnimationFrame(exitFrame);
-    clearTimeout(exitTimer);
-    exitFrame = exitTimer = 0;
+    release();
     for (const a of leaving) a.cancel();
     leaving = [];
   };
-  const move = (target: number, transition: typeof SNAP | typeof SLIDE = SNAP) => {
+  const move = (target: number) => {
     const from = y;
     y = target;
     if (reducedMotion.matches) {
@@ -34,11 +53,11 @@ export function createSheetMotion(onDismiss: () => void) {
     }
     const opacity = backdrop.style.opacity;
     backdrop.style.opacity = "";
-    if (opacity) fade = animate(backdrop, { opacity: [opacity, "1"] }, transition);
+    if (opacity) fade = animate(backdrop, { opacity: [opacity, "1"] }, SNAP);
     slide = animate(
       panel,
       { transform: [`translateY(${from}px)`, `translateY(${target}px)`] },
-      transition,
+      SNAP,
     );
   };
   const open = () => {
@@ -46,38 +65,27 @@ export function createSheetMotion(onDismiss: () => void) {
     y = 0;
     if (panel) panel.style.transform = "";
     if (backdrop) backdrop.style.opacity = "";
-    fade = animate(backdrop, { opacity: [0, 1] }, SLIDE);
-    slide = animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE);
+    fade = animate(backdrop, { opacity: [0, 1] }, SLIDE_IN);
+    slide = animate(panel, { transform: ["translateY(100%)", "translateY(0px)"] }, SLIDE_IN);
+    hold([fade, slide], 0);
   };
   // The closed sheet's nodes slide out from wherever they were (`Leave` plays it); only one
   // closed mid-move measures where that is, so a close starts without a forced style pass.
   const exit = () => {
     cancelExit();
-    const moving = (a: typeof slide) => a?.playState === "running";
+    const moving = (a: typeof slide) => a?.playState === "running" || a?.playState === "paused";
     const at = moving(slide) ? getComputedStyle(panel).transform : `translateY(${y}px)`,
       faded = moving(fade) ? getComputedStyle(backdrop).opacity : backdrop.style.opacity || "1";
     slide?.cancel();
     fade?.cancel();
     leaving = [
-      animate(backdrop, { opacity: [faded, "0"] }, SLIDE),
-      animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE),
+      animate(backdrop, { opacity: [faded, "0"] }, SLIDE_OUT),
+      animate(panel, { transform: [at, "translateY(100%)"] }, SLIDE_OUT),
     ];
     // A frame in already: a new animation's first frame draws its start, so the close would show
-    // one frame late. Held there until that frame draws: WebKit can draw it hundreds of ms late
-    // (a session's first close), by when a running slide would have ended unseen. A frame held up
-    // partway keeps the time it began at, so the slide starts after it.
-    for (const a of leaving) {
-      a.currentTime = FRAME_MS;
-      a.pause();
-    }
-    const current = leaving;
-    exitFrame = requestAnimationFrame((began) => {
-      exitFrame = 0;
-      const play = () => current.forEach((a) => a.play());
-      if (performance.now() - began > FRAME_MS) exitTimer = window.setTimeout(play);
-      else play();
-    });
-    return current.map((a) => a.finished);
+    // one frame late.
+    hold(leaving, FRAME_MS);
+    return leaving.map((a) => a.finished);
   };
   let from = 0;
   const settle = (dy: number, vy: number) =>
@@ -85,6 +93,7 @@ export function createSheetMotion(onDismiss: () => void) {
   const grab = () => {
     // Caught mid-slide, the panel stays where it is under the finger.
     from = y = new DOMMatrix(getComputedStyle(panel).transform).m42;
+    release();
     panel.getAnimations().forEach((a) => a.cancel());
     panel.style.transform = `translateY(${y}px)`;
   };

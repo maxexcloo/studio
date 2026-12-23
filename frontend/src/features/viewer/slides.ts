@@ -7,7 +7,7 @@ import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
-import { motionScale, reducedMotion } from "../../theme/motion";
+import { ENTER, LEAVE, motionScale, reducedMotion } from "../../theme/motion";
 import { toast } from "../../ui/toast";
 
 /** The active slide's zoom as a fraction of the media's own size. */
@@ -281,8 +281,9 @@ export const viewerOptions = (
   preload: [2, 2],
   // Opening zooms from the tile and closing back to it while it is in view (`thumbEl`), else fades.
   showHideAnimationType: "zoom",
-  showAnimationDuration: reducedMotion.matches ? 0 : 180 * motionScale(),
-  hideAnimationDuration: reducedMotion.matches ? 0 : 150 * motionScale(),
+  showAnimationDuration: reducedMotion.matches ? 0 : ENTER.duration * motionScale(),
+  hideAnimationDuration: reducedMotion.matches ? 0 : LEAVE.duration * motionScale(),
+  easing: ENTER.easing,
   tapAction: false,
   doubleTapAction: false,
   imageClickAction: false,
