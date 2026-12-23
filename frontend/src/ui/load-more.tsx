@@ -19,6 +19,8 @@ export function More(props: {
   paused?: boolean;
   /** Names the wait, where the pages read are searched for the few that match. */
   searching?: boolean;
+  /** Reads on wherever the end is, for a search whose few matches may be taller than the view. */
+  ahead?: boolean;
   /** How far it has read, beside Search More. */
   note?: string;
   /** What scrolls the listing, where that isn't the page's pane. */
@@ -35,9 +37,11 @@ export function More(props: {
           !props.paused &&
           !props.query.isFetchingNextPage &&
           !props.query.isFetchNextPageError,
+        props.ahead,
       ] as const,
-    ([el, ready]) => {
+    ([el, ready, ahead]) => {
       if (!el || !ready) return;
+      if (ahead) return void props.query.fetchNextPage();
       const watch = new IntersectionObserver(
         ([e]) => e?.isIntersecting && void props.query.fetchNextPage(),
         {

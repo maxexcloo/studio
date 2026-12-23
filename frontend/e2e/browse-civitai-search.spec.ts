@@ -81,15 +81,7 @@ test("With a few found, Search More says how far it has read", async ({ page }) 
   await hasPrompt(page);
   await expect(browser(page).locator("[data-tile]").first()).toBeVisible();
   const more = browser(page).getByRole("button", { name: "Search More", exact: true });
-  // It reads on as the end of the listing nears.
-  await expect(async () => {
-    await page.evaluate(() => {
-      const pane = document.querySelector<HTMLElement>("[data-browse-scroller]");
-      if (pane && getComputedStyle(pane).overflowY !== "visible")
-        pane.scrollTop = pane.scrollHeight;
-      else scrollTo(0, document.documentElement.scrollHeight);
-    });
-    await expect(more).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  // It reads on by itself, wherever the end of the listing is.
+  await expect(more).toBeVisible();
   await expect(browser(page).getByText("Searched 2,000", { exact: true })).toBeVisible();
 });
