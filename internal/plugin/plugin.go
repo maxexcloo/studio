@@ -177,11 +177,14 @@ type Contribution struct {
 	Tools      map[string]Tool
 	Jobs       map[string]queue.Provider
 	Tasks      []func(context.Context)
-	Library    *Library
-	Cloud      *Cloud
-	Posts      *Posts
-	Shares     *Shares
-	Taste      *Taste
+	// Health asks the outside service the plugin depends on whether it answers, nil for a plugin
+	// with none. Its error is shown to administrators only.
+	Health  func(context.Context) error
+	Library *Library
+	Cloud   *Cloud
+	Posts   *Posts
+	Shares  *Shares
+	Taste   *Taste
 }
 
 // Mount supplies a protocol handler with its own authentication.

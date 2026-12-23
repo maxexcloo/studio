@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 
-import type { StorePushPreferences } from "../../../api/types.gen";
+import type { PushPreferences } from "../../../api/types.gen";
 import { deviceName } from "../../../lib/device";
 import { dayLabel } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
@@ -22,7 +22,7 @@ import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
 
 const EVENTS: {
-  key: keyof StorePushPreferences;
+  key: keyof PushPreferences;
   label: string;
   hint: string;
   plugin?: string;

@@ -16,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func testSubscription(t *testing.T, id string) store.PushSubscription {
+func testSubscription(t *testing.T, id string) Subscription {
 	t.Helper()
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -43,6 +43,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	rec := records{db}
 	owner, err := db.SignIn(ctx, "owner", "Owner", true)
 	if err != nil {
 		t.Fatal(err)
@@ -52,10 +53,10 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub := testSubscription(t, "fixture-phone")
-	if _, err = db.SavePushSubscription(ctx, owner.ID, sub); err != nil {
+	if _, err = rec.save(ctx, owner.ID, sub); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.SavePushSubscription(ctx, other.ID, testSubscription(t, "fixture-other")); err != nil {
+	if _, err = rec.save(ctx, other.ID, testSubscription(t, "fixture-other")); err != nil {
 		t.Fatal(err)
 	}
 	hub := events.New()
@@ -68,7 +69,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	for event, observe := range s.observers() {
 		hub.Observe(event, observe)
 	}
-	s.send = func(_ context.Context, device store.PushSubscription, msg Notification) (Result, error) {
+	s.send = func(_ context.Context, device Subscription, msg Notification) (Result, error) {
 		if device.ID != sub.ID {
 			t.Fatalf("delivery crossed accounts: %s", device.ID)
 		}
@@ -107,11 +108,11 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	publish("job.done", store.Job{ID: 21, Kind: "image", Origin: "dream", ResultIDs: []int64{91}})
 	empty()
 	sent = nil
-	if err = db.ClearPushUnread(ctx, owner.ID); err != nil {
+	if err = rec.clearUnread(ctx, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	prefs := store.PushPreferences{ChatReply: true, JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
-	if err = db.SetPushPreferences(ctx, owner.ID, prefs); err != nil {
+	prefs := Preferences{ChatReply: true, JobDone: true, JobFailed: true, DreamQuota: true, DreamPaused: true}
+	if err = rec.setPreferences(ctx, owner.ID, prefs); err != nil {
 		t.Fatal(err)
 	}
 	_, _, _, _, unsubscribe := hub.Subscribe(owner.ID, "fixture-live", "")
@@ -135,7 +136,7 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if sent[0].Badge != 1 || sent[1].Badge != 2 {
 		t.Fatalf("finished jobs did not count towards the badge: %+v", sent)
 	}
-	if err = db.ClearPushUnread(ctx, owner.ID); err != nil {
+	if err = rec.clearUnread(ctx, owner.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, state := range []string{"quota_reached", "paused"} {
@@ -163,11 +164,11 @@ func TestBackgroundDeliveryAndPreferences(t *testing.T) {
 	if sent[5].Badge != 1 {
 		t.Fatalf("seen notifications still counted: %d", sent[5].Badge)
 	}
-	subs, err := db.PushSubscriptions(ctx, owner.ID)
+	subs, err := rec.list(ctx, owner.ID)
 	if err != nil || len(subs) != 0 {
 		t.Fatalf("gone device retained: %v %v", subs, err)
 	}
-	subs, err = db.PushSubscriptions(ctx, other.ID)
+	subs, err = rec.list(ctx, other.ID)
 	if err != nil || len(subs) != 1 {
 		t.Fatalf("other account's device was removed: %v %v", subs, err)
 	}

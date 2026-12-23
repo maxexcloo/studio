@@ -45,7 +45,7 @@ type Result struct {
 	Status  int
 }
 
-type Sender func(context.Context, store.PushSubscription, Notification) (Result, error)
+type Sender func(context.Context, Subscription, Notification) (Result, error)
 
 // client refuses redirects; each delivery's context sets the deadline.
 var client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -80,6 +80,7 @@ type Service struct {
 	dir     string
 	contact string
 	db      *store.Store
+	records records
 	// connected reports whether an account has an open event stream.
 	connected  func(account int64) bool
 	send       Sender
@@ -89,7 +90,7 @@ type Service struct {
 }
 
 func newService(dir, contact string, db *store.Store, connected func(int64) bool) *Service {
-	return &Service{dir: dir, contact: contact, db: db, connected: connected, pending: make(chan pending, 128), dreamState: make(map[int64]string)}
+	return &Service{dir: dir, contact: contact, db: db, records: records{db}, connected: connected, pending: make(chan pending, 128), dreamState: make(map[int64]string)}
 }
 
 // init loads Web Push's keys from the data directory, making them the first time.
@@ -119,7 +120,7 @@ func (s *Service) observers() map[string]func(int64, any) {
 }
 
 func transport(keys keys, subject string, httpClient webpush.HTTPClient) Sender {
-	return func(ctx context.Context, sub store.PushSubscription, message Notification) (Result, error) {
+	return func(ctx context.Context, sub Subscription, message Notification) (Result, error) {
 		if !validEndpoint(sub.Endpoint) {
 			return Result{Expired: true, Status: http.StatusGone}, nil
 		}
@@ -245,7 +246,7 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 	if _, err := s.db.EnabledAccount(ctx, item.account); err != nil {
 		return
 	}
-	prefs, err := s.db.PushPreferences(ctx, item.account)
+	prefs, err := s.records.preferences(ctx, item.account)
 	if err != nil {
 		return
 	}
@@ -254,12 +255,12 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 	if !on[item.kind] {
 		return
 	}
-	devices, err := s.db.PushSubscriptions(ctx, item.account)
+	devices, err := s.records.list(ctx, item.account)
 	if err != nil || len(devices) == 0 {
 		return
 	}
 	if strings.HasPrefix(item.kind, "job.") {
-		if item.message.Badge, err = s.db.AddPushUnread(ctx, item.account); err != nil {
+		if item.message.Badge, err = s.records.addUnread(ctx, item.account); err != nil {
 			return
 		}
 	}
@@ -271,7 +272,7 @@ func (s *Service) deliver(ctx context.Context, item pending) {
 		result, err := s.send(request, device, item.message)
 		cancel()
 		if err == nil && result.Expired {
-			if err = s.db.ExpirePushSubscription(ctx, item.account, device); err != nil && ctx.Err() == nil {
+			if err = s.records.expire(ctx, item.account, device); err != nil && ctx.Err() == nil {
 				slog.Warn("Studio could not remove an expired Push subscription")
 			}
 		} else if ctx.Err() == nil && (err != nil || result.Status < 200 || result.Status >= 300) {

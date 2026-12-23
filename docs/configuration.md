@@ -6,6 +6,7 @@ Studio runs with defaults and no file. A `studio.yaml` passed with `--config` se
 - **Secrets** are never written in the file. A key ending `-env` names the environment variable that holds one.
 - **Checking:** `studio --config studio.yaml --check` validates a file and serves nothing. An error names the setting to fix, such as `plugins.reddit: redlib-url: …`.
 - **Plugins** are one switch each, `plugins.<name>.enabled`, and take effect when Studio restarts. Chat, Compare, Push and Shares run unless turned off; the rest start off.
+- **Health:** Administration › Plugins says when a running plugin's service (a cloud gateway, Redlib, Civitai) isn't answering, with the service's own error.
 
 ## Services
 

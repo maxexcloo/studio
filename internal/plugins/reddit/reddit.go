@@ -115,7 +115,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
 		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
 	migrations, _ := fs.Sub(contents, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
+	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Health: s.health,
 		Posts: &plugin.Posts{Import: s.importPost}, Routes: []plugin.Route{
 			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
@@ -134,6 +134,15 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "PUT", Path: "/collections/{name}", Handler: s.renameCollection},
 			{Method: "DELETE", Path: "/collections/{name}", Handler: s.deleteCollection},
 		}}, nil
+}
+
+// health asks Redlib for its settings page, which it serves without asking Reddit.
+func (s *service) health(ctx context.Context) error {
+	body, err := s.client.Download(ctx, s.client.Base.String()+"/settings", nil)
+	if err != nil {
+		return err
+	}
+	return body.Close()
 }
 
 // site names the Redlib Open on Reddit opens, or nothing for reddit.com.

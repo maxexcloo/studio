@@ -19,16 +19,16 @@ func (s *Service) devices(w http.ResponseWriter, r *http.Request, a store.Accoun
 	ctx := r.Context()
 	switch r.Method {
 	case "GET":
-		records, err := s.db.PushSubscriptions(ctx, a.ID)
+		records, err := s.records.list(ctx, a.ID)
 		if !plugin.Respond(w, err, notFound) {
 			return
 		}
-		devices := make([]store.PushDevice, 0, len(records))
+		devices := make([]Device, 0, len(records))
 		for _, record := range records {
-			devices = append(devices, record.PushDevice)
+			devices = append(devices, record.Device)
 		}
 		plugin.JSON(w, 200, struct {
-			Devices []store.PushDevice `json:"devices"`
+			Devices []Device `json:"devices"`
 		}{devices})
 	case "POST":
 		var form SubscribeRequest
@@ -40,8 +40,8 @@ func (s *Service) devices(w http.ResponseWriter, r *http.Request, a store.Accoun
 			plugin.Problem(w, 400, err.Error())
 			return
 		}
-		result, err := s.db.SavePushSubscription(ctx, a.ID, record)
-		if errors.Is(err, store.ErrPushEndpointConflict) {
+		result, err := s.records.save(ctx, a.ID, record)
+		if errors.Is(err, ErrEndpointConflict) {
 			plugin.Problem(w, 409, err.Error())
 			return
 		}
@@ -54,7 +54,7 @@ func (s *Service) devices(w http.ResponseWriter, r *http.Request, a store.Accoun
 			plugin.Problem(w, 400, "Invalid Push device ID")
 			return
 		}
-		if plugin.Respond(w, s.db.DeletePushSubscription(ctx, a.ID, id), notFound) {
+		if plugin.Respond(w, s.records.delete(ctx, a.ID, id), notFound) {
 			w.WriteHeader(204)
 		}
 	}
@@ -62,15 +62,15 @@ func (s *Service) devices(w http.ResponseWriter, r *http.Request, a store.Accoun
 
 func (s *Service) preferences(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
-	var prefs store.PushPreferences
+	var prefs Preferences
 	var err error
 	if r.Method == "PUT" {
 		if !plugin.Decode(w, r, &prefs) {
 			return
 		}
-		err = s.db.SetPushPreferences(ctx, a.ID, prefs)
+		err = s.records.setPreferences(ctx, a.ID, prefs)
 	} else {
-		prefs, err = s.db.PushPreferences(ctx, a.ID)
+		prefs, err = s.records.preferences(ctx, a.ID)
 	}
 	if plugin.Respond(w, err, notFound) {
 		plugin.JSON(w, 200, prefs)
@@ -79,7 +79,7 @@ func (s *Service) preferences(w http.ResponseWriter, r *http.Request, a store.Ac
 
 // seen clears the app icon badge count once the user has seen their finished jobs.
 func (s *Service) seen(w http.ResponseWriter, r *http.Request, a store.Account) {
-	if plugin.Respond(w, s.db.ClearPushUnread(r.Context(), a.ID), notFound) {
+	if plugin.Respond(w, s.records.clearUnread(r.Context(), a.ID), notFound) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
