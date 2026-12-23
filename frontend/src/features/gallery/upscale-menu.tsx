@@ -23,7 +23,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     upscalers = useUpscalers(),
     versions = useUpscaleVersions();
   const hint = keys ? keyHint(RATING_KEYS.upscale) : undefined;
-  const dims = (d: { width: number; height: number }) => `${d.width}×${d.height}`;
+  const dims = (d: { width: number; height: number }) => `${d.width} × ${d.height}`;
   // The first size is ticked while the remembered one isn't offered, as it then runs.
   const sizeItems = (sizes: [string, string, string?][]): MenuItem[] =>
     sizes.map(([key, label, hint], i) => ({

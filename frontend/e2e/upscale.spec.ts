@@ -66,8 +66,8 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   // The original sits left of the shown upscale, and either side takes any other.
   const side = (name: string) => compare.getByRole("button", { name: new RegExp(`^${name}`) });
   // Each names its upscaler and size, standing in for its side's label.
-  await expect(side("Left Side")).toHaveText(/^Original · \d+×\d+$/);
-  await expect(side("Right Side")).toHaveText(/^Fixture ImageSR · \d+×\d+/);
+  await expect(side("Left Side")).toHaveText(/^Original · \d+ × \d+$/);
+  await expect(side("Right Side")).toHaveText(/^Fixture ImageSR · \d+ × \d+/);
   await expect(compare.getByText(/^Fixture ImageSR · /)).toHaveCount(1);
   await side("Left Side").click();
   const other = page.getByRole("option", { name: /^Fixture SeedVR2/ });
@@ -164,7 +164,7 @@ test("A clip's Upscale menu offers only the sizes and upscalers that fit it", as
   const menu = page.getByRole("menu");
   // The 32×18 clip grows to at most 64 px a side on Fixture SeedVR2, so only 2× fits.
   await expect(menu.getByRole("menuitemradio", { name: "Largest", exact: true })).toContainText(
-    "64×36",
+    "64 × 36",
   );
   await expect(menu.getByRole("menuitemradio", { name: "2×", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitemradio", { name: /^4×/ })).toHaveCount(0);

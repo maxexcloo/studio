@@ -29,7 +29,7 @@ export default function UpscaleCompareScreen(props: {
   const media = (id: number, item: { data?: StoreMedia }) => (id ? item.data! : props.original);
   const label = (id: number, m: StoreMedia) => {
     const u = all().find((u) => u.id === id);
-    return u ? names.name(u, all()) : `${id ? "Upscale" : "Original"} · ${m.width}×${m.height}`;
+    return u ? names.name(u, all()) : `${id ? "Upscale" : "Original"} · ${m.width} × ${m.height}`;
   };
   /** Every side, named as the upscale's own menu names it; the opened upscale by its size until the list lands. */
   const sides = () => [

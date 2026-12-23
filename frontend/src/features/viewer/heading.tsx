@@ -13,7 +13,7 @@ import { useRunPosition } from "./strip";
 const meta = (m: StoreMedia, model: string) =>
   [
     stepsLabel(m.settings.steps, model),
-    m.kind === "audio" ? "" : `${m.width}×${m.height}`,
+    m.kind === "audio" ? "" : `${m.width} × ${m.height}`,
     m.duration ? duration(m.duration) : "",
   ]
     .filter(Boolean)

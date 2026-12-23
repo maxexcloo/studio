@@ -66,9 +66,9 @@ function factsOf(item: StoreMedia): Facts {
         "size",
         part(
           "Size",
-          `${item.width}×${item.height}`,
-          `Size ${item.width}×${item.height}`,
-          `${item.width}×${item.height}`,
+          `${item.width} × ${item.height}`,
+          `Size ${item.width} × ${item.height}`,
+          `${item.width} × ${item.height}`,
         ),
       ],
       ["seed", p.seed == null ? undefined : part("Seed", `${p.seed}`, `Seed ${p.seed}`)],
