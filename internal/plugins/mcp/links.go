@@ -86,8 +86,7 @@ func (s *service) asset(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// Links issued before results stopped expiring carry an expiry, which no longer applies.
-	account, ok := s.verifyLink(w, r, kind, id, r.URL.Query().Get("expires"))
+	account, ok := s.verifyLink(w, r, kind, id, "")
 	if !ok {
 		return
 	}
