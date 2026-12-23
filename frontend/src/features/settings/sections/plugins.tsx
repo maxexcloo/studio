@@ -65,13 +65,18 @@ const HOMES: Record<string, string> = {
 };
 /** Where Dream makes each kind, which shows with Dream's models. */
 const WITH_MODELS = new Set(["plugins.dream.images", "plugins.dream.videos"]);
-/** The section a setting shows in: model choices in Models, a plugin's only while it runs. */
+/** Whether a setting holds something: a number of 0 is none. */
+const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.length > 0 : !!s.value);
+/**
+ * The section a setting shows in: model choices in Models, a plugin's only while it runs, but for
+ * those it can't start without, which show beside its switch.
+ */
 function usePlace() {
   const me = useMe();
   return (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
     if (block === "plugins" && field === "enabled") return "plugins";
-    if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
+    if (block === "plugins" && !hasPlugin(me, plugin)) return s.required ? "plugins" : undefined;
     if (s.needs && !hasPlugin(me, s.needs)) return undefined;
     if (s.options?.startsWith("models:") || WITH_MODELS.has(s.key)) return "models";
     return HOMES[block] ?? "plugins";
@@ -129,6 +134,17 @@ function Settings(props: {
       }));
   });
   const shown = useRevealed(groups, (g) => g.list);
+  // What a plugin that is off still waits for: the settings it can't start without, while none is set.
+  const waits = (s: HttpapiAppSetting) => {
+    const [block, plugin, field] = s.key.split(".");
+    if (block !== "plugins" || field !== "enabled" || s.value === true) return undefined;
+    const required = (settings.data ?? []).filter(
+      (r) => r.required && r.key.startsWith(`plugins.${plugin}.`),
+    );
+    return required.length && !required.some(filled)
+      ? required.map((r) => names(r.key).label)
+      : undefined;
+  };
   return (
     <>
       {/* Keyed by name, as the groups are rebuilt on every change and must not remount their fields. */}
@@ -146,6 +162,7 @@ function Settings(props: {
                   models={choices().models.get(s().key)}
                   unavailable={choices().unavailable.has(s().key)}
                   agent={agent()}
+                  waits={waits(s())}
                 />
               )}
             </For>
@@ -184,6 +201,8 @@ function Setting(props: {
   unavailable?: boolean;
   /** studio-agent runs beside Radiance, with folders of its own. */
   agent?: boolean;
+  /** The settings a plugin's switch waits for, one of which turns it on. */
+  waits?: string[];
 }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
@@ -209,6 +228,7 @@ function Setting(props: {
       {s().description}
       {s().restart && !locked() ? " Applies once Studio restarts." : ""}
       {props.unavailable ? " Cloud models are unavailable." : ""}
+      {props.waits ? ` Set ${props.waits.join(" or ")} first.` : ""}
       <Show when={locked()}>
         {" "}
         <Locked />
@@ -322,7 +342,7 @@ function Setting(props: {
           label={label()}
           hint={hint()}
           checked={value() === true}
-          disabled={locked()}
+          disabled={locked() || !!props.waits}
           onChange={set}
         />
       </Show>

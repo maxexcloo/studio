@@ -294,3 +294,28 @@ export async function withLoras(page: Page, seeded: Seeded) {
     }),
   );
 }
+
+/** Shows Administration as if these plugins were off, each holding only the settings given. */
+export async function pluginsOff(page: Page, off: Record<string, Record<string, unknown>>) {
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...me, enabledPlugins: me.enabledPlugins.filter((p: string) => !(p in off)) },
+    });
+  });
+  await page.route("**/api/admin/settings", async (route) => {
+    const response = await route.fetch();
+    const list: { key: string }[] = await response.json();
+    await route.fulfill({
+      response,
+      json: list.map((s) => {
+        const [block, id, ...rest] = s.key.split(".");
+        return block === "plugins" && id in off
+          ? { ...s, source: "", value: off[id]![rest.join(".")] ?? null }
+          : s;
+      }),
+    });
+  });
+}

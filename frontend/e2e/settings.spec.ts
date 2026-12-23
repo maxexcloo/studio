@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
+import { pluginsOff } from "./helpers";
 
 /** Settings' and Administration's sections by their address, with the title each shows as its heading. */
 const SECTIONS = [
@@ -230,6 +231,23 @@ test("Plugins holds Dream's policy, which applies once Studio restarts @shared",
   // Settings with a section of their own show there, not here.
   await expect(page.getByText("Window", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "Dream", exact: true })).toBeVisible();
+});
+
+test("A plugin that is off shows what it can't start without, and its switch waits for it @shared", async ({
+  page,
+}) => {
+  await pluginsOff(page, { reddit: {} });
+  await open(page, "/administration/plugins");
+  const reddit = page.getByRole("switch", { name: "Reddit", exact: true });
+  await expect(reddit).toBeDisabled();
+  await expect(page.getByText("Set Redlib URL first.")).toBeVisible();
+  await expect(page.getByText("Redlib URL", { exact: true })).toBeVisible();
+  // Its other settings wait until it runs.
+  await expect(page.getByText("Blocked Subreddits", { exact: true })).toHaveCount(0);
+  await pluginsOff(page, { reddit: { "redlib-url": "https://redlib.example.org" } });
+  await page.reload();
+  await expect(reddit).toBeEnabled();
+  await expect(page.getByText("Set Redlib URL first.")).toHaveCount(0);
 });
 
 test("A typed number setting saves once, when Enter is pressed @shared", async ({ page }) => {

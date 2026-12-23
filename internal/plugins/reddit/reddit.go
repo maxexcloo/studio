@@ -77,7 +77,7 @@ func hasTraversal(p string) bool {
 // settings name the plain Redlib, RSS on, that Studio lists Reddit from and downloads post media
 // through.
 type settings struct {
-	Redlib     string   `yaml:"redlib-url" doc:"Redlib instance URL with RSS enabled for listing and media import." example:"https://redlib.example.org" app:"true"`
+	Redlib     string   `yaml:"redlib-url" doc:"Redlib instance URL with RSS enabled for listing and media import." example:"https://redlib.example.org" app:"true" required:"true"`
 	RedlibLink string   `yaml:"redlib-link-url" doc:"Optional browser-facing Redlib URL for outbound links (defaults to reddit.com)." example:"https://redlib.example.org"`
 	Blocked    []string `yaml:"blocked-subreddits" doc:"Subreddits Studio never lists, suggests, opens or imports from, for every account." example:"[example]" app:"true"`
 }

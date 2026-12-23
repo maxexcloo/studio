@@ -8,6 +8,7 @@ import {
   action,
   chooseView,
   openFilters,
+  pluginsOff,
   queuedJob,
   searchGallery,
   tile,
@@ -465,6 +466,13 @@ const SCREENS: Screen[] = [
         }),
       );
       await at(c.page, "/administration/files", (p) => p.getByText("tour-image.safetensors"));
+    },
+  ],
+  [
+    "administration-plugins-off",
+    async (c) => {
+      await pluginsOff(c.page, { dream: {}, reddit: {} });
+      await at(c.page, "/administration/plugins", (p) => p.getByText("Set Redlib URL first."));
     },
   ],
   [
