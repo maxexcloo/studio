@@ -170,7 +170,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
               label: "Context & Direction",
               action: "Apply",
               placeholder: "Mood, action, style or direction for suggestions, animation & edits",
-              hint: "Also carries into Animate, Edit and Recreate for this item. Leave blank to clear.",
+              hint: "Also carries into Animate, Edit and Recreate for this item.",
               initial: itemContext(m.id),
               long: true,
               optional: true,

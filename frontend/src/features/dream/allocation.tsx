@@ -41,7 +41,7 @@ export function statusOf(state: DreamState) {
 }
 
 /** Lifts today's limit for one kind. */
-export function ResetLimit(props: { kind: DreamKind }) {
+function ResetLimit(props: { kind: DreamKind }) {
   const reset = useResetLimit();
   return (
     <Button

@@ -32,10 +32,7 @@ export default function Upkeep() {
               </Row>
             </Show>
             <Show when={u().failed}>
-              <Row
-                label="Couldn't Describe"
-                hint="Results a description failed for. Catch Up tries them again."
-              >
+              <Row label="Couldn't Describe" hint="Results a description failed for.">
                 <span class="text-sm text-muted tabular-nums">{n(u().failed)}</span>
               </Row>
             </Show>
@@ -51,9 +48,9 @@ export default function Upkeep() {
             </Show>
             <Row
               label="Catch Up"
-              hint={`Processes what's left now and retries failures.${
-                u().nextRun ? ` Next run at ${timeLabel(Date.parse(u().nextRun!))}.` : ""
-              }`}
+              hint={`Processes what's left and retries failures now${
+                u().nextRun ? `, ahead of the run at ${timeLabel(Date.parse(u().nextRun!))}` : ""
+              }.`}
             >
               <Button
                 size="sm"

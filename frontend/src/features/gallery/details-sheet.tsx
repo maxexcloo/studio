@@ -36,8 +36,8 @@ export function DetailsSheet(props: {
               .filter(Boolean)
               .join(" · ")}
           </Row>
-          <Row dense label="Verdict">
-            {VERDICTS[props.item.verdict] ?? "None"}
+          <Row dense label="Rating">
+            {VERDICTS[props.item.verdict] ?? "Unrated"}
           </Row>
         </dl>
         <Show when={props.parts}>

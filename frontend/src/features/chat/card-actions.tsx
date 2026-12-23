@@ -56,7 +56,7 @@ export function without<T extends MenuItem>(items: T[], drop: (item: T) => boole
   return out;
 }
 
-/** A compact action: its icon and name on desktop, its icon on phones. */
+/** A compact action: its name on desktop, as `NamedAction` in a bar, and its icon on phones. */
 function Act(props: {
   label: string;
   icon: JSX.Element;
@@ -75,8 +75,9 @@ function Act(props: {
       class="text-muted"
       {...(props.trigger ?? { onClick: props.onClick })}
     >
-      {props.icon}
-      <Show when={desktop()}>{props.label}</Show>
+      <Show when={desktop()} fallback={props.icon}>
+        {props.label}
+      </Show>
     </Button>
   );
 }

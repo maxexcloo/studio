@@ -42,8 +42,8 @@ const PASSED = "border-danger/30 bg-danger-soft text-danger-soft-foreground hove
 const ROUND = { "--field-radius": "9999px" };
 
 /**
- * A deck's bar, one row at every width: the create menus and Upscale as quiet icons, as in the
- * viewer, then past a separator a plain Undo and the verdicts as circles: Like in the rating's own
+ * A deck's bar, one row at every width: the create menus and Upscale named on desktop and quiet icons on
+ * phones, as in the viewer, then past a separator a plain Undo and the verdicts as circles: Like in the rating's own
  * colour, Pass in red (which dislikes; Review calls it Dislike) with filled thumbs icons, and the
  * view's one filled answer, Accept or Review's Skip, named where there is room. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or
  * right-clicking it offers its settings and results, as Pass offers its reasons. Each create

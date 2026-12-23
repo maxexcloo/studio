@@ -37,7 +37,7 @@ export const FilterSection = (props: { title: string; children: JSX.Element }) =
 );
 
 /** A single-choice filter's choices, Any then each option, as one radio group of chips. */
-export const FacetChoices = (props: FilterFacet) => (
+const FacetChoices = (props: FilterFacet) => (
   <div role="radiogroup" aria-label={props.title} class="flex flex-wrap gap-2">
     <For
       each={props.required ? props.options : [{ value: "", label: "Any" }, ...props.options]}

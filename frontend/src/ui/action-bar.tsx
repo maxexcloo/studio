@@ -6,7 +6,7 @@ import { desktop } from "../lib/viewport";
 import { Button, type ButtonProps } from "./button";
 
 /**
- * The icon-only action bar shared by the viewer, Compare and Dream; opaque, so nothing blurs over
+ * The action bar shared by the viewer, Compare and Dream; opaque, so nothing blurs over
  * moving media. Over media it takes the chrome surface; `page` gives a bar on the page, as Dream's,
  * the page's control surface instead. `dock` docks it at the bottom edge, inside a `dock-area`.
  */

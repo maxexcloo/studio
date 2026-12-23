@@ -11,7 +11,7 @@ import { Keys } from "./shortcut-keys";
 type Scope = { name: string; list: { keys: string; label: string }[] };
 
 /** The plugin a surface belongs to. */
-const PLUGINS: Record<string, string> = { Chat: "chat", Compare: "compare", Deck: "dream" };
+const PLUGINS: Record<string, string> = { Chat: "chat", Compare: "compare" };
 
 /** Surfaces' keys, each surface a group in the order given, its keys A–Z; Settings and the ? sheet list them alike. */
 export function ShortcutGroups(props: { scopes: Scope[] }) {

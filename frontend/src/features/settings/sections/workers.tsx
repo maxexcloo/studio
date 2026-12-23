@@ -87,7 +87,7 @@ export default function Workers() {
       <Group title="Generations">
         <SwitchRow
           label="Hold Generations"
-          hint="Nothing new starts for anyone. Running work finishes."
+          hint="Nothing new starts for anyone while running work finishes."
           checked={!!queue.data?.held}
           onChange={(on) => hold.mutate(on)}
         />

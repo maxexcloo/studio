@@ -171,7 +171,7 @@ export function AccountForm(props: {
                   />
                   <p class="text-xs text-muted">
                     {kind() === "password"
-                      ? `At least 8 characters, or leave it empty and Studio makes one and shows it once. ${props.dialog.account!.name}'s other sessions end.`
+                      ? `At least 8 characters, or leave it empty and Studio makes one and shows it once. ${props.dialog.account!.name} is signed out everywhere.`
                       : "At least 8 characters, or leave it empty and Studio makes one and shows it once."}
                   </p>
                 </div>
