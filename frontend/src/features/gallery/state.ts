@@ -14,6 +14,8 @@ import { hasView, linkTarget } from "./link";
 export const GALLERIES = { image: "/images", video: "/videos", audio: "/audio" } as const;
 export type Kind = keyof typeof GALLERIES;
 const KINDS = Object.keys(GALLERIES) as Kind[];
+/** What a grid keeps its tile size and selection for: a gallery, or Dream's discards. */
+export type Scope = Kind | "discards";
 export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
 /** The kind whose gallery page is at `path`. */
 export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
@@ -69,9 +71,9 @@ const fresh = (): Choices => ({
   origin: [],
   tag: [],
 });
-/** One value per kind, made by `make`. */
-export const perKind = <T>(make: (kind: Kind) => T) =>
-  Object.fromEntries(KINDS.map((k) => [k, make(k)])) as Record<Kind, T>;
+/** One value per scope, made by `make`. */
+export const perKind = <T>(make: (kind: Scope) => T) =>
+  Object.fromEntries([...KINDS, "discards" as const].map((k) => [k, make(k)])) as Record<Scope, T>;
 const stores = perKind((k) => persisted(`gallery-${k}`, fresh(), false, ["q"]));
 // Review deals unrated items unless another rating is chosen to look at again.
 const reviewing = (): Choices => ({
@@ -81,11 +83,11 @@ const reviewing = (): Choices => ({
   viewed: "unviewed",
 });
 const reviews = perKind((k) => persisted(`gallery-review-${k}`, reviewing(), false, ["q"]));
-const inReview = (kind: Kind) => stores[kind][0].view === "review";
+const inReview = (kind: Scope) => stores[kind][0].view === "review";
 /** The page's choices; Review's filters and sort are kept apart, starting at Unviewed. */
-export const choices = (kind: Kind) => (inReview(kind) ? reviews[kind][0] : stores[kind][0]);
+export const choices = (kind: Scope) => (inReview(kind) ? reviews[kind][0] : stores[kind][0]);
 /** Changes a choice; changing a filter leaves the saved view it came from. A change of view goes to the main choices. */
-export const choose = (kind: Kind, patch: Partial<Choices>) =>
+export const choose = (kind: Scope, patch: Partial<Choices>) =>
   (inReview(kind) && !("view" in patch) ? reviews[kind][1] : stores[kind][1])({
     ...("saved" in patch ||
     "view" in patch ||
@@ -234,5 +236,5 @@ export const columnsOf = (c: Choices) => columnsOn(c.columns);
 /** Whether the grid heads each day, as it does sorted by date. */
 export const byDay = (c: Choices) => c.sort === "newest" || c.sort === "oldest";
 /** Sets the grid's columns on this device, within its range. */
-export const setColumns = (kind: Kind, n: number) =>
+export const setColumns = (kind: Scope, n: number) =>
   choose(kind, { columns: withColumns(choices(kind).columns, n) });

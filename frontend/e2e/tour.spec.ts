@@ -365,7 +365,6 @@ const SCREENS: Screen[] = [
     "account",
     "appearance",
     "civitai",
-    "discards",
     "dream",
     "models",
     "notifications",
@@ -376,6 +375,28 @@ const SCREENS: Screen[] = [
     "about",
   ].map((id): Screen => [`settings-${id}`, settings(id)]),
   ["settings-shortcuts", settings("shortcuts"), "desktop"],
+  [
+    "settings-discards",
+    async (c) => {
+      await c.page.route("**/api/plugins/dream/past?*", (route) =>
+        route.fulfill({
+          json: {
+            nextCursor: "",
+            results: c.seeded.media.map((mediaId, i) => ({
+              choice: "pass",
+              decidedAt: 1,
+              hidden: true,
+              key: `past-${i}`,
+              kind: "image",
+              mediaId,
+              prompt: "A tour discard",
+            })),
+          },
+        }),
+      );
+      await at(c.page, "/settings/discards", (p) => p.getByRole("dialog").locator("a[data-id]"));
+    },
+  ],
   [
     "settings-project",
     (c) =>

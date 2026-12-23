@@ -1,18 +1,33 @@
-import { Check } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { Check, SquareCheck, SquareCheckBig, X } from "lucide";
+import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
-import { thumbUrl } from "../../api/media";
+import type { StoreMedia } from "../../api/types.gen";
+import { documentScroller } from "../../lib/document-scroll";
 import { kept } from "../../lib/entry";
-import { follow } from "../../lib/link";
+import { desktop } from "../../lib/viewport";
 import type { DreamKind } from "../../queries/dream";
 import { useAcceptDiscard, useDeleteDiscards, usePast } from "../../queries/dream-projects";
+import { useItems } from "../../queries/media";
+import { useModels } from "../../queries/models";
+import { usePreferences } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
-import { DISLIKE, Icon } from "../../ui/icon";
+import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
+import { SelectionBar } from "../../ui/selection-bar";
 import { Toolbar } from "../../ui/toolbar";
+import { Grid } from "../gallery/grid";
+import type { Cell } from "../gallery/layout";
+import {
+  selecting,
+  selection,
+  setSelecting,
+  setSelection,
+  setSelectionMenu,
+} from "../gallery/selection-state";
+import { choices, columnsOf } from "../gallery/state";
 import { useOpenViewer } from "../viewer/link";
 
 const KINDS: { value: DreamKind | ""; label: string }[] = [
@@ -21,76 +36,102 @@ const KINDS: { value: DreamKind | ""; label: string }[] = [
   { value: "video", label: "Videos" },
 ];
 
-/** Settings › Discards: this week's discards from Dream's deck, each of which can still be kept, and Delete All. */
+const NONE = new Map<number, never>();
+
+/**
+ * Settings › Discards: this week's discards from Dream's deck in the gallery's grid, each of which
+ * can still be kept, and Delete All.
+ */
 export function Discards() {
   const [kind, setKind] = kept<DreamKind | "">("discards:kind", "");
   const past = usePast(kind, () => "discarded");
   const accept = useAcceptDiscard();
   const purge = useDeleteDiscards();
   const openViewer = useOpenViewer();
+  const prefs = usePreferences(),
+    models = useModels();
   const [confirming, setConfirming] = createSignal(false);
-  const results = () => past.data.pages.flatMap((p) => p.results ?? []);
-  const ids = () => results().map((x) => x.mediaId);
+  const ids = createMemo(() =>
+    past.data.pages.flatMap((p) => p.results ?? []).map((r) => r.mediaId),
+  );
+  // The discards as the gallery's own items, less any accepted since they were read.
+  const read = useItems(ids, true);
+  const cells = createMemo((): Cell[] => {
+    const listed = new Set(ids());
+    return (read.data ?? [])
+      .filter((m) => listed.has(m.id))
+      .map((item) => ({ type: "media" as const, item }));
+  });
+  // The layer's section scrolls on desktop and the window on a phone.
+  let root!: HTMLDivElement;
+  const [pane, setPane] = createSignal<HTMLElement>();
+  onSettled(() => void setPane(root.closest<HTMLElement>(".pane") ?? undefined));
+  onCleanup(() => setSelecting("discards", false));
+  const acceptSelected = () => {
+    for (const id of selection("discards")) accept.mutate(id);
+    setSelecting("discards", false);
+  };
   return (
-    <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
+    <div ref={root} class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <Toolbar
         noun="Discards"
         start={<Segmented label="Kind" value={kind()} options={KINDS} onChange={setKind} />}
+        select={
+          <Button
+            variant="ghost"
+            label="Select"
+            aria-pressed={selecting("discards") ? "true" : "false"}
+            disabled={!ids().length}
+            onClick={() => setSelecting("discards", !selecting("discards"))}
+          >
+            <Icon of={SquareCheck} />
+          </Button>
+        }
         tools={
           <Button
             variant="secondary"
             size="sm"
             class="text-danger"
-            disabled={!results().length}
+            disabled={!ids().length}
             onClick={() => setConfirming(true)}
           >
             Delete All
           </Button>
         }
       />
-      <Show when={results().length} fallback={<Empty>No Discards</Empty>}>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-1 md:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]">
-          <For each={results()} keyed={(r) => r.mediaId}>
-            {(r) => (
-              <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
-                <a
-                  href={openViewer.href({ id: r().mediaId, kind: r().kind }, ids())}
-                  onClick={(e) =>
-                    follow(e, () =>
-                      openViewer({ id: r().mediaId, kind: r().kind }, ids(), (id) =>
-                        accept.mutate(id),
-                      ),
-                    )
-                  }
-                  draggable="false"
-                  aria-label={r().prompt}
-                  class="block size-full outline-none focus-visible:status-focused"
-                >
-                  <img
-                    src={thumbUrl({ id: r().mediaId })}
-                    alt=""
-                    loading="lazy"
-                    class="size-full object-cover opacity-50"
-                  />
-                </a>
-                <Show when={r().hidden}>
-                  <Icon of={DISLIKE} class="pointer-events-none absolute bottom-1 left-1" />
-                </Show>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label="Accept"
-                  class="absolute top-1 right-1"
-                  onClick={() => accept.mutate(r().mediaId)}
-                >
-                  <Icon of={Check} />
-                </Button>
-              </div>
-            )}
-          </For>
-        </div>
+      <Show when={ids().length} fallback={<Empty>No Discards</Empty>}>
+        <Show when={pane()}>
+          {(el) => (
+            // Tiles reach the layout's media inset, as the gallery's do.
+            <div class="-mx-(--media-text-inset)">
+              <Grid
+                kind="discards"
+                cells={cells()}
+                days={false}
+                columns={columnsOf(choices("discards"))}
+                captions={prefs.data?.tileCaptions === true}
+                compactDays={false}
+                models={models.isSuccess ? models.data : undefined}
+                lines={NONE}
+                differs={NONE}
+                upscaling={NONE}
+                scroller={() => (desktop() ? el() : documentScroller())}
+                shown
+                pane={el()}
+                onEnd={() => {}}
+                onOpen={(m: StoreMedia) =>
+                  openViewer({ id: m.id, kind: m.kind }, ids(), (id) => accept.mutate(id))
+                }
+                onAccept={(m: StoreMedia) => accept.mutate(m.id)}
+              />
+            </div>
+          )}
+        </Show>
       </Show>
       <More query={past} />
+      <Show when={selecting("discards")}>
+        <Selected ids={ids()} onAccept={acceptSelected} />
+      </Show>
       <Confirm
         open={confirming()}
         onOpenChange={setConfirming}
@@ -101,6 +142,45 @@ export function Discards() {
       >
         Discarded results are permanently deleted. Kept ones stay.
       </Confirm>
+    </div>
+  );
+}
+
+/** The selection's bar, held at the section's foot, and the same choices on a right-click. */
+function Selected(props: { ids: number[]; onAccept: () => void }) {
+  const exit = () => setSelecting("discards", false);
+  const all = () => setSelection("discards", props.ids);
+  setSelectionMenu(() => () => [
+    { label: "Exit Selection", icon: <Icon of={X} />, onSelect: exit },
+    { label: "Select All", icon: <Icon of={SquareCheckBig} />, onSelect: all },
+    {
+      label: "Accept",
+      icon: <Icon of={Check} />,
+      disabled: !selection("discards").size,
+      onSelect: props.onAccept,
+    },
+  ]);
+  onCleanup(() => setSelectionMenu(undefined));
+  return (
+    <div
+      class={[
+        "sticky bottom-(--kb) pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--kb)))]",
+        desktop() ? "bg-overlay" : "bg-background",
+      ]}
+    >
+      <SelectionBar
+        inline
+        count={selection("discards").size}
+        onExit={exit}
+        total={props.ids.length}
+        onAll={all}
+      >
+        <Show when={selection("discards").size}>
+          <Button variant="ghost" size="sm" class="shrink-0" onClick={props.onAccept}>
+            Accept
+          </Button>
+        </Show>
+      </SelectionBar>
     </div>
   );
 }

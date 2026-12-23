@@ -14,18 +14,20 @@ import {
   toggleSelected,
 } from "./selection-state";
 import { comparisonOf, dealOut, stacked } from "./stack";
-import { choices, columnsOf, setColumns, type Kind } from "./state";
+import { choices, columnsOf, setColumns, type Scope } from "./state";
 
 /**
  * One delegated set of handlers for every tile: a tap opens the viewer at once (or selects while
  * selecting), a pinch steps the tile size, and the context menu acts on the tile it opened on.
  */
 export function useGridInput(
-  kind: () => Kind,
+  kind: () => Scope,
   item: (id: number) => StoreMedia | undefined,
   order: () => number[],
   focus: (id: number) => void,
   pin: (id: number) => void,
+  /** Opens an item in place of its own viewer address. */
+  open: () => ((m: StoreMedia) => void) | undefined,
 ) {
   const navigate = useNavigate();
   const [target, setTarget] = createSignal<StoreMedia>();
@@ -44,7 +46,9 @@ export function useGridInput(
     }
     const m = item(id)!;
     const comparison = comparisonOf(m);
-    if (comparison) navigate(comparison);
+    const opens = open();
+    if (opens) opens(m);
+    else if (comparison) navigate(comparison);
     else if (stacked(m)) dealOut(m);
     else navigate(viewerPath(m), { scroll: false });
   };
