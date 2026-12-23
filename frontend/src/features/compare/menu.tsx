@@ -84,7 +84,7 @@ export function useComparisonMenu() {
           ),
           {
             label: "New Seed",
-            description: "Adds the first variant, new seed.",
+            description: "Adds the first on a new seed.",
             divider: true,
             onSelect: () => void addVariant(c),
           },
@@ -130,7 +130,7 @@ export function useComparisonMenu() {
         ? [
             {
               label: "Show in Gallery",
-              description: "Shows its results in the gallery.",
+              description: "Shows its results.",
               icon: icon(Images),
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";
