@@ -60,3 +60,36 @@ test("motion.ts times its animations by the theme's durations", () => {
   // Every other time is one of those.
   expect(motion.match(/duration: \d+/g)).toEqual(["duration: 280"]);
 });
+
+test("every preset's text reads at WCAG AA on the page and on a filled control", () => {
+  const css = readFileSync(new URL("./theme/presets.css", import.meta.url), "utf8");
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const luminance = (hex: string | number[]) =>
+    (typeof hex === "string" ? rgb(hex) : hex)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a: string | number[], b: string | number[]) => {
+    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (light + 0.05) / (dark + 0.05);
+  };
+  const blocks = [...css.matchAll(/\[data-preset="(\w+)"\](\[data-theme="dark"\])? \{([^}]+)\}/g)];
+  expect(blocks).toHaveLength(8);
+  for (const [, preset, dark, body] of blocks) {
+    const of = (name: string) => body.match(new RegExp(`--${name}: (#\\w{6})`))![1];
+    // A default fill, as presets.css mixes it: two steps of ink into the page.
+    const step = dark ? 0.18 : 0.12;
+    const fill = rgb(of("page")).map((c, i) => c + (rgb(of("foreground"))[i] - c) * step);
+    for (const name of ["muted", "danger", "success", "warning"])
+      for (const [on, surface] of [
+        ["page", of("page")],
+        ["fill", fill],
+      ] as const)
+        expect(
+          contrast(of(name), surface),
+          `${preset} ${dark ? "dark" : "light"} ${name} on ${on}`,
+        ).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(of("brand-foreground"), of("preset-brand")), preset).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  }
+});

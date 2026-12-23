@@ -59,7 +59,7 @@ export const LIST_ITEM =
 const row = `${LIST_ITEM} data-disabled:opacity-50`;
 /** A menu's panel and the list inside it, shared with context menus. */
 export const PANEL =
-  "popover flex max-w-[min(100%,24rem,calc(100svw-2rem))] flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-y-auto overscroll-contain outline-none";
+  "popover flex max-w-[min(100%,24rem,calc(100svw-2rem))] flex-col max-md:has-[[aria-haspopup][aria-expanded=true]]:invisible overflow-y-auto overscroll-contain";
 export const LIST = "relative flex w-full flex-col overflow-clip p-1";
 
 /** The open menu's close: opening another menu, hold menu or select list closes it first. */

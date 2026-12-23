@@ -290,6 +290,8 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --backdrop: rgb(0 0 0 / 0.6);
+  /* Dark reds are light, so ink reads on them where white does not. */
+  --danger-foreground: #0b0c0f;
   --surface-translucent: color-mix(in srgb, var(--background) 78%, transparent);
   --overlay-translucent: color-mix(in srgb, var(--overlay) 84%, transparent);
   --raised-shadow:
