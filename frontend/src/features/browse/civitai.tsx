@@ -551,6 +551,7 @@ export default function Civitai() {
               query={more}
               paused={paused()}
               searching={scan.searching()}
+              ahead={scan.searching()}
               note={searchedSoFar(read().length)}
             />
           </Show>
