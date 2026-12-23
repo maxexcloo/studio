@@ -16,6 +16,7 @@ import { Progress } from "../../ui/progress";
 import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
+import { TagList } from "../../ui/tag-list";
 import { toast } from "../../ui/toast";
 import { Markdown } from "../chat/markdown";
 import { useInstalls, type Handoff } from "./civitai-actions";
@@ -262,11 +263,9 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
       </Show>
       <Show when={m().tags?.length}>
         <DetailSection title="Tags">
-          <div class="flex flex-wrap gap-2">
-            <For each={m().tags?.toSorted(collate)} keyed={(t) => t}>
-              {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t() })}>{t()}</Chip>}
-            </For>
-          </div>
+          <TagList items={m().tags!.toSorted(collate)}>
+            {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
+          </TagList>
         </DetailSection>
       </Show>
       <Show when={m().creator}>

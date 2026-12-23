@@ -60,6 +60,23 @@ test("A model's Details lead with its tags, and pin Save under what scrolls", as
   expect(save.y + save.height).toBeGreaterThan(panel.y + panel.height - 48);
 });
 
+test("A long list of tags folds to two rows behind Show All", async ({ page }) => {
+  await page.route("**/api/plugins/civitai/models/7", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    json.tags = Array.from({ length: 40 }, (_, i) => `tag ${String(i).padStart(2, "0")}`);
+    await route.fulfill({ response: res, json });
+  });
+  const model = await openModel(page);
+  const last = model.getByRole("button", { name: "tag 39", exact: true });
+  await expect(model.getByRole("button", { name: "tag 00", exact: true })).toBeVisible();
+  await expect(last).not.toBeInViewport();
+  await model.getByRole("button", { name: "Show All (40)", exact: true }).click();
+  await expect(last).toBeInViewport();
+  await model.getByRole("button", { name: "Show Less", exact: true }).click();
+  await expect(last).not.toBeInViewport();
+});
+
 test("A model's other version takes the viewer's place, and one without pictures opens as a sheet", async ({
   page,
 }) => {
