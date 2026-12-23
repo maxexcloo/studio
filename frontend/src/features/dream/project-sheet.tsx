@@ -4,6 +4,7 @@ import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
+import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
@@ -47,7 +48,7 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
 /** A project's sheet at /library/projects?project=:id: its switches, brief, limits, results and changes. */
 export function ProjectSheet(props: { id?: number; onEdit: (p: DreamProject) => void }) {
   const navigate = useNavigate();
-  const close = () => navigate("/library/projects");
+  const close = () => leave(() => navigate("/library/projects", { replace: true }));
   return (
     <Sheet
       open={props.id !== undefined}

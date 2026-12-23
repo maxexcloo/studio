@@ -18,7 +18,7 @@ import { byFamily } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { noop } from "../gallery/actions";
-import { GALLERIES, narrow } from "../gallery/state";
+import { narrow, openNarrowed } from "../gallery/state";
 import { comparisonDraft } from "./draft";
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
@@ -134,8 +134,9 @@ export function useComparisonMenu() {
               icon: icon(Images),
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";
-                narrow(to, { set: { id: c.setId!, title: c.title || c.prompt } });
-                navigate(GALLERIES[to]);
+                openNarrowed(navigate, to, () =>
+                  narrow(to, { set: { id: c.setId!, title: c.title || c.prompt } }),
+                );
               },
             },
           ]

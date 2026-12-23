@@ -31,6 +31,7 @@ import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
 import {
   editPrompt,
+  listed,
   listing,
   newTrail,
   openTrail,
@@ -117,9 +118,14 @@ export default function Iterate() {
       return owner ? scrollWithWindow("page", owner) : undefined;
     },
   );
+  // Back leaves the list for the trail it opened over, and a trail picked from the list for the list.
   useBack(
-    () => listing() && page() === "iterate",
+    () => listing() && !listed() && page() === "iterate",
     () => setBrowsing(false),
+  );
+  useBack(
+    () => listed() && !listing() && !wide() && page() === "iterate",
+    () => setBrowsing(true),
   );
   const view = () => (desktop() ? scroller : documentScroller());
   const live = () =>

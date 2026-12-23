@@ -1,5 +1,5 @@
 import type { LocationChange } from "@solidjs/router";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 
 import { desktop, ios } from "./viewport";
 
@@ -7,17 +7,22 @@ import { desktop, ios } from "./viewport";
  * History's one rule: an entry Studio opened closes by going back to where it was opened from; one
  * opened directly, by a link, swaps for its home address. Each push is marked `pushed` and a
  * replace keeps the mark of the entry it replaces. iOS, in Safari or installed, replaces on every
- * route change, leaving the edge swipe no history to step through Studio with, and marks none.
+ * route change, leaving the edge swipe no history to step through Studio with, and marks none:
+ * its one entry carries the `trail` of addresses left behind instead, which closing steps back
+ * along. The router scrolls nothing: each page keeps its own place.
  *
  * Back closes the top sheet or dialog. Each one open takes a history entry at the same address,
  * which Back pops; closing it any other way takes the entry back off, so history never grows.
  * The router never sees these entries: their pops stop here and return to the address it shows.
- * A route push made from one takes it over rather than stacking above it; a replace keeps it.
- * Route-backed overlays already close on Back and take none, and nothing does on iOS.
+ * A route push made from one first steps off the layers and closes them, so the page they were
+ * over lies straight beneath the new one; a replace keeps them. A layer that `reopens` opens again
+ * when history returns to that page. Route-backed overlays already close on Back and take none,
+ * and nothing does on iOS.
  *
- * On desktop, menus, dialogs and modes (`useDismiss`) take no entry, so opening one leaves Forward
- * alone; Back closes them as it moves the page beneath. A step forward onto the entry of a layer
- * since closed steps straight back, so it never leaves a Back that does nothing.
+ * On desktop, menus, popups and modes (`useDismiss`) take no entry, so opening one leaves Forward
+ * alone; Back closes them as it moves the page beneath. A step onto the entry of a layer since
+ * closed, forward or after a reload, steps straight back, so it never leaves a Back that does
+ * nothing.
  */
 /** Each open layer's close, by id. */
 const open = new Map<number, () => void>();
@@ -27,6 +32,10 @@ const loose = new Set<() => void>();
 const addresses = new Map<number, string>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
 const entries: number[] = [];
+/** How each layer that opens again does so, by a key this page load alone uses, and those showing. */
+const reopens = new Map<string, () => void>();
+const showing = new Set<string>();
+const load = Date.now().toString(36);
 let ids = 0,
   // Pops of our own entries still to arrive, and the history steps waiting for them.
   popping = 0,
@@ -45,9 +54,7 @@ const afterPops = (run: () => void) => (popping || leaving ? deferred.push(run) 
 
 const address = () => location.pathname + location.search + location.hash;
 /** The address the router shows, which a layer's entry may have moved on from. */
-let here = address(),
-  // Whether a replace under open layers left the address beneath them behind.
-  behind = false;
+let here = address();
 /** The address history should show: the topmost open layer's own, else the router's. */
 const shown = () => {
   for (const id of entries.toReversed()) {
@@ -58,16 +65,11 @@ const shown = () => {
 };
 const sync = () => {
   if (address() !== shown()) history.replaceState(history.state, "", shown());
-  if (!entries.length) behind = false;
 };
-// A layer's entry outlives its layer across a reload or a step forward: cleared, its address swaps
-// home on close rather than stepping back onto itself.
-const clearStray = () => {
-  const layer = history.state?.layer;
-  if (layer !== undefined && !entries.includes(layer))
-    history.replaceState({ ...history.state, layer: undefined, pushed: false }, "");
-};
-clearStray();
+// A layer's entry outlives its layer across a reload: marked `stray`, its address swaps home on
+// close rather than stepping back onto itself, and the next layer to open takes it over.
+if (history.state?.layer !== undefined)
+  history.replaceState({ ...history.state, layer: undefined, pushed: false, stray: true }, "");
 
 addEventListener(
   "popstate",
@@ -84,15 +86,18 @@ addEventListener(
       return;
     }
     for (const close of loose) close();
+    const landed = history.state?.layer;
+    if (history.state?.stray || (landed !== undefined && !entries.includes(landed))) {
+      e.stopImmediatePropagation();
+      skipEntry();
+      return;
+    }
     const at = entries.at(-1);
     if (at === undefined) {
-      if (desktop() && history.state?.layer !== undefined) {
-        e.stopImmediatePropagation();
-        skipEntry();
-        return;
-      }
-      clearStray();
       here = address();
+      const keys: string[] = history.state?.reopen ?? [];
+      // Once the router has read this pop.
+      setTimeout(() => keys.forEach((key) => reopens.get(key)?.()));
       return;
     }
     e.stopImmediatePropagation();
@@ -118,11 +123,35 @@ const settle = () => {
 };
 
 /**
+ * Lists a layer among those `showing` while `on` holds, when it has a way to open again: called
+ * from what outlives the layer, as its owner does a layer that unmounts when it closes.
+ */
+export function useReopen(on: () => boolean, reopen?: () => void) {
+  if (!reopen) return;
+  const key = `${load}:${++ids}`;
+  reopens.set(key, reopen);
+  onCleanup(() => reopens.delete(key));
+  createEffect(on, (shown) => {
+    if (!shown) return;
+    showing.add(key);
+    // A task later: a link's press may close the layer before its navigation writes history.
+    return () => setTimeout(() => showing.delete(key));
+  });
+}
+
+/**
  * Adds an entry for a layer while `on` holds; Back then calls `close`. A layer with its own address
  * (`at`, such as "?civitai") shows it while on top, so a reload or a shared link opens it again.
+ * Given `reopen`, it opens again when history returns to the page a link inside it left.
  */
-export function useBack(on: () => boolean, close: () => void, at?: () => string | undefined) {
+export function useBack(
+  on: () => boolean,
+  close: () => void,
+  at?: () => string | undefined,
+  reopen?: () => void,
+) {
   let layer: number | undefined;
+  useReopen(on, reopen);
   createEffect(on, (shown) => {
     if (!shown || ios) return;
     const id = (layer = ++ids);
@@ -131,7 +160,11 @@ export function useBack(on: () => boolean, close: () => void, at?: () => string 
       if (!open.has(id)) return;
       entries.push(id);
       const own = at?.();
-      history.pushState({ ...history.state, layer: id }, "", own);
+      history[history.state?.stray ? "replaceState" : "pushState"](
+        { ...history.state, stray: undefined, layer: id },
+        "",
+        own,
+      );
       if (own) addresses.set(id, address());
     };
     // A step back still under way, as from the menu that opened this, would take the entry with it.
@@ -162,8 +195,9 @@ export function useBack(on: () => boolean, close: () => void, at?: () => string 
   );
 }
 
-/** As `useBack`, for menus, dialogs and modes: on desktop they take no entry. */
-export function useDismiss(on: () => boolean, close: () => void) {
+/** As `useBack`, for menus, popups and modes: on desktop they take no entry. */
+export function useDismiss(on: () => boolean, close: () => void, reopen?: () => void) {
+  useReopen(() => on() && desktop(), reopen);
   createEffect(
     () => on() && desktop(),
     (shown) => {
@@ -172,7 +206,7 @@ export function useDismiss(on: () => boolean, close: () => void) {
       return () => loose.delete(close);
     },
   );
-  useBack(() => on() && !desktop(), close);
+  useBack(() => on() && !desktop(), close, undefined, reopen);
 }
 
 /** Steps back off the entry just stepped onto, unseen by the router: one whose view has gone. */
@@ -182,32 +216,45 @@ export function skipEntry() {
 }
 
 /**
- * Wraps the router's history writes; a write waits for our pending pops. A push from a layer's
- * entry takes it over, unless the address beneath is behind: then it first steps off the layers,
- * bringing that address up to date.
+ * Wraps the router's history writes; a write waits for our pending pops. A push first steps off the
+ * layers' entries and closes them, leaving on the page's entry the layers to open again there.
  */
 export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
+  let left: (() => void)[] = [],
+    reopen: string[] | undefined;
   afterPops(function run() {
-    const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
     const replace = !!to.replace || ios;
-    if (layer && !replace) entries.pop();
-    if (layer && !replace && behind) {
+    if (!replace && entries.length) {
+      left = entries.map((id) => open.get(id)!);
+      reopen = [...showing];
       popping++;
-      history.go(-1);
-      deferred.push(run);
+      history.go(-entries.length);
+      entries.length = 0;
+      deferred.unshift(run);
       return;
     }
-    if (layer && replace) behind = true;
+    const layer = entries.length > 0 && history.state?.layer === entries.at(-1);
+    if (!replace) {
+      reopen ??= [...showing];
+      history.replaceState({ ...history.state, reopen: reopen.length ? reopen : undefined }, "");
+    }
+    const { layer: at, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
     write({
       ...to,
-      replace: replace || layer,
+      replace,
+      scroll: false,
       state: {
+        ...(ios && {
+          trail: to.replace ? trail : [...trail, { at: here, reopen: [...showing] }].slice(-20),
+        }),
         ...(to.state as object),
-        pushed: !ios && (!to.replace || !!history.state?.pushed),
-        ...(layer && replace && { layer: history.state.layer }),
+        pushed: !ios && (!to.replace || !!pushed),
+        ...(replace && { reopen: kept, stray }),
+        ...(layer && { layer: at }),
       },
     });
     here = address();
+    for (const close of left) close?.();
   });
 }
 
@@ -217,20 +264,29 @@ export const pushEntry = (state: object) =>
     history[to.replace ? "replaceState" : "pushState"](to.state, "", to.value),
   );
 
+/** How iOS returns to an address on its trail, which the app's shell gives: a replace carrying `state`. */
+let goBack: (to: string, state: object) => void = () => {};
+export const returnsWith = (go: typeof goBack) => (goBack = go);
+
 /**
  * Leaves the current entry, and any layers over it, when it carries `mark`: back to where Studio
- * opened it from. Otherwise `home` swaps it for its home address, as it always does on iOS, where
- * the entry took the place of the one it was opened from.
+ * opened it from. Otherwise `home` swaps it for its home address. iOS, whose entry took the place
+ * of the one it was opened from, swaps it for the last address on its trail, or else for `home`.
  */
 export function leave(home: () => void, mark = "pushed") {
   afterPops(() => {
     if (stepping) return;
+    const trail: { at: string; reopen: string[] }[] = (ios && history.state?.trail) || [];
+    const last = mark === "pushed" && trail.at(-1);
+    if (last) {
+      goBack(last.at, { trail: trail.slice(0, -1) });
+      return void setTimeout(() => last.reopen.forEach((key) => reopens.get(key)?.()));
+    }
     if (ios || !history.state?.[mark]) return home();
     // An address takes the layers over it along; layers left open over anything else keep it.
     if (mark !== "pushed" && entries.length) return;
     const n = entries.length + 1;
     entries.length = 0;
-    behind = false;
     stepping = true;
     setDeparting(true);
     history.go(-n);

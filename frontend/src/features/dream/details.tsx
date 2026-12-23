@@ -97,6 +97,7 @@ export function Details(props: {
       onOpenChange={props.onOpenChange}
       title="Details"
       placement="right"
+      reopens
       actions={
         <Show when={props.media}>
           {(m) => (

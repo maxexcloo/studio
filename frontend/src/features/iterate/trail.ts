@@ -128,6 +128,9 @@ export const iterating = () => page() === "iterate";
 const [browsing, setBrowsing] = createSignal(false);
 export { setBrowsing };
 export const listing = () => browsing() && !wide();
+/** Whether the open trail was picked from the list, which Back then returns to. */
+const [listed, setListed] = createSignal(false);
+export { listed };
 
 /** Shows an earlier trail, whose next step builds on its newest. */
 export function openTrail(ref: string) {
@@ -146,6 +149,7 @@ export function openTrail(ref: string) {
     cancelEdit();
     cancelVary();
   }
+  if (listing()) setListed(true);
   setChosen(ref);
   setBrowsing(false);
 }

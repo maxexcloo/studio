@@ -1,12 +1,19 @@
-import { useDismiss } from "../lib/back";
+import { useBack, useDismiss } from "../lib/back";
 import { tapOut } from "./backdrop";
 
 /**
  * What every overlay shares. While `back` holds, Back closes it (`lib/back.ts`); route-backed ones
- * leave that to their route. Returns its backdrop's tap-out, for those with a backdrop.
+ * leave that to their route. A dialog or sheet is a `layer`, taking a history entry on desktop too,
+ * so Back closes it alone; given `reopen`, it opens again when history returns to the page a link
+ * inside it left. Returns its backdrop's tap-out, for those with a backdrop.
  */
-export function useOverlay(back: () => boolean, close: () => void) {
-  useDismiss(back, close);
+export function useOverlay(
+  back: () => boolean,
+  close: () => void,
+  options: { layer?: boolean; reopen?: () => void } = {},
+) {
+  if (options.layer) useBack(back, close, undefined, options.reopen);
+  else useDismiss(back, close, options.reopen);
   return tapOut(close);
 }
 

@@ -1,5 +1,6 @@
 import { Dialog } from "@kobalte/core/dialog";
 import type { JSX } from "@solidjs/web";
+import { createEffect, untrack } from "solid-js";
 
 import { useBack } from "../lib/back";
 import { fadeOut } from "../theme/motion";
@@ -21,6 +22,10 @@ export function Screen(props: {
   routed?: boolean;
   /** Its own address while open, such as "?civitai", which a link opens it from. */
   address?: string;
+  /** Opens it again when history returns to the page a link inside it left. */
+  onReopen?: () => void;
+  /** Names what a routed screen shows: stepping back onto another of them shows it again. */
+  place?: string;
   children: JSX.Element;
 }) {
   let content: HTMLElement | undefined;
@@ -30,6 +35,16 @@ export function Screen(props: {
     () => !props.routed,
     close,
     () => props.address,
+    untrack(() => props.onReopen),
+  );
+  // A close that leaves it mounted, as a step back onto another of its places, shows it again.
+  createEffect(
+    () => props.place,
+    () => {
+      if (!content?.inert) return;
+      content.inert = false;
+      content.style.opacity = "";
+    },
   );
   return (
     <Dialog

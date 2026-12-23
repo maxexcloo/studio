@@ -36,7 +36,7 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { draft, switchKind, updateDraft } from "../composer/draft";
-import { GALLERIES, narrow } from "../gallery/state";
+import { narrow, openNarrowed } from "../gallery/state";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
 import { imported, noteImported, open, setReading } from "./reddit-state";
@@ -149,8 +149,8 @@ export function useReddit() {
     setBrowsing(undefined);
     // Reddit's history entry goes first, so the run's takes the gallery's address, not Reddit's.
     flush();
-    narrow(kind, { set: { id: item.setId, title } });
-    navigate(GALLERIES[kind]);
+    const run = item.setId;
+    openNarrowed(navigate, kind, () => narrow(kind, { set: { id: run, title } }));
   };
   const openRun = (p: RedditPost) => {
     const id = imported(p, 0);

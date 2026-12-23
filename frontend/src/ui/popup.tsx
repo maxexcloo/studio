@@ -1,6 +1,6 @@
 import { Popover } from "@kobalte/core/popover";
 import type { JSX } from "@solidjs/web";
-import { createSignal, merge, Show } from "solid-js";
+import { createSignal, merge, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
 import { closeFocus, focus, useOverlay } from "./overlay";
@@ -24,6 +24,8 @@ type PopupProps = {
   fill?: boolean;
   /** The trigger already names it, so the anchored popover shows no title (phones' sheets keep theirs). */
   untitled?: boolean;
+  /** Opens again when history returns to the page a link inside it left. */
+  reopens?: boolean;
 };
 
 /** A chip popup: anchored on desktop, a bottom sheet on phones. */
@@ -32,7 +34,8 @@ export function Popup(props: PopupProps) {
   let trigger: HTMLElement | undefined;
   const close = () => setOpen(false);
   // Sheets take their own entry, so only the anchored popover needs one here.
-  useOverlay(() => open() && (desktop() || !!props.floating), close);
+  const reopen = untrack(() => props.reopens) ? () => setOpen(true) : undefined;
+  useOverlay(() => open() && (desktop() || !!props.floating), close, { reopen });
   const footer = () => (typeof props.footer === "function" ? props.footer(close) : props.footer);
   return (
     <Show
@@ -51,6 +54,7 @@ export function Popup(props: PopupProps) {
             footer={footer()}
             actions={props.actions}
             tall={props.tall}
+            reopens={props.reopens}
           >
             {props.children(close)}
           </Sheet>
