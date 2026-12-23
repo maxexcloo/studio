@@ -3,6 +3,7 @@ import { ArrowDownUp, RefreshCw, SquareCheck, X } from "lucide";
 import { createEffect, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
+import { pinch } from "../../lib/pinch";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
 import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
@@ -15,6 +16,7 @@ import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Controls } from "../../ui/toolbar";
+import { Zoom } from "../../ui/zoom";
 import { Wordmark } from "../shell/top-bar";
 import { browsing, setBrowsing } from "./open";
 
@@ -36,8 +38,8 @@ const Floating = (props: { children: JSX.Element }) => (
 
 /**
  * A browser's page under a header of two lines at most: Studio's mark, the search and Back to
- * Studio, then where it is (`strip`). Its controls, with Select and Refresh, end the
- * second line on desktop; phones float them over the foot of the content, where the selection bar takes
+ * Studio, then where it is (`strip`). Its controls, in the gallery's order (Sort, Filters, Zoom and
+ * View, then Select and Refresh), end the second line on desktop; phones float them over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
 export function Frame(props: {
@@ -45,7 +47,11 @@ export function Frame(props: {
   strip?: JSX.Element;
   sort?: JSX.Element;
   filters?: JSX.Element;
-  zoom?: JSX.Element;
+  /** The tiles' columns, which the gallery's Zoom sets on desktop and a pinch steps; a feed has none. */
+  columns?: number;
+  onColumns?: (columns: number) => void;
+  /** The View menu. */
+  view?: JSX.Element;
   tools?: JSX.Element;
   selecting?: boolean;
   onSelecting?: () => void;
@@ -71,6 +77,11 @@ export function Frame(props: {
     },
   );
   onCleanup(() => release?.());
+  // Two fingers, or Ctrl or Cmd with the wheel, step the tiles' size, as in the gallery.
+  // oxlint-disable-next-line solid/reactivity
+  const zoom = pinch((bigger) => {
+    if (props.columns) props.onColumns?.(props.columns + (bigger ? -1 : 1));
+  });
   const select = () => (
     <Button
       variant={props.selecting ? "secondary" : "ghost"}
@@ -97,7 +108,16 @@ export function Frame(props: {
     <Controls
       sort={props.sort}
       filters={props.filters}
-      zoom={props.zoom}
+      zoom={
+        <>
+          <Show when={desktop() && props.columns}>
+            {(columns) => (
+              <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
+            )}
+          </Show>
+          {props.view}
+        </>
+      }
       select={select()}
       tools={
         <>
@@ -142,6 +162,11 @@ export function Frame(props: {
         <div
           ref={pane}
           data-browse-scroller
+          onPointerDown={zoom.down}
+          onPointerMove={zoom.move}
+          onPointerUp={zoom.lift}
+          onPointerCancel={zoom.lift}
+          onWheel={zoom.wheel}
           class="pane isolate flex flex-1 flex-col px-(--media-inset) pt-1 pb-[calc(var(--dock-clear)+2rem)]"
         >
           {props.children}

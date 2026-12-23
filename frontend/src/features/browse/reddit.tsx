@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
 import { useBack } from "../../lib/back";
+import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { undoable } from "../../lib/undo";
@@ -41,9 +42,9 @@ import {
   trail,
   visible,
 } from "./reddit-state";
-import { ViewPopup } from "./reddit-view";
+import { ViewMenu } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
-import { feedPlace, placeLabel, SAVED } from "./redlib";
+import { placeLabel, SAVED } from "./redlib";
 
 /** One place gone through, whose history entry Back takes before leaving Reddit. */
 function Step() {
@@ -73,8 +74,6 @@ export default function Reddit() {
     reading()?.post ?? (linked() && !post.data?.post?.media?.length ? post.data?.post : undefined);
   const shownPost = createMemo((prev?: RedditPost) => readPost() ?? prev);
   const share = useResolveShare();
-  // The custom feed on screen, which its viewer can rename.
-  const feed = () => reddit.feeds().find((f) => !f.user && feedPlace(f) === spot().place);
   setTrail([]);
   setReading(undefined);
 
@@ -181,7 +180,6 @@ export default function Reddit() {
   };
   const saveSelected = (list: string) => {
     for (const p of chosen()) void reddit.add({ kind: "post", id: p.id, list, post: p });
-    toast.success(`Saved ${selected()!.size} to ${list}`);
     setSelected(undefined);
   };
   const removeSelected = () => {
@@ -220,8 +218,7 @@ export default function Reddit() {
     });
   };
   const empty = () => {
-    if (onSaved())
-      return spot().q || collected() ? "No saved posts match." : "Saved posts show here.";
+    if (onSaved()) return spot().q || collected() ? "No saved posts match." : "No saved posts yet.";
     if (spot().q) return `No posts match “${spot().q}”.`;
     return all().length ? "Your view hides every post here." : "No posts here.";
   };
@@ -242,7 +239,9 @@ export default function Reddit() {
           onSavedSort={(savedSort: SavedSort) => savePrefs({ savedSort })}
         />
       }
-      zoom={<ViewPopup />}
+      columns={prefs.display === "feed" ? undefined : columnsOn(prefs.columns)}
+      onColumns={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
+      view={<ViewMenu />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}
@@ -294,7 +293,7 @@ export default function Reddit() {
           {(text) => (
             <ClampedText
               text={text()}
-              class={`w-full pb-3 text-sm text-muted max-md:px-3 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
+              class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-3 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
             />
           )}
         </Show>
@@ -348,7 +347,6 @@ export default function Reddit() {
             reddit={reddit}
             start={at.id}
             at={at.at}
-            onRenameFeed={feed() && (() => reddit.renameFeed(feed()!))}
             onMore={more}
             onClose={() => setViewing(undefined)}
           />

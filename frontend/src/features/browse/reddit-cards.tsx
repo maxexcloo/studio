@@ -15,12 +15,15 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact } from "../../lib/format";
+import { desktop } from "../../lib/viewport";
 import { useRedditMetadata } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL } from "../gallery/clip";
+import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
 import { InlineGallery } from "./inline-gallery";
 import type { Reddit } from "./reddit-actions";
@@ -34,9 +37,6 @@ export const shapeOf = (m?: RedditPostMedia) =>
   m ? (m.width && m.height ? m.width / m.height : shapes.get(m.path)) : undefined;
 const domain = (link: string) =>
   URL.canParse(link) ? new URL(link).hostname.replace(/^www\./, "") : link;
-
-const BADGE =
-  "flex h-6 items-center gap-1 rounded-full bg-scrim px-2 text-xs text-on-media tabular-nums [&_svg]:size-3";
 
 /** The tool whose settings a post lists or its image's file carries, asked once its picture shows; only PNGs can. */
 function useMadeWith(post: () => RedditPost, ready: () => boolean) {
@@ -99,51 +99,50 @@ function Picture(props: {
 const Veil = (props: { of?: string }) => (
   <Show when={props.of}>
     <span class="pointer-events-none absolute inset-0 grid place-items-center">
-      <span class={BADGE}>
-        <Icon of={EyeOff} />
+      <span class={PILL}>
+        <Icon of={EyeOff} class="size-3.5" />
         {props.of}
       </span>
     </span>
   </Show>
 );
 
-/** What a tile says over its picture's foot: what it holds, then whether it has a prompt (or ComfyUI's) and is imported. */
-function Badges(props: { post: RedditPost; madeWith?: string }) {
+/** A tile's pills, top left as the gallery's: what it holds, then whether it has a prompt (or ComfyUI's) and is imported. */
+function Pills(props: { post: RedditPost; madeWith?: string }) {
   const media = () => props.post.media ?? [];
   return (
-    <div class="pointer-events-none absolute inset-x-(--tile-inset) bottom-(--tile-inset) flex items-center gap-1">
+    <span class="pointer-events-none absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1 [&_svg]:size-3.5">
       <Show when={media().length > 1}>
-        <span class={BADGE}>
+        <span class={PILL}>
           <Icon of={Images} />
           {media().length}
         </span>
       </Show>
       <Show when={media().length === 1 && media()[0]!.kind === "video"}>
-        <span class={BADGE}>
+        <span class={PILL} role="img" aria-label="Video" title="Video">
           <Icon of={Play} />
         </span>
       </Show>
-      <span class="ml-auto" />
       <Show when={props.madeWith}>
         <Show
           when={props.madeWith === "ComfyUI"}
           fallback={
-            <span class={BADGE} role="img" aria-label="Has Prompt" title="Has Prompt">
+            <span class={PILL} role="img" aria-label="Has Prompt" title="Has Prompt">
               <Icon of={Sparkles} />
             </span>
           }
         >
-          <span class={BADGE} title="Has ComfyUI Metadata">
+          <span class={PILL} title="Has ComfyUI Metadata">
             Comfy
           </span>
         </Show>
       </Show>
       <Show when={allImported(props.post)}>
-        <span class={BADGE} role="img" aria-label="Imported" title="Imported">
+        <span class={PILL} role="img" aria-label="Imported" title="Imported">
           <Icon of={Check} />
         </span>
       </Show>
-    </div>
+    </span>
   );
 }
 
@@ -169,8 +168,9 @@ export type CardProps = {
 };
 
 /**
- * A post as a tile: its first picture, badges over its foot and Save in its corner. `square` crops
- * it to a grid's square; a masonry keeps the picture's own shape.
+ * A post as a tile, its corners as the gallery's: pills top left, `⋯` top right on desktop and Save
+ * bottom right, where Like sits. `square` crops it to a grid's square; a masonry keeps the picture's
+ * own shape. Its link covers the tile, and the corners keep their own press.
  */
 export function PostTile(props: CardProps & { square: boolean }) {
   const first = () => props.post.media?.[0];
@@ -186,88 +186,87 @@ export function PostTile(props: CardProps & { square: boolean }) {
       data-post={props.post.id}
       class="group relative overflow-hidden bg-surface md:rounded-tile"
     >
-      <CardLink
-        href={props.reddit.link(props.post)}
-        label={props.post.title}
-        selecting={props.selecting}
-        selected={props.selected}
-        onPress={() => props.onOpen()}
-        class={[
-          "w-full text-left",
-          // Edge to edge, its focus ring sits over the picture.
-          flush()
-            ? "after:pointer-events-none after:absolute after:inset-0 after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus"
-            : "focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset md:rounded-tile",
-        ].join(" ")}
-      >
-        <div
-          class="relative overflow-hidden bg-default"
-          style={{ "aspect-ratio": String(ratio()) }}
-        >
-          <Show when={src()} fallback={<Words post={props.post} />}>
-            <Picture
-              src={src()}
-              blurred={!!veil(props.post)}
-              onShape={(r) => {
-                setShown(true);
-                const m = first();
-                if (m && !props.square) {
-                  shapes.set(m.path, r);
-                  setShape(r);
-                }
-              }}
-            />
-            <Veil of={veil(props.post)} />
-          </Show>
-          <Badges post={props.post} madeWith={madeWith()} />
-        </div>
-        <Show when={prefs.titles}>
-          <div class="p-2">
-            <Show when={src()}>
-              <p class="line-clamp-2 text-sm">{props.post.title}</p>
-            </Show>
-            <p class="flex items-center text-xs text-muted tabular-nums">
-              <span class="min-w-0 truncate">
-                {memberOf(spot().place) && !listing().everywhere && props.post.author
-                  ? `u/${props.post.author}`
-                  : `r/${props.post.subreddit}`}
-              </span>
-              <Dot />
-              <Posted created={props.post.created} />
-              <Show when={props.post.score !== undefined}>
-                <span class="ml-auto flex shrink-0 items-center pl-1">
-                  <Icon of={ArrowBigUp} class="size-3.5" />
-                  {compact(props.post.score!)}
-                </span>
-              </Show>
-            </p>
-          </div>
+      <div class="relative overflow-hidden bg-default" style={{ "aspect-ratio": String(ratio()) }}>
+        <Show when={src()} fallback={<Words post={props.post} />}>
+          <Picture
+            src={src()}
+            blurred={!!veil(props.post)}
+            onShape={(r) => {
+              setShown(true);
+              const m = first();
+              if (m && !props.square) {
+                shapes.set(m.path, r);
+                setShape(r);
+              }
+            }}
+          />
+          <Veil of={veil(props.post)} />
         </Show>
-      </CardLink>
+        <Show when={!props.selecting}>
+          <Pills post={props.post} madeWith={madeWith()} />
+          <span class="pointer-events-none absolute inset-0 z-2 [&_button]:pointer-events-auto">
+            <Show when={desktop()}>
+              <TileActions />
+            </Show>
+            {/* A phone's tile stays quiet: only a saved post's mark shows. */}
+            <Show when={desktop() || saved()}>
+              <button
+                type="button"
+                aria-label={saved() ? "Saved" : "Save"}
+                aria-pressed={saved() ? "true" : "false"}
+                title={saved() ? "Saved" : "Save"}
+                onClick={() => props.reddit.toggleSaved(props.post)}
+                class="absolute right-0.5 bottom-0.5 grid h-9 w-8 cursor-pointer place-items-center rounded-full text-on-media outline-none pointer-coarse:size-11 [&>span]:focus-visible:ring-2 [&>span]:focus-visible:ring-focus"
+              >
+                <span
+                  class={[
+                    "grid size-7 place-items-center rounded-full",
+                    saved() ? "bg-accent text-accent-foreground" : "bg-scrim hover:bg-shade/75",
+                  ]}
+                >
+                  <Icon of={Bookmark} class={["size-3.5", { "fill-current": saved() }]} />
+                </span>
+              </button>
+            </Show>
+          </span>
+        </Show>
+      </div>
+      <div class={prefs.titles ? "p-2" : undefined}>
+        <CardLink
+          href={props.reddit.link(props.post)}
+          label={props.post.title}
+          selecting={props.selecting}
+          selected={props.selected}
+          stretch
+          onPress={() => props.onOpen()}
+          // Its focus ring sits over the picture, inside the tile.
+          class="line-clamp-2 text-left text-sm after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
+        >
+          <Show when={prefs.titles && src()}>{props.post.title}</Show>
+        </CardLink>
+        <Show when={prefs.titles}>
+          <p class="flex items-center text-xs text-muted tabular-nums">
+            <span class="min-w-0 truncate">
+              {memberOf(spot().place) && !listing().everywhere && props.post.author
+                ? `u/${props.post.author}`
+                : `r/${props.post.subreddit}`}
+            </span>
+            <Dot />
+            <Posted created={props.post.created} />
+            <Show when={props.post.score !== undefined}>
+              <span class="ml-auto flex shrink-0 items-center pl-1">
+                <Icon of={ArrowBigUp} class="size-3.5" />
+                {compact(props.post.score!)}
+              </span>
+            </Show>
+          </p>
+        </Show>
+      </div>
       <Show when={props.selected}>
         <Ring flat={flush()} />
       </Show>
-      <Show when={!props.selecting} fallback={<Tick on={props.selected} />}>
-        <button
-          type="button"
-          aria-label={saved() ? "Saved" : "Save"}
-          aria-pressed={saved() ? "true" : "false"}
-          title={saved() ? "Saved" : "Save"}
-          onClick={() => props.reddit.toggleSaved(props.post)}
-          class={[
-            "absolute top-0 right-0 grid size-11 cursor-pointer place-items-center text-on-media outline-none transition-opacity duration-(--duration-fast) focus-visible:opacity-100",
-            { "[@media(hover:hover)]:opacity-0 group-hover:opacity-100!": !saved() },
-          ]}
-        >
-          <span
-            class={[
-              "grid size-8 place-items-center rounded-full",
-              saved() ? "bg-accent text-accent-foreground" : "bg-scrim",
-            ]}
-          >
-            <Icon of={Bookmark} class={["size-4", { "fill-current": saved() }]} />
-          </span>
-        </button>
+      <Show when={props.selecting}>
+        <Tick on={props.selected} />
       </Show>
     </article>
   );

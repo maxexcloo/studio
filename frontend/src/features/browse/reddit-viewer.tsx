@@ -6,7 +6,6 @@ import {
   Image as ImageIcon,
   MessageSquare,
   ImagePlus,
-  Pencil,
 } from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
@@ -26,8 +25,6 @@ export function PostsViewer(props: {
   /** The post the viewer opens on, and which of its images or videos. */
   start: string;
   at?: number;
-  /** Renames the custom feed these posts are of. */
-  onRenameFeed?: () => void;
   onMore?: () => void;
   onClose: () => void;
 }) {
@@ -122,9 +119,6 @@ export function PostsViewer(props: {
           setComments((n) => n + 1);
         },
       },
-      ...(props.onRenameFeed
-        ? [{ label: "Rename Feed", icon: <Icon of={Pencil} />, run: props.onRenameFeed }]
-        : []),
       {
         label: "Open on Reddit",
         icon: <Icon of={ExternalLink} />,

@@ -393,15 +393,15 @@ test("A Civitai card links to Civitai, and while selecting a press on its name s
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("Civitai's zoom steps its columns and keeps them after a reload @shared", async ({ page }) => {
+test("Civitai's zoom steps its columns and keeps them after a reload", async ({ page }) => {
+  test.skip(isPhone(page), "A phone pinches instead.");
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const view = () => browser(page).getByRole("button", { name: "View", exact: true }).click();
   const zoom = async () => {
     await view();
     await page.getByRole("menuitemradio", { name: "Grid", exact: true }).click();
-    await view();
-    return page.getByRole("slider", { name: "Zoom" });
+    return browser(page).getByRole("slider", { name: "Zoom" });
   };
   const slider = await zoom();
   const before = await slider.getAttribute("aria-valuetext");
