@@ -437,7 +437,7 @@ func (s *service) enums(w http.ResponseWriter, r *http.Request, _ store.Account)
 
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if m, ok := s.load(w, r, a); ok {
-		m.Description = plainLines(m.Description)
+		m.Description = markdown(m.Description)
 		items := []model{m}
 		levels, _ := ratingLevels("", a)
 		if err := s.annotate(r.Context(), a, items, levels); err != nil {

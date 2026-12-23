@@ -71,18 +71,43 @@ func plainText(description string) string {
 	return strings.Join(strings.Fields(html.UnescapeString(htmlTag.ReplaceAllString(description, " "))), " ")
 }
 
-// blockEnd closes a paragraph, list item or heading, or breaks a line.
-var blockEnd = regexp.MustCompile(`(?i)<(?:br|/p|/li|/h\d)[^>]*>`)
+// marks are Civitai's HTML tags and the Markdown each becomes; any other tag is dropped.
+var marks = []struct {
+	tag *regexp.Regexp
+	as  string
+}{
+	{regexp.MustCompile(`(?is)<a\s[^>]*href="(https?://[^"]*)"[^>]*>(.*?)</a>`), "[$2]($1)"},
+	{regexp.MustCompile(`(?i)<h\d[^>]*>`), "\n\n### "},
+	{regexp.MustCompile(`(?i)<li[^>]*>`), "\n- "},
+	{regexp.MustCompile(`(?i)<br[^>]*>`), "\n"},
+	{regexp.MustCompile(`(?i)</?(?:p|ul|ol|h\d|pre|blockquote)[^>]*>`), "\n\n"},
+	{regexp.MustCompile(`(?i)\s*</?(?:strong|b)>\s*`), " ** "},
+	{regexp.MustCompile(`(?i)\s*</?(?:em|i)>\s*`), " * "},
+	{regexp.MustCompile(`(?i)</?code[^>]*>`), "`"},
+}
 
-// plainLines is Civitai's HTML description as text, a line to each paragraph, list item and heading.
-func plainLines(description string) string {
-	lines := []string{}
-	for _, line := range strings.Split(blockEnd.ReplaceAllString(description, "\n"), "\n") {
-		if text := plainText(line); text != "" {
-			lines = append(lines, text)
+// emphasis closes the gap a mark leaves inside its own pair: " ** bold ** " reads "**bold**".
+var emphasis = regexp.MustCompile(`(\*{1,2}) ([^*\n]+?) (\*{1,2})`)
+
+// markdown is Civitai's HTML description as Markdown: its paragraphs, headings, lists, links and emphasis.
+func markdown(description string) string {
+	for _, m := range marks {
+		description = m.tag.ReplaceAllString(description, m.as)
+	}
+	description = emphasis.ReplaceAllString(html.UnescapeString(htmlTag.ReplaceAllString(description, "")), "$1$2$3")
+	blocks := []string{}
+	for _, block := range strings.Split(description, "\n\n") {
+		lines := []string{}
+		for _, line := range strings.Split(block, "\n") {
+			if text := strings.Join(strings.Fields(line), " "); text != "" {
+				lines = append(lines, text)
+			}
+		}
+		if len(lines) > 0 {
+			blocks = append(blocks, strings.Join(lines, "\n"))
 		}
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(blocks, "\n\n")
 }
 
 func truncate(text string, n int) string {
