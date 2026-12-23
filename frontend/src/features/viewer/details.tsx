@@ -35,7 +35,7 @@ export function Details(props: { item: StoreMedia }) {
   );
 }
 
-/** Title, notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
+/** Title & Notes with the notes, caption and tags, then prompt, generation, versions and origin, file, and timing. */
 function Body(props: { item: StoreMedia }) {
   const navigate = useNavigate();
   const openViewer = useOpenViewer();
@@ -139,25 +139,21 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator select-text">
-      <section class="py-2">
-        {/* The title's row stays without a title, for the button that edits it. */}
-        <div class="flex min-h-11 items-start gap-2">
-          <p class="mt-2.5 line-clamp-2 flex-1 text-base font-medium" title={props.item.title}>
-            {props.item.title}
-          </p>
+      {/* The bar above holds the title. */}
+      <Section
+        title="Title & Notes"
+        action={
           <Button
             size="sm"
             variant="ghost"
-            label="Title & Notes"
-            class={["mt-1 md:mt-1.5", { "-mr-2": !props.item.title }]}
+            label="Edit"
+            class="-mr-2"
             onClick={() => openRename(props.item)}
           >
             <Icon of={PenLine} />
           </Button>
-          <Show when={props.item.title}>
-            <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
-          </Show>
-        </div>
+        }
+      >
         <Show when={props.item.notes}>
           <div class="flex items-start justify-between gap-2">
             <p class="text-sm whitespace-pre-line text-muted">{props.item.notes}</p>
@@ -190,8 +186,9 @@ function Body(props: { item: StoreMedia }) {
             </For>
           </div>
         </Show>
-      </section>
-      <Show when={props.item.prompt}>
+      </Section>
+      {/* A sound's words are on its stage. */}
+      <Show when={props.item.kind !== "audio" && props.item.prompt}>
         <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
           <p class="text-sm leading-relaxed">{props.item.prompt}</p>
           <Show when={p().negative}>
@@ -284,7 +281,7 @@ function Body(props: { item: StoreMedia }) {
       <Section title="File" copy={{ text: text(output()), label: "Copy File" }}>
         {rows(output())}
       </Section>
-      <Show when={full().timing}>
+      <Show when={shown(timingRows(full()), true).length}>
         <Section
           title="Timing"
           copy={{ text: text(timingRows(full()), true), label: "Copy Timing" }}

@@ -183,7 +183,7 @@ test("Back closes a dialog alone, and a sheet's Close takes its entry back @shar
   await expect(page).toHaveURL(/\/library\/projects$/);
   const length = await page.evaluate(() => history.length);
   await library.getByRole("link", { name: "Coastal Light", exact: true }).click();
-  const project = page.getByRole("dialog", { name: "Project", exact: true });
+  const project = page.getByRole("dialog", { name: "Coastal Light", exact: true });
   await expect(project).toBeVisible();
   await project.getByRole("button", { name: "Close", exact: true }).click();
   await expect(project).toBeHidden();
