@@ -423,7 +423,13 @@ function Generation(props: {
     },
   ];
   return (
-    <div class="max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3">
+    // As wide as its results, and the full width while its editor is open.
+    <div
+      class={[
+        "max-w-full min-w-0 space-y-2 rounded-lg border border-border bg-surface p-3",
+        editing() ? "w-full" : "w-fit",
+      ]}
+    >
       <div class="flex min-h-8 min-w-0 items-center gap-2 text-sm">
         <Show when={running()}>
           <Spinner />
@@ -476,7 +482,8 @@ function Generation(props: {
       </Show>
       <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle()}</Show>
       <Show when={raw() && details()}>
-        <pre class="expand overflow-x-auto text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+        {/* Its text wraps to the card rather than widening it. */}
+        <pre class="expand overflow-x-auto text-xs contain-inline-size whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
           {pretty(raw()!)}
         </pre>
       </Show>
