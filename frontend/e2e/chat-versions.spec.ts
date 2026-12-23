@@ -31,3 +31,18 @@ test("An edited message keeps its earlier version, which the thread steps back t
   await withActions(page, "fixture:reply First answer.");
   await expect(versions.getByText("1 of 2", { exact: true })).toBeVisible();
 });
+
+test("A reply written again shows its versions without a reload", async ({ page, request }) => {
+  const { id, title } = await createChat(request, "Regenerated");
+  await openChat(page, { id, title });
+  await say(page, "fixture:reply Only answer.");
+  await (
+    await withActions(page, "Only answer.")
+  )
+    .getByRole("button", { name: "Regenerate", exact: true })
+    .click();
+  await withActions(page, "Only answer.");
+  await expect(
+    log(page).getByRole("group", { name: "Versions", exact: true }).getByText("2 of 2"),
+  ).toBeVisible();
+});

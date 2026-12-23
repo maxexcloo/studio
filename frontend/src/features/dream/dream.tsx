@@ -35,7 +35,7 @@ function DreamMenu() {
         items={[
           {
             label: "Discards",
-            description: "This week's discards.",
+            description: "Results you passed.",
             icon: <Icon of={ArchiveRestore} />,
             onSelect: () => navigate("/settings/discards"),
           },

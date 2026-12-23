@@ -166,6 +166,8 @@ func (s *service) cycle(ctx context.Context) (bool, time.Time, error) {
 	case errors.Is(err, errBusy):
 		// The batch waits for Background's next turn without counting against it.
 		return true, time.Time{}, nil
+	default:
+		slog.Warn("embed Taste's examples; they wait to be tried again", "account", account, "error", err)
 	}
 	return true, time.Time{}, s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, item := range batch {

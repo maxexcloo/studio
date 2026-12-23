@@ -87,7 +87,7 @@ export function RecordRow(props: {
   lead?: JSX.Element;
   /** Set when opening the row shows more beneath it. */
   expanded?: boolean;
-  /** The detail line wraps to a second line rather than cutting off. */
+  /** The detail line wraps and shows whole rather than cutting off. */
   wrapMeta?: boolean;
   /** The name stays on one line, cutting off, rather than taking two. */
   oneLine?: boolean;
@@ -126,10 +126,7 @@ export function RecordRow(props: {
             <For each={props.flags?.filter((f) => !!f)}>{(f) => <Chip size="sm">{f}</Chip>}</For>
           </span>
           <span
-            class={[
-              "block text-xs text-muted",
-              props.wrapMeta ? "line-clamp-2 wrap-break-word" : "truncate",
-            ]}
+            class={["block text-xs text-muted", props.wrapMeta ? "wrap-break-word" : "truncate"]}
           >
             {props.meta}
           </span>

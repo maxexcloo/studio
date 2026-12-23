@@ -58,17 +58,18 @@ type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
  */
 export function DreamDeck() {
   const cards = useCards(() => prefs.kind);
-  // The cards on screen, which keep their places as others arrive.
-  let showing: number[] = [];
+  // The cards on screen, which keep their places as others arrive. Studio sends only its newest
+  // ready cards, so one on screen that newer ones push out of that list stays until it is judged.
+  let showing: DreamCard[] = [];
   const seed = Math.floor(Math.random() * 2 ** 31);
   const shown = createMemo(() => {
     const dealt = deal(
       cards.isSuccess ? cards.data : [],
       revivedOf(prefs.kind),
-      showing,
+      showing.filter((c) => c.kind === prefs.kind),
       seed,
     ).filter((c) => !isOff(c.id));
-    showing = dealt.slice(0, DEPTH).map((c) => c.id);
+    showing = dealt.slice(0, DEPTH);
     return dealt;
   });
   const entries = createMemo(() =>

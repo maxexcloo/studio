@@ -85,7 +85,7 @@ export function RunGroup(props: {
                   {
                     label: held() ? "Resume Run" : "Pause Run",
                     description: pauseRun(held()),
-                    icon: <Icon of={held() ? Play : Pause} />,
+                    icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
                     onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                   },
                   {
@@ -104,7 +104,7 @@ export function RunGroup(props: {
                   {
                     label: "Stop Waiting",
                     description: "Stops what hasn't started.",
-                    icon: <Icon of={Square} />,
+                    icon: <Icon of={Square} class="fill-current" />,
                     danger: true,
                     divider: true,
                     disabled: !has("queued"),
@@ -119,7 +119,7 @@ export function RunGroup(props: {
                   },
                   {
                     label: "Stop Run",
-                    icon: <Icon of={Square} />,
+                    icon: <Icon of={Square} class="fill-current" />,
                     danger: true,
                     onSelect: () =>
                       confirmAction({

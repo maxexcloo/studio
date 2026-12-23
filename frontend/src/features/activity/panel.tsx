@@ -31,7 +31,6 @@ import {
   movable,
   inLanes,
   newPositions,
-  shifted,
   wantedJob,
   type Entry,
 } from "./model";
@@ -69,8 +68,6 @@ export default function QueuePanel(props: { close: () => void }) {
     get line() {
       return line();
     },
-    shift: (id, by) => move.mutate(shifted(jobs.data ?? [], id, by)),
-    shifts: (id, by) => shifted(jobs.data ?? [], id, by).length > 0,
     close: () => props.close(),
     open: (id) => opened().has(id),
     toggle: (id) =>
@@ -243,7 +240,7 @@ export function Actions() {
           {
             label: state.data?.paused ? "Resume Generations" : "Pause Generations",
             description: pauseAll(state.data?.paused),
-            icon: <Icon of={state.data?.paused ? Play : Pause} />,
+            icon: <Icon of={state.data?.paused ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },
           {
@@ -268,7 +265,7 @@ export function Actions() {
           },
           {
             label: "Stop All",
-            icon: <Icon of={Square} />,
+            icon: <Icon of={Square} class="fill-current" />,
             danger: true,
             divider: true,
             disabled: !stoppable(),

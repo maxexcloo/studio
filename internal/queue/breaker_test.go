@@ -26,7 +26,8 @@ func TestModelPausesAfterRepeatedFailuresUntilResumed(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider := &failing{err: &radiance.HTTPError{Status: 500, Message: "engine crashed"}}
-	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider})
+	video := &failing{err: &radiance.HTTPError{Status: 500, Message: "engine crashed"}}
+	q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": provider, "video": video})
 	q.SetBreaker(queue.Breaker{After: 2, For: time.Hour})
 	t.Cleanup(func() {
 		cancel()
@@ -61,6 +62,11 @@ func TestModelPausesAfterRepeatedFailuresUntilResumed(t *testing.T) {
 		job, err := db.Job(ctx, account.ID, waiting.ID)
 		return err == nil && job.Waiting == queue.PausedAfterFailures
 	})
+	// An image that can't start holds no video back.
+	if _, err := q.Admit(ctx, account, store.Job{Kind: "video", Model: "v", Request: []byte(`{"prompt":"a gum tree"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	until("the video to run", func() bool { return video.runs.Load() == 1 })
 	if err := q.ResumeModel(ctx, "m"); err != nil {
 		t.Fatal(err)
 	}

@@ -75,4 +75,6 @@ export function useRefName() {
               ? ROLES.find((r) => r.value === id)?.label
               : [...SHAPES, ...TRAITS].find((s) => s.id === id)?.name) || id;
 }
-export const sameRef = (a: TasteRef, b: TasteRef) => a.kind === b.kind && a.id === b.id;
+/** The server keeps one ref per kind and name whatever its case, so `Cat` replaces `cat`. */
+export const sameRef = (a: TasteRef, b: TasteRef) =>
+  a.kind === b.kind && a.id.toLowerCase() === b.id.toLowerCase();

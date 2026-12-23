@@ -2,7 +2,7 @@ import { Pause, Play } from "lucide";
 import { Show } from "solid-js";
 
 import { reportError } from "../../queries/client";
-import { sendUndo, useDreamCount, useDreamState, usePause } from "../../queries/dream";
+import { isDecided, sendUndo, useDreamCount, useDreamState, usePause } from "../../queries/dream";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Segmented } from "../../ui/segmented";
@@ -70,6 +70,8 @@ export function undoLast() {
   sendUndo(j.card).catch((error: unknown) => {
     takeOff(j.card.id, true);
     letGo(j.card.id);
+    // A card that can no longer be undone leaves the stack, so Undo reaches the one before it.
+    if (isDecided(error)) return;
     pushJudged(j);
     reportError(error);
   });
@@ -86,7 +88,7 @@ export function PauseToggle() {
         label={state.data.paused ? "Resume" : "Pause"}
         onClick={() => pause.mutate(!state.data.paused)}
       >
-        <Icon of={state.data.paused ? Play : Pause} />
+        <Icon of={state.data.paused ? Play : Pause} class="fill-current" />
       </Button>
     </Show>
   );

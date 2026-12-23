@@ -74,7 +74,8 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 // Every job each run has shown, as last seen, so a run keeps "N of M Done", its numbering and
 // whether it compares models after its finished jobs leave the list. A failure that leaves was
 // cleared or retried, not finished, so it stops counting. Jobs that finished before this tab
-// loaded count from the queue state's `done`.
+// loaded count from the queue state's `done`, as do those that finish between two readings; one
+// that leaves while waiting was stopped.
 const seen = new Map<number, Map<number, StoreJob>>();
 // Each running job's latest progress marks while in view, from which its pace comes.
 const marks = new Map<number, { at: number; progress: number }[]>();
@@ -98,8 +99,7 @@ export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry
   for (const run of list) {
     const shown = seen.get(run[0].groupId) ?? new Map<number, StoreJob>();
     const here = new Set(run.map((j) => j.id));
-    for (const [id, j] of shown)
-      if (!here.has(id) && (j.status === "failed" || j.status === "cancelling")) shown.delete(id);
+    for (const [id, j] of shown) if (!here.has(id) && j.status !== "running") shown.delete(id);
     for (const j of run) shown.set(j.id, j);
     seen.set(run[0].groupId, shown);
   }
@@ -146,15 +146,6 @@ export const newPositions = (order: StoreJob[]) =>
     .map((job, i) => ({ id: job.id, position: i - order.length, current: job.queuePosition }))
     .filter((j) => j.position !== j.current)
     .map(({ id, position }) => ({ id, position }));
-
-/** The positions that move one waiting job a place earlier (-1) or later (1) among those the server runs beside it. */
-export function shifted(jobs: StoreJob[], id: number, by: -1 | 1) {
-  const line = jobs.filter((j) => j.status === "queued" && !isDream(j)).sort(byQueueOrder);
-  const i = line.findIndex((j) => j.id === id);
-  if (i < 0 || !line[i + by] || lane(line[i]) !== lane(line[i + by])) return [];
-  [line[i], line[i + by]] = [line[i + by], line[i]];
-  return newPositions(line);
-}
 
 /**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,

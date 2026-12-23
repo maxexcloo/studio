@@ -289,6 +289,7 @@ func versions(ctx context.Context, tx *sql.Tx, conversation string, items []Mess
 	return nil
 }
 
+// appendMessages saves messages to the conversation and returns them as the thread shows them.
 func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Message) ([]Message, error) {
 	out := make([]Message, 0, len(items))
 	for _, m := range items {
@@ -316,7 +317,8 @@ func appendMessages(ctx context.Context, tx *sql.Tx, c Conversation, items ...Me
 		}
 		out = append(out, m)
 	}
-	return out, nil
+	// A reply written again arrives with its versions, so the thread shows the stepper at once.
+	return out, versions(ctx, tx, c.ID, out)
 }
 
 // setHead makes the branch ending at a message the conversation's.

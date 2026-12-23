@@ -59,20 +59,24 @@ func (s *Store) JobHeld(ctx context.Context, job Job) (bool, error) {
 }
 
 // OwnWorkWaits reports whether anyone's own Radiance image or video work waits unheld, which
-// Dream's waits behind.
-func (s *Store) OwnWorkWaits(ctx context.Context) (bool, error) {
+// Dream's waits behind. Work for the models in paused, a JSON array, can't start, so it holds
+// nothing back.
+func (s *Store) OwnWorkWaits(ctx context.Context, paused string) (bool, error) {
 	var waits bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND origin<>'dream'
-		AND provider='radiance' AND kind IN ('image','video') AND NOT `+heldJob+`)`).Scan(&waits)
+		AND provider='radiance' AND kind IN ('image','video') AND model NOT IN (SELECT value FROM json_each(?1))
+		AND NOT `+heldJob+`)`, paused).Scan(&waits)
 	return waits, err
 }
 
 // ImagesWait reports whether a Radiance image waits unheld that a waiting video starts after:
-// anyone's own, and Dream's too for Dream's video.
-func (s *Store) ImagesWait(ctx context.Context, dream bool) (bool, error) {
+// anyone's own, and Dream's too for Dream's video. One for a model in paused, a JSON array, can't
+// start, so no video waits for it.
+func (s *Store) ImagesWait(ctx context.Context, dream bool, paused string) (bool, error) {
 	var waits bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND (?1 OR origin<>'dream')
-		AND provider='radiance' AND kind='image' AND NOT `+heldJob+`)`, dream).Scan(&waits)
+		AND provider='radiance' AND kind='image' AND model NOT IN (SELECT value FROM json_each(?2))
+		AND NOT `+heldJob+`)`, dream, paused).Scan(&waits)
 	return waits, err
 }
 

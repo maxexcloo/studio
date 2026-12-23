@@ -208,7 +208,7 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,paused,status,error,settings)
-			VALUES (?,0,'failed','No configured Dream model is available to this account','{"mixComparisons":0}')`, a.ID)
+			VALUES (?,0,'failed','No Model for Dream','{"mixComparisons":0}')`, a.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)

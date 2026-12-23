@@ -7,7 +7,7 @@ const cards = (...list: number[]) => list.map((id) => ({ id, kind: "image" }));
 
 describe("deal", () => {
   it("keeps the cards showing on top when newer ones arrive", () => {
-    expect(ids(deal(cards(9, 8, 3, 2, 1), [], [3, 2, 1], 1))).toEqual([
+    expect(ids(deal(cards(9, 8, 3, 2, 1), [], cards(3, 2, 1), 1))).toEqual([
       3,
       2,
       1,
@@ -16,18 +16,31 @@ describe("deal", () => {
   });
 
   it("puts cards Undo brought back on top, the latest first, even before a refetch has them", () => {
-    expect(ids(deal(cards(3, 2), cards(5, 4), [3, 2], 1))).toEqual([5, 4, 3, 2]);
+    expect(ids(deal(cards(3, 2), cards(5, 4), cards(3, 2), 1))).toEqual([5, 4, 3, 2]);
   });
 
   it("drops a showing card Studio no longer sends", () => {
-    expect(ids(deal(cards(2, 1), [], [3, 2], 1))).toEqual([2, 1]);
+    expect(ids(deal(cards(2, 1), [], cards(3, 2), 1))).toEqual([2, 1]);
+    expect(ids(deal([], [], cards(3, 2), 1))).toEqual([]);
+  });
+
+  it("keeps a showing card that newer cards pushed out of Studio's list", () => {
+    expect(ids(deal(cards(9, 8, 3), [], cards(3, 2), 1))).toEqual([
+      3,
+      2,
+      ...ids(deal(cards(9, 8), [], [], 1)),
+    ]);
   });
 
   it("steps back through verdict, verdict, undo, undo to the order it started in", () => {
     // What Studio sends as each verdict saves or each Undo reverts, beside what the deck holds off
     // and brings back, as `DreamDeck` passes them.
     const order = (sent: number[], revived: number[], off: number[], showing: number[]) =>
-      ids(deal(cards(...sent), cards(...revived), showing, 1).filter((c) => !off.includes(c.id)));
+      ids(
+        deal(cards(...sent), cards(...revived), cards(...showing), 1).filter(
+          (c) => !off.includes(c.id),
+        ),
+      );
     const start = order([1, 2, 3, 4], [], [], []);
     const [a, b, c, d] = start;
     // Judged the first, then the second, before Studio's list catches up.

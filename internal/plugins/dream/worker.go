@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,6 +91,22 @@ func (s *service) poll(ctx context.Context, id, version int64, after time.Durati
 }
 
 // transition records what Dream is doing, with why it waits and, where known, when it resumes.
+// kindTitle names a kind in a status line.
+func kindTitle(kind string) string {
+	if kind == "video" {
+		return "Video"
+	}
+	return "Image"
+}
+
+// counted is a number of things by name, as "1 Image" or "20 Videos".
+func counted(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return strconv.Itoa(n) + " " + noun
+}
+
 func (s *service) transition(ctx context.Context, id int64, version int64, status, message string, resumes time.Time) error {
 	var changed bool
 	var at int64
@@ -434,7 +451,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	case state.Paused:
 		return nil
 	case !a.Access.Features["dream"]:
-		return s.transition(ctx, id, state.Version, paused, "Dream access is disabled", time.Time{})
+		return s.transition(ctx, id, state.Version, paused, "Dream Access Is Off", time.Time{})
 	}
 	// Dream keeps a card generating for each of Radiance's GPUs; once all are taken it writes one
 	// card ahead for each kind, so the next starts as soon as one finishes.
@@ -482,13 +499,13 @@ func (s *service) step(ctx context.Context, id int64) error {
 			if unseen != "" {
 				unseen += " and "
 			}
-			unseen += fmt.Sprintf("%d %ss", limitOf(kind), kind)
+			unseen += counted(limitOf(kind), kindTitle(kind))
 		}
 	}
 	if unseen != "" {
-		unseen = "Dream waits while " + unseen + " are unseen; judge some to continue"
+		unseen = "Waiting on " + unseen + " to Judge"
 	} else {
-		unseen = fmt.Sprintf("Dream waits while %d comparisons are unseen; judge some to continue", comparisonUnseen)
+		unseen = "Waiting on " + counted(comparisonUnseen, "Comparison") + " to Judge"
 	}
 	if comparisonsFull || state.Effective.MixComparisons == 0 {
 		open := slices.DeleteFunc(slices.Clone(kinds), kindFull)
@@ -498,7 +515,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 		kinds = open
 	}
 	if len(v.pending)+len(loves) == 0 && state.Effective.MixNew+state.Effective.MixComparisons+state.Effective.MixExisting == 0 {
-		return s.transition(ctx, id, state.Version, waiting, "All Dream Mix sources are off", time.Time{})
+		return s.transition(ctx, id, state.Version, waiting, "Every Mix Source Is Off", time.Time{})
 	}
 	// Kinds with a card already waiting go first, or last while Dream writes ahead; an unfinished
 	// run keeps its kind first.
@@ -516,10 +533,10 @@ func (s *service) step(ctx context.Context, id int64) error {
 	if len(kinds) == 0 {
 		for _, kind := range []string{"image", "video"} {
 			if state.Effective.makes(kind) {
-				return s.transition(ctx, id, state.Version, waiting, "Dream has no "+string(state.provider(kind))+" "+kind+" model configured", time.Time{})
+				return s.transition(ctx, id, state.Version, waiting, "No "+kindTitle(kind)+" Model for Dream", time.Time{})
 			}
 		}
-		return s.transition(ctx, id, state.Version, waiting, "Turn on Make Images or Make Videos", time.Time{})
+		return s.transition(ctx, id, state.Version, waiting, "Make Images & Make Videos Are Off", time.Time{})
 	}
 	// cloudLeft is what today's Cloud limit leaves the account and cloudSpare whether under half
 	// of it is used; once it is used up, a kind Dream makes in the cloud runs on Radiance where it
@@ -951,7 +968,7 @@ func (s *service) chooseKind(ctx context.Context, v snapshot, kinds []string, wh
 			return "", nil, nil, s.poll(ctx, id, state.Version, yieldPoll, "Waiting for Other Work to Finish")
 		}
 		if unavailable {
-			return "", nil, nil, errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "No configured Dream model is available to this account", time.Time{}))
+			return "", nil, nil, errors.Join(errRetry, s.transition(ctx, id, state.Version, offline, "No Model for Dream", time.Time{}))
 		}
 	}
 	return kind, selected, lean, nil
