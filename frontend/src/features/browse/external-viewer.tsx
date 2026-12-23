@@ -222,6 +222,8 @@ export function ExternalViewer(props: {
     // came from, then its bars, then a phone's Details.
     viewer.element?.style.setProperty("pointer-events", "auto");
     viewer.element?.style.setProperty("z-index", untrack(layer));
+    // Over a modal sheet, which makes all outside it inert: Kobalte leaves its top layer alone.
+    if (untrack(() => props.layer)) viewer.element?.setAttribute("data-kb-top-layer", "");
     setStarted(true);
     viewer.element?.setAttribute("role", "dialog");
     // Leave aria-modal unset so the sibling chrome and Details portal stays in the accessibility tree.
@@ -302,6 +304,7 @@ export function ExternalViewer(props: {
           data-preset={document.documentElement.dataset.preset}
           // Its bars belong to the viewer's layer, for what closes on a press outside itself.
           data-viewer
+          data-kb-top-layer={props.layer ? "" : undefined}
           class={[
             "pointer-events-none fixed inset-0 text-on-media transition-opacity duration-(--duration-fast)",
             { "opacity-0 [&_*]:pointer-events-none!": !ui() },
@@ -335,16 +338,13 @@ export function ExternalViewer(props: {
                 </Show>
               </p>
             </NoticeSlot>
-            {/* A lone item has no place to give. */}
-            <Show when={props.items.length > 1}>
-              <span
-                role="status"
-                aria-label="Current Result"
-                class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-              >
-                {index() + 1} / {props.items.length}
-              </span>
-            </Show>
+            <span
+              role="status"
+              aria-label="Current Result"
+              class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
+            >
+              {index() + 1} / {props.items.length}
+            </span>
             <Show when={props.details}>
               <ActionButton
                 label="Details"
