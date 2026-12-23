@@ -283,3 +283,24 @@ test("A tile's menu shows key letters only with a keyboard, and Revoke Links gre
   await copyMenu();
   await expect(revoke).toBeDisabled();
 });
+
+for (const path of ["/images", "/videos", "/audio"])
+  test(`${path}: Zoom leads the right-hand group, then Sort and Import, with Select last`, async ({
+    page,
+  }) => {
+    test.skip(isPhone(page), "Desktop's toolbar; a phone pinches to zoom");
+    await open(page, path);
+    const x = async (role: "button" | "slider" | "textbox", name: string | RegExp) =>
+      (await page.getByRole(role, { name, exact: true }).first().boundingBox())!.x;
+    const order = [
+      await x("textbox", /^Search /),
+      await x("button", /^Filters/),
+      await x("slider", "Zoom"),
+      await x("button", /^Sort/),
+      await x("button", "Import"),
+      await x("button", "Select"),
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    // The gap sits between Filters and Zoom.
+    expect(order[2]! - order[1]!).toBeGreaterThan(200);
+  });

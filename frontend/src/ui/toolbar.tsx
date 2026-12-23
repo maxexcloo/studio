@@ -22,7 +22,7 @@ export type ToolbarSlots = {
   primary?: JSX.Element;
 };
 
-/** What changes how the list shows, after its search. */
+/** A phone's views after its search; a wide toolbar keeps only `filters` there. */
 export const Views = (props: ToolbarSlots) => (
   <>
     {props.zoom}
@@ -31,7 +31,7 @@ export const Views = (props: ToolbarSlots) => (
   </>
 );
 
-/** What acts on the list, at the row's end. */
+/** A phone's actions at the row's end. */
 export const Actions = (props: ToolbarSlots) => (
   <>
     {props.select}
@@ -41,17 +41,37 @@ export const Actions = (props: ToolbarSlots) => (
   </>
 );
 
-/** A row's controls after its search, for rows with no room for a gap between them. */
-export const Controls = (props: ToolbarSlots) => (
+/** A wide toolbar's right-hand group: Zoom leads, then Sort and the actions, `Select` after them and New last. */
+const Wide = (props: ToolbarSlots) => (
   <>
-    <Views {...props} />
-    <Actions {...props} />
+    {props.zoom}
+    {props.sort}
+    {props.tools}
+    {props.imports}
+    {props.select}
+    {props.primary}
   </>
 );
 
+/** A row's controls after its search, for rows with no room for a gap between them. */
+export const Controls = (props: ToolbarSlots) => (
+  <Show
+    when={desktop()}
+    fallback={
+      <>
+        <Views {...props} />
+        <Actions {...props} />
+      </>
+    }
+  >
+    {props.filters}
+    <Wide {...props} />
+  </Show>
+);
+
 /**
- * A page's or section's toolbar: what it is (`start`), its search and views on the left, its actions
- * on the right. On phones search is an icon that opens the field over the row with a Cancel. A
+ * A page's or section's toolbar: what it is (`start`), its search and filters on the left, and on the
+ * right Zoom, Sort and its actions (a phone keeps its views on the left). On phones search is an icon that opens the field over the row with a Cancel. A
  * screen without a list to search leaves out `onQ`.
  */
 export function Toolbar(
@@ -159,7 +179,9 @@ export function Toolbar(
                 </Show>
               )}
             </Show>
-            <Views {...props} />
+            <Show when={desktop()} fallback={<Views {...props} />}>
+              {props.filters}
+            </Show>
           </div>
           {props.after}
         </div>
@@ -169,7 +191,9 @@ export function Toolbar(
             back(),
           ]}
         >
-          <Actions {...props} />
+          <Show when={desktop()} fallback={<Actions {...props} />}>
+            <Wide {...props} />
+          </Show>
         </div>
       </Show>
     </div>
