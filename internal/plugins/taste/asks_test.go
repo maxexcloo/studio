@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-func tasteStore(t *testing.T) (*service, store.Account) {
+func tasteStore(t testing.TB) (*service, store.Account) {
 	t.Helper()
 	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))

@@ -87,10 +87,10 @@ func (s *service) next(ctx context.Context) (int64, []embedding, error) {
 	var batch []embedding
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		now := time.Now().UnixMilli()
-		rows, err := tx.QueryContext(ctx, `WITH first AS (
-			SELECT account_id FROM taste_work WHERE due<=? ORDER BY due,rowid LIMIT 1
-		) SELECT w.account_id,w.key,w.text,w.attempts FROM taste_work w JOIN first f ON f.account_id=w.account_id
-		  WHERE w.due<=? ORDER BY w.due,w.rowid LIMIT 16`, now, now)
+		// The subquery finds whose work is due first once; joined instead, it ran again for every waiting row.
+		rows, err := tx.QueryContext(ctx, `SELECT account_id,key,text,attempts FROM taste_work
+			WHERE due<=?1 AND account_id=(SELECT account_id FROM taste_work WHERE due<=?1 ORDER BY due,rowid LIMIT 1)
+			ORDER BY due,rowid LIMIT 16`, now)
 		if err != nil {
 			return err
 		}
