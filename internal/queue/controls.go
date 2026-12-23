@@ -196,7 +196,7 @@ func (q *Queue) retry(ctx context.Context, a store.Account, id int64, retryAttem
 		fresh := again(old)
 		fresh.RetryAttempts = retryAttempts
 		if switches || paced(fresh) && !q.knownModel(ctx, fresh.Model) {
-			if moved, ok := q.closest(ctx, a, fresh); ok {
+			if moved, ok := q.Closest(ctx, a, fresh); ok {
 				return moved, nil
 			}
 			if switches {

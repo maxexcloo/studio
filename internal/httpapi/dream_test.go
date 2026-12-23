@@ -418,6 +418,50 @@ func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
 	}
 }
 
+// A member whose model couldn't load runs once more on the closest working model Dream may use.
+func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var models []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			dreamModels(w)
+		case "GET /admin/fleet":
+			io.WriteString(w, `{"models":[]}`)
+		case "POST /v1/images/generations":
+			var sent struct{ Model string }
+			_ = json.NewDecoder(r.Body).Decode(&sent)
+			mu.Lock()
+			models = append(models, sent.Model)
+			first := len(models) == 1
+			mu.Unlock()
+			if first {
+				http.Error(w, `{"error":{"message":"model could not be loaded","code":"insufficient_memory"}}`, http.StatusServiceUnavailable)
+				return
+			}
+			dreamImage(w)
+		case "POST /v1/chat/completions":
+			dreamWriter(w, r)
+		case "POST /v1/embeddings":
+			dreamEmbeddings(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	f := dreamFixture(t, upstream.URL, 1)
+	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := stream(t, f, "")
+	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	waitDream(t, events, "dream.card", "ready")
+	mu.Lock()
+	defer mu.Unlock()
+	if len(models) != 2 || models[0] == models[1] {
+		t.Fatalf("ran on %v, want the second run on another model", models)
+	}
+}
+
 func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 	t.Parallel()
 	var starts []bool

@@ -185,15 +185,18 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 }
 
 // rerun runs each generating card's member that failed for a reason that may pass once more, in
-// its place on the card, while Dream runs and today's allowance has room.
+// its place on the card, while Dream runs and today's allowance has room. One whose model couldn't
+// load (radiance.Crowded) runs on the closest working model Dream may use instead, as asking again
+// would only fail the same load; a comparison's side keeps its model.
 func (s *service) rerun(ctx context.Context, account int64) error {
 	type member struct {
-		Card, Job int64
-		Label     string
+		Card, Job  int64
+		Label      string
+		Comparison bool
 	}
 	var failed []member
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		rows, err := tx.QueryContext(ctx, `SELECT d.card_id,d.job_id,d.label,c.source='comparison' FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 			JOIN dream_cards c ON c.id=d.card_id WHERE c.account_id=? AND c.status='generating' AND d.active=1 AND d.rerun=0
 			AND j.status='failed' AND j.temporary=1`, account)
 		if err != nil {
@@ -201,7 +204,7 @@ func (s *service) rerun(ctx context.Context, account int64) error {
 		}
 		failed, err = store.Collect(rows, func(rows *sql.Rows) (member, error) {
 			var m member
-			err := rows.Scan(&m.Card, &m.Job, &m.Label)
+			err := rows.Scan(&m.Card, &m.Job, &m.Label, &m.Comparison)
 			return m, err
 		})
 		return err
@@ -219,6 +222,12 @@ func (s *service) rerun(ctx context.Context, account int64) error {
 	for _, m := range failed {
 		old, err := s.Store.JobRequest(ctx, account, m.Job)
 		if err == nil {
+			if !m.Comparison && slices.Contains(radiance.Crowded(), old.Error) {
+				allowed := s.models(old.Kind, old.Provider)
+				if moved, ok := s.Queue.Closest(ctx, a, old); ok && (len(allowed) == 0 || slices.Contains(allowed, moved.Model)) {
+					old.Model, old.Request, old.LoRATriggers, old.Fallback = moved.Model, moved.Request, moved.LoRATriggers, moved.Fallback
+				}
+			}
 			err = s.readmit(ctx, a, m.Card, m.Label, old)
 		}
 		if err != nil && ctx.Err() != nil {
@@ -235,7 +244,7 @@ func (s *service) rerun(ctx context.Context, account int64) error {
 // readmit queues a failed member's job again in its place on its card.
 func (s *service) readmit(ctx context.Context, a store.Account, card int64, label string, old store.Job) error {
 	jobs := []store.Job{{Kind: old.Kind, Provider: old.Provider, Model: old.Model, Request: old.Request, References: old.References,
-		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, ParentID: old.ParentID, SetID: old.SetID,
+		LoRATriggers: old.LoRATriggers, UpscaleAfter: old.UpscaleAfter, Enhance: old.Enhance, ResultTitle: old.ResultTitle, Fallback: old.Fallback, ParentID: old.ParentID, SetID: old.SetID,
 		GroupID: old.GroupID, Origin: old.Origin, OriginRef: old.OriginRef, OriginDetail: old.OriginDetail, Action: old.Action}}
 	return s.Queue.AdmitBatch(ctx, a, jobs, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		state, err := s.readState(ctx, tx, a)

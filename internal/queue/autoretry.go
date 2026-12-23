@@ -142,11 +142,11 @@ func (q *Queue) retryAfter(job store.Job, delay time.Duration) {
 	q.hub.Publish(job.AccountID, "job.failed", job)
 }
 
-// closest moves a job to the working model nearest its own that can take it: a cloud job's local
+// Closest moves a job to the working model nearest its own that can take it: a cloud job's local
 // fallback, else a Radiance model of its family, then any of its kind, a resident one first. It
 // skips a model paused after repeated failures or that failed to load, keeps the job's LoRAs within
 // its family, and says on the job where it went.
-func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
+func (q *Queue) Closest(ctx context.Context, a store.Account, job store.Job) (store.Job, bool) {
 	if _, cloud := q.providers[job.Route()].(FallbackProvider); cloud {
 		// The provider says why it ran locally.
 		return q.fallback(ctx, a, job, FallbackAsked)
