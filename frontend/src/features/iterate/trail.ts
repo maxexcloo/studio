@@ -131,6 +131,11 @@ export const listing = () => browsing() && !wide();
 /** Whether the open trail was picked from the list, which Back then returns to. */
 const [listed, setListed] = createSignal(false);
 export { listed };
+/** Shows the list over the open trail, which Back then returns to. */
+export const showList = () => {
+  setListed(false);
+  setBrowsing(true);
+};
 
 /** Shows an earlier trail, whose next step builds on its newest. */
 export function openTrail(ref: string) {

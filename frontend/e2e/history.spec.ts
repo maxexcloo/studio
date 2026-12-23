@@ -188,7 +188,7 @@ test("Back closes a dialog alone, and a sheet's Close takes its entry back @shar
   await expect(page).toHaveURL(/\/library\/projects$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);
-  expect(await page.evaluate(() => history.length)).toBe(length + 1);
+  expect(await page.evaluate(() => history.length)).toBe(length);
 });
 
 test("A reload inside Civitai keeps its one entry, and Forward onto a closed dialog stays in it @shared", async ({
