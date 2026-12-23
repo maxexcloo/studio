@@ -295,6 +295,11 @@ test("Each Undo brings back one more judged card @shared", async ({ page, reques
 test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   const prompt = unique("A discarded reed");
   const { results } = await generate(request, { prompt, count: 1 });
+  // A discard carries the Dislike that made it one.
+  const disliked = await request.put(`/api/media/${results[0]}/verdict`, {
+    data: { verdict: "hide" },
+  });
+  expect(disliked.ok()).toBe(true);
   await page.route("**/api/plugins/dream/past?*", (route) =>
     route.fulfill({
       json: {
@@ -334,6 +339,8 @@ test("Dream's Discards keep a discarded result", async ({ page, request }) => {
   // The gallery's own tile: Accept takes Dislike's place on it, and a phone's is accepted once selected.
   const tile = sheet.locator(`a[data-id="${results[0]}"]`);
   await expect(tile).toBeVisible();
+  // Among discards a disliked picture shows at full strength; the gallery alone dims one.
+  await expect(tile.locator("img")).toHaveCSS("opacity", "1");
   if (isPhone(page)) {
     await sheet.getByRole("button", { name: "Select", exact: true }).click();
     await tile.click();
