@@ -74,7 +74,7 @@ func TestLoRAsTakeTheirLibraryStrength(t *testing.T) {
 		t.Fatalf("LoRAs %+v, %v; want %+v", settings.LoRAs, err, want)
 	}
 	args.LoRAs = []loraArgument{{"slider", &over}}
-	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil || !strings.Contains(err.Error(), "slider takes strengths from -1 to 1") {
+	if _, _, err := s.requestSettings(t.Context(), args, radiancefake.VideoModel, queue.Capabilities{}); err == nil || !strings.Contains(err.Error(), "use a strength from -1 to 1 for slider") {
 		t.Fatalf("a strength outside the record's range: %v", err)
 	}
 	over = 3

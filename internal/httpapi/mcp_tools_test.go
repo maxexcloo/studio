@@ -321,7 +321,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	ok("edit_taste", fmt.Sprintf(`{"note":{"action":"delete","id":%d}}`, note.ID), &map[string]any{})
 	for arguments, refusal := range map[string]string{
-		`{"prompt":"waves","loras":[{"name":"soft","strength":3}]}`: "LoRA strengths go from -2 to 2",
+		`{"prompt":"waves","loras":[{"name":"soft","strength":3}]}`: "Use a strength from -2 to 2 for soft",
 	} {
 		if reply := call("generate", arguments); !reply.IsError || !strings.Contains(reply.Content[0].Text, refusal) {
 			t.Fatalf("generate %s: %+v", arguments, reply)

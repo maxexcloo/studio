@@ -592,7 +592,7 @@ func strengthFits(known library.LoRAs, name string, strength float64) error {
 		low, high = r[0], r[1]
 	}
 	if strength != 0 && (strength < low || strength > high) {
-		return invalid(fmt.Sprintf("%s takes strengths from %s to %s", name, strconv.FormatFloat(low, 'g', -1, 64), strconv.FormatFloat(high, 'g', -1, 64)))
+		return invalid(fmt.Sprintf("use a strength from %s to %s for %s", strconv.FormatFloat(low, 'g', -1, 64), strconv.FormatFloat(high, 'g', -1, 64), name))
 	}
 	return nil
 }
