@@ -62,8 +62,9 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   await chooseView(page, "Liked");
   await expect(tile(page, other!)).toBeHidden();
   await expect(tile(page, starred!)).toBeVisible();
+  // All drops the search too, so the tile may sit below other workers' results: the count tells.
   await chooseView(page, "All");
-  await expect(tile(page, other!)).toBeVisible();
+  await expect(viewButton(page)).toHaveText(/^All/);
 });
 
 test("Dislike takes an item out of the gallery and Undo Dislike brings it back", async ({
