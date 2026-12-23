@@ -9,6 +9,7 @@ import {
   Gauge,
   Info,
   Keyboard,
+  WandSparkles,
   Palette,
   Plug,
   Puzzle,
@@ -70,6 +71,14 @@ export const SECTIONS: Section[] = [
     icon: Bookmark,
     plugins: ["civitai"],
     view: lazy(() => import("./sections/civitai")),
+  },
+  {
+    id: "dream",
+    title: "Dream",
+    group: "You",
+    icon: WandSparkles,
+    plugins: ["dream"],
+    view: lazy(() => import("./sections/dream")),
   },
   {
     id: "mcp",

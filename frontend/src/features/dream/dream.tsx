@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Ellipsis, Gauge, Settings2, Sparkles, ArchiveRestore, Undo2 } from "lucide";
+import { Ellipsis, Settings2, Sparkles, ArchiveRestore, Undo2 } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
@@ -12,64 +12,64 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { page, scrollers } from "../shell/pages";
-import { DreamStatus } from "./allocation";
+import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
 import { KindSwitch, PauseToggle, undoLast } from "./deck-head";
 import { Discards } from "./discards";
 import { DreamDeck } from "./dream-deck";
-import { DreamSettings } from "./settings-sheet";
-import { lastJudged, prefs, setDiscardsOpen, setSettingsOpen, setStatusOpen } from "./state";
+import { lastJudged, prefs, setDiscardsOpen } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
   const me = useMe();
+  const status = useStatusActions();
   return (
-    <Menu
-      label="Dream"
-      trigger={(p) => (
-        <Button {...p} variant="ghost" label="More">
-          <Icon of={Ellipsis} />
-        </Button>
-      )}
-      items={[
-        {
-          label: "Discards…",
-          description: "This week's discards.",
-          icon: <Icon of={ArchiveRestore} />,
-          onSelect: () => setDiscardsOpen(true),
-        },
-        {
-          label: "Settings…",
-          description: "What Dream makes and how much.",
-          icon: <Icon of={Settings2} />,
-          onSelect: () => setSettingsOpen(true),
-        },
-        {
-          label: "Status…",
-          description: "Dream's work and today's use.",
-          icon: <Icon of={Gauge} />,
-          onSelect: () => setStatusOpen(true),
-        },
-        ...(hasPlugin(me, "taste")
-          ? [
-              {
-                label: "Taste",
-                description: "What you like and avoid.",
-                icon: <Icon of={Sparkles} />,
-                onSelect: () => navigate("/library/taste"),
-              },
-            ]
-          : []),
-        // The deck's bar, with its own Undo, hides once every card is reviewed.
-        {
-          label: "Undo",
-          icon: <Icon of={Undo2} />,
-          disabled: !lastJudged(prefs.kind),
-          divider: true,
-          onSelect: undoLast,
-        },
-      ]}
-    />
+    <>
+      <Menu
+        label="Dream"
+        header={<DreamStatus />}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label="More">
+            <Icon of={Ellipsis} />
+          </Button>
+        )}
+        items={[
+          {
+            label: "Discards…",
+            description: "This week's discards.",
+            icon: <Icon of={ArchiveRestore} />,
+            onSelect: () => setDiscardsOpen(true),
+          },
+          ...status.rows().filter((r) => r.label < "Settings"),
+          {
+            label: "Settings",
+            description: "What Dream makes and how much.",
+            icon: <Icon of={Settings2} />,
+            onSelect: () => navigate("/settings/dream"),
+          },
+          ...(hasPlugin(me, "taste")
+            ? [
+                {
+                  label: "Taste",
+                  description: "What you like and avoid.",
+                  icon: <Icon of={Sparkles} />,
+                  onSelect: () => navigate("/library/taste"),
+                },
+              ]
+            : []),
+          ...status.rows().filter((r) => r.label > "Settings"),
+          // The deck's bar, with its own Undo, hides once every card is reviewed.
+          {
+            label: "Undo",
+            icon: <Icon of={Undo2} />,
+            disabled: !lastJudged(prefs.kind),
+            divider: true,
+            onSelect: undoLast,
+          },
+        ]}
+      />
+      {status.confirm()}
+    </>
   );
 }
 
@@ -112,8 +112,6 @@ export default function Dream() {
           <DreamDeck />
         </Loading>
       </div>
-      <DreamSettings />
-      <DreamStatus />
       <Discards />
     </div>
   );

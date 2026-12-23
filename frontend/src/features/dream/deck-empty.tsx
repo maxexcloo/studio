@@ -9,7 +9,7 @@ import { prefs } from "./state";
 
 /**
  * An empty deck says why in one line; Resume, the limits and why Dream waits are the toolbar's and
- * Dream Status's. While Studio still counts ready cards the deck is fetching them, and while more
+ * its menu's. While Studio still counts ready cards the deck is fetching them, and while more
  * are being made it says how many, with today's use of the daily limit; a deck held up says by what.
  */
 export function DeckEmpty() {

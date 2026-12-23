@@ -88,7 +88,7 @@ test("Dream suggests what its passes taught to avoid, for Confirm @shared", asyn
   await expect(page.getByText("Avoid “clowns” everywhere?")).toHaveCount(0);
 });
 
-test("Dream Status withdraws every failed card after confirming the count @shared", async ({
+test("Dream's menu shows its status and withdraws every failed card after confirming the count @shared", async ({
   page,
   request,
 }) => {
@@ -107,8 +107,9 @@ test("Dream Status withdraws every failed card after confirming the count @share
   );
   await open(page, "/dream");
   await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Status…" }).click();
-  await page.getByRole("button", { name: "Withdraw Failed" }).click();
+  await expect(page.getByRole("menuitem", { name: "Status…" })).toHaveCount(0);
+  await expect(page.getByRole("menu").first()).toContainText(/Images \d+/);
+  await page.getByRole("menuitem", { name: /^Withdraw Failed…/ }).click();
   await expect(page.getByRole("dialog", { name: "Withdraw Failed Cards" })).toContainText(
     "214 failed cards",
   );

@@ -7,6 +7,7 @@ const SECTIONS = [
   ["account", "Account"],
   ["appearance", "Appearance"],
   ["civitai", "Civitai"],
+  ["dream", "Dream"],
   ["models", "Models"],
   ["notifications", "Notifications"],
   ["plugins", "Plugins"],
@@ -29,6 +30,25 @@ test("Every settings section opens at its own address, administrators included @
     await open(page, `/settings/${id}`);
     await expect(title(page, name), `${id} shows its heading`).toBeVisible();
   }
+});
+
+test("Dream's menu opens its settings in Settings, and closing them returns to Dream @shared", async ({
+  page,
+}) => {
+  await open(page, "/dream");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/dream$/);
+  await expect(title(page, "Dream")).toBeVisible();
+  for (const name of ["Dream", "Make Images", "Make Videos", "Never Pause"])
+    await expect(page.getByRole("switch", { name, exact: true })).toBeVisible();
+  for (const name of ["Extend Videos To", "Upscale", "Exploration"])
+    await expect(page.getByRole("radiogroup", { name, exact: true })).toBeVisible();
+  for (const name of ["Images", "Videos", "Comparisons", "From Your Gallery", "New Ideas"])
+    await expect(page.getByRole("slider", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Dream Settings" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/dream$/);
 });
 
 test("A link to Defaults, which Models took in, opens Models @shared", async ({ page }) => {
