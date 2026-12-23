@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -139,6 +140,8 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	sealed := aead.Seal(nil, nil, []byte(key), []byte(strconv.FormatInt(a.ID, 10)))
+	// A sync under way holds the key and links read before this; it stops first.
+	s.stopSync(a.ID)
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		// Another Civitai account's collections aren't this one's.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM civitai_collections WHERE account_id=?1
@@ -150,7 +153,7 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO civitai_accounts(account_id,sealed,username) VALUES (?,?,?)
-			ON CONFLICT(account_id) DO UPDATE SET sealed=excluded.sealed,username=excluded.username,failed=''`, a.ID, sealed, me.Username)
+			ON CONFLICT(account_id) DO UPDATE SET sealed=excluded.sealed,username=excluded.username,failed='',synced_at=0`, a.ID, sealed, me.Username)
 		return err
 	})
 	if err != nil {
@@ -165,6 +168,7 @@ func (s *service) connect(w http.ResponseWriter, r *http.Request, a store.Accoun
 // the collections stay as they are.
 func (s *service) disconnect(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
+	s.stopSync(a.ID)
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		for _, statement := range []string{
 			"DELETE FROM civitai_accounts WHERE account_id=?",
@@ -229,39 +233,95 @@ func (s *service) syncHourly(ctx context.Context) {
 	}
 }
 
+// syncRun is an account's sync under way.
+type syncRun struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	// again is set by a sync asked for meanwhile, which follows this one.
+	again atomic.Bool
+}
+
+// errReconnected ends a sync whose account was connected anew or disconnected since it began.
+var errReconnected = errors.New("the account's Civitai key changed during the sync")
+
+// stopSync ends the account's sync under way and waits for it to leave.
+func (s *service) stopSync(account int64) {
+	if held, running := s.syncing.Load(account); running {
+		run := held.(*syncRun)
+		run.cancel()
+		<-run.done
+	}
+}
+
 // syncAccount syncs an account's lists with its Civitai collections, one sync at a time, and
-// records how it went.
+// records how it went. One asked for during a sync runs once after it.
 func (s *service) syncAccount(ctx context.Context, account int64) {
-	if _, running := s.syncing.LoadOrStore(account, true); running {
+	run := &syncRun{done: make(chan struct{})}
+	within, cancel := context.WithCancel(ctx)
+	run.cancel = cancel
+	defer cancel()
+	if held, running := s.syncing.LoadOrStore(account, run); running {
+		held.(*syncRun).again.Store(true)
 		return
 	}
 	s.Publish(account, "sync.changed", struct{}{})
-	changed, err := s.syncLists(ctx, account)
-	failed := ""
+	changed, err := s.syncLists(within, account)
+	failed, stopped := "", false
 	var upstream *remote.Error
 	switch {
 	case err == nil:
-	case errors.Is(err, sql.ErrNoRows):
-		// Disconnected meanwhile.
+	case errors.Is(err, sql.ErrNoRows), errors.Is(err, errReconnected), within.Err() != nil:
+		// Disconnected, connected anew or stopped meanwhile: how it went is no longer this account's.
+		stopped = true
 	case errors.As(err, &upstream) && (upstream.Status == 401 || upstream.Status == 403):
 		failed = "Civitai refused the key"
 	default:
 		failed = "Civitai isn't answering"
 		slog.Warn("Studio could not sync an account's lists with Civitai", "account", account, "error", err)
 	}
-	write := context.WithoutCancel(ctx)
-	if err := s.Store.Write(write, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(write, "UPDATE civitai_accounts SET failed=?1,synced_at=CASE WHEN ?1='' THEN ?2 ELSE synced_at END WHERE account_id=?3",
-			failed, time.Now().UnixMilli(), account)
-		return err
-	}); err != nil {
-		slog.Warn("Studio could not record a Civitai sync", "account", account, "error", err)
+	if !stopped {
+		write := context.WithoutCancel(ctx)
+		if err := s.Store.Write(write, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(write, "UPDATE civitai_accounts SET failed=?1,synced_at=CASE WHEN ?1='' THEN ?2 ELSE synced_at END WHERE account_id=?3",
+				failed, time.Now().UnixMilli(), account)
+			return err
+		}); err != nil {
+			slog.Warn("Studio could not record a Civitai sync", "account", account, "error", err)
+		}
 	}
 	s.syncing.Delete(account)
+	close(run.done)
 	if changed {
 		s.Publish(account, "bookmark.changed", struct{}{})
 	}
 	s.Publish(account, "sync.changed", struct{}{})
+	if run.again.Load() && within.Err() == nil {
+		s.syncAccount(ctx, account)
+	}
+}
+
+// syncWrite changes Studio's side for a sync, unless the account's key is no longer the one the
+// sync began with.
+func (s *service) syncWrite(ctx context.Context, account int64, sealed []byte, change func(tx *sql.Tx) error) error {
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		var same bool
+		err := tx.QueryRowContext(ctx, "SELECT 1 FROM civitai_accounts WHERE account_id=? AND sealed=?", account, sealed).Scan(&same)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errReconnected
+		}
+		if err != nil {
+			return err
+		}
+		return change(tx)
+	})
+}
+
+// pass is one sync of an account: the sealed key it began with, and whether it is the first since
+// the account connected.
+type pass struct {
+	account int64
+	sealed  []byte
+	first   bool
 }
 
 // link is a collection a list syncs with; list is 0 once its list was deleted in Studio.
@@ -275,10 +335,11 @@ type link struct {
 // other; a rename follows, Civitai's winning when both changed.
 func (s *service) syncLists(ctx context.Context, account int64) (changed bool, err error) {
 	var sealed []byte
+	var syncedAt int64
 	var links []link
 	lists := map[int64]string{}
 	err = s.Store.Read(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT sealed FROM civitai_accounts WHERE account_id=?", account).Scan(&sealed); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT sealed,synced_at FROM civitai_accounts WHERE account_id=?", account).Scan(&sealed, &syncedAt); err != nil {
 			return err
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT collection_id,coalesce(list_id,0),kind,name FROM civitai_collections WHERE account_id=?", account)
@@ -321,6 +382,9 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 	if err != nil {
 		return false, err
 	}
+	// A connection's first sync only merges: what Civitai doesn't list wasn't removed there, as
+	// nothing has been compared with this connection yet.
+	p := pass{account: account, sealed: sealed, first: syncedAt == 0}
 	all, err := civitai.all(ctx)
 	if err != nil {
 		return false, err
@@ -339,10 +403,10 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		linked[l.collection] = true
 		// A collection deleted on Civitai takes its items out of its list.
 		if !present[l.collection] {
-			if err := s.unlink(ctx, account, l); err != nil {
+			if err := s.unlink(ctx, p, l); err != nil {
 				return changed, err
 			}
-			changed = changed || l.list > 0
+			changed = changed || (l.list > 0 && !p.first)
 		}
 	}
 	// A collection Studio hasn't met joins the list of its name, or becomes one.
@@ -354,7 +418,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		if item.Type == "Image" {
 			kind = "media"
 		}
-		l, err := s.adopt(ctx, account, item, kind)
+		l, err := s.adopt(ctx, p, item, kind)
 		if err != nil {
 			return changed, err
 		}
@@ -363,7 +427,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		}
 	}
 	// A list's items of a kind without a collection get one.
-	made, err := s.publish(ctx, account, civitai)
+	made, err := s.publish(ctx, p, civitai)
 	if err != nil {
 		return changed, err
 	}
@@ -375,7 +439,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		if l.list < 1 || !there || item.ArchivedAt != nil {
 			continue
 		}
-		moved, err := s.syncList(ctx, account, civitai, l, item)
+		moved, err := s.syncList(ctx, p, civitai, l, item)
 		changed = changed || moved
 		if err != nil {
 			return changed, err
@@ -386,19 +450,25 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 
 // unlink forgets a collection Civitai no longer has: the items its list shared with it leave the
 // list, which goes too when that empties it.
-func (s *service) unlink(ctx context.Context, account int64, l link) error {
-	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+func (s *service) unlink(ctx context.Context, p pass, l link) error {
+	account := p.account
+	return s.syncWrite(ctx, account, p.sealed, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM civitai_collections WHERE account_id=? AND collection_id=?", account, l.collection); err != nil {
 			return err
 		}
 		if l.list < 1 {
 			return nil
 		}
-		for _, statement := range []string{
+		statements := []string{
 			`DELETE FROM civitai_list_items WHERE list_id=?1 AND kind=?2
 				AND id IN (SELECT id FROM civitai_synced_items WHERE list_id=?1 AND kind=?2 AND refused=0)`,
 			"DELETE FROM civitai_synced_items WHERE list_id=?1 AND kind=?2",
-		} {
+		}
+		if p.first {
+			// The list keeps its items, which go to a new collection.
+			statements = statements[1:]
+		}
+		for _, statement := range statements {
 			if _, err := tx.ExecContext(ctx, statement, l.list, l.kind); err != nil {
 				return err
 			}
@@ -412,9 +482,10 @@ func (s *service) unlink(ctx context.Context, account int64, l link) error {
 
 // adopt links a collection Studio hasn't met to the list of its name that has none of its kind
 // yet, making the list when there is none. Its list is 0 when the account has no room for one.
-func (s *service) adopt(ctx context.Context, account int64, item collection, kind string) (link, error) {
+func (s *service) adopt(ctx context.Context, p pass, item collection, kind string) (link, error) {
+	account := p.account
 	l := link{collection: item.ID, kind: kind, name: item.Name}
-	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err := s.syncWrite(ctx, account, p.sealed, func(tx *sql.Tx) error {
 		// A second collection of a name and kind gets a list of its own.
 		for n := 1; n <= maxLists; n++ {
 			name := item.Name
@@ -452,7 +523,8 @@ func (s *service) adopt(ctx context.Context, account int64, item collection, kin
 
 // publish makes a Civitai collection for each kind of item a list holds without one, under the
 // list's name as far as Civitai's names go.
-func (s *service) publish(ctx context.Context, account int64, civitai collections) ([]link, error) {
+func (s *service) publish(ctx context.Context, p pass, civitai collections) ([]link, error) {
+	account := p.account
 	var missing, made []link
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT l.id,i.kind,l.name FROM civitai_lists l JOIN civitai_list_items i ON i.list_id=l.id
@@ -472,7 +544,7 @@ func (s *service) publish(ctx context.Context, account int64, civitai collection
 		if l.collection, err = civitai.create(ctx, l.name, l.kind); err != nil {
 			break
 		}
-		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		err = s.syncWrite(ctx, account, p.sealed, func(tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `INSERT INTO civitai_collections(account_id,collection_id,kind,list_id,name)
 				SELECT ?1,?2,?3,id,?5 FROM civitai_lists WHERE id=?4`, account, l.collection, l.kind, l.list, l.name)
 			return err
@@ -492,7 +564,8 @@ func collectionName(name string) string {
 
 // syncList brings one list's items of a kind and its collection into line, and their names, and
 // reports whether the list changed.
-func (s *service) syncList(ctx context.Context, account int64, civitai collections, l link, item collection) (changed bool, err error) {
+func (s *service) syncList(ctx context.Context, p pass, civitai collections, l link, item collection) (changed bool, err error) {
+	account := p.account
 	there, err := civitai.items(ctx, l.collection, l.kind)
 	if err != nil {
 		return false, err
@@ -518,6 +591,7 @@ func (s *service) syncList(ctx context.Context, account int64, civitai collectio
 			switch {
 			case refused:
 				declined[id] = true
+			case synced && p.first:
 			case synced:
 				both[id] = true
 			default:
@@ -587,7 +661,7 @@ func (s *service) syncList(ctx context.Context, account int64, civitai collectio
 			refusals[id] = true
 		}
 	}
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+	err = s.syncWrite(ctx, account, p.sealed, func(tx *sql.Tx) error {
 		if err := ownList(ctx, tx, account, l.list); err != nil {
 			return err
 		}

@@ -32,16 +32,20 @@ type fakeCivitai struct {
 	// calls counts the requests each procedure took.
 	calls map[string]int
 	down  bool
+	// stall holds the next read of an account's collections until it closes; stalled closes once
+	// that read has arrived.
+	stall, stalled chan struct{}
 }
 
 type fakeCollection struct {
-	name, kind, read string
-	items            map[int64]bool
+	// owner is the key of the account it belongs to.
+	name, kind, read, owner string
+	items                   map[int64]bool
 }
 
 func (f *fakeCivitai) add(name, kind string, items ...int64) int64 {
 	f.next++
-	c := &fakeCollection{name: name, kind: kind, items: map[int64]bool{}}
+	c := &fakeCollection{name: name, kind: kind, owner: "good", items: map[int64]bool{}}
 	for _, id := range items {
 		c.items[id] = true
 	}
@@ -51,17 +55,34 @@ func (f *fakeCivitai) add(name, kind string, items ...int64) int64 {
 
 func (f *fakeCivitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
+	stall := f.stall
+	if stall != nil && strings.HasSuffix(r.URL.Path, "collection.getAllUser") {
+		f.stall = nil
+		f.mu.Unlock()
+		close(f.stalled)
+		select {
+		case <-stall:
+		case <-r.Context().Done():
+		}
+		f.mu.Lock()
+	}
 	defer f.mu.Unlock()
 	if f.down {
 		w.WriteHeader(503)
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer good" {
+	// Two accounts' keys work: painter's and sculptor's.
+	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if key != "good" && key != "other" {
 		w.WriteHeader(401)
 		io.WriteString(w, `{"error":{"json":{"message":"Please use the public API instead","data":{"code":"UNAUTHORIZED"}}}}`)
 		return
 	}
 	if r.URL.Path == "/me" {
+		if key == "other" {
+			io.WriteString(w, `{"id":2,"username":"sculptor"}`)
+			return
+		}
 		io.WriteString(w, `{"id":1,"username":"painter"}`)
 		return
 	}
@@ -97,6 +118,9 @@ func (f *fakeCivitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{"id": 901, "name": "Someone Else's", "type": "Model", "mode": nil, "isOwner": false}}
 		for _, id := range slices.Sorted(maps.Keys(f.collections)) {
 			c := f.collections[id]
+			if c.owner != key {
+				continue
+			}
 			list = append(list, map[string]any{"id": id, "name": c.name, "type": c.kind, "read": c.read, "mode": nil, "isOwner": true})
 		}
 		answer(list)
@@ -131,7 +155,7 @@ func (f *fakeCivitai) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id := f.add(in.Name, in.Type)
-		f.collections[id].read = in.Read
+		f.collections[id].read, f.collections[id].owner = in.Read, key
 		answer(map[string]any{"id": id})
 	case "collection.bulkSaveItems", "collection.saveItem":
 		ids := append(append(in.ModelIDs, in.ImageIDs...), in.ModelID, in.ImageID)
@@ -396,4 +420,60 @@ func TestSyncKeepsWhatCivitaiRefuses(t *testing.T) {
 		t.Fatalf("a failed sync reads %+v, %v", status, err)
 	}
 	f.want("lists", f.lists(), map[string]string{"Portraits": "media 5, media 9"})
+}
+
+func TestReconnectingDuringASyncKeepsTheLists(t *testing.T) {
+	f := newSyncFixture(t)
+	f.save(1, "Favourites", "model", 1)
+	f.civitai.add("favourites", "Model", 2)
+	f.connect("good")
+	f.want("lists", f.lists(), map[string]string{"Favourites": "model 1, model 2"})
+
+	// A sync holding painter's key and links is under way when sculptor's key arrives.
+	stall, stalled, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	f.civitai.mu.Lock()
+	f.civitai.stall, f.civitai.stalled = stall, stalled
+	f.civitai.mu.Unlock()
+	go func() {
+		f.s.syncAccount(context.Background(), f.account.ID)
+		close(ended)
+	}()
+	<-stalled
+	w := f.connect("other")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"username":"sculptor"`) {
+		t.Fatalf("connecting again answered %d: %s", w.Code, w.Body)
+	}
+	select {
+	case <-ended:
+	default:
+		t.Fatal("the sync under way outlived the new connection")
+	}
+	close(stall)
+
+	// The lists keep their items, which go to sculptor's own collection; painter's is untouched.
+	f.want("lists", f.lists(), map[string]string{"Favourites": "model 1, model 2"})
+	f.want("collections", f.held(), map[string]string{"favourites Model": "[1 2]", "Favourites Model": "[1 2]"})
+	f.sync()
+	f.want("lists", f.lists(), map[string]string{"Favourites": "model 1, model 2"})
+}
+
+func TestAConnectionsFirstSyncRemovesNothing(t *testing.T) {
+	f := newSyncFixture(t)
+	f.save(1, "Favourites", "model", 1)
+	f.save(2, "Scenery", "media", 7)
+	models := f.civitai.add("favourites", "Model", 2)
+	f.connect("good")
+	f.want("lists", f.lists(), map[string]string{"Favourites": "model 1, model 2", "Scenery": "media 7"})
+
+	// Civitai reads empty when the same account connects again: one collection has no items and
+	// the other is gone. Nothing leaves a list, and Civitai gets the items back.
+	clear(f.civitai.collections[models].items)
+	for id, c := range f.civitai.collections {
+		if c.kind == "Image" {
+			delete(f.civitai.collections, id)
+		}
+	}
+	f.connect("good")
+	f.want("lists", f.lists(), map[string]string{"Favourites": "model 1, model 2", "Scenery": "media 7"})
+	f.want("collections", f.held(), map[string]string{"favourites Model": "[1 2]", "Scenery Image": "[7]"})
 }
