@@ -51,7 +51,8 @@ test("motion.ts times its animations by the theme's durations", () => {
   for (const [name, token] of [
     ["FAST", "fast"],
     ["BASE", "base"],
-    ["SHEET", "sheet"],
+    ["OPEN", "open"],
+    ["SETTLE", "settle"],
   ]) {
     const ms = css.match(new RegExp(`--duration-${token}: (\\d+)ms`))![1];
     expect(motion, name).toMatch(new RegExp(`${name} = ${ms}\\b`));

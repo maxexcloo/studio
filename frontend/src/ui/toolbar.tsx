@@ -72,12 +72,19 @@ export function Toolbar(
   },
 ) {
   const [searching, setSearching] = createSignal(false);
-  let input: HTMLInputElement | undefined;
-  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : setSearching(true)));
+  // The row a phone's search gives back fades in, as the field did over it; a page's first doesn't.
+  const back = () => (searched ? "animate-view-enter" : undefined);
+  let input: HTMLInputElement | undefined,
+    searched = false;
+  const search = () => {
+    searched = true;
+    setSearching(true);
+  };
+  untrack(() => props.opener)?.(() => (desktop() ? input?.focus() : search()));
   const field = (onQ: (q: string) => void, phone: boolean) => (
     <SearchField
       ref={(el) => (input = el)}
-      class={phone ? "min-w-0 flex-1" : "mr-1 w-72 min-w-0"}
+      class={phone ? "min-w-0 flex-1 animate-view-enter" : "mr-1 w-72 min-w-0"}
       label={`Search ${props.noun}`}
       autofocus={phone}
       disabled={props.searchDisabled}
@@ -114,6 +121,7 @@ export function Toolbar(
             {field(props.onQ!, true)}
             <Button
               variant="ghost"
+              class="animate-view-enter"
               onClick={() => {
                 props.onQ!("");
                 setSearching(false);
@@ -124,7 +132,7 @@ export function Toolbar(
           </>
         }
       >
-        <div class="flex min-w-0 flex-1 items-center gap-1 md:gap-3">
+        <div class={["flex min-w-0 flex-1 items-center gap-1 md:gap-3", back()]}>
           {props.start}
           <div
             class={[
@@ -141,7 +149,7 @@ export function Toolbar(
                       variant="ghost"
                       label={`Search ${props.noun}`}
                       disabled={props.searchDisabled}
-                      onClick={() => setSearching(true)}
+                      onClick={search}
                     >
                       <Icon of={Search} />
                     </Button>
@@ -155,7 +163,12 @@ export function Toolbar(
           </div>
           {props.after}
         </div>
-        <div class="flex shrink-0 items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1">
+        <div
+          class={[
+            "flex shrink-0 items-center gap-1 pointer-coarse:gap-2 pointer-coarse:max-[359px]:gap-1",
+            back(),
+          ]}
+        >
           <Actions {...props} />
         </div>
       </Show>

@@ -95,6 +95,14 @@
     --nest-radius: var(--radius-overlay);
     @apply nest origin-(--kb-popper-content-transform-origin,center) bg-(--overlay-translucent) p-0 text-sm backdrop-blur-(--blur-surface) backdrop-saturate-150;
     box-shadow: var(--overlay-shadow);
+    /* It grows out of its trigger's side as it fades in, and settles back a little as it fades out. */
+    &[data-expanded] {
+      animation: popover-enter var(--duration-open) var(--ease-out);
+    }
+    &[data-closed] {
+      pointer-events: none;
+      animation: popover-exit var(--duration-fast) var(--ease-out) forwards;
+    }
   }
 
   /* Tab lists and segmented controls, as tall as a control (36px, 40px on touch): segments 4px

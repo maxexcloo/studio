@@ -7,7 +7,7 @@ import { keyName } from "../../lib/shortcuts";
 import { desktop, touchOnly } from "../../lib/viewport";
 import { useMediaModels } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { animate, reducedMotion, SLIDE } from "../../theme/motion";
+import { animate, ENTER, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Icon } from "../../ui/icon";
@@ -100,7 +100,7 @@ function Expanded(props: PanelProps) {
       animate(
         el,
         { opacity: [0, 1], transform: ["translateY(4px)", "translateY(0px)"] },
-        SLIDE,
+        ENTER,
       ).finished.then(() => (el.style.transform = ""));
     },
   );
