@@ -1,24 +1,15 @@
-import { Clapperboard, Ellipsis, Maximize2, Pencil, RefreshCw } from "lucide";
+import { Ellipsis } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
-import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
 import { divide, type useItemActions } from "../gallery/actions";
-import { writingLabel } from "../gallery/item-jobs";
 
 type Actions = ReturnType<typeof useItemActions>;
-// Each create menu with its suggestions' mode; Upscale has none.
-const NAMED = [
-  ["Animate", "animate", Clapperboard, "motion"],
-  ["Edit", "edit", Pencil, "edit"],
-  ["Recreate", "recreate", RefreshCw, "recreate"],
-  ["Upscale", "upscale", Maximize2, undefined],
-] as const;
 /** The keys that press the bar's actions, which their tooltips name; a menu a key doesn't open shows none. */
 const KEYS: Record<string, string> = {
   accept: SHORTCUTS.Viewer.accept.keys,
@@ -45,37 +36,6 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       return () => clearTimeout(t);
     },
   );
-  const writing = (key: string) => writingLabel(key, props.item.id);
-  // Audio has none of them.
-  const creates = () => NAMED.filter(([, key]) => all().some((a) => a.id === key));
-  const named = () => (
-    <For each={creates()}>
-      {([label, key, icon, mode]) => (
-        <span
-          class="contents"
-          onPointerOver={() => mode && props.actions.want(mode, props.item)}
-          onFocusIn={() => mode && props.actions.want(mode, props.item)}
-          onClick={() => mode && props.actions.want(mode, props.item)}
-        >
-          <Menu
-            label={label}
-            placement="top-start"
-            items={props.actions.menus[key](props.item)}
-            trigger={(p) => (
-              <NamedAction
-                {...p}
-                data-menu={key}
-                label={writing(key) ?? label}
-                keys={KEYS[key]}
-                icon={writing(key) ? <Spinner /> : <Icon of={icon} />}
-                menu
-              />
-            )}
-          />
-        </span>
-      )}
-    </For>
-  );
   const all = createMemo(() => props.actions.all(props.item));
   const main = createMemo(() => {
     const ids = all()
@@ -85,11 +45,45 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
   });
   // ⋯: what the bar leaves out, in their groups.
   const more = (): MenuItem[] => {
-    const kept = [...creates().map(([, key]) => key as string), ...main()];
+    const kept = [...creates(), ...main()];
     return divide(all().filter((a) => !kept.includes(a.id)));
   };
   // Each action keeps its button while its rows and state change, so an open menu stays open.
   const byId = createMemo(() => new Map(all().map((a) => [a.id, a])));
+  // The create menus, as the item's actions name them; audio has none.
+  const creates = createMemo(() =>
+    all()
+      .filter((a) => a.group === "create")
+      .map((a) => a.id),
+  );
+  const named = () => (
+    <For each={creates()}>
+      {(id) => {
+        const a = () => byId().get(id)!;
+        // Its suggestions are asked for as the menu is about to open.
+        const want = () => a().onOpen?.();
+        return (
+          <span class="contents" onPointerOver={want} onFocusIn={want} onClick={want}>
+            <Menu
+              label={a().label}
+              placement="top-start"
+              items={a().items!}
+              trigger={(p) => (
+                <NamedAction
+                  {...p}
+                  data-menu={id}
+                  label={a().label}
+                  keys={KEYS[id]}
+                  icon={a().icon}
+                  menu
+                />
+              )}
+            />
+          </span>
+        );
+      }}
+    </For>
+  );
   const action = (id: string) => {
     const a = () => byId().get(id)!;
     // A toolbar button names its action without the … a menu row takes.

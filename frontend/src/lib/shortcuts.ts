@@ -31,11 +31,12 @@ export const keyName = (key: string) =>
     .split("+")
     .map((part) => NAMES[part] ?? (part.length === 1 ? part.toUpperCase() : part))
     .join("+");
+const first = (keys: string) => keyName(keys.split(/(?<=\S) or /)[0]!);
 /** A control's name with the first of its shortcut's keys, for its tooltip; the name alone without a keyboard. */
 export const withKeys = (label: string, keys?: string) =>
-  keys && !touchOnly ? `${label} (${keyName(keys.split(/(?<=\S) or /)[0]!)})` : label;
-/** A menu row's key hint, left off where there is no keyboard to press it. */
-export const keyHint = (key: string) => (touchOnly ? undefined : keyName(key));
+  keys && !touchOnly ? `${label} (${first(keys)})` : label;
+/** A menu row's key hint, the first of its shortcut's keys, left off where there is no keyboard. */
+export const keyHint = (keys: string) => (touchOnly ? undefined : first(keys));
 
 type Key = { keys: string; label: string };
 /** A shortcut runs `run`, or with none is only listed, as a field handles it; `inFields` runs it while typing. */

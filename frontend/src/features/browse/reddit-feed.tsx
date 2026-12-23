@@ -8,6 +8,7 @@ import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
+import { taken } from "../../ui/dialogs";
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -90,7 +91,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
   const [checking, setChecking] = createSignal(false);
 
   const others = () => props.reddit.feeds().filter((f) => f.id !== props.feed.id);
-  const clash = () => others().some((f) => f.name.toLowerCase() === name().trim().toLowerCase());
+  const clash = () => taken(others())(name().trim());
   const entered = () => typed(adding());
   const all = () => merged(subs(), entered().names);
   const problem = () =>
@@ -205,7 +206,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
         value={name()}
         onChange={setName}
         autofocus={desktop()}
-        error={clash() ? `${name().trim()} is already used.` : undefined}
+        error={clash()}
       />
       <TextField
         label="Add Subreddits"

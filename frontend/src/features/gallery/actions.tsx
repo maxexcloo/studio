@@ -36,6 +36,21 @@ export { noop };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
+const CREATE = {
+  animate: ["Animate", Clapperboard],
+  edit: ["Edit", Pencil],
+  recreate: ["Recreate", RefreshCw],
+  upscale: ["Upscale", Maximize2],
+} as const;
+/**
+ * A create menu's name and icon, wherever it is listed. With an item it names what Studio writes
+ * for it meanwhile, which takes a while before its job shows.
+ */
+export const createAction = (id: keyof typeof CREATE, item?: number) => {
+  const writing = item === undefined ? undefined : writingLabel(id, item);
+  return { label: writing ?? CREATE[id][0], icon: writing ? <Spinner /> : icon(CREATE[id][1]) };
+};
+
 /** An item action with a stable id; its group sets where menus draw dividers. */
 type ItemAction = MenuItem & {
   id: string;
@@ -76,9 +91,7 @@ export function useItemActions(options: Options = {}) {
       {
         id: "animate",
         group: "create",
-        // Writing the motion takes a while before its job shows, so Animate names it meanwhile.
-        label: writingLabel("animate", m.id) ?? "Animate",
-        icon: writingLabel("animate", m.id) ? <Spinner /> : icon(Clapperboard),
+        ...createAction("animate", m.id),
         get items() {
           return menus.animate(m);
         },
@@ -87,8 +100,7 @@ export function useItemActions(options: Options = {}) {
       {
         id: "edit",
         group: "create",
-        label: writingLabel("edit", m.id) ?? "Edit",
-        icon: writingLabel("edit", m.id) ? <Spinner /> : icon(Pencil),
+        ...createAction("edit", m.id),
         get items() {
           return menus.edit(m);
         },
@@ -97,8 +109,7 @@ export function useItemActions(options: Options = {}) {
       {
         id: "recreate",
         group: "create",
-        label: writingLabel("recreate", m.id) ?? "Recreate",
-        icon: writingLabel("recreate", m.id) ? <Spinner /> : icon(RefreshCw),
+        ...createAction("recreate", m.id),
         get items() {
           return menus.recreate(m);
         },
@@ -107,8 +118,7 @@ export function useItemActions(options: Options = {}) {
       {
         id: "upscale",
         group: "create",
-        label: "Upscale",
-        icon: icon(Maximize2),
+        ...createAction("upscale"),
         get items() {
           return menus.upscale(m);
         },
@@ -217,7 +227,7 @@ export function useItemActions(options: Options = {}) {
         label: "Delete",
         icon: icon(Trash2),
         danger: true,
-        hint: options.keys === "viewer" ? keyHint("Delete") : undefined,
+        hint: options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.remove.keys) : undefined,
         onSelect: () => remove(m),
       },
     ]);

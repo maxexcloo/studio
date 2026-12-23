@@ -9,7 +9,7 @@ import type {
   StoreMedia,
   StudioRequest,
 } from "../../api/types.gen";
-import { modelState } from "../../data/models";
+import { canRun } from "../../data/models";
 import { ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
@@ -348,17 +348,16 @@ function useRerun() {
   const local = useModels(),
     cloud = useCloudModels(),
     models = useMediaModels();
-  const usable = (x: MediaModel) => modelState(x.state)[1] !== "Unavailable";
   return (m: StoreMedia, row: MenuItem, run: (model?: string) => void, pick = false): MenuItem => {
     const list = models.loaded(m.kind as "image" | "video" | "audio");
     const own = list.find((x) => x.id === m.model);
     // An item with no model, or one whose models are still loading, runs as it is.
-    const runsAsIs = !m.model || (own ? usable(own) : !local.isSuccess || !cloud.isSuccess);
+    const runsAsIs = !m.model || (own ? canRun(own) : !local.isSuccess || !cloud.isSuccess);
     // Speech and music take different text, so a clip runs only on models of its own kind.
     const others = list.filter(
       (x) =>
         x.id !== m.model &&
-        usable(x) &&
+        canRun(x) &&
         (m.kind !== "audio" || (!!own && x.caps.audioKind === own.caps.audioKind)),
     );
     if (runsAsIs && !(pick && others[0])) return { ...row, onSelect: () => run() };

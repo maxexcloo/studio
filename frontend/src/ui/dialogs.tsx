@@ -61,10 +61,12 @@ export const askText = (a: Ask) => {
   setAsking(true);
 };
 /** A consequential action's confirmation. */
-/** An `askText` refusal for a name another of `names` has; `but` is the name being renamed. */
+/** A refusal for a name another of `names` has, in any case; `but` is the name being renamed. */
 export const taken =
   (names: { name: string }[] | null | undefined, but?: string) => (name: string) =>
-    name !== but && names?.some((x) => x.name === name) ? `${name} is already used.` : undefined;
+    names?.some((x) => x.name !== but && x.name.toLowerCase() === name.toLowerCase())
+      ? `${name} is already used.`
+      : undefined;
 
 export const confirmAction = (c: ConfirmAction) => {
   setConfirm(() => c);
