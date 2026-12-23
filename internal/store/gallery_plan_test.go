@@ -40,15 +40,33 @@ func TestCountsAndTimelineReadTheListingIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	for name, filter := range map[string]GalleryFilter{"all": {Kind: "image"}, "an origin": {Kind: "image", Origins: []string{"dream"}}, "pending": {Kind: "image", Review: "pending"}} {
-		where, args := galleryWhere(account.ID, filter)
-		var id, parent, unused int
-		var plan string
-		if err := s.read.QueryRow("EXPLAIN QUERY PLAN SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...).Scan(&id, &parent, &unused, &plan); err != nil {
+	for name, c := range map[string]struct {
+		filter GalleryFilter
+		// newest is the index that finds a run's or a chat's newer item without reading its row.
+		newest string
+	}{
+		"all":       {filter: GalleryFilter{Kind: "image"}},
+		"an origin": {filter: GalleryFilter{Kind: "image", Origins: []string{"dream"}}},
+		"pending":   {filter: GalleryFilter{Kind: "image", Review: "pending"}},
+		"runs":      {GalleryFilter{Kind: "image", Folded: true}, "COVERING INDEX media_set"},
+		"chats":     {GalleryFilter{Kind: "image", Chats: true}, "COVERING INDEX media_origin_ref (account_id=? AND origin_ref=? AND created_at>?)"},
+	} {
+		where, args := galleryWhere(account.ID, c.filter)
+		rows, err := s.read.Query("EXPLAIN QUERY PLAN SELECT count(*) FROM media WHERE "+strings.Join(where, " AND "), args...)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(plan, "media_listed") {
-			t.Errorf("counting %s plans %q, want the listing index", name, plan)
+		steps, err := Collect(rows, func(rows *sql.Rows) (string, error) {
+			var id, parent, unused int
+			var step string
+			err := rows.Scan(&id, &parent, &unused, &step)
+			return step, err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if plan := strings.Join(steps, "; "); !strings.Contains(steps[0], "media_listed") || !strings.Contains(plan, c.newest) {
+			t.Errorf("counting %s plans %q, want the listing index and %q", name, plan, c.newest)
 		}
 	}
 	if periods, err := s.Timeline(ctx, account.ID, GalleryFilter{Kind: "image"}, time.UTC, "day"); err != nil || len(periods) != 1 || periods[0].Items != 3000 {
