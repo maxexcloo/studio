@@ -94,33 +94,35 @@ func (p imageProvider) fleet(ctx context.Context) (radiance.Fleet, map[string]ra
 
 // HoldReason asks Radiance why it holds a request for model it hasn't started: the model, or a
 // member of its pool while none is resident, loading, waiting for room or failed to load; empty
-// while it only waits its turn.
-func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) string {
-	return func(ctx context.Context) string {
+// while it only waits its turn. failure is what the run fails with if the load keeps failing,
+// empty unless Radiance's last try to load the model failed.
+func HoldReason(client *radiance.Client, db *store.Store, model string) func(context.Context) (why, failure string) {
+	return func(ctx context.Context) (string, string) {
 		fleet, err := client.FleetLoad(ctx)
 		if err != nil {
-			return ""
+			return "", ""
 		}
 		cards, _ := cards(ctx, client)
 		rows := modelRows(fleet, cards, model)
 		if slices.ContainsFunc(rows, resident) {
-			return ""
+			return "", ""
 		}
 		for _, m := range rows {
 			switch m.State {
 			case "loading":
-				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress)
+				return "Loading " + radiance.NameOfCard(ctx, db, m.ID, cards[m.ID]) + loadDetail(m.LoadProgress), ""
 			case "waiting":
-				return WaitingForMemory
+				return WaitingForMemory, ""
 			case "failed":
 				// Radiance's fleet fails a model it can't fit beside other models' memory as unsupported.
 				if m.ErrorCode == "unsupported" {
-					return WaitingForMemory
+					return WaitingForMemory, radiance.LoadRefusal
 				}
-				return cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+				failure := cmp.Or(radiance.LoadFailure(m.ErrorCode), "The model failed to load")
+				return failure, failure
 			}
 		}
-		return ""
+		return "", ""
 	}
 }
 
@@ -188,7 +190,7 @@ func (p imageProvider) run(ctx context.Context, stop context.CancelCauseFunc, jo
 		reporter.Loading(loading)
 		_ = reporter.hold("Loading " + radiance.NameOfCard(ctx, reporter.queue.db, loading, cards[loading]))
 	})
-	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model))()
+	defer reporter.watchHold(ctx, stop, HoldReason(p.client, reporter.queue.db, model), true)()
 	first := time.Now()
 	refusals := 0
 	for _, size := range batches(n, limit) {
@@ -488,13 +490,21 @@ func refused(reporter *Reporter, err error, refusals *int) {
 }
 
 // submitVideo is a video job's submit, which tries again while Radiance is loading or unreachable.
-func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Context) string, start func(context.Context) (radiance.Video, error)) func() (string, error) {
+// Radiance answers only once the model is open, so the submit is held for what reason says
+// meanwhile and withdrawn once it has been held too long or the load keeps failing.
+func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Context) (string, string), start func(context.Context) (radiance.Video, error)) func() (string, error) {
 	return func() (string, error) {
 		first := time.Now()
 		refusals := 0
 		for {
 			id, err := reporter.Submit(func(ctx context.Context) (string, error) {
+				ctx, stop := context.WithCancelCause(ctx)
+				defer stop(nil)
+				defer reporter.watchHold(ctx, stop, reason, false)()
 				video, err := start(ctx)
+				if held, ok := errors.AsType[HeldError](context.Cause(ctx)); ok {
+					return "", held
+				}
 				if err == nil && video.ID == "" {
 					err = errors.New("Radiance returned no video job ID")
 				}
@@ -521,7 +531,7 @@ func submitVideo(ctx context.Context, reporter *Reporter, reason func(context.Co
 // followVideo polls Radiance's video job id, reporting its progress, until it saves the finished
 // clip as record describes it.
 func followVideo(ctx context.Context, client *radiance.Client, interval time.Duration, id string, submit func() (string, error),
-	reporter *Reporter, reason func(context.Context) string, record func(radiance.Video) (store.Media, error)) error {
+	reporter *Reporter, reason func(context.Context) (string, string), record func(radiance.Video) (store.Media, error)) error {
 	for {
 		video, err := client.Video(ctx, id)
 		var response *radiance.HTTPError

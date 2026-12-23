@@ -289,6 +289,34 @@ func TestOwnWorkLoadsWithoutWaitingForDream(t *testing.T) {
 	}
 }
 
+// A hold that keeps finding the model's load failed ends with that failure, which switches the
+// job to another model; a hold that clears starts the count again.
+func TestHoldEndsOnceTheLoadKeepsFailing(t *testing.T) {
+	f := newAffinityFixture(t)
+	job := f.admit("cold", "")
+	r := &Reporter{queue: f.q, run: &run{model: job.Model, job: job}}
+	const failure = "Not enough memory right now"
+	for range LoadFailLimit - 1 {
+		if err := r.holdFor(failure, failure); err != nil {
+			t.Fatalf("hold = %v before the limit", err)
+		}
+		// Between tries Radiance shows the model waiting for room.
+		if err := r.holdFor(WaitingForMemory, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := r.holdFor(failure, failure)
+	if held, ok := errors.AsType[HeldError](err); !ok || !held.Failed || err.Error() != failure || !unloaded(err) {
+		t.Fatalf("hold = %v, want the load's failure", err)
+	}
+	if err := r.holdFor("", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.holdFor(failure, failure); err != nil {
+		t.Fatalf("a hold after a break = %v, want it counted afresh", err)
+	}
+}
+
 func TestHoldFailsOnlyAfterAnUnbrokenHold(t *testing.T) {
 	f := newAffinityFixture(t)
 	job := f.admit("cold", "")

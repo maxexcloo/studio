@@ -39,7 +39,7 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 func TestALoadThatFoundNoMemoryCountsAgainstItsModel(t *testing.T) {
 	for err, want := range map[error]bool{
 		&radiance.HTTPError{Status: 503, Code: "insufficient_memory"}: true,
-		HeldError{WaitingForMemory}:                                   true,
+		HeldError{Why: WaitingForMemory}:                              true,
 		context.Canceled:                                              false,
 		&radiance.HTTPError{Status: 400, Message: "bad size"}:         false,
 	} {
