@@ -199,6 +199,11 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   const actions = log(page).getByRole("toolbar", { name: "Result Actions", exact: true });
   for (const name of ["More Like This", "Run Again", "Edit", "Animate", "Upscale"])
     await expect(actions.getByRole("button", { name, exact: true })).toBeVisible();
+  // The row stays shown while one of its menus is open, with the pointer on the menu.
+  await actions.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem").first().hover();
+  await expect(actions.locator("..")).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Escape");
   await actions.getByRole("button", { name: "More", exact: true }).click();
   await pick(page, "Like");
   await actions.getByRole("button", { name: "More", exact: true }).click();

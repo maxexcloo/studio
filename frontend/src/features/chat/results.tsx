@@ -163,6 +163,8 @@ export function Results(props: {
   small?: boolean;
   /** False hides the actions, as a message's own hide until it is tapped. */
   actions?: boolean;
+  /** What follows the actions on their row, such as a call's Details. */
+  end?: JSX.Element;
 }) {
   const openViewer = useOpenViewer();
   const [queued, setQueued] = createSignal<number[]>([]);
@@ -337,12 +339,13 @@ export function Results(props: {
       </ContextMenu>
       <Show when={!props.small && props.actions !== false && target()}>
         {(id) => (
-          <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+          <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-aria-expanded:opacity-100">
             <CardActions
               id={id()}
               actions={actions}
               ready={hydrated(id())}
               all={() => made().map((m) => m.id)}
+              end={props.end}
             />
           </div>
         )}

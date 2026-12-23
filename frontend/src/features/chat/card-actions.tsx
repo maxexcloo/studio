@@ -111,6 +111,8 @@ export function CardActions(props: {
   ready?: boolean;
   /** Every result on the card, which Animate All and Animate Liked run on together. */
   all: () => number[];
+  /** What follows More on the same row, such as a call's Details. */
+  end?: JSX.Element;
 }) {
   const item = useItem(
     () => props.id,
@@ -118,7 +120,7 @@ export function CardActions(props: {
   );
   return (
     <Show when={item.isSuccess && item.data}>
-      {(m) => <Row m={m()} actions={props.actions} all={props.all} />}
+      {(m) => <Row m={m()} actions={props.actions} all={props.all} end={props.end} />}
     </Show>
   );
 }
@@ -142,7 +144,7 @@ function Rerun(props: { row: MenuItem }) {
   );
 }
 
-function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
+function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?: JSX.Element }) {
   const menus = () => props.actions.menus;
   const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
   const more = () => pick(menus().discover(props.m), "More Like This");
@@ -256,6 +258,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
           </Button>
         )}
       />
+      {props.end}
     </div>
   );
 }

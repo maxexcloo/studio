@@ -327,6 +327,20 @@ function Generation(props: {
   const navigate = useNavigate();
   const run = useRunCall();
   const [editing, setEditing] = createSignal(false);
+  const [details, setDetails] = createSignal(false);
+  const raw = () => (isAdmin(me) ? props.arguments : undefined);
+  const detailsToggle = () => (
+    <Button
+      variant="ghost"
+      size="sm"
+      class="text-muted"
+      aria-expanded={details()}
+      onClick={() => setDetails((d) => !d)}
+    >
+      Details
+      <Icon of={ChevronDown} class={["transition-transform", { "rotate-180": details() }]} />
+    </Button>
+  );
   const inputs = createMemo(() => callInputs(props.name, props.arguments));
   const jobs = useJobs(() => props.outcome.jobs);
   const known = createMemo(() => jobs.list().filter((j): j is StoreJob => !!j));
@@ -457,23 +471,14 @@ function Generation(props: {
           actions={props.actions}
           itemActions={props.itemActions}
           followUps={props.followUps}
+          end={raw() && detailsToggle()}
         />
       </Show>
-      <Show when={isAdmin(me) && props.arguments}>
-        {(raw) => (
-          <details class="group text-xs text-muted">
-            <summary class="flex min-h-6 cursor-pointer list-none items-center gap-1 hover:text-foreground">
-              Details
-              <Icon
-                of={ChevronDown}
-                class="size-4 shrink-0 transition-transform group-open:rotate-180"
-              />
-            </summary>
-            <pre class="mt-1 overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {pretty(raw())}
-            </pre>
-          </details>
-        )}
+      <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle()}</Show>
+      <Show when={raw() && details()}>
+        <pre class="overflow-x-auto text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+          {pretty(raw()!)}
+        </pre>
       </Show>
       <Show when={editing() && inputs()}>
         {(i) => (
