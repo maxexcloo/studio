@@ -1,6 +1,6 @@
 import {
   Bookmark,
-  Clapperboard,
+  Film,
   Download,
   Library,
   ExternalLink,
@@ -111,7 +111,7 @@ export const moreActs = (more: (tab: "images" | "videos") => void): Act[] => [
   {
     group: "browse",
     label: "More Videos",
-    icon: <Icon of={Clapperboard} />,
+    icon: <Icon of={Film} />,
     run: () => more("videos"),
   },
 ];
@@ -167,19 +167,21 @@ function modelMain(
     install: (version: number | { id: number; replaces: string }) => void;
   },
 ): Act | undefined {
-  if (on.mine.lora(v.libraryId)?.installed)
+  // A listing may not say which version is here, so the model's own page finds its record too.
+  const here = on.mine.lora(v.libraryId)?.installed ? v.libraryId : on.mine.installed(m.id)?.id;
+  const old = (m.modelVersions ?? []).find(
+    (o) => o.id !== v.id && o.baseModel === v.baseModel && on.mine.lora(o.libraryId)?.installed,
+  );
+  if (here && !old)
     return on.admin
       ? {
           group: "main",
           label: "Show in Library",
           icon: <Icon of={Library} />,
-          run: () => on.handoff.inLibrary(v.libraryId!),
+          run: () => on.handoff.inLibrary(here),
         }
       : undefined;
   if (v.earlyAccess || !on.installs || !installable(m.type)) return undefined;
-  const old = (m.modelVersions ?? []).find(
-    (o) => o.id !== v.id && o.baseModel === v.baseModel && on.mine.lora(o.libraryId)?.installed,
-  );
   return {
     group: "main",
     label: old ? "Update" : "Install",

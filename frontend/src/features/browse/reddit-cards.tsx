@@ -316,6 +316,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
                 m.kind === "video" && !veil(props.post)
                   ? { file: m.file, stream: m.stream, poster: m.thumbnail }
                   : undefined,
+              ahead: [m.thumbnail, m.kind === "image" && !veil(props.post) ? m.file : undefined],
             }))}
             onAt={setAt}
             onOpen={(i) => props.onOpenAt(i)}

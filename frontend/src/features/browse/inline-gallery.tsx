@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { ChevronLeft, ChevronRight } from "lucide";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { reducedMotion } from "../../theme/motion";
 import { Icon } from "../../ui/icon";
@@ -11,6 +11,8 @@ export type Slide = {
   key: string;
   kind: "image" | "video";
   video?: { file: string; stream?: string; poster?: string };
+  /** The pictures it shows (a video's poster alone), fetched while its neighbour shows. */
+  ahead?: (string | undefined)[];
 };
 
 const BADGE =
@@ -53,6 +55,16 @@ export function InlineGallery(props: {
 }) {
   const [at, setAt] = createSignal(0);
   const count = () => props.slides.length;
+  // The slides either side of the one showing are fetched ahead, so a swipe shows them at once; a
+  // swipe past them drops what was still on its way.
+  let fetching: HTMLImageElement[] = [];
+  createEffect(
+    () => [at() - 1, at() + 1].flatMap((i) => props.slides[i]?.ahead ?? []),
+    (urls) => {
+      for (const img of fetching) if (!img.complete) img.src = "";
+      fetching = urls.flatMap((src) => (src ? [Object.assign(new Image(), { src })] : []));
+    },
+  );
   let strip!: HTMLDivElement;
   const step = (by: number) =>
     strip.scrollTo({
