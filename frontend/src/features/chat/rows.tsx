@@ -1,6 +1,5 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  Ellipsis,
   FileDown,
   Images,
   Link,
@@ -20,13 +19,12 @@ import { copy } from "../../lib/clipboard";
 import { dayLabel, timeLabel } from "../../lib/format";
 import { follow } from "../../lib/link";
 import { chatItems, updateChat, useChats } from "../../queries/chat";
-import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { Menu, type MenuItem, newTab } from "../../ui/menu";
+import { Menu, type MenuItem, newTab, MoreButton } from "../../ui/menu";
 import { Tick } from "../../ui/selection-bar";
 import { current, setDeleting, setJump } from "./current";
 import { exportChat } from "./export";
@@ -331,11 +329,7 @@ function Row(props: {
           <Menu
             label="More"
             items={() => chatMenu(c(), props.navigate, props.project, true)}
-            trigger={(t) => (
-              <Button {...t} variant="ghost" size="sm" label={`More for ${c().title}`}>
-                <Icon of={Ellipsis} />
-              </Button>
-            )}
+            trigger={(t) => <MoreButton {...t} size="sm" for={c().title} />}
           />
         </span>
       </Show>

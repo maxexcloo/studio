@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 
-import { Button } from "./button";
+import { ShowMore } from "./group";
 
 /**
  * Tags as wrapping chips: a list longer than two rows shows those two and `Show All (N)`, which
@@ -53,18 +53,16 @@ export function TagList<T>(props: {
         <For each={props.items}>{(item) => props.children(item)}</For>
       </div>
       <Show when={fold()}>
-        <Button
-          variant="ghost"
-          size="sm"
-          class="mt-1 -ml-3 text-muted"
-          aria-expanded={all() ? "true" : "false"}
-          onClick={() => {
+        <ShowMore
+          all
+          class="mt-1"
+          expanded={all()}
+          count={props.items.length}
+          onToggle={() => {
             setAll(!all());
             measure();
           }}
-        >
-          {all() ? "Show Less" : `Show All (${props.items.length})`}
-        </Button>
+        />
       </Show>
     </div>
   );

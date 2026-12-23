@@ -6,7 +6,6 @@ import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { useLoras, useLoraTitle, type Lora as LibraryLora } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { toast } from "../../ui/toast";
@@ -165,12 +164,10 @@ function Picker(props: {
               <Button
                 variant="ghost"
                 label="Suggest LoRAs"
-                disabled={finding()}
+                pending={finding()}
                 onClick={() => void suggest()}
               >
-                <Show when={finding()} fallback={<Icon of={Sparkles} />}>
-                  <Spinner />
-                </Show>
+                <Icon of={Sparkles} />
               </Button>
             </Show>
           }

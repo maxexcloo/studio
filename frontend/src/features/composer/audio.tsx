@@ -23,7 +23,7 @@ export function Instructions() {
         onChange={(instructions) => updateDraft({ instructions })}
         rows={1}
         placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
-        class="max-h-24 min-h-9 border-0! bg-default/60! text-base! shadow-none! md:text-sm!"
+        class="max-h-24 min-h-9 bg-default/60! text-base! md:text-sm!"
       />
       <FieldClear
         label={music() ? "Style" : "Instructions"}

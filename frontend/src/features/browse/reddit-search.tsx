@@ -7,7 +7,7 @@ import { useRedditSubreddits } from "../../queries/browse";
 import { Icon } from "../../ui/icon";
 import { LIST_ITEM } from "../../ui/menu";
 import { pickerKeys } from "../../ui/picker-keys";
-import { TextField } from "../../ui/text-field";
+import { SearchField as Field } from "../../ui/text-field";
 import type { Reddit } from "./reddit-actions";
 import { go, open, searches, spot } from "./reddit-state";
 import { feedPlace, memberPath, placeLabel, redditLink, SAVED, searchable } from "./redlib";
@@ -158,15 +158,11 @@ export function SearchField(props: {
         } else if (!e.isComposing) pickerKeys.onKeyDown(e);
       }}
     >
-      <TextField
+      <Field
         label="Search Reddit or Paste a Link"
-        hideLabel
         placeholder={desktop() ? "Search, r/name or link" : "Search Reddit"}
         value={text()}
         onChange={setText}
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        enterkeyhint="search"
         autocomplete="off"
         onClear={() => {
           setText("");

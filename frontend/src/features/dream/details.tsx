@@ -1,4 +1,4 @@
-import { Ellipsis, ExternalLink, Flag } from "lucide";
+import { ExternalLink, Flag } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -7,10 +7,9 @@ import { follow } from "../../lib/link";
 import { useCardNotes } from "../../queries/dream";
 import { useModelName } from "../../queries/models";
 import { hasPlugin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { Facts } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
@@ -103,11 +102,7 @@ export function Details(props: {
           {(m) => (
             <Menu
               label="More"
-              trigger={(p) => (
-                <Button {...p} variant="ghost" size="sm" label="More">
-                  <Icon of={Ellipsis} />
-                </Button>
-              )}
+              trigger={(p) => <MoreButton {...p} size="sm" />}
               items={() => cardActions(m())}
             />
           )}

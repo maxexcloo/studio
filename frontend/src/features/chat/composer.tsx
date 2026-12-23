@@ -230,7 +230,8 @@ export function Composer(props: {
           rows={1}
           placeholder={(fresh() && handover()?.placeholder) || "Message Studio"}
           enterkeyhint={desktop() ? "send" : "enter"}
-          class="max-h-48 min-h-9 border-0! bg-transparent! px-2.5 text-sm shadow-none! focus:ring-0! pointer-coarse:min-h-11 pointer-coarse:text-base"
+          bare
+          class="max-h-48 min-h-9 px-2.5 text-sm pointer-coarse:min-h-11 pointer-coarse:text-base"
         />
         <div class="flex items-center gap-1.5 p-1">
           {/* The gap holds the chip's place, so the buttons after it don't move as it loads. */}

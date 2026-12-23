@@ -8,7 +8,7 @@ import { useRedditMetadata, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Chip, ToggleChip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
-import { Empty, LoadingState, Spinner } from "../../ui/empty";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { lengthOf } from "./clip-length";
@@ -304,12 +304,11 @@ export function PostSheet(props: {
             <Button
               variant="ghost"
               label={allImported(props.post) ? "Imported" : "Import"}
-              disabled={busy() || allImported(props.post)}
+              disabled={allImported(props.post)}
+              pending={busy()}
               onClick={() => void take()}
             >
-              <Show when={!busy()} fallback={<Spinner />}>
-                <Icon of={allImported(props.post) ? Check : Download} />
-              </Show>
+              <Icon of={allImported(props.post) ? Check : Download} />
             </Button>
           </Show>
           <Button

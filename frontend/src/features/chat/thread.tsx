@@ -10,7 +10,7 @@ import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { NewPill } from "../../ui/new-pill";
 import { Page } from "../../ui/page";
 import { DetailHeader } from "../../ui/sidebar";
@@ -212,11 +212,7 @@ export function Thread(props: { id: string }) {
           {(c) => (
             <Menu
               label="Chat Actions"
-              trigger={(t) => (
-                <Button {...t} variant="ghost" label="More" class="-mr-2">
-                  <Icon of={Ellipsis} />
-                </Button>
-              )}
+              trigger={(t) => <MoreButton {...t} class="-mr-2" />}
               items={chatMenu(c(), navigate, projectMenu, false, results.data)}
             />
           )}

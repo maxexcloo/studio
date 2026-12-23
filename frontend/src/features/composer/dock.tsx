@@ -334,7 +334,8 @@ export function Dock() {
               inputmode={!desktop() && !expanded() && !iterating() ? "none" : undefined}
               rows={1}
               placeholder={text().placeholder}
-              class={`border-0! bg-transparent! text-base! shadow-none! focus:ring-0! ${
+              bare
+              class={`text-base! ${
                 expanded()
                   ? "max-h-[min(30vh,12rem)] min-h-14"
                   : // A phone types Iterate's next change here, so it wraps and grows as Chat's box does.

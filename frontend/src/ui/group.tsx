@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Ellipsis, RefreshCw } from "lucide";
+import { RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
@@ -8,7 +8,7 @@ import { Button } from "./button";
 import { Chip } from "./chips";
 import { Empty } from "./empty";
 import { Icon } from "./icon";
-import { Menu, type MenuItem } from "./menu";
+import { Menu, type MenuItem, MoreButton } from "./menu";
 
 /**
  * A data page's one row of controls above its groups: its period, account and other filters, then
@@ -139,11 +139,7 @@ export function RecordRow(props: {
           <Menu
             label={`${props.name} Actions`}
             lone
-            trigger={(p) => (
-              <Button {...p} variant="ghost" label={`More for ${props.name}`}>
-                <Icon of={Ellipsis} />
-              </Button>
-            )}
+            trigger={(p) => <MoreButton {...p} for={props.name} />}
             items={items()}
           />
         )}
@@ -166,6 +162,29 @@ export const ListFooter = (props: { more?: JSX.Element; action?: JSX.Element }) 
     {props.more}
     <div class="ml-auto flex items-center gap-2">{props.action}</div>
   </div>
+);
+
+/** The fold under what it shows more of: `Show More (N)`, then `Show Less`, its text on the left edge. */
+export const ShowMore = (props: {
+  expanded: boolean;
+  onToggle: () => void;
+  /** How many more there are, where that is known. */
+  count?: number;
+  /** Reads `Show All`, where the count is of the whole list. */
+  all?: boolean;
+  class?: string;
+}) => (
+  <Button
+    variant="ghost"
+    size="sm"
+    class={["-ml-3 text-muted", props.class]}
+    aria-expanded={props.expanded ? "true" : "false"}
+    onClick={() => props.onToggle()}
+  >
+    {props.expanded
+      ? "Show Less"
+      : `${props.all ? "Show All" : "Show More"}${props.count ? ` (${props.count})` : ""}`}
+  </Button>
 );
 
 /** The first three, then Show More (N), so short lists stay scannable; Show Less folds them again. */
@@ -195,15 +214,11 @@ export function Preview<T>(props: {
         <ListFooter
           more={
             <Show when={more()}>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="-ml-3 text-muted"
-                aria-expanded={all() ? "true" : "false"}
-                onClick={() => setAll(!all())}
-              >
-                {all() ? "Show Less" : `Show More (${props.items.length - limit()})`}
-              </Button>
+              <ShowMore
+                expanded={all()}
+                onToggle={() => setAll(!all())}
+                count={props.items.length - limit()}
+              />
             </Show>
           }
           action={action()}

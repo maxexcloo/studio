@@ -1,4 +1,4 @@
-import { Ellipsis, Pencil, Trash2 } from "lucide";
+import { Pencil, Trash2 } from "lucide";
 
 import type { TasteNote } from "../../api/types.gen";
 import { dayLabel } from "../../lib/format";
@@ -9,7 +9,7 @@ import { askText } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { Row } from "../../ui/row";
 
 /** Notes on your taste, written here or by Chat, which Dream draws on, each with a menu to edit or remove it. */
@@ -55,11 +55,7 @@ export function Notes(props: { notes: TasteNote[] }) {
           <Row label={note.text} hint={dayLabel(note.createdAt)}>
             <Menu
               label={`${note.text} Actions`}
-              trigger={(p) => (
-                <Button {...p} variant="ghost" label={`More for ${note.text}`}>
-                  <Icon of={Ellipsis} />
-                </Button>
-              )}
+              trigger={(p) => <MoreButton {...p} for={note.text} />}
               items={[
                 { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => write(note) },
                 {

@@ -1,4 +1,4 @@
-import { Ellipsis, Pause, Play, RotateCw, Square, X } from "lucide";
+import { Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import {
@@ -13,13 +13,12 @@ import {
 import { useFiles } from "../../queries/library";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
-import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { Menu } from "../../ui/menu";
+import { Menu, MoreButton } from "../../ui/menu";
 import { pauseAll } from "./about";
 import { createReorder } from "./drag";
 import { RunGroup } from "./group";
@@ -231,11 +230,7 @@ export function Actions() {
     <>
       <Menu
         label="More"
-        trigger={(p) => (
-          <Button {...p} variant="ghost" size="sm" label="More">
-            <Icon of={Ellipsis} />
-          </Button>
-        )}
+        trigger={(p) => <MoreButton {...p} size="sm" />}
         items={[
           {
             label: state.data?.paused ? "Resume Generations" : "Pause Generations",

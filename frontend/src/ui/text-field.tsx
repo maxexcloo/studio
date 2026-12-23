@@ -133,7 +133,7 @@ export function TextField(props: TextFieldProps) {
   );
 }
 
-/** A list's search: a search field with its icon and a clear button, named by its placeholder. */
+/** A search: a search field with its icon and a clear button, named by its placeholder unless it shows another. */
 export function SearchField(
   props: Pick<
     TextFieldProps,
@@ -146,6 +146,9 @@ export function SearchField(
     | "onClear"
     | "class"
     | "ref"
+    | "placeholder"
+    | "autocomplete"
+    | "token"
   > & { label: string },
 ) {
   return (
@@ -155,7 +158,7 @@ export function SearchField(
       enterkeyhint="search"
       hideLabel
       clearable
-      placeholder={props.label}
+      placeholder={props.placeholder ?? props.label}
       icon={<Icon of={Search} />}
     />
   );
@@ -174,6 +177,8 @@ export function TextArea(props: {
   readOnly?: boolean;
   inputmode?: "none" | "text" | "search";
   rows?: number;
+  /** No fill or focus ring of its own, inside a composer that shows both. */
+  bare?: boolean;
   class?: string;
   onKeyDown?: (e: KeyboardEvent) => void;
   ref?: (el: HTMLTextAreaElement) => void;
@@ -198,7 +203,11 @@ export function TextArea(props: {
         inputmode={props.inputmode}
         enterkeyhint={props.enterkeyhint}
         onKeyDown={(e: KeyboardEvent) => props.onKeyDown?.(e)}
-        class={["field w-full resize-none leading-snug", props.class]}
+        class={[
+          "field w-full resize-none leading-snug",
+          { "bg-transparent! focus:ring-0!": props.bare },
+          props.class,
+        ]}
       />
     </KTextField>
   );

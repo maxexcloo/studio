@@ -9,7 +9,6 @@ import { tapToTop } from "../../lib/taps";
 import { desktop } from "../../lib/viewport";
 import { ActionBar } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
@@ -95,12 +94,10 @@ export function Frame(props: {
     <Button
       variant="ghost"
       label="Refresh"
-      disabled={props.refreshing}
+      pending={props.refreshing}
       onClick={() => props.onRefresh?.()}
     >
-      <Show when={props.refreshing} fallback={<Icon of={RefreshCw} />}>
-        <Spinner />
-      </Show>
+      <Icon of={RefreshCw} />
     </Button>
   );
   // Browse's own order: Zoom, what is listed as text, saving it, how it shows, Refresh, and Select last.

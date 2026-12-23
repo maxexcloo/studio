@@ -92,7 +92,8 @@ export function ComposerDrawer(props: {
             onChange={changePrompt}
             rows={3}
             placeholder={text().placeholder}
-            class={`border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0! ${typing() ? "flex-1" : "max-h-[40dvh]"}`}
+            bare
+            class={`px-0! text-base! ${typing() ? "flex-1" : "max-h-[40dvh]"}`}
           />
         </div>
         <Loading fallback={<ModelsLoading class="min-h-44" />}>

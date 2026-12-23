@@ -15,6 +15,7 @@ import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
+import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Row } from "../../ui/row";
 import { NameOrId } from "../../ui/stored-id";
@@ -171,14 +172,10 @@ function Body(props: { item: StoreMedia }) {
             {props.item.caption}
           </p>
           <Show when={props.item.caption.length > 240}>
-            <Button
-              variant="ghost"
-              size="sm"
-              class="-ml-2"
-              onClick={() => setMore(expanded() ? undefined : props.item.id)}
-            >
-              {expanded() ? "Show Less" : "Show More"}
-            </Button>
+            <ShowMore
+              expanded={expanded()}
+              onToggle={() => setMore(expanded() ? undefined : props.item.id)}
+            />
           </Show>
         </Show>
         <Show when={props.item.tags?.length}>

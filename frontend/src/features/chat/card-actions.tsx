@@ -1,15 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import {
-  Clapperboard,
-  Ellipsis,
-  GitBranch,
-  IterationCw,
-  Maximize2,
-  Shuffle,
-  Sparkles,
-  Pencil,
-} from "lucide";
+import { Clapperboard, GitBranch, IterationCw, Maximize2, Shuffle, Sparkles, Pencil } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
@@ -18,7 +9,7 @@ import { cachedMedia, useShownItem } from "../../queries/media";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon, LIKE } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { animateItems } from "../gallery/selection-menus";
@@ -270,11 +261,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
                 }),
           ),
         ]}
-        trigger={(t) => (
-          <Button {...t} variant="ghost" size="sm" label="More" class="text-muted">
-            <Icon of={Ellipsis} />
-          </Button>
-        )}
+        trigger={(t) => <MoreButton {...t} size="sm" class="text-muted" />}
       />
       {props.end}
     </div>

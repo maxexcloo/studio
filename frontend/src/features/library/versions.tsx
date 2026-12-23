@@ -4,8 +4,7 @@ import type { LibraryEntry } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { useRecordVersions } from "../../queries/library";
 import { Button } from "../../ui/button";
-import { Empty } from "../../ui/empty";
-import { RecordRow } from "../../ui/group";
+import { Group, RecordRow } from "../../ui/group";
 
 /** A record's versions, the earlier ones restorable into the editor. */
 export function Versions(props: {
@@ -19,8 +18,8 @@ export function Versions(props: {
     () => props.id,
   );
   return (
-    <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-      <For each={versions.data} fallback={<Empty compact>No Versions</Empty>}>
+    <Group empty={versions.data?.length ? undefined : "No Versions"}>
+      <For each={versions.data}>
         {(v) => (
           <RecordRow
             name={`Version ${v.version}`}
@@ -36,6 +35,6 @@ export function Versions(props: {
           />
         )}
       </For>
-    </div>
+    </Group>
   );
 }
