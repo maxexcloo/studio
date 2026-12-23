@@ -107,6 +107,11 @@ export function ExternalViewer(props: {
   const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined, {
     ownedWrite: true,
   });
+  /** Each loaded clip's own size, by its item's key. */
+  const [sizes, setSizes] = createSignal<Record<string, { width: number; height: number }>>(
+    {},
+    { ownedWrite: true },
+  );
   // Beside the media only with room for it, so portrait tablets keep the whole width for the media.
   const panel = () => !!props.details && roomy() && wide();
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
@@ -163,6 +168,24 @@ export function ExternalViewer(props: {
         preload: "metadata",
       });
       v.className = "pointer-events-none size-full object-contain";
+      // A source may name no size, or another than the clip's own; the clip's sizes its slide and
+      // the box its controls sit on, so they keep to its picture.
+      v.addEventListener("loadedmetadata", () => {
+        const { content } = e;
+        if (!v.videoWidth || (content.width === v.videoWidth && content.height === v.videoHeight))
+          return;
+        content.width = content.data.width = v.videoWidth;
+        content.height = content.data.height = v.videoHeight;
+        setSizes((sizes) => ({
+          ...sizes,
+          [data.key]: { width: v.videoWidth, height: v.videoHeight },
+        }));
+        const slide = content.slide;
+        if (!slide) return;
+        slide.width = v.videoWidth;
+        slide.height = v.videoHeight;
+        slide.resize();
+      });
       e.content.element = document.createElement("div");
       e.content.element.dataset.media = "";
       e.content.element.append(v);
@@ -326,7 +349,10 @@ export function ExternalViewer(props: {
           {/* A video's controls sit on its picture, as in Studio's viewer. */}
           <Show when={video()} keyed>
             {(v) => (
-              <MediaBox {...videoSize(item())} right={panel() ? PANEL : 0}>
+              <MediaBox
+                {...(sizes()[item()?.key ?? ""] ?? videoSize(item()))}
+                right={panel() ? PANEL : 0}
+              >
                 <VideoControls
                   video={v}
                   muted={sound.muted}

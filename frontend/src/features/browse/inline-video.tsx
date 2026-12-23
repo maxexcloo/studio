@@ -4,6 +4,7 @@ import { createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { saveSound, sound } from "../../lib/sound";
 import { Icon } from "../../ui/icon";
 import { VideoControls } from "../../ui/video-controls";
+import { viewing } from "./open";
 
 /** The one video playing in a card, so starting another stops it. */
 const [playing, setPlaying] = createSignal<string | undefined>(undefined, { ownedWrite: true });
@@ -20,7 +21,8 @@ export function InlineVideo(props: {
   poster?: string;
   onExpand: (e: MouseEvent) => void;
 }) {
-  const on = () => playing() === props.key;
+  // The viewer over it plays its own copy, so the card's stops until that closes.
+  const on = () => playing() === props.key && !viewing();
   return (
     <>
       <Show

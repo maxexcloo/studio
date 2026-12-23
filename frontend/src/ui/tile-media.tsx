@@ -68,6 +68,14 @@ const [hovered, setHovered] = createSignal<object | undefined>(undefined, {
   ownedWrite: true,
 });
 
+// A click on the tile itself opens it in the viewer, which plays its own copy over the tile: the
+// tile's stops, until the mouse comes to it again. Its buttons (Like, More) leave it playing.
+document.addEventListener(
+  "click",
+  (e) => (e.target as Element).closest?.("button") || setHovered(undefined),
+  true,
+);
+
 /** Whether the device asks for less data: Data Saver, or a reduced-data preference. */
 const savesData = () =>
   !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData ||

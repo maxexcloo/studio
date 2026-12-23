@@ -223,12 +223,18 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
 
 const ratio = (of: { width: number; height: number } | undefined) =>
   Math.min(2, Math.max(0.75, (of && of.width / of.height) || 1));
-const FEED = { head: 60, prompt: 56, foot: 48 };
+const FEED = { head: 52, foot: 48 };
+/**
+ * A feed card's prompt is as tall as its text: one line where it is short enough to fit any card's
+ * width, else two. Its height is known before it shows, as the feed places cards by their heights.
+ */
+const promptLines = (prompt: string) => (prompt.length > 40 ? 2 : 1);
+const promptHeight = (prompt?: string) => (prompt ? 8 + 20 * promptLines(prompt) : 0);
 /** A feed card's height for its width: its picture between its heading, prompt and actions. */
 export const feedHeight = (e: { model: CivitaiModel } | { item: CivitaiItem }, width: number) =>
   "model" in e
     ? scaled(FEED.head + FEED.foot) + width / ratio(e.model.modelVersions?.[0]?.images?.[0])
-    : scaled(FEED.head + FEED.foot + (e.item.generation?.prompt ? FEED.prompt : 0)) +
+    : scaled(FEED.head + FEED.foot + promptHeight(e.item.generation?.prompt)) +
       width / ratio(e.item);
 /** A picture near a feed's width, where Civitai's address says which size it gives. */
 const wider = (url: string) => url.replace("/original=true/", "/width=1200/");
@@ -357,9 +363,11 @@ export function FeedCard(
       <Show when={prompt()}>
         <p
           class="shrink-0 overflow-hidden px-4 pt-2 text-sm text-muted"
-          style={{ height: `${scaled(FEED.prompt)}px` }}
+          style={{ height: `${scaled(promptHeight(prompt()))}px` }}
         >
-          <span class="line-clamp-2">{prompt()}</span>
+          <span class={promptLines(prompt()!) > 1 ? "line-clamp-2" : "line-clamp-1"}>
+            {prompt()}
+          </span>
         </p>
       </Show>
       <div
