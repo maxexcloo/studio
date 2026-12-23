@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import type { Reddit } from "./reddit-actions";
-import { PostActions, PostDetails } from "./reddit-post";
+import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
 
 /** Posts in the viewer, stepping through each one's images and videos in turn. */
@@ -51,16 +51,34 @@ export function PostsViewer(props: {
       0,
       shown().findIndex((s) => s.post.id === props.start && s.index === (props.at ?? 0)),
     );
+  // The post shown gives Use Prompt what its image's file or its page says, as its Details do.
+  const [at, setAt] = createSignal(untrack(first));
+  const metadata = usePostMetadata({
+    get post() {
+      return (shown()[at()] ?? shown()[0]!).post;
+    },
+    get image() {
+      const media = shown()[at()]?.media;
+      return media?.kind === "image" ? media.path : undefined;
+    },
+  });
   return (
     <ExternalViewer
       items={items()}
       start={first()}
       onClose={props.onClose}
       onChange={(i) => {
+        setAt(i);
         props.onShow?.(shown()[i]!.post.id);
         if (i > shown().length - 6) props.onMore?.();
       }}
-      actions={(i) => props.reddit.acts(shown()[i]!.post, shown()[i]!.index)}
+      actions={(i) => {
+        const { post, index } = shown()[i]!;
+        return props.reddit.acts(
+          i === at() && metadata() ? { ...post, metadata: metadata() } : post,
+          index,
+        );
+      }}
       details={(i) => {
         const at = () => shown()[i]!;
         return (
@@ -73,16 +91,6 @@ export function PostsViewer(props: {
               props.onClose();
               open(place);
             }}
-          />
-        );
-      }}
-      detailActions={(i) => {
-        const at = () => shown()[i]!;
-        return (
-          <PostActions
-            post={at().post}
-            reddit={props.reddit}
-            image={at().media.kind === "image" ? at().media.path : undefined}
           />
         );
       }}

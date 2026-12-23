@@ -121,10 +121,10 @@ test("A saved post joins a collection, and leaves it with the rest selected @sha
 
 test("A picture's own prompt goes to the composer @shared", async ({ page }) => {
   await openPost(page, "A flock over the bay");
-  await page
-    .getByRole("complementary", { name: "Details" })
-    .getByRole("button", { name: "Use Prompt", exact: true })
-    .click();
+  // Once, in the viewer's bar, from what the picture's own file says.
+  const use = page.getByRole("button", { name: "Use Prompt", exact: true });
+  await expect(use).toHaveCount(1);
+  await use.click();
   await expect(browser(page)).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a flock over the bay, dusk",

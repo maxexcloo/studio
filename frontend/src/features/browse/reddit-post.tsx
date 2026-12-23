@@ -96,7 +96,7 @@ const follow = (close: () => void) => (url: string) => {
 };
 
 /** The settings a post shares: its shown image's own, else what the post or its page says. */
-function usePostMetadata(props: { post: RedditPost; image?: string }) {
+export function usePostMetadata(props: { post: RedditPost; image?: string }) {
   const detail = useRedditPost(() => props.post);
   const embedded = useRedditMetadata(() => props.image);
   const file = () => (props.image ? embedded.data?.metadata : undefined);

@@ -184,8 +184,8 @@ export const useCivitaiMedia = (query: () => CivitaiMediaQuery, enabled = () => 
 export const useCivitaiModels = (query: () => CivitaiModelQuery, enabled = () => true) =>
   useObservedPages(() => ({ ...civitaiQueries.models(query()), enabled: enabled() }));
 /** The metadata in an image's own file, read only when its listing names no prompt. */
-export const useCivitaiMetadata = (id: () => number) =>
-  useQuery(() => civitaiQueries.metadata(id()));
+export const useCivitaiMetadata = (id: () => number, enabled: () => boolean = () => true) =>
+  useQuery(() => ({ ...civitaiQueries.metadata(id()), enabled: enabled() }));
 export const useCivitaiEnums = () =>
   useQuery(() => ({ ...civitaiQueries.enums(), select: (r) => r.baseModels ?? [] }));
 export const useCivitaiPages = () =>
