@@ -667,6 +667,11 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 		tiles[0].ID != more[0] || tiles[0].Stack != 2 || *tiles[0].ComparisonID != created.ID || tiles[1].ID != items[0] || tiles[1].Stack != 1 {
 		t.Fatalf("counts: %+v, %d run tiles, %d chat tiles, comparison tiles %+v", counts, len(runs), len(chats), tiles)
 	}
+	// A compared upload stands for its comparison, though the gallery lists uploads apart.
+	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", more[0])
+	if got := ids(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(got, []int64{more[0], items[0]}) {
+		t.Fatalf("comparisons of uploads: %v", got)
+	}
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
 	if left := ids(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(left, items[:1]) {
 		t.Fatalf("an archived comparison still lists: %v", left)

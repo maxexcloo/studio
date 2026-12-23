@@ -182,8 +182,13 @@ test("Archive takes a comparison off the list, and Restore brings it back @share
   await expect
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .toHaveProperty("archivedAt");
+  // Another comparison's tile says the list has loaded.
+  const kept = await compare(request, unique("Kept Pair"), [
+    await upload(request, "Kept A.png", [shade(), shade(), shade()]),
+    await upload(request, "Kept B.png", [shade(), shade(), shade()]),
+  ]);
   await listComparisons(page);
-  await expect(page.locator("a[data-id]").first()).toBeVisible();
+  await expect(tile(page, kept)).toHaveCount(1);
   await expect(tile(page, id)).toHaveCount(0);
   // An archived comparison still opens, and its one action brings it back.
   await open(page, `/compare/${id}`);

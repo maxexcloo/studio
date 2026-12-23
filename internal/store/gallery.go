@@ -366,8 +366,8 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 	switch {
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
-	// Uploads list only when asked for, or chosen, or in a set or a collection.
-	case !filter.Chosen && filter.Set == 0 && filter.Collection == "":
+	// Uploads list only when asked for, or chosen, or in a set, a collection or a comparison.
+	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Comparisons:
 		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
 	}
 	if filter.OriginRef != "" {
