@@ -129,6 +129,9 @@ func (s *service) transition(ctx context.Context, id int64, version int64, statu
 	return err
 }
 
+// reconcile settles each generating card whose jobs have ended: ready with a result, a comparison
+// only with every side's, else failed. A comparison whose side ran on another model than it asked
+// for, as the cloud's refusal moves it, is withdrawn: its sides would no longer differ as planned.
 func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err := s.rerun(ctx, account); err != nil {
 		return err
@@ -141,7 +144,9 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	var changes []change
 	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `UPDATE dream_cards AS c
-		  SET status=CASE WHEN NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		  SET status=CASE WHEN c.source='comparison' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
+		      WHERE d.card_id=c.id AND d.active=1 AND j.fallback!='') THEN 'withdrawn'
+		    WHEN NOT EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status!='done') THEN 'ready'
 		    WHEN c.source!='comparison' AND EXISTS(SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id
 		      WHERE d.card_id=c.id AND d.active=1 AND j.status='done') THEN 'ready' ELSE 'failed' END,
@@ -168,6 +173,9 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 			if c.Status == "ready" && c.Project && s.Models.Vision != "" {
 				s.reviews.signal(account)
 			}
+		}
+		if slices.ContainsFunc(changes, func(c change) bool { return c.Status == "withdrawn" }) {
+			s.discardWithdrawn(ctx, account)
 		}
 	}
 	return err
@@ -789,6 +797,10 @@ func (s *service) admit(ctx context.Context, a store.Account, version int64, pen
 		}
 		if allowed.available() < len(jobs) {
 			return errQuota
+		}
+		// A side the cloud limit moved to a local model would compare something else.
+		if comparison && slices.ContainsFunc(jobs, func(job store.Job) bool { return job.Fallback != "" }) {
+			return queue.ErrDailyLimit
 		}
 		var actual int64
 		err = tx.QueryRowContext(ctx, `UPDATE dream_cards SET status='generating',error='' WHERE id=?1 AND account_id=?2

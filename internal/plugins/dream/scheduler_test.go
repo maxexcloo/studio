@@ -69,10 +69,10 @@ func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(id,account_id,format,members,kind,status,prompt,reason,created_at,source)
 			VALUES (1,?1,'set',2,'image','generating','reef','x',0,'explore'),(2,?1,'pair',2,'image','generating','reef','x',0,'comparison'),
-			(3,?1,'single',1,'image','generating','reef','x',0,'explore')`, a.ID); err != nil {
+			(3,?1,'single',1,'image','generating','reef','x',0,'explore'),(4,?1,'pair',2,'image','generating','reef','x',0,'comparison')`, a.ID); err != nil {
 			return err
 		}
-		for job, card := range map[int]int{1: 1, 2: 1, 3: 2, 4: 2, 5: 3} {
+		for job, card := range map[int]int{1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 7: 4, 9: 4} {
 			status, message := "done", ""
 			if job%2 == 0 || job == 5 {
 				status, message = "failed", "Radiance returned HTTP 400: refused"
@@ -85,7 +85,9 @@ func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
 				return err
 			}
 		}
-		return nil
+		// A side the cloud refused ran on a local model instead.
+		_, err := tx.ExecContext(ctx, "UPDATE jobs SET fallback='Switched to Fixture after a refusal' WHERE id=9")
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -115,8 +117,8 @@ func TestCardWithAnyResultIsReadyButAComparisonNeedsBothSides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(statuses, []string{"ready", "failed", "failed"}) || counts.Image.Failed != 2 {
-		t.Fatalf("a set with a result is ready and a one-sided comparison fails: %v, %+v", statuses, counts)
+	if !slices.Equal(statuses, []string{"ready", "failed", "failed", "withdrawn"}) || counts.Image.Failed != 2 {
+		t.Fatalf("a set with a result is ready, a one-sided comparison fails and one whose side changed model is withdrawn: %v, %+v", statuses, counts)
 	}
 }
 

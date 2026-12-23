@@ -275,6 +275,16 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 	if used := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)).Used; used != 0 {
 		t.Fatalf("refused jobs were not refunded: %d", used)
 	}
+	// A comparison's side keeps its model, so it fails rather than compare another's results.
+	side, err := f.queue.Admit(t.Context(), account, store.Job{Kind: "image", Provider: store.ProviderCloud, Model: "grok-imagine-image-2.0",
+		Request: json.RawMessage(`{"prompt":"A gum tree","size":"64x64"}`), Origin: "compare", AccountID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed store.Job
+	if err := json.Unmarshal(eventOf(t, ev, "job.failed").data, &failed); err != nil || failed.ID != side.ID || failed.Provider != store.ProviderCloud {
+		t.Fatalf("a refused comparison side should fail on its own model: %+v %v", failed, err)
+	}
 	// A default that doesn't edit leaves an item's edit to the closest model that does.
 	request(t, f, "PATCH", "/api/preferences", `{"imageModel":"`+radiancefake.ColdModel+`"}`, nil, 200).Body.Close()
 	references := []store.Reference{{ID: picture, Role: "reference"}}

@@ -235,7 +235,7 @@ func comparisonJobs(input runInput) ([]store.Job, []store.JobInput, error) {
 		}
 		in.Prompt = cmp.Or(in.Prompt, input.Prompt)
 		job := in.Job(variant.Kind, variant.Provider)
-		job.Model, job.ParentID = model, input.SourceID
+		job.Model, job.ParentID, job.Origin = model, input.SourceID, "compare"
 		jobs, asked = append(jobs, job), append(asked, in)
 	}
 	return jobs, asked, nil
@@ -312,7 +312,7 @@ func (s *service) retryVariant(w http.ResponseWriter, r *http.Request, a store.A
 		return
 	}
 	job := in.Job(kind, provider)
-	job.Model, job.ParentID = model, source
+	job.Model, job.ParentID, job.Origin = model, source, "compare"
 	out := submission{ID: id, JobIDs: []int64{}}
 	err = s.Queue.AdmitBatch(ctx, a, []store.Job{job}, func(ctx context.Context, tx *sql.Tx, jobs []store.Job) error {
 		result, err := tx.ExecContext(ctx, "UPDATE comparison_variants SET job_id=? WHERE comparison_id=? AND position=? AND job_id IS ?",
