@@ -49,6 +49,9 @@ export function useMine() {
     lora: (id: string | undefined) => (id ? ready(loras)?.find((l) => l.id === id) : undefined),
     /** The name of the model Radiance serves from a Civitai model's page. */
     served,
+    /** The installed LoRA that came from a Civitai model's page, whichever version it is. */
+    installed: (model: number) =>
+      ready(loras)?.find((l) => l.installed && page(l.source?.url) === model),
     /** Whether a version of a Civitai model is installed or served here. */
     has: (model: number) => pages().has(model),
     /** Those models' IDs, once this Studio's models and LoRAs are read. */
