@@ -146,7 +146,13 @@ export function CivitaiModel(props: Props) {
       width: i.width,
       height: i.height,
       title: page.m()!.name,
-      subtitle: typeName(page.m()!.type),
+      subtitle: [
+        typeName(page.m()!.type),
+        page.current()!.baseModel,
+        page.m()!.creator?.username && `by ${page.m()!.creator!.username}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     })),
   );
   const actions = (i: number): ExternalAction[] => {

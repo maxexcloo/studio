@@ -1,6 +1,7 @@
 import { createSignal, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
+import { ago } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useCivitaiMetadata } from "../../queries/browse";
 import { ready } from "../../queries/client";
@@ -45,7 +46,9 @@ export function CivitaiViewer(props: {
       width: m.width,
       height: m.height,
       title: mediaName(m),
-      subtitle: m.baseModel,
+      subtitle: [m.baseModel, m.createdAt && ago(Date.parse(m.createdAt))]
+        .filter(Boolean)
+        .join(" · "),
     }));
   // The image shown gives Use Prompt what its file says where its post says nothing.
   const [at, setAt] = createSignal(untrack(() => props.start));
