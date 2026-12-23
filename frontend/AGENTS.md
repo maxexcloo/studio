@@ -24,5 +24,5 @@
 - Typing must not rerender unchanged media or history.
 - Keep credentials and private account records out of browser storage and query caches. Generated passwords show once; MCP tokens show only to their own account and stay hidden until revealed.
 - Persist UI state per account (including action menu settings shared across surfaces). Never persist open popups, selection or search queries. Switching output modes preserves unsent drafts.
-- Settings › Admin holds Studio-wide settings; You holds account-specific settings only (never per-account copies of Studio-wide settings).
+- Administration (`/administration`, administrators only) holds Studio-wide settings and Library's records; Settings holds account-specific settings and records only (never per-account copies of Studio-wide settings). Both lists live in `features/settings/sections.ts`; `features/settings/moved.ts` redirects addresses that have gone.
 - [`DESIGN.md`](DESIGN.md) holds the cross-app UI conventions and starts with the Owner's Rules, which every UI change is checked against first; code in `src/ui/` and `src/theme/tokens.css` is the source of truth for implementation details.

@@ -5,7 +5,7 @@ import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { noop, ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import {
   useCollections,
   useDeleteCollection,
@@ -40,7 +40,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
     deleteView = useDeleteView(),
-    pages = usePageCounts(() => props.kind);
+    pages = usePageCounts(() => props.kind),
+    prefs = usePreferences(),
+    savePrefs = useSavePreferences();
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
@@ -130,10 +132,28 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
+    {
+      section: "Display",
+      label: "Compact Days",
+      description: "Days that fit share one row.",
+      toggle: true,
+      checked: ready(prefs)?.compactDays === true,
+      onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
+    },
+    ...(props.kind === "audio"
+      ? []
+      : [
+          {
+            label: "Captions",
+            description: "Pins each tile's title under it.",
+            toggle: true,
+            checked: ready(prefs)?.tileCaptions === true,
+            onSelect: () => savePrefs.mutate({ tileCaptions: !ready(prefs)?.tileCaptions }),
+          },
+        ]),
     ...(props.kind === "image"
       ? [
           {
-            divider: true,
             label: "Upscales as Items",
             toggle: true,
             checked: c().upscales,

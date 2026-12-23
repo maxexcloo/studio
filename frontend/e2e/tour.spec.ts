@@ -58,14 +58,14 @@ const composer = async (page: Page, chip?: string | RegExp) => {
   await button(page, chip).click();
   await expect.poll(() => layers.count()).toBeGreaterThan(before);
 };
-const library = (section: string) => (c: Context) =>
-  at(c.page, `/library/${section}`, (p) => p.getByRole("dialog"));
-const settings = (section: string) => async (c: Context) => {
-  await open(c.page, `/settings/${section}`);
+const section = (base: string) => (id: string) => async (c: Context) => {
+  await open(c.page, `/${base}/${id}`);
   // A section this deployment hides falls back to another, which its own screenshot covers.
-  await expect(c.page).toHaveURL(new RegExp(`/settings/${section}$`));
+  await expect(c.page).toHaveURL(new RegExp(`/${base}/${id}$`));
   await expect(c.page.getByRole("dialog").first()).toBeVisible();
 };
+const settings = section("settings");
+const administration = section("administration");
 /** Holds a request open, so the screen stays in its loading state. */
 const held = (page: Page, url: string | RegExp) => page.route(url, () => {});
 /** Answers a listing with nothing in it, keeping the rest of its real response. */
@@ -185,6 +185,7 @@ const SCREENS: Screen[] = [
     },
   ],
   [
+    "discards",
     "dream",
     async (c) => {
       await routeCards(c.page, c.request, c.seeded.media[0]!, "image", "A tour card", 3);
@@ -360,14 +361,48 @@ const SCREENS: Screen[] = [
     },
   ],
 
-  // Library
-  ["library-loras-listed", async (c) => (await withLoras(c.page, c.seeded), library("loras")(c))],
-  ...["loras", "models", "templates", "projects", "suggestions", "taste"].map((section): Screen => [
-    `library-${section}`,
-    library(section),
-  ]),
+  // Settings
+  ...[
+    "account",
+    "appearance",
+    "civitai",
+    "dream",
+    "models",
+    "notifications",
+    "projects",
+    "stats",
+    "suggestions",
+    "taste",
+    "about",
+  ].map((id): Screen => [`settings-${id}`, settings(id)]),
+  ["settings-shortcuts", settings("shortcuts"), "desktop"],
   [
-    "library-files",
+    "settings-project",
+    (c) =>
+      at(c.page, `/settings/projects?project=${c.seeded.project}`, (p) =>
+        // Found by its Edit button, whatever the sheet is titled.
+        p.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }),
+      ),
+  ],
+
+  // Administration
+  [
+    "administration-loras-listed",
+    async (c) => (await withLoras(c.page, c.seeded), administration("loras")(c)),
+  ],
+  ...[
+    "loras",
+    "models",
+    "templates",
+    "studio-models",
+    "performance",
+    "plugins",
+    "upkeep",
+    "usage",
+    "workers",
+  ].map((id): Screen => [`administration-${id}`, administration(id)]),
+  [
+    "administration-files",
     async (c) => {
       // Files lists what studio-agent keeps beside Radiance, which the tour runs without.
       await c.page.route("**/api/settings/deployment", async (route) => {
@@ -400,42 +435,16 @@ const SCREENS: Screen[] = [
           },
         }),
       );
-      await at(c.page, "/library/files", (p) => p.getByText("tour-image.safetensors"));
+      await at(c.page, "/administration/files", (p) => p.getByText("tour-image.safetensors"));
     },
   ],
   [
-    "library-project",
-    (c) =>
-      at(c.page, `/library/projects?project=${c.seeded.project}`, (p) =>
-        // Found by its Edit button, whatever the sheet is titled.
-        p.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }),
-      ),
-  ],
-  [
-    "library-loading",
+    "administration-loading",
     async (c) => (
       await held(c.page, /\/api\/plugins\/library\/items/),
-      open(c.page, "/library/templates")
+      open(c.page, "/administration/templates")
     ),
   ],
-
-  // Settings
-  ...[
-    "account",
-    "appearance",
-    "civitai",
-    "models",
-    "notifications",
-    "stats",
-    "studio-models",
-    "performance",
-    "plugins",
-    "upkeep",
-    "usage",
-    "workers",
-    "about",
-  ].map((section): Screen => [`settings-${section}`, settings(section)]),
-  ["settings-shortcuts", settings("shortcuts"), "desktop"],
 
   // Signed out
   [
@@ -459,8 +468,8 @@ for (const scheme of ["light", "dark"] as const)
         await page.screenshot({
           animations: "disabled",
           caret: "hide",
-          // Settings and Library run past a phone's screen, which scrolls the page.
-          fullPage: /^(settings|library)-/.test(name),
+          // Settings and Administration run past a phone's screen, which scrolls the page.
+          fullPage: /^(settings|administration)-/.test(name),
           path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
         });
       });

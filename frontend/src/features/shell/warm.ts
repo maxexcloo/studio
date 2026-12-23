@@ -8,7 +8,7 @@ import { listFilter } from "../gallery/filters";
 import { kindAt } from "../gallery/state";
 import { FilterBody } from "../gallery/toolbar";
 import { type Page, PAGES, TABS } from "./pages";
-import { preload, preloadGallery, preloadLibrary, screens } from "./preload";
+import { preload, preloadGallery, preloadAdministration, screens } from "./preload";
 
 /**
  * Reads what the first screen waits for as the app starts, rather than as each part mounts: the
@@ -74,7 +74,7 @@ export function warmPages() {
     const shown = PAGES.filter((p) => !TABS[p].plugin || hasPlugin(me, TABS[p].plugin));
     for (const p of shown) preload(p, light);
     void screens.viewer.preload();
-    preloadLibrary(light);
+    if (me.data?.role === "administrator") preloadAdministration(light);
     void screens.settings.preload();
     void FilterBody.preload();
     if (light) return;

@@ -65,15 +65,15 @@ studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Rad
 
 ## Configure
 
-Administrators change settings in Settings › Admin and turn plugins on in its Plugins section. A `studio.yaml` passed with `--config` sets how Studio runs (listening, data, single sign-on and secrets, named by environment variable) and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key, and `studio --config studio.yaml --check` checks a file. With local accounts, `studio --config studio.yaml create-admin <username>` makes the first administrator without a browser, reading the password from `STUDIO_ADMIN_PASSWORD` or its input. With single sign-on, turning on `auth.password-sign-in` lets that administrator sign in at `/sign-in?password=1` while the identity provider is out.
+Administrators change settings in Administration and turn plugins on in its Plugins section. A `studio.yaml` passed with `--config` sets how Studio runs (listening, data, single sign-on and secrets, named by environment variable) and fixes any setting it names. [`config/studio.example.yaml`](config/studio.example.yaml) lists every key, and `studio --config studio.yaml --check` checks a file. With local accounts, `studio --config studio.yaml create-admin <username>` makes the first administrator without a browser, reading the password from `STUDIO_ADMIN_PASSWORD` or its input. With single sign-on, turning on `auth.password-sign-in` lets that administrator sign in at `/sign-in?password=1` while the identity provider is out.
 
 - **Reddit** needs a [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled (`plugins.reddit.redlib-url`).
-- **Benchmarks** run from Settings › Admin › Performance where `betterbench` or `qualitybench` is installed beside Studio or runs as an HTTP sidecar (`benchmarks`).
+- **Benchmarks** run from Administration › Performance where `betterbench` or `qualitybench` is installed beside Studio or runs as an HTTP sidecar (`benchmarks`).
 - **Bifrost metrics** come from the Cloud plugin's chat gateway (`plugins.cloud.chat.metrics-url`).
 
 ## Use From Other Apps
 
-Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › You › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
 
 LibreChat, in `librechat.yaml`:
 

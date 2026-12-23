@@ -141,7 +141,7 @@ type modelFile struct {
 type settings struct {
 	URL          string `yaml:"url" doc:"The Civitai API Studio browses and imports from." default:"https://civitai.com/api/v1"`
 	KeyEnv       string `yaml:"api-key-env" doc:"The environment variable holding a Civitai API key." example:"CIVITAI_API_KEY"`
-	UpdateChecks bool   `yaml:"update-checks" doc:"Checks the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for Updates works either way." default:"true" app:"true"`
+	UpdateChecks bool   `yaml:"update-checks" doc:"Checks the Library's Civitai LoRAs for newer versions daily; Administration › LoRAs' Check for Updates works either way." default:"true" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }

@@ -16,7 +16,7 @@ const Civitai = lazy(() => import("./civitai"));
 const TITLES = { reddit: "Reddit", civitai: "Civitai" };
 
 /**
- * Reddit or Civitai as a full page over all of Studio, Library and Settings included, keeping only
+ * Reddit or Civitai as a full page over all of Studio, Settings and Administration included, keeping only
  * Studio's mark as the menu back to it. Closing returns to where it was opened from. A phone scrolls
  * it with the window.
  */
@@ -45,7 +45,7 @@ export function Browser() {
           preventScroll={desktop()}
           address={`/browse/${s()}${places()[s()] ?? ""}`}
           onClose={() => setBrowsing(undefined)}
-          // Above Library's and Settings' layer (60), below dialogs and popovers.
+          // Above Settings' and Administration's layer (60), below dialogs and popovers.
           // A phone's bars are fixed within it, which moving it would shift, so there it only fades.
           class="browse max-md:animate-[fade_var(--duration-base)_var(--ease-out)]! z-(--layer-browse)! max-md:relative! max-md:min-h-dvh max-md:pt-0!"
         >

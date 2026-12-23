@@ -35,7 +35,11 @@ const Router = createRouter({
   history: { ...history, set: (to) => routeChange(to, history.set) },
   routes: [
     { path: "/sign-in", component: own(lazy(() => import("./features/auth/sign-in"))) },
-    { path: "/library/:section?", component: own(screens.library) },
+    { path: "/administration/:section?", component: own(screens.administration) },
+    {
+      path: "/library/:section?",
+      component: own(lazy(() => import("./features/settings/moved"))),
+    },
     { path: "/settings/:section?", component: own(screens.settings) },
     { path: "/compare/:id", component: own(lazy(() => import("./features/compare/compare"))) },
     { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: own(screens.viewer) },

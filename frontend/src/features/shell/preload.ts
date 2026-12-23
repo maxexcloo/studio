@@ -20,7 +20,7 @@ export const screens = {
   chat: lazy(() => import("../chat/chat")),
   dream: lazy(() => import("../dream/dream")),
   iterate: lazy(() => import("../iterate/iterate")),
-  library: lazy(() => import("../library/library")),
+  administration: lazy(() => import("../settings/administration")),
   settings: lazy(() => import("../settings/settings")),
   viewer: lazy(() => import("../viewer/viewer")),
 };
@@ -73,9 +73,9 @@ export function preload(p: Page, light = false) {
   if (!light) data[p]();
 }
 
-/** Library's code and, unless `light`, the first data of the section it opens on. */
-export function preloadLibrary(light: boolean) {
-  void screens.library.preload();
+/** Administration's code and, unless `light`, the first data of the section it opens on. */
+export function preloadAdministration(light: boolean) {
+  void screens.administration.preload();
   if (!light) preloadModels();
 }
 

@@ -41,7 +41,7 @@ test("Pages paint once as they load, with nothing moving and no empty gallery fi
     "/create": [select, inputs],
     "/iterate": [inputs],
     [`/chat/${seeded.conversation}`]: [messageBox(page)],
-    "/library/templates": [page.getByRole("textbox", { name: "Search Templates" })],
+    "/administration/templates": [page.getByRole("textbox", { name: "Search Templates" })],
     "/settings/appearance": [page.getByRole("radio", { name: "Dark", exact: true })],
   };
   for (const [path, last] of Object.entries(pages)) {

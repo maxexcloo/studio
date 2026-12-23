@@ -202,7 +202,7 @@ func (s *Service) paused(account int64, value any) {
 		return
 	}
 	s.enqueue(pending{account, "models.paused", Notification{Title: "Model Paused",
-		Body: state.Tripped + " kept failing, so its work waits. Resume it in Settings › Admin › Workers.", URL: "/settings/workers", Tag: "models-paused"}})
+		Body: state.Tripped + " kept failing, so its work waits. Resume it in Administration › Workers.", URL: "/administration/workers", Tag: "models-paused"}})
 }
 
 // enqueue skips accounts with an open event stream: an open app shows the event itself.

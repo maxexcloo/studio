@@ -36,7 +36,7 @@ export function Clip(props: {
   const visibility = () => setShown(!document.hidden);
   document.addEventListener("visibilitychange", visibility);
   onCleanup(() => document.removeEventListener("visibilitychange", visibility));
-  // The deck stays mounted beneath a viewer, Library and Settings.
+  // The deck stays mounted beneath a viewer, Settings and Administration.
   const on = createMemo(
     () =>
       props.active &&

@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Keyboard, Layers, LogOut, Palette, Settings, Smartphone, SunMoon } from "lucide";
+import { Keyboard, LogOut, Palette, Settings, ShieldCheck, Smartphone, SunMoon } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -13,7 +13,7 @@ import { choice } from "../../ui/menu-items";
 import { preloadSettings } from "./preload";
 import { openInstall, openShortcuts } from "./sheets";
 
-/** The avatar's menu: colour scheme and theme, Library and Settings, shortcuts or install, then Sign Out alone. */
+/** The avatar's menu: colour scheme and theme, Settings and an administrator's Administration, shortcuts or install, then Sign Out alone. */
 export function AccountMenu(props: { class: string }) {
   const navigate = useNavigate();
   const me = useMe();
@@ -43,16 +43,20 @@ export function AccountMenu(props: { class: string }) {
       (preset) => saveTheme({ preset }),
     ),
     {
-      label: "Library",
-      icon: <Icon of={Layers} />,
-      divider: true,
-      onSelect: () => navigate("/library"),
-    },
-    {
       label: "Settings",
       icon: <Icon of={Settings} />,
+      divider: true,
       onSelect: () => navigate("/settings"),
     },
+    ...(isAdmin(me)
+      ? [
+          {
+            label: "Administration",
+            icon: <Icon of={ShieldCheck} />,
+            onSelect: () => navigate("/administration"),
+          },
+        ]
+      : []),
     ...(desktop() && !touchOnly
       ? [
           {

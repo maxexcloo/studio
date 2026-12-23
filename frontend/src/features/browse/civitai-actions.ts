@@ -94,7 +94,7 @@ export function useHandoff(mine: Mine) {
     /** Opens an installed LoRA in Library. */
     inLibrary(id: string) {
       const entry = mine.lora(id);
-      go("/library/loras");
+      go("/administration/loras");
       if (entry) openEditor({ entry });
     },
   };

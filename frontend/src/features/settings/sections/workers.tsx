@@ -111,14 +111,14 @@ export default function Workers() {
             Load, park and pin Radiance's models in{" "}
             <a
               class="text-foreground hover:underline"
-              href="/library/models"
+              href="/administration/models"
               onClick={(e) => {
                 if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 e.preventDefault();
-                navigate("/library/models");
+                navigate("/administration/models");
               }}
             >
-              Library › Models
+              Administration › Models
             </a>
             .
           </>

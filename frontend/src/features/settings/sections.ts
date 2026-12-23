@@ -1,20 +1,27 @@
 import type { IconNode } from "lucide";
 import {
+  ArchiveRestore,
   Bell,
   Bookmark,
   Box,
   ChartColumn,
   ChartLine,
   Cpu,
+  FolderKanban,
   Gauge,
+  HardDrive,
   Info,
   Keyboard,
-  WandSparkles,
+  Layers,
+  LayoutTemplate,
+  Lightbulb,
   Palette,
   Plug,
   Puzzle,
+  Sparkles,
   User,
   Users,
+  WandSparkles,
   Wrench,
 } from "lucide";
 import { type Component, lazy } from "solid-js";
@@ -22,9 +29,17 @@ import { type Component, lazy } from "solid-js";
 export type Section = {
   id: string;
   title: string;
-  /** Admin's are for administrators only. */
-  group: "You" | "Admin" | "";
+  /** The heading it sits under; none in a list without groups. */
+  group: "" | "Library" | "Studio";
+  /** After a divider, apart from the list above. */
+  apart?: boolean;
   icon: IconNode;
+  /** A list with its own toolbar, filling the width, rather than a column of settings under a title. */
+  wide?: boolean;
+  /** Studio-agent's files, listed only where the deployment runs it. */
+  agent?: boolean;
+  /** Hidden from a group without this feature. */
+  feature?: string;
   /** Hidden when Studio has the one user. */
   accounts?: boolean;
   /** Shown while any of these plugins runs. */
@@ -39,43 +54,46 @@ const of = <M>(load: () => Promise<M>, pick: (m: M) => Component) =>
 const models = () => import("./sections/models");
 const upkeep = () => import("./sections/upkeep");
 
-/** Where a section that has gone now lives, for links made before it moved. */
-export const MOVED: Record<string, string> = {
-  browse: "plugins",
-  configuration: "plugins",
-  defaults: "models",
-  metadata: "upkeep",
-  "studio-defaults": "studio-models",
-};
-
-/** Settings' sections: You, Admin, then the rest, each A–Z. */
-export const SECTIONS: Section[] = [
+/** Settings: an account's own, A–Z, then the rest. */
+export const SETTINGS: Section[] = [
   {
     id: "account",
     title: "Account",
-    group: "You",
+    group: "",
     icon: User,
     view: lazy(() => import("./sections/account")),
   },
   {
     id: "appearance",
     title: "Appearance",
-    group: "You",
+    group: "",
     icon: Palette,
     view: lazy(() => import("./sections/appearance")),
   },
   {
     id: "civitai",
     title: "Civitai",
-    group: "You",
+    group: "",
     icon: Bookmark,
     plugins: ["civitai"],
     view: lazy(() => import("./sections/civitai")),
   },
   {
+    id: "discards",
+    title: "Discards",
+    group: "",
+    icon: ArchiveRestore,
+    wide: true,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/discards"),
+      (m) => m.Discards,
+    ),
+  },
+  {
     id: "dream",
     title: "Dream",
-    group: "You",
+    group: "",
     icon: WandSparkles,
     plugins: ["dream"],
     view: lazy(() => import("./sections/dream")),
@@ -83,7 +101,7 @@ export const SECTIONS: Section[] = [
   {
     id: "mcp",
     title: "MCP",
-    group: "You",
+    group: "",
     icon: Plug,
     plugins: ["mcp"],
     view: lazy(() => import("./sections/mcp")),
@@ -91,79 +109,63 @@ export const SECTIONS: Section[] = [
   {
     id: "models",
     title: "Models",
-    group: "You",
+    group: "",
     icon: Box,
     view: of(models, (m) => m.default),
   },
   {
     id: "notifications",
     title: "Notifications",
-    group: "You",
+    group: "",
     icon: Bell,
     view: lazy(() => import("./sections/notifications")),
     plugins: ["push"],
   },
   {
+    id: "projects",
+    title: "Projects",
+    group: "",
+    icon: FolderKanban,
+    wide: true,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/projects"),
+      (m) => m.Projects,
+    ),
+  },
+  {
     id: "stats",
     title: "Stats",
-    group: "You",
+    group: "",
     icon: ChartLine,
     view: lazy(() => import("./sections/stats")),
   },
   {
-    id: "accounts",
-    title: "Accounts",
-    group: "Admin",
-    icon: Users,
-    accounts: true,
-    view: lazy(() => import("./sections/accounts")),
+    id: "suggestions",
+    title: "Suggestions",
+    group: "",
+    icon: Lightbulb,
+    wide: true,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/suggestions"),
+      (m) => m.Suggestions,
+    ),
   },
   {
-    id: "studio-models",
-    title: "Models",
-    group: "Admin",
-    icon: Box,
-    view: of(models, (m) => m.StudioModels),
-  },
-  {
-    id: "performance",
-    title: "Performance",
-    group: "Admin",
-    icon: Gauge,
-    view: lazy(() => import("./sections/performance")),
-  },
-  {
-    id: "plugins",
-    title: "Plugins",
-    group: "Admin",
-    icon: Puzzle,
-    view: lazy(() => import("./sections/plugins")),
-  },
-  {
-    id: "upkeep",
-    title: "Upkeep",
-    group: "Admin",
-    icon: Wrench,
-    view: of(upkeep, (m) => m.default),
-  },
-  {
-    id: "usage",
-    title: "Usage",
-    group: "Admin",
-    icon: ChartColumn,
-    view: lazy(() => import("./sections/usage")),
-  },
-  {
-    id: "workers",
-    title: "Workers",
-    group: "Admin",
-    icon: Cpu,
-    view: lazy(() => import("./sections/workers")),
+    id: "taste",
+    title: "Taste",
+    group: "",
+    icon: Sparkles,
+    wide: true,
+    plugins: ["taste"],
+    view: lazy(() => import("../taste/taste")),
   },
   {
     id: "about",
     title: "About",
     group: "",
+    apart: true,
     icon: Info,
     view: lazy(() => import("./sections/about")),
   },
@@ -171,8 +173,109 @@ export const SECTIONS: Section[] = [
     id: "shortcuts",
     title: "Keyboard Shortcuts",
     group: "",
+    apart: true,
     icon: Keyboard,
     keyboard: true,
     view: lazy(() => import("./sections/shortcuts")),
+  },
+];
+
+/** Administration: Studio's own, for administrators only; Library's records, then Studio's settings, each A–Z. */
+export const ADMINISTRATION: Section[] = [
+  {
+    id: "files",
+    title: "Files",
+    group: "Library",
+    icon: HardDrive,
+    wide: true,
+    agent: true,
+    view: of(
+      () => import("../library/files"),
+      (m) => m.Files,
+    ),
+  },
+  {
+    id: "loras",
+    title: "LoRAs",
+    group: "Library",
+    icon: Layers,
+    wide: true,
+    feature: "loras",
+    view: of(
+      () => import("../library/loras"),
+      (m) => m.Loras,
+    ),
+  },
+  {
+    id: "models",
+    title: "Models",
+    group: "Library",
+    icon: Cpu,
+    wide: true,
+    view: of(
+      () => import("../library/models"),
+      (m) => m.Models,
+    ),
+  },
+  {
+    id: "templates",
+    title: "Templates",
+    group: "Library",
+    icon: LayoutTemplate,
+    wide: true,
+    view: of(
+      () => import("../library/templates"),
+      (m) => m.Templates,
+    ),
+  },
+  {
+    id: "accounts",
+    title: "Accounts",
+    group: "Studio",
+    icon: Users,
+    accounts: true,
+    view: lazy(() => import("./sections/accounts")),
+  },
+  {
+    id: "studio-models",
+    title: "Models",
+    group: "Studio",
+    icon: Box,
+    view: of(models, (m) => m.StudioModels),
+  },
+  {
+    id: "performance",
+    title: "Performance",
+    group: "Studio",
+    icon: Gauge,
+    view: lazy(() => import("./sections/performance")),
+  },
+  {
+    id: "plugins",
+    title: "Plugins",
+    group: "Studio",
+    icon: Puzzle,
+    view: lazy(() => import("./sections/plugins")),
+  },
+  {
+    id: "upkeep",
+    title: "Upkeep",
+    group: "Studio",
+    icon: Wrench,
+    view: of(upkeep, (m) => m.default),
+  },
+  {
+    id: "usage",
+    title: "Usage",
+    group: "Studio",
+    icon: ChartColumn,
+    view: lazy(() => import("./sections/usage")),
+  },
+  {
+    id: "workers",
+    title: "Workers",
+    group: "Studio",
+    icon: Cpu,
+    view: lazy(() => import("./sections/workers")),
   },
 ];

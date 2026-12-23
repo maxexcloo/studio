@@ -321,8 +321,8 @@ test("Dream's Discards keep a discarded result @shared", async ({ page, request 
   await open(page, "/dream");
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Discards", exact: true }).click();
-  await expect(page).toHaveURL(/\/library\/discards$/);
-  const sheet = page.getByRole("dialog", { name: "Library", exact: true });
+  await expect(page).toHaveURL(/\/settings\/discards$/);
+  const sheet = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(sheet.getByRole("radiogroup", { name: "Kind", exact: true })).toHaveText(
     "AllImagesVideos",
   );

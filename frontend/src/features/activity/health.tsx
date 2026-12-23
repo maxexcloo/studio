@@ -120,7 +120,7 @@ export function Notices(props: { close: () => void }) {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => (props.close(), navigate("/settings/workers"))}
+                onClick={() => (props.close(), navigate("/administration/workers"))}
               >
                 Open Workers
               </Button>
@@ -208,7 +208,7 @@ export function Health(props: { close: () => void }) {
       <button
         type="button"
         aria-label="Open Workers"
-        onClick={() => (props.close(), navigate("/settings/workers"))}
+        onClick={() => (props.close(), navigate("/administration/workers"))}
         class="grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-sm text-left text-xs text-muted hover:text-foreground pointer-coarse:min-h-11"
       >
         {rows()}

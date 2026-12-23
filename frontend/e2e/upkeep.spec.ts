@@ -1,7 +1,7 @@
 import { expect, isPhone, open, test } from "./fixtures";
 
 test("Upkeep's Preview says what it found on its own row @shared", async ({ page }) => {
-  await open(page, "/settings/upkeep");
+  await open(page, "/administration/upkeep");
   const preview = page.getByRole("button", { name: "Run Preview", exact: true });
   await preview.click();
   await expect(page.getByText(/^Would map \d+ · \d+ left orphaned$/)).toBeVisible();
@@ -12,7 +12,7 @@ test("A run that fails says so: in desktop's corner, in a phone's header", async
   await page.route("**/api/plugins/library/normalise", (route) =>
     route.fulfill({ status: 500, json: { error: "Couldn't read the catalogue." } }),
   );
-  await open(page, "/settings/upkeep");
+  await open(page, "/administration/upkeep");
   await page.getByRole("button", { name: "Run Preview", exact: true }).click();
   const notice = page.getByRole("status").filter({ hasText: "Couldn't read the catalogue." });
   await expect(notice).toBeVisible();

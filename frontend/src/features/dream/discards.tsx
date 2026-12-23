@@ -21,7 +21,7 @@ const KINDS: { value: DreamKind | ""; label: string }[] = [
   { value: "video", label: "Videos" },
 ];
 
-/** Library › Discards: this week's discards from Dream's deck, each of which can still be kept, and Delete All. */
+/** Settings › Discards: this week's discards from Dream's deck, each of which can still be kept, and Delete All. */
 export function Discards() {
   const [kind, setKind] = kept<DreamKind | "">("discards:kind", "");
   const past = usePast(kind, () => "discarded");

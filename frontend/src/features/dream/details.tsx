@@ -132,13 +132,13 @@ export function Details(props: {
                 "Source",
                 <>
                   {sourceLabel(props.card)}
-                  <Show when={taste()}> · {link("/library/taste", "Open Taste")}</Show>
+                  <Show when={taste()}> · {link("/settings/taste", "Open Taste")}</Show>
                 </>,
               ],
               [
                 "Project",
                 props.project &&
-                  link(`/library/projects?project=${props.project.id}`, props.project.name),
+                  link(`/settings/projects?project=${props.project.id}`, props.project.name),
               ],
               // A card made from one item links to it below instead.
               ["Drawn From", !props.card.sourceId && inputs()?.likes?.join(" · ")],

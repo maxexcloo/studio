@@ -247,7 +247,7 @@ func (s *service) editProfile(w http.ResponseWriter, r *http.Request, a store.Ac
 	s.editProfileOf(w, r, a.ID)
 }
 
-// ownerProfile is an administrator's read or edit of another account's profile (Settings › Admin › Accounts).
+// ownerProfile is an administrator's read or edit of another account's profile (Administration › Accounts).
 func (s *service) ownerProfile(w http.ResponseWriter, r *http.Request, a store.Account) {
 	owner, ok := s.owner(w, r, a)
 	if !ok {
@@ -352,7 +352,7 @@ func (s *service) clearProfile(w http.ResponseWriter, r *http.Request, a store.A
 	}
 }
 
-// resetOwner is an administrator's Reset Learnt Taste for another account (Settings › Admin › Accounts).
+// resetOwner is an administrator's Reset Learnt Taste for another account (Administration › Accounts).
 func (s *service) resetOwner(w http.ResponseWriter, r *http.Request, a store.Account) {
 	owner, ok := s.owner(w, r, a)
 	if ok && respond(w, s.forget(r.Context(), owner, false)) {

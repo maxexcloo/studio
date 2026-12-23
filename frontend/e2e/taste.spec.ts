@@ -6,7 +6,7 @@ import { expect, open, test, unique } from "./fixtures";
 test.describe.configure({ mode: "serial" });
 
 test("Taste adds, edits and removes a note @shared", async ({ page }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   const text = unique("Soft window light on denim");
   await page.getByRole("button", { name: "New Note", exact: true }).click();
   const add = page.getByRole("dialog", { name: "New Note", exact: true });
@@ -34,7 +34,7 @@ const list = (page: Page, name: string) =>
     .filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
 
 test("Taste keeps Always and Never as lists of their own @shared", async ({ page }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   // Only a prompt can always include something, so Always takes words alone.
   const always = list(page, "Always");
   await expect(always.getByRole("button", { name: /^Add / })).toHaveText(["Add Word"]);
@@ -67,7 +67,7 @@ test("Taste keeps Always and Never as lists of their own @shared", async ({ page
 test("Taste adds a model to Likes from a searchable picker and takes it off again @shared", async ({
   page,
 }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   await list(page, "Likes").getByRole("button", { name: "Add Model", exact: true }).click();
   const picker = page.getByRole("dialog", {
     name: "Add Model to Likes",
@@ -88,7 +88,7 @@ test("Taste adds a model to Likes from a searchable picker and takes it off agai
 test("Taste adds a shape to Dislikes from its own menu and takes it off again @shared", async ({
   page,
 }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   await list(page, "Dislikes").getByRole("button", { name: "Add Shape", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText(["Square", "Landscape", "Portrait"]);
@@ -105,7 +105,7 @@ test("Taste adds a shape to Dislikes from its own menu and takes it off again @s
 test("Taste adds a resolution range to Likes, as the gallery's Size filter names them @shared", async ({
   page,
 }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   await list(page, "Likes").getByRole("button", { name: "Add Resolution", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([
@@ -123,7 +123,7 @@ test("Taste adds a resolution range to Likes, as the gallery's Size filter names
 });
 
 test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ page }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   await list(page, "Dislikes").getByRole("button", { name: "Add Role", exact: true }).click();
   const menu = page.getByRole("menu");
   await menu.getByRole("menuitemcheckbox", { name: "Style", exact: true }).click();
@@ -135,7 +135,7 @@ test("Taste adds a LoRA role to Dislikes from its own menu @shared", async ({ pa
 });
 
 test("Taste likes one side of a trait at a time @shared", async ({ page }) => {
-  await open(page, "/library/taste");
+  await open(page, "/settings/taste");
   await list(page, "Likes").getByRole("button", { name: "Add Trait", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemcheckbox")).toHaveText([

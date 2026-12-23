@@ -2,22 +2,22 @@ import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open, ownAppearance, test, unique } from "./fixtures";
 
-/** Settings' sections by their address, with the title each shows as its heading. */
+/** Settings' and Administration's sections by their address, with the title each shows as its heading. */
 const SECTIONS = [
-  ["account", "Account"],
-  ["appearance", "Appearance"],
-  ["civitai", "Civitai"],
-  ["dream", "Dream"],
-  ["models", "Models"],
-  ["notifications", "Notifications"],
-  ["plugins", "Plugins"],
-  ["studio-models", "Models"],
-  ["workers", "Workers"],
-  ["usage", "Usage"],
-  ["performance", "Performance"],
-  ["upkeep", "Upkeep"],
-  ["shortcuts", "Keyboard Shortcuts"],
-  ["about", "About"],
+  ["settings/account", "Account"],
+  ["settings/appearance", "Appearance"],
+  ["settings/civitai", "Civitai"],
+  ["settings/dream", "Dream"],
+  ["settings/models", "Models"],
+  ["settings/notifications", "Notifications"],
+  ["administration/plugins", "Plugins"],
+  ["administration/studio-models", "Models"],
+  ["administration/workers", "Workers"],
+  ["administration/usage", "Usage"],
+  ["administration/performance", "Performance"],
+  ["administration/upkeep", "Upkeep"],
+  ["settings/shortcuts", "Keyboard Shortcuts"],
+  ["settings/about", "About"],
 ] as const;
 
 const title = (page: Page, name: string) =>
@@ -27,7 +27,7 @@ test("Every settings section opens at its own address, administrators included @
   page,
 }) => {
   for (const [id, name] of SECTIONS) {
-    await open(page, `/settings/${id}`);
+    await open(page, `/${id}`);
     await expect(title(page, name), `${id} shows its heading`).toBeVisible();
   }
 });
@@ -57,36 +57,54 @@ test("A link to Defaults, which Models took in, opens Models @shared", async ({ 
   await expect(page.getByText("Image Count", { exact: true }).first()).toBeVisible();
 });
 
-test("Settings lists You and Admin and switches between sections @shared", async ({ page }) => {
+test("Settings lists an account's own sections under no heading, and the account menu opens Administration", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A phone's title picks the section");
   await open(page, "/settings/account");
   const nav = page.getByRole("navigation", {
     name: "Settings Sections",
     exact: true,
   });
-  await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["You", "Admin"]);
+  await expect(nav.getByRole("heading", { level: 3 })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Workers", exact: true })).toHaveCount(0);
   await nav.getByRole("link", { name: "Appearance", exact: true }).click();
   await expect(title(page, "Appearance")).toBeVisible();
-  await nav.getByRole("link", { name: "Workers", exact: true }).click();
+  await nav.getByRole("link", { name: "Taste", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/taste$/);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Administration", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Administration Sections", exact: true })
+    .getByRole("link", { name: "Workers", exact: true })
+    .click();
   await expect(title(page, "Workers")).toBeVisible();
-  await open(page, "/settings/admin");
-  await expect(nav.locator("[aria-current]")).toHaveText("Models");
 });
 
-test("On a phone, Settings' title picks its section, in its groups", async ({ page }) => {
+test("On a phone, Administration's title picks its section, in its groups", async ({ page }) => {
   test.skip(!isPhone(page), "Desktop lists the sections beside them");
-  await open(page, "/settings/account");
-  const picker = page.getByRole("dialog").getByRole("button", { name: "Account", exact: true });
+  await open(page, "/administration/plugins");
+  const picker = page.getByRole("dialog").getByRole("button", { name: "Plugins", exact: true });
   await picker.click();
   const sections = page.getByRole("menuitemradio");
-  await expect(sections.first()).toHaveText("Account");
-  // Admin's Models, after You's.
+  // Studio's Models, after Library's.
   await sections
     .filter({ hasText: /^Models$/ })
     .nth(1)
     .click();
-  await expect(page).toHaveURL(/\/settings\/studio-models$/);
+  await expect(page).toHaveURL(/\/administration\/studio-models$/);
   await expect(page.getByRole("menu")).toBeHidden();
   await page.getByRole("dialog").getByRole("button", { name: "Models", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Workers", exact: true }).click();
+  await expect(page).toHaveURL(/\/administration\/workers$/);
+});
+
+test("On a phone, Settings' title picks its section", async ({ page }) => {
+  test.skip(!isPhone(page), "Desktop lists the sections beside them");
+  await open(page, "/settings/account");
+  await page.getByRole("dialog").getByRole("button", { name: "Account", exact: true }).click();
+  await expect(page.getByRole("menuitemradio").first()).toHaveText("Account");
   await page.getByRole("menuitemradio", { name: "Appearance", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
   await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeAttached();
@@ -194,7 +212,7 @@ test("Plugins holds Dream's policy, which applies once Studio restarts @shared",
         new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
         r.ok(),
     );
-  await open(page, "/settings/plugins");
+  await open(page, "/administration/plugins");
   const limit = page.getByRole("spinbutton", { name: "Unseen Limit", exact: true });
   const before = await limit.inputValue();
   await limit.fill("999");
@@ -227,7 +245,7 @@ test("A typed number setting saves once, when Enter is pressed @shared", async (
         new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
         r.ok(),
     );
-  await open(page, "/settings/plugins");
+  await open(page, "/administration/plugins");
   const minutes = page.getByRole("spinbutton", { name: "Idle Minutes", exact: true });
   const before = await minutes.inputValue();
   await minutes.press("ControlOrMeta+a");
@@ -250,7 +268,7 @@ test("Accounts creates, edits and deletes an access group @shared", async ({ pag
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await open(page, "/settings/accounts");
+  await open(page, "/administration/accounts");
   await page.getByRole("button", { name: "New Group", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Group", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -296,7 +314,7 @@ test("Accounts creates a user and deletes it @shared", async ({ page }) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await open(page, "/settings/accounts");
+  await open(page, "/administration/accounts");
   await page.getByRole("button", { name: "New User", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New User", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -321,7 +339,7 @@ test("Accounts creates a user and deletes it @shared", async ({ page }) => {
 test("Workers shows its services, queue hold, unfinished work and a way to Radiance's models @shared", async ({
   page,
 }) => {
-  await open(page, "/settings/workers");
+  await open(page, "/administration/workers");
   await expect(
     page.getByRole("switch", { name: "Hold Generations", exact: true }),
   ).not.toBeChecked();
@@ -329,13 +347,15 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   await expect(page.getByRole("radiogroup", { name: "Show", exact: true })).toBeVisible();
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Administration › Models", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(/Card 0 · [\d.]+ GiB Free/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
 });
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {
-  await open(page, "/settings/performance");
+  await open(page, "/administration/performance");
   await page.getByRole("button", { name: "Run Smoke Test", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Choose Models", exact: true });
   // Select All ticks every model and turns into Select None, which clears them.

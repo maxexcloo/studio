@@ -37,7 +37,7 @@ function DreamMenu() {
             label: "Discards",
             description: "This week's discards.",
             icon: <Icon of={ArchiveRestore} />,
-            onSelect: () => navigate("/library/discards"),
+            onSelect: () => navigate("/settings/discards"),
           },
           ...status.rows().filter((r) => r.label < "Settings"),
           {
@@ -52,7 +52,7 @@ function DreamMenu() {
                   label: "Taste",
                   description: "What you like and avoid.",
                   icon: <Icon of={Sparkles} />,
-                  onSelect: () => navigate("/library/taste"),
+                  onSelect: () => navigate("/settings/taste"),
                 },
               ]
             : []),

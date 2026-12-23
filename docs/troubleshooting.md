@@ -1,6 +1,6 @@
 # Troubleshooting
 
-What Studio's messages mean and what to do about them. Activity shows a failed run's reason; Retry there runs it again once the cause is fixed. Administrators see every account's unfinished and failed work, and what Radiance is serving, in Settings › Admin › Workers.
+What Studio's messages mean and what to do about them. Activity shows a failed run's reason; Retry there runs it again once the cause is fixed. Administrators see every account's unfinished and failed work, and what Radiance is serving, in Administration › Workers.
 
 When reporting a problem, use Settings › About › Copy Diagnostics. It holds no prompts, images or names. Report security problems privately, as [`SECURITY.md`](../SECURITY.md) describes.
 
@@ -22,7 +22,7 @@ Single-user mode answers only the computer Studio runs on. For other devices, se
 
 ### That Username and Password Don't Match
 
-Check the username, which is not an email address unless it was created as one. An administrator can set a new password in Settings › Admin › Accounts.
+Check the username, which is not an email address unless it was created as one. An administrator can set a new password in Administration › Accounts.
 
 ### Single Sign-On Returns to the Sign-In Page
 
@@ -36,7 +36,7 @@ A new Studio asks where Radiance runs. Give the address as Studio's server reach
 
 ### Radiance Isn't Answering / Radiance Did Not Answer in Time
 
-Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Settings › Admin › Workers). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
+Studio could not reach Radiance or waited too long for it. Check that Radiance is running and that `radiance.url` is right (Administration › Workers). Waiting runs keep waiting and start when it returns. Copy Diagnostics says whether Radiance answered and which build it runs.
 
 ### Connected
 
@@ -46,11 +46,11 @@ Studio's own connection to the browser dropped and came back. Nothing was lost: 
 
 ### Not Enough Memory Right Now / The Model Could Not Be Loaded Because the Machine's Memory Is in Use
 
-Other models hold the memory this one needs. Studio tries again shortly. An administrator can park or unload models in Library › Models, or stop a kind of work in Settings › Admin › Workers.
+Other models hold the memory this one needs. Studio tries again shortly. An administrator can park or unload models in Administration › Models, or stop a kind of work in Administration › Workers.
 
 ### The Model Took Too Long to Load
 
-A large model was still loading when Studio gave up. Retry once an administrator sees it loaded in Library › Models.
+A large model was still loading when Studio gave up. Retry once an administrator sees it loaded in Administration › Models.
 
 ### The Model Failed to Load / Not Supported on This Machine
 
@@ -58,11 +58,11 @@ Radiance could not open the model on this hardware. Radiance's log says why. Cho
 
 ### Model Files Missing
 
-Radiance lists the model but its files are not where the fleet file says. Download them again in Library, or restore them at that path.
+Radiance lists the model but its files are not where the fleet file says. Download them again in Administration › Files, or restore them at that path.
 
 ### Paused After Repeated Failures
 
-A model that fails several times in a row is paused for `generation.pause-minutes`, so one broken model does not hold up other work. An administrator can resume it sooner in Settings › Admin › Workers.
+A model that fails several times in a row is paused for `generation.pause-minutes`, so one broken model does not hold up other work. An administrator can resume it sooner in Administration › Workers.
 
 ### The Generator Is Busy Right Now
 
@@ -80,11 +80,11 @@ Studio needs `ffmpeg` for thumbnails and video, and a writable data folder with 
 
 ### Your Daily Cloud Generation Limit Has Been Reached
 
-Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer or an item's own actions are not counted. An administrator sets the limit in Settings › Admin › Plugins.
+Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer or an item's own actions are not counted. An administrator sets the limit in Administration › Plugins.
 
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit
 
-The provider refused the request for credit, quota or account reasons. Settings › Admin › Usage shows each provider's remaining credit and links its dashboard.
+The provider refused the request for credit, quota or account reasons. Administration › Usage shows each provider's remaining credit and links its dashboard.
 
 ### The Cloud Provider Is Temporarily Unavailable
 
@@ -98,7 +98,7 @@ Downloads need studio-agent, which manages Radiance's files. Settings › About 
 
 ### Upscaling Is Unavailable
 
-No upscaler is installed or loaded in Radiance. An administrator downloads one in Library › Files, adds it to Radiance, then loads it in Library › Models.
+No upscaler is installed or loaded in Radiance. An administrator downloads one in Administration › Files, adds it to Radiance, then loads it in Administration › Models.
 
 ## Updates
 

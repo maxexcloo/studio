@@ -22,7 +22,7 @@ test("A project's sheet retries results that fail to load and keeps its making a
   await page.route("**/api/plugins/dream/projects/*/results*", (route) =>
     fail ? route.fulfill({ status: 500, json: { error: "Unavailable" } }) : route.continue(),
   );
-  await open(page, `/library/projects?project=${project.id}`);
+  await open(page, `/settings/projects?project=${project.id}`);
   const sheet = page.getByRole("dialog", { name, exact: true });
   const retry = sheet.getByRole("button", { name: "Try Again", exact: true });
   await expect(retry).toBeVisible();
