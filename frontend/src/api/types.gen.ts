@@ -3090,7 +3090,7 @@ export type RedditFeed = { "id": string; "name": string; "subreddits": Array<str
 
 export type RedditFeedInput = { "id": string; "name": string; "subreddits": Array<string> | null; "user"?: string; };
 
-export type RedditListingPage = { "about"?: RedditSubredditInfo; "items": Array<RedditPost> | null; "next": string; };
+export type RedditListingPage = { "about"?: RedditSubredditInfo; "items": Array<RedditPost> | null; "next": string; "searched"?: boolean; };
 
 export type RedditPost = { "author": string; "comments": number; "created": number; "flair"?: string; "id": string; "link"?: string; "media": Array<RedditPostMedia> | null; "metadata"?: MediaAIMetadata; "nsfw"?: boolean; "preview"?: string; "score"?: number; "spoiler"?: boolean; "subreddit": string; "text"?: string; "title": string; };
 

@@ -519,3 +519,14 @@ test("A Reddit gallery fetches its next picture before it is swiped to", async (
     .poll(() => asked.some((path) => second.endsWith(path) || path === second))
     .toBe(true);
 });
+
+test("A profile that lists nothing shows its user's posts from a search, and says so @shared", async ({
+  page,
+}) => {
+  await open(page, "/browse/reddit/user/hidden/submitted");
+  await expect(
+    browser(page).getByText("Found by search, as this profile lists no posts."),
+  ).toBeVisible();
+  await expect(browser(page).locator("[data-post]").first()).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/reddit\/user\/hidden\/submitted/);
+});

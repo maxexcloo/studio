@@ -1,7 +1,7 @@
 // Stands in for Studio's Redlib: its listings' and posts' RSS, the pages that add their scores,
 // comments and subreddits, and post media under /img/: `gone` media is missing, `slow` media takes a moment and the flock's
 // first picture carries Automatic1111's settings. The share link /r/birds/s/Heron1x leads to the
-// first post. Each post's own feed holds one comment. A subreddit named own_<suffix> lists the same
+// first post. Each post's own feed holds one comment. The user `hidden` has an empty profile. A subreddit named own_<suffix> lists the same
 // posts under IDs ending in that suffix, for a spec that saves or imports one. Specs never reach Reddit or Redlib.
 import { once } from "node:events";
 import { type ServerResponse, createServer } from "node:http";
@@ -101,6 +101,8 @@ function serve({ pathname: path, searchParams }: URL, response: ServerResponse) 
   const thread = /^\/(?:r\/\w+\/)?comments\/(\w+)\.rss$/.exec(path);
   const post = thread && postsAt(path).find(({ id }) => id === thread[1]);
   if (post) return feed(response, [commentItem(post.title), postItem(post)]);
+  // A hidden profile lists nothing, though a search still finds its posts.
+  if (path.startsWith("/user/hidden/")) return feed(response, []);
   if (path.endsWith(".rss")) return feed(response, postsAt(path).map(postItem));
   if (searchParams.get("type") === "communities") return page(response, communitiesPage);
   if (/^\/(?:r\/[\w+]+\/?)?(?:\w+)?$/.test(path)) return page(response, listingPage(path));
