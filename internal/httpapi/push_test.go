@@ -11,7 +11,6 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/push"
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestPushDevicesAndSettingsAPI(t *testing.T) {
@@ -35,8 +34,8 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	}
 	invalid := strings.Replace(string(body), "https://web.push.apple.com/fixture", "http://localhost/private", 1)
 	request(t, f, "POST", "/api/plugins/push/subscriptions", invalid, nil, 400).Body.Close()
-	first := readJSON[store.PushDevice](t, request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
-	second := readJSON[store.PushDevice](t, request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
+	first := readJSON[push.Device](t, request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
+	second := readJSON[push.Device](t, request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
 	if first != second || first.ID != sub.DeviceID {
 		t.Fatalf("subscription should be idempotent: %+v %+v", first, second)
 	}
@@ -48,7 +47,7 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	request(t, f, "POST", "/api/plugins/push/seen", "", nil, 204).Body.Close()
 	const path = "/api/plugins/push/preferences"
 	request(t, f, "PUT", path, `{"chatReply":false,"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
-	prefs := readJSON[store.PushPreferences](t, request(t, f, "GET", path, "", nil, 200))
+	prefs := readJSON[push.Preferences](t, request(t, f, "GET", path, "", nil, 200))
 	if prefs.ChatReply || !prefs.JobDone || prefs.JobFailed || !prefs.DreamQuota || prefs.DreamPaused {
 		t.Fatalf("wrong saved preferences: %+v", prefs)
 	}

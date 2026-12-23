@@ -1121,7 +1121,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: StorePushPreferences;
+    response: PushPreferences;
     transport: "json";
   };
   "GET /api/plugins/push/subscriptions": {
@@ -1129,7 +1129,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "devices": Array<StorePushDevice> | null; };
+    response: { "devices": Array<PushDevice> | null; };
     transport: "json";
   };
   "GET /api/plugins/reddit/bookmarks": {
@@ -2153,7 +2153,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: PushSubscribeRequestInput;
-    response: StorePushDevice;
+    response: PushDevice;
     transport: "json";
   };
   "POST /api/plugins/reddit/posts/{id}/import": {
@@ -2576,8 +2576,8 @@ export interface StudioRoutes {
     params: Record<string, never>;
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: StorePushPreferencesInput;
-    response: StorePushPreferences;
+    request: PushPreferencesInput;
+    response: PushPreferences;
     transport: "json";
   };
   "PUT /api/plugins/reddit/bookmarks/{kind}/{id}": {
@@ -3088,7 +3088,13 @@ export type PushBrowserKeysInput = { "auth": string; "p256dh": string; };
 
 export type PushBrowserSubscriptionInput = { "endpoint": string; "expirationTime"?: number | null; "keys": PushBrowserKeysInput; };
 
+export type PushDevice = { "id": string; "label": string; "subscribedAt": number; };
+
 export type PushNotification = { "badge"?: number; "body": string; "tag"?: string; "thumbnailUrl"?: string; "title": string; "url": string; };
+
+export type PushPreferences = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
+
+export type PushPreferencesInput = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
 export type PushPublicKey = { "publicKey": string; };
 
@@ -3227,12 +3233,6 @@ export type StorePreset = "bloom" | "darkroom" | "deepsea" | "studio";
 export type StorePromptRecord = { "field": string; "id": number; "kind": string; "model": string; "pinned": boolean; "prompt": string; "updatedAt": number; "uses": number; };
 
 export type StoreProvider = "cloud" | "radiance";
-
-export type StorePushDevice = { "id": string; "label": string; "subscribedAt": number; };
-
-export type StorePushPreferences = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
-
-export type StorePushPreferencesInput = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
 export type StoreQueueState = { "done": Record<string, number> | null; "failed": number; "held": boolean; "heldGroups": Array<number> | null; "paused": boolean; "queued": number; "running": number; };
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
-import type { StorePushPreferences } from "../api/types.gen";
+import type { PushPreferences } from "../api/types.gen";
 import { keys, queries } from "../data/core";
 import { mcpKeys, mcpQueries } from "../data/plugins/mcp/queries";
 import { disablePush, enablePush, pushStatus } from "../pwa/push";
@@ -18,14 +18,14 @@ export const useMcpTokens = () =>
 
 export const useSaveNotifications = () => {
   const save = useMutation(() => ({
-    mutationFn: (patch: Partial<StorePushPreferences>) =>
-      api.request("PUT /api/plugins/push/preferences", { body: patch as StorePushPreferences }),
+    mutationFn: (patch: Partial<PushPreferences>) =>
+      api.request("PUT /api/plugins/push/preferences", { body: patch as PushPreferences }),
   }));
   return {
     mutate: optimistic(
       save,
       (patch) =>
-        patchCached<StorePushPreferences>(keys.notifications, (p) => ({ ...p, ...patch })).rollBack,
+        patchCached<PushPreferences>(keys.notifications, (p) => ({ ...p, ...patch })).rollBack,
     ),
   };
 };

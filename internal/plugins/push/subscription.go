@@ -7,8 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/maxexcloo/studio/internal/store"
 )
 
 type BrowserSubscription struct {
@@ -30,25 +28,25 @@ type SubscribeRequest struct {
 
 var ErrInput = errors.New("Provide a device ID, label and valid browser push subscription")
 
-func (in SubscribeRequest) Record() (store.PushSubscription, error) {
+func (in SubscribeRequest) Record() (Subscription, error) {
 	s := in.Subscription
 	label := strings.TrimSpace(in.Label)
 	if !ValidDeviceID(in.DeviceID) || label == "" || utf8.RuneCountInString(label) > 80 ||
 		len(s.Endpoint) > 4096 || !validEndpoint(s.Endpoint) {
-		return store.PushSubscription{}, ErrInput
+		return Subscription{}, ErrInput
 	}
 	auth, err := decodeKey(s.Keys.Auth)
 	if err != nil || len(auth) != 16 {
-		return store.PushSubscription{}, ErrInput
+		return Subscription{}, ErrInput
 	}
 	key, err := decodeKey(s.Keys.P256DH)
 	if err != nil {
-		return store.PushSubscription{}, ErrInput
+		return Subscription{}, ErrInput
 	}
 	if _, err = ecdh.P256().NewPublicKey(key); err != nil {
-		return store.PushSubscription{}, ErrInput
+		return Subscription{}, ErrInput
 	}
-	return store.PushSubscription{ID: in.DeviceID, Label: label, Endpoint: s.Endpoint,
+	return Subscription{ID: in.DeviceID, Label: label, Endpoint: s.Endpoint,
 		Auth: base64.RawURLEncoding.EncodeToString(auth), P256DH: base64.RawURLEncoding.EncodeToString(key)}, nil
 }
 

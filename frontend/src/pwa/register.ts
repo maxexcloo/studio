@@ -104,12 +104,15 @@ export const chunkFailed = (error: unknown) =>
     /dynamically imported module|module script failed/i.test(error.message)) ||
   (error instanceof Error && error.message.startsWith("Unable to preload CSS"));
 
-async function clearAttention(registration: ServiceWorkerRegistration) {
+async function clearAttention(
+  registration: ServiceWorkerRegistration,
+  push: () => Promise<boolean>,
+) {
   if (document.visibilityState !== "visible") return;
   for (const note of await registration.getNotifications()) note.close();
   await navigator.clearAppBadge?.().catch(() => {});
-  // Studio counts unseen finished jobs for the next notification's badge.
-  await api.request("POST /api/plugins/push/seen").catch(() => {});
+  // Push counts unseen finished jobs for the next notification's badge.
+  if (await push()) await api.request("POST /api/plugins/push/seen").catch(() => {});
 }
 
 /** Whether the page runs the bundle Studio serves now; unknown, as offline, counts as yes. */
@@ -121,7 +124,8 @@ async function runsNewestBundle() {
   return shell === undefined || shell.includes(runningBundle());
 }
 
-export async function registerServiceWorker() {
+/** push says whether the Push plugin runs for this account. */
+export async function registerServiceWorker(push: () => Promise<boolean>) {
   addEventListener("beforeunload", () => (leftAt = performance.now()));
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
   if (await landUpdate()) return;
@@ -139,12 +143,12 @@ export async function registerServiceWorker() {
   });
   const registration = await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   if (!registration) return;
-  void clearAttention(registration);
+  void clearAttention(registration, push);
   // Browsers check for a new worker on navigation, which an app that stays open never makes.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     void registration.update().catch(() => {});
-    void clearAttention(registration);
+    void clearAttention(registration, push);
   });
 }
 

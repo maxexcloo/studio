@@ -13,6 +13,7 @@ import { routeChange } from "./lib/back";
 import { ios, trackKeyboard } from "./lib/viewport";
 import { registerServiceWorker } from "./pwa/register";
 import { queryClient } from "./queries/client";
+import { meQuery } from "./queries/settings";
 
 const none = () => null;
 /** The root and unknown addresses open Images. */
@@ -80,4 +81,9 @@ render(
 // Portals register the body for clicks only when mounted in place, which a pending boundary on a cold
 // load defers, leaving their buttons dead; registering it once covers every portal.
 registerDelegatedContainer(document.body, root);
-void registerServiceWorker();
+void registerServiceWorker(() =>
+  queryClient.fetchQuery(meQuery).then(
+    (me) => !!me.enabledPlugins?.includes("push"),
+    () => false,
+  ),
+);

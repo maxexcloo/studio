@@ -129,10 +129,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       client.setQueriesData<StoreMedia>({ queryKey: keys.items }, (item) => item && titled(item));
       break;
     }
-    case "shares.created":
-    case "shares.revoked":
-      invalidate(client, { queryKey: keys.shares(event.payload.mediaId) });
-      break;
     case "gallery.view.saved": {
       // A new view's place in the list is the server's to decide.
       const view = event.payload;
