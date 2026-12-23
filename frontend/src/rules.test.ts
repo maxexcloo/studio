@@ -1,4 +1,6 @@
 // The Owner's Rules in DESIGN.md that the source can be asked about.
+import { readFileSync } from "node:fs";
+
 import { expect, test } from "vitest";
 
 const sources = Object.entries(
@@ -39,4 +41,19 @@ test("Settings' sections go A–Z within You, Admin and the rest", () => {
     const titles = listed.filter((m) => m[2] === group).map((m) => m[1]!);
     expect(titles, group).toEqual([...titles].sort((a, b) => a.localeCompare(b)));
   }
+});
+
+test("motion.ts times its animations by the theme's durations", () => {
+  const css = readFileSync(new URL("./theme/tokens.css", import.meta.url), "utf8");
+  const [, motion] = sources.find(([path]) => path === "./theme/motion.ts")!;
+  for (const [name, token] of [
+    ["FAST", "fast"],
+    ["BASE", "base"],
+    ["SHEET", "sheet"],
+  ]) {
+    const ms = css.match(new RegExp(`--duration-${token}: (\\d+)ms`))![1];
+    expect(motion, name).toMatch(new RegExp(`${name} = ${ms}\\b`));
+  }
+  // Every other time is one of those.
+  expect(motion.match(/duration: \d+/g)).toEqual(["duration: 280"]);
 });

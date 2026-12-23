@@ -5,7 +5,7 @@ import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import { createSheetMotion } from "../lib/sheet";
 import { desktop } from "../lib/viewport";
-import { reducedMotion } from "../theme/motion";
+import { fluid, reducedMotion } from "../theme/motion";
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { Modal } from "./modal";
@@ -135,7 +135,7 @@ function Panel(
       class="pointer-events-none fixed inset-x-0 top-(--vvtop) bottom-0 z-(--z-index-overlay) flex h-(--visual-viewport-height) w-full min-w-0 items-end md:justify-center"
     >
       <Dialog.Content
-        ref={props.motion.panel}
+        ref={[props.motion.panel, fluid]}
         {...backdropped}
         onInteractOutside={topOnly(() => frame)}
         // On phones the panel rather than its first field, so the keyboard stays closed.

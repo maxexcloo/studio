@@ -11,6 +11,7 @@ import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byFamily } from "../../ui/menu-items";
+import { Reveal } from "../../ui/reveal";
 import { Segmented } from "../../ui/segmented";
 import { SwitchRow } from "../../ui/switch";
 import { TextField } from "../../ui/text-field";
@@ -187,7 +188,7 @@ export function ProjectLimits(props: {
         checked={!c().noLoras}
         onChange={(on) => set({ noLoras: !on, loras: [] })}
       />
-      <Show when={!c().noLoras}>
+      <Reveal when={!c().noLoras}>
         <NameChips
           label="Allowed LoRAs"
           value={c().loras ?? []}
@@ -195,7 +196,7 @@ export function ProjectLimits(props: {
           items={loraItems(c().loras ?? [], (v) => set({ loras: v }))}
           onChange={(v) => set({ loras: v })}
         />
-      </Show>
+      </Reveal>
       <Labelled label="Transparency">
         <Segmented
           label="Transparency"

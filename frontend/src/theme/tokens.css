@@ -96,6 +96,9 @@
   --duration-base: 160ms;
   --duration-sheet: 180ms;
   --duration-settle: 250ms;
+  /* What a bare `transition` utility runs at. */
+  --default-transition-duration: var(--duration-fast);
+  --default-transition-timing-function: var(--ease-out);
   --animate-step-in: rise var(--duration-settle) var(--ease-out);
   --animate-view-enter: fade var(--duration-base) var(--ease-out);
   --animate-rise: rise var(--duration-base) var(--ease-out);

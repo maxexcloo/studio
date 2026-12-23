@@ -16,6 +16,7 @@ import {
   useUpdateChat,
 } from "../../queries/chat";
 import { usePreferences, useSavePreferences } from "../../queries/settings";
+import { fluid } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { focus } from "../../ui/overlay";
@@ -212,6 +213,7 @@ export function Composer(props: {
       }}
     >
       <div
+        ref={fluid}
         data-popup-anchor
         class="border border-border bg-surface nest [--nest-radius:var(--radius-xl)] [--nest-inset:--spacing(1.5)] p-(--nest-inset) focus-within:border-foreground/30"
       >

@@ -4,8 +4,14 @@ const settle = `linear(${Array.from({ length: 21 }, (_, i) => {
   return i === 20 ? 1 : (1 - (1 + t) * Math.exp(-t)).toFixed(4);
 }).join(", ")})`;
 
-/** Sheets slide in and out in 180ms, ease-out, as `--duration-sheet`. */
-export const SLIDE = { duration: 180, easing: "var(--ease-out)" };
+/** The theme's durations in ms, as `--duration-fast`, `-base` and `-sheet` in `tokens.css`. */
+const FAST = 110,
+  BASE = 160,
+  SHEET = 180;
+const OUT = "var(--ease-out)";
+
+/** Sheets slide in and out. */
+export const SLIDE = { duration: SHEET, easing: OUT };
 /** A firmer spring for drags that settle on a snap point. */
 export const SNAP = { duration: 280, easing: settle };
 
@@ -47,7 +53,7 @@ export function animate(
 /** Fades in an element that stays mounted as the view it shows changes, as `animate-view-enter` does a new one. */
 export function fadeIn(el: Element) {
   if (reducedMotion.matches) return;
-  animate(el, { opacity: [0, 1] }, { duration: 110, easing: "var(--ease-out)" });
+  animate(el, { opacity: [0, 1] }, { duration: FAST, easing: OUT });
 }
 
 /** Fades `els` out, as a layer or screen closing, then runs `done`, which unmounts them. */
@@ -57,7 +63,7 @@ export function fadeOut(els: (Element | null | undefined)[], done: () => void) {
   if (shown.some((el) => el.inert)) return;
   if (reducedMotion.matches || !shown.length) return done();
   for (const el of shown) el.inert = true;
-  const out = { duration: 110, easing: "var(--ease-out)" };
+  const out = { duration: FAST, easing: OUT };
   void Promise.allSettled(shown.map((el) => animate(el, { opacity: [1, 0] }, out).finished)).then(
     done,
   );
@@ -75,9 +81,54 @@ export function fadeOutCopy(el: Element | undefined) {
   document.body.append(copy);
   // Inserted again, the copy would replay its own entrance.
   for (const a of copy.getAnimations({ subtree: true })) a.finish();
-  void animate(
-    copy,
-    { opacity: [1, 0] },
-    { duration: 110, easing: "var(--ease-out)" },
-  ).finished.then(() => copy.remove());
+  void animate(copy, { opacity: [1, 0] }, { duration: FAST, easing: OUT }).finished.then(() =>
+    copy.remove(),
+  );
 }
+
+const sizing = (a: Animation) =>
+  a instanceof CSSTransition && /size|height/.test(a.transitionProperty);
+
+function resize(el: HTMLElement, sides: ("height" | "width")[]) {
+  let last: Record<string, number> | undefined,
+    running = false,
+    screen = "";
+  new ResizeObserver(([entry]) => {
+    // Its own animation resizes it too.
+    if (running) return;
+    const from = last;
+    const { blockSize: height, inlineSize: width } = entry!.borderBoxSize[0]!;
+    const to = (last = { height, width });
+    const was = screen;
+    screen = `${innerWidth} ${visualViewport?.height}`;
+    // Hidden, it has no size to move from or to.
+    if (!from?.height || !height || was !== screen || reducedMotion.matches) return;
+    const moved = sides.filter((side) => Math.abs(to[side]! - from[side]!) >= 1);
+    // A part inside opening by itself, as a disclosure does, already moves the box smoothly.
+    if (!moved.length || el.getAnimations({ subtree: true }).some(sizing)) return;
+    running = true;
+    // What has yet to fit is clipped as the box opens over it, but for a focus ring's width.
+    const { height: h, width: w, overflow, overflowClipMargin } = el.style;
+    el.style.overflow = "clip";
+    el.style.overflowClipMargin = "0.25rem";
+    const done = () => {
+      Object.assign(el.style, { height: h, width: w, overflow, overflowClipMargin });
+      running = false;
+    };
+    animate(
+      el,
+      Object.fromEntries(moved.map((side) => [side, [`${from[side]}px`, `${to[side]}px`]])),
+      { duration: BASE, easing: OUT },
+    ).finished.then(done, done);
+  }).observe(el);
+}
+
+/**
+ * Grows and shrinks a box with its content rather than jumping, as a ref: a composer, sheet or
+ * card whose rows arrive, leave or wrap. Only its height animates, and never while the window
+ * itself resizes, which the box follows at once.
+ */
+export const fluid = (el: HTMLElement) => resize(el, ["height"]);
+
+/** As `fluid`, for a box that sets its own width too, as a popup does. */
+export const fluidBox = (el: HTMLElement) => resize(el, ["height", "width"]);

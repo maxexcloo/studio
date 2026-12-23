@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { CircleAlert, CircleCheck, X } from "lucide";
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
 import { desktop } from "../lib/viewport";
 import { Button } from "./button";
@@ -128,6 +128,8 @@ export const SNACKBAR =
 export function Toaster(props: { children?: JSX.Element }) {
   const shown = () => (desktop() ? notice() : undefined);
   const expiry = useExpiry(shown);
+  // It keeps its words as it fades out.
+  const last = createMemo<Notice | undefined>((was) => shown() ?? was);
   return (
     <div
       data-kb-top-layer
@@ -137,10 +139,14 @@ export function Toaster(props: { children?: JSX.Element }) {
       <div
         role={shown() ? "status" : undefined}
         aria-live={shown()?.kind === "error" ? "assertive" : "polite"}
-        class={shown() ? SNACKBAR : "sr-only"}
+        class={[
+          SNACKBAR,
+          "transition-[opacity,translate,visibility]",
+          { "invisible translate-y-1 opacity-0": !shown() },
+        ]}
         {...expiry}
       >
-        <Show when={shown()}>{(n) => <Parts notice={n()} />}</Show>
+        <Show when={last()}>{(n) => <Parts notice={n()} />}</Show>
       </div>
     </div>
   );

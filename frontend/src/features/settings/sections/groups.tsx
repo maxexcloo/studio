@@ -22,6 +22,7 @@ import { Confirm } from "../../../ui/confirm";
 import { Group, ListFooter, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
+import { Reveal } from "../../../ui/reveal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 
@@ -181,9 +182,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             )}
           </For>
         </div>
-        <div
-          class={["space-y-3 rounded-lg bg-(--card-surface) px-4", { "pb-4": !group.allModels }]}
-        >
+        <div class="rounded-lg bg-(--card-surface) px-4">
           <SwitchRow
             label="All Local Models"
             hint="Off, the group uses only the models picked below."
@@ -194,7 +193,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
               })
             }
           />
-          <Show when={!group.allModels}>
+          <Reveal class="pt-3 pb-4" when={!group.allModels}>
             <Chips
               label="Local Models"
               options={names()}
@@ -207,7 +206,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
                 })
               }
             />
-          </Show>
+          </Reveal>
         </div>
       </form>
     </Modal>

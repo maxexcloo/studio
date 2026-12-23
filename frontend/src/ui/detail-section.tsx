@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
+import { fluid } from "../theme/motion";
 import { CopyButton } from "./copy-button";
 
 /** A titled part of an item's details, with Copy for its text, or its own action, at the right of its heading. */
@@ -12,7 +13,7 @@ export function DetailSection(props: {
   children?: JSX.Element;
 }) {
   return (
-    <section class="py-2">
+    <section ref={fluid} class="py-2">
       <Show when={props.title || props.copy || props.action}>
         <div class="flex min-h-8 items-center justify-between gap-2 pb-1">
           <h3 class="text-xs font-medium text-muted">{props.title}</h3>
