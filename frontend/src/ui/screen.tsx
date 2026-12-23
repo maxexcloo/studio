@@ -20,7 +20,7 @@ export function Screen(props: {
   class?: string;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
-  /** Its own address while open, such as "?civitai", which a link opens it from. */
+  /** Its own address while open, such as "/browse/civitai", which a link opens it from. */
   address?: string;
   /** Opens it again when history returns to the page a link inside it left. */
   onReopen?: () => void;

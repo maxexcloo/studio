@@ -30,6 +30,8 @@ export function CivitaiViewer(props: {
   mine: Mine;
   handoff: Handoff;
   onMore?: () => void;
+  /** Called with the place shown as the viewer steps to it. */
+  onShow?: (index: number) => void;
   onModel: (id: number, version: number, name: string) => void;
   onClose: () => void;
 }) {
@@ -96,7 +98,10 @@ export function CivitaiViewer(props: {
       items={items()}
       start={props.start}
       onClose={props.onClose}
-      onChange={(i) => i > props.items.length - 4 && props.onMore?.()}
+      onChange={(i) => {
+        props.onShow?.(i);
+        if (i > props.items.length - 4) props.onMore?.();
+      }}
       actions={actions}
       details={(i) =>
         props.items[i] && (

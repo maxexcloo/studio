@@ -43,7 +43,7 @@ export function Browser() {
           label="Browse"
           modal={!viewing()}
           preventScroll={desktop()}
-          address={`?${s()}${places()[s()] ? `=${encodeURIComponent(places()[s()]!).replaceAll("%2F", "/")}` : ""}`}
+          address={`/browse/${s()}${places()[s()] ?? ""}`}
           onClose={() => setBrowsing(undefined)}
           // Above Library's and Settings' layer (60), below dialogs and popovers.
           // A phone's bars are fixed within it, which moving it would shift, so there it only fades.

@@ -41,12 +41,8 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
       icon: <Icon of={icon} />,
       hint: hint ? String(hint) : undefined,
       checked: here() === place.toLowerCase(),
-      // The front page and saved posts have no address of their own.
-      href: m
-        ? `?reddit=${memberLabel(m)}`
-        : feed
-          ? `?reddit=r/${feed.replaceAll("+", "%2B")}`
-          : undefined,
+      // The front page and saved posts open from Reddit itself.
+      href: m || feed ? `/browse/reddit${place}` : undefined,
       onSelect: () => open(place),
     };
   };

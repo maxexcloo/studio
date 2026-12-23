@@ -27,8 +27,9 @@ import { PostSheet } from "./reddit-post";
 import { Posts } from "./reddit-posts";
 import { SearchField } from "./reddit-search";
 import {
+  address,
   back,
-  go,
+  openAddress,
   openText,
   path,
   prefs,
@@ -65,6 +66,8 @@ export default function Reddit() {
   const loading = () => (onSaved() ? reddit.bookmarks : listing);
   const [collection, setCollection] = createSignal("");
   const [viewing, setViewing] = createSignal<{ id: string; at?: number }>();
+  /** The post the viewer has stepped to. */
+  const [seen, setSeen] = createSignal<string>();
   const [linked, setLinked] = createSignal<{ id: string; subreddit?: string }>();
   const [selected, setSelected] = createSignal<ReadonlySet<string>>();
   const [importing, setImporting] = createSignal(false);
@@ -124,8 +127,11 @@ export default function Reddit() {
       void listing.fetchNextPage();
   };
 
-  const openPost = (p: RedditPost, at?: number) =>
-    p.media?.length ? setViewing({ id: p.id, at }) : setReading({ post: p });
+  const openPost = (p: RedditPost, at?: number) => {
+    setSeen(undefined);
+    if (p.media?.length) setViewing({ id: p.id, at });
+    else setReading({ post: p });
+  };
   const onText = (text: string, everywhere: boolean) => {
     const link = openText(text, reddit.redlib(), everywhere);
     if (!link) return;
@@ -142,18 +148,14 @@ export default function Reddit() {
     setAsked(undefined);
     if (!link) return;
     if (URL.canParse(link)) return onText(link, false);
-    const [place = "", q] = link.split(/\/?search\?q=/);
-    if (q)
-      go({ ...(place && { place: `/${place}` }), q: decodeURIComponent(q), everywhere: !place });
-    else if (place === SAVED.slice(1)) go({ place: SAVED });
-    else onText(`https://www.reddit.com/${place}`, false);
+    const id = openAddress(link);
+    if (id) setLinked({ id });
   });
-  // The address names the place and search, so a reload or a link opens them again.
-  createEffect(spot, (s) => {
-    const place = s.q && s.everywhere ? "" : s.place.slice(1);
-    const search = s.q ? `search?q=${encodeURIComponent(s.q)}` : "";
-    setPlace("reddit", [place, search].filter(Boolean).join("/"));
-  });
+  // The address names the place, its sort or search and the post open, so a reload or a link opens them again.
+  createEffect(
+    () => address((viewing() && (seen() ?? viewing()!.id)) || reading()?.post.id || linked()?.id),
+    (at) => void setPlace("reddit", at),
+  );
   const failed = () => {
     toast.error("Couldn't open that post");
     setLinked(undefined);
@@ -334,6 +336,7 @@ export default function Reddit() {
             start={at.id}
             at={at.at}
             onMore={more}
+            onShow={setSeen}
             onClose={() => setViewing(undefined)}
           />
         )}

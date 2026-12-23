@@ -55,7 +55,7 @@ export const Posted = (props: { created: number }) => (
 /** A subreddit or user, opening its place here, or in a new tab from its address. */
 const Place = (props: { name: string; place: string; onOpen: (place: string) => void }) => (
   <a
-    href={`?reddit=${props.name}`}
+    href={`/browse/reddit${props.place}`}
     class="min-w-0 content-center truncate outline-none hover:text-foreground focus-visible:status-focused pointer-coarse:min-h-11"
     onClick={(e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

@@ -32,6 +32,8 @@ const loose = new Map<() => void, number>();
 const addresses = new Map<number, string>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
 const entries: number[] = [];
+/** How many entries above its page each open layer's lies, which its entry carries too. */
+const levels = new Map<number, number>();
 /** How each layer that opens again does so, by a key this page load alone uses, and those showing. */
 const reopens = new Map<string, () => void>();
 const showing = new Set<string>();
@@ -90,12 +92,16 @@ addEventListener(
     // One left open on the entry history returns to, as a selection is, stays.
     for (const [close, depth] of loose) if (depth !== history.state?._depth) close();
     const landed = history.state?.layer;
-    if (history.state?.stray || (landed !== undefined && !entries.includes(landed))) {
+    const at = entries.at(-1);
+    const gone = history.state?.stray || (landed !== undefined && !entries.includes(landed));
+    // The entry of a layer closed before a reload may lie beneath the top one, as a phone's menu
+    // does beneath what it opened: Back onto it closes the top one on its way past.
+    const beneath = gone && at !== undefined && (history.state?.level ?? 0) < (levels.get(at) ?? 0);
+    if (gone && !beneath) {
       e.stopImmediatePropagation();
       skipEntry();
       return;
     }
-    const at = entries.at(-1);
     if (at === undefined) {
       here = address();
       const keys: string[] = history.state?.reopen ?? [];
@@ -104,7 +110,8 @@ addEventListener(
         for (const id of floating) {
           if (!open.has(id)) continue;
           entries.push(id);
-          history.pushState({ ...history.state, layer: id }, "");
+          levels.set(id, (history.state?.level ?? 0) + 1);
+          history.pushState({ ...history.state, layer: id, level: levels.get(id) }, "");
         }
         floating.clear();
         keys.forEach((key) => reopens.get(key)?.());
@@ -113,7 +120,8 @@ addEventListener(
     }
     e.stopImmediatePropagation();
     entries.pop();
-    sync();
+    if (beneath) skipEntry();
+    else sync();
     open.get(at)?.();
   },
   true,
@@ -152,8 +160,9 @@ export function useReopen(on: () => boolean, reopen?: () => void) {
 
 /**
  * Adds an entry for a layer while `on` holds; Back then calls `close`. A layer with its own address
- * (`at`, such as "?civitai") shows it while on top, so a reload or a shared link opens it again.
- * Given `reopen`, it opens again when history returns to the page a link inside it left.
+ * (`at`, such as "/browse/civitai") shows it while on top, so a reload or a shared link opens it
+ * again, over the page its entry says it was `under`. iOS, which takes no entry, shows the address
+ * on its one. Given `reopen`, it opens again when history returns to the page a link inside it left.
  */
 export function useBack(
   on: () => boolean,
@@ -163,6 +172,15 @@ export function useBack(
 ) {
   let layer: number | undefined;
   useReopen(on, reopen);
+  if (ios)
+    createEffect(
+      () => (on() ? at?.() : undefined),
+      (own) => {
+        if (!own) return;
+        history.replaceState({ ...history.state, under: here }, "", own);
+        return () => history.replaceState({ ...history.state, under: undefined }, "", here);
+      },
+    );
   createEffect(on, (shown) => {
     if (!shown || ios) return;
     const id = (layer = ++ids);
@@ -171,8 +189,11 @@ export function useBack(
       if (!open.has(id)) return;
       entries.push(id);
       const own = at?.();
-      history[history.state?.stray ? "replaceState" : "pushState"](
-        { ...history.state, stray: undefined, layer: id },
+      const stray = !!history.state?.stray;
+      const level = (history.state?.level ?? 0) + (stray ? 0 : 1);
+      levels.set(id, level);
+      history[stray ? "replaceState" : "pushState"](
+        { ...history.state, stray: undefined, layer: id, level, ...(own && { under: here }) },
         "",
         own,
       );
@@ -184,6 +205,7 @@ export function useBack(
     return () => {
       layer = undefined;
       addresses.delete(id);
+      levels.delete(id);
       open.delete(id);
       if (leaving++) return;
       queueMicrotask(() => {
@@ -248,7 +270,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
       reopen ??= [...showing];
       history.replaceState({ ...history.state, reopen: reopen.length ? reopen : undefined }, "");
     }
-    const { bag, layer: at, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
+    const { bag, layer: at, level, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
     write({
       ...to,
       replace,
@@ -263,7 +285,7 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
         ...(to.replace && { bag }),
         ...(to.state as object),
         pushed: !ios && (!to.replace || !!pushed),
-        ...(replace && { reopen: kept, stray }),
+        ...(replace && { reopen: kept, stray, level }),
         ...(layer && { layer: at }),
       },
     });
