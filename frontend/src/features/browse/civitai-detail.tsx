@@ -1,11 +1,19 @@
-import { Bookmark, ExternalLink, Images, Library, ListPlus } from "lucide";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import {
+  Bookmark,
+  Check,
+  Download,
+  ExternalLink,
+  Images,
+  Library,
+  ListPlus,
+  WandSparkles,
+} from "lucide";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import type { CivitaiItem, CivitaiModelFile } from "../../api/types.gen";
-import { civitaiQueries } from "../../data/plugins/civitai/queries";
+import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, count, dayLabel } from "../../lib/format";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/browse";
-import { queryClient, ready, reportError } from "../../queries/client";
+import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
@@ -23,9 +31,8 @@ import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { openLists, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
-import { PromptMark, Sample } from "./civitai-tiles";
-import { InlineGallery } from "./inline-gallery";
-import { Pending } from "./pending";
+import { shownUrl } from "./civitai-viewer";
+import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 
 const scan = (f: CivitaiModelFile) =>
   f.pickleScanResult === "Danger" || f.virusScanResult === "Danger"
@@ -34,42 +41,30 @@ const scan = (f: CivitaiModelFile) =>
       ? "Scanned"
       : "Not scanned";
 
-/** A model to open, at one of its versions if named. */
-export type Opened = { id: number; name: string; version?: number };
-
-/**
- * A model's page: its version and whether this Studio runs it, Install, its samples, trigger words,
- * facts in plain words and description. Its files' names and hashes show only with Library's Files &
- * Variants on.
- */
-export function CivitaiModel(props: {
-  open?: Opened;
+/** A model to open, at one of its versions if named; `seed` is what its listing already holds. */
+export type Opened = {
+  id: number;
+  name: string;
+  version?: number;
+  seed?: Model;
+};
+type Props = {
+  open: Opened;
   mine: Mine;
   handoff: Handoff;
   onClose: () => void;
-  /** Opens the version's samples in the viewer. */
-  onSamples: (items: () => CivitaiItem[], at: number) => void;
-}) {
-  const model = useCivitaiModel(() => props.open?.id),
+};
+
+/** A model as it stands here: the version shown, what this Studio has of it and what it can do. */
+function useModelPage(props: Props) {
+  const model = useCivitaiModel(() => props.open.id),
     saved = useSaved(),
     me = useMe(),
     installs = useInstalls();
-  const data = () => {
-    const m = ready(model);
-    return m?.id === props.open?.id ? m : undefined;
-  };
-  const [version, setVersion] = createSignal<number>();
-  createEffect(
-    () => props.open,
-    (opened) => void setVersion(opened?.version),
-  );
-  const versions = () => data()?.modelVersions ?? [];
+  const m = () => ready(model) ?? props.open.seed;
+  const [version, setVersion] = createSignal(untrack(() => props.open.version));
+  const versions = () => m()?.modelVersions ?? [];
   const current = () => civitaiVersion(versions(), props.mine.takers, version());
-  const file = () => current()?.files?.find((f) => f.install);
-  const install = useInstall(() => current()?.id);
-  const ref = () => ({ kind: "model" as const, id: data()!.id, name: data()!.name });
-  const takers = () => props.mine.takers(current()?.baseModel ?? "").map((t) => t.name);
-  const entry = () => props.mine.lora(current()?.libraryId);
   /** Another version of the same base model that is installed, which an update replaces. */
   const older = () =>
     versions().find(
@@ -78,260 +73,351 @@ export function CivitaiModel(props: {
         v.baseModel === current()?.baseModel &&
         props.mine.lora(v.libraryId)?.installed,
     )?.libraryId;
-  const outdated = () => !!older();
-  const runs = () => {
-    const served = props.mine.served(data()!.id);
-    if (served) return `Running here as ${served}`;
-    if (installable(data()!.type))
-      return takers().length
-        ? `Works with ${new Set(takers()).size > 2 ? count(new Set(takers()).size, "model") : [...new Set(takers())].join(" & ")}`
-        : "No model here runs it";
-    return "Studio installs LoRAs only";
-  };
   /** A version this Studio already has, as its tiles say it. */
-  const inLibrary = (v: { libraryId?: string; imported: boolean }) =>
-    props.mine.lora(v.libraryId)?.installed ? "Installed" : v.imported && "In Library";
-  const sampleList = () => current()?.images ?? [];
-  // The first sample's shape holds the box, so paging and loading move nothing.
-  const shape = () => {
-    const first = sampleList()[0];
-    return Math.min(2, Math.max(0.75, (first && first.width / first.height) || 1));
+  const inLibrary = (v?: { libraryId?: string; imported: boolean }) =>
+    props.mine.lora(v?.libraryId)?.installed ? "Installed" : v?.imported && "In Library";
+  const ref = () => ({
+    kind: "model" as const,
+    id: props.open.id,
+    name: m()?.name ?? "Model",
+  });
+  return {
+    model,
+    m,
+    versions,
+    current,
+    setVersion,
+    older,
+    inLibrary,
+    ref,
+    admin: () => isAdmin(me),
+    install: useInstall(() => current()?.id, older),
+    file: () => current()?.files?.find((f) => f.install),
+    saved: () => !!saved.of(ref()),
+    save: () => saved.toggle(ref()),
+    /** The installed version's Library record. */
+    installed: () => (props.mine.lora(current()?.libraryId)?.installed ? current()!.libraryId : ""),
+    canInstall: () =>
+      !!m() && installable(m()!.type) && installs() && !!current() && !current()!.earlyAccess,
+    /** What runs it here, said only when something does. */
+    runs: () => {
+      const served = props.mine.served(props.open.id);
+      if (served) return `Running here as ${served}`;
+      const takers = new Set(props.mine.takers(current()?.baseModel ?? "").map((t) => t.name));
+      if (!installable(m()!.type) || !takers.size) return undefined;
+      return `Works with ${takers.size > 2 ? count(takers.size, "model") : [...takers].join(" & ")}`;
+    },
+    inLibraryPage: (id: string) => props.handoff.inLibrary(id),
+    page: () =>
+      civitaiPage(m()!.source ?? `https://civitai.com/models/${props.open.id}`, m()!.nsfw),
+    leave: (patch: Parameters<typeof showOnly>[0]) => {
+      showOnly(patch);
+      props.onClose();
+    },
   };
-  const samples = () => sampleList().flatMap((i) => (i.id ? [i.id] : []));
-  // Read with the page, so a sample opens with how it was made.
-  const full = useCivitaiSavedMedia(samples);
-  const openSample = async (id: number) => {
-    const read = await queryClient
-      .fetchQuery(civitaiQueries.savedMedia(samples()))
-      .catch(reportError);
-    if (!read) return;
-    const at = read.findIndex((i) => i.id === id);
-    if (at < 0) return void toast.error("This sample is no longer on Civitai");
-    props.onSamples(() => ready(full) ?? read, at);
-  };
-  const leave = (patch: Parameters<typeof showOnly>[0]) => {
-    showOnly(patch);
-    props.onClose();
+}
+type Page = ReturnType<typeof useModelPage>;
+
+/**
+ * A model in the viewer, as a post or an image opens: its version's pictures and videos to step
+ * through, with its Details beside them. One without pictures shows its Details in a sheet.
+ */
+export function CivitaiModel(props: Props) {
+  const page = useModelPage(props);
+  createEffect(
+    () => page.model.isError && !props.open.seed,
+    (failed) => {
+      if (!failed) return;
+      toast.error("Couldn't open that model");
+      props.onClose();
+    },
+  );
+  const samples = () => page.current()?.images ?? [];
+  // Read with the model, so a sample's prompt is there to use.
+  const full = useCivitaiSavedMedia(() => samples().flatMap((i) => (i.id ? [i.id] : [])));
+  const items = createMemo((): ExternalItem[] =>
+    samples().map((i) => ({
+      key: `${page.current()!.id} ${i.url}`,
+      kind: i.type === "video" ? "video" : "image",
+      url: shownUrl(i, i.type === "video"),
+      thumbnail: i.thumbnail,
+      width: i.width,
+      height: i.height,
+      title: page.m()!.name,
+      subtitle: typeName(page.m()!.type),
+    })),
+  );
+  const actions = (i: number): ExternalAction[] => {
+    const id = samples()[i]?.id;
+    const sample = id ? ready(full)?.find((x) => x.id === id) : undefined;
+    const state = page.install.download()?.state;
+    return [
+      ...(page.installed()
+        ? [
+            {
+              label: "Show in Library",
+              icon: <Icon of={Library} />,
+              run: () => page.inLibraryPage(page.installed()!),
+            },
+          ]
+        : page.canInstall()
+          ? [
+              {
+                label: page.older() ? "Update" : "Install",
+                icon: <Icon of={Download} />,
+                busy: page.install.running() || state === "done",
+                run: page.install.start,
+              },
+            ]
+          : []),
+      ...(sample?.generation?.prompt
+        ? [
+            {
+              label: "Use Prompt",
+              icon: <Icon of={WandSparkles} />,
+              run: () => props.handoff.usePrompt(sample),
+            },
+          ]
+        : []),
+      {
+        label: page.saved() ? "Saved" : "Save",
+        icon: <Icon of={Bookmark} class={{ "fill-current": page.saved() }} />,
+        on: page.saved(),
+        run: page.save,
+      },
+      {
+        label: "Save to List",
+        icon: <Icon of={ListPlus} />,
+        run: () => openLists([page.ref()]),
+      },
+      {
+        label: "More Images",
+        icon: <Icon of={Images} />,
+        run: () =>
+          page.leave({
+            tab: "images",
+            version: {
+              id: page.current()!.id,
+              name: `${page.m()!.name} ${page.current()!.name}`,
+            },
+          }),
+      },
+      {
+        label: "Open on Civitai",
+        icon: <Icon of={ExternalLink} />,
+        run: () => open(page.page(), "_blank", "noreferrer"),
+      },
+    ];
   };
   return (
-    <Sheet
-      open={!!props.open}
-      onOpenChange={(o) => !o && props.onClose()}
-      title={data()?.name ?? props.open?.name ?? "Model"}
-      placement="right"
-      tall
-      actions={
-        <Show when={data()}>
-          <Button
-            variant="ghost"
-            label={saved.of(ref()) ? "Saved" : "Save"}
-            aria-pressed={saved.of(ref()) ? "true" : "false"}
-            onClick={() => saved.toggle(ref())}
-          >
-            <Icon of={Bookmark} class={{ "fill-current": !!saved.of(ref()) }} />
-          </Button>
-          <Button variant="ghost" label="Save to List" onClick={() => openLists([ref()])}>
-            <Icon of={ListPlus} />
-          </Button>
-          <Button
-            variant="ghost"
-            label="Open on Civitai"
-            onClick={() => open(civitaiPage(data()!.source!, data()!.nsfw), "_blank", "noreferrer")}
-          >
-            <Icon of={ExternalLink} />
-          </Button>
-        </Show>
+    <Show
+      when={items().length}
+      fallback={
+        <Sheet
+          open={!!page.m()}
+          onOpenChange={(o) => !o && props.onClose()}
+          title={page.m()?.name ?? "Model"}
+          placement="right"
+          tall
+          actions={
+            <>
+              <Button variant="ghost" label="Save to List" onClick={() => openLists([page.ref()])}>
+                <Icon of={ListPlus} />
+              </Button>
+              <Button
+                variant="ghost"
+                label="Open on Civitai"
+                onClick={() => open(page.page(), "_blank", "noreferrer")}
+              >
+                <Icon of={ExternalLink} />
+              </Button>
+            </>
+          }
+        >
+          <Show when={page.m()}>
+            <ModelDetails page={page} />
+          </Show>
+        </Sheet>
       }
     >
-      <Show when={data()} fallback={<Pending what="the model" query={model} />}>
-        {(m) => (
-          <div class="flex flex-col gap-3 pb-4 text-sm">
-            <div class="flex items-center gap-2">
-              <Select
-                label="Version"
-                class="min-w-0 flex-1"
-                value={String(current()?.id ?? "")}
-                options={versions().map((v) => ({
-                  value: String(v.id),
-                  label: [v.name, v.baseModel, inLibrary(v)].filter(Boolean).join(" · "),
-                }))}
-                onChange={(v) => setVersion(Number(v))}
-              />
-              <Show
-                when={entry()?.installed && current()?.libraryId}
-                fallback={
-                  <Show
-                    when={
-                      installable(m().type) && installs() && !current()?.earlyAccess && current()
-                    }
-                  >
-                    {(v) => (
-                      <InstallButton
-                        version={v().id}
-                        replaces={older()}
-                        label={outdated() ? "Update" : "Install"}
-                      />
-                    )}
-                  </Show>
-                }
-              >
-                {(id) => (
-                  <Button
-                    variant="secondary"
-                    class="shrink-0"
-                    onClick={() => props.handoff.inLibrary(id())}
-                  >
-                    <Icon of={Library} />
-                    Show in Library
-                  </Button>
-                )}
-              </Show>
-            </div>
-            <Show when={install.download()}>
-              {(d) => (
-                <div class="space-y-1">
-                  <Show when={d().state === "downloading"}>
-                    <Progress value={install.percent()} label={`Downloading ${m().name}`} />
-                  </Show>
-                  <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
-                    {d().error ??
-                      (d().state === "done"
-                        ? "Downloaded. Adding to Library…"
-                        : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
-                  </p>
-                </div>
+      <ExternalViewer
+        items={items()}
+        start={0}
+        onClose={props.onClose}
+        actions={actions}
+        details={() => <ModelDetails page={page} heading />}
+      />
+    </Show>
+  );
+}
+
+/**
+ * A model's Details: its name and what it is, the version with whether this Studio has it, Install
+ * and Save, then its trigger words, facts in plain words and description. Its files' names and
+ * hashes show only to an administrator.
+ */
+function ModelDetails(props: { page: Page; heading?: boolean }) {
+  const p = () => props.page;
+  const m = () => props.page.m()!;
+  return (
+    <div class="flex flex-col gap-3 pb-4 text-sm">
+      <div>
+        <Show when={props.heading}>
+          <h2 class="truncate text-base font-medium">{m().name}</h2>
+        </Show>
+        <p class="truncate text-muted">
+          {[typeName(m().type), p().current()?.baseModel, p().runs()].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="shrink-0 text-muted">Version</span>
+        <Select
+          label="Version"
+          class="min-w-0 flex-1"
+          value={String(p().current()?.id ?? "")}
+          options={p()
+            .versions()
+            .map((v) => ({
+              value: String(v.id),
+              label: v.name,
+              description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
+            }))}
+          onChange={(v) => p().setVersion(Number(v))}
+        />
+        <Show when={p().inLibrary(p().current())}>
+          {(state) => (
+            <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+              <Icon of={Check} class="size-3.5" />
+              {state()}
+            </span>
+          )}
+        </Show>
+      </div>
+      <div class="flex gap-2 *:min-w-0 *:flex-1">
+        <Show
+          when={p().installed()}
+          fallback={
+            <Show when={p().canInstall() && p().current()}>
+              {(v) => (
+                <InstallButton
+                  version={v().id}
+                  replaces={p().older()}
+                  label={p().older() ? "Update" : "Install"}
+                />
               )}
             </Show>
-            <p class="text-muted">
-              {[typeName(m().type), runs(), outdated() && "An older version is installed"]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            <Show when={current()?.images?.length}>
-              <div
-                class="relative max-h-[60svh] shrink-0 overflow-hidden rounded-tile bg-default"
-                style={{ "aspect-ratio": String(shape()) }}
-              >
-                <InlineGallery
-                  slides={sampleList().map((i) => ({
-                    key: `sample:${i.url}`,
-                    kind: i.type === "video" ? "video" : "image",
-                    video: i.type === "video" ? { file: i.url, poster: i.thumbnail } : undefined,
-                  }))}
-                  onOpen={(at) => sampleList()[at]?.id && void openSample(sampleList()[at]!.id)}
-                >
-                  {(at) => (
-                    <>
-                      <Sample
-                        thumbnail={sampleList()[at()]?.thumbnail}
-                        url={sampleList()[at()]?.url}
-                        still={sampleList()[at()]?.type !== "video"}
-                      />
-                      <Show
-                        when={
-                          sampleList()[at()]?.hasPositivePrompt &&
-                          sampleList()[at()]?.type !== "video"
-                        }
-                      >
-                        <span class="absolute right-(--tile-inset) bottom-(--tile-inset)">
-                          <PromptMark />
-                        </span>
-                      </Show>
-                    </>
-                  )}
-                </InlineGallery>
-              </div>
-            </Show>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                leave({
-                  tab: "images",
-                  version: { id: current()!.id, name: `${m().name} ${current()!.name}` },
-                })
-              }
-            >
-              <Icon of={Images} />
-              More Images
+          }
+        >
+          {(id) => (
+            <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
+              <Icon of={Library} />
+              Show in Library
             </Button>
-            <Show when={current()?.trainedWords?.length}>
-              <DetailSection
-                title="Trigger Words"
-                copy={{ text: current()!.trainedWords!.join(", "), label: "Copy Trigger Words" }}
-              >
-                <div class="flex flex-wrap gap-2">
-                  <For each={current()!.trainedWords}>
-                    {(w) => (
-                      <CopyButton
-                        text={w}
-                        label={w}
-                        variant="secondary"
-                        class="h-auto! max-w-full min-w-0 py-1.5 text-left whitespace-normal"
-                      >
-                        <span class="min-w-0 break-words">{w}</span>
-                      </CopyButton>
-                    )}
-                  </For>
-                </div>
-              </DetailSection>
+          )}
+        </Show>
+        <Button
+          variant="secondary"
+          aria-pressed={p().saved() ? "true" : "false"}
+          onClick={() => p().save()}
+        >
+          <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
+          {p().saved() ? "Saved" : "Save"}
+        </Button>
+      </div>
+      <Show when={p().install.download()}>
+        {(d) => (
+          <div class="space-y-1">
+            <Show when={d().state === "downloading"}>
+              <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
             </Show>
-            <div class="tabular-nums">
-              <Facts
-                rows={[
-                  ["Base Model", current()?.baseModel],
-                  [
-                    "File",
-                    file() &&
-                      [file()!.metadata.format, bytes(file()!.sizeKB * 1024), scan(file()!)]
-                        .filter(Boolean)
-                        .join(" · "),
-                  ],
-                  ["Licence", m().licence ?? "No restrictions listed"],
-                  [
-                    "Published",
-                    current()?.publishedAt && dayLabel(Date.parse(current()!.publishedAt!)),
-                  ],
-                  ["Downloads", m().stats?.downloadCount.toLocaleString("en-AU")],
-                  ["Likes", m().stats?.thumbsUpCount.toLocaleString("en-AU")],
-                ]}
-              />
-              <Show when={m().creator}>
-                {(c) => (
-                  <Row dense label="Creator">
-                    <Chip onClick={() => leave({ tab: "models", creator: c().username })}>
-                      {c().username}
-                    </Chip>
-                  </Row>
-                )}
-              </Show>
-            </div>
-            <Show when={isAdmin(me) && current()?.files?.length}>
-              <DetailSection title="Files">
-                <Facts
-                  rows={current()!.files!.map((f) => [
-                    bytes(f.sizeKB * 1024),
-                    [f.name, f.hashes.SHA256].filter(Boolean).join(" · "),
-                  ])}
-                />
-              </DetailSection>
-            </Show>
-            <Show when={m().tags?.length}>
-              <DetailSection title="Tags">
-                <div class="flex flex-wrap gap-2">
-                  <For each={m().tags} keyed={(t) => t}>
-                    {(t) => <Chip onClick={() => leave({ tab: "models", tag: t() })}>{t()}</Chip>}
-                  </For>
-                </div>
-              </DetailSection>
-            </Show>
-            <Show when={m().description}>
-              <DetailSection title="Description">
-                <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
-              </DetailSection>
-            </Show>
+            <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
+              {d().error ??
+                (d().state === "done"
+                  ? "Downloaded. Adding to Library…"
+                  : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
+            </p>
           </div>
         )}
       </Show>
-    </Sheet>
+      <Show when={p().current()?.trainedWords?.length}>
+        <DetailSection
+          title="Trigger Words"
+          copy={{
+            text: p().current()!.trainedWords!.join(", "),
+            label: "Copy Trigger Words",
+          }}
+        >
+          <div class="flex flex-wrap gap-2">
+            <For each={p().current()!.trainedWords}>
+              {(w) => (
+                <CopyButton
+                  text={w}
+                  label={w}
+                  variant="secondary"
+                  class="h-auto! max-w-full min-w-0 py-1.5 text-left whitespace-normal"
+                >
+                  <span class="min-w-0 break-words">{w}</span>
+                </CopyButton>
+              )}
+            </For>
+          </div>
+        </DetailSection>
+      </Show>
+      <div class="tabular-nums">
+        <Facts
+          rows={[
+            [
+              "File",
+              p().file() &&
+                [p().file()!.metadata.format, bytes(p().file()!.sizeKB * 1024), scan(p().file()!)]
+                  .filter(Boolean)
+                  .join(" · "),
+            ],
+            ["Licence", m().licence ?? "No restrictions listed"],
+            [
+              "Published",
+              p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
+            ],
+            ["Downloads", m().stats?.downloadCount.toLocaleString("en-AU")],
+            ["Likes", m().stats?.thumbsUpCount.toLocaleString("en-AU")],
+          ]}
+        />
+        <Show when={m().creator}>
+          {(c) => (
+            <Row dense label="Creator">
+              <Chip onClick={() => p().leave({ tab: "models", creator: c().username })}>
+                {c().username}
+              </Chip>
+            </Row>
+          )}
+        </Show>
+      </div>
+      <Show when={p().admin() && p().current()?.files?.length}>
+        <DetailSection title="Files">
+          <Facts
+            rows={p()
+              .current()!
+              .files!.map((f) => [
+                bytes(f.sizeKB * 1024),
+                [f.name, f.hashes.SHA256].filter(Boolean).join(" · "),
+              ])}
+          />
+        </DetailSection>
+      </Show>
+      <Show when={m().tags?.length}>
+        <DetailSection title="Tags">
+          <div class="flex flex-wrap gap-2">
+            <For each={m().tags} keyed={(t) => t}>
+              {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t() })}>{t()}</Chip>}
+            </For>
+          </div>
+        </DetailSection>
+      </Show>
+      <Show when={m().description}>
+        <DetailSection title="Description">
+          <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
+        </DetailSection>
+      </Show>
+    </div>
   );
 }
