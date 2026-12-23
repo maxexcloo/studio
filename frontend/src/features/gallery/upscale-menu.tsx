@@ -34,14 +34,14 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       keepOpen: true,
       onSelect: () => choices.setSize(key),
     }));
-  // The scales the image's upscaler runs, then the long sides it reaches, as "To 2K", each with
+  // The scales the image's upscaler runs, then the long sides it reaches, as "2K", each with
   // what it makes.
   const sizesOf = (m: StoreMedia): MenuItem[] => {
     const engine = ready(upscalers)?.find((e) => e.id === choices.engine(false));
     return sizeItems(
       (engine ? imageSizes(m, engine) : []).map((s): [string, string, string] => [
         sizeKey(s),
-        "scale" in s ? `${s.scale}×` : `To ${edgeLabel(s.target)}`,
+        "scale" in s ? `${s.scale}×` : edgeLabel(s.target),
         dims(resultSize(m, s)),
       ]),
     );
