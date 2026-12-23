@@ -122,12 +122,12 @@ export function ChatList() {
                 <Button
                   variant="ghost"
                   size="sm"
+                  label="Delete"
                   class="shrink-0 text-danger"
                   disabled={all().some((c) => selected().has(c.id) && c.status === "running")}
                   onClick={() => setDeleting(all().filter((c) => selected().has(c.id)))}
                 >
                   <Icon of={Trash2} />
-                  Delete
                 </Button>
               </Show>
             </SelectionBar>

@@ -4,7 +4,6 @@ import {
   Ellipsis,
   FolderPlus,
   type IconNode,
-  Square,
   SquareCheckBig,
   Trash2,
   X,
@@ -15,7 +14,6 @@ import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
-import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
@@ -130,38 +128,25 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
     const g = groups();
     return selection(props.kind).size ? keys.flatMap((k) => group(g[k])) : [];
   };
-  const selectNone = { label: "Select None", icon: icon(Square), onSelect: () => keep([]) };
   // A phone's bar keeps the likes in reach; everything else is in one ⋯, Delete last.
-  const overflow = (): MenuItem[] => [
-    selectNone,
-    ...sections(["create", "record", "share", "delete"]),
-  ];
+  const overflow = (): MenuItem[] => sections(["create", "record", "share", "delete"]);
   // Right-click while selecting offers everything the bar does.
   setSelectionMenu(() => () => [
     { label: "Exit Selection", icon: icon(X), onSelect: () => setSelecting(props.kind, false) },
     { label: "Select All", icon: icon(SquareCheckBig), onSelect: () => void selectAll(props.kind) },
-    selectNone,
     ...sections(["create", "rate", "record", "share", "delete"]),
   ]);
   onCleanup(() => setSelectionMenu(undefined));
 
   return (
-    // All follows the count, and the actions keep to the right.
     <Bar
       count={selection(props.kind).size}
       busy={busy()}
       onExit={() => setSelecting(props.kind, false)}
+      onAll={() => void selectAll(props.kind)}
     >
-      <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
-      {/* As tall as the bar's actions, so All lines up with them. */}
-      <Button
-        variant="ghost"
-        class="h-12! shrink-0 @max-xs:h-11!"
-        onClick={() => void selectAll(props.kind)}
-      >
-        All
-      </Button>
-      <span class="ml-auto" />
+      {/* As tall as the bar's actions, so choosing the first item never changes its height. */}
+      <span class="ml-auto h-12 @max-xs:h-11" />
       <Show when={selection(props.kind).size}>
         <Show when={desktop()}>
           <For each={groups().create} keyed={(i) => i.label}>

@@ -151,16 +151,13 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           />
         )}
       </Show>
-      <For each={facetChips()} keyed={(x) => `${x.f} ${x.v}`}>
-        {(chip) => (
-          <FilterChip
-            label={name(chip().f, chip().v)}
-            onRemove={() =>
-              choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
-            }
-          />
-        )}
-      </For>
+      {/* In the Filters panel's order. */}
+      <Show when={c().comparison}>
+        <FilterChip
+          label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
+          onRemove={() => choose(props.kind, { comparison: "" })}
+        />
+      </Show>
       <Show when={c().date}>
         <FilterChip
           label={RANGES[c().date as keyof typeof RANGES].label}
@@ -171,6 +168,12 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
         <FilterChip
           label={LENGTHS[c().length as keyof typeof LENGTHS].label}
           onRemove={() => choose(props.kind, { length: "any" })}
+        />
+      </Show>
+      <Show when={c().originals}>
+        <FilterChip
+          label="Originals Only"
+          onRemove={() => choose(props.kind, { originals: false })}
         />
       </Show>
       <Show when={ratingOf(c())}>
@@ -185,18 +188,16 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           onRemove={() => choose(props.kind, { viewed: "" })}
         />
       </Show>
-      <Show when={c().comparison}>
-        <FilterChip
-          label={COMPARISONS[c().comparison as keyof typeof COMPARISONS]}
-          onRemove={() => choose(props.kind, { comparison: "" })}
-        />
-      </Show>
-      <Show when={c().originals}>
-        <FilterChip
-          label="Originals Only"
-          onRemove={() => choose(props.kind, { originals: false })}
-        />
-      </Show>
+      <For each={facetChips()} keyed={(x) => `${x.f} ${x.v}`}>
+        {(chip) => (
+          <FilterChip
+            label={name(chip().f, chip().v)}
+            onRemove={() =>
+              choose(props.kind, { [chip().f]: c()[chip().f].filter((v) => v !== chip().v) })
+            }
+          />
+        )}
+      </For>
     </ActiveFilters>
   );
 }

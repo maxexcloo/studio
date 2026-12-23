@@ -1,8 +1,6 @@
-import { For } from "solid-js";
-
 import { modelState } from "../../data/models";
 import { KINDS } from "../../queries/models";
-import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -100,17 +98,16 @@ export const RadianceCard = (props: {
 );
 
 /** The facets filtering Library › Models, one tap each to remove. */
-export function ModelFilterChips(props: {
+export const ModelFilterChips = (props: {
   filters: Filters;
   onFilter: (facet: Facet, value: string | undefined) => void;
-}) {
-  return (
-    <ActiveFilters active={FACETS.some((f) => props.filters[f])}>
-      <For each={FACETS.filter((f) => props.filters[f])}>
-        {(f) => (
-          <FilterChip label={props.filters[f]!} onRemove={() => props.onFilter(f, undefined)} />
-        )}
-      </For>
-    </ActiveFilters>
-  );
-}
+}) => (
+  <FacetChips
+    facets={FACETS.map((f) => ({
+      title: f,
+      value: props.filters[f] ?? "",
+      options: [],
+      onChange: () => props.onFilter(f, undefined),
+    }))}
+  />
+);

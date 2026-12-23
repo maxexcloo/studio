@@ -251,6 +251,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  label="Delete"
                   class="shrink-0 text-danger"
                   disabled={chosen().some((t) => writing(t.ref))}
                   onClick={() =>
@@ -260,7 +261,6 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                   }
                 >
                   <Icon of={Trash2} />
-                  Delete
                 </Button>
               </Show>
             </SelectionBar>
