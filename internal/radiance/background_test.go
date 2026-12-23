@@ -248,6 +248,16 @@ func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
 	}
 }
 
+// A model that failed to load holds nobody else's work, though a request still waits for it.
+func TestBackgroundGoesPastAModelThatFailedToLoad(t *testing.T) {
+	b := NewBackground(func(context.Context) (Fleet, error) {
+		return Fleet{Models: []FleetModel{{ID: "small", State: "resident"}, {ID: "big", State: "failed", ErrorCode: "insufficient_memory", Waiting: 1}}}, nil
+	}, Window{}, 60)
+	if wait, why := b.check(t.Context(), Text, "small"); wait != 0 {
+		t.Fatalf("waits because %q", why)
+	}
+}
+
 // Background chat waits behind what people wait for in Radiance's queue.
 func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	var bodies []string

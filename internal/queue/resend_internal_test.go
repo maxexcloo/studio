@@ -23,7 +23,7 @@ func TestRefusalsRadianceSaysMayPassAreSentAgain(t *testing.T) {
 		{&radiance.HTTPError{Status: 503, Code: "insufficient_memory", RetryAfter: 9 * time.Second}, refusalTries, false, 0},
 		{&radiance.HTTPError{Status: 503, Code: "load_failed", RetryAfter: time.Second}, 0, true, time.Second},
 		{refusal, 0, true, refusalDelay},
-		{refusal, 2, true, 4 * refusalDelay},
+		{refusal, 1, true, 2 * refusalDelay},
 		{refusal, refusalTries, false, 0},
 		{&radiance.HTTPError{Status: 500, Code: "unsupported", Message: "fixture cannot run here"}, 0, false, 0},
 		{&radiance.HTTPError{Status: 500, Code: "weights_unavailable", Message: "model 'h3' could not be loaded"}, 0, false, 0},

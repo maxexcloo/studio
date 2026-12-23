@@ -204,6 +204,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 		case <-shutdown.Done():
 			slog.Warn("Studio stopping with work still running", "tasks", tasks.names(), "jobs", jobs.Running())
 		}
+		err = errors.Join(err, jobs.Requeue(context.Background()))
 	}()
 	pace := cfg.Background
 	background := radiance.NewBackground(client.FleetLoad, radiance.Window{From: pace.From, To: pace.To, Location: pace.Location}, pace.MaxPerMinute)

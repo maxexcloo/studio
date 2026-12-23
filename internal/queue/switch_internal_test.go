@@ -35,7 +35,11 @@ func (f oneFails) Run(_ context.Context, job store.Job, reporter *Reporter) erro
 		defer f.mu.Unlock()
 		*f.runs = append(*f.runs, job.Model)
 		if job.Model == "first" {
-			return "", &radiance.HTTPError{Status: cmp.Or(f.status, 500), Message: "the run failed"}
+			failure := &radiance.HTTPError{Status: cmp.Or(f.status, 500), Message: "the run failed"}
+			if f.status == 503 {
+				failure.Code = "insufficient_memory"
+			}
+			return "", failure
 		}
 		return "", nil
 	})
@@ -149,6 +153,15 @@ func TestAJobRadianceRefusesForItsModelSwitchesAtOnceForEveryOrigin(t *testing.T
 		f.admit(origin)
 		f.ran("first", "sibling")
 	}
+}
+
+// A run ends for memory only once it has asked for its model's load again and again.
+func TestAJobWhoseModelCouldNotLoadSwitchesAtOnce(t *testing.T) {
+	f := newSwitchFixture(t, 503)
+	// A retry on the first model would wait out the hour.
+	f.q.AutoRetry(time.Hour, 1)
+	f.admit("dream")
+	f.ran("first", "sibling")
 }
 
 func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {

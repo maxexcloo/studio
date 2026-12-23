@@ -93,9 +93,10 @@ func (w Window) next(now time.Time) time.Time {
 }
 
 // Background paces Studio's background AI work so it yields to people on a shared Radiance: one
-// request at a time, only to a model the fleet shows resident while no model is loading or waiting
-// for room (vision also only while no model runs anything, and inside the window or once nobody has
-// used Studio for the idle time), at most the rate cap, and backing off while Radiance is busy. It
+// request at a time, only to a model the fleet shows resident while no model is loading, waiting
+// for room or waited for (vision also only while no model runs anything, and inside the window or
+// once nobody has used Studio for the idle time), at most the rate cap, and backing off while
+// Radiance is busy. A model that failed to load holds nothing, whatever waits for it. It
 // never makes Radiance park or evict a model: only an embedding or vision model may load, and only
 // while that evicts nothing. It waits while the fleet can't be read.
 type Background struct {
@@ -251,7 +252,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 			if m.Waiting > 0 {
 				return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
 			}
-		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0:
+		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0 && m.State != "failed":
 			why := m.ID + " is " + m.State
 			if m.WaitingFor != "" {
 				why += " for " + m.WaitingFor
