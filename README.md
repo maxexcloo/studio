@@ -11,7 +11,7 @@ Studio is a clean, fast app for generating and refining images, videos and audio
 - **Civitai & Reddit:** browse, search and save posts, then import media, reuse prompts or install LoRAs.
 - **Performance:** each model's speed and reliability, BetterBench and QualityBench runs, and optional cloud metrics from a [Bifrost](https://github.com/maximhq/bifrost) gateway.
 
-Dream, Civitai, Reddit, cloud models and MCP are plugins that start turned off; Dream also needs Taste.
+Chat, Compare, notifications and share links are plugins that run unless turned off. Civitai, cloud models, Dream, MCP, Reddit and Taste start turned off, and Dream also needs Taste.
 
 ## Run
 
@@ -37,12 +37,20 @@ docker run -d --name studio --network host -v studio-data:/data ghcr.io/maxexclo
 
 [`config/compose.yaml`](config/compose.yaml) runs Studio, Radiance and studio-agent from their published images. Copy [`config/.env.example`](config/.env.example) to `config/.env`, fill it in, then run `docker compose -f config/compose.yaml up -d` and open <http://localhost:8787>, where the first visit sets up Studio's administrator.
 
-For Kubernetes, Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is an example.
+For Kubernetes, [`config/kubernetes.yaml`](config/kubernetes.yaml) runs Studio beside a Radiance already in the cluster, and Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is a fuller example.
+
+| Sample                                                                                       | Sign-In                 | Cloud Models | studio-agent                            |
+| -------------------------------------------------------------------------------------------- | ----------------------- | ------------ | --------------------------------------- |
+| The binary or `docker run`, with no file                                                     | None, for this computer | Off          | Run by Studio, once its folders are set |
+| [`config/compose.yaml`](config/compose.yaml) with [`config/studio.yaml`](config/studio.yaml) | Usernames and passwords | Off          | Its own container                       |
+| [`config/kubernetes.yaml`](config/kubernetes.yaml)                                           | Single sign-on          | On           | Optional                                |
+
+Podman takes the same commands as Docker (`podman run`, `podman compose`).
 
 studio-agent (`cmd/studio-agent`) is optional and lets administrators manage Radiance's model and LoRA files and fleet file from the app:
 
 - **Compose:** the `agent` service, which `agent.url` names.
-- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` and `agent.api-key-env`.
+- **Kubernetes:** the `ghcr.io/maxexcloo/studio-agent` image beside Radiance with its models mounted, named by `agent.url` and `agent.api-key-env`, as the end of `config/kubernetes.yaml` shows.
 - **One computer:** set `agent.model-dir`, `agent.lora-dir` and `agent.radiance-config`, and Studio runs it itself.
 
 ## Configure
@@ -90,7 +98,7 @@ STUDIO_ORIGIN=http://127.0.0.1:8787 npm run dev --prefix frontend
 
 Run the last three in their own terminals. `fake-radiance` serves images, videos, chat and embeddings without a model or GPU; give Studio its address, <http://127.0.0.1:8090>, on first run. The last serves the web app with hot reload.
 
-`mise run check` runs the Go and web checks, and `mise run browser` the browser specs in the Playwright container (Podman or Docker).
+`go vet ./... && go test -vet=off ./...` runs the Go checks, `npm run check && npm test` in `frontend` the web checks, and `mise run browser` the browser specs in the Playwright container (Podman or Docker).
 
 ## Credits & Licence
 

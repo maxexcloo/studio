@@ -6,7 +6,7 @@ When reporting a problem, use Settings › About › Copy Diagnostics. It holds 
 
 ## Starting Studio
 
-### A Setting Is Named With "Expected…" or "Is Required"
+### A Setting Is Named With "Expected…", "Is Required" or "Not a Setting Here"
 
 Studio stops at the first setting in `studio.yaml` it cannot use and names it. `studio --config studio.yaml --check` checks a file without serving, and [`config/studio.example.yaml`](../config/studio.example.yaml) lists every key.
 
@@ -50,7 +50,7 @@ Other models hold the memory this one needs. Studio tries again shortly. An admi
 
 ### The Model Took Too Long to Load
 
-A large model was still loading when Studio gave up. Retry once it shows as loaded in Library › Models.
+A large model was still loading when Studio gave up. Retry once an administrator sees it loaded in Library › Models.
 
 ### The Model Failed to Load / Not Supported on This Machine
 
@@ -80,7 +80,7 @@ Studio needs `ffmpeg` for thumbnails and video, and a writable data folder with 
 
 ### Your Daily Cloud Generation Limit Has Been Reached
 
-Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer are not counted. An administrator sets the limit in Settings › Admin › Plugins.
+Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer or an item's own actions are not counted. An administrator sets the limit in Settings › Admin › Plugins.
 
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit
 
@@ -94,11 +94,11 @@ The gateway or the provider behind it failed. Retry later, or pick a local model
 
 ### Model Downloads Are Unavailable
 
-Downloads need studio-agent, which manages Radiance's files. Settings › About shows whether it is connected; [`README.md`](../README.md) describes the three ways to run it.
+Downloads need studio-agent, which manages Radiance's files. Settings › About shows administrators `Connected` once it is set up; [`README.md`](../README.md) describes the three ways to run it.
 
 ### Upscaling Is Unavailable
 
-No upscaler is installed or loaded in Radiance. Add one in Library › Models.
+No upscaler is installed or loaded in Radiance. An administrator downloads one in Library › Files, adds it to Radiance, then loads it in Library › Models.
 
 ## Updates
 
