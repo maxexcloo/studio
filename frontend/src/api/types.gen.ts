@@ -1382,7 +1382,7 @@ export interface StudioRoutes {
   };
   "GET /mcp/media/{id}/{kind}": {
     params: { "id": string; "kind": string; };
-    query: { "expires"?: string; "sig"?: string; "token"?: string; };
+    query: { "sig"?: string; "token"?: string; };
     headers: { "Range"?: string; };
     request: void;
     response: Blob;
