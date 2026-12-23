@@ -1238,7 +1238,7 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 	} else {
 		result[where] = gallery
 	}
-	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked."
+	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
 	// Work a tool queues counts toward the daily cloud limit, so the assistant hears when it is
 	// running low or already sent work to a local model.
 	fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return queue.HitCloudLimit(j) })
