@@ -150,8 +150,15 @@ func refused(err error) bool {
 
 // all lists the collections the account owns or follows.
 func (c collections) all(ctx context.Context) ([]collection, error) {
-	var all []collection
-	return all, c.call(ctx, "GET", "collection.getAllUser", map[string]any{}, &all)
+	var all *[]collection
+	if err := c.call(ctx, "GET", "collection.getAllUser", map[string]any{}, &all); err != nil {
+		return nil, err
+	}
+	// A reply Studio can't read stops the sync rather than reading as an account without collections.
+	if all == nil {
+		return nil, errors.New("Civitai's reply could not be read")
+	}
+	return *all, nil
 }
 
 // items lists the IDs a collection holds.

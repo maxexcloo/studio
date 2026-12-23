@@ -342,12 +342,13 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 
 // markImported names the gallery item of each image and video the account has imported.
 func (s *service) markImported(ctx context.Context, a store.Account, posts []post) error {
-	at := map[string]*postMedia{}
+	// A post saved to two collections is listed twice.
+	at := map[string][]*postMedia{}
 	keys := []string{}
 	for _, p := range posts {
 		for i := range p.Media {
 			key := importKey(a, p.ID, i)
-			at[key] = &p.Media[i]
+			at[key] = append(at[key], &p.Media[i])
 			p.Media[i].MediaID = 0
 			keys = append(keys, key)
 		}
@@ -366,7 +367,9 @@ func (s *service) markImported(ctx context.Context, a store.Account, posts []pos
 			if err := rows.Scan(&key, &id); err != nil {
 				return err
 			}
-			at[key].MediaID = id
+			for _, m := range at[key] {
+				m.MediaID = id
+			}
 		}
 		return rows.Err()
 	})
