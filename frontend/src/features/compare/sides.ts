@@ -30,6 +30,17 @@ function loraLabel(label: string, titleOf: (id: string) => string | undefined) {
   return on.length ? on.map((m) => `${titleOf(m![1]!)} · ${m![2]}`).join(" + ") : "Without";
 }
 
+/**
+ * Labels without the parts every one of them holds ("Fast" of "Krea 2 Turbo · Fast · 8 Steps"), so
+ * each says only what differs.
+ */
+export function distinct(labels: string[]) {
+  const parts = labels.map((l) => l.split(" · "));
+  const shared =
+    labels.length > 1 ? parts[0].filter((p) => parts.every((ps) => ps.includes(p))) : [];
+  return labels.map((l, i) => parts[i].filter((p) => !shared.includes(p)).join(" · ") || l);
+}
+
 /** Variants that would share a name add their letter. */
 function names(
   c: CompareComparison,
@@ -39,9 +50,10 @@ function names(
   const variants = c.variants ?? [];
   const results = firstResults(c),
     differ = results ? contrast(results).names : [];
+  const own = distinct(variants.map((v) => v.label));
   const all = variants.map((v, i) => {
     const titleOf = (id: string) => loraTitle(id) ?? v.media?.[0]?.loraNames?.[id];
-    return (v.label && loraLabel(v.label, titleOf)) || differ[i] || modelName(v.model) || "Variant";
+    return (own[i] && loraLabel(own[i], titleOf)) || differ[i] || modelName(v.model) || "Variant";
   });
   return all.map((n, i) =>
     all.indexOf(n) === all.lastIndexOf(n) ? n : `${n} ${String.fromCharCode(65 + i)}`,

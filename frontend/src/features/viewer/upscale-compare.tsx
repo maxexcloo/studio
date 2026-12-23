@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { X } from "lucide";
 import { createSignal, Loading } from "solid-js";
 
@@ -10,7 +9,6 @@ import { ActionButton } from "../../ui/action-bar";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { closeScreen, Screen } from "../../ui/screen";
-import { Select } from "../../ui/select";
 import { Split, zoomFit, zoomIn, zoomOut } from "../compare/split";
 import { useUpscaleNames } from "./upscale";
 
@@ -33,31 +31,14 @@ export default function UpscaleCompareScreen(props: {
     const u = all().find((u) => u.id === id);
     return u ? names.name(u, all()) : `${id ? "Upscale" : "Original"} · ${m.width}×${m.height}`;
   };
-  /** Every choice for one side, named as its side is below, leaving out the other's. */
-  const options = (other: number) =>
-    [
-      { value: "0", label: label(0, props.original) },
-      ...all().map((u) => ({ value: String(u.id), label: names.name(u, all()) })),
-    ].filter((o) => o.value !== String(other));
-  /** A side's label: its dropdown, sized to its choice, while there are several upscales. */
-  const side = (
-    name: string,
-    id: () => number,
-    set: (v: number) => void,
-    other: () => number,
-    item: { data?: StoreMedia },
-  ): JSX.Element =>
-    all().length > 1 ? (
-      <Select
-        label={name}
-        class="max-w-full"
-        value={String(id())}
-        onChange={(v) => set(Number(v))}
-        options={options(other())}
-      />
-    ) : (
-      label(id(), media(id(), item))
-    );
+  /** Every side, named as the upscale's own menu names it; the opened upscale by its size until the list lands. */
+  const sides = () => [
+    { value: "0", label: label(0, props.original) },
+    ...all().map((u) => ({ value: String(u.id), label: names.name(u, all()) })),
+    ...(all().some((u) => u.id === right()) || !right()
+      ? []
+      : [{ value: String(right()), label: label(right(), media(right(), rightItem)) }]),
+  ];
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
     { ...SHORTCUTS["Compare Upscale"].zoomIn, run: zoomIn },
@@ -82,10 +63,13 @@ export default function UpscaleCompareScreen(props: {
       <div class="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
         <Loading fallback={<LoadingState label="Loading Upscale" />}>
           <Split
-            left={media(left(), leftItem)}
-            right={media(right(), rightItem)}
-            leftLabel={side("Left Side", left, setLeft, right, leftItem)}
-            rightLabel={side("Right Side", right, setRight, left, rightItem)}
+            sides={sides()}
+            left={String(left())}
+            right={String(right())}
+            onLeft={(v) => setLeft(Number(v))}
+            onRight={(v) => setRight(Number(v))}
+            leftItem={media(left(), leftItem)}
+            rightItem={media(right(), rightItem)}
           />
         </Loading>
       </div>

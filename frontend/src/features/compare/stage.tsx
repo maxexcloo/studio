@@ -1,15 +1,24 @@
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { sound } from "../../lib/sound";
+import { Empty } from "../../ui/empty";
 import type { Layout } from "./compare";
-import { Side, SideBar, SplitView } from "./side";
+import { fit } from "./grid";
+import { Side, SideBar } from "./side";
 import type { Side as SideOf } from "./sides";
+import { Split } from "./split";
+
+/** The grid's gap, its padding for the selected side's ring and a side's label row, in pixels (`gap-2`, `p-1`, `h-8`). */
+const GAP = 8,
+  PAD = 4,
+  LABEL = 32;
 
 /**
  * The sides in the chosen layout over one action bar for the selected side: the one last tapped,
- * else the winner's, else the first, which it opens with in view. Only a tapped side plays its
- * sound.
+ * else the winner's, else the first, which it opens with in view. The grid shows every side at
+ * the sides' shape, as large as fits its box, and scrolls once they would be too small; Split shows
+ * the selected side against another. Only the selected side plays its sound.
  */
 export function Stage(props: {
   sides: SideOf[];
@@ -20,57 +29,83 @@ export function Stage(props: {
   onRetry?: (s: SideOf) => Promise<unknown>;
 }) {
   const [tapped, setTapped] = createSignal<string>();
-  const selected = () =>
+  const [against, setAgainst] = createSignal<string>();
+  const chosen = () =>
     props.sides.find((s) => s.key === tapped()) ??
     props.sides.find((s) => s.media && s.media.id === props.winnerId) ??
     props.sides[0];
-  const ids = () => props.sides.flatMap((s) => (s.media ? [s.media.id] : []));
-  let grid: HTMLDivElement | undefined;
+  const done = () => props.sides.filter((s): s is SideOf & { media: StoreMedia } => !!s.media);
+  const split = () => props.layout === "split" && done().length > 1;
+  // Split's left side is the selected one, so the action bar acts on it.
+  const left = () => done().find((s) => s === chosen()) ?? done()[0];
+  const right = () =>
+    done().find((s) => s.key === against() && s !== left()) ?? done().find((s) => s !== left())!;
+  const selected = () => (split() ? left() : chosen());
+  const ids = () => done().map((s) => s.media.id);
+
+  let box!: HTMLDivElement, grid: HTMLDivElement | undefined;
+  const [size, setSize] = createSignal({ width: 0, height: 0 }, { ownedWrite: true });
+  onSettled(() => {
+    const resize = new ResizeObserver(() =>
+      setSize({ width: box.clientWidth, height: box.clientHeight }),
+    );
+    resize.observe(box);
+    return () => resize.disconnect();
+  });
+  // The sides' shape on average; a side without a result yet takes it too.
+  const aspect = () =>
+    done().reduce((sum, s) => sum + s.media.width / s.media.height, 0) / done().length || 1;
+  const cells = createMemo(() =>
+    fit(props.sides.length, size().width - PAD * 2, size().height - PAD * 2, aspect(), GAP, LABEL),
+  );
   onSettled(() =>
     grid?.children[props.sides.indexOf(selected())]?.scrollIntoView({ block: "nearest" }),
   );
   return (
     <>
-      <div class="min-h-0 flex-1 overflow-y-auto px-2 md:px-4">
-        <Show
-          when={props.layout === "split"}
-          fallback={
-            <div
-              ref={grid}
-              class={
-                props.layout === "scroll"
-                  ? "mx-auto flex max-w-3xl flex-col gap-4 p-1"
-                  : [
-                      "grid h-full gap-2 p-1",
-                      props.sides.length > 2
-                        ? "grid-cols-2 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))]"
-                        : "grid-cols-1 md:grid-cols-2",
-                    ]
-              }
-            >
-              <For each={props.sides}>
-                {(s) => (
-                  <Side
-                    side={s}
-                    item={s.media}
-                    ids={ids()}
-                    selected={props.sides.length > 1 && selected() === s}
-                    winner={!!s.media && s.media.id === props.winnerId}
-                    tall={props.layout === "scroll"}
-                    heard={!sound.muted && selected() === s}
-                    onSelect={() => setTapped(s.key)}
-                    onRetry={props.onRetry && (() => props.onRetry!(s))}
-                  />
-                )}
-              </For>
-            </div>
-          }
-        >
-          <SplitView
-            items={props.sides.map((s) => ({ label: s.label, m: s.media }))}
-            selected={props.sides.indexOf(selected())}
-          />
-        </Show>
+      <div class="min-h-0 flex-1 px-2 md:px-4">
+        <div ref={box} class="size-full overflow-y-auto">
+          <Show
+            when={props.layout === "split"}
+            fallback={
+              <div
+                ref={grid}
+                class="grid min-h-full content-center justify-center gap-2 p-1"
+                style={{
+                  "grid-template-columns": `repeat(${cells().columns}, ${cells().width}px)`,
+                }}
+              >
+                <For each={props.sides}>
+                  {(s) => (
+                    <Side
+                      side={s}
+                      item={s.media}
+                      ids={ids()}
+                      selected={props.sides.length > 1 && selected() === s}
+                      winner={!!s.media && s.media.id === props.winnerId}
+                      aspect={aspect()}
+                      heard={!sound.muted && selected() === s}
+                      onSelect={() => setTapped(s.key)}
+                      onRetry={props.onRetry && (() => props.onRetry!(s))}
+                    />
+                  )}
+                </For>
+              </div>
+            }
+          >
+            <Show when={split()} fallback={<Empty>Split needs two finished sides.</Empty>}>
+              <Split
+                sides={done().map((s) => ({ value: s.key, label: s.label }))}
+                left={left().key}
+                right={right().key}
+                onLeft={setTapped}
+                onRight={setAgainst}
+                leftItem={left().media}
+                rightItem={right().media}
+              />
+            </Show>
+          </Show>
+        </div>
       </div>
       <div class="flex shrink-0 justify-center pt-2 dock-area">
         <SideBar
