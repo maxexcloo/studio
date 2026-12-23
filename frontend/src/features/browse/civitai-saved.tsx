@@ -351,6 +351,7 @@ export const SavedSort = () => (
     value={view.savedSort}
     onChange={(savedSort) => setView({ savedSort })}
     fallback="newest"
+    named
   />
 );
 

@@ -20,7 +20,7 @@ import { civitaiPage } from "./civitai-link";
 import { openLists, type Ref, type Saved } from "./civitai-lists";
 import { mature } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
-import { USES } from "./use";
+import { USES, type Use } from "./use";
 
 /** What a tile shows: a model, or an image or video. */
 export type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });
@@ -39,7 +39,8 @@ export const pageOf = (e: Entry) =>
 
 /**
  * What a tile's menu offers; `install` is there for a LoRA this Studio can install, and `onSelect`
- * for a listing's tile. Select leads, as in the gallery's menus; each group after it runs A–Z.
+ * for a listing's tile. Select leads, as in the gallery's menus; then keeping it, making from it,
+ * and the rest, as Reddit's.
  */
 export function tileMenu(
   e: Entry,
@@ -50,34 +51,17 @@ export function tileMenu(
   const url = pageOf(e);
   const item = "item" in e ? e.item : undefined;
   const prompt = item?.generation?.prompt;
+  const uses = (...wanted: Use[]) =>
+    USES.filter((u) => item && wanted.includes(u.use)).map((u) => ({
+      label: u.label,
+      icon: <Icon of={u.icon} />,
+      onSelect: () => void handoff.use(item!, u.use),
+    }));
   return [
     ...(on.onSelect
       ? [{ label: "Select", icon: <Icon of={SquareCheck} />, onSelect: on.onSelect }]
       : []),
     ...group([
-      ...(item
-        ? USES.filter((u) => u.use !== "import").map((u) => ({
-            label: u.label,
-            icon: <Icon of={u.icon} />,
-            onSelect: () => void handoff.use(item, u.use),
-          }))
-        : []),
-      ...(prompt
-        ? [
-            {
-              label: "Use Prompt",
-              icon: <Icon of={WandSparkles} />,
-              onSelect: () => handoff.usePrompt(item!),
-            },
-          ]
-        : []),
-    ]),
-    ...group([
-      {
-        label: "Open on Civitai",
-        icon: <Icon of={ExternalLink} />,
-        onSelect: () => open(url, "_blank", "noreferrer"),
-      },
       ...(item?.mediaId
         ? [
             {
@@ -86,21 +70,11 @@ export function tileMenu(
               onSelect: () => handoff.inGallery(item),
             },
           ]
-        : []),
-    ]),
-    ...group([
-      ...(item && !item.mediaId
-        ? [
-            {
-              label: "Import",
-              icon: <Icon of={Download} />,
-              onSelect: () => void handoff.use(item, "import"),
-            },
-          ]
-        : []),
+        : uses("import")),
       ...(on.install
         ? [{ label: "Install", icon: <Icon of={Download} />, onSelect: on.install }]
         : []),
+      ...uses("reference"),
       {
         label: saved.of(ref) ? "Remove From Saved" : "Save",
         icon: <Icon of={saved.of(ref) ? BookmarkX : Bookmark} />,
@@ -112,14 +86,33 @@ export function tileMenu(
         onSelect: () => openLists([ref]),
       },
     ]),
-    ...(prompt
-      ? group([
-          {
-            label: "Copy Prompt",
-            icon: <Icon of={TextQuote} />,
-            onSelect: () => void copy(prompt),
-          },
-        ])
-      : []),
+    ...group([
+      ...uses("animate", "recreate"),
+      ...(prompt
+        ? [
+            {
+              label: "Use Prompt",
+              icon: <Icon of={WandSparkles} />,
+              onSelect: () => handoff.usePrompt(item!),
+            },
+          ]
+        : []),
+    ]),
+    ...group([
+      ...(prompt
+        ? [
+            {
+              label: "Copy Prompt",
+              icon: <Icon of={TextQuote} />,
+              onSelect: () => void copy(prompt),
+            },
+          ]
+        : []),
+      {
+        label: "Open on Civitai",
+        icon: <Icon of={ExternalLink} />,
+        onSelect: () => open(url, "_blank", "noreferrer"),
+      },
+    ]),
   ];
 }

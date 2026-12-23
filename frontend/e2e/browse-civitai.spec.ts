@@ -201,10 +201,7 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await page
-    .getByRole("toolbar")
-    .getByRole("button", { name: "Reference in Composer", exact: true })
-    .click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
 });
@@ -523,6 +520,7 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await sort.click();
   await row("Most Collected · This Week").click();
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
+  await expect(sort).toHaveText("Most Collected");
   // Models keep their own.
   await browser(page).getByText("Models", { exact: true }).click();
   await sort.click();

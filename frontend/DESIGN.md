@@ -26,13 +26,15 @@ What the owner asks for again and again, one line each with an example. Check ev
 - The chosen option carries a check after its name, everywhere.
 - The same picker everywhere for the same choice: one model picker with the same family headings, one Filters panel.
 - Menus hold no filler icon space, no dividers inside a group, no headings for small groups and no dropdown arrow on `⋯` or icon action buttons.
-- On desktop `Animate`, `Edit`, `Recreate` and `Upscale` show their name and a small dropdown arrow in every action bar (viewer, selection, Dream, Review, Chat's results); `Like`, `Dislike` and `⋯` stay icons, and a phone's bar is icons only.
+- On desktop `Animate`, `Edit`, `Recreate` and `Upscale` show their name and a small dropdown arrow in every action bar (viewer, selection, Dream, Review, Chat's results); `Like`, `Dislike` and `⋯` stay icons, and a phone's bar is icons only. The viewer of Browse's sources names every action beside its icon on desktop (`Import`, `Reference`, `Save`), with no Comments action: comments show in Details.
+- Browse's item menus share one shape: `Select`; `Import`, `Reference` and saving; `Animate`, `Recreate` and `Use Prompt`; where it leads (Reddit's `Go To`); then the rest.
+- Entering Select or choosing the first item never changes a bar's height: a selection bar is as tall as the bar it replaces.
 - A control that switches what is shown (the viewer's strip, its Upscales) names or shows the current choice with a small dropdown arrow, never a highlight alone.
 
 ### Toolbars, Sort & Filters
 
 - One order app-wide: what the page is, search, `Sort`, `Filters`, Zoom, a gap, then `Select`, actions and `New X` last.
-- `Sort`, `Filters` and other obvious controls are icon-only with a tooltip, never text beside the icon (Usage's Sort is the icon).
+- `Sort`, `Filters` and other obvious controls are icon-only with a tooltip, never text beside the icon (Usage's Sort is the icon). The one exception is Browse's sources (Reddit, Civitai), whose Sort shows its current choice beside the icon (`Hot`, `Most Downloaded`).
 - Sort is its own control, never inside Filters or View; a name sort offers `Name A–Z` and `Name Z–A`.
 - `Use Default` always shows in a Filters panel, greyed at the default; no badge on Filters at its default.
 - Every Library section has search and the same controls as its siblings.

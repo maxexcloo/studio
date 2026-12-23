@@ -5,7 +5,7 @@ import type { CivitaiItem } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import { importCivitaiMedia } from "../../queries/browse";
-import { ActionButton } from "../../ui/action-bar";
+import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
@@ -55,12 +55,13 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
       onDone={done}
     >
       <Show when={fresh().length}>
-        <ActionButton label="Import" disabled={busy()} onClick={() => void run()}>
+        <Button variant="ghost" label="Import" disabled={busy()} onClick={() => void run()}>
           {busy() ? <Spinner /> : <Icon of={Download} />}
-        </ActionButton>
+        </Button>
       </Show>
       <Show when={!inSaved()}>
-        <ActionButton
+        <Button
+          variant="ghost"
           label="Save"
           onClick={() => {
             void props.saved.list(refs(), {}).catch(() => {});
@@ -68,9 +69,10 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
           }}
         >
           <Icon of={Bookmark} />
-        </ActionButton>
+        </Button>
       </Show>
-      <ActionButton
+      <Button
+        variant="ghost"
         label="Save to List"
         onClick={() => {
           openLists(refs());
@@ -78,7 +80,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
         }}
       >
         <Icon of={ListPlus} />
-      </ActionButton>
+      </Button>
       <Show when={inSaved()}>
         <Show when={list() && others().length}>
           <Menu
@@ -92,14 +94,15 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
               },
             }))}
             trigger={(p) => (
-              <ActionButton {...p} label="Move">
+              <Button variant="ghost" {...p} label="Move">
                 <Icon of={FolderInput} />
-              </ActionButton>
+              </Button>
             )}
           />
         </Show>
         {/* Inside a list, Remove takes them out of that list alone; they stay in Saved. */}
-        <ActionButton
+        <Button
+          variant="ghost"
           label={list() ? "Remove From List" : "Remove"}
           onClick={() => {
             const from = list()?.id,
@@ -117,7 +120,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
           }}
         >
           <Icon of={BookmarkX} />
-        </ActionButton>
+        </Button>
       </Show>
     </SelectingBar>
   );

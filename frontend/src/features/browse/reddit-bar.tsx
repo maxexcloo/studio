@@ -85,6 +85,7 @@ export function SortControls(props: Sorting) {
         Object.entries(PERIODS).map(([p, name]) => ({
           value: `${s}:${p}`,
           label: `${names[s]} · ${name}`,
+          name: names[s],
         })),
       ),
     ];
@@ -98,7 +99,13 @@ export function SortControls(props: Sorting) {
     <Show
       when={spot().place === SAVED}
       fallback={
-        <SortMenu groups={groups()} value={value()} onChange={pick} fallback={USUAL[kind()]} />
+        <SortMenu
+          groups={groups()}
+          value={value()}
+          onChange={pick}
+          fallback={USUAL[kind()]}
+          named
+        />
       }
     >
       <SortMenu
@@ -106,6 +113,7 @@ export function SortControls(props: Sorting) {
         value={props.savedSort}
         onChange={props.onSavedSort}
         fallback="saved"
+        named
       />
     </Show>
   );

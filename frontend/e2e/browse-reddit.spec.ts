@@ -149,8 +149,10 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
 test("One sort menu picks a sort and its time range at once @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   const sort = browser(page).getByRole("button", { name: /^Sort/ });
+  await expect(sort).toHaveText("Hot");
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
+  await expect(sort).toHaveText("Top");
   await sort.click();
   await expect(
     page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }),
@@ -253,23 +255,24 @@ test("Selected posts import together", async ({ page }) => {
   await expect(page.getByText("Imported 2 posts to Images")).toBeVisible();
 });
 
-test("The viewer keeps one row of Reddit's own actions, and Comments opens them @shared", async ({
+test("The viewer keeps one row of Reddit's own actions, named on desktop @shared", async ({
   page,
+  isMobile,
 }) => {
   await openPost(page, "A heron at dawn");
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
-  await expect(bar.getByRole("button")).toHaveCount(5);
+  await expect(bar.getByRole("button")).toHaveCount(4);
   // Another test may have imported or saved this post already.
-  const names = [/^(Import|Show in Gallery)$/, "Reference in Composer", /^Saved?$/, "Comments"];
-  for (const name of [...names, "Open on Reddit"])
+  const names = [/^(Import|Show in Gallery)$/, "Reference", /^Saved?$/, "Open on Reddit"];
+  for (const name of names)
     await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
+  // Desktop shows each action's name beside its icon; a phone's bar is icons only.
+  await expect(bar.getByText("Reference", { exact: true })).toHaveCount(isMobile ? 0 : 1);
   // One row: every action sits on the same line.
   const tops = await bar
     .getByRole("button")
     .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
-  await action(page, "Comments").click();
-  await expect(page.getByText("What a patient bird.")).toBeInViewport();
 });
 
 test("A post's comments open from the list @shared", async ({ page }) => {
@@ -344,14 +347,21 @@ test("Reddit opens as a feed under a header of two lines, searches and subreddit
   await expectCompact(page);
 });
 
-test("Selecting swaps the bar of controls for the selection's", async ({ page }) => {
+test("Selecting swaps the bar of controls for the selection's, as tall", async ({ page }) => {
   await openSource(page, "Reddit");
+  const height = async () =>
+    (await browser(page).locator("[data-browse-bar] [role=toolbar]").boundingBox())!.height;
+  // A phone's controls float where the selection bar takes their place.
+  const controls = isPhone(page) ? await height() : undefined;
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await expect(browser(page).locator("[data-browse-bar]")).toHaveCount(1);
   const bar = browser(page).getByRole("toolbar", { name: "Selection", exact: true });
+  const empty = await height();
+  expect(empty).toBe(controls ?? empty);
   await post(page, "A heron at dawn").click();
   await expect(post(page, "A heron at dawn")).toHaveAttribute("aria-pressed", "true");
   await expect(bar.getByText("1 Selected")).toBeVisible();
+  expect(await height()).toBe(empty);
   await bar.getByRole("button", { name: "Exit Selection", exact: true }).click();
   await expect(bar).toHaveCount(0);
 });

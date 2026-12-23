@@ -310,6 +310,7 @@ export function ListingSort() {
             : Object.entries(PERIODS).map(([p, name]) => ({
                 value: `${s}:${p}`,
                 label: `${s} · ${name}`,
+                name: s,
               })),
         );
   return (
@@ -318,6 +319,7 @@ export function ListingSort() {
       value={named({ sort: sort(), period: period() })}
       onChange={(chosen) => setSort(...(chosen.split(":") as [string, string?]))}
       fallback={named(USUAL[kind()])}
+      named
     />
   );
 }
