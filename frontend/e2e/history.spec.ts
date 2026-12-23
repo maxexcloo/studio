@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
 import {
+  action,
   closeViewer,
   pick,
   searchFor,
@@ -10,6 +11,7 @@ import {
   viewButton,
   viewerAction,
   viewerReady,
+  viewNew,
 } from "./helpers";
 import { browser, openSource } from "./helpers-browse";
 
@@ -213,6 +215,38 @@ test("A reload inside Civitai keeps its one entry, and Forward onto a closed dia
   await expect(page).toHaveURL(/\/videos$/);
 });
 
+test("Library keeps its search across a round trip to the composer @shared", async ({ page }) => {
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Library", exact: true }).click();
+  const library = page.getByRole("dialog", { name: "Library", exact: true });
+  await library.getByRole("link", { name: "Models", exact: true }).click();
+  const search = library.getByRole("textbox", { name: "Search Models", exact: true });
+  await search.fill("Fixture Image");
+  await library.getByRole("button", { name: "More for Fixture Image", exact: true }).click();
+  await pick(page, "Use in Composer");
+  await expect(page).toHaveURL(/\/create$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/library\/models$/);
+  await expect(search).toHaveValue("Fixture Image");
+});
+
+test("A phone's Back steps up from a submenu, leaving its menu open", async ({ page, request }) => {
+  test.skip(!isPhone(page), "Phones drill into submenus");
+  await viewNew(page, request, "A drilled-in buoy");
+  await action(page, "More").click();
+  const row = page.getByRole("menuitem", { name: "Add to Collection", exact: true });
+  await row.click();
+  const up = page.getByRole("menu").getByRole("button", { name: "Back", exact: true });
+  await expect(up).toBeVisible();
+  await page.goBack();
+  await expect(up).toBeHidden();
+  await expect(row).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await viewerReady(page);
+});
+
 test.describe("In iOS Safari", () => {
   test.use({
     userAgent:
@@ -272,6 +306,30 @@ test.describe("In iOS Safari", () => {
     await closeViewer(page);
     await expect(page).toHaveURL(/\/images$/);
     expect(await page.evaluate(() => history.length)).toBe(length);
+  });
+
+  test("A gallery narrowed from the viewer has a Back to it", async ({
+    page,
+    request,
+    browserName,
+  }) => {
+    test.skip(!isPhone(page) || browserName !== "webkit", "iOS Safari");
+    const prompt = unique("A run past the groyne");
+    const [id] = (await generate(request, { prompt, count: 2 })).results;
+    await open(page, `/images/${id}`);
+    await viewerReady(page);
+    await action(page, "Details").click();
+    await page.getByRole("link", { name: "Show Run", exact: true }).click();
+    const chip = page.getByRole("button", { name: /^Remove Run: / });
+    await expect(chip).toBeVisible();
+    await page
+      .getByRole("region", { name: "Images", exact: true })
+      .getByRole("button", { name: "Back", exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+    await viewerReady(page);
+    await closeViewer(page);
+    await expect(chip).toBeHidden();
   });
 
   test("A chat opened from the list goes back to the list", async ({

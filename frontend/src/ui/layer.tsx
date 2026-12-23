@@ -4,7 +4,9 @@ import { type IconNode, X } from "lucide";
 import { createEffect, Loading, onSettled } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../lib/document-scroll";
+import { recall, remember } from "../lib/entry";
 import { follow } from "../lib/link";
+import { onScrollFrame } from "../lib/scroll-frame";
 import { scrollsOnStatusTap } from "../lib/status-tap";
 import { tapToTop } from "../lib/taps";
 import { desktop } from "../lib/viewport";
@@ -63,6 +65,35 @@ export function Layer(props: LayerProps) {
     (key) => (key ? scrollWithWindow("layer", key) : undefined),
   );
   const scroller = () => (desktop() ? props.scroller?.() : documentScroller());
+  // Each place's scroll rides the history entry (`lib/entry.ts`), so one left for another page is
+  // found where it was: restored as its scroller and content arrive, until a touch or the wheel
+  // takes over.
+  createEffect(
+    () => props.place?.() ?? "",
+    (place) => {
+      const key = `scroll:${props.label}:${place}`;
+      const target = recall<number>(key) ?? 0;
+      let frame = 0,
+        tries = 90,
+        stop = () => {};
+      const settle = () => {
+        const el = scroller();
+        if (el && target) el.scrollTo({ top: target });
+        const there = el && Math.abs(el.scrollTop - target) <= 1;
+        if (!there && --tries > 0) return void (frame = requestAnimationFrame(settle));
+        tries = 0;
+        if (el) stop = onScrollFrame(el, (top) => remember(key, top));
+      };
+      const taken = () => (tries = Math.min(tries, 1));
+      frame = requestAnimationFrame(settle);
+      for (const type of ["touchstart", "wheel"]) addEventListener(type, taken, { passive: true });
+      return () => {
+        cancelAnimationFrame(frame);
+        stop();
+        for (const type of ["touchstart", "wheel"]) removeEventListener(type, taken);
+      };
+    },
+  );
   onSettled(() => scrollsOnStatusTap(scroller));
   return (
     <Dialog open preventScroll={desktop()} onOpenChange={(open) => !open && close()}>

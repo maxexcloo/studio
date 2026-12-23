@@ -247,15 +247,19 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
       reopen ??= [...showing];
       history.replaceState({ ...history.state, reopen: reopen.length ? reopen : undefined }, "");
     }
-    const { layer: at, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
+    const { bag, layer: at, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
     write({
       ...to,
       replace,
       scroll: false,
       state: {
         ...(ios && {
-          trail: to.replace ? trail : [...trail, { at: here, reopen: [...showing] }].slice(-20),
+          trail: to.replace
+            ? trail
+            : [...trail, { at: here, bag, reopen: [...showing] }].slice(-20),
         }),
+        // What the entry keeps (`lib/entry.ts`) stays with it.
+        ...(to.replace && { bag }),
         ...(to.state as object),
         pushed: !ios && (!to.replace || !!pushed),
         ...(replace && { reopen: kept, stray }),
@@ -284,10 +288,11 @@ export const returnsWith = (go: typeof goBack) => (goBack = go);
 export function leave(home: () => void, mark = "pushed") {
   afterPops(() => {
     if (stepping) return;
-    const trail: { at: string; reopen: string[] }[] = (ios && history.state?.trail) || [];
+    const trail: { at: string; bag?: string; reopen: string[] }[] =
+      (ios && history.state?.trail) || [];
     const last = mark === "pushed" && trail.at(-1);
     if (last) {
-      goBack(last.at, { trail: trail.slice(0, -1) });
+      goBack(last.at, { trail: trail.slice(0, -1), bag: last.bag });
       return void setTimeout(() => last.reopen.forEach((key) => reopens.get(key)?.()));
     }
     if (ios || !history.state?.[mark]) return home();

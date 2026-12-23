@@ -137,10 +137,27 @@ export type Transient = {
   jump?: { day: string; until: number; label: string };
 };
 const transients = perKind(() => createSignal<Transient>({}));
+/** The choices each gallery had before a narrowing from elsewhere cleared them. */
+const before: Partial<Record<Kind, Choices>> = {};
+const arrivals = perKind(() => createSignal(false));
+/** Whether an iPhone's gallery was narrowed from elsewhere: its chips lead with Back, as iOS has no other. */
+export const arrived = (kind: Kind) => arrivals[kind][0]() && narrowedWithEntry(kind);
+/** Drops a narrowing made from elsewhere, putting back the choices it cleared. */
+export function unnarrow(kind: Kind) {
+  const was = before[kind];
+  setTransient(kind, {});
+  if (was) stores[kind][1](was);
+}
 export const transient = (kind: Kind) => transients[kind][0]();
 /** Sets the narrowing; a key set to undefined, as a removed chip leaves, drops out so none counts as narrowing. */
-export const setTransient = (kind: Kind, t: Transient) =>
-  transients[kind][1](Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient);
+export const setTransient = (kind: Kind, t: Transient) => {
+  const kept = Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient;
+  if (!Object.keys(kept).length) {
+    delete before[kind];
+    arrivals[kind][1](false);
+  }
+  transients[kind][1](kept);
+};
 /** Whether a narrowing holds a place in history (`memory.ts`). */
 export const narrowedWithEntry = (kind: Kind) => {
   const t = transient(kind);
@@ -152,7 +169,9 @@ export const floors: Partial<Record<Kind, number>> = {};
 export const riding = new Set<Kind>();
 /** The narrowing about to be set shares the entry of a navigation `steps` entries on. */
 const ride = (kind: Kind, steps: 0 | 1) => {
-  if (ios || narrowedWithEntry(kind)) return;
+  if (narrowedWithEntry(kind)) return;
+  before[kind] = { ...stores[kind][0] };
+  if (ios) return void arrivals[kind][1](true);
   riding.add(kind);
   floors[kind] = (history.state?._depth ?? 0) + steps;
 };

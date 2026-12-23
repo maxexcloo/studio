@@ -2,6 +2,7 @@ import { Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
+import { kept } from "../../lib/entry";
 import { bytes, dayLabel } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
@@ -54,7 +55,7 @@ const [sorting, setSorting] = persisted("library-files-sort", {
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
-  const [q, setQ] = createSignal("");
+  const [q, setQ] = kept("files:q", "");
   const [filters, setFilters] = createSignal<FileFilters>(NO_FILTERS);
   const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();

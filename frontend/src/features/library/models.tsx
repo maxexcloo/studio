@@ -16,6 +16,7 @@ import {
 } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { modelLine, recordLine } from "../../lib/record-line";
@@ -66,9 +67,9 @@ const [sorting, setSorting] = persisted("library-models-sort", {
 /** Models: Radiance's models with their state; administrators load, park and pin them. */
 export function Models() {
   const navigate = useNavigate();
-  const [q, setQ] = createSignal("");
+  const [q, setQ] = kept("models:q", "");
   const [card, setCard] = createSignal<Card>();
-  const [filters, setFilters] = createSignal<Filters>({});
+  const [filters, setFilters] = kept<Filters>("models:filters", {});
   const browse = useBrowseItems();
   const { cards, options, named, nameOf, savedOf, uncensoredOf, keyOf, guideOf, usedOf, guides } =
     useModelList(q, filters, sorting);
