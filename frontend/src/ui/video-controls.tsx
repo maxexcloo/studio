@@ -57,6 +57,8 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
   const [playing, setPlaying] = createSignal(false, { ownedWrite: true });
   const [time, setTime] = createSignal(0, { ownedWrite: true });
   const [length, setLength] = createSignal(0, { ownedWrite: true });
+  /** How far it has loaded past where it plays, in seconds. */
+  const [loaded, setLoaded] = createSignal(0, { ownedWrite: true });
   createEffect(video, (v) => {
     if (!v) return;
     // `timeupdate` comes a few times a second, so while it plays the time is read each frame.
@@ -69,9 +71,22 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
       setPlaying(!v.paused);
       setTime(v.currentTime);
       setLength(v.duration || 0);
+      const b = v.buffered;
+      let end = 0;
+      for (let i = 0; i < b.length; i++)
+        if (b.start(i) <= v.currentTime && v.currentTime <= b.end(i)) end = b.end(i);
+      setLoaded(end);
       if (!v.paused && !frame) frame = requestAnimationFrame(tick);
     };
-    const events = ["play", "pause", "seeking", "seeked", "timeupdate", "loadedmetadata"];
+    const events = [
+      "play",
+      "pause",
+      "seeking",
+      "seeked",
+      "timeupdate",
+      "loadedmetadata",
+      "progress",
+    ];
     events.forEach((e) => v.addEventListener(e, sync));
     sync();
     const unwatch = playWhileSeen(v);
@@ -85,6 +100,7 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
     playing,
     time,
     length,
+    loaded,
     toggle: () => {
       const v = video();
       if (v?.paused) play(v);
@@ -100,7 +116,8 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
 }
 
 /**
- * A video's controls over its media, in every screen: a progress bar along the foot to seek by, and
+ * A video's controls over its media, in every screen: one progress bar flush along the foot to seek
+ * by (thin at rest; what has played in the brand colour over what has loaded), and
  * Mute and Play as round buttons placed by `class`. Its parent is the media's box. A press on the
  * bar jumps there and a drag scrubs: the video waits, showing the nearest frame it can find fast,
  * with the time over the thumb, and lands exactly on release.
@@ -114,7 +131,7 @@ export function VideoControls(props: {
   /** Where the buttons sit, and when they show. */
   class?: string | (string | undefined)[];
 }) {
-  const { playing, time, length, toggle, seek } = usePlayback(() => props.video);
+  const { playing, time, length, loaded, toggle, seek } = usePlayback(() => props.video);
   /** Where a drag is, in seconds, while it lasts. */
   const [drag, setDrag] = createSignal<number>();
   const at = () => drag() ?? time();
@@ -192,26 +209,33 @@ export function VideoControls(props: {
           e.stopPropagation();
           seek(time() + (e.key === "ArrowLeft" ? -1 : 1));
         }}
-        class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 flex h-6 cursor-pointer touch-none items-end select-none focus-visible:status-focused pointer-coarse:h-11"
+        class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-6 cursor-pointer touch-none select-none focus-visible:status-focused pointer-coarse:h-11"
       >
-        <span class="relative h-1 w-full bg-on-media/30 shadow-[0_0_3px_var(--color-shade)]">
+        {/* A soft shade under the bar, so it reads on a light frame too. */}
+        <span class="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-t from-shade/40 to-transparent" />
+        {/* Thin at rest, flush with the video's foot; it doubles under the pointer or a drag. */}
+        <span class="absolute inset-x-0 bottom-0 h-[3px] origin-bottom overflow-hidden bg-on-media/25 transition-transform duration-(--duration-fast) group-hover/seek:scale-y-200 group-focus-visible/seek:scale-y-200 group-data-scrubbing/seek:scale-y-200 motion-reduce:transition-none">
           <span
-            class="absolute inset-0 origin-left bg-on-media will-change-transform"
+            class="absolute inset-0 origin-left bg-on-media/35"
+            style={{ transform: `scaleX(${length() ? Math.min(loaded() / length(), 1) : 0})` }}
+          />
+          <span
+            class="absolute inset-0 origin-left bg-star will-change-transform"
             style={{ transform: `scaleX(${part()})` }}
           />
-          <span
-            class="absolute top-1/2 -mt-1.5 -ml-1.5 size-3 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-data-scrubbing/seek:scale-150 motion-reduce:transition-none"
-            style={{ left: `clamp(0.375rem, ${part() * 100}%, calc(100% - 0.375rem))` }}
-          />
-          <Show when={drag() !== undefined}>
-            <span
-              class="absolute bottom-5 -translate-x-1/2 rounded-full bg-scrim px-2 py-0.5 text-xs font-medium whitespace-nowrap text-on-media tabular-nums"
-              style={{ left: `clamp(2.5rem, ${part() * 100}%, calc(100% - 2.5rem))` }}
-            >
-              {clock(at())} / {clock(length())}
-            </span>
-          </Show>
         </span>
+        <span
+          class="absolute -bottom-[3px] -ml-1.5 size-3 scale-0 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-hover/seek:scale-100 group-focus-visible/seek:scale-100 group-data-scrubbing/seek:scale-125 motion-reduce:transition-none"
+          style={{ left: `clamp(0.375rem, ${part() * 100}%, calc(100% - 0.375rem))` }}
+        />
+        <Show when={drag() !== undefined}>
+          <span
+            class="absolute bottom-4 -translate-x-1/2 rounded-full bg-scrim px-2 py-0.5 text-xs font-medium whitespace-nowrap text-on-media tabular-nums"
+            style={{ left: `clamp(2.5rem, ${part() * 100}%, calc(100% - 2.5rem))` }}
+          >
+            {clock(at())} / {clock(length())}
+          </span>
+        </Show>
       </div>
       <div
         data-no-swipe
