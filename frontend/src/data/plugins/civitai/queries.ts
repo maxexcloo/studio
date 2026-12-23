@@ -61,6 +61,7 @@ export const civitaiKeys = {
     hashes,
   ],
   saved: (kind: "media" | "models", ids: number[]) => ["plugin", "civitai", "saved", kind, ids],
+  sync: ["plugin", "civitai", "sync"],
 } as const;
 
 const fresh = 5 * 60_000;
@@ -178,5 +179,11 @@ export const civitaiQueries = {
         }),
       queryKey: [...civitaiKeys.saved("models", ids), only],
       staleTime: fresh,
+    }),
+  /** The Civitai account the account's lists sync with. */
+  sync: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/civitai/sync"),
+      queryKey: civitaiKeys.sync,
     }),
 };

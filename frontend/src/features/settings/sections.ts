@@ -1,6 +1,7 @@
 import type { IconNode } from "lucide";
 import {
   Bell,
+  Bookmark,
   Box,
   ChartColumn,
   ChartLine,
@@ -61,6 +62,14 @@ export const SECTIONS: Section[] = [
     group: "You",
     icon: Palette,
     view: lazy(() => import("./sections/appearance")),
+  },
+  {
+    id: "civitai",
+    title: "Civitai",
+    group: "You",
+    icon: Bookmark,
+    plugins: ["civitai"],
+    view: lazy(() => import("./sections/civitai")),
   },
   {
     id: "mcp",

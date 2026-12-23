@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,6 +32,8 @@ type service struct {
 	client   *remote.Client
 	cache    *answers
 	checking atomic.Bool
+	// syncing holds the accounts whose lists are syncing with Civitai now.
+	syncing sync.Map
 	// mediaBases is the base models the media listing takes, once it has refused one.
 	mediaBases atomic.Pointer[[]string]
 	// download fetches media originals, from public addresses only.
@@ -157,14 +160,14 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	s := &service{Services: deps, client: client, cache: &answers{entries: map[string]answer{}}, download: remote.PublicMediaClient()}
-	var tasks []func(context.Context)
+	tasks := []func(context.Context){s.syncHourly}
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
 	}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"bookmark.changed", "pages.changed", "updates.checked"},
+		Events:     []string{"bookmark.changed", "pages.changed", "sync.changed", "updates.checked"},
 		Tasks:      tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
@@ -181,6 +184,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "POST", Path: "/lists", Handler: s.saveList},
 			{Method: "PUT", Path: "/lists/{id}", Handler: s.saveList},
 			{Method: "DELETE", Path: "/lists/{id}", Handler: s.deleteList},
+			{Method: "GET", Path: "/sync", Handler: s.sync}, {Method: "PUT", Path: "/sync", Handler: s.connect},
+			{Method: "POST", Path: "/sync", Handler: s.syncNow}, {Method: "DELETE", Path: "/sync", Handler: s.disconnect},
 			{Method: "GET", Path: "/pages", Handler: s.listPages},
 			{Method: "PUT", Path: "/pages/{id}", Handler: s.savePage},
 			{Method: "DELETE", Path: "/pages/{id}", Handler: s.deletePage},

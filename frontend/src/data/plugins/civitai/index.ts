@@ -17,6 +17,7 @@ export default {
   events: {
     "civitai.bookmark.changed": refresh(["plugin", "civitai", "bookmarks"]),
     "civitai.pages.changed": refresh(["plugin", "civitai", "pages"]),
+    "civitai.sync.changed": refresh(["plugin", "civitai", "sync"]),
     // A finished update check marks outdated LoRAs in Library.
     "library.adapter.changed": installed,
     "library.item.deleted": installed,

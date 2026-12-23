@@ -23,4 +23,5 @@ Studio is built for one person or a small group who trust their administrators, 
 **Links & Tokens**
 
 - An MCP token acts as its account. Studio checks it against a hash and keeps a copy encrypted with the MCP signing key, which only its own account can see again; rotating or revoking a token stops the old one at once.
+- A Civitai API key a person sets in Settings › Civitai acts as their Civitai account. Studio keeps it encrypted with a key file in its data directory, uses it only to sync that person's lists and never shows it again; Disconnect removes it.
 - The links MCP returns and the public links of the Shares plugin open without sign-in for whoever holds them. An MCP link lasts as long as its token and item; a shared link until it is revoked.
