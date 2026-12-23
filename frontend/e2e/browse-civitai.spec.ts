@@ -300,11 +300,16 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await searches.click();
   await expect(saved(name)).toHaveAttribute("aria-checked", "true");
   await row("Delete Search").click();
+  const deleted = page.waitForResponse((r) => r.request().method() === "DELETE" && r.ok());
   await page
     .getByRole("dialog", { name: "Delete Search", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await searches.click();
+  await deleted;
+  // Gone from the menu, or with nothing left saved the menu itself gives way to Save Search….
+  const lone = browser(page).getByRole("button", { name: "Save Search…", exact: true });
+  await expect(searches.or(lone)).toBeVisible();
+  if (await searches.isVisible()) await searches.click();
   await expect(saved(name)).toHaveCount(0);
 });
 
