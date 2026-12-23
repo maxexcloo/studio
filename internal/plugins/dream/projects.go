@@ -182,7 +182,8 @@ const projectCounts = `,(SELECT count(*) FROM dream_cards c WHERE c.account_id=p
 		'review',avg(m.ai_score))
 	 FROM dream_cards c JOIN dream_members m ON m.card_id=c.id WHERE c.account_id=p.account_id AND c.project_id=p.id),
 	(SELECT json_group_array(media_id) FROM (SELECT m.media_id FROM dream_cards c JOIN dream_members m ON m.card_id=c.id
-		WHERE c.account_id=p.account_id AND c.project_id=p.id AND c.status!='withdrawn' ORDER BY c.id DESC,m.media_id LIMIT 8)),
+		JOIN media x ON x.id=m.media_id AND x.deleted_at IS NULL
+		WHERE c.account_id=p.account_id AND c.project_id=p.id AND c.status!='withdrawn' AND m.choice!='pass' ORDER BY c.id DESC,m.media_id LIMIT 8)),
 	(SELECT count(*) FROM dream_cards c WHERE c.account_id=p.account_id AND c.project_id=p.id AND c.status='ready'
 		AND c.created_at>coalesce((SELECT since FROM dream_visits WHERE account_id=p.account_id),0))`
 
