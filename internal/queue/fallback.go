@@ -29,7 +29,8 @@ type FallbackProvider interface {
 // fallback prepares the local job a cloud job's provider offers in its place.
 func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, reason string) (store.Job, bool) {
 	provider, ok := q.providers[job.Route()].(FallbackProvider)
-	if !ok {
+	// A comparison's side keeps its model, as another's results would answer a different question.
+	if !ok || job.Origin == "compare" {
 		return job, false
 	}
 	local, ok := provider.Fallback(ctx, a, job, reason)
