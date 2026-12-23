@@ -1,11 +1,12 @@
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/query-core";
 import { expect, test, vi } from "vitest";
 
+import { StudioError } from "../../api/client.ts";
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { ids, job, media, pages, queueState } from "../fixtures.ts";
 import { applyEvent } from "./events.ts";
 import { type Pages, refreshSoon } from "./lists.ts";
-import { keys, type MediaFilter } from "./queries.ts";
+import { keys, type MediaFilter, queries } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
 
 test("a gallery purge removes each item", () => {
@@ -125,4 +126,12 @@ test("a shown list refreshes beside its query, so changes meanwhile show at once
   await new Promise((later) => setTimeout(later));
   expect(ids(client, keys.media(filter))).toEqual([[8, 7, 5]]);
   unsubscribe();
+});
+
+test("the models are read again for as long as Radiance isn't answering, another failure twice", () => {
+  const retry = queries.models().retry as (failures: number, error: Error) => boolean;
+  const failed = (status: number) => new StudioError("GET /api/models", status, "");
+  expect([424, 502, 503, 504].map((status) => retry(50, failed(status)))).not.toContain(false);
+  expect([1, 2].map((failures) => retry(failures, failed(500)))).toEqual([true, false]);
+  expect(retry(0, failed(403))).toBe(false);
 });

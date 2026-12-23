@@ -2,6 +2,7 @@ import { Dynamic } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
 import { keyboard } from "../../lib/viewport";
+import { unanswered, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
@@ -94,7 +95,7 @@ export function ComposerDrawer(props: {
             class={`border-0! bg-transparent! px-0! text-base! shadow-none! focus:ring-0! ${typing() ? "flex-1" : "max-h-[40dvh]"}`}
           />
         </div>
-        <Loading fallback={<LoadingState compact label="Loading Models" class="min-h-44" />}>
+        <Loading fallback={<ModelsLoading class="min-h-44" />}>
           <Guard what="the composer">
             <Dynamic
               component={props.panel}
@@ -132,5 +133,17 @@ export function ComposerDrawer(props: {
         </Show>
       </form>
     </Sheet>
+  );
+}
+
+/** What stands for the composer's controls until the models load, saying so while Radiance isn't answering; the read is tried again by itself. */
+export function ModelsLoading(props: { class?: string }) {
+  const models = useModels();
+  return (
+    <LoadingState
+      compact
+      label={unanswered(models) ? "Radiance isn't answering." : "Loading Models"}
+      class={props.class}
+    />
   );
 }

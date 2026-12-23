@@ -1,6 +1,6 @@
 // Query keys and options for the core routes. Events keep these fresh, so none goes stale on a
 // timer; each root key is owned by one event handler in cache/events.ts.
-import { api } from "../../api/client.ts";
+import { api, restarting, StudioError } from "../../api/client.ts";
 import type { StoreJob, StudioRoutes } from "../../api/types.gen.ts";
 import { infiniteQueryOptions, queryOptions } from "./options.ts";
 
@@ -172,10 +172,19 @@ export const queries = {
         api.request("GET /api/media", { query: { ...filter, cursor: pageParam } }),
       queryKey: keys.media(filter),
     }),
+  /**
+   * Radiance's models. While Radiance is out of reach or starting (a 424 or a restart's answer) the
+   * read is tried again for as long as it takes, waiting longer each time, so a list already held
+   * stays and one not yet read arrives by itself.
+   */
   models: () =>
     queryOptions({
       queryFn: () => api.request("GET /api/models"),
       queryKey: keys.models,
+      retry: (failures, error) =>
+        error instanceof StudioError &&
+        (error.status === 424 ||
+          (error.status >= 500 && (failures < 2 || restarting.has(error.status)))),
     }),
   /** How long each media model usually takes here; it changes slowly, so it is kept for 10 minutes. */
   modelTimes: () =>

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/solid-query";
 
 import { settingsQueries } from "../../data/core";
-import { useModels } from "../../queries/models";
+import { unanswered, useModels } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
@@ -13,11 +13,11 @@ export function NothingYet(props: { label: string }) {
   // Only an administrator may read the address Radiance is configured at.
   const address = useQuery(() => ({
     ...settingsQueries.configuration(),
-    enabled: isAdmin(me) && models.isError,
+    enabled: isAdmin(me) && unanswered(models),
     select: (list) => list?.find((s) => s.key === "radiance.url")?.value,
   }));
   const gap = () =>
-    models.isError
+    unanswered(models)
       ? {
           message:
             address.isSuccess && address.data

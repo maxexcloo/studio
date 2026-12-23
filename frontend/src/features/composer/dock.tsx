@@ -23,7 +23,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { swallowClick } from "../../ui/backdrop";
 import { Button } from "../../ui/button";
 import { DropHint } from "../../ui/drop-hint";
-import { LoadingState, Spinner } from "../../ui/empty";
+import { Spinner } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { TextArea } from "../../ui/text-field";
@@ -46,7 +46,7 @@ import {
   updateDraft,
   type Kind,
 } from "./draft";
-import { ComposerDrawer } from "./drawer";
+import { ComposerDrawer, ModelsLoading } from "./drawer";
 import { ModelChip } from "./model-chip";
 import { clipSlots, slots } from "./profile";
 import {
@@ -403,11 +403,7 @@ export function Dock() {
                 fallback={
                   <Show when={expanded()}>
                     {/* As tall as the desktop panel's single row of chips and actions, so it gives way without a jump. */}
-                    <LoadingState
-                      compact
-                      label="Loading Models"
-                      class={desktop() ? "h-10 py-0" : undefined}
-                    />
+                    <ModelsLoading class={desktop() ? "h-10 py-0" : undefined} />
                   </Show>
                 }
               >

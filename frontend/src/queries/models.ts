@@ -16,6 +16,9 @@ export const rereadModels = () =>
   queryClient.refetchQueries({ exact: true, queryKey: keys.models });
 export const useModels = () =>
   useQuery(() => ({ ...queries.models(), select: (models) => models.data ?? [] }));
+/** Whether Radiance has yet to answer a read of its models, one tried again by itself included. */
+export const unanswered = (models: { isError: boolean; failureCount: number }) =>
+  models.isError || models.failureCount > 0;
 export const useModelTimes = () => useQuery(() => queries.modelTimes());
 export const useServices = () =>
   useQuery(() => ({ ...queries.services(), select: (services) => services ?? [] }));
