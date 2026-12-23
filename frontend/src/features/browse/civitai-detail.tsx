@@ -1,13 +1,4 @@
-import {
-  Bookmark,
-  Check,
-  Download,
-  ExternalLink,
-  Images,
-  Library,
-  ListPlus,
-  WandSparkles,
-} from "lucide";
+import { Bookmark, Check, Download, ExternalLink, Images, Library, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
@@ -28,7 +19,7 @@ import { toast } from "../../ui/toast";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
-import { openLists, useSaved } from "./civitai-lists";
+import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
 import { shownUrl } from "./civitai-viewer";
@@ -186,11 +177,6 @@ export function CivitaiModel(props: Props) {
         run: page.save,
       },
       {
-        label: "Save to List",
-        icon: <Icon of={ListPlus} />,
-        run: () => openLists([page.ref()]),
-      },
-      {
         label: "More Images",
         icon: <Icon of={Images} />,
         run: () =>
@@ -221,9 +207,6 @@ export function CivitaiModel(props: Props) {
           tall
           actions={
             <>
-              <Button variant="ghost" label="Save to List" onClick={() => openLists([page.ref()])}>
-                <Icon of={ListPlus} />
-              </Button>
               <Button
                 variant="ghost"
                 label="Open on Civitai"
@@ -416,6 +399,11 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
       <Show when={m().description}>
         <DetailSection title="Description">
           <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
+        </DetailSection>
+      </Show>
+      <Show when={p().saved()}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[p().ref()]} />
         </DetailSection>
       </Show>
     </div>

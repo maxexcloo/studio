@@ -318,6 +318,7 @@ export function ListingSort() {
       value={named({ sort: sort(), period: period() })}
       onChange={(chosen) => setSort(...(chosen.split(":") as [string, string?]))}
       fallback={named(USUAL[kind()])}
+      named
     />
   );
 }

@@ -1,4 +1,5 @@
 import { ArrowDownUp } from "lucide";
+import { Show } from "solid-js";
 
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -15,7 +16,7 @@ export type SortChoice<T extends string> = {
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first and the button shows while another sort is chosen; a sort has
- * no Use Default.
+ * no Use Default. `named` shows the current choice in place of the icon, as Browse's sources do.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -26,9 +27,11 @@ export function SortMenu<T extends string>(props: {
   /** The usual sort, which leaves the button plain. */
   fallback?: T;
   disabled?: boolean;
+  named?: boolean;
 }) {
   const changed = () =>
     props.fallback !== undefined && (props.value !== props.fallback || !!props.descending);
+  const chosen = () => props.groups.flat().find((c) => c.value === props.value);
   const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
   const items = (): MenuItem[] =>
     [...props.groups.filter(usual), ...props.groups.filter((g) => !usual(g))].flatMap((group, g) =>
@@ -62,10 +65,15 @@ export function SortMenu<T extends string>(props: {
         <Button
           {...p}
           variant={changed() ? "secondary" : "ghost"}
-          label="Sort"
+          label={props.named ? undefined : "Sort"}
+          aria-label="Sort"
+          title="Sort"
           disabled={props.disabled}
+          class={props.named ? "min-w-11 shrink px-2!" : undefined}
         >
-          <Icon of={ArrowDownUp} />
+          <Show when={props.named} fallback={<Icon of={ArrowDownUp} />}>
+            <span class="min-w-0 truncate">{chosen()?.label}</span>
+          </Show>
         </Button>
       )}
     />

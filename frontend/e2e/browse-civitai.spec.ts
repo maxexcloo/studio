@@ -136,21 +136,24 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
 
-test("Civitai saves an image to a new list, which Saved narrows to", async ({ page }) => {
+test("Civitai saves an image to a new collection, which Saved narrows to", async ({ page }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   const tile = browser(page).getByRole("link", { name: "Image by painter", exact: true });
   await tile.first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Save to List…", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Save to List", exact: true });
+  // One Save in the menu: Saved, the collections and a new one, a step in.
+  await expect(page.getByRole("menuitem", { name: /^Save/ })).toHaveCount(1);
+  await page.getByRole("menuitem", { name: "Save to Collection", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New Collection…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save to Collection", exact: true });
   const name = unique("Herons");
-  await dialog.getByRole("textbox", { name: "New List", exact: true }).fill(name);
-  await dialog.getByRole("button", { name: "Add List", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "New Collection", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "Add Collection", exact: true }).click();
   await expect(dialog.getByRole("checkbox", { name, exact: true })).toBeChecked();
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await browser(page).getByText("Saved", { exact: true }).click();
-  await browser(page).getByRole("button", { name: "List", exact: true }).click();
+  await browser(page).getByRole("button", { name: "Collection", exact: true }).click();
   await page.getByRole("menu").getByText(name, { exact: true }).click();
   await expect(tile).toHaveCount(1);
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeHidden();
@@ -201,10 +204,7 @@ test("A Civitai image becomes a composer reference once imported", async ({ page
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await page
-    .getByRole("toolbar")
-    .getByRole("button", { name: "Reference in Composer", exact: true })
-    .click();
+  await page.getByRole("toolbar").getByRole("button", { name: "Reference", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   expect(imports).toBe(1);
 });
@@ -523,6 +523,7 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await sort.click();
   await row("Most Collected · This Week").click();
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
+  await expect(sort).toHaveText("Most Collected · This Week");
   // Models keep their own.
   await browser(page).getByText("Models", { exact: true }).click();
   await sort.click();

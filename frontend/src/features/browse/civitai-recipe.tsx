@@ -178,7 +178,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
         </DetailSection>
       </Show>
       <Show when={saved.of(ref())}>
-        <DetailSection title="Lists">
+        <DetailSection title="Collections">
           <ListPicker refs={[ref()]} />
         </DetailSection>
       </Show>

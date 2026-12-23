@@ -10,7 +10,7 @@ import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
-import { ActionButton } from "../../ui/action-bar";
+import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Empty, Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -253,13 +253,14 @@ export default function Reddit() {
           onDone={() => setSelected(undefined)}
         >
           <Show when={chosen().some((p) => p.media?.length)}>
-            <ActionButton
+            <Button
+              variant="ghost"
               label="Import"
               disabled={importing()}
               onClick={() => void importSelected()}
             >
               {importing() ? <Spinner /> : <Icon of={Download} />}
-            </ActionButton>
+            </Button>
           </Show>
           <Menu
             label="Save"
@@ -276,15 +277,15 @@ export default function Reddit() {
               },
             ]}
             trigger={(p) => (
-              <ActionButton {...p} label="Save">
+              <Button variant="ghost" {...p} label="Save">
                 <Icon of={Bookmark} />
-              </ActionButton>
+              </Button>
             )}
           />
           <Show when={onSaved() || chosen().every((p) => reddit.saved().has(p.id))}>
-            <ActionButton label="Remove" onClick={removeSelected}>
+            <Button variant="ghost" label="Remove" onClick={removeSelected}>
               <Icon of={BookmarkX} />
-            </ActionButton>
+            </Button>
           </Show>
         </SelectingBar>
       }

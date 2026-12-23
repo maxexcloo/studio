@@ -7,7 +7,7 @@ import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
-import { ActionButton } from "../../ui/action-bar";
+import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
@@ -89,8 +89,8 @@ const slide = (m: ExternalItem): SlideData =>
 export function ExternalViewer(props: {
   items: ExternalItem[];
   start: number;
-  /** The bar's actions for the item at `index`; `details` shows its Details. */
-  actions: (index: number, details: () => void) => ExternalAction[];
+  /** The bar's actions for the item at `index`. */
+  actions: (index: number) => ExternalAction[];
   details?: (index: number) => JSX.Element;
   /** Called with the index shown as it changes, so the caller can load more at the end. */
   onChange?: (index: number) => void;
@@ -114,9 +114,7 @@ export function ExternalViewer(props: {
   /** The first item's key, which tells a list that grew from another one. */
   let shownKey: string | undefined;
   const item = () => props.items[index()];
-  // An action shows Details; it never puts them away.
-  const openDetails = () => void (untrack(panel) || showDetails());
-  const actions = () => props.actions(index(), openDetails);
+  const actions = () => props.actions(index());
   const itemAt = (i: number) => props.items[i];
   const changed = (i: number) => props.onChange?.(i);
   const closed = () => props.onClose();
@@ -387,15 +385,15 @@ export function ExternalViewer(props: {
             <div role="toolbar" class="flex items-center justify-center gap-0.5 px-1 py-1">
               <For each={actions()} keyed={(a) => a.label}>
                 {(a) => (
-                  <ActionButton
+                  <NamedAction
                     label={a().label}
-                    on={a().on}
+                    icon={a().icon}
+                    iconed
+                    aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
                     class="aria-pressed:bg-on-media/15"
                     disabled={a().busy}
                     onClick={() => a().run()}
-                  >
-                    {a().icon}
-                  </ActionButton>
+                  />
                 )}
               </For>
             </div>

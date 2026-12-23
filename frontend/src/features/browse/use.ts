@@ -14,7 +14,7 @@ export const USES: { use: Use; label: string; icon: IconNode }[] = [
   { use: "import", label: "Import", icon: Download },
   { use: "animate", label: "Animate", icon: Clapperboard },
   { use: "recreate", label: "Recreate", icon: RefreshCw },
-  { use: "reference", label: "Reference in Composer", icon: ImagePlus },
+  { use: "reference", label: "Reference", icon: ImagePlus },
 ];
 
 /**

@@ -1,12 +1,12 @@
 import { useNavigate } from "@solidjs/router";
 import {
+  ArrowRight,
   Bookmark,
   Download,
   ExternalLink,
   Image as ImageIcon,
   Link,
   ListPlus,
-  MessageSquare,
   Rss,
   User,
   WandSparkles,
@@ -18,7 +18,7 @@ import type { MediaAIMetadata, StoreMedia } from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
 import type { RedditBookmark, RedditFeed, RedditPost } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
-import { compact, count } from "../../lib/format";
+import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import {
@@ -40,7 +40,7 @@ import { usePrompt as promptDraft } from "../composer/draft";
 import { narrow, openNarrowed } from "../gallery/state";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
-import { imported, noteImported, open, setReading } from "./reddit-state";
+import { imported, noteImported, open } from "./reddit-state";
 import { memberPath, postPath, redditUrl, type Member } from "./redlib";
 import { USES, useImported, type Use } from "./use";
 
@@ -270,18 +270,42 @@ export function useReddit() {
     const item = imported(p, index);
     const image = media[index]?.kind === "image";
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
-    const uses = media.length
-      ? USES.filter((u) => u.use !== "import" && (image || u.use === "reference"))
-      : [];
+    const uses = (...wanted: Use[]) =>
+      USES.filter(
+        (u) => wanted.includes(u.use) && media.length && (image || u.use === "reference"),
+      ).map((u) => ({
+        label: u.label,
+        icon: icon(u.icon),
+        onSelect: () => void use(p, index, u.use),
+      }));
     return [
-      // Select leads, as in the gallery's menus; each group after it runs A–Z.
-      ...(select ? [select] : []),
+      // Import leads, then Select; then keeping it, making from it, and going elsewhere.
+      ...group(
+        item
+          ? [
+              {
+                label: "Show in Gallery",
+                icon: icon(ImageIcon),
+                onSelect: () => view(item, media[index]?.kind),
+              },
+            ]
+          : media.length
+            ? [
+                {
+                  label: media.length > 1 ? `Import All ${media.length}` : "Import",
+                  icon: icon(Download),
+                  onSelect: () => void importAll(p),
+                },
+              ]
+            : [],
+      ),
+      ...(select ? group([select]) : []),
       ...group([
-        ...uses.map((u) => ({
-          label: u.label,
-          icon: icon(u.icon),
-          onSelect: () => void use(p, index, u.use),
-        })),
+        ...uses("reference"),
+        { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
+      ]),
+      ...group([
+        ...uses("animate", "recreate"),
         ...(p.metadata?.prompt
           ? [
               {
@@ -294,43 +318,34 @@ export function useReddit() {
       ]),
       ...group([
         {
-          label: "Comments",
-          icon: icon(MessageSquare),
-          hint: p.comments ? compact(p.comments) : undefined,
-          onSelect: () => setReading({ post: p, comments: true }),
+          label: "Go To",
+          icon: icon(ArrowRight),
+          items: [
+            ...(p.subreddit
+              ? [
+                  {
+                    label: community ? `r/${p.subreddit}` : "Profile",
+                    icon: icon(Rss),
+                    onSelect: () => open(`/r/${p.subreddit}`),
+                  },
+                ]
+              : []),
+            ...(p.author && p.author !== "[deleted]"
+              ? [
+                  {
+                    label: `u/${p.author}`,
+                    icon: icon(User),
+                    onSelect: () => open(memberPath({ kind: "user", name: p.author })),
+                  },
+                ]
+              : []),
+            {
+              label: "Open on Reddit",
+              icon: icon(ExternalLink),
+              onSelect: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
+            },
+          ],
         },
-        {
-          label: "Open on Reddit",
-          icon: icon(ExternalLink),
-          onSelect: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
-        },
-        ...(p.subreddit
-          ? [
-              {
-                label: community ? `r/${p.subreddit}` : "Profile",
-                icon: icon(Rss),
-                onSelect: () => open(`/r/${p.subreddit}`),
-              },
-            ]
-          : []),
-        ...(item
-          ? [
-              {
-                label: "Show in Gallery",
-                icon: icon(ImageIcon),
-                onSelect: () => view(item, media[index]?.kind),
-              },
-            ]
-          : []),
-        ...(p.author && p.author !== "[deleted]"
-          ? [
-              {
-                label: `u/${p.author}`,
-                icon: icon(User),
-                onSelect: () => open(memberPath({ kind: "user", name: p.author })),
-              },
-            ]
-          : []),
       ]),
       ...group([
         ...(community
@@ -342,18 +357,6 @@ export function useReddit() {
               },
             ]
           : []),
-        ...(media.length && !item
-          ? [
-              {
-                label: media.length > 1 ? `Import All ${media.length}` : "Import",
-                icon: icon(Download),
-                onSelect: () => void importAll(p),
-              },
-            ]
-          : []),
-        { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
-      ]),
-      ...group([
         {
           label: "Copy Link",
           icon: icon(Link),

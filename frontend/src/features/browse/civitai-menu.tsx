@@ -1,10 +1,8 @@
 import {
   Bookmark,
-  BookmarkX,
   Download,
   ExternalLink,
   Image as ImageIcon,
-  ListPlus,
   SquareCheck,
   TextQuote,
   WandSparkles,
@@ -17,10 +15,10 @@ import type { MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import type { Handoff } from "./civitai-actions";
 import { civitaiPage } from "./civitai-link";
-import { openLists, type Ref, type Saved } from "./civitai-lists";
+import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import { mature } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
-import { USES } from "./use";
+import { USES, type Use } from "./use";
 
 /** What a tile shows: a model, or an image or video. */
 export type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });
@@ -39,7 +37,8 @@ export const pageOf = (e: Entry) =>
 
 /**
  * What a tile's menu offers; `install` is there for a LoRA this Studio can install, and `onSelect`
- * for a listing's tile. Select leads, as in the gallery's menus; each group after it runs A–Z.
+ * for a listing's tile. Import or Install leads, then Select; then keeping it, making from it, and
+ * the rest, as Reddit's.
  */
 export function tileMenu(
   e: Entry,
@@ -50,18 +49,40 @@ export function tileMenu(
   const url = pageOf(e);
   const item = "item" in e ? e.item : undefined;
   const prompt = item?.generation?.prompt;
+  const uses = (...wanted: Use[]) =>
+    USES.filter((u) => item && wanted.includes(u.use)).map((u) => ({
+      label: u.label,
+      icon: <Icon of={u.icon} />,
+      onSelect: () => void handoff.use(item!, u.use),
+    }));
   return [
+    ...group([
+      ...(item?.mediaId
+        ? [
+            {
+              label: "Show in Gallery",
+              icon: <Icon of={ImageIcon} />,
+              onSelect: () => handoff.inGallery(item),
+            },
+          ]
+        : uses("import")),
+      ...(on.install
+        ? [{ label: "Install", icon: <Icon of={Download} />, onSelect: on.install }]
+        : []),
+    ]),
     ...(on.onSelect
-      ? [{ label: "Select", icon: <Icon of={SquareCheck} />, onSelect: on.onSelect }]
+      ? group([{ label: "Select", icon: <Icon of={SquareCheck} />, onSelect: on.onSelect }])
       : []),
     ...group([
-      ...(item
-        ? USES.filter((u) => u.use !== "import").map((u) => ({
-            label: u.label,
-            icon: <Icon of={u.icon} />,
-            onSelect: () => void handoff.use(item, u.use),
-          }))
-        : []),
+      ...uses("reference"),
+      {
+        label: "Save to Collection",
+        icon: <Icon of={Bookmark} />,
+        items: collectionItems(saved, [ref]),
+      },
+    ]),
+    ...group([
+      ...uses("animate", "recreate"),
       ...(prompt
         ? [
             {
@@ -73,53 +94,20 @@ export function tileMenu(
         : []),
     ]),
     ...group([
+      ...(prompt
+        ? [
+            {
+              label: "Copy Prompt",
+              icon: <Icon of={TextQuote} />,
+              onSelect: () => void copy(prompt),
+            },
+          ]
+        : []),
       {
         label: "Open on Civitai",
         icon: <Icon of={ExternalLink} />,
         onSelect: () => open(url, "_blank", "noreferrer"),
       },
-      ...(item?.mediaId
-        ? [
-            {
-              label: "Show in Gallery",
-              icon: <Icon of={ImageIcon} />,
-              onSelect: () => handoff.inGallery(item),
-            },
-          ]
-        : []),
     ]),
-    ...group([
-      ...(item && !item.mediaId
-        ? [
-            {
-              label: "Import",
-              icon: <Icon of={Download} />,
-              onSelect: () => void handoff.use(item, "import"),
-            },
-          ]
-        : []),
-      ...(on.install
-        ? [{ label: "Install", icon: <Icon of={Download} />, onSelect: on.install }]
-        : []),
-      {
-        label: saved.of(ref) ? "Remove From Saved" : "Save",
-        icon: <Icon of={saved.of(ref) ? BookmarkX : Bookmark} />,
-        onSelect: () => saved.toggle(ref),
-      },
-      {
-        label: "Save to List…",
-        icon: <Icon of={ListPlus} />,
-        onSelect: () => openLists([ref]),
-      },
-    ]),
-    ...(prompt
-      ? group([
-          {
-            label: "Copy Prompt",
-            icon: <Icon of={TextQuote} />,
-            onSelect: () => void copy(prompt),
-          },
-        ])
-      : []),
   ];
 }

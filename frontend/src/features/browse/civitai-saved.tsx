@@ -134,7 +134,7 @@ function ListMenu(props: { saved: Saved }) {
     id === undefined ? all().length : all().filter((b) => b.lists?.includes(id)).length;
   const name = (list?: { id: number; name: string }) =>
     askText({
-      title: list ? "Rename List" : "New List",
+      title: list ? "Rename Collection" : "New Collection",
       label: "Name",
       action: list ? "Rename" : "Create",
       initial: list?.name,
@@ -153,23 +153,23 @@ function ListMenu(props: { saved: Saved }) {
       onSelect: () => setView({ list: undefined }),
     },
     ...byLabel(props.saved.lists()).map((l, i) => ({
-      section: i ? undefined : "Lists",
+      section: i ? undefined : "Collections",
       label: l.name,
       hint: String(count(l.id)),
       checked: l.id === view.list,
       onSelect: () => setView({ list: l.id }),
     })),
-    { divider: true, label: "New List…", icon: <Icon of={Plus} />, onSelect: () => name() },
+    { divider: true, label: "New Collection…", icon: <Icon of={Plus} />, onSelect: () => name() },
     ...(current()
       ? [
           {
-            label: "Rename List…",
+            label: "Rename Collection…",
             icon: <Icon of={Pencil} />,
             onSelect: () => name(current()),
           },
           {
             divider: true,
-            label: "Delete List",
+            label: "Delete Collection",
             icon: <Icon of={Trash2} />,
             danger: true,
             onSelect: () => setDeleting(true),
@@ -180,7 +180,7 @@ function ListMenu(props: { saved: Saved }) {
   return (
     <>
       <Menu
-        label="List"
+        label="Collection"
         placement="bottom-start"
         items={items()}
         trigger={(p) => (
@@ -188,7 +188,7 @@ function ListMenu(props: { saved: Saved }) {
             {...p}
             variant="ghost"
             menu
-            aria-label="List"
+            aria-label="Collection"
             class="min-w-11 shrink gap-1.5 px-2! md:shrink-0"
           >
             <span class="min-w-0 truncate md:max-w-56">{current()?.name ?? "All Saved"}</span>
@@ -201,7 +201,7 @@ function ListMenu(props: { saved: Saved }) {
       <Confirm
         open={deleting()}
         onOpenChange={setDeleting}
-        title="Delete List"
+        title="Delete Collection"
         action="Delete"
         danger
         onConfirm={() => {
@@ -351,6 +351,7 @@ export const SavedSort = () => (
     value={view.savedSort}
     onChange={(savedSort) => setView({ savedSort })}
     fallback="newest"
+    named
   />
 );
 

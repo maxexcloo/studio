@@ -73,7 +73,7 @@ export function CivitaiViewer(props: {
           ]
         : []),
       {
-        label: "Reference in Composer",
+        label: "Reference",
         icon: <Icon of={ImagePlus} />,
         busy: props.handoff.busy(),
         run: () => props.handoff.use(item, "reference"),
