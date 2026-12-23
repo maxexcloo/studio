@@ -18,7 +18,7 @@ Studio is built for one person or a small group who trust their administrators, 
 - `single-user`: no sign-in. Studio answers only requests from the computer it runs on, and anyone using that computer is its administrator.
 - `local`: usernames and passwords, stored as bcrypt hashes. The first visit sets up the administrator, so set it up before exposing Studio, or make it with `studio create-admin`. Wrong passwords are checked one at a time and each waits a second. Changing a password or username needs the current password, and a changed password ends the account's other sessions.
 - `oidc`: single sign-on only, unless `auth.password-sign-in` lets an administrator made with `studio create-admin` sign in with a password while the provider is out.
-- A session is a random cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) kept only as a hash. Requests that change anything must come from Studio's own origin.
+- A session is a random cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) kept only as a hash. It lasts until the person signs out, there or from Settings › Account › Sessions on another device, or an administrator changes or disables the account. Requests that change anything must come from Studio's own origin.
 
 **Links & Tokens**
 
