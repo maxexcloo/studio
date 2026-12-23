@@ -91,7 +91,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	proposals, reviews, quality := newScheduler(), newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality, picks: deps.Enabled("compare")}
-	deps.Queue.SetQuiet(cfg.idle())
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker}
 	if deps.Switches.DreamProposals {
@@ -102,7 +101,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
 	return plugin.Contribution{
-		Tools:      s.tools(),
+		Tools: s.tools(),
+		Init: func(context.Context) error {
+			deps.Queue.SetQuiet(cfg.idle())
+			return nil
+		},
 		Migrations: migrations, Events: []string{"state", "card", "quota", "project", "proposal"}, Tasks: tasks,
 		Observe: map[string]func(int64, any){"chat.conversation.deleted": s.chatDeleted, "job.done": s.jobFinished, "job.failed": s.jobFinished, "job.cancelled": s.jobFinished,
 			"media.marked": s.observeMark, "media.embedded": func(account int64, _ any) { s.signal(account) }, "settings.work": func(account int64, _ any) { s.signal(account) }},

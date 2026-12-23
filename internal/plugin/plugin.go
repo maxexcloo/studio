@@ -256,12 +256,7 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 			hub.DisconnectAccount(account)
 		}
 	}
-	services.Library = &Library{}
-	services.Cloud = &Cloud{}
-	services.Posts = &Posts{}
-	services.Shares = &Shares{}
-	services.Taste = &Taste{}
-	services.Enabled = func(id string) bool { return configs[id].Enabled }
+	services.share(configs)
 	services.Tools = core(services)
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
 		cfg := configs[id]
@@ -323,11 +318,17 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 	return loaded, nil
 }
 
+// share gives every plugin the same empty slots for what plugins offer each other, which each
+// owner fills in as it loads, and says which plugins are on.
+func (s *Services) share(configs map[string]config.Plugin) {
+	s.Library, s.Cloud, s.Posts, s.Shares, s.Taste = &Library{}, &Cloud{}, &Posts{}, &Shares{}, &Taste{}
+	s.Enabled = func(id string) bool { return configs[id].Enabled }
+}
+
 // Check configures every enabled plugin as Load does, without migrating, starting or serving
 // anything, and returns the Cloud plugin's chat gateway, nil without one.
 func Check(registered map[string]Plugin, configs map[string]config.Plugin, services Services) (*Cloud, error) {
-	services.Library, services.Cloud = &Library{}, &Cloud{}
-	services.Enabled = func(id string) bool { return configs[id].Enabled }
+	services.share(configs)
 	services.Publish = func(int64, string, any) error { return nil }
 	var cloud *Cloud
 	for _, id := range slices.Sorted(maps.Keys(configs)) {
