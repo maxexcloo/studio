@@ -305,7 +305,7 @@ export function useItemJobs(options: Options) {
       const engines = choices.videoEngines(m);
       const engine = engines.find((e) => e.id === (model ?? choices.engine(true))) ?? engines[0];
       const fit = engine && videoFit(m, engine, size);
-      if (!engine || !fit) return void toast.error("Already at the largest size this can upscale");
+      if (!engine || !fit) return void toast.error("Already at the largest size this can upscale.");
       return run({
         kind: "upscale",
         model: engine.id,
@@ -336,6 +336,17 @@ export function useItemJobs(options: Options) {
     writing,
   };
 }
+
+/**
+ * A prompt with a change added: at the end of an H3 prompt's description, ahead of its sound
+ * sections, else at its end.
+ */
+export const withChange = (prompt: string, change: string) => {
+  const at = prompt.indexOf("\noverall_soundscape:");
+  return at < 0
+    ? `${prompt}, ${change}`
+    : `${prompt.slice(0, at).trimEnd()} ${change}${prompt.slice(at)}`;
+};
 
 /**
  * An action that runs an item again on its own model: as it is while that model can run, else a

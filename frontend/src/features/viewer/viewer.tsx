@@ -308,6 +308,21 @@ export default function Viewer() {
     if (f.on === untrack(id) && m.action !== "upscale") place(m);
   });
 
+  // A comparison's sides play in the slide's place, so its own video waits beneath them.
+  createEffect(
+    () => (together() ? video() : undefined),
+    (v) => {
+      if (!v) return;
+      const hold = () => v.pause();
+      hold();
+      v.addEventListener("play", hold);
+      return () => {
+        v.removeEventListener("play", hold);
+        if (untrack(video) === v) void v.play().catch(() => {});
+      };
+    },
+  );
+
   const k = SHORTCUTS.Viewer;
   const skip = (by: number) => {
     const v = video();
@@ -325,7 +340,7 @@ export default function Viewer() {
     {
       ...k.play,
       run: () => {
-        const v = video();
+        const v = together() ? undefined : video();
         if (v?.paused) void v.play().catch(() => {});
         else v?.pause();
       },

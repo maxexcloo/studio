@@ -85,8 +85,19 @@ export function ViewerChrome(props: {
           <AudioPanel item={it()} models={props.models} video={props.video} />
         </div>
       </Show>
+      {/* A comparison's sides take the media's place, in Full Screen too. */}
+      <Show when={props.opened && comparing(it())}>
+        <div
+          data-theme="dark"
+          data-preset={document.documentElement.dataset.preset}
+          class="pointer-events-none fixed inset-y-0 left-0 z-(--layer-screen) text-on-media"
+          style={{ right: props.wide ? `${PANEL}px` : 0 }}
+        >
+          <CompareSides item={it()} onPick={props.onPick} />
+        </div>
+      </Show>
       {/* Media still loading, or that failed, says so over its place, in Full Screen too. */}
-      <Show when={load()}>
+      <Show when={comparing(it()) ? undefined : load()}>
         {(state) => (
           <div
             data-theme="dark"
@@ -133,13 +144,9 @@ export function ViewerChrome(props: {
           { "opacity-0 [&_*]:pointer-events-none!": !props.ui || !shown() },
         ]}
       >
-        <Show when={comparing(it())}>
-          <div class="absolute inset-y-0 left-0" style={{ right: props.wide ? `${PANEL}px` : 0 }}>
-            <CompareSides item={it()} onPick={props.onPick} />
-          </div>
-        </Show>
-        {/* A video's controls sit on its picture, above the strip; a clip plays from its own stage. */}
-        <Show when={it().kind !== "audio" && props.video} keyed>
+        {/* A video's controls sit on its picture, above the strip; a clip plays from its own stage,
+            and a comparison's sides loop without them. */}
+        <Show when={it().kind !== "audio" && !comparing(it()) && props.video} keyed>
           {(v) => (
             <MediaBox
               width={variant(it()).width}
