@@ -288,7 +288,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 		user = append(user, "Compose it as "+l.Framing+".")
 	}
 	if l.Action != "" {
-		user = append(user, "Catch the subject "+l.Action+", or doing something as specific, unless the subject rules that out.")
+		user = append(user, "Catch the subject "+l.Action+", or doing something as specific, unless the subject or what they avoid rules that out; then choose another action as specific.")
 	}
 	if l.Lighting != "" {
 		user = append(user, "Light it with "+l.Lighting+", unless the medium rules that out.")
