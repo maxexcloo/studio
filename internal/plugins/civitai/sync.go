@@ -321,14 +321,16 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 	if err != nil {
 		return false, err
 	}
-	owned, err := civitai.owned(ctx)
+	all, err := civitai.all(ctx)
 	if err != nil {
 		return false, err
 	}
-	// Plain collections of models or of images and videos sync; contests and the rest stay out.
-	plain := map[int64]collection{}
-	for _, item := range owned {
-		if item.Mode == nil && (item.Type == "Model" || item.Type == "Image") {
+	// The account's own plain collections of models or of images and videos sync; contests,
+	// other people's and the rest stay out.
+	plain, present := map[int64]collection{}, map[int64]bool{}
+	for _, item := range all {
+		present[item.ID] = true
+		if item.IsOwner && item.Mode == nil && (item.Type == "Model" || item.Type == "Image") {
 			plain[item.ID] = item
 		}
 	}
@@ -336,7 +338,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 	for _, l := range links {
 		linked[l.collection] = true
 		// A collection deleted on Civitai takes its items out of its list.
-		if _, there := plain[l.collection]; !there {
+		if !present[l.collection] {
 			if err := s.unlink(ctx, account, l); err != nil {
 				return changed, err
 			}
@@ -344,7 +346,7 @@ func (s *service) syncLists(ctx context.Context, account int64) (changed bool, e
 		}
 	}
 	// A collection Studio hasn't met joins the list of its name, or becomes one.
-	for _, item := range owned {
+	for _, item := range all {
 		if _, syncs := plain[item.ID]; !syncs || linked[item.ID] || item.ArchivedAt != nil {
 			continue
 		}

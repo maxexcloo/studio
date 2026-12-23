@@ -148,18 +148,10 @@ func refused(err error) bool {
 	return errors.As(err, &upstream) && (upstream.Status == 400 || upstream.Status == 404 || upstream.Status == 409 || upstream.Status == 422)
 }
 
-// owned lists the account's own collections.
-func (c collections) owned(ctx context.Context) ([]collection, error) {
-	var all, own []collection
-	if err := c.call(ctx, "GET", "collection.getAllUser", map[string]any{}, &all); err != nil {
-		return nil, err
-	}
-	for _, item := range all {
-		if item.IsOwner {
-			own = append(own, item)
-		}
-	}
-	return own, nil
+// all lists the collections the account owns or follows.
+func (c collections) all(ctx context.Context) ([]collection, error) {
+	var all []collection
+	return all, c.call(ctx, "GET", "collection.getAllUser", map[string]any{}, &all)
 }
 
 // items lists the IDs a collection holds.
@@ -170,7 +162,7 @@ func (c collections) items(ctx context.Context, id int64, kind string) (map[int6
 	for range 100 {
 		var page struct {
 			NextCursor      any `json:"nextCursor"`
-			CollectionItems []struct {
+			CollectionItems *[]struct {
 				Type string `json:"type"`
 				Data struct {
 					ID int64 `json:"id"`
@@ -180,8 +172,15 @@ func (c collections) items(ctx context.Context, id int64, kind string) (map[int6
 		if err := c.call(ctx, "GET", "collection.getAllCollectionItems", input, &page); err != nil {
 			return nil, err
 		}
-		for _, item := range page.CollectionItems {
-			if item.Data.ID > 0 && (item.Type == "model") == (kind == "model") {
+		// A reply Studio can't read stops the sync rather than reading as an emptied collection.
+		if page.CollectionItems == nil {
+			return nil, errors.New("Civitai's reply could not be read")
+		}
+		for _, item := range *page.CollectionItems {
+			if item.Data.ID < 1 {
+				return nil, errors.New("Civitai's reply could not be read")
+			}
+			if (item.Type == "model") == (kind == "model") {
 				held[item.Data.ID] = true
 			}
 		}
