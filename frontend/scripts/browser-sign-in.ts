@@ -4,7 +4,9 @@
 // session complete Studio's normal OIDC sign-in with it (confirming Pocket ID's prompt), keeps
 // only Studio's cookies, then signs the Pocket ID session out. Tokens and cookies go only into
 // private files and are never printed. Each sign-in gets its own file, which
-// `mise run browser-sign-out <file>` signs out and deletes once the agent is done.
+// `mise run browser-sign-out <file>` signs out and deletes once the agent is done. The session
+// lasts until then; a browser that restarts meanwhile (a shared one ends long sessions) has lost
+// its cookies, so load the file again.
 //
 //   mise run browser-sign-in [email]
 import { execFileSync, spawnSync } from "node:child_process";
@@ -141,6 +143,7 @@ try {
     `Signed in to ${host}${Number.isFinite(until) ? ` until ${new Date(until * 1000).toLocaleString("en-AU")}` : ""}.`,
   );
   console.log(`agent-browser --session <name> state load ${file}`);
+  console.log("Load it again if the browser restarts and Studio asks to sign in.");
   console.log(`mise run browser-sign-out ${file}`);
 } finally {
   spawnSync("agent-browser", ["--session", "studio-sign-in", "close"], { stdio: "ignore" });
