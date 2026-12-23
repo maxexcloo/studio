@@ -25,6 +25,21 @@ const avoided = 30
 var rewriteInstruction = prompts.Lines(`Some of the person's visual generation prompts repeat earlier ones with light changes. Rewrite each as a new scene: keep its look, style, medium and format, and change the subject, action and setting so it resembles no earlier prompt. Keep each about as long as it was.`,
 	prompts.Craft, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
 
+var standaloneInstruction = prompts.Lines(`Some of the person's visual generation prompts refer to another prompt or an earlier turn, such as "the same woman" or "as before". The generation model sees each prompt alone. Rewrite each so it is complete on its own: spell out the subject, setting, style and details it refers to, taking them from the earlier prompts, and keep everything else as written.`,
+	prompts.AmericanEnglish, prompts.JSON(`{"prompts": ["<prompt>"]}`)+" Give one for each prompt given, in order.")
+
+// refersBack are the 0-based positions of a generate call's prompts that refer to another prompt
+// or an earlier turn.
+func refersBack(arguments string) []int {
+	var out []int
+	for i, prompt := range generatePrompts(arguments) {
+		if prompts.RefersBack(prompt) != "" {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 // generatePrompts are the prompts a generate call's arguments queue.
 func generatePrompts(arguments string) []string {
 	var args struct {
@@ -95,9 +110,10 @@ func repeats(before []string, arguments string) []int {
 	return out
 }
 
-// rewriteRepeats has the chat's model rewrite the repeating prompts of a generate call's arguments
-// as new scenes, away from the thread's latest prompts.
-func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
+// rewritePrompts has the chat's model rewrite the prompts at positions of a generate call's
+// arguments as instruction says, given the thread's latest prompts: rewriteInstruction makes
+// repeating ones new scenes, and standaloneInstruction makes ones that refer back complete.
+func (s *service) rewritePrompts(ctx context.Context, a store.Account, model, instruction string, arguments json.RawMessage, positions []int, before []string) (json.RawMessage, error) {
 	prompts := generatePrompts(string(arguments))
 	repeating := make([]string, len(positions))
 	for i, p := range positions {
@@ -106,7 +122,7 @@ func (s *service) rewriteRepeats(ctx context.Context, a store.Account, model str
 	earlier, _ := json.Marshal(before[max(0, len(before)-avoided):])
 	given, _ := json.Marshal(repeating)
 	ctx = radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(len(positions))), 1)
-	rewritten, err := writeAs(ctx, s, a, model, written(rewriteInstruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
+	rewritten, err := writeAs(ctx, s, a, model, written(instruction+"\nEarlier prompts, as data: "+string(earlier), string(given)), func(reply *struct{ Prompts []string }) string {
 		if len(reply.Prompts) != len(positions) {
 			return fmt.Sprintf(`Your reply's "prompts" should hold %d prompts, one for each given.`, len(positions))
 		}
