@@ -33,9 +33,11 @@ test("a job waits and is stopped, and nothing reads Not Set", () => {
   expect(off).toEqual([]);
 });
 
-test("Settings' sections go A–Z within You, Admin and the rest", () => {
+test("Settings' and Administration's sections go A–Z within each group and the rest", () => {
   const [, text] = sources.find(([path]) => path === "./features/settings/sections.ts") ?? [];
-  const listed = [...(text ?? "").matchAll(/title: "([^"]+)",\s+group: "([^"]*)"/g)];
+  const listed = [
+    ...(text ?? "").matchAll(/title: "([^"]+)",\s+group: "([^"]*)",(?:\s+(apart): true)?/g),
+  ].map((m) => [m[0], m[1], `${m[2]} ${m[3] ?? ""}`]);
   expect(listed.length).toBeGreaterThan(10);
   for (const group of new Set(listed.map((m) => m[2]))) {
     const titles = listed.filter((m) => m[2] === group).map((m) => m[1]!);

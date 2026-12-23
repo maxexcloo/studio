@@ -84,7 +84,7 @@
       box-shadow var(--duration-fast) var(--ease-out);
   }
 
-  /* A person's initial in a rounded square, as Settings › Admin › Accounts lists them. */
+  /* A person's initial in a rounded square, as Administration › Accounts lists them. */
   .avatar {
     @apply flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[calc(var(--radius)*2)] bg-default text-xs font-medium;
   }

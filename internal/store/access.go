@@ -32,7 +32,7 @@ var Features = []Feature{
 	{"dream", "Dream", "Studio makes new work by itself for them to judge.", "Dream", "dream"},
 	{"loras", "LoRAs", "The LoRA library and LoRAs in the composer.", "LoRAs", ""},
 	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant", ""},
-	{"uncensoredModels", "Uncensored Models", "Models marked uncensored in Library › Models.", "uncensored models", ""},
+	{"uncensoredModels", "Uncensored Models", "Models marked uncensored in Administration › Models.", "uncensored models", ""},
 }
 
 // features indexes Features by key.

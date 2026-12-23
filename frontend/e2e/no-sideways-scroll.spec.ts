@@ -7,13 +7,12 @@ const routes = [
   "/create",
   "/dream",
   "/iterate",
-  "/library/loras",
-  "/library/models",
-  "/library/prompts",
-  "/library/templates",
+  "/administration/loras",
+  "/administration/models",
+  "/administration/templates",
   "/settings/account",
   "/settings/appearance",
-  "/settings/plugins",
+  "/administration/plugins",
   "/settings/models",
 ];
 

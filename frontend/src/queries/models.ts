@@ -78,7 +78,7 @@ export const KINDS: Record<string, string> = {
   lora: "LoRA",
   other: "Other",
 };
-/** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Library › Models. */
+/** Whether a model's card says it makes `kind`; one whose card lists nothing yet waits for its first load in Administration › Models. */
 export const makes = (m: Model, kind: "image" | "video" | "audio") => m.capabilities.kind === kind;
 
 /** A model that makes media, Radiance's or the cloud's, as every picker and menu lists it. */

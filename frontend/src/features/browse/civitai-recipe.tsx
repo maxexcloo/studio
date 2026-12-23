@@ -6,6 +6,7 @@ import { dateTime } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/browse";
 import { ready } from "../../queries/client";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
@@ -236,6 +237,7 @@ function Resource(props: {
   handoff: Handoff;
   onOpen: () => void;
 }) {
+  const me = useMe();
   const installs = useInstalls();
   const installed = () => props.mine.lora(props.model?.libraryId)?.installed;
   const served = () => props.model && props.mine.served(props.model.modelId);
@@ -267,7 +269,7 @@ function Resource(props: {
         }
       >
         <Show
-          when={installed() && props.model?.libraryId}
+          when={installed() && isAdmin(me) && props.model?.libraryId}
           fallback={<span class="shrink-0 text-xs text-muted">Installed</span>}
         >
           {(id) => (

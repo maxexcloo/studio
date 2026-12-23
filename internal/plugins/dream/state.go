@@ -325,7 +325,7 @@ func (s *service) pause(w http.ResponseWriter, r *http.Request, a store.Account)
 }
 
 // ownerState is an administrator's read of, pause of or resume of another account's Dream
-// (Settings › Admin › Accounts); an account's new Dream starts paused.
+// (Administration › Accounts); an account's new Dream starts paused.
 func (s *service) ownerState(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if a.Role != store.Administrator {
 		replyError(w, store.ErrForbidden)

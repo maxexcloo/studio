@@ -29,7 +29,7 @@ const DOTS: Record<string, string> = {
 };
 /** Why a model that failed or went offline can't run. */
 const BLOCKED: Record<string, string> = {
-  Failed: "failed to load. Check Library › Models.",
+  Failed: "failed to load. Check Administration › Models.",
   Offline: "is offline.",
 };
 /** A Radiance state's name and dot, and why it blocks a run if it does. */

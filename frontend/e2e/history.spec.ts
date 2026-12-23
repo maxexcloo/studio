@@ -15,7 +15,7 @@ import {
 } from "./helpers";
 import { browser, openSource } from "./helpers-browse";
 
-/** Settings' layer, named on phones by the section its title picks. */
+/** Settings' or Administration's layer, named on phones by the section its title picks. */
 const settings = (page: Page) =>
   page
     .getByRole("dialog")
@@ -157,7 +157,7 @@ test("Activity opens again when Back returns from the Settings it linked to @sha
   await page.getByRole("button", { name: "Activity", exact: true }).click();
   const activity = page.getByRole("dialog", { name: "Activity", exact: true });
   await activity.getByRole("button", { name: "Open Workers", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/workers$/);
+  await expect(page).toHaveURL(/\/administration\/workers$/);
   await expect(activity).toBeHidden();
   await page.goBack();
   await expect(page).toHaveURL(/\/videos$/);
@@ -172,22 +172,22 @@ test("Back closes a dialog alone, and a sheet's Close takes its entry back @shar
   page,
 }) => {
   await open(page, "/images");
-  await open(page, "/library/projects");
-  const library = page.getByRole("dialog", { name: "Library", exact: true });
+  await open(page, "/settings/projects");
+  const library = settings(page);
   await library.getByRole("button", { name: "New Project", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project", exact: true });
   await expect(form).toBeVisible();
   await page.goBack();
   await expect(form).toBeHidden();
   await expect(library).toBeVisible();
-  await expect(page).toHaveURL(/\/library\/projects$/);
+  await expect(page).toHaveURL(/\/settings\/projects$/);
   const length = await page.evaluate(() => history.length);
   await library.getByRole("link", { name: "Coastal Light", exact: true }).click();
   const project = page.getByRole("dialog", { name: "Coastal Light", exact: true });
   await expect(project).toBeVisible();
   await project.getByRole("button", { name: "Close", exact: true }).click();
   await expect(project).toBeHidden();
-  await expect(page).toHaveURL(/\/library\/projects$/);
+  await expect(page).toHaveURL(/\/settings\/projects$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);
   expect(await page.evaluate(() => history.length)).toBe(length);
@@ -215,19 +215,22 @@ test("A reload inside Civitai keeps its one entry, and Forward onto a closed dia
   await expect(page).toHaveURL(/\/videos$/);
 });
 
-test("Library keeps its search across a round trip to the composer @shared", async ({ page }) => {
+test("Administration keeps its search across a round trip to the composer @shared", async ({
+  page,
+}) => {
   await open(page, "/images");
   await page.getByRole("button", { name: "Account", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Library", exact: true }).click();
-  const library = page.getByRole("dialog", { name: "Library", exact: true });
-  await library.getByRole("link", { name: "Models", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Administration", exact: true }).click();
+  const library = settings(page);
+  await expect(page).toHaveURL(/\/administration$/);
+  await open(page, "/administration/models");
   const search = library.getByRole("textbox", { name: "Search Models", exact: true });
   await search.fill("Fixture Image");
   await library.getByRole("button", { name: "More for Fixture Image", exact: true }).click();
   await pick(page, "Use in Composer");
   await expect(page).toHaveURL(/\/create$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/library\/models$/);
+  await expect(page).toHaveURL(/\/administration\/models$/);
   await expect(search).toHaveValue("Fixture Image");
 });
 

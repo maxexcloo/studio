@@ -19,7 +19,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Performance is Settings › Admin › Performance's speeds: Studio's own samples, Radiance's fleet
+// Performance is Administration › Performance's speeds: Studio's own samples, Radiance's fleet
 // now and, where the Cloud plugin reads it, the chat gateway's traffic.
 type Performance struct {
 	Models []store.ModelPerformance `json:"models"`
@@ -125,7 +125,7 @@ type Card struct {
 	FreeBytes int64 `json:"freeBytes"`
 }
 
-// cards answers each accelerator's free memory for Settings › Admin › Workers, empty while Radiance
+// cards answers each accelerator's free memory for Administration › Workers, empty while Radiance
 // doesn't answer.
 func (a API) cards(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	if !administrator(w, session) {

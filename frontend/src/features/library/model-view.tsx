@@ -46,7 +46,7 @@ export const SORTS: SortChoice<ModelSort>[][] = [
   [{ value: "Updated", label: "Updated", order: ["Newest First", "Oldest First"] }],
 ];
 
-/** Filters Library › Models, with every facet's choices inline as chips. */
+/** Filters Administration › Models, with every facet's choices inline as chips. */
 export function ModelFilters(props: {
   filters: Filters;
   onFilter: (facet: Facet, value: string | undefined) => void;
@@ -97,7 +97,7 @@ export const RadianceCard = (props: {
   </Modal>
 );
 
-/** The facets filtering Library › Models, one tap each to remove. */
+/** The facets filtering Administration › Models, one tap each to remove. */
 export const ModelFilterChips = (props: {
   filters: Filters;
   onFilter: (facet: Facet, value: string | undefined) => void;

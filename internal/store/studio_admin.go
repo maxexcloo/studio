@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// UsageDays is how many days of usage Settings › Admin › Accounts counts.
+// UsageDays is how many days of usage Administration › Accounts counts.
 const UsageDays = 30
 
 // ErrStale is a settings change made over a version that has since changed.

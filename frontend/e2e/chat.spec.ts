@@ -168,7 +168,7 @@ test("A chat attaches to a project from its menu, and the project lists it with 
   await pick(page, "Project");
   await page.getByRole("menuitemradio", { name: "Coastal Light", exact: true }).click();
 
-  await open(page, `/library/projects?project=${seeded.project}`);
+  await open(page, `/settings/projects?project=${seeded.project}`);
   const sheet = page.getByRole("dialog", { name: "Coastal Light", exact: true });
   const row = sheet.getByRole("listitem").filter({ hasText: title });
   await expect(row.getByRole("link", { name: title, exact: true })).toBeVisible();

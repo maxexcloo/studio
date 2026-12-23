@@ -1,7 +1,6 @@
 import { Show } from "solid-js";
 
 import { desktop } from "../../../lib/viewport";
-import { usePreferences, useSavePreferences } from "../../../queries/settings";
 import { useSaveTheme } from "../../../theme/account";
 import {
   ACCENTS,
@@ -19,12 +18,9 @@ import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { Swatches } from "../../../ui/swatches";
-import { SwitchRow } from "../../../ui/switch";
 
 /** Appearance: the theme, then its colours, sizes, layout and motion, all saved to the account. */
 export default function Appearance() {
-  const preferences = usePreferences();
-  const save = useSavePreferences();
   const saveTheme = useSaveTheme();
   const segmented = <K extends Exclude<keyof Theme, "preset" | "accent" | "density">>(
     key: K,
@@ -42,62 +38,46 @@ export default function Appearance() {
     </Row>
   );
   return (
-    <>
-      <Group title="Display">
-        {segmented(
-          "motion",
-          "Animations",
-          MOTIONS,
-          "Your device's Reduce Motion also turns them off.",
-        )}
-        <Row label="Theme" hint="Its colours, corners and spacing." stack>
-          <Swatches
-            label="Theme"
-            value={theme.preset}
-            onChange={(preset) => saveTheme({ preset })}
-            options={PRESETS}
-          />
-        </Row>
-        <Row label="Accent" hint="Colours Generate, Likes and progress." stack>
-          <Swatches
-            label="Accent"
-            value={theme.accent}
-            onChange={(accent) => saveTheme({ accent })}
-            options={ACCENTS.map((a) => ({
-              ...a,
-              swatch: a.value === "studio" ? "var(--preset-brand)" : `var(--brand-${a.value})`,
-            }))}
-            round
-          />
-        </Row>
-        {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
-        <Row label="Density" hint="The space around controls, rows and tiles." stack>
-          <Segmented
-            label="Density"
-            value={density()}
-            onChange={(density) => saveTheme({ density })}
-            options={DENSITIES}
-          />
-        </Row>
-        {segmented("size", "Size", SIZES, "Text and controls together.")}
-        <Show when={desktop()}>
-          {segmented("width", "Width", WIDTHS, "Fixed centres the app on a wide screen.")}
-        </Show>
-      </Group>
-      <Group title="Gallery">
-        <SwitchRow
-          label="Compact Days"
-          hint="Days that fit share one row."
-          checked={preferences.data?.compactDays ?? false}
-          onChange={(compactDays) => save.mutate({ compactDays })}
+    <Group title="Display">
+      {segmented(
+        "motion",
+        "Animations",
+        MOTIONS,
+        "Your device's Reduce Motion also turns them off.",
+      )}
+      <Row label="Theme" hint="Its colours, corners and spacing." stack>
+        <Swatches
+          label="Theme"
+          value={theme.preset}
+          onChange={(preset) => saveTheme({ preset })}
+          options={PRESETS}
         />
-        <SwitchRow
-          label="Tile Captions"
-          hint="Pins each tile's title under it."
-          checked={preferences.data?.tileCaptions ?? false}
-          onChange={(tileCaptions) => save.mutate({ tileCaptions })}
+      </Row>
+      <Row label="Accent" hint="Colours Generate, Likes and progress." stack>
+        <Swatches
+          label="Accent"
+          value={theme.accent}
+          onChange={(accent) => saveTheme({ accent })}
+          options={ACCENTS.map((a) => ({
+            ...a,
+            swatch: a.value === "studio" ? "var(--preset-brand)" : `var(--brand-${a.value})`,
+          }))}
+          round
         />
-      </Group>
-    </>
+      </Row>
+      {segmented("mode", "Colour Scheme", MODES, "Black is dark on a pure black page.")}
+      <Row label="Density" hint="The space around controls, rows and tiles." stack>
+        <Segmented
+          label="Density"
+          value={density()}
+          onChange={(density) => saveTheme({ density })}
+          options={DENSITIES}
+        />
+      </Row>
+      {segmented("size", "Size", SIZES, "Text and controls together.")}
+      <Show when={desktop()}>
+        {segmented("width", "Width", WIDTHS, "Fixed centres the app on a wide screen.")}
+      </Show>
+    </Group>
   );
 }

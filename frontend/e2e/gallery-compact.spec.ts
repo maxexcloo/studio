@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, open, test } from "./fixtures";
+import { viewButton } from "./helpers";
 
 // Two days of one item each, newest first.
 const items = [0, 1].map((i) => ({
@@ -60,4 +61,29 @@ test("Compact Days puts two small days on one row, each under its own heading", 
   await open(page, "/images");
   const [left, right] = await headingTops(page);
   expect(right).toBe(left);
+});
+
+test("The View menu's Display rows save to the account, and Videos has them too @shared", async ({
+  page,
+}) => {
+  // The account keeps its own for the other specs.
+  let prefs = {};
+  await page.route(/\/api\/events/, () => {});
+  await page.route("**/api/preferences", (route) => {
+    if (route.request().method() === "PATCH")
+      prefs = { ...prefs, ...route.request().postDataJSON() };
+    return route.fulfill({ json: prefs });
+  });
+  await open(page, "/videos");
+  await viewButton(page, "Videos").click();
+  const row = page.getByRole("menuitemcheckbox", { name: /^Compact Days/ });
+  await expect(page.getByRole("menuitemcheckbox", { name: /^Captions/ })).toBeVisible();
+  const saved = page.waitForRequest(
+    (r) => r.method() === "PATCH" && r.url().endsWith("/api/preferences"),
+  );
+  await row.click();
+  expect((await saved).postDataJSON()).toEqual({ compactDays: true });
+  await expect(row).toBeChecked();
+  await row.click();
+  await expect(row).not.toBeChecked();
 });

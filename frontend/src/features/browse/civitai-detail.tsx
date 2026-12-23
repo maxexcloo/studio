@@ -153,7 +153,7 @@ export function CivitaiModel(props: Props) {
               icon: <Icon of={Library} />,
               run: () => page.inLibraryPage(page.installed()!),
             },
-          ]
+          ].filter(page.admin)
         : page.canInstall()
           ? [
               {
@@ -416,10 +416,12 @@ function ModelActions(props: { page: Page }) {
         }
       >
         {(id) => (
-          <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
-            <Icon of={Library} />
-            Show in Library
-          </Button>
+          <Show when={p().admin()}>
+            <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
+              <Icon of={Library} />
+              Show in Library
+            </Button>
+          </Show>
         )}
       </Show>
       <Button

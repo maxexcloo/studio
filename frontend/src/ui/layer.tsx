@@ -19,7 +19,7 @@ import { backdropped, closeFocus, openFocus, topOnly, useOverlay } from "./overl
 
 type LayerProps = {
   title: JSX.Element;
-  /** The accessible name when the title is a control, such as Library's section picker. */
+  /** The accessible name when the title is a control, such as Settings' section picker. */
   label: string;
   onClose: () => void;
   /** The scroller a tap on the header's empty space takes to the top. */
@@ -30,7 +30,7 @@ type LayerProps = {
 };
 
 /**
- * Library's and Settings' frame: a large modal on desktop and a full-screen layer on phones, over
+ * Settings' and Administration's frame: a large modal on desktop and a full-screen layer on phones, over
  * the current page. Escape and the backdrop close it. It sits below the modal and sheet overlay
  * layer, so its menus, sheets and dialogs open above it.
  */
@@ -166,7 +166,7 @@ export const NavItem = (props: {
 export function SectionMenu(props: {
   /** The layer's name, shown while its sections load. */
   name: string;
-  sections: { id: string; title: string; icon: IconNode; group: string }[];
+  sections: { id: string; title: string; icon: IconNode; group: string; apart?: boolean }[];
   current?: string;
   onSelect: (id: string) => void;
 }) {
@@ -177,11 +177,10 @@ export function SectionMenu(props: {
         label={`${props.name} Section`}
         placement="bottom-start"
         items={props.sections.map((s, i, all) => {
-          const starts = i > 0 && s.group !== all[i - 1]!.group;
+          const before = all[i - 1];
           return {
-            // A group without a name, such as Settings' last, follows a divider alone.
-            section: (i === 0 || starts) && s.group ? s.group : undefined,
-            divider: starts && !s.group,
+            section: s.group && s.group !== before?.group ? s.group : undefined,
+            divider: !!s.apart && !before?.apart,
             label: s.title,
             icon: <Icon of={s.icon} />,
             checked: s.id === props.current,

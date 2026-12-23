@@ -2,7 +2,7 @@ import { expect, generate, open, ownAppearance, test, unique } from "./fixtures"
 import { viewerAction, viewerReady } from "./helpers";
 
 test("A sort choice closes its menu @shared", async ({ page }) => {
-  await open(page, "/library/models");
+  await open(page, "/administration/models");
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name Z–A", exact: true }).click();
   await expect(page.getByRole("menu")).toBeHidden();

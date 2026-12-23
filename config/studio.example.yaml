@@ -1,7 +1,7 @@
 # Studio's configuration, generated from the settings it documents (internal/config and each
 # plugin's settings type; go test ./cmd/studio -run Example -update). Studio runs without a file:
 # every key is optional and shows its default or an example. Settings marked (app) can also be set
-# in Settings › Admin, where a value here wins and shows locked; Studio keeps it, so
+# in Administration, where a value here wins and shows locked; Studio keeps it, so
 # taking it out of this file leaves it as it was. Secrets are named by environment variable, never
 # written here.
 #
@@ -140,7 +140,7 @@
 #   # Suggest projects to Dream's Inbox; Suggest Now still works.
 #   dream-proposals: true
 
-# # The benchmark tools administrators run on Radiance's text models from Settings › Admin ›
+# # The benchmark tools administrators run on Radiance's text models from Administration ›
 # # Performance; optional. Studio offers each one it finds installed where it runs or answering as a
 # # sidecar, and its image holds neither.
 # benchmarks:
@@ -169,8 +169,8 @@
 #     url: https://civitai.com/api/v1
 #     # The environment variable holding a Civitai API key.
 #     api-key-env: CIVITAI_API_KEY
-#     # Checks the Library's Civitai LoRAs for newer versions daily; Library › LoRAs' Check for
-#     # Updates works either way. (app)
+#     # Checks the Library's Civitai LoRAs for newer versions daily; Administration › LoRAs' Check
+#     # for Updates works either way. (app)
 #     update-checks: true
 #   cloud:
 #     # Makes images and videos with cloud models through a gateway. (app)
@@ -213,7 +213,7 @@
 #       # The environment variable holding its API key.
 #       api-key-env: STUDIO_CLOUD_CHAT_API_KEY
 #       # The Prometheus metrics of a Bifrost gateway, which add every client's cloud speeds and
-#       # costs to Settings › Admin › Performance; optional.
+#       # costs to Administration › Performance; optional.
 #       metrics-url: https://text-gateway.example.org/metrics
 #       # The environment variable holding the metrics' token, sent as a bearer token unless
 #       # metrics-header is set; optional.

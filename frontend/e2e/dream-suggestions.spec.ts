@@ -46,7 +46,7 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
       },
     }),
   );
-  await open(page, "/library/suggestions");
+  await open(page, "/settings/suggestions");
   const card = page.getByRole("article").filter({ hasText: "Avoid fog" });
   await expect(card.getByText("Avoid", { exact: true })).toBeVisible();
   await expect(card.getByText("Disabled")).toBeVisible();

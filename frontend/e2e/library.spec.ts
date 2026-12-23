@@ -3,7 +3,12 @@ import type { Page } from "@playwright/test";
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import { closeFilters, openFilters, pick, pickFilter } from "./helpers";
 
-const library = (page: Page) => page.getByRole("dialog", { name: "Library", exact: true });
+/** Administration's layer, named on phones by the section its title picks. */
+const library = (page: Page) =>
+  page
+    .getByRole("dialog")
+    .filter({ has: page.getByRole("button", { name: "Close", exact: true }) })
+    .first();
 
 /** A section's search field; phones open it from its button first. */
 async function search(page: Page, label: string, text: string) {
@@ -16,30 +21,45 @@ async function search(page: Page, label: string, text: string) {
   await field.fill(text);
 }
 
-test("Library opens on its sections and each one has its own address @shared", async ({ page }) => {
-  await open(page, "/library");
+test("Administration opens on Library's sections and each one has its own address", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "A phone's title picks the section");
+  await open(page, "/administration");
   const nav = page.getByRole("navigation", {
-    name: "Library Sections",
+    name: "Administration Sections",
     exact: true,
   });
-  await expect(nav).toBeVisible();
+  await expect(nav.getByRole("heading", { level: 3 })).toHaveText(["Library", "Studio"]);
   for (const [section, address] of [
     ["Templates", "templates"],
-    ["Models", "models"],
     ["LoRAs", "loras"],
-    ["Projects", "projects"],
-    ["Suggestions", "suggestions"],
-    ["Taste", "taste"],
+    ["Workers", "workers"],
   ] as const) {
     await nav.getByRole("link", { name: section, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/library/${address}$`));
+    await expect(page).toHaveURL(new RegExp(`/administration/${address}$`));
   }
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(page).not.toHaveURL(/\/library/);
+  await expect(page).not.toHaveURL(/\/administration/);
+});
+
+test("A link from before Library's sections moved lands on their new address @shared", async ({
+  page,
+}) => {
+  for (const [old, now] of [
+    ["/library/models", "/administration/models"],
+    ["/library/taste", "/settings/taste"],
+    ["/library/projects?project=none", "/settings/projects?project=none"],
+    ["/settings/admin", "/administration"],
+    ["/settings/workers", "/administration/workers"],
+  ] as const) {
+    await open(page, old);
+    await expect(page).toHaveURL((url) => url.pathname + url.search === now);
+  }
 });
 
 test("Models › Guide… opens the guide filed under the model's family @shared", async ({ page }) => {
-  await open(page, "/library/models");
+  await open(page, "/administration/models");
   await search(page, "Models", "fixture-image");
   await page.getByRole("button", { name: "More for Fixture Image", exact: true }).click();
   await page.getByRole("menuitem", { name: "Guide…", exact: true }).click();
@@ -50,7 +70,7 @@ test("Models › Guide… opens the guide filed under the model's family @shared
 });
 
 test("Models lists a pool once and opens a model's editor @shared", async ({ page }) => {
-  await open(page, "/library/models");
+  await open(page, "/administration/models");
   await expect(page.getByRole("button", { name: /^More for Fixture Pool/ })).toHaveCount(1);
   await search(page, "Models", "fixture-image");
   const row = page.getByRole("button", { name: /^Fixture Image SDXL · Image/ });
@@ -61,7 +81,7 @@ test("Models lists a pool once and opens a model's editor @shared", async ({ pag
 test("Models sorts by name either way and opens Civitai from its toolbar @shared", async ({
   page,
 }) => {
-  await open(page, "/library/models");
+  await open(page, "/administration/models");
   const names = page.getByRole("button", { name: /^Fixture / });
   await page.getByRole("button", { name: "Sort", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name A–Z", exact: true }).click();
@@ -75,7 +95,7 @@ test("Models sorts by name either way and opens Civitai from its toolbar @shared
 
 test("A phone's Library search clears and gives the toolbar back on Cancel", async ({ page }) => {
   test.skip(!isPhone(page), "Phones only");
-  await open(page, "/library/models");
+  await open(page, "/administration/models");
   await search(page, "Models", unique("Nothing"));
   await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -84,7 +104,7 @@ test("A phone's Library search clears and gives the toolbar back on Cancel", asy
 });
 
 test("LoRAs filters installed, available and outdated @shared", async ({ page }) => {
-  await open(page, "/library/loras");
+  await open(page, "/administration/loras");
   const panel = await openFilters(page);
   await pickFilter(panel, "Status", "Available");
   await page.keyboard.press("Escape");
@@ -118,7 +138,7 @@ test("LoRAs filters by family, named as its model's card names it @shared", asyn
       },
     }),
   );
-  await open(page, "/library/loras");
+  await open(page, "/administration/loras");
   const reef = page.getByRole("button", {
     name: "More for Reef Glow",
     exact: true,
@@ -139,7 +159,7 @@ test("Templates lists a new template, filters it by where it is used and finds i
   page,
 }) => {
   const name = unique("Harbour template");
-  await open(page, "/library/templates");
+  await open(page, "/administration/templates");
   await page.getByRole("button", { name: "New Template", exact: true }).click();
   const dialog = page.getByRole("dialog", {
     name: "New Template",
@@ -182,7 +202,7 @@ test("A model's editor offers the Rebalance its card lists and saves On as a swi
     saved = route.request().postDataJSON();
     return route.fulfill({ status: 409, json: { error: "Not saved" } });
   });
-  await open(page, "/library/models");
+  await open(page, "/administration/models");
   await page.getByRole("button", { name: /^Fixture Image SDXL/ }).click();
   const editor = page.getByRole("dialog").last();
   await editor.getByRole("button", { name: /Rebalance/ }).click();
@@ -236,7 +256,7 @@ test("Files filters by family, status and type, and Use Default shows every file
       },
     }),
   );
-  await open(page, "/library/files");
+  await open(page, "/administration/files");
   const names = library(page).getByText(/^harbour-/);
   await expect(names).toHaveCount(3);
   const filters = page.getByRole("button", { name: "Filters", exact: true });

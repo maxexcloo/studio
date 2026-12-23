@@ -5,7 +5,7 @@ import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { noop, ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
-import { hasPlugin, useMe } from "../../queries/settings";
+import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import {
   useCollections,
   useDeleteCollection,
@@ -19,6 +19,7 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { captions } from "../../ui/menu-items";
 import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
@@ -40,7 +41,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     deleteCollection = useDeleteCollection(),
     saveView = useSaveView(),
     deleteView = useDeleteView(),
-    pages = usePageCounts(() => props.kind);
+    pages = usePageCounts(() => props.kind),
+    prefs = usePreferences(),
+    savePrefs = useSavePreferences();
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
@@ -130,10 +133,24 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       checked: c().saved === v.id,
       onSelect: () => openView(props.kind, v),
     })),
+    {
+      section: "Display",
+      label: "Compact Days",
+      description: "Days that fit share one row.",
+      toggle: true,
+      checked: ready(prefs)?.compactDays === true,
+      onSelect: () => savePrefs.mutate({ compactDays: !ready(prefs)?.compactDays }),
+    },
+    ...(props.kind === "audio"
+      ? []
+      : [
+          captions(ready(prefs)?.tileCaptions === true, (tileCaptions) =>
+            savePrefs.mutate({ tileCaptions }),
+          ),
+        ]),
     ...(props.kind === "image"
       ? [
           {
-            divider: true,
             label: "Upscales as Items",
             toggle: true,
             checked: c().upscales,

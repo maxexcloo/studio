@@ -48,9 +48,10 @@ export function PageStack() {
   const location = useLocation();
   const navigate = useNavigate();
   const [visited, setVisited] = createSignal<Page[]>([]);
-  // Settings and Library cover the pages, so a link straight to one mounts no page beneath it.
+  // Settings and Administration cover the pages, so a link straight to one mounts no page beneath it.
   createEffect(
-    () => (/^\/(settings|library)(\/|$)/.test(location.pathname) ? undefined : page()),
+    () =>
+      /^\/(settings|administration|library)(\/|$)/.test(location.pathname) ? undefined : page(),
     (p) => {
       if (!p || untrack(visited).includes(p)) return;
       const visit = () => setVisited((v) => (v.includes(p) ? v : [...v, p]));
