@@ -161,7 +161,9 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
         />
       </div>
       <p class="line-clamp-2 text-sm text-muted">{p().brief.description}</p>
-      <Thumbs ids={p().coverIds ?? []} />
+      <Show when={p().coverIds?.length}>
+        <Thumbs ids={p().coverIds!} />
+      </Show>
       <Stats stats={projectStats(p())} />
       <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
       <Confirm
@@ -181,14 +183,7 @@ function ProjectCard(props: { project: DreamProject; onEdit: () => void }) {
 function Thumbs(props: { ids: number[] }) {
   return (
     <div class="grid grid-cols-8 gap-1">
-      <For
-        each={props.ids}
-        fallback={
-          <Empty compact class="col-span-8">
-            No results yet.
-          </Empty>
-        }
-      >
+      <For each={props.ids}>
         {(id) => (
           <img
             src={thumbUrl({ id })}

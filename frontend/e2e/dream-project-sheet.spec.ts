@@ -29,7 +29,7 @@ test("A project's sheet retries results that fail to load and keeps its making a
   await sheet.screenshot({ path: info.outputPath("project-results-failed.png") });
   fail = false;
   await retry.click();
-  await expect(sheet.getByText("No results yet.", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("No Results", { exact: true })).toBeVisible();
 
   const changes = sheet.getByRole("listitem");
   await expect(changes.filter({ hasText: "Created" })).toHaveCount(1);
