@@ -11,11 +11,11 @@ import { toast } from "../ui/toast";
  */
 export const queryClient = createQueryClient((error) => reportError(error));
 
-/** The one failure notice, for changes sent outside a mutation too. */
 /** Reads a query's data only once it has some, so a view never suspends on it. */
 export const ready = <T>(q: { isSuccess: boolean; data: T | undefined }) =>
   q.isSuccess ? q.data : undefined;
 
+/** The one failure notice, for changes sent outside a mutation too. */
 export const reportError = (error: unknown) =>
   void toast.error(error instanceof Error ? error.message : String(error));
 

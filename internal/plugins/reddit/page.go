@@ -273,7 +273,6 @@ func readPage(body io.Reader) (pageDetails, error) {
 	return page, nil
 }
 
-// fetchPage reads a Redlib page.
 func (s *service) fetchPage(ctx context.Context, path string) (pageDetails, error) {
 	body, err := s.client.Download(ctx, s.client.Base.String()+path, nil)
 	if err != nil {

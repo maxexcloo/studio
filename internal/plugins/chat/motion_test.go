@@ -83,7 +83,7 @@ func h3Shots(c motionCase, prompt string, fail func(string, bool)) int {
 	return len(shots)
 }
 
-// checkMotion names the new rules a motion prompt breaks: grounding, camera language, shot
+// checkMotion names the rules a motion prompt breaks: grounding, camera language, shot
 // structure for the clip's length, dialogue where the theme and frame call for it, the model's
 // format, sound, and the word budget.
 func checkMotion(c motionCase, prompt string) []string {
@@ -152,8 +152,8 @@ func checkIdeas(c motionCase, ideas []motionIdea) []string {
 	return failed
 }
 
-// motionExample is a recorded before-and-after pair: a prompt written to #2112's one-shot rules
-// and one written to these.
+// motionExample is a recorded before-and-after pair: a prompt written to one-shot rules and one
+// written to these.
 type motionExample struct {
 	motionCase
 	Before      string   `json:"before"`

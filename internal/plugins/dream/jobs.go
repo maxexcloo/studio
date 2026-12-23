@@ -86,8 +86,8 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		}
 	}
 	// Video cards that start from a picture (animate, extend, remaster, bridge or clip comparison)
-	// must only run on models whose card accepts start-frame conditioning (VideoImageCond != false),
-	// and end-frame conditioning when an end frame is attached.
+	// must only run on models whose card starts from a picture (StartFrame), and ends on one
+	// (EndFrame) when an end frame is attached.
 	if c.Kind == "video" && (len(in.References) > 0 || c.Source == "extend") && len(cards) > 0 {
 		needsEnd := slices.Contains(in.Roles, "end")
 		models = slices.DeleteFunc(slices.Clone(models), func(m string) bool {

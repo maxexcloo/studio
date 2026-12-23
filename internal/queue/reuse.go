@@ -11,8 +11,8 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Reuse describes a new run from gallery items: Run Again, Same Seed, Recreate On another model,
-// Use as Reference and their bulk forms.
+// Reuse describes a new run from gallery items: Run Again on any model, with the same seed or with
+// the item as its reference, and their bulk forms.
 type Reuse struct {
 	Prompt *string `json:"prompt,omitempty"`
 	Model  string  `json:"model,omitempty"`

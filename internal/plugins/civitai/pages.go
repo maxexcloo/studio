@@ -20,7 +20,7 @@ const maxPages = 100
 
 var pageID = regexp.MustCompile(`^[\w-]{1,64}$`)
 
-// pageParams are the filters each listing the browser opens takes (frontend civitai.ts).
+// pageParams are the filters each listing the browser opens takes (frontend civitai-options.ts).
 var pageParams = map[string][]string{
 	"/models": {"baseModels", "period", "query", "rating", "sort", "tag", "types", "username"},
 	"/images": {"baseModels", "modelId", "modelVersionId", "period", "prompt", "rating", "sort", "tag", "tagId", "username"},

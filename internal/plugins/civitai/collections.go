@@ -242,7 +242,6 @@ func (c collections) add(ctx context.Context, id int64, kind string, ids []int64
 	return declined, nil
 }
 
-// remove takes items out of a collection.
 func (c collections) remove(ctx context.Context, id int64, ids []int64) error {
 	for len(ids) > 0 {
 		batch := ids[:min(len(ids), collectionBatch)]

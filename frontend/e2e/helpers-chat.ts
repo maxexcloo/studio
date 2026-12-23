@@ -1,4 +1,4 @@
-// Chat in the Solid app: a chat opens at its address, since the list leaves out chats with no messages.
+// A chat opens at its address, since the list leaves out chats with no messages.
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, isPhone, open, unique } from "./fixtures";

@@ -24,7 +24,7 @@ test("More Like This offers Count, the other models, Original Model and Chooseâ€
   await expect(page.getByRole("menuitem", { name: /^Count/ })).toBeVisible();
   await expect(item("Fixture Inpaint")).toBeVisible();
   await expect(item("Chooseâ€¦")).toBeVisible();
-  // Its own model runs it as a plain More Like This did: four of them, on the model it has.
+  // Its own model runs four of them, on the model it has.
   const plain = sent();
   await page.getByRole("menuitem", { name: /^Original Model/ }).click();
   const body = (await plain).postDataJSON();

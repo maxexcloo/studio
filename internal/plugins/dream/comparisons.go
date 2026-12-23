@@ -112,9 +112,9 @@ func names(stack []lora) []string {
 }
 
 // likedBases are the account's liked items of a kind that can start new work (an accepted result is
-// not one), drawn from a wider pool of starred and Dream-liked history (not only the single newest items): generated here with a
-// prompt, not hidden or deleted, not used by `source` within the last week (an animation, ever) or
-// by another existing-work source within the last two days, and with references only where
+// not one), drawn from a pool of starred and Dream-liked history: generated here with a prompt,
+// not hidden or deleted, not used by `source` within the last week (an animation, ever) or by
+// another existing-work source within the last two days, and with references only where
 // `referenced` allows them, all still there.
 func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source string, limit int, referenced bool) ([]base, error) {
 	now := time.Now()

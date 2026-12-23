@@ -1,5 +1,5 @@
 // The composer's one draft per output: the dock's prompt and the chips read and write it.
-// Switching between Image, Video and Audio keeps each output's own draft; both survive a reload.
+// Switching between Image, Video and Audio keeps each output's own draft; each survives a reload.
 import { createSignal, createStore, snapshot } from "solid-js";
 
 import { api } from "../../api/client";

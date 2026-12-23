@@ -104,7 +104,7 @@ func Templates(ctx context.Context, db *store.Store, a store.Account, kind strin
 }
 
 // FindTemplate reads one enabled Library template of a kind; an uncensored template needs Uncensored
-// Models. Without a store (Library disabled) the built-in styles stand in.
+// Models. Without a store (Library disabled) the built-in templates stand in.
 func FindTemplate(ctx context.Context, db *store.Store, a store.Account, kind, id string) (Template, error) {
 	if db == nil {
 		for _, style := range systemTemplates {
@@ -136,8 +136,8 @@ func (s Template) Allows(action string) bool {
 	return len(s.Actions) == 0 || slices.Contains(s.Actions, action)
 }
 
-// styles lists Improve Prompt styles (kind improve), Animate themes and modifiers (kind animate) or
-// change templates (kind change).
+// templates lists Improve Prompt templates (kind improve), Animate templates and modifiers (kind
+// animate) or change templates (kind change).
 func (l library) templates(w http.ResponseWriter, r *http.Request, a store.Account) {
 	kind := r.PathValue("kind")
 	if kind != "improve" && kind != "animate" && kind != "change" {

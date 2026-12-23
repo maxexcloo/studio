@@ -31,7 +31,6 @@ import { ProjectForm } from "./project-form";
 import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet } from "./project-sheet";
 
-/** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 type Sort = "name" | "created";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
@@ -46,6 +45,7 @@ const [sorting, setSorting] = persisted("library-projects-sort", {
   descending: false,
 });
 
+/** Projects A–Z: what Dream works on, how each is going and its share of turns. */
 export function Projects() {
   const projects = useProjects();
   const proposals = useProposals();

@@ -1,4 +1,4 @@
-// Web Push opt-in for this browser against Studio's VAPID routes, shared by both apps. iPhone
+// Web Push opt-in for this browser against Studio's VAPID routes. iPhone
 // offers Push only in the installed app.
 import { api } from "../api/client.ts";
 import { ios, standalone } from "../lib/viewport.ts";

@@ -8,7 +8,7 @@ import { cachedMedia, lastDeleted, useItem } from "../../queries/media";
 /**
  * The open item as the cache holds it now, so verdicts show at once; the list is a snapshot taken
  * on open and holds only what the cache does not yet know. It is read from the cache directly:
- * a query's `data` waits while the next item's query fetches, which kept the last item, its
+ * a query's `data` waits while the next item's query fetches, which would keep the last item, its
  * verdict and its actions on screen. Observing the query still reads an item no cache holds.
  */
 export function useLiveItem(id: () => number, list: () => StoreMedia[]) {

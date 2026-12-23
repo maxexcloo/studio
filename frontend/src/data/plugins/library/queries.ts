@@ -96,7 +96,6 @@ export const libraryQueries = {
         }),
       queryKey: libraryKeys.loraInfo(name, model),
     }),
-  /** The account's starred and hidden LoRAs. */
   /** How many of the account's results ran with each LoRA, and the newest of them. */
   loraUsage: () =>
     queryOptions({

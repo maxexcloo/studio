@@ -1,5 +1,5 @@
 // Dream's views beyond the deck: Past, projects and the Inbox.
-// A separate entry point (its own entry), so they load with the screens that show them.
+// A separate entry point, so they load with the screens that show them.
 
 import { api } from "../../../api/client.ts";
 import { infiniteQueryOptions, queryOptions } from "../../cache/options.ts";
@@ -11,7 +11,6 @@ export type DreamPastChoice = "" | "kept" | "discarded";
 const pageOf = (page: { nextCursor?: string }) => page.nextCursor || undefined;
 
 export const dreamViews = {
-  /** The deck of one kind: pending, ready and failed cards, oldest first. */
   changes: (id: number) =>
     queryOptions({
       queryFn: () =>

@@ -14,7 +14,6 @@ import { hasView, linkTarget } from "./link";
 export const GALLERIES = { image: "/images", video: "/videos", audio: "/audio" } as const;
 export type Kind = keyof typeof GALLERIES;
 const KINDS = Object.keys(GALLERIES) as Kind[];
-/** A kind's gallery page. */
 export const galleryPage = (kind: Kind) => GALLERIES[kind].slice(1) as Page;
 /** The kind whose gallery page is at `path`. */
 export const kindAt = (path: string) => KINDS.find((k) => GALLERIES[k] === path);
@@ -25,7 +24,7 @@ export type DateRange = "" | "today" | "week" | "month" | "year";
 export type Length = "any" | "short" | "medium" | "long";
 
 export type Choices = Record<Facet, string[]> & {
-  /** all, comparisons, dream, review, runs, uploads, or collection:<id>. */
+  /** One of `VIEWS` (`link.ts`), or collection:<id>. */
   view: string;
   q: string;
   sort: Sort;
@@ -130,7 +129,7 @@ export const filtersChanged = (kind: Kind) => {
   }, 0);
 };
 
-/** Run narrowing: kept in memory only, so a reload or Back to All drops them. */
+/** Run narrowing: kept in memory only, so a reload or Back drops it. */
 export type Transient = {
   /** Comma-separated ids, as a link from Chat lists them. */
   ids?: string;

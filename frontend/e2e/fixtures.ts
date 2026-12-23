@@ -48,7 +48,6 @@ export const test = base.extend<{ seeded: Seeded }>({
 });
 // oxlint-enable no-empty-pattern
 
-/** Opens a Studio path. */
 export function open(page: Page, path: string) {
   return page.goto(path);
 }

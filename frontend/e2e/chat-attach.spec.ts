@@ -37,7 +37,7 @@ test("Attach Files attaches gallery images from the reference picker @shared", a
   expect((await sent).postDataJSON().images).toHaveLength(1);
 });
 
-// Parity gap: an attached text file is added when sent rather than shown in the message box.
+// An attached text file is added when sent rather than shown in the message box.
 test("A text file attached to a chat message goes with it and opens from its chip @shared", async ({
   page,
 }) => {

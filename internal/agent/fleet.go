@@ -163,7 +163,7 @@ func encode(doc *yaml.Node) ([]byte, error) {
 	return b.Bytes(), encoder.Close()
 }
 
-// plainMerges drops the !!merge tag yaml.v3 would write on << keys, which Radiance's parser and
+// plainMerges drops the !!merge tag the YAML encoder would write on << keys, which Radiance's parser and
 // people write without.
 func plainMerges(n *yaml.Node) {
 	if n.Kind == yaml.ScalarNode && n.Value == "<<" && n.Tag == "!!merge" {
