@@ -160,7 +160,7 @@ export function useSuggestions(pick: (mode: Mode, m: StoreMedia, request: string
       refresh: [
         {
           label: "Guide…",
-          description: "Notes on this item that steer its suggestions.",
+          description: "Notes to steer its suggestions.",
           icon: <Icon of={PenLine} />,
           hint: itemContext(m.id) ? "Set" : undefined,
           disabled: busy,

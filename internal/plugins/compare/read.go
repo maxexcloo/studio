@@ -119,7 +119,6 @@ func (s *service) list(w http.ResponseWriter, r *http.Request, a store.Account) 
 	}
 }
 
-// count is how many comparisons of one kind the list opens on: those not archived.
 func (s *service) detail(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "id", "comparison")
 	if !ok {

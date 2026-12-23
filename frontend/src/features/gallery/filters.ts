@@ -86,11 +86,14 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
 /** The list query for the gallery as it stands: its choices and any narrowing. */
 export const listFilter = (kind: Kind) => filterOf(kind, choices(kind), transient(kind));
 
+/** The Rating filter in force: none in View › Liked, which is a rating already. */
+export const ratingOf = (c: Choices) => (c.view === "liked" ? "" : c.rating);
+
 /** How many filters narrow the list, for the Filters button's badge. */
 export const activeCount = (c: Choices) =>
   FACETS.reduce((n, k) => n + c[k].length, 0) +
   (c.date ? 1 : 0) +
-  (c.rating ? 1 : 0) +
+  (ratingOf(c) ? 1 : 0) +
   (c.viewed ? 1 : 0) +
   (c.comparison ? 1 : 0) +
   (c.originals ? 1 : 0) +

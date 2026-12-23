@@ -110,7 +110,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
             else {
               void props.saved.list(taken, { from }).catch(() => {});
               undoable(
-                `Removed ${count(taken.length, "Item")} from ${list()!.name}`,
+                `Removed ${count(taken.length, "item")} from ${list()!.name}`,
                 () => void relist(taken, { add: from }).catch(() => {}),
               );
             }

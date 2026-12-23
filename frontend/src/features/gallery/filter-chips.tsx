@@ -1,15 +1,29 @@
+import { ArrowLeft } from "lucide";
 import { For, Show } from "solid-js";
 
+import { leave } from "../../lib/back";
 import { ready } from "../../queries/client";
 import { useModelNameOrId } from "../../queries/models";
 import { runTitle, useThreadRuns } from "../../queries/runs";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
+import { Button } from "../../ui/button";
 import { RATINGS } from "../../ui/filter-popup";
+import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { TITLES, useShownFacets } from "./facets";
-import { COMPARISONS, LENGTHS, RANGES, VIEWED } from "./filters";
+import { COMPARISONS, LENGTHS, RANGES, ratingOf, VIEWED } from "./filters";
 import { originName } from "./origins";
-import { choices, choose, setTransient, SIMILAR, transient, type Facet, type Kind } from "./state";
+import {
+  arrived,
+  choices,
+  choose,
+  setTransient,
+  SIMILAR,
+  transient,
+  unnarrow,
+  type Facet,
+  type Kind,
+} from "./state";
 
 const threadName = (ref: string) => (ref.startsWith("trail:") ? "Iterate" : "Chat");
 
@@ -70,14 +84,15 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     () => props.kind,
     () => facetChips().length > 0,
   );
-  // A facet's own label names a Library record however its items spell it.
+  // A facet's own label names a Library record however its items spell it, and reads a model
+  // nothing names as words; until the facets load, a model reads as its list names it.
   const name = (f: Facet, v: string) =>
     facets.values(f).find((x) => x.value === v)?.label ??
     (f === "model" ? modelName(v) : f === "origin" ? originName(v) : v);
   const any = () =>
     facetChips().length ||
     c().date ||
-    c().rating ||
+    ratingOf(c()) ||
     c().viewed ||
     c().comparison ||
     c().originals ||
@@ -85,6 +100,19 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
     Object.keys(t()).length;
   return (
     <ActiveFilters inline={props.inline} active={any()}>
+      <Show when={arrived(props.kind)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          label="Back"
+          onClick={() => {
+            leave(() => {});
+            unnarrow(props.kind);
+          }}
+        >
+          <Icon of={ArrowLeft} />
+        </Button>
+      </Show>
       <Show when={t().jump}>
         {(j) => (
           <FilterChip
@@ -145,9 +173,9 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
           onRemove={() => choose(props.kind, { length: "any" })}
         />
       </Show>
-      <Show when={c().rating}>
+      <Show when={ratingOf(c())}>
         <FilterChip
-          label={RATINGS[c().rating as keyof typeof RATINGS]}
+          label={RATINGS[ratingOf(c()) as keyof typeof RATINGS]}
           onRemove={() => choose(props.kind, { rating: "" })}
         />
       </Show>

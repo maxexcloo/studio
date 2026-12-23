@@ -4,6 +4,7 @@ import {
   closeFilters,
   closeViewer,
   openFilters,
+  pickFilter,
   openResults,
   pick,
   searchFor,
@@ -123,6 +124,19 @@ test("A search with nothing to show offers Clear Search @shared", async ({ page,
   await searchGallery(page, unique("Nothing like this"));
   await expect(page.getByText("No images match.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear Search", exact: true }).click();
+  await expect(tile(page, id!)).toBeVisible();
+});
+
+test("A filter with nothing to show offers Use Default", async ({ page, request }) => {
+  const prompt = unique("A kept key");
+  const [id] = (await generate(request, { prompt })).results;
+  await open(page, "/images");
+  const filters = await openFilters(page);
+  await pickFilter(filters, "Rating", "Disliked");
+  await closeFilters(filters);
+  await searchMedia(page, prompt);
+  await expect(page.getByText("No images match.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use Default", exact: true }).click();
   await expect(tile(page, id!)).toBeVisible();
 });
 

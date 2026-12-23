@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { kept } from "../../lib/entry";
 import { ago, count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
@@ -50,9 +51,9 @@ const [filter, setFilter] = persisted("library-loras-filter", {
 
 /** LoRAs: those installed, those on Civitai not yet downloaded, and those with a newer version. */
 export function Loras() {
-  const [q, setQ] = createSignal("");
-  const [status, setStatus] = createSignal<Status | "">("");
-  const [rating, setRating] = createSignal("");
+  const [q, setQ] = kept("loras:q", "");
+  const [status, setStatus] = kept<Status | "">("loras:status", "");
+  const [rating, setRating] = kept("loras:rating", "");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   // Kept while its dialog closes.
   const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);
@@ -156,7 +157,7 @@ export function Loras() {
           ? [
               {
                 label: "Test…",
-                description: "Sets up a comparison of its strengths in the composer.",
+                description: "Compares its strengths.",
                 icon: <Icon of={FlaskConical} />,
                 disabled: !l.installed,
                 onSelect: () => setTesting(l),

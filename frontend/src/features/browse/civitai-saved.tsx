@@ -15,7 +15,7 @@ import {
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { askText } from "../../ui/dialogs";
+import { askText, taken } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -47,6 +47,7 @@ export function SavedSearches(props: {
       label: "Name",
       action: "Rename",
       initial: page.name,
+      refuse: taken(all(), page.name),
       run: (name) => void save.mutate({ ...page, name }).catch(() => {}),
     });
   const add = () => {

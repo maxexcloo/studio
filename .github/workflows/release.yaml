@@ -1,0 +1,134 @@
+name: Release
+
+# Publishes main by hand and deploys it through kubelab: tags the candidate its push run (studio.yaml)
+# already built and tested, waiting for that run when it hasn't finished. Safe to run again.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Releases queue rather than cancel, so a running one always finishes its kubelab pull request.
+concurrency:
+  group: studio-release
+
+env:
+  AGENT_IMAGE: ghcr.io/${{ github.repository }}-agent
+  GH_TOKEN: ${{ github.token }}
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  KUBELAB_REPOSITORY: maxexcloo/kubelab
+
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: write
+      packages: write
+    steps:
+      # The newest passed run at or after this commit: a newer push can replace this commit's waiting run.
+      - name: Find Tested Commit
+        id: tested
+        run: |
+          while true; do
+            runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow studio.yaml --branch main --event push --limit 100 \
+              --json conclusion,databaseId,headSha,status,url |
+              jq -c --arg sha "$GITHUB_SHA" '(map(.headSha) | index($sha)) as $i | if $i == null then [] else .[:$i + 1] end')"
+            run="$(jq -r 'map(select(.conclusion == "success"))[0].databaseId // empty' <<< "$runs")"
+            if [[ -n "$run" ]]; then
+              echo "run=$run" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # No run yet means GitHub hasn't started the push's.
+            if jq -e 'length > 0 and all(.status == "completed")' <<< "$runs" > /dev/null; then
+              echo "::error::Main hasn't passed; rerun the failed jobs of $(jq -r '.[0].url' <<< "$runs"), then release again."
+              exit 1
+            fi
+            sleep 10
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+          pattern: "{candidate,release}"
+          run-id: ${{ steps.tested.outputs.run }}
+      - run: cat "$RUNNER_TEMP/candidate/candidate/candidate.env" >> "$GITHUB_ENV"
+      - name: Log In to GHCR
+        uses: docker/login-action@v4
+        with:
+          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+      - name: Tag Image
+        run: docker buildx imagetools create --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" "$IMAGE_NAME@$DIGEST"
+      - name: Open Kubelab Pull Request
+        id: kubelab
+        env:
+          GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
+        run: |
+          repo=$KUBELAB_REPOSITORY
+          git clone --depth 1 --quiet "https://github.com/$repo.git" "$RUNNER_TEMP/kubelab"
+          cd "$RUNNER_TEMP/kubelab"
+          # Chart values give the tag on the line after the repository.
+          deployed="$(git grep -h -A1 -e "repository: $IMAGE_NAME\$" | sed -n 's/.*tag: //p' | sort -V | tail -1)"
+          # A second release of the same commit, or a rerun of an older one, deploys nothing.
+          if [[ "$(printf '%s\n' "$deployed" "$VERSION" | sort -V | tail -1)" == "$deployed" ]]; then
+            echo "::notice::kubelab already deploys $deployed."
+            exit 0
+          fi
+          git grep -lz -e "repository: $IMAGE_NAME\$" | xargs -0 -r sed -i "\#repository: $IMAGE_NAME\$#{n;s/tag: .*/tag: $VERSION/;}"
+          # The agent gets a version only when its inputs changed since the deployed one, so
+          # Radiance's agent restarts only for that; before kubelab deploys one, every release tags it.
+          title="Deploy Studio $VERSION"
+          current="$(git grep -h -A1 -e "repository: $AGENT_IMAGE\$" | sed -n 's/.*tag: //p' | head -1)"
+          if [[ -z "$current" || "$INPUTS" != "$(docker buildx imagetools inspect "$AGENT_IMAGE:$current" --format '{{json .Image}}' |
+            jq -r '(if has("config") then . else .["linux/amd64"] end).config.Labels["studio.agent.inputs"] // empty')" ]]; then
+            docker buildx imagetools create --tag "$AGENT_IMAGE:$VERSION" --tag "$AGENT_IMAGE:latest" "$AGENT_IMAGE@$AGENT_DIGEST"
+            if [[ -n "$current" ]]; then
+              git grep -lz -e "repository: $AGENT_IMAGE\$" | xargs -0 -r sed -i "\#repository: $AGENT_IMAGE\$#{n;s/tag: .*/tag: $VERSION/;}"
+              title+=" and its agent"
+            fi
+          fi
+          gh auth setup-git
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git switch --create studio-release --quiet
+          git commit --all --message "$title" --quiet
+          git push --force --quiet origin studio-release
+          pr="$(gh api "repos/$repo/pulls" --method GET -f head="${repo%/*}:studio-release" --jq '.[0].number // empty')"
+          if [[ -n "$pr" ]]; then
+            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="$title" --silent
+          else
+            pr="$(gh api "repos/$repo/pulls" -f title="$title" \
+              -f body="Studio's Release workflow verified and published Studio $VERSION." \
+              -f head=studio-release -f base=main --jq .number)"
+          fi
+          gh pr merge "$pr" --repo "$repo" --auto --squash
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+      # Published while kubelab's Check runs.
+      - name: Publish Binaries
+        run: |
+          if ! gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$VERSION" "$RUNNER_TEMP"/candidate/release/* --latest --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+              --title "Studio $VERSION" --notes "The same release as \`$IMAGE_NAME:$VERSION\`."
+          fi
+      # Merges as soon as kubelab's Check passes rather than waiting for auto-merge.
+      - name: Deploy Through Kubelab
+        if: steps.kubelab.outputs.pr
+        env:
+          GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
+          PR: ${{ steps.kubelab.outputs.pr }}
+        run: |
+          for _ in {1..200}; do
+            case "$(gh pr view "$PR" --repo "$KUBELAB_REPOSITORY" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
+              MERGED*) exit 0 ;;
+              CLOSED*) echo "::error::kubelab#$PR was closed."; exit 1 ;;
+              *CLEAN) gh pr merge "$PR" --repo "$KUBELAB_REPOSITORY" --squash || true ;;
+            esac
+            sleep 3
+          done
+          echo "::error::kubelab#$PR hasn't merged; check its Check run."
+          exit 1

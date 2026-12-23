@@ -44,7 +44,6 @@ const applied = (
             ...i,
             onSelect: () => {
               sel.picked.forEach((m) => at(menu(m), path)?.onSelect?.());
-              sel.keep([]);
             },
           };
   return menu(sel.picked[0]).map((i) => apply(i, [i.label]));
@@ -147,10 +146,9 @@ export function useCompareSelected() {
     sel.picked.length <= MAX_COMPARED
       ? {
           label: "Compare",
-          description: "Opens the selected images side by side.",
+          description: "Opens them side by side.",
           onSelect: () =>
             void compare.mutate(sel.picked.map((m) => m.id)).then(({ id }) => {
-              sel.keep([]);
               navigate(`/compare/${id}`);
             }, noop),
         }

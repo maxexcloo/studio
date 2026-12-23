@@ -54,26 +54,29 @@ const formOf = (p?: DreamProject | DreamProjectInput): Form =>
       }
     : blank;
 
+function useAnimateOffered() {
+  const templates = useTemplates("animate");
+  return () => (templates.data ?? []).filter((t) => !t.modifier);
+}
+/** The template a project saved, by its ID or, as older ones were, by its instruction. */
+const named = <T extends { id: string; instruction?: string }>(offered: T[], saved: string) =>
+  offered.find((t) => t.id === saved || t.instruction === saved);
+/** What a saved template no longer offered reads as. */
+const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : saved);
+
 /**
  * The Library's Animate templates as a project's choices, after Automatic, by ID. A saved one stored
  * by its instruction reads as its template, and one no longer offered stays as the current choice.
  */
 export function useAnimateChoices(saved: () => string) {
-  const templates = useTemplates("animate");
-  const offered = () => (templates.data ?? []).filter((t) => !t.modifier);
-  const value = () =>
-    offered().find((t) => t.id === saved() || t.instruction === saved())?.id ?? saved();
+  const offered = useAnimateOffered();
+  const value = () => named(offered(), saved())?.id ?? saved();
   const options = () => [
     { value: "", label: "Automatic" },
     ...offered().map((t) => ({ value: t.id, label: t.name })),
     ...(offered().some((t) => t.id === value()) || !value()
       ? []
-      : [
-          {
-            value: value(),
-            label: value().startsWith("animate:") ? "Unavailable" : value(),
-          },
-        ]),
+      : [{ value: value(), label: gone(value()) }]),
   ];
   return {
     value,
@@ -84,10 +87,8 @@ export function useAnimateChoices(saved: () => string) {
 
 /** Names a saved Animate template as the project's own row does. */
 export function useAnimateName() {
-  const templates = useTemplates("animate");
-  return (saved: string) =>
-    templates.data?.find((t) => !t.modifier && (t.id === saved || t.instruction === saved))?.name ??
-    (saved.startsWith("animate:") ? "Unavailable" : saved);
+  const offered = useAnimateOffered();
+  return (saved: string) => named(offered(), saved)?.name ?? gone(saved);
 }
 
 /**

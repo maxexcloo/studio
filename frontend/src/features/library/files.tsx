@@ -2,6 +2,7 @@ import { Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide";
 import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "solid-js";
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
+import { kept } from "../../lib/entry";
 import { bytes, dayLabel } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
@@ -54,7 +55,7 @@ const [sorting, setSorting] = persisted("library-files-sort", {
 
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
-  const [q, setQ] = createSignal("");
+  const [q, setQ] = kept("files:q", "");
   const [filters, setFilters] = createSignal<FileFilters>(NO_FILTERS);
   const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();
@@ -217,7 +218,7 @@ export function Files() {
                         ? [
                             {
                               label: "Add to Radiance…",
-                              description: "Has Radiance load and serve this file as a model.",
+                              description: "Serves this file as a model.",
                               icon: <Icon of={Plus} />,
                               onSelect: () =>
                                 setFleetEdit({
@@ -231,7 +232,7 @@ export function Files() {
                         ? [
                             {
                               label: "Edit Radiance…",
-                              description: "Changes how Radiance loads and serves it.",
+                              description: "Changes how Radiance loads it.",
                               icon: <Icon of={SlidersHorizontal} />,
                               onSelect: () =>
                                 setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
@@ -245,7 +246,7 @@ export function Files() {
                       },
                       {
                         label: "Verify",
-                        description: "Checks the file against its source's checksum.",
+                        description: "Checks it against its source.",
                         icon: <Icon of={ShieldCheck} />,
                         disabled: verifying(f),
                         onSelect: () => check(f),

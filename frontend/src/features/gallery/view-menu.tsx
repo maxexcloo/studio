@@ -21,7 +21,7 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { TABS } from "../shell/pages";
 import { noop } from "./actions";
-import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters";
+import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
@@ -77,7 +77,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
   const autoName = () =>
     [
       ...c().model,
-      c().rating ? RATINGS[c().rating as keyof typeof RATINGS] : "",
+      ratingOf(c()) ? RATINGS[ratingOf(c()) as keyof typeof RATINGS] : "",
       c().date ? RANGES[c().date as keyof typeof RANGES].label : "",
       c().q,
     ]

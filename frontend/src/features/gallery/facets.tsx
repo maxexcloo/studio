@@ -6,7 +6,7 @@ import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useFacets, useTags } from "../../queries/media";
-import { useCloudModels, useFamilyName, useModelNameOrId, useModels } from "../../queries/models";
+import { useCloudModels, useFamilyName, useModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
 import { Empty } from "../../ui/empty";
@@ -82,7 +82,6 @@ export function FacetValues(props: {
   more?: boolean;
 }) {
   const models = useModels(),
-    modelName = useModelNameOrId(),
     cloud = useCloudModels(),
     familyName = useFamilyName();
   const c = () => choices(props.kind);
@@ -94,14 +93,9 @@ export function FacetValues(props: {
     () => (props.more ? settled() : ""),
   );
   const long = () => props.values.length > LONG;
-  // Studio labels a model or LoRA by its record and a size or aspect in Title Case; the rest read better as below.
+  // Studio labels a model or LoRA by its record, else as words, and a size or aspect in Title Case; the rest read better as below.
   const name = (v: StoreFacetValue) =>
-    (v.label !== v.value && v.label) ||
-    (props.facet === "model"
-      ? modelName(v.value)
-      : props.facet === "origin"
-        ? originName(v.value)
-        : v.value);
+    (v.label !== v.value && v.label) || (props.facet === "origin" ? originName(v.value) : v.value);
   const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
   const shown = createMemo(() => {
     const needle = q().toLowerCase(),

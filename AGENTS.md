@@ -16,8 +16,8 @@
 ## Delivery
 
 - CI (`.github/workflows/studio.yaml`) builds and publishes the only deliveries: `ghcr.io/maxexcloo/studio` (and `ghcr.io/maxexcloo/studio-agent` when its inputs change) plus static release binaries and checksums (`mise run dist`). Do not add a website, installer, self-updater or release signing.
-- PRs merge once `Verified` passes. Pushes to `main` run the full suite (race-enabled Go tests, all browser projects, image builds). Scheduled runs (every 3 hours, 08:00–23:00 Sydney) or manual `workflow_dispatch` on `main` cut a release when `main` is newer than the latest release and open `maxexcloo/kubelab`'s `studio-release` PR (`apps/base/studio`, and `apps/base/radiance` for `studio-agent`).
-- Releases are pre-approved: agents may dispatch `Studio` on `main` for merged work without asking. Roll back by reverting on `main`.
+- PRs merge once `Verified` passes. Pushes to `main` run the full suite (race-enabled Go tests, all browser projects, image builds) and leave an untagged candidate image. Nothing releases on a schedule: dispatching `Release` (`release.yaml`) on `main` tags the candidate without rebuilding or retesting, waiting for the commit's push run if it hasn't finished, and opens `maxexcloo/kubelab`'s `studio-release` PR (`apps/base/studio`, and `apps/base/radiance` for `studio-agent`). If that push run failed, rerun its failed jobs first.
+- Releases are pre-approved: agents may dispatch `Release` on `main` for merged work without asking. Roll back by reverting on `main`.
 
 ## Verification
 

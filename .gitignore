@@ -14,3 +14,4 @@ studio-vapid.json
 .env
 .env.*
 !.env.example
+/*.png

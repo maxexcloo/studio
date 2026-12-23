@@ -2,7 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw, Undo2 } from "lucide";
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
-import { modelState } from "../../data/models";
+import { canRun } from "../../data/models";
 import {
   comparisonTemplate,
   useAddVariants,
@@ -77,14 +77,14 @@ export function useComparisonMenu() {
         items: [
           ...byFamily(
             (kind === "image" || kind === "video" ? models.loaded(kind) : []).filter(
-              (m) => !shown.has(m.id) && modelState(m.state)[1] !== "Unavailable",
+              (m) => !shown.has(m.id) && canRun(m),
             ),
             (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),
             local.data?.find((m) => m.id === c.variants?.[0]?.model)?.familyName,
           ),
           {
             label: "New Seed",
-            description: "Adds the first variant, new seed.",
+            description: "Adds the first on a new seed.",
             divider: true,
             onSelect: () => void addVariant(c),
           },
@@ -130,7 +130,7 @@ export function useComparisonMenu() {
         ? [
             {
               label: "Show in Gallery",
-              description: "Shows its results in the gallery.",
+              description: "Shows its results.",
               icon: icon(Images),
               onSelect: () => {
                 const to = kind === "video" ? "video" : "image";

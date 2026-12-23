@@ -157,7 +157,7 @@ export function Reply(props: {
               makeImages(props.id, props.text),
               {
                 label: "Regenerate With…",
-                description: "Writes the reply again on a model you pick.",
+                description: "Rewrites it on another model.",
                 icon: <Icon of={RefreshCw} />,
                 disabled: props.busy,
                 onSelect: () => setRegeneratingMessage(props.message),
@@ -166,7 +166,7 @@ export function Reply(props: {
                 ? [
                     {
                       label: "Show in Gallery",
-                      description: "Opens the gallery on what this reply made.",
+                      description: "Shows what this reply made.",
                       hint: String(props.made.count),
                       icon: <Icon of={Images} />,
                       onSelect: () => navigate(props.made!.href),

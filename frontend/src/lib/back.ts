@@ -26,8 +26,8 @@ import { desktop, ios } from "./viewport";
  */
 /** Each open layer's close, by id. */
 const open = new Map<number, () => void>();
-/** Closes of open layers that took no entry. */
-const loose = new Set<() => void>();
+/** Closes of open layers that took no entry, each with the depth in history it opened at. */
+const loose = new Map<() => void, number>();
 /** The address of each open layer that has its own, such as Browse's, by id. */
 const addresses = new Map<number, string>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
@@ -87,7 +87,8 @@ addEventListener(
       resume();
       return;
     }
-    for (const close of loose) close();
+    // One left open on the entry history returns to, as a selection is, stays.
+    for (const [close, depth] of loose) if (depth !== history.state?._depth) close();
     const landed = history.state?.layer;
     if (history.state?.stray || (landed !== undefined && !entries.includes(landed))) {
       e.stopImmediatePropagation();
@@ -212,7 +213,7 @@ export function useDismiss(on: () => boolean, close: () => void, reopen?: () => 
     () => on() && desktop(),
     (shown) => {
       if (!shown) return;
-      loose.add(close);
+      loose.set(close, history.state?._depth);
       return () => loose.delete(close);
     },
   );
@@ -247,15 +248,19 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
       reopen ??= [...showing];
       history.replaceState({ ...history.state, reopen: reopen.length ? reopen : undefined }, "");
     }
-    const { layer: at, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
+    const { bag, layer: at, pushed, reopen: kept, stray, trail = [] } = history.state ?? {};
     write({
       ...to,
       replace,
       scroll: false,
       state: {
         ...(ios && {
-          trail: to.replace ? trail : [...trail, { at: here, reopen: [...showing] }].slice(-20),
+          trail: to.replace
+            ? trail
+            : [...trail, { at: here, bag, reopen: [...showing] }].slice(-20),
         }),
+        // What the entry keeps (`lib/entry.ts`) stays with it.
+        ...(to.replace && { bag }),
         ...(to.state as object),
         pushed: !ios && (!to.replace || !!pushed),
         ...(replace && { reopen: kept, stray }),
@@ -284,10 +289,11 @@ export const returnsWith = (go: typeof goBack) => (goBack = go);
 export function leave(home: () => void, mark = "pushed") {
   afterPops(() => {
     if (stepping) return;
-    const trail: { at: string; reopen: string[] }[] = (ios && history.state?.trail) || [];
+    const trail: { at: string; bag?: string; reopen: string[] }[] =
+      (ios && history.state?.trail) || [];
     const last = mark === "pushed" && trail.at(-1);
     if (last) {
-      goBack(last.at, { trail: trail.slice(0, -1) });
+      goBack(last.at, { trail: trail.slice(0, -1), bag: last.bag });
       return void setTimeout(() => last.reopen.forEach((key) => reopens.get(key)?.()));
     }
     if (ios || !history.state?.[mark]) return home();

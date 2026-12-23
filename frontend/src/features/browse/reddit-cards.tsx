@@ -10,6 +10,7 @@ import {
   Play,
   Sparkles,
   Type,
+  WandSparkles,
 } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
@@ -401,7 +402,7 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
               label="Use Prompt"
               onClick={() => props.reddit.usePrompt(props.post.metadata!)}
             >
-              <Icon of={Sparkles} />
+              <Icon of={WandSparkles} />
             </Button>
           </Show>
           <Show when={media().length}>

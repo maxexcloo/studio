@@ -16,13 +16,13 @@ const FallbackLimit = "limit"
 const FallbackAsked = "asked"
 
 // FallbackRefused is the cloud refusing a job's content. Whoever started it, the job runs on a
-// local model, as one asked for again locally does: the account's own default for its kind, else
-// the provider's fallback, else the closest working local model that can take it.
+// local model, as one asked for again locally does: the one the cloud model's Library record
+// names, else the account's or Studio's own default for its kind, else the closest working local
+// model that can take it.
 const FallbackRefused = "moderation"
 
-// FallbackProvider offers the local job that can take a cloud job's place, for the given reason,
-// when its settings name a local model the account may use; the queue picks the model for a
-// refused job or one asked for again.
+// FallbackProvider offers the local job that can take a cloud job's place, for the given reason;
+// the queue picks its model.
 type FallbackProvider interface {
 	Fallback(ctx context.Context, a store.Account, job store.Job, reason string) (store.Job, bool)
 }

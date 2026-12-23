@@ -42,7 +42,7 @@ func TestFiltersListEachLibraryRecordOnce(t *testing.T) {
 	}
 	if !slices.Equal(facets.LoRAs, []store.FacetValue{{Value: "film-grain", Count: 10, Label: "Film Grain (Flux)"}, {Value: "film-grain-qwen", Count: 1, Label: "Film Grain (Qwen)"}}) || !slices.Equal(facets.Models, []store.FacetValue{
 		{Value: radiancefake.PoolModel, Count: 4, Label: "Pool"}, {Value: "Grok, chat-attachment", Count: 1, Label: "Grok, Chat Attachment"},
-		{Value: "Unknown, " + radiancefake.PoolModel, Count: 1, Label: "Unknown, Fixture Pool"},
+		{Value: "Unknown, " + radiancefake.PoolModel, Count: 1, Label: "Unknown, Pool"},
 		{Value: "custom:old-profile", Count: 1, Label: "Custom Old Profile"}, {Value: "grok-imagine", Count: 1, Label: "Grok Imagine"},
 		{Value: "grok-imagine-video-1.5, grok-imagine-image-quality", Count: 1, Label: "Grok Imagine Video 1.5, Grok Imagine Image Quality"},
 		{Value: "grok-imagine-video-1.5-lite", Count: 1, Label: "Grok Imagine Video 1.5 Lite"},

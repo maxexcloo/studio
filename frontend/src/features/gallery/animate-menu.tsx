@@ -166,7 +166,7 @@ export function useAnimateMenu(
         ideas,
         {
           label: "Custom…",
-          description: "Animates it with the motion you describe.",
+          description: "Animates motion you describe.",
           icon: <Icon of={PenLine} />,
           onSelect: () =>
             askText({
@@ -184,9 +184,7 @@ export function useAnimateMenu(
         divider: true,
         label: m.kind === "video" ? "Extend in Composer" : "Animate in Composer",
         description:
-          m.kind === "video"
-            ? "Opens the video in the composer to continue it."
-            : "Opens it in the composer as the first frame.",
+          m.kind === "video" ? "Continues it in the composer." : "Uses it as the first frame.",
         icon: <Icon of={Clapperboard} />,
         disabled: !animating.videoModels(m).length,
         onSelect: () => compose(m),

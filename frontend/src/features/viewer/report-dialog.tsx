@@ -74,7 +74,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
       // The same seed and settings, so the fix changes only what was reported.
       void again(m, { prompt: `${m.prompt}, ${want}`, seed: m.settings.seed, count: 1 });
     }
-    toast(fix ? "Reported · Running Again" : "Reported");
+    toast(fix ? "Reported · running again" : "Reported");
     props.onClose();
   };
   const look = () =>

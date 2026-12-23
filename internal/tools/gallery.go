@@ -11,6 +11,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -373,6 +374,8 @@ func refusalText(err error) string {
 	return "Studio could not find or change this item"
 }
 
+var galleryActions = []string{"star", "hide", "clear_mark", "report", "viewed", "details", "review", "save_frame", "video_edit"}
+
 func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args galleryArgs
 	if err := plugin.Arguments(raw, &args); err != nil {
@@ -380,6 +383,9 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 	}
 	if err := selection(args.IDs); err != nil {
 		return nil, err
+	}
+	if !slices.Contains(galleryActions, args.Action) {
+		return nil, plugin.Choose(galleryActions)
 	}
 	switch args.Action {
 	case "save_frame", "video_edit", "details":
@@ -463,7 +469,7 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		frame, err := s.Media.SaveFrame(ctx, item, at)
 		return plugin.MediaLinks(frame), err
 	}
-	return nil, invalid("unknown gallery action")
+	return nil, plugin.Choose(galleryActions)
 }
 
 func (s services) deleteMedia(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

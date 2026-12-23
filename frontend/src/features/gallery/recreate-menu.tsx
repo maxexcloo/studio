@@ -93,7 +93,7 @@ export function useRecreateMenu(ctx: {
     ];
     const custom: MenuItem = {
       label: "Custom…",
-      description: "Runs it again with a change you describe.",
+      description: "Runs it again with your change.",
       icon: icon(PenLine),
       disabled: !m.prompt,
       onSelect: () =>
@@ -141,7 +141,7 @@ export function useRecreateMenu(ctx: {
         ? [
             {
               label: "Compare in Composer",
-              description: "Sets up its prompt on three seeds to compare.",
+              description: "Compares it on three seeds.",
               icon: icon(Blend),
               disabled: !m.prompt,
               onSelect: () => ctx.compare(m),
@@ -165,12 +165,12 @@ export function useRecreateMenu(ctx: {
               items: [
                 {
                   label: "Prompt & Image",
-                  description: "Writes a prompt from it and uses it as a reference.",
+                  description: "Describes and references it.",
                   onSelect: () => ai.run(m, true),
                 },
                 {
                   label: "Prompt Only",
-                  description: "Writes a prompt from the picture alone.",
+                  description: "Writes a prompt from it alone.",
                   onSelect: () => ai.run(m, false),
                 },
               ],

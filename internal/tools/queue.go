@@ -147,7 +147,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
 	}
-	return nil, invalid("unknown queue action")
+	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_failed", "clear_failed", "move", "pause_all", "resume_all"})
 }
 
 // job reads one job and, once done, its result links.

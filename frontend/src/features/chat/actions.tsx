@@ -56,7 +56,7 @@ export function Actions(props: {
   const menu = (): MenuItem[] => [
     {
       label: "Fork Chat Here",
-      description: "Starts a new chat from everything up to here.",
+      description: "Starts a new chat from here.",
       icon: <Icon of={GitFork} />,
       disabled: fork.isPending,
       onSelect: () => fork.mutate({ id: props.id, messageId: props.message.id }),

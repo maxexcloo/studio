@@ -86,7 +86,7 @@ export function useEditMenu(ctx: {
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
   const reference = (m: StoreMedia): MenuItem => ({
     label: "Reference in Composer",
-    description: "Adds it to your draft as a reference.",
+    description: "Adds it as a reference.",
     icon: icon(ImagePlus),
     onSelect: () => ctx.referenceInComposer(m),
   });
@@ -100,7 +100,7 @@ export function useEditMenu(ctx: {
     { ...reference(m), divider: true },
     {
       label: "Save Frame as Image",
-      description: "Saves the frame showing as a new image.",
+      description: "Saves this frame as an image.",
       icon: icon(ImageDown),
       // Outside the viewer no frame is showing, so the clip's last one is saved.
       onSelect: () =>
@@ -128,7 +128,7 @@ export function useEditMenu(ctx: {
       ...settings(m),
       ...ideaSections(groups, ideas, {
         label: "Custom…",
-        description: "Makes a change you describe on the edit model.",
+        description: "Makes a change you describe.",
         icon: icon(PenLine),
         onSelect: () =>
           askText({
@@ -144,7 +144,7 @@ export function useEditMenu(ctx: {
       {
         divider: true,
         label: "Edit in Composer",
-        description: "Opens it in the composer as the picture to edit.",
+        description: "Edits it in the composer.",
         icon: icon(Pencil),
         disabled: !editors.length,
         hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
