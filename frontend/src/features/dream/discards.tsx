@@ -1,4 +1,4 @@
-import { Check, Trash2 } from "lucide";
+import { Check } from "lucide";
 import { createSignal, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -58,13 +58,12 @@ function DeleteAll() {
   return (
     <>
       <Button
-        variant="ghost"
+        variant="secondary"
         size="sm"
         class="text-danger"
         disabled={!past.data.pages.some((p) => p.results?.length)}
         onClick={() => setConfirming(true)}
       >
-        <Icon of={Trash2} />
         Delete All
       </Button>
       <Confirm

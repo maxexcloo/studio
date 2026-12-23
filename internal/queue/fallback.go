@@ -47,8 +47,9 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 			continue
 		}
 		local.Model = model
+		// The provider gave the reason; the job says where it went with it.
 		if moved, ok := q.fits(ctx, a, local); ok {
-			return moved, true
+			return q.Switched(moved, moved.Fallback), true
 		}
 	}
 	return job, false

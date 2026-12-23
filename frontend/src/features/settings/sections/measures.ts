@@ -81,8 +81,6 @@ export const benchmarkResult = (b: StoreBenchmark): Stat[] => [
   shown("Host", b.metrics.hostGib, "GiB", tenth),
   shown("Median", b.metrics.decodeMedian, "tok/s"),
   shown("Average", b.metrics.decodeAverage, "tok/s"),
-  shown("p01", b.metrics.decodeP01, "tok/s"),
-  shown("p99", b.metrics.decodeP99, "tok/s"),
   shown("Prefill", b.metrics.prefill, "tok/s"),
   seconds("First Token", b.metrics.ttftMs),
   ...Object.entries(b.tasks ?? {})

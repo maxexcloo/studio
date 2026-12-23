@@ -1,4 +1,4 @@
-import { Bookmark, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide";
+import { Bookmark, Pencil, Plus, Trash2 } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -17,11 +17,11 @@ import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
-import { Choice, rows } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, reactions, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
@@ -236,7 +236,6 @@ const SORTS: SortChoice<SavedSorting>[][] = [
   ],
 ];
 const KINDS = [
-  { value: "", label: "Everything" },
   { value: "models", label: "Models" },
   { value: "images", label: "Images" },
   { value: "videos", label: "Videos" },
@@ -341,21 +340,8 @@ export function useSavedEntries(saved: Saved, on: () => boolean) {
 }
 export type SavedEntries = ReturnType<typeof useSavedEntries>;
 
-const kind = () => ({
-  label: "Kind",
-  value: view.savedKind,
-  options: KINDS,
-  onChange: (v: string) => setView({ savedKind: v as typeof view.savedKind }),
-});
-/** Saved's line beside the tabs: the list shown and, on desktop, its kind. */
-export const SavedStrip = (props: { saved: Saved }) => (
-  <>
-    <ListMenu saved={props.saved} />
-    <Show when={desktop()}>
-      <Choice {...kind()} />
-    </Show>
-  </>
-);
+/** Saved's line beside the tabs: the list shown. */
+export const SavedStrip = (props: { saved: Saved }) => <ListMenu saved={props.saved} />;
 
 /** The sort of what is saved, as a listing's is. */
 export const SavedSort = () => (
@@ -367,20 +353,20 @@ export const SavedSort = () => (
   />
 );
 
-/** A phone's choice of kind of what is saved; desktop's is in the strip. */
-export const SavedKind = () => (
-  <Show when={!desktop()}>
-    <Menu
-      label="Kind"
-      placement="top-start"
-      items={rows(kind())}
-      trigger={(p) => (
-        <Button {...p} variant={view.savedKind ? "secondary" : "ghost"} label="Kind">
-          <Icon of={SlidersHorizontal} />
-        </Button>
-      )}
+/** Saved's Filters: the kind of what is saved, in the panel every Filters button opens. */
+export const SavedFilters = () => (
+  <FilterPopup active={+!!view.savedKind} onReset={() => setView({ savedKind: "" })}>
+    <FilterFacets
+      facets={[
+        {
+          title: "Kind",
+          value: view.savedKind,
+          options: KINDS,
+          onChange: (v: string) => setView({ savedKind: v as typeof view.savedKind }),
+        },
+      ]}
     />
-  </Show>
+  </FilterPopup>
 );
 
 /** The saved tiles, which `children` draws. */

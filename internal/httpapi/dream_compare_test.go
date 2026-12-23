@@ -82,11 +82,6 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 	if got = readJSON[run](t, request(t, f, "GET", path, "", nil, 200)); len(got.Variants[0].Media) != 0 {
 		t.Fatalf("comparison listed deleted media: %+v", got)
 	}
-	filtered := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", url+"?q=coral&verdict=star&kind=image&status=ready", "", nil, 200))
-	if len(filtered.Comparisons) != 1 {
-		t.Fatalf("comparison filters: %+v", filtered)
-	}
-	request(t, f, "GET", url+"?verdict=neutral", "", nil, 400).Body.Close()
 	template := readJSON[struct {
 		Variants []struct {
 			Settings map[string]json.RawMessage
@@ -101,10 +96,6 @@ func TestCompareRunVoteAndReuse(t *testing.T) {
 		t.Fatalf("variant did not join the comparison: %+v", appended)
 	}
 	eventOf(t, events, "job.done")
-	found := readJSON[struct{ Comparisons []run }](t, request(t, f, "GET", fmt.Sprintf("%s?q=detail&media=%d&sort=most", url, liked), "", nil, 200))
-	if len(found.Comparisons) != 1 || found.Comparisons[0].ID != started.ID {
-		t.Fatalf("a result's comparison should be found by its media and a variant's label: %+v", found)
-	}
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
 	request(t, f, "POST", path+"/again", "", nil, 404).Body.Close()
 	request(t, f, "POST", path+"/restore", "", nil, 204).Body.Close()

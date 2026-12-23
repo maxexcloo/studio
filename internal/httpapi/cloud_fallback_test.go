@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -49,7 +50,7 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	own := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
 	var moved store.Job
 	if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &moved); err != nil || moved.ID != own.ID ||
-		moved.Model != radiancefake.ImageModel || moved.Fallback != "Cloud limit reached, so it ran locally" {
+		moved.Model != radiancefake.ImageModel || moved.Fallback != "Switched to Fixture Image at the cloud limit" {
 		t.Fatalf("a person's cloud job the provider's limit refused did not rerun locally: %+v %v", moved, err)
 	}
 	if used := usage(); used != 0 {
@@ -91,7 +92,7 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 		*timing.StartedAt < timing.QueuedAt || timing.FinishedAt != done.UpdatedAt || timing.FinishedAt < *timing.StartedAt {
 		t.Fatalf("the result's generation timing is wrong: %+v for %+v", item.Timing, done)
 	}
-	if done.Fallback != "Cloud limit reached, so it ran locally" || item.Fallback != done.Fallback {
+	if done.Fallback != "Switched to Fixture Image at the cloud limit" || item.Fallback != done.Fallback {
 		t.Fatalf("fallback was not recorded: %+v %+v", item, done)
 	}
 	if used := usage(); used != 0 {
@@ -157,7 +158,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 		t.Fatalf("held cloud work did not run locally: %+v", cards)
 	}
 	item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprint("/api/media/", cards[0].Jobs[0].Media[0].ID), "", nil, 200))
-	if item.Fallback != "Grok's weekly credits are nearly used, so it ran locally" {
+	if item.Fallback != "Switched to Fixture Image at the cloud limit" {
 		t.Fatalf("the hold was not recorded: %q", item.Fallback)
 	}
 	if usage := readJSON[struct{ Used int }](t, request(t, f, "GET", "/api/plugins/cloud/usage", "", nil, 200)); usage.Used != 0 {
@@ -260,7 +261,7 @@ func TestCloudRefusalRunsLocallyForEveryOrigin(t *testing.T) {
 		}
 		var done store.Job
 		if err := json.Unmarshal(eventOf(t, ev, "job.done").data, &done); err != nil || done.ID != job.ID || done.Provider != store.ProviderRadiance ||
-			done.Fallback != "Grok refused, so it ran locally" || len(done.Results) != 1 {
+			!strings.HasSuffix(done.Fallback, " after a refusal") || len(done.Results) != 1 {
 			t.Fatalf("a refused %q job did not rerun locally: %+v %v", origin, done, err)
 		}
 		return done

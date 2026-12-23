@@ -203,7 +203,7 @@ test("a job's older copy arriving after its events leaves the queue as they left
 test("a cloud fallback updates the job with its message", () => {
   const client = new QueryClient();
   client.setQueryData(keys.job(4), job(4, { updatedAt: 10 }));
-  const message = "Cloud limit reached, so it ran locally";
+  const message = "Switched to Flux 2 at the cloud limit";
   send(client, {
     payload: job(4, { fallback: message, model: "qwen-image", updatedAt: 20 }),
     type: "job.fallback",

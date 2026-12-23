@@ -143,15 +143,13 @@ func localRequest(j store.Job) (json.RawMessage, error) {
 	return json.Marshal(out)
 }
 
-// fallbackMessage says why a cloud job ran on a local model instead; the job names the model.
+// fallbackMessage says why a cloud job switched to a local model; the queue names the model.
 func fallbackMessage(reason string) string {
 	switch reason {
 	case queue.FallbackRefused:
-		return "Grok refused, so it ran locally"
-	case "credits":
-		return "Grok's weekly credits are nearly used, so it ran locally"
+		return queue.AfterRefusal
 	case "failed", queue.FallbackAsked:
-		return "Cloud model failed, so it ran locally"
+		return queue.AfterFailure
 	}
-	return "Cloud limit reached, so it ran locally"
+	return queue.AtCloudLimit
 }

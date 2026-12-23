@@ -160,7 +160,7 @@ func (q *Queue) closest(ctx context.Context, a store.Account, job store.Job) (st
 		}
 		moved.Request, _ = json.Marshal(params)
 		if moved, ok := q.fits(ctx, a, moved); ok {
-			return q.Switched(moved), true
+			return q.Switched(moved, AfterFailure), true
 		}
 	}
 	return job, false
@@ -220,18 +220,23 @@ func (q *Queue) Nearest(ctx context.Context, kind, model string) []string {
 	return ids
 }
 
-// Switched says on a job which model it switched to, by the name its card gives it.
-func (q *Queue) Switched(job store.Job) store.Job {
+// Switched says on a job which model it switched to, by the name its card gives it, and why where
+// there is a reason: "Switched to Flux 2 after a failure".
+func (q *Queue) Switched(job store.Job, why string) store.Job {
 	q.mu.Lock()
-	job.Fallback = switchedTo + q.modelName(job.Model)
+	job.Fallback = strings.TrimSpace("Switched to " + q.modelName(job.Model) + " " + why)
 	q.mu.Unlock()
 	return job
 }
 
-const switchedTo = "Switched to "
+// Why a job switched model, as Switched says it; none names a provider.
+const (
+	AfterFailure = "after a failure"
+	AfterRefusal = "after a refusal"
+	AtCloudLimit = "at the cloud limit"
+)
 
-// IsSwitched reports whether a job's fallback tells of a switch between Radiance models, where any
-// other tells of a cloud job run locally.
-func IsSwitched(job store.Job) bool {
-	return strings.HasPrefix(job.Fallback, switchedTo)
+// HitCloudLimit reports whether a job left the cloud for a local model at the cloud's limit.
+func HitCloudLimit(job store.Job) bool {
+	return strings.HasSuffix(job.Fallback, AtCloudLimit)
 }

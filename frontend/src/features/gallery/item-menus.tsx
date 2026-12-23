@@ -182,21 +182,25 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       keys: options.keys === "viewer",
     }),
     // An item's menus list these as rows of their own, beside Add to Collection.
-    discover: (m: StoreMedia): MenuItem[] => [
+    discover: (m: StoreMedia): (MenuItem & { id: string })[] => [
       ...(hasPlugin(me, "chat")
         ? [
-            rerun(
-              m,
-              {
-                label: "More Like This",
-                icon: <Icon of={Sparkles} />,
-                disabled: !m.prompt || !writer(),
-              },
-              (generationModel) => more.mutate({ id: m.id, model: writer()!, generationModel }),
+            Object.assign(
+              rerun(
+                m,
+                {
+                  label: "More Like This",
+                  icon: <Icon of={Sparkles} />,
+                  disabled: !m.prompt || !writer(),
+                },
+                (generationModel) => more.mutate({ id: m.id, model: writer()!, generationModel }),
+              ),
+              { id: "discover-more" },
             ),
           ]
         : []),
       {
+        id: "discover-similar",
         label: "Similar",
         icon: <Icon of={ScanSearch} />,
         // Asked first, so a gallery without an embedding model says so instead of failing to list.

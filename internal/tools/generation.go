@@ -265,7 +265,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 					job.ResultTitle = strings.TrimSpace(args.Titles[i])
 				}
 				if switched {
-					job = s.Queue.Switched(job)
+					job = s.Queue.Switched(job, "")
 				}
 				jobs = append(jobs, job)
 				results += n
@@ -1202,7 +1202,7 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked."
 	// Work a tool queues counts toward the daily cloud limit, so the assistant hears when it is
 	// running low or already sent work to a local model.
-	fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Fallback != "" && !queue.IsSwitched(j) })
+	fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return queue.HitCloudLimit(j) })
 	cloud := fellBack || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Provider == store.ProviderCloud })
 	if cloud && s.Cloud != nil && s.Cloud.Usage != nil {
 		used, limit, err := s.Cloud.Usage(ctx, a.ID)
@@ -1229,7 +1229,7 @@ func cloudAllowance(used, limit int, fellBack bool) string {
 		note = fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can. ", left, limit)
 	}
 	if fellBack {
-		note += "Jobs with a fallback run locally for the reason it gives. "
+		note += "Jobs with a fallback switched to a local model for the reason it gives. "
 	}
 	return note + "Tell the user this in plain words, without model IDs."
 }
