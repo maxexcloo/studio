@@ -153,11 +153,11 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
             {(i) => <BarAction item={i()} start />}
           </For>
         </Show>
-        <ActionButton label={like()} on={all("star")} onClick={rate("star")}>
-          <Icon of={LIKE} />
+        <ActionButton label={like()} on={all("star")} mark onClick={rate("star")}>
+          <Icon of={LIKE} class={all("star") ? "fill-star text-star" : undefined} />
         </ActionButton>
-        <ActionButton label={dislike()} on={all("hide")} onClick={rate("hide")}>
-          <Icon of={DISLIKE} />
+        <ActionButton label={dislike()} on={all("hide")} mark onClick={rate("hide")}>
+          <Icon of={DISLIKE} class={all("hide") ? "fill-danger text-danger" : undefined} />
         </ActionButton>
         <Show
           when={desktop()}

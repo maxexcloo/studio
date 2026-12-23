@@ -10,6 +10,7 @@ import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { pickerKeys } from "../../ui/picker-keys";
 import { type SortChoice, SortMenu } from "../../ui/sort-menu";
 import { SearchField } from "../../ui/text-field";
+import { Controls } from "../../ui/toolbar";
 import { loraLine } from "../library/parts";
 import { draft } from "./draft";
 import { LoraChoice } from "./lora-choice";
@@ -102,41 +103,47 @@ export function LoraChoices(props: {
       {props.head}
       <div class="flex items-center gap-1">
         <SearchField label="Search LoRAs" value={q()} onChange={setQ} class="min-w-0 flex-1" />
-        <SortMenu
-          groups={SORTS}
-          value={browse.sort}
-          onChange={(sort) => setBrowse({ sort })}
-          fallback="Liked First"
+        <Controls
+          sort={
+            <SortMenu
+              groups={SORTS}
+              value={browse.sort}
+              onChange={(sort) => setBrowse({ sort })}
+              fallback="Liked First"
+            />
+          }
+          filters={
+            <FilterPopup
+              active={Number(browse.scope === "all") + Number(!!family())}
+              onReset={() => setBrowse({ scope: "fits", family: "" })}
+            >
+              <FilterFacets
+                facets={[
+                  ...(families().length > 1
+                    ? [
+                        {
+                          title: "Family",
+                          value: family(),
+                          options: families(),
+                          onChange: (family: string) => setBrowse({ family }),
+                        },
+                      ]
+                    : []),
+                  {
+                    title: "Show",
+                    value: browse.scope,
+                    options: [
+                      { value: "fits", label: "Fits This Model" },
+                      { value: "all", label: "All LoRAs" },
+                    ],
+                    onChange: (scope) => setBrowse({ scope: scope as "fits" | "all" }),
+                    required: true,
+                  },
+                ]}
+              />
+            </FilterPopup>
+          }
         />
-        <FilterPopup
-          active={Number(browse.scope === "all") + Number(!!family())}
-          onReset={() => setBrowse({ scope: "fits", family: "" })}
-        >
-          <FilterFacets
-            facets={[
-              ...(families().length > 1
-                ? [
-                    {
-                      title: "Family",
-                      value: family(),
-                      options: families(),
-                      onChange: (family: string) => setBrowse({ family }),
-                    },
-                  ]
-                : []),
-              {
-                title: "Show",
-                value: browse.scope,
-                options: [
-                  { value: "fits", label: "Fits This Model" },
-                  { value: "all", label: "All LoRAs" },
-                ],
-                onChange: (scope) => setBrowse({ scope: scope as "fits" | "all" }),
-                required: true,
-              },
-            ]}
-          />
-        </FilterPopup>
         {props.action}
       </div>
       <Show

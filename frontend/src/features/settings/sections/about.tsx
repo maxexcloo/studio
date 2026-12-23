@@ -79,11 +79,10 @@ export default function About() {
                     : "Studio Passwords"}
               </span>
             </Row>
-            <Row label="Plugins" stack>
-              <span class="text-sm text-muted">
-                {(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
-              </span>
-            </Row>
+            <Row
+              label="Plugins"
+              hint={(me.data?.enabledPlugins ?? []).map((p) => keyTitle([p])).join(", ") || "None"}
+            />
             <Show when={isAdmin(me) && d().agent}>
               <Row label="studio-agent" hint="Manages Radiance's files.">
                 <span class="text-sm text-muted">Connected</span>
