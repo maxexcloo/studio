@@ -278,7 +278,11 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       ]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
-        <div class={["flex items-center justify-between gap-3", above()]} inert={props.selecting}>
+        {/* As tall as the tick, so selecting moves nothing. */}
+        <div
+          class={["flex min-h-6 items-center justify-between gap-3", above()]}
+          inert={props.selecting}
+        >
           <Byline post={props.post} />
           <Show when={props.selecting}>
             <Tick on={props.selected} inline />

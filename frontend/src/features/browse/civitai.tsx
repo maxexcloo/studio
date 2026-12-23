@@ -1,4 +1,4 @@
-import { ArrowLeft, Search } from "lucide";
+import { ArrowLeft } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -29,7 +29,6 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
-import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
@@ -69,6 +68,7 @@ import {
   SavedTab,
   useSavedEntries,
 } from "./civitai-saved";
+import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
@@ -348,12 +348,25 @@ export default function Civitai() {
     onSave: () => saved.toggle(refOf(e())),
   });
 
+  /** Lists a model's images or videos, which Back returns from. */
+  const moreOf = (e: Entry) => {
+    const m = modelOf(e);
+    return m
+      ? (tab: "images" | "videos") => showOnly({ tab, model: { id: m.id, name: m.name } })
+      : undefined;
+  };
   // The tile a hold or right-click landed on, whose actions the menu lists.
   const [held, setHeld] = createSignal<Entry>();
   const menu = () => {
     const e = held();
     return e
-      ? tileMenu(e, { handoff, saved, install: installOf(e), onSelect: () => toggle(e.key) })
+      ? tileMenu(e, {
+          handoff,
+          saved,
+          install: installOf(e),
+          onSelect: () => toggle(e.key),
+          onMore: moreOf(e),
+        })
       : [];
   };
   const hold = (el: HTMLElement) =>
@@ -394,7 +407,14 @@ export default function Civitai() {
                     have={modelOf(e()) && have(modelOf(e())!)}
                     onInstall={installOf(e())}
                     busy={handoff.busy()}
-                    menu={() => tileMenu(e(), { handoff, saved, install: installOf(e()) })}
+                    menu={() =>
+                      tileMenu(e(), {
+                        handoff,
+                        saved,
+                        install: installOf(e()),
+                        onMore: moreOf(e()),
+                      })
+                    }
                     onImport={() => handoff.use(mediaOf(e())!, "import")}
                     onPrompt={() => handoff.usePrompt(mediaOf(e())!)}
                   />
@@ -538,58 +558,5 @@ export default function Civitai() {
         )}
       </Show>
     </Frame>
-  );
-}
-
-/** The search: names on Models, what the pages read say on Images and Videos, and Saved's own; a pasted Civitai link opens what it names. */
-function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
-  const now = () => (view.tab === "saved" ? view.savedQ : view.q);
-  const [text, setText] = createSignal(untrack(now));
-  let timer = 0;
-  const apply = (value: string, entered = false) => {
-    clearTimeout(timer);
-    // A link opens once entered, whole.
-    const link = civitaiLink(value);
-    if (link) {
-      if (!entered) return;
-      setText(now());
-      return props.onLink(link);
-    }
-    if (value.trim() !== now())
-      setView(view.tab === "saved" ? { savedQ: value.trim() } : { q: value.trim() });
-  };
-  // A tab or a saved search brings its own words.
-  createEffect(now, (q) => {
-    if (untrack(text).trim() !== q) setText(q);
-  });
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        apply(text(), true);
-        // Enter on a phone's keyboard puts it away.
-        if (!desktop()) (document.activeElement as HTMLElement | null)?.blur();
-      }}
-      class="relative min-w-0 flex-1 md:max-w-xl"
-    >
-      <TextField
-        label="Search Civitai"
-        hideLabel
-        placeholder={`Search ${TABS.find((t) => t.value === view.tab)!.label}`}
-        value={text()}
-        onChange={(value) => {
-          setText(value);
-          clearTimeout(timer);
-          timer = window.setTimeout(() => apply(value), 400);
-        }}
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        enterkeyhint="search"
-        onClear={() => {
-          setText("");
-          apply("");
-        }}
-      />
-    </form>
   );
 }

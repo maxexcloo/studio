@@ -5,6 +5,7 @@ import {
   Download,
   ExternalLink,
   Image as ImageIcon,
+  Images,
   Link,
   ListPlus,
   Rss,
@@ -34,13 +35,13 @@ import { queryClient } from "../../queries/client";
 import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
 import { usePrompt as promptDraft } from "../composer/draft";
 import { narrow, openNarrowed } from "../gallery/state";
+import { menuOf, type Act } from "./actions";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
-import { imported, noteImported, open } from "./reddit-state";
+import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberPath, postPath, redditUrl, type Member } from "./redlib";
 import { USES, useImported, type Use } from "./use";
 
@@ -264,60 +265,100 @@ export function useReddit() {
   ];
   const link = (p: RedditPost) => redditUrl(site.data?.redlibUrl, postPath(p));
 
-  /** A post's menu, its media actions on the image or video at `index`; `select` joins a listing's. */
-  const menu = (p: RedditPost, index = 0, select?: MenuItem): MenuItem[] => {
+  const [busy, setBusy] = createSignal(false);
+  const guard = (run: () => Promise<unknown>) => async () => {
+    setBusy(true);
+    await run();
+    setBusy(false);
+  };
+  /**
+   * What is done with a post's image or video at `index`, for its viewer's bar and its menu alike:
+   * importing it, making from it, saving it, then where it leads.
+   */
+  const acts = (p: RedditPost, index = 0): Act[] => {
     const media = p.media ?? [];
     const item = imported(p, index);
     const image = media[index]?.kind === "image";
     const community = !!p.subreddit && !p.subreddit.startsWith("u_");
+    const kept = saved().has(p.id);
     const uses = (...wanted: Use[]) =>
-      USES.filter(
-        (u) => wanted.includes(u.use) && media.length && (image || u.use === "reference"),
-      ).map((u) => ({
-        label: u.label,
-        icon: icon(u.icon),
-        onSelect: () => void use(p, index, u.use),
-      }));
+      wanted
+        .filter(() => media.length)
+        .filter((u) => image || u === "reference")
+        .map((wanted): Act => {
+          const u = USES.find((x) => x.use === wanted)!;
+          return {
+            group: "make",
+            label: u.label,
+            icon: icon(u.icon),
+            busy: busy(),
+            run: guard(() => use(p, index, wanted)),
+          };
+        });
     return [
-      // Import leads, then Select; then keeping it, making from it, and going elsewhere.
-      ...group(
-        item
+      ...(item
+        ? [
+            {
+              group: "main" as const,
+              label: "Show in Gallery",
+              icon: icon(ImageIcon),
+              run: () => view(item, media[index]?.kind),
+            },
+          ]
+        : media.length
           ? [
               {
-                label: "Show in Gallery",
-                icon: icon(ImageIcon),
-                onSelect: () => view(item, media[index]?.kind),
-              },
-            ]
-          : media.length
-            ? [
-                {
-                  label: media.length > 1 ? `Import All ${media.length}` : "Import",
-                  icon: icon(Download),
-                  onSelect: () => void importAll(p),
-                },
-              ]
-            : [],
-      ),
-      ...(select ? group([select]) : []),
-      ...group([
-        ...uses("reference"),
-        { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
-      ]),
-      ...group([
-        ...uses("animate", "recreate"),
-        ...(p.metadata?.prompt
-          ? [
-              {
-                label: "Use Prompt",
-                icon: icon(WandSparkles),
-                onSelect: () => usePrompt(p.metadata!),
+                group: "main" as const,
+                label: "Import",
+                icon: icon(Download),
+                busy: busy(),
+                run: guard(() => importOne(p, index)),
               },
             ]
           : []),
-      ]),
-      ...group([
-        {
+      ...(media.length > 1
+        ? [
+            allImported(p)
+              ? {
+                  group: "main" as const,
+                  label: "Show Run",
+                  icon: icon(Images),
+                  run: () => openRun(p),
+                }
+              : {
+                  group: "main" as const,
+                  label: `Import All ${media.length}`,
+                  icon: icon(Images),
+                  busy: busy(),
+                  run: guard(() => importAll(p)),
+                },
+          ]
+        : []),
+      ...(p.metadata?.prompt
+        ? [
+            {
+              group: "make" as const,
+              label: "Use Prompt",
+              icon: icon(WandSparkles),
+              run: () => usePrompt(p.metadata!),
+            },
+          ]
+        : []),
+      ...uses("reference", "recreate", "animate"),
+      {
+        group: "save",
+        label: kept ? "Saved" : "Save",
+        icon: <Icon of={Bookmark} class={{ "fill-current": kept }} />,
+        on: kept,
+        run: () => toggleSaved(p),
+        row: { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
+      },
+      {
+        group: "browse",
+        label: "Open on Reddit",
+        icon: icon(ExternalLink),
+        run: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
+        row: {
           label: "Go To",
           icon: icon(ArrowRight),
           items: [
@@ -346,27 +387,30 @@ export function useReddit() {
             },
           ],
         },
-      ]),
-      ...group([
-        ...(community
-          ? [
-              {
-                label: "Add Subreddit to Feed",
-                icon: icon(ListPlus),
-                items: feedItems(p.subreddit),
-              },
-            ]
-          : []),
-        {
-          label: "Copy Link",
-          icon: icon(Link),
-          onSelect: () => void copy(`https://www.reddit.com${postPath(p)}`),
-        },
-      ]),
+      },
     ];
   };
+  /** A post's menu, in its viewer's order; `select` joins a listing's. */
+  const menu = (p: RedditPost, index = 0, select?: MenuItem): MenuItem[] =>
+    menuOf(acts(p, index), select, [
+      ...(p.subreddit && !p.subreddit.startsWith("u_")
+        ? [
+            {
+              label: "Add Subreddit to Feed",
+              icon: icon(ListPlus),
+              items: feedItems(p.subreddit),
+            },
+          ]
+        : []),
+      {
+        label: "Copy Link",
+        icon: icon(Link),
+        onSelect: () => void copy(`https://www.reddit.com${postPath(p)}`),
+      },
+    ]);
 
   return {
+    acts,
     add,
     bookmarks,
     collections,

@@ -1,4 +1,4 @@
-import { Bookmark, Check, Download, ExternalLink, Images, Library, WandSparkles } from "lucide";
+import { Bookmark, Check, Download, ExternalLink, Library } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
@@ -22,6 +22,7 @@ import { useInstalls, type Handoff } from "./civitai-actions";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
+import { mediaActs, moreActs, openAct, saveAct } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
 import { shownUrl } from "./civitai-viewer";
@@ -91,6 +92,7 @@ function useModelPage(props: Props) {
       () => older()?.libraryId,
     ),
     file: () => current()?.files?.find((f) => f.install),
+    lists: saved,
     saved: () => !!saved.of(ref()),
     save: () => saved.toggle(ref()),
     /** The installed version's Library record. */
@@ -168,38 +170,19 @@ export function CivitaiModel(props: Props) {
               },
             ]
           : []),
-      ...(sample?.generation?.prompt
-        ? [
-            {
-              label: "Use Prompt",
-              icon: <Icon of={WandSparkles} />,
-              run: () => props.handoff.usePrompt(sample),
-            },
-          ]
+      ...(sample
+        ? mediaActs(sample, { handoff: props.handoff, saved: page.lists }).filter(
+            (a) => a.group === "make",
+          )
         : []),
-      {
-        label: page.saved() ? "Saved" : "Save",
-        icon: <Icon of={Bookmark} class={{ "fill-current": page.saved() }} />,
-        on: page.saved(),
-        run: page.save,
-      },
-      {
-        label: "More Images",
-        icon: <Icon of={Images} />,
-        run: () =>
-          page.leave({
-            tab: "images",
-            version: {
-              id: page.current()!.id,
-              name: `${page.m()!.name} ${page.current()!.name}`,
-            },
-          }),
-      },
-      {
-        label: "Open on Civitai",
-        icon: <Icon of={ExternalLink} />,
-        run: () => open(page.page(), "_blank", "noreferrer"),
-      },
+      saveAct(page.lists, page.ref()),
+      ...moreActs((tab) =>
+        page.leave({
+          tab,
+          version: { id: page.current()!.id, name: `${page.m()!.name} ${page.current()!.name}` },
+        }),
+      ),
+      openAct(page.page()),
     ];
   };
   return (
