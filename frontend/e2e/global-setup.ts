@@ -10,7 +10,7 @@ import { createInterface } from "node:readline";
 
 import { request } from "@playwright/test";
 
-import { seed } from "./fixtures";
+import { seed, solidPng } from "./fixtures";
 import { startRedlib } from "./redlib";
 import { startUpstream } from "./upstream";
 
@@ -51,10 +51,17 @@ export default async function globalSetup() {
   const dir = await mkdtemp(join(tmpdir(), "studio-e2e-"));
   // Thumbnails come from ffmpeg; a stand-in that keeps each image as its own thumbnail keeps the
   // run independent of it. A piped output, as the ThumbHash frame, writes nothing rather than a file
-  // named for the pipe. Browsers detect the image format, whatever the thumbnail's type.
+  // named for the pipe. Browsers detect the image format, whatever the thumbnail's type. A video's
+  // thumbnail is a picture of its own, as a clip is no poster.
+  await writeFile(join(dir, "poster.png"), solidPng(640, 360, [52, 110, 122]));
   await writeFile(
     join(dir, "ffmpeg"),
-    '#!/bin/sh\nfor arg do [ "$previous" = -i ] && input=$arg; previous=$arg; done\ncase "$arg" in -|pipe:1) ;; *) cp "$input" "$arg" ;; esac\n',
+    `#!/bin/sh
+for arg do [ "$previous" = -i ] && input=$arg; [ "$previous" = -f ] && format=$arg; previous=$arg; done
+case "$arg" in -|pipe:1) exit ;; esac
+[ "$format" = webp ] && [ "$(head -c 8 "$input" | tail -c 4)" = ftyp ] && input=${join(dir, "poster.png")}
+cp "$input" "$arg"
+`,
   );
   await chmod(join(dir, "ffmpeg"), 0o700);
   // ffprobe reads every video as the fake Radiance's clip: 8 frames of 32x18 in a second.

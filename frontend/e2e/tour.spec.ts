@@ -16,6 +16,7 @@ import {
 } from "./helpers";
 import { browser, openSource } from "./helpers-browse";
 import { routeCards } from "./helpers-dream";
+import { freshTrail, pictures, send } from "./helpers-iterate";
 import { TOUR_DIR, type TourSeed, tourSeed } from "./tour";
 
 type Context = { page: Page; request: APIRequestContext; seeded: Seeded; tour: TourSeed };
@@ -73,6 +74,8 @@ const emptied = (page: Page, url: string | RegExp, key = "items") =>
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), [key]: [] } });
   });
+const noCards = (page: Page) =>
+  page.route("**/api/plugins/dream/cards?*", (route) => route.fulfill({ json: { cards: [] } }));
 const account = async (page: Page) => {
   await gallery(page);
   await button(page, "Account").click();
@@ -169,9 +172,17 @@ const SCREENS: Screen[] = [
       await button(c.page, /^Fixture Chat/).click();
     },
   ],
+  ["iterate-empty", (c) => freshTrail(c.page)],
   [
     "iterate",
-    (c) => at(c.page, "/iterate", (p) => p.getByRole("textbox", { name: "Prompt", exact: true })),
+    async (c) => {
+      await freshTrail(c.page);
+      await send(c.page, "A tour kettle on a bench");
+      await expect(pictures(c.page, "A tour kettle on a bench").first()).toBeVisible();
+      // The fake writer replies with the prompt this change asks for.
+      await send(c.page, 'fixture:reply {"prompt":"A tour kettle on a bench, steaming"}');
+      await expect(pictures(c.page, "A tour kettle on a bench, steaming").first()).toBeVisible();
+    },
   ],
   [
     "dream",
@@ -190,11 +201,21 @@ const SCREENS: Screen[] = [
   [
     "dream-empty",
     async (c) => {
-      await c.page.route("**/api/plugins/dream/cards?*", (route) =>
-        route.fulfill({ json: { cards: [] } }),
-      );
+      await noCards(c.page);
+      await c.page.route("**/api/plugins/dream/state", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), paused: false } });
+      });
       await open(c.page, "/dream");
-      await expect(c.page.getByRole("region", { name: "Dream", exact: true })).toBeVisible();
+      await expect(c.page.getByText("No More Images")).toBeVisible();
+    },
+  ],
+  [
+    "dream-paused",
+    async (c) => {
+      await noCards(c.page);
+      await open(c.page, "/dream");
+      await expect(c.page.getByText("Dream Is Paused")).toBeVisible();
     },
   ],
   [
@@ -346,6 +367,43 @@ const SCREENS: Screen[] = [
     library(section),
   ]),
   [
+    "library-files",
+    async (c) => {
+      // Files lists what studio-agent keeps beside Radiance, which the tour runs without.
+      await c.page.route("**/api/settings/deployment", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+      });
+      await c.page.route("**/api/plugins/library/fleet", (route) =>
+        route.fulfill({ json: { version: "1", models: [] } }),
+      );
+      const file = (directory: string, name: string, type: string, family: string) => ({
+        directory,
+        name,
+        path: `/${directory}/${name}`,
+        size: 1 << 30,
+        modified: Date.now(),
+        type,
+        family,
+        orphaned: false,
+      });
+      await c.page.route("**/api/plugins/library/files", (route) =>
+        route.fulfill({
+          json: {
+            files: [
+              file("models", "tour-image.safetensors", "image", "SDXL"),
+              file("models", "tour-video.safetensors", "video", "Wan"),
+              file("loras", "tour-ink.safetensors", "lora", "SDXL"),
+            ],
+            downloads: [],
+            disks: [{ directory: "/models", free: 1 << 30, total: 1 << 31 }],
+          },
+        }),
+      );
+      await at(c.page, "/library/files", (p) => p.getByText("tour-image.safetensors"));
+    },
+  ],
+  [
     "library-project",
     (c) =>
       at(c.page, `/library/projects?project=${c.seeded.project}`, (p) =>
@@ -365,7 +423,9 @@ const SCREENS: Screen[] = [
   ...[
     "account",
     "appearance",
+    "civitai",
     "models",
+    "notifications",
     "stats",
     "studio-models",
     "performance",

@@ -17,5 +17,11 @@ export default defineConfig({
       use: { viewport: { width: 1440, height: 1000 } },
     },
     { name: "tour-phone", dependencies: ["tour-seed"], testMatch: tour, use: phone },
+    {
+      name: "tour-tablet",
+      dependencies: ["tour-seed"],
+      testMatch: tour,
+      use: { viewport: { width: 820, height: 1180 }, hasTouch: true },
+    },
   ],
 });
