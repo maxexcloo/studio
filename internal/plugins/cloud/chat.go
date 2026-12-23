@@ -27,14 +27,15 @@ type chatGateway struct {
 }
 
 // cloud returns how Studio writes and chats through the gateway, sending model IDs as written.
-func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, error) {
+// cloud is the text gateway's functions and its health check.
+func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, func(context.Context) error, error) {
 	key, err := plugin.Env("chat.api-key-env", g.KeyEnv)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	client, err := remote.New(g.URL, key, 90*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("chat.url: %w", err)
+		return nil, nil, fmt.Errorf("chat.url: %w", err)
 	}
 	listed := &gatewayModels{client: client}
 	models := func(ctx context.Context) ([]radiance.Model, error) {
@@ -62,12 +63,12 @@ func (g chatGateway) cloud(db *store.Store) (*plugin.Cloud, error) {
 	shared := &plugin.Cloud{Chat: ask(client, listed, db), Converse: converse, Models: models}
 	metrics, err := g.metrics()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if metrics != nil {
 		shared.Traffic = metrics.read
 	}
-	return shared, nil
+	return shared, listed.health, nil
 }
 
 func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(context.Context, string, []radiance.ChatMessage) (string, error) {

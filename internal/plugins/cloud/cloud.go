@@ -96,8 +96,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	shared := &plugin.Cloud{}
+	var text func(context.Context) error
 	if cfg.Chat != nil {
-		if shared, err = cfg.Chat.cloud(deps.Store); err != nil {
+		if shared, text, err = cfg.Chat.cloud(deps.Store); err != nil {
 			return plugin.Contribution{}, err
 		}
 	}
@@ -126,7 +127,18 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return q.Used, q.Limit, err
 	}
 	migrations, _ := fs.Sub(migration, "migrations")
-	return plugin.Contribution{Migrations: migrations, Cloud: shared,
+	health := func(ctx context.Context) error {
+		if err := c.listed.health(ctx); err != nil {
+			return fmt.Errorf("image and video gateway: %w", err)
+		}
+		if text != nil {
+			if err := text(ctx); err != nil {
+				return fmt.Errorf("text gateway: %w", err)
+			}
+		}
+		return nil
+	}
+	return plugin.Contribution{Migrations: migrations, Cloud: shared, Health: health,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},

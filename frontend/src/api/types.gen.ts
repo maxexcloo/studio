@@ -428,6 +428,14 @@ export interface StudioRoutes {
     response: HttpapiPerformance;
     transport: "json";
   };
+  "GET /api/admin/plugins/health": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "data": Array<HttpapiPluginHealth> | null; };
+    transport: "json";
+  };
   "GET /api/admin/settings": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -3019,6 +3027,8 @@ export type HttpapiGatewayPerformance = { "available": boolean; "models": Array<
 export type HttpapiMediaSelectionInput = { "except"?: Array<number> | null; "ids"?: Array<number> | null; "query"?: string; "upTo"?: number; };
 
 export type HttpapiPerformance = { "fleet": Array<HttpapiFleetPerformance> | null; "gateway"?: HttpapiGatewayPerformance; "models": Array<StoreModelPerformance> | null; };
+
+export type HttpapiPluginHealth = { "detail"?: string; "healthy": boolean; "plugin": string; };
 
 export type HttpapiRadianceDiagnostic = { "cards"?: Array<RadianceFleetCard>; "models"?: Array<HttpapiFleetDiagnostic>; "reachable": boolean; "version"?: string; };
 

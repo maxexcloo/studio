@@ -44,6 +44,12 @@ func (m *gatewayModels) list(ctx context.Context) ([]radiance.Model, error) {
 	return models, nil
 }
 
+// health asks the gateway for its models now, whatever list is kept.
+func (m *gatewayModels) health(ctx context.Context) error {
+	_, err := m.fetch(ctx)
+	return err
+}
+
 func (m *gatewayModels) fetch(ctx context.Context) ([]radiance.Model, error) {
 	var result struct {
 		Data []struct {

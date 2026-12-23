@@ -134,6 +134,14 @@ function Settings(props: {
       }));
   });
   const shown = useRevealed(groups, (g) => g.list);
+  const health = useQuery(() => settingsQueries.pluginHealth());
+  // What a running plugin's service answered when it isn't answering.
+  const down = (s: HttpapiAppSetting) => {
+    const [block, plugin, field] = s.key.split(".");
+    if (block !== "plugins" || field !== "enabled" || s.value !== true) return undefined;
+    const found = health.data?.data?.find((h) => h.plugin === plugin);
+    return found && !found.healthy ? found.detail : undefined;
+  };
   // What a plugin that is off still waits for: the settings it can't start without, while none is set.
   const waits = (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
@@ -163,6 +171,7 @@ function Settings(props: {
                   unavailable={choices().unavailable.has(s().key)}
                   agent={agent()}
                   waits={waits(s())}
+                  down={down(s())}
                 />
               )}
             </For>
@@ -203,6 +212,8 @@ function Setting(props: {
   agent?: boolean;
   /** The settings a plugin's switch waits for, one of which turns it on. */
   waits?: string[];
+  /** What a running plugin's service answered, when it isn't answering. */
+  down?: string;
 }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
@@ -229,6 +240,7 @@ function Setting(props: {
       {s().restart && !locked() ? " Applies once Studio restarts." : ""}
       {props.unavailable ? " Cloud models are unavailable." : ""}
       {props.waits ? ` Set ${props.waits.join(" or ")} first.` : ""}
+      {props.down ? ` Not answering: ${props.down}.` : ""}
       <Show when={locked()}>
         {" "}
         <Locked />

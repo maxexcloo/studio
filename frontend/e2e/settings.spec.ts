@@ -251,6 +251,23 @@ test("A plugin that is off shows what it can't start without, and its switch wai
   await expect(page.getByText("Set Redlib URL first.")).toHaveCount(0);
 });
 
+test("A running plugin whose service doesn't answer says so beside its switch @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/admin/plugins/health", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { plugin: "civitai", healthy: true },
+          { plugin: "reddit", healthy: false, detail: "upstream returned HTTP 503" },
+        ],
+      },
+    }),
+  );
+  await open(page, "/administration/plugins");
+  await expect(page.getByText("Not answering: upstream returned HTTP 503.")).toHaveCount(1);
+});
+
 test("A typed number setting saves once, when Enter is pressed @shared", async ({ page }) => {
   const saves: (string | null)[] = [];
   page.on("request", (r) => {

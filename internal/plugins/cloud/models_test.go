@@ -74,7 +74,7 @@ func TestChatModelsAreTheGatewaysTextAliases(t *testing.T) {
 	}))
 	defer gateway.Close()
 	t.Setenv("STUDIO_TEST_CHAT_KEY", "key")
-	cloud, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
+	cloud, _, err := chatGateway{URL: gateway.URL, KeyEnv: "STUDIO_TEST_CHAT_KEY"}.cloud(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
