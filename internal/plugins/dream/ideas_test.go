@@ -314,6 +314,11 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	if params["seconds"] != "8" {
 		t.Fatalf("a model that makes no long clip should fall back to the usual length: %v", params)
 	}
+	params = map[string]any{"seconds": "10"}
+	clipSettings(params, card, 0)
+	if params["seconds"] != "8" {
+		t.Fatalf("a clip planned for another model should take the longest this one makes: %v", params)
+	}
 }
 
 func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {

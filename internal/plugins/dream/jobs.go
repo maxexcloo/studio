@@ -317,17 +317,21 @@ func longClip(params map[string]any, card queue.Capabilities) {
 }
 
 // clipSettings sets a clip's length: Settings › Models' length, else one the model's card makes
-// drawn from clipLengths, unless the card carries its source's. A clip drawn long stays long on a
-// model that makes it.
+// drawn from clipLengths, unless the card carries its source's, cut to the longest the model makes.
+// A clip drawn long stays long on a model that makes it.
 func clipSettings(params map[string]any, card queue.Capabilities, seconds int) {
 	_, carried := params["seconds"]
 	l := card.Length
-	if had, _ := number(params["seconds"]); had >= motion.LongSeconds && l != nil && had*l.FPS <= float64(l.MaxLongFrames) {
+	had, _ := number(params["seconds"])
+	if had >= motion.LongSeconds && l != nil && had*l.FPS <= float64(l.MaxLongFrames) {
 		return
 	}
 	switch {
 	case seconds > 0:
 		params["seconds"] = strconv.Itoa(seconds)
+	case carried && l != nil && l.FPS > 0 && had*l.FPS > float64(l.MaxFrames):
+		// A clip planned for another model takes the longest this one makes.
+		params["seconds"] = strconv.Itoa(int(float64(l.MaxFrames) / l.FPS))
 	case !carried && l != nil && l.FPS > 0:
 		lengths := slices.DeleteFunc(slices.Clone(clipLengths), func(s float64) bool {
 			frames := s * l.FPS
