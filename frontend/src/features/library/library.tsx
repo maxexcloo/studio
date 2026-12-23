@@ -2,6 +2,7 @@ import { useNavigate, useParams } from "@solidjs/router";
 import { Dynamic } from "@solidjs/web";
 import {
   Cpu,
+  ArchiveRestore,
   FolderKanban,
   HardDrive,
   Layers,
@@ -70,6 +71,17 @@ const SECTIONS: Section[] = [
     icon: LayoutTemplate,
     view: Templates,
     group: "Prompting",
+  },
+  {
+    id: "discards",
+    title: "Discards",
+    icon: ArchiveRestore,
+    view: of(
+      () => import("../dream/discards"),
+      (m) => m.Discards,
+    ),
+    group: "Yours",
+    plugins: ["dream"],
   },
   {
     id: "projects",

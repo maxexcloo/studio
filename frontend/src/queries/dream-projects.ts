@@ -105,7 +105,7 @@ export const useUndoDecision = () =>
       }),
   }));
 
-export const usePast = (kind: () => DreamKind, choice: () => DreamPastChoice) =>
+export const usePast = (kind: () => DreamKind | "", choice: () => DreamPastChoice) =>
   useInfiniteQuery(() => dreamViews.past(kind(), choice()));
 export const useAcceptDiscard = () =>
   useMutation(() => ({

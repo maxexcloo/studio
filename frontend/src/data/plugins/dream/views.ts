@@ -31,14 +31,14 @@ export const dreamViews = {
       queryFn: () => api.request("GET /api/plugins/dream/inbox", { query: { status: "pending" } }),
       queryKey: dreamKeys.inbox,
     }),
-  /** Decided results of one kind, newest first. */
-  past: (kind: DreamKind, choice: DreamPastChoice) =>
+  /** Decided results of one kind, or of both, newest first. */
+  past: (kind: DreamKind | "", choice: DreamPastChoice) =>
     infiniteQueryOptions({
       getNextPageParam: pageOf,
       initialPageParam: undefined as string | undefined,
       queryFn: ({ pageParam }) =>
         api.request("GET /api/plugins/dream/past", {
-          query: { choice: choice || undefined, cursor: pageParam, kind },
+          query: { choice: choice || undefined, cursor: pageParam, kind: kind || undefined },
         }),
       queryKey: [...dreamKeys.past, kind, choice],
     }),
