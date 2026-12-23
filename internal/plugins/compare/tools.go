@@ -29,7 +29,8 @@ func (s *service) tools() map[string]plugin.Tool {
 		"comparisons": {Title: "Comparisons", Call: s.toolCall("list", "get"), InputSchema: plugin.Schema(`
 "action":{"enum":["list","get"],"description":"list comparisons, or read one with its lettered variants."},
 `+id+`,
-"query":{"type":"string","description":"list: words from titles and prompts."}`, `"action"`),
+"query":{"type":"string","description":"list: words from titles and prompts."},
+"cursor":{"type":"string","description":"list: the nextCursor of the previous page."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
 		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again"), InputSchema: plugin.Schema(`
 "action":{"enum":["run","again"],"description":"run a new comparison, or run one again."},
@@ -65,6 +66,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		Variants []variantInput `json:"variants"`
 		ID       int64          `json:"id"`
 		Query    string         `json:"query"`
+		Cursor   string         `json:"cursor"`
 		Media    []int64        `json:"media"`
 		Choices  []string       `json:"choices"`
 	}
@@ -130,7 +132,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		return out, err
 	case "list":
-		return plugin.Invoke(ctx, s.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query), nil, nil)
+		return plugin.Invoke(ctx, s.list, a, http.MethodGet, "/?q="+url.QueryEscape(args.Query)+"&cursor="+url.QueryEscape(args.Cursor), nil, nil)
 	case "get":
 		return plugin.Invoke(ctx, s.detail, a, http.MethodGet, "/", values, nil)
 	case "again":

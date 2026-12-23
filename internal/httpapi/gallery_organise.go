@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -57,11 +58,16 @@ func (a API) facets(w http.ResponseWriter, r *http.Request, session auth.Session
 	}
 	owner := session.Account.ID
 	facets, err := a.DB.Facets(r.Context(), owner, filter)
-	// A model no record names, as one since gone, reads as words rather than as its ID or file name.
+	// A model no record names, as one since gone, reads as words rather than as its ID or file name,
+	// each model of a value the old app stored several in by its own name.
 	facets.Models = slices.Clone(facets.Models)
 	for i, v := range facets.Models {
 		if v.Label == v.Value {
-			facets.Models[i].Label = radiance.CloudModelName(strings.TrimSuffix(v.Value, ".safetensors"))
+			parts := strings.Split(v.Value, ", ")
+			for j, part := range parts {
+				parts[j] = library.NameOfModel(r.Context(), a.DB, part)
+			}
+			facets.Models[i].Label = strings.Join(parts, ", ")
 		}
 	}
 	if lookup(w, err) {

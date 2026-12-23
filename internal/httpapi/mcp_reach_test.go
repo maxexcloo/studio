@@ -126,6 +126,12 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	if compared.ID == 0 {
 		t.Fatal("variants did not compare the gallery images")
 	}
+	// A list takes the nextCursor it returns: nothing is older than the first comparison.
+	var older struct{ Comparisons []struct{ ID int64 } }
+	call("comparisons", fmt.Sprintf(`{"action":"list","cursor":"%d"}`, compared.ID), &older)
+	if len(older.Comparisons) != 0 {
+		t.Fatalf("a list past its last comparison returned %+v", older.Comparisons)
+	}
 
 	var admin store.AdminState
 	call("accounts", `{"action":"save_group","group":{"name":"Friends","allModels":true,"features":{"dream":true}}}`, &admin)

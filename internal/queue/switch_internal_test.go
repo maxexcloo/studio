@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -176,16 +178,29 @@ func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
 	}
 }
 
-// Radiance lists a cold model without capabilities after it restarts, so the fleet view reads those
-// it last listed and the model stays a candidate to switch to.
+// Radiance lists a cold model without capabilities after it restarts, so every read of its cards
+// takes those it last listed: the model stays a candidate to switch to, and one guided by default
+// keeps its own negative prompt.
 func TestAColdModelKeepsTheCapabilitiesLastListed(t *testing.T) {
 	f := newSwitchFixture(t, 0)
-	if err := f.q.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true}`)}); err != nil {
+	if err := f.q.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"cold": json.RawMessage(`{"image_generation":true,"image_negative_prompt":true}`)}); err != nil {
 		t.Fatal(err)
 	}
-	cards := map[string]radiance.Model{"cold": {ID: "cold", Card: json.RawMessage(`{"id":"cold"}`)}, "new": {ID: "new"}}
-	f.q.recallCapabilities(t.Context(), cards)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"cold"},{"id":"new"}]}`))
+	}))
+	defer server.Close()
+	client := radiance.New(server.URL, "")
+	client.Fits = f.q.db
+	cards, err := cards(t.Context(), client)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if ModelCapabilities(cards["cold"]).Kind != "image" || ModelCapabilities(cards["new"]).Kind != "unknown" {
 		t.Fatalf("cold reads %q and new %q", ModelCapabilities(cards["cold"]).Kind, ModelCapabilities(cards["new"]).Kind)
+	}
+	request := map[string]json.RawMessage{"guidance_scale": json.RawMessage("3")}
+	if nameNegative(request, cards["cold"]); request["negative_prompt"] != nil {
+		t.Fatalf("a cold model guided by default was sent negative_prompt %s", request["negative_prompt"])
 	}
 }

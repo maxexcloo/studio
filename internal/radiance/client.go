@@ -33,8 +33,8 @@ type Client struct {
 	// model included, before Studio gives up on it.
 	Silence time.Duration
 
-	// Fits keeps what Radiance said of adapters on a model across restarts (LoRAFits); nil keeps
-	// nothing.
+	// Fits keeps what Radiance said of adapters on a model (LoRAFits) and of its capabilities across
+	// restarts; nil keeps nothing.
 	Fits *store.Store
 	// Samples records how chat, embedding and mask requests ran; nil records nothing.
 	Samples *store.Store

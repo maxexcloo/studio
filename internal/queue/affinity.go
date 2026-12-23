@@ -3,7 +3,6 @@ package queue
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"log/slog"
 	"slices"
 	"time"
@@ -97,33 +96,12 @@ func (q *Queue) readFleet(ctx context.Context) {
 			defer cancel()
 			fleet, cards, err := reader.fleet(ctx)
 			if err == nil {
-				q.recallCapabilities(ctx, cards)
 				q.mu.Lock()
 				q.view = &fleetView{fleet, cards, time.Now()}
 				q.fleetDirty = false
 				q.mu.Unlock()
 			}
 			return
-		}
-	}
-}
-
-// recallCapabilities gives each card that states no capabilities those Radiance last listed for it,
-// as the catalogue does: Radiance forgets a model's when it restarts until the model opens again.
-func (q *Queue) recallCapabilities(ctx context.Context, cards map[string]radiance.Model) {
-	var known map[string]json.RawMessage
-	for id, card := range cards {
-		if card.Stated() {
-			continue
-		}
-		if known == nil {
-			var err error
-			if known, err = q.db.ModelCapabilities(ctx); err != nil {
-				return
-			}
-		}
-		if raw := known[id]; raw != nil && json.Unmarshal(raw, &card.Capabilities) == nil {
-			cards[id] = card
 		}
 	}
 }
