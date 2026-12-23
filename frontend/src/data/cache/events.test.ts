@@ -203,6 +203,22 @@ test("a job's older copy arriving after its events leaves the queue as they left
   expect(client.getQueryData<StoreJob[]>(keys.queueJobs)).toEqual([]);
 });
 
+test("a read of several jobs follows each job after the job's own entry has gone", () => {
+  const client = new QueryClient();
+  const read = [...keys.jobBatches, 4, 7];
+  client.setQueryData(read, { 4: job(4, { updatedAt: 10 }), 7: job(7, { updatedAt: 10 }) });
+  send(client, { payload: job(4, { status: "running", updatedAt: 20 }), type: "job.progress" });
+  client.removeQueries({ queryKey: keys.job(4) });
+  send(client, { payload: job(4, { status: "done", updatedAt: 30 }), type: "job.done" });
+  // A retry stands in for the job it retries; an older copy changes nothing.
+  send(client, { payload: job(9, { retryOf: 7, updatedAt: 5 }), type: "job.queued" });
+  upsertJob(client, job(4, { status: "queued", updatedAt: 10 }));
+  client.removeQueries({ queryKey: keys.job(4) });
+  upsertJob(client, job(4, { status: "queued", updatedAt: 10 }));
+  const now = client.getQueryData<Record<number, StoreJob>>(read)!;
+  expect([now[4]!.status, now[7]!.id]).toEqual(["done", 9]);
+});
+
 test("a cloud fallback updates the job with its message", () => {
   const client = new QueryClient();
   client.setQueryData(keys.job(4), job(4, { updatedAt: 10 }));

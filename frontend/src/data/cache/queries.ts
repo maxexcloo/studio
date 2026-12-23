@@ -24,6 +24,8 @@ export const keys = {
   item: (id: number) => ["item", id],
   items: ["item"],
   job: (id: number) => ["job", id],
+  /** Each read of several jobs as they stand, by the first job of each. */
+  jobBatches: ["jobs-batch"],
   /** A group's first job, which names the group. */
   jobGroup: (group: number) => ["job-group", group],
   me: ["me"],

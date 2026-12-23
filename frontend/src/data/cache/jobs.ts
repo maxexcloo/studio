@@ -21,6 +21,14 @@ export function upsertJob(client: QueryClient, job: StoreJob) {
     if (!queueStatuses.includes(job.status)) return at < 0 ? list : list.toSpliced(at, 1);
     return at < 0 ? [job, ...list] : list.with(at, job);
   });
+  // A read of several jobs is kept longer than this job's own entry, so it follows the job too.
+  const first = job.retryOf ?? job.id;
+  client.setQueriesData<Record<number, StoreJob>>({ queryKey: keys.jobBatches }, (read) => {
+    const held = read?.[first];
+    const older =
+      held && (held.id < job.id || (held.id === job.id && held.updatedAt <= job.updatedAt));
+    return older ? { ...read, [first]: job } : read;
+  });
   if (finished(job)) client.removeQueries({ exact: true, queryKey: keys.previews(job.id) });
 }
 

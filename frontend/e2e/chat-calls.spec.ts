@@ -125,3 +125,49 @@ test("A card keeps its height while its jobs are read, so the thread below it st
   await expect(tiles).toHaveCount(1);
   expect((await card.boundingBox())!.height).toBe(made);
 });
+
+test("A card follows its run as it goes and shows the result when it ends, without a reload @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Follows");
+  await page.clock.install();
+  await openChat(page, { id, title });
+  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  const going = log(page).locator("[data-job]");
+  // Earlier runs, so the one followed is not alone in the thread.
+  for (const name of ["A wren", "A robin"]) {
+    await say(
+      page,
+      `fixture:tool generate ${JSON.stringify({ prompt: unique(name), models: ["fixture-image"] })}`,
+    );
+  }
+  await expect(tiles).toHaveCount(2);
+  const slow = (name: string) =>
+    say(
+      page,
+      `fixture:tool generate ${JSON.stringify({ prompt: `fixture:slow ${unique(name)}`, models: ["fixture-image"] })}`,
+    );
+  await slow("A heron wading");
+  await expect(going).toHaveCount(1);
+  await expect(tiles).toHaveCount(3, { timeout: 15_000 });
+  await expect(going).toHaveCount(0);
+
+  // Left and returned to once the job's own cached entry has gone, the card still shows how the
+  // run ended.
+  await page.clock.fastForward("06:00");
+  await page.locator('a[href="/images"]').first().click();
+  await expect(log(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(tiles).toHaveCount(3);
+  await expect(going).toHaveCount(0);
+
+  // A thread opened while a run is going follows it too.
+  await slow("A heron landing");
+  await expect(going).toHaveCount(1);
+  await page.reload();
+  // It opens at its newest messages, the run's card last among them.
+  const last = log(page).locator("div.rounded-lg.border").last();
+  await expect(last.locator("a[data-id]")).toHaveCount(1, { timeout: 15_000 });
+  await expect(going).toHaveCount(0);
+});
