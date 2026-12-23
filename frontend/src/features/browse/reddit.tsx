@@ -121,7 +121,8 @@ export default function Reddit() {
   const dry = () => {
     const list = pages();
     const last = list.findLastIndex((p) => p.items?.some(visible));
-    return list.length - 1 - last >= DRY_PAGES;
+    // Short of a screenful it reads further by itself before it asks.
+    return list.length - 1 - last >= (posts().length < 12 ? 10 : DRY_PAGES);
   };
   const more = () => {
     if (!onSaved() && listing.hasNextPage && !listing.isFetchingNextPage)
@@ -329,7 +330,7 @@ export default function Reddit() {
           />
         </Show>
         <Show when={!onSaved()}>
-          <More query={listing} paused={dry()} />
+          <More query={listing} paused={dry()} searching={posts().length < all().length} />
         </Show>
       </Show>
       <For each={trail()} keyed={false}>

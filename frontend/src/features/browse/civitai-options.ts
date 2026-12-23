@@ -353,3 +353,16 @@ export function openPlace(place: string) {
   const version = Number(p.get("version") ?? p.get("modelVersionId")) || wasVersion || undefined;
   return { model: { id, version } };
 }
+
+/** A screenful: a listing with fewer keeps reading Civitai's pages by itself. */
+export const SCREENFUL = 12;
+/**
+ * Whether reading on by itself stops, as what narrows a listing here does so after Civitai answers.
+ * Short of a screenful it reads up to ten pages; past one, two pages running with next to nothing
+ * that matches stop it, so a rare search never spends Civitai's rate limit.
+ */
+export function stalled<T>(pages: T[][], wanted: (item: T) => boolean, thin: boolean) {
+  if (thin) return pages.length >= 10;
+  const last = pages.slice(-2);
+  return last.length === 2 && last.every((p) => p.filter(wanted).length < 4);
+}
