@@ -408,9 +408,7 @@ test("Failed and waiting work stay out of the gallery @shared", async ({ page, r
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
 });
 
-test("An empty gallery names Radiance's gap and the page that fixes it @shared", async ({
-  page,
-}) => {
+test("An empty gallery names Radiance's gap, with no button @shared", async ({ page }) => {
   // Held back, the event stream can't bring other specs' results.
   await page.route(/\/api\/events/, () => {});
   await page.route("**/api/media?**", (route) => route.fulfill({ json: { items: [] } }));
@@ -421,6 +419,5 @@ test("An empty gallery names Radiance's gap and the page that fixes it @shared",
   // Videos mounts beside Images once the browser is idle, as empty and with the same words.
   const images = page.getByRole("region", { name: "Images", exact: true });
   await expect(images.getByText(/Radiance has no models/)).toBeVisible();
-  await images.getByRole("link", { name: "Open Files", exact: true }).click();
-  await expect(page).toHaveURL(/\/library\/files$/);
+  await expect(images.getByRole("link", { name: "Open Files", exact: true })).toHaveCount(0);
 });
