@@ -394,7 +394,7 @@ func (s *service) Animate(ctx context.Context, a store.Account, input AnimateInp
 		job := in.Job("video", queue.ReusedProvider("video", input.GenerationModel))
 		job.Model, job.ParentID, job.Action, job.OriginRef = input.GenerationModel, &item.ID, "animate", input.Trail
 		if input.switched {
-			job = s.Queue.Switched(job)
+			job = s.Queue.Switched(job, "")
 		}
 		if err := s.Media.Extend(ctx, a.ID, &job); err != nil {
 			result.Prompts[i].Error = "Studio couldn't read the clip's last frame"

@@ -133,11 +133,11 @@ func TestAJobWhoseRetriesAreSpentSwitchesToAModelOfItsFamily(t *testing.T) {
 	f.q.AutoRetry(10*time.Millisecond, 1)
 	f.admit("")
 	said := f.ran("first", "first", "sibling")
-	if said != "Switched to Sibling" {
+	if said != "Switched to Sibling after a failure" {
 		t.Fatalf("the switched job says %q, want that it switched to Sibling", said)
 	}
-	if !IsSwitched(store.Job{Fallback: said}) || IsSwitched(store.Job{Fallback: "Cloud limit reached, so it ran locally"}) {
-		t.Fatal("only a switch between Radiance models counts as switched")
+	if HitCloudLimit(store.Job{Fallback: said}) || !HitCloudLimit(store.Job{Fallback: "Switched to Sibling at the cloud limit"}) {
+		t.Fatal("only a switch at the cloud limit counts as one")
 	}
 }
 
@@ -175,7 +175,7 @@ func TestRetryingAJobWhoseModelRadianceNoLongerListsSwitches(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Its family went with its card, so the first working model of its kind takes it.
-	if said := f.ran("first", "another"); said != "Switched to Another" {
+	if said := f.ran("first", "another"); said != "Switched to Another after a failure" {
 		t.Fatalf("the retried job says %q, want that it switched to Another", said)
 	}
 }
