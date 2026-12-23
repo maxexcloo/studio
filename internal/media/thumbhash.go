@@ -107,7 +107,8 @@ func encodeThumbHash(w, h int, rgba []byte) []byte {
 				for y := 0; y < h; y++ {
 					fy := math.Cos(math.Pi / float64(h) * float64(cy) * (float64(y) + 0.5))
 					for x := 0; x < w; x++ {
-						f += channel[x+y*w] * fx[x] * fy
+						// Converting the product stops arm64 fusing it into the sum, which rounds differently.
+						f += float64(channel[x+y*w] * fx[x] * fy)
 					}
 				}
 				f /= float64(w * h)
