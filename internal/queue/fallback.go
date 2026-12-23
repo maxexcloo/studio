@@ -3,7 +3,6 @@ package queue
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -95,9 +94,13 @@ func (q *Queue) fits(ctx context.Context, a store.Account, job store.Job) (store
 // errFellBack stands for the cloud's refusal in its performance sample.
 var errFellBack = errors.New("the cloud refused the job")
 
-// Fallback moves a running cloud job the cloud refused to its local fallback and runs it there
-// with this reporter. The job keeps its ID, links and results, and resumes on its new provider
-// after a restart. It reports false when there is no fallback, leaving the job to fail.
+// errMoved ends a cloud run whose job moved to a local model.
+var errMoved = errors.New("the job moved to a local model")
+
+// Fallback moves a running cloud job the cloud refused to its local fallback and puts it back to
+// wait, so it starts as any local job does, in its model's turn. The job keeps its ID and links,
+// and resumes on its new provider after a restart. It reports false when there is no fallback,
+// leaving the job to fail; the provider returns the error of a job that moved.
 func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (bool, error) {
 	q := r.queue
 	a, err := q.db.EnabledAccount(ctx, job.AccountID)
@@ -109,23 +112,17 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 		return false, nil
 	}
 	r.run.mu.Lock()
+	defer r.run.mu.Unlock()
 	q.sample(r.run, errFellBack)
-	r.run.sent = time.Time{}
 	moved := r.run.job
 	moved.Kind, moved.Provider, moved.Model, moved.Request, moved.Enhance, moved.Fallback = local.Kind, local.Provider, local.Model,
 		local.Request, local.Enhance, local.Fallback
 	updated, err := q.db.RetargetJob(context.WithoutCancel(q.ctx), moved)
-	if err == nil {
-		r.run.job = updated
-		q.hub.Publish(job.AccountID, "job.fallback", updated)
-		q.refund(job)
-	}
-	r.run.mu.Unlock()
 	if err != nil {
 		return true, err
 	}
-	if updated, err = q.withReferences(ctx, updated); err != nil {
-		return true, err
-	}
-	return true, q.providers[updated.Route()].Run(ctx, updated, r)
+	r.run.job, r.run.requeue = updated, true
+	q.hub.Publish(job.AccountID, "job.fallback", updated)
+	q.refund(job)
+	return true, errMoved
 }
