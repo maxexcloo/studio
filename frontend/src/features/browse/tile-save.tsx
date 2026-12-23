@@ -3,6 +3,7 @@ import { Bookmark, Check, Sparkles } from "lucide";
 import { Show } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
+import { CaptionLine } from "../../ui/caption";
 import { Icon } from "../../ui/icon";
 import { PILL } from "../gallery/clip";
 
@@ -59,6 +60,8 @@ export const Caption = (props: {
   /** What kind of thing it is, at the title's end. */
   side?: string | false;
   detail?: JSX.Element;
+  /** Its counts or age, at the detail's end. */
+  end?: JSX.Element;
 }) => (
   <span
     class={[
@@ -68,15 +71,11 @@ export const Caption = (props: {
     ]}
   >
     <span class="flex h-9 flex-col justify-center pointer-coarse:h-11">
-      <span class="flex items-baseline gap-2">
-        <span class="min-w-0 flex-1 truncate font-medium">{props.title}</span>
-        <Show when={props.side}>
-          <span class="shrink-0 opacity-80">{props.side}</span>
-        </Show>
-      </span>
-      <span class="flex items-center gap-2 truncate tabular-nums opacity-80 [&_svg]:size-3">
-        {props.detail}
-      </span>
+      <CaptionLine
+        left={<span class="font-medium">{props.title}</span>}
+        right={props.side ? <span class="opacity-80">{props.side}</span> : undefined}
+      />
+      <CaptionLine class="opacity-80" left={props.detail} right={props.end} />
     </span>
   </span>
 );

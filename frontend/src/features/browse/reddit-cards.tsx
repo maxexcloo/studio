@@ -219,12 +219,12 @@ export function PostTile(props: CardProps & { square: boolean }) {
           pinned={prefs.captions}
           title={props.post.title}
           detail={
+            memberOf(spot().place) && !listing().everywhere && props.post.author
+              ? `u/${props.post.author}`
+              : `r/${props.post.subreddit}`
+          }
+          end={
             <>
-              <span class="min-w-0 truncate">
-                {memberOf(spot().place) && !listing().everywhere && props.post.author
-                  ? `u/${props.post.author}`
-                  : `r/${props.post.subreddit}`}
-              </span>
               <span class="shrink-0">
                 <Posted created={props.post.created} />
               </span>

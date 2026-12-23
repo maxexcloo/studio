@@ -26,7 +26,7 @@ import { selecting, selection, selectionMenu } from "./selection-state";
 import { createSettled } from "./settled";
 import { comparisonOf, ofChats, stacked } from "./stack";
 import { GALLERIES, galleryPage, type Scope } from "./state";
-import { Tile, tileDetail } from "./tile";
+import { Tile, tileDetail, tileTime } from "./tile";
 import { useTileDetails } from "./tile-details";
 import { Lines } from "./tile-lines";
 
@@ -381,6 +381,7 @@ export function Grid(props: GridProps) {
               // A run's tile is told by the run: its title, and its notes where it has them.
               title={inRuns(t().item) ? t().item.setTitle : undefined}
               detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
+              end={tileTime(t().item)}
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}
