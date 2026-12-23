@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack }
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
 import { useBack } from "../../lib/back";
+import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { undoable } from "../../lib/undo";
@@ -41,7 +42,7 @@ import {
   trail,
   visible,
 } from "./reddit-state";
-import { ViewPopup } from "./reddit-view";
+import { ViewMenu } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
 import { feedPlace, placeLabel, SAVED } from "./redlib";
 
@@ -181,7 +182,6 @@ export default function Reddit() {
   };
   const saveSelected = (list: string) => {
     for (const p of chosen()) void reddit.add({ kind: "post", id: p.id, list, post: p });
-    toast.success(`Saved ${selected()!.size} to ${list}`);
     setSelected(undefined);
   };
   const removeSelected = () => {
@@ -220,8 +220,7 @@ export default function Reddit() {
     });
   };
   const empty = () => {
-    if (onSaved())
-      return spot().q || collected() ? "No saved posts match." : "Saved posts show here.";
+    if (onSaved()) return spot().q || collected() ? "No saved posts match." : "No saved posts yet.";
     if (spot().q) return `No posts match “${spot().q}”.`;
     return all().length ? "Your view hides every post here." : "No posts here.";
   };
@@ -242,7 +241,9 @@ export default function Reddit() {
           onSavedSort={(savedSort: SavedSort) => savePrefs({ savedSort })}
         />
       }
-      zoom={<ViewPopup />}
+      columns={prefs.display === "feed" ? undefined : columnsOn(prefs.columns)}
+      onColumns={(n) => savePrefs({ columns: withColumns(prefs.columns, n) })}
+      view={<ViewMenu />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={refresh}

@@ -145,7 +145,6 @@ export function SearchField(props: {
   return (
     <div
       ref={root}
-      data-reddit-search
       class="relative min-w-0 flex-1 md:max-w-xl"
       onFocusIn={() => setActive(true)}
       onFocusOut={(e: FocusEvent) =>

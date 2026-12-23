@@ -1,7 +1,6 @@
 import { Bookmark, LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
-import { columnsOn, withColumns } from "../../lib/columns";
 import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
@@ -14,7 +13,6 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
-import { Zoom } from "../../ui/zoom";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
@@ -212,7 +210,7 @@ export function Filters(props: { mine: Mine }) {
   );
 }
 
-/** How the listing shows, kept per account: its layout and, but for a feed, its zoom, then what each card shows. */
+/** How the listing shows, kept per account: its layout, then what each card shows. */
 export function ViewOptions(props: { save?: Saving }) {
   const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
     label,
@@ -224,14 +222,6 @@ export function ViewOptions(props: { save?: Saving }) {
   return (
     <Menu
       label="View"
-      header={
-        view.display === "feed" ? undefined : (
-          <Zoom
-            columns={columnsOn(view.columns)}
-            onChange={(n) => setView({ columns: withColumns(view.columns, n) })}
-          />
-        )
-      }
       items={() => [
         ...LAYOUTS.map((l) => ({
           label: l.label,

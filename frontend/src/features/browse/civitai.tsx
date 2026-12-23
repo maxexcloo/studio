@@ -15,6 +15,7 @@ import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
 import { copy } from "../../lib/clipboard";
+import { columnsOn, withColumns } from "../../lib/columns";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
 import { useCivitaiMedia, useCivitaiModels, useCivitaiOwnedModels } from "../../queries/browse";
@@ -460,7 +461,9 @@ export default function Civitai() {
           <SavedKind />
         </Show>
       }
-      zoom={
+      columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
+      onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
+      view={
         <Show when={view.tab === "saved"} fallback={<ViewOptions save={saveSearch} />}>
           <ViewOptions />
         </Show>

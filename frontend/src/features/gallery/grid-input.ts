@@ -4,6 +4,7 @@ import { createSignal } from "solid-js";
 import { displayUrl, shown } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { pick } from "../../lib/pick";
+import { pinch } from "../../lib/pinch";
 import { viewerPath } from "../viewer/link";
 import {
   selecting,
@@ -68,15 +69,6 @@ export function useGridInput(
       focus(next);
     }
   };
-  // Two fingers, or Ctrl (a trackpad pinch) or Cmd with the wheel, step the tile size.
-  const fingers = new Map<number, { x: number; y: number }>();
-  // The tap that ends a pinch must not open the viewer.
-  let span = 0,
-    stepped = false;
-  const gap = () => {
-    const [a, b] = [...fingers.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  };
   // The tile under the pointer or pinch midpoint keeps its place on screen as the size changes.
   const step = (bigger: boolean, x: number, y: number) => {
     const id = Number(
@@ -85,14 +77,8 @@ export function useGridInput(
     if (id) pin(id);
     setColumns(kind(), columnsOf(choices(kind())) + (bigger ? -1 : 1));
   };
-  let wheeled = 0;
-  const onWheel = (e: WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    if (Date.now() - wheeled < 250) return;
-    wheeled = Date.now();
-    step(e.deltaY < 0, e.clientX, e.clientY);
-  };
+  // Two fingers, or Ctrl (a trackpad pinch) or Cmd with the wheel, step the tile size.
+  const zoom = pinch(step);
   // A press on an image starts reading the viewer's copy ahead of its click; a press that turns
   // into a scroll or pinch drops it. A touch waits to hold still a moment (or lift) first, so the
   // start of a scroll reads nothing.
@@ -126,28 +112,13 @@ export function useGridInput(
   const onPointerDown = (e: PointerEvent) => {
     warm(e);
     if (e.pointerType === "mouse") return;
-    // A swipe between pages takes its finger's lift with it, so the first finger down starts afresh.
-    if (e.isPrimary) fingers.clear();
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (fingers.size === 2) {
-      span = gap();
-      stepped = false;
+    // The tap that ends a pinch must not open the viewer.
+    if (zoom.down(e)) {
       held = true;
       return cool();
     }
     held = false;
     if (selecting(kind())) e.stopPropagation();
-  };
-  const onPointerMove = (e: PointerEvent) => {
-    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (fingers.size === 2) {
-      const ratio = gap() / span;
-      if (!stepped && (ratio > 1.3 || ratio < 0.77)) {
-        const [a, b] = [...fingers.values()];
-        step(ratio > 1, (a.x + b.x) / 2, (a.y + b.y) / 2);
-        stepped = true;
-      }
-    }
   };
   const select = (m: StoreMedia) => {
     setSelecting(kind(), true);
@@ -160,10 +131,9 @@ export function useGridInput(
     if (!id) return e.preventDefault();
     setTarget(item(id));
   };
-  const lift = (e: PointerEvent) => fingers.delete(e.pointerId);
   const cancel = (e: PointerEvent) => {
     cool();
-    lift(e);
+    zoom.lift(e);
   };
   return {
     target,
@@ -172,13 +142,13 @@ export function useGridInput(
       onClick,
       onKeyDown,
       onPointerDown,
-      onPointerMove,
+      onPointerMove: zoom.move,
       onPointerUp: (e: PointerEvent) => {
-        lift(e);
+        zoom.lift(e);
         settle();
       },
       onPointerCancel: cancel,
-      onWheel,
+      onWheel: zoom.wheel,
       onContextMenu,
     },
   };

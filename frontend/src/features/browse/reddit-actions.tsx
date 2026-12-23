@@ -59,7 +59,6 @@ function writePrompt(m: MediaAIMetadata) {
   updateDraft({ prompt: m.prompt ?? "", negative: m.negative ?? "", seed: m.seed ?? "" });
   if (before.prompt.trim() && before.prompt !== m.prompt)
     undoable("Prompt replaced", () => updateDraft(before));
-  else toast.success("Prompt added to the composer");
 }
 
 type SavedPost = { post: RedditPost; lists: string[]; savedAt: number };
@@ -279,20 +278,24 @@ export function useReddit() {
       ? USES.filter((u) => u.use !== "import" && (image || u.use === "reference"))
       : [];
     return [
-      ...uses.map((u) => ({
-        label: u.label,
-        icon: icon(u.icon),
-        onSelect: () => void use(p, index, u.use),
-      })),
-      ...(p.metadata?.prompt
-        ? [
-            {
-              label: "Use Prompt",
-              icon: icon(WandSparkles),
-              onSelect: () => usePrompt(p.metadata!),
-            },
-          ]
-        : []),
+      // Select leads, as in the gallery's menus; each group after it runs A–Z.
+      ...(select ? [select] : []),
+      ...group([
+        ...uses.map((u) => ({
+          label: u.label,
+          icon: icon(u.icon),
+          onSelect: () => void use(p, index, u.use),
+        })),
+        ...(p.metadata?.prompt
+          ? [
+              {
+                label: "Use Prompt",
+                icon: icon(WandSparkles),
+                onSelect: () => usePrompt(p.metadata!),
+              },
+            ]
+          : []),
+      ]),
       ...group([
         {
           label: "Comments",
@@ -314,21 +317,21 @@ export function useReddit() {
               },
             ]
           : []),
-        ...(p.author && p.author !== "[deleted]"
-          ? [
-              {
-                label: `u/${p.author}`,
-                icon: icon(User),
-                onSelect: () => open(memberPath({ kind: "user", name: p.author })),
-              },
-            ]
-          : []),
         ...(item
           ? [
               {
                 label: "Show in Gallery",
                 icon: icon(ImageIcon),
                 onSelect: () => view(item, media[index]?.kind),
+              },
+            ]
+          : []),
+        ...(p.author && p.author !== "[deleted]"
+          ? [
+              {
+                label: `u/${p.author}`,
+                icon: icon(User),
+                onSelect: () => open(memberPath({ kind: "user", name: p.author })),
               },
             ]
           : []),
@@ -353,7 +356,6 @@ export function useReddit() {
             ]
           : []),
         { label: "Save to Collection", icon: icon(Bookmark), items: collectionItems(p) },
-        ...(select ? [select] : []),
       ]),
       ...group([
         {
