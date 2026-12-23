@@ -29,6 +29,7 @@ var (
 	errLimits  = errors.New("No configured Dream model meets the project's limits")
 	errSource  = errors.New("Dream couldn't read the last frame of the clip to continue")
 	errLoRAs   = errors.New("A comparison's side would run without a LoRA it names")
+	errSame    = errors.New("A comparison's sides would run the same request")
 )
 
 // inputs is what a card was made from, kept as its Why and read again when its jobs are built.

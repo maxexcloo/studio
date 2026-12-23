@@ -1,6 +1,7 @@
 package dream
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -203,6 +204,12 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 		// A comparison asks about what its sides name, so one that would run without a LoRA isn't made.
 		if c.Source == "comparison" && !carries(job.Request, named) {
 			return nil, errLoRAs
+		}
+		// Nor is one whose sides would run the same request, which shows the same result on each.
+		if c.Source == "comparison" && slices.ContainsFunc(jobs, func(other store.Job) bool {
+			return other.Model == job.Model && bytes.Equal(other.Request, job.Request)
+		}) {
+			return nil, errSame
 		}
 		jobs = append(jobs, job)
 	}
