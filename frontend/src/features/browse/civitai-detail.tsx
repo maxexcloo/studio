@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, count, dayLabel } from "../../lib/format";
+import { collate } from "../../lib/sort";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/browse";
 import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -262,7 +263,7 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
       <Show when={m().tags?.length}>
         <DetailSection title="Tags">
           <div class="flex flex-wrap gap-2">
-            <For each={m().tags?.toSorted()} keyed={(t) => t}>
+            <For each={m().tags?.toSorted(collate)} keyed={(t) => t}>
               {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t() })}>{t()}</Chip>}
             </For>
           </div>

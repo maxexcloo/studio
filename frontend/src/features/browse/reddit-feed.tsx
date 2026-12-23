@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { redditQueries } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
-import { byName } from "../../lib/sort";
+import { byName, collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
@@ -72,7 +72,7 @@ const FLAGS: Record<string, string> = {
   private: "Private",
   restricted: "Restricted",
 };
-const merged = (...lists: string[][]) => [...new Set(lists.flat())].toSorted();
+const merged = (...lists: string[][]) => [...new Set(lists.flat())].toSorted(collate);
 
 /**
  * New Feed or Edit Feed: its name and subreddits, which are searched, checked against Reddit and,

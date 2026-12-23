@@ -192,7 +192,7 @@ test("A Civitai image's prompt goes to Composer, and the browser returns where i
   await openSource(page, "Civitai");
   await browser(page).getByText("Images", { exact: true }).click();
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await page.getByRole("toolbar").getByRole("button", { name: "Use Prompt", exact: true }).click();
+  await (await modelDetails(page)).getByRole("button", { name: "Use Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
@@ -292,7 +292,7 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   // else from the menu.
   const field = page.getByRole("textbox", { name: "Name", exact: true });
   await searches
-    .or(browser(page).getByRole("button", { name: "Save Search…", exact: true }))
+    .or(browser(page).getByRole("button", { name: "Save Search", exact: true }))
     .click();
   await expect(field.or(row("Save Search…"))).toBeVisible();
   if (!(await field.isVisible())) await row("Save Search…").click();
@@ -318,8 +318,8 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await deleted;
-  // Gone from the menu, or with nothing left saved the menu itself gives way to Save Search….
-  const lone = browser(page).getByRole("button", { name: "Save Search…", exact: true });
+  // Gone from the menu, or with nothing left saved the menu itself gives way to Save Search.
+  const lone = browser(page).getByRole("button", { name: "Save Search", exact: true });
   await expect(searches.or(lone)).toBeVisible();
   if (await searches.isVisible()) await searches.click();
   await expect(saved(name)).toHaveCount(0);

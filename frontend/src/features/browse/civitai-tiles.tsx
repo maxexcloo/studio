@@ -8,6 +8,7 @@ import { desktop } from "../../lib/viewport";
 import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
+import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
@@ -265,12 +266,14 @@ export function FeedCard(
     busy: boolean;
     /** What ⋯ offers: the tile menu's rows, without Select. */
     menu: () => MenuItem[];
-    onImport: () => void;
+    onImport: () => Promise<unknown>;
     onPrompt: () => void;
   },
 ) {
   const model = () => ("model" in props.of ? props.of.model : undefined);
   const item = () => ("item" in props.of ? props.of.item : undefined);
+  // This card's own import, as Reddit's cards show theirs.
+  const [importing, setImporting] = createSignal(false);
   const tileKey = () => (model() ? `model:${model()!.id}` : `media:${item()!.id}`);
   const label = () => model()?.name ?? mediaName(item()!);
   const about = () =>
@@ -393,9 +396,14 @@ export function FeedCard(
               variant="ghost"
               label={item()!.mediaId ? "Imported" : "Import"}
               disabled={props.busy || !!item()!.mediaId}
-              onClick={() => props.onImport()}
+              onClick={() => {
+                setImporting(true);
+                void props.onImport().finally(() => setImporting(false));
+              }}
             >
-              <Icon of={item()!.mediaId ? Check : Download} />
+              <Show when={!importing()} fallback={<Spinner />}>
+                <Icon of={item()!.mediaId ? Check : Download} />
+              </Show>
             </Button>
           </Show>
           <Show when={props.onInstall}>
