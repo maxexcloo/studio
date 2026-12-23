@@ -70,11 +70,17 @@ const agreed = (rows: MenuItem[], others: MenuItem[][]): MenuItem[] =>
       : next;
   });
 
+/** One selected item for each model the rest were made on, as Automatic follows an item's model. */
+const others = (sel: Applied) => {
+  const seen = new Set([sel.picked[0]?.model]);
+  return sel.picked.filter((m) => !seen.has(m.model) && seen.add(m.model));
+};
+
 /** The first item's Animate choices, each run on every selected item in one request. */
 export const animateItems = (sel: Applied): MenuItem[] =>
   agreed(
     sel.actions.menus.animate(sel.picked[0]!, false, { items: sel.picked, done: sel.keep }),
-    sel.picked.slice(1).map((m) => sel.actions.menus.animate(m, false)),
+    others(sel).map((m) => sel.actions.menus.animate(m, false)),
   ).filter((i) => !i.label.includes("Composer") && !/^(Custom|Review Prompt)/.test(i.label));
 
 /** Edit's choices, each run on every selected image; Reference in Composer takes them all at once. */
@@ -85,7 +91,7 @@ export const editItems = (sel: Applied, reference: (sel: Applied) => void): Menu
       (m) => sel.actions.menus.edit(m, false),
       (i) => i.checked !== undefined || !!i.section?.includes("Model"),
     ),
-    sel.picked.slice(1).map((m) => sel.actions.menus.edit(m, false)),
+    others(sel).map((m) => sel.actions.menus.edit(m, false)),
   )
     .filter(
       (i) =>
