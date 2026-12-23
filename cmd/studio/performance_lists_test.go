@@ -163,6 +163,9 @@ type listRoute struct {
 // recompute counts every item's facets, about 80 ms at this size, so it has a budget of its own.
 const afterChange = "facets after a change"
 
+// pageCounts reads seven counts over every item, so it shares that budget.
+const pageCounts = "page counts"
+
 // TestStudioListLatency measures Studio's list routes over a 40k-item gallery through the real
 // server in single-user mode: STUDIO_PERF=1 go test ./cmd/studio -run TestStudioListLatency -v
 func TestStudioListLatency(t *testing.T) {
@@ -254,6 +257,7 @@ func TestStudioListLatency(t *testing.T) {
 		{"media sort starred", []string{"/api/media?limit=60&sort=starred"}},
 		{"sets", []string{"/api/sets?limit=60"}},
 		{"sets most", []string{"/api/sets?limit=60&sort=most"}},
+		{pageCounts, []string{"/api/gallery/counts?kind=image"}},
 		{"timeline day", []string{"/api/gallery/timeline?period=day&timeZone=Australia%2FSydney"}},
 		{"timeline month filtered", []string{"/api/gallery/timeline?period=month&timeZone=Australia%2FSydney"}},
 		{"facets", []string{"/api/gallery/filters"}},
@@ -327,7 +331,7 @@ func TestStudioListLatency(t *testing.T) {
 		fmt.Fprintf(&table, "%-26s %5d %9s %9s %9s %9s %9s\n", r.name, requests, round(cold[r.name]),
 			round(percentile(samples, 50)), round(percentile(samples, 95)), round(p99), round(samples[len(samples)-1]))
 		budget := 100 * time.Millisecond
-		if r.name == afterChange {
+		if r.name == afterChange || r.name == pageCounts {
 			budget = 150 * time.Millisecond
 		}
 		if p99 >= budget {
