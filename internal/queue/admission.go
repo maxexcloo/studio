@@ -176,7 +176,7 @@ func (q *Queue) publishPrompt(ctx context.Context, job store.Job) {
 	if job.Staged || json.Unmarshal(job.Request, &request) != nil || request.Prompt == "" {
 		return
 	}
-	if record, err := q.db.RecordedPrompt(ctx, job.AccountID, request.Prompt); err == nil {
+	if record, err := q.db.RecordedPrompt(ctx, job.AccountID, job.Kind, request.Prompt); err == nil {
 		q.hub.Publish(job.AccountID, "prompt.changed", record)
 	}
 }

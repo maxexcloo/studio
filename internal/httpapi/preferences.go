@@ -89,6 +89,12 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 		plugin.Problem(w, 400, "Choose the prompt or the negative prompt")
 		return
 	}
+	// Images, videos and audio each keep their own; images' unless named.
+	kind := cmp.Or(r.URL.Query().Get("kind"), "image")
+	if kind != "image" && kind != "video" && kind != "audio" {
+		plugin.Problem(w, 400, "Choose images, videos or audio")
+		return
+	}
 	switch r.Method {
 	case "GET":
 		q := r.URL.Query().Get("q")
@@ -96,7 +102,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			plugin.Problem(w, 400, "Prompt search is too long")
 			return
 		}
-		rows, err := a.DB.Prompts(ctx, account, field, q)
+		rows, err := a.DB.Prompts(ctx, account, field, kind, q)
 		if lookup(w, err) {
 			plugin.JSON(w, 200, rows)
 		}
@@ -111,7 +117,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			plugin.Problem(w, 400, "Write a prompt to like")
 			return
 		}
-		record, err := a.DB.LikePrompt(ctx, account, field, form.Prompt)
+		record, err := a.DB.LikePrompt(ctx, account, field, kind, form.Prompt)
 		if lookup(w, err) {
 			a.Events.Publish(account, "prompt.changed", record)
 			plugin.JSON(w, 200, record)
@@ -141,7 +147,7 @@ func (a API) prompts(w http.ResponseWriter, r *http.Request, session auth.Sessio
 			}
 			err = a.DB.ForgetPrompt(ctx, account, n)
 		} else {
-			err = a.DB.ClearPrompts(ctx, account, field)
+			err = a.DB.ClearPrompts(ctx, account, field, kind)
 		}
 		if lookup(w, err) {
 			a.Events.Publish(account, "prompt.removed", struct {

@@ -115,7 +115,7 @@ export function sendKey(e: KeyboardEvent, form: HTMLElement, enter: boolean) {
     form.contains(e.target);
   if (e.key === "Enter" && (mod || plain)) form.querySelector<HTMLElement>("[data-send]")?.click();
   else if (mod && e.key.toLowerCase() === "s" && !e.shiftKey) {
-    if (draft().prompt.trim()) void likePrompt(draft().prompt.trim());
+    if (draft().prompt.trim()) void likePrompt(draft().prompt.trim(), composer.kind);
   } else return false;
   e.preventDefault();
   return true;
