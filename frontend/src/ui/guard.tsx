@@ -11,17 +11,21 @@ import { Empty } from "./empty";
  * What a boundary shows for code a newer deploy removed: it reloads onto the new build, at most once
  * a minute, and otherwise offers the update; undefined for any other failure.
  */
-export function newBuild(error: unknown, props: { class?: string; compact?: boolean } = {}) {
+export function newBuild(
+  error: unknown,
+  props: { bare?: boolean; class?: string; compact?: boolean } = {},
+) {
   if (!chunkFailed(error) || reloadForChunk()) return chunkFailed(error) ? null : undefined;
   const button = (
     <Button
-      size={props.compact ? "sm" : undefined}
-      class="shrink-0 whitespace-nowrap"
+      size={props.compact || props.bare ? "sm" : undefined}
+      class={["shrink-0 whitespace-nowrap", props.bare && props.class]}
       onClick={() => void update()}
     >
       Update
     </Button>
   );
+  if (props.bare) return button;
   return props.compact ? (
     <p
       data-failed
@@ -42,10 +46,12 @@ export function newBuild(error: unknown, props: { class?: string; compact?: bool
 
 /**
  * Catches a failed query below it with a line and Try Again, which refetches what failed; `compact`
- * is one small line for toolbars and footers, and `gone` what a 404 shows instead.
+ * is one small line for toolbars and footers, `bare` Try Again alone where a line beside it has no
+ * room, and `gone` what a 404 shows instead.
  */
 export function Guard(props: {
   what: string;
+  bare?: boolean;
   class?: string;
   compact?: boolean;
   gone?: JSX.Element;
@@ -63,9 +69,9 @@ export function Guard(props: {
         if (stale !== undefined) return stale;
         const retry = (
           <Button
-            size={props.compact ? "sm" : undefined}
+            size={props.compact || props.bare ? "sm" : undefined}
             variant="secondary"
-            class="shrink-0 whitespace-nowrap"
+            class={["shrink-0 whitespace-nowrap", props.bare && props.class]}
             onClick={() => {
               refetchFailed();
               reset();
@@ -74,6 +80,7 @@ export function Guard(props: {
             Try Again
           </Button>
         );
+        if (props.bare) return retry;
         return props.compact ? (
           <p
             data-failed

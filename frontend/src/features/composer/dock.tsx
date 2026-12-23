@@ -46,7 +46,7 @@ import {
   updateDraft,
   type Kind,
 } from "./draft";
-import { ComposerDrawer, ModelsLoading } from "./drawer";
+import { ComposerDrawer, ModelsGuard, ModelsLoading } from "./drawer";
 import { ModelChip } from "./model-chip";
 import { clipSlots, slots } from "./profile";
 import {
@@ -353,8 +353,8 @@ export function Dock() {
                   </span>
                 }
               >
-                {/* A failure takes a line of its own above the prompt. */}
-                <Guard compact what="the models" class="order-first basis-full py-0.5 pr-1 pl-3">
+                {/* The open composer says what failed; the bar has room for Try Again alone. */}
+                <Guard bare what="the models" class="mr-1">
                   <FirstReference open={() => navigate("/create")} />
                   <Send expand={() => navigate("/create")} />
                 </Guard>
@@ -363,38 +363,36 @@ export function Dock() {
           </div>
           <Show when={!expanded() && !desktop() && iterating()}>
             <div class="flex items-center gap-1.5 p-1">
-              {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
-              <Loading fallback={null}>
-                <Show when={hasPlugin(me, "chat")}>
-                  <WriterChip />
-                </Show>
-                <Guard compact what="the models">
+              <Guard bare what="the models" class="ml-auto">
+                {/* One boundary, so Composer Options shows with the chips rather than moving aside for them. */}
+                <Loading fallback={null}>
+                  <Show when={hasPlugin(me, "chat")}>
+                    <WriterChip />
+                  </Show>
                   <CurrentModel value={readCurrent()}>
                     <ModelChip shrink />
                   </CurrentModel>
-                </Guard>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  label="Composer Options"
-                  onClick={() => navigate("/create")}
-                  class="shrink-0"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Composer Options"
+                    onClick={() => navigate("/create")}
+                    class="shrink-0"
+                  >
+                    <Icon of={SlidersHorizontal} />
+                  </Button>
+                </Loading>
+                <span class="ml-auto" />
+                <Loading
+                  fallback={
+                    <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
+                      <Spinner />
+                    </span>
+                  }
                 >
-                  <Icon of={SlidersHorizontal} />
-                </Button>
-              </Loading>
-              <span class="ml-auto" />
-              <Loading
-                fallback={
-                  <span class="mr-0.5 grid size-10 shrink-0 place-items-center pointer-coarse:min-h-11">
-                    <Spinner />
-                  </span>
-                }
-              >
-                <Guard compact what="the models">
                   <Send expand={() => navigate("/create")} />
-                </Guard>
-              </Loading>
+                </Loading>
+              </Guard>
             </div>
           </Show>
           <Show when={kept()}>
@@ -407,7 +405,7 @@ export function Dock() {
                   </Show>
                 }
               >
-                <Guard what="the composer">
+                <ModelsGuard class={desktop() ? "h-10 py-0" : undefined}>
                   <Panel
                     shown={expanded()}
                     flush={held() && !desktop()}
@@ -416,7 +414,7 @@ export function Dock() {
                       if (!desktop() && !held()) close();
                     }}
                   />
-                </Guard>
+                </ModelsGuard>
               </Loading>
             </div>
           </Show>
