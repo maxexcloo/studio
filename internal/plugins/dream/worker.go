@@ -329,6 +329,8 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 		    FROM dream_cards WHERE account_id=?1`, account).Scan(&v.generating, &v.peopleJob, &v.peopleActive); err != nil {
 			return err
 		}
+		// Someone writing in the composer or Chat is here as much as their last job.
+		v.peopleJob = max(v.peopleJob, s.Queue.Attended())
 		if v.run, err = readRun(ctx, tx, account); err != nil {
 			return err
 		}
@@ -1188,7 +1190,7 @@ func (s *service) switchDue(ctx context.Context, jobs []store.Job, rules setting
 	if err != nil || loaded == "" || !slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Model != loaded }) {
 		return time.Time{}, err
 	}
-	since := time.UnixMilli(idleSince)
+	since := time.UnixMilli(max(idleSince, s.Queue.Attended()))
 	if busy {
 		since = time.Now()
 	}

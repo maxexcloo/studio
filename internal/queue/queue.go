@@ -51,10 +51,12 @@ type Queue struct {
 	prepareHook Prepare
 	expandHook  Prepare
 	providers   map[string]Provider
-	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed,
-	// and quietTimer, which q.mu guards, looks again once it has passed.
+	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed or
+	// they were last here (attended, in Unix milliseconds), and quietTimer, which q.mu guards, looks
+	// again once it has passed.
 	quiet      time.Duration
 	quietTimer *time.Timer
+	attended   atomic.Int64
 
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
@@ -528,8 +530,30 @@ func (q *Queue) ownWorkWaitsDB() bool {
 // so a long background run doesn't start between a person's runs.
 func (q *Queue) SetQuiet(quiet time.Duration) { q.quiet = quiet }
 
+// Attend records that someone is here with no work in the queue yet: writing in the composer or
+// sending Chat a message. Dream's work stays waiting for the quiet time after it, as after their work.
+func (q *Queue) Attend() {
+	if q != nil {
+		q.attended.Store(time.Now().UnixMilli())
+	}
+}
+
+// Attended is when someone was last here without queued work, in Unix milliseconds; 0 for never.
+func (q *Queue) Attended() int64 {
+	if q == nil {
+		return 0
+	}
+	return q.attended.Load()
+}
+
+// lastHere is when anyone's own work last changed or they were last here, in Unix milliseconds.
+func (q *Queue) lastHere(ctx context.Context) (int64, error) {
+	changed, err := q.db.OwnWorkChanged(ctx)
+	return max(changed, q.attended.Load()), err
+}
+
 // Unattended reports whether nobody is here: nothing but Dream runs or waits, and nobody's own
-// work changed within the quiet time. Background writers use Radiance's models only then.
+// work changed, nor were they here, within the quiet time. Background writers use Radiance's models only then.
 func (q *Queue) Unattended(ctx context.Context) bool {
 	away, err := q.db.Away(ctx)
 	if err != nil || !away {
@@ -538,17 +562,17 @@ func (q *Queue) Unattended(ctx context.Context) bool {
 	if q.quiet <= 0 {
 		return true
 	}
-	changed, err := q.db.OwnWorkChanged(ctx)
+	changed, err := q.lastHere(ctx)
 	return err == nil && time.Since(time.UnixMilli(changed)) >= q.quiet
 }
 
-// quietHolds reports whether anyone's own work changed within the quiet time, and looks again once
-// it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
+// quietHolds reports whether anyone's own work changed or they were here within the quiet time,
+// and looks again once it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
 func (q *Queue) quietHolds() bool {
 	if q.quiet <= 0 {
 		return false
 	}
-	changed, err := q.db.OwnWorkChanged(q.ctx)
+	changed, err := q.lastHere(q.ctx)
 	if err != nil {
 		if q.ctx.Err() == nil {
 			slog.Error("read when people's work last changed; Dream's waits", "error", err)

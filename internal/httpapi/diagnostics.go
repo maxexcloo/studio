@@ -199,6 +199,8 @@ func (a API) estimate(w http.ResponseWriter, r *http.Request, session auth.Sessi
 	if !lookup(w, err) {
 		return
 	}
+	// The composer asks as someone writes in it.
+	a.Queue.Attend()
 	history, err := a.DB.RecentTimings(r.Context(), session.Account.ID, job.Kind, job.Provider, job.Model)
 	if !lookup(w, err) {
 		return
