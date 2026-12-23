@@ -25,10 +25,9 @@ export const screens = {
   viewer: lazy(() => import("../viewer/viewer")),
 };
 
-/** A gallery's first page, timeline and counts, as it reads them; Comparisons read their own. */
+/** A gallery's first page, timeline and counts, as it reads them. */
 export function preloadGallery(kind: Kind) {
   const c = choices(kind);
-  if (c.view === "comparisons") return;
   const filter = filterOf(kind, c, transient(kind));
   void queryClient.prefetchInfiniteQuery(queries.media(filter));
   void queryClient.prefetchQuery(timelineQuery(filter));

@@ -1,14 +1,11 @@
-// Comparisons from the Compare plugin; the data layer's sync refreshes the list and the open one.
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/solid-query";
+// Comparisons from the Compare plugin; the data layer's sync refreshes the open one.
+import { useMutation, useQuery } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import type { CompareVariantInputInput } from "../api/types.gen";
-import { compareQueries, type ComparisonFilter } from "../data/plugins/compare/queries";
+import { compareQueries } from "../data/plugins/compare/queries";
 
 export const useComparison = (id: () => number) => useQuery(() => compareQueries.comparison(id()));
-/** How many comparisons of a kind there are, read only while `enabled`. */
-export const useComparisonCount = (kind: () => string, enabled: () => boolean) =>
-  useQuery(() => ({ ...compareQueries.count(kind()), enabled: enabled() }));
 const param = (id: number) => ({ id: String(id) });
 export const useCompareAgain = () =>
   useMutation(() => ({
@@ -66,7 +63,3 @@ export const useAddVariants = () =>
   }));
 export const comparisonTemplate = (id: number) =>
   api.request("GET /api/plugins/compare/comparisons/{id}/recreate", { params: param(id) });
-
-/** The saved comparisons, newest first, with the list's search, verdict filter and archive. */
-export const useComparisonList = (filter: () => ComparisonFilter) =>
-  useInfiniteQuery(() => compareQueries.list(filter()));

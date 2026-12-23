@@ -17,7 +17,7 @@ import { viewerPath } from "../viewer/link";
 import { HoverClip, PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
-import { Skim, StackCount, stacked, useSkim } from "./stack";
+import { comparisonOf, Skim, StackCount, stacked, useSkim } from "./stack";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -131,7 +131,7 @@ export function Tile(props: {
   return (
     // A link to its viewer, which the grid follows itself (`grid-input.ts`).
     <a
-      href={viewerPath(props.item)}
+      href={comparisonOf(props.item) ?? viewerPath(props.item)}
       ref={ownControls}
       data-id={props.item.id}
       role={props.selecting ? "button" : undefined}

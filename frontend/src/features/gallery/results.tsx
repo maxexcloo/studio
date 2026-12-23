@@ -190,6 +190,11 @@ export function Results(props: {
                 No {noun()} {noun() === "audio" ? "matches" : "match"}.
               </Empty>
             </Match>
+            <Match when={c().view === "comparisons"}>
+              <Empty>
+                No comparisons yet. Start one from the composer or an item's Recreate menu.
+              </Empty>
+            </Match>
             <Match when={c().view === "uploads"}>
               <Empty>No uploads yet. Drop files here or use Import.</Empty>
             </Match>

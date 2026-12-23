@@ -40,8 +40,6 @@ export type Choices = Record<Facet, string[]> & {
   length: Length;
   /** Columns across the grid, each device's own. */
   columns: Columns;
-  /** How the Comparisons view orders its rows. */
-  runSort: keyof typeof RUN_SORTS;
   /** How alike Similar's items are. */
   similar: keyof typeof SIMILAR;
   /** The saved view these filters came from, until they change. */
@@ -63,7 +61,6 @@ const fresh = (): Choices => ({
   upscales: false,
   length: "any",
   columns: [2],
-  runSort: "newest",
   similar: "similar",
   model: [],
   lora: [],
@@ -95,7 +92,6 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "sort" in patch ||
     "columns" in patch ||
     "upscales" in patch ||
-    "runSort" in patch ||
     "similar" in patch
       ? {}
       : { saved: undefined, edited: choices(kind).saved ?? choices(kind).edited }),
@@ -181,15 +177,6 @@ export const SORTS: SortChoice<Sort>[][] = [
 
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
-/** How the Comparisons view sorts, by label. */
-export const RUN_SORTS = {
-  newest: "Newest First",
-  oldest: "Oldest First",
-  most: "Most Variants",
-  fewest: "Fewest Variants",
-  name: "Name A–Z",
-  nameReverse: "Name Z–A",
-} as const;
 /** The grid's columns on this device. */
 export const columnsOf = (c: Choices) => columnsOn(c.columns);
 /** Whether the grid heads each day, as it does sorted by date. */

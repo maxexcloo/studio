@@ -1,16 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 
 import { expect, generate, open, test, unique, upload } from "./fixtures";
-import {
-  action,
-  chooseView,
-  closeFilters,
-  openFilters,
-  pick,
-  pickFilter,
-  searchGallery,
-  viewerReady,
-} from "./helpers";
+import { action, chooseView, pick, viewerReady } from "./helpers";
 
 type Comparison = { id: number };
 
@@ -26,25 +17,17 @@ async function compare(api: APIRequestContext, title: string, mediaIds: number[]
 const read = async (api: APIRequestContext, id: number) =>
   (await (await api.get(`/api/plugins/compare/comparisons/${id}`)).json()) as Comparison;
 
-/** Lists the account's comparisons narrowed to `text`. */
-async function listComparisons(page: Page, text: string) {
+/** Lists the account's comparisons, a tile each. */
+async function listComparisons(page: Page) {
   await open(page, "/images");
   await chooseView(page, "Comparisons");
-  await searchGallery(page, text);
 }
 
-const card = (page: Page, title: string) =>
-  page.getByRole("link", { name: new RegExp(`^${title}`) });
-/** Picks a choice of the toolbar's Filters panel, or Use Default, and closes it. */
-const filter = async (page: Page, name: string) => {
-  const panel = await openFilters(page);
-  if (name === "Use Default") await panel.getByRole("button", { name, exact: true }).click();
-  else await pickFilter(panel, "Show", name);
-  await closeFilters(panel);
-};
+/** A comparison's tile, which opens it. */
+const tile = (page: Page, id: number) => page.locator(`a[href="/compare/${id}"]`);
 const heading = (page: Page, title: string) => page.getByRole("heading", { name: title, level: 1 });
 
-test("A comparison opens from its card, and Back returns to the list @shared", async ({
+test("A comparison opens from its tile, and Back returns to the list @shared", async ({
   page,
   request,
 }) => {
@@ -53,34 +36,15 @@ test("A comparison opens from its card, and Back returns to the list @shared", a
     await upload(request, "Backlit.png", [180, 120, 60]),
     await upload(request, "Overcast.png", [90, 110, 130]),
   ]);
-  await listComparisons(page, title);
-  await card(page, title).click();
+  await listComparisons(page);
+  // One tile stands for both sides.
+  await expect(tile(page, id)).toHaveCount(1);
+  await expect(tile(page, id).getByLabel("2 Items")).toBeVisible();
+  await tile(page, id).click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(page).toHaveURL(/\/images(?:\?q=|$)/);
-});
-
-test("A comparison with a starred variant is found by the Liked filter @shared", async ({
-  page,
-  request,
-}) => {
-  const title = unique("Orchard Pair");
-  const first = await upload(request, "Windfall.png", [200, 90, 60]);
-  const second = await upload(request, "Blossom.png", [230, 180, 200]);
-  await compare(request, title, [first, second]);
-  await listComparisons(page, title);
-  await filter(page, "Liked");
-  await expect(page.getByText("No comparisons match.")).toBeVisible();
-  const picked = await request.put(`/api/media/${first}/verdict`, { data: { verdict: "star" } });
-  expect(picked.ok()).toBe(true);
-  await listComparisons(page, title);
-  await filter(page, "Liked");
-  await expect(card(page, title)).toBeVisible();
-  await filter(page, "Disliked");
-  await expect(page.getByText("No comparisons match.")).toBeVisible();
-  await filter(page, "Use Default");
-  await expect(card(page, title)).toBeVisible();
+  await expect(page).toHaveURL(/\/images$/);
 });
 
 test("Like on a comparison's side shows it liked, and Undo Like takes it back", async ({
@@ -201,7 +165,7 @@ test("The layout is remembered @shared", async ({ page, request }) => {
   await expect(page.getByRole("radio", { name: "Split", exact: true })).toBeChecked();
 });
 
-test("Archive moves a comparison to the archive, and Restore brings it back @shared", async ({
+test("Archive takes a comparison off the list, and Restore brings it back @shared", async ({
   page,
   request,
 }) => {
@@ -219,15 +183,22 @@ test("Archive moves a comparison to the archive, and Restore brings it back @sha
   await expect
     .poll(async () => (await read(request, id)) as { archivedAt?: number })
     .toHaveProperty("archivedAt");
-  await listComparisons(page, title);
-  await filter(page, "Archived");
-  // The search is debounced; until it applies the list holds every archived comparison.
-  await expect(card(page, title)).toBeVisible();
-  // An archived comparison's one action is its own button.
-  await expect(page.getByRole("button", { name: "More", exact: true })).toHaveCount(0);
+  // Another comparison's tile says the list has loaded.
+  const kept = await compare(request, unique("Kept Pair"), [
+    await upload(request, "Kept A.png", [shade(), shade(), shade()]),
+    await upload(request, "Kept B.png", [shade(), shade(), shade()]),
+  ]);
+  await listComparisons(page);
+  await expect(tile(page, kept)).toHaveCount(1);
+  await expect(tile(page, id)).toHaveCount(0);
+  // An archived comparison still opens, and its one action is its own button.
+  await open(page, `/compare/${id}`);
   await page.getByRole("button", { name: "Restore", exact: true }).click();
-  await expect(page.getByText("No comparisons match.")).toBeVisible();
-  expect((await read(request, id)) as { archivedAt?: number }).not.toHaveProperty("archivedAt");
+  await expect
+    .poll(async () => (await read(request, id)) as { archivedAt?: number })
+    .not.toHaveProperty("archivedAt");
+  await listComparisons(page);
+  await expect(tile(page, id)).toHaveCount(1);
 });
 
 test("Compare in Composer stages the comparison along the axis its variants vary @shared", async ({
@@ -331,47 +302,4 @@ test.describe(() => {
     await page.getByRole("button", { name: "Retry", exact: true }).click();
     await retried;
   });
-});
-
-test("Comparisons search their variants' names and sort by how many they hold @shared", async ({
-  page,
-  request,
-}) => {
-  const word = unique("Teapot");
-  const label = unique("Glazed");
-  const run = async (title: string, labels: string[]) => {
-    const response = await request.post("/api/plugins/compare/comparisons", {
-      data: {
-        prompt: unique("A teapot"),
-        title,
-        variants: labels.map((each, index) => ({
-          kind: "image",
-          label: each,
-          model: "fixture-image",
-          settings: { seed: index + 1 },
-        })),
-      },
-    });
-    expect(response.ok()).toBe(true);
-  };
-  await run(`${word} Small`, [label, "Plain"]);
-  await run(`${word} Large`, ["Matte", "Plain", "Speckled"]);
-  await listComparisons(page, label);
-  const cards = page.getByRole("link", { name: new RegExp(`^${word} `) });
-  await expect(cards).toHaveCount(1);
-  await expect(cards).toContainText("Small");
-  await searchGallery(page, word);
-  await expect(cards).toHaveCount(2);
-  await page.getByRole("button", { name: "Sort", exact: true }).click();
-  await pick(page, "Most Variants");
-  await page.keyboard.press("Escape");
-  await expect(cards.first()).toContainText("Large");
-  await page.getByRole("button", { name: "Sort", exact: true }).click();
-  await pick(page, "Fewest Variants");
-  await page.keyboard.press("Escape");
-  await expect(cards.first()).toContainText("Small");
-  // The choice is remembered for the account; put it back for the other specs.
-  await page.getByRole("button", { name: "Sort", exact: true }).click();
-  await pick(page, "Newest First");
-  await page.keyboard.press("Escape");
 });

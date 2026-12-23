@@ -12,11 +12,17 @@ import { Icon } from "../../ui/icon";
 import { PILL } from "./clip";
 import { choices, choose, setTransient, type Kind } from "./state";
 
-/** Whether a folded list's tile stands for a run or a chat of several items. */
+/** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */
 export const stacked = (m: StoreMedia) => (m.stack ?? 0) > 1;
 
 /** Whether the gallery's stacks are chats (View › Chats) rather than runs. */
 export const ofChats = (m: StoreMedia) => choices(m.kind as Kind).view === "chats";
+
+/** The comparison a tile stands for and opens (View › Comparisons), whatever it holds. */
+export const comparisonOf = (m: StoreMedia) =>
+  choices(m.kind as Kind).view === "comparisons" && m.comparisonId
+    ? `/compare/${m.comparisonId}`
+    : undefined;
 
 /** The chat an item came from, as the gallery narrows to it; none for Iterate's or another origin's. */
 export const chatOf = (m: StoreMedia) =>
@@ -50,8 +56,8 @@ export const StackCount = (props: { item: StoreMedia }) => (
 );
 
 /**
- * A stack's takes under a mouse moved along its tile's lower edge, oldest at the left. They are the
- * stack's own list, read once the pointer first skims, so dealing it out finds them loaded.
+ * A run's or chat's takes under a mouse moved along its tile's lower edge, oldest at the left. They
+ * are the stack's own list, read once the pointer first skims, so dealing it out finds them loaded.
  */
 export function useSkim(item: () => StoreMedia) {
   const [at, setAt] = createSignal<number>();
@@ -64,7 +70,7 @@ export function useSkim(item: () => StoreMedia) {
           ? { origin: ["chat"], "origin-ref": item().originRef }
           : { set: String(item().setId) }),
       }),
-      enabled: at() !== undefined,
+      enabled: at() !== undefined && !comparisonOf(item()),
     }),
     () => queryClient,
   );
