@@ -697,6 +697,32 @@ func TestGalleryListsUploadsApartAndCountsWhatItLists(t *testing.T) {
 	}
 }
 
+// An import from Reddit or Civitai lists with the uploads unless it came with a prompt, which
+// keeps it with generated items; the Uploads count follows.
+func TestImportsWithoutAPromptListWithUploads(t *testing.T) {
+	t.Parallel()
+	f := studio(t, t.TempDir(), "")
+	items := addItems(t, f, []fixtureItem{{"image", "Generated", "", "{}", 64, 64, 1000}, {"image", "Uploaded", "", "{}", 64, 64, 2000},
+		{"image", "", "", "{}", 64, 64, 3000}, {"image", "", "", "{}", 64, 64, 4000}, {"image", "A heron in ink wash", "", "{}", 64, 64, 5000}})
+	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", items[1])
+	exec(t, f, "UPDATE media SET origin = 'reddit' WHERE id = ?", items[2])
+	exec(t, f, "UPDATE media SET origin = 'civitai' WHERE id IN (?, ?)", items[3], items[4])
+	if got := ids(t, f, "/api/media?kind=image"); !slices.Equal(got, []int64{items[4], items[0]}) {
+		t.Errorf("gallery: got %v, want the generated item and the import with a prompt", got)
+	}
+	if got := ids(t, f, "/api/media?kind=image&origin=upload&origin=share"); !slices.Equal(got, []int64{items[3], items[2], items[1]}) {
+		t.Errorf("uploads: got %v, want the upload and the imports without a prompt", got)
+	}
+	// An origin asked for by name lists all of it.
+	if got := ids(t, f, "/api/media?kind=image&origin=civitai"); !slices.Equal(got, []int64{items[4], items[3]}) {
+		t.Errorf("civitai: got %v", got)
+	}
+	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
+	if counts.All != 2 || counts.Uploads != 3 {
+		t.Errorf("counts: got %+v, want 2 in the gallery and 3 uploads", counts)
+	}
+}
+
 // A cloud assistant model outlines finished results without Radiance's chat models.
 func TestFinishedResultsAreOutlinedWithACloudAssistantModel(t *testing.T) {
 	t.Parallel()

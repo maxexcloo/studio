@@ -364,11 +364,13 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		return "SELECT value FROM json_each(?)"
 	}
 	switch {
+	case uploadsAsked(filter.Origins):
+		where = append(where, uploaded)
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
 	// Uploads list only when asked for, or chosen, or in a set, a collection or a comparison.
 	case !filter.Chosen && filter.Set == 0 && filter.Collection == "" && !filter.Comparisons:
-		where = append(where, "origin NOT IN ("+list(uploadOrigins)+")")
+		where = append(where, "NOT "+uploaded)
 	}
 	if filter.OriginRef != "" {
 		// Naming the reference as set lets media_origin_ref, which indexes only set ones, find the thread.
