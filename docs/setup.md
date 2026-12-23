@@ -1,6 +1,6 @@
 # Setup
 
-How to run Studio in each environment, and what its optional parts need. [`troubleshooting.md`](troubleshooting.md) explains Studio's messages.
+How to run Studio in each environment, and what its optional parts need. [`configuration.md`](configuration.md) lists what each service and plugin needs, and [`troubleshooting.md`](troubleshooting.md) explains Studio's messages.
 
 ## Samples
 
@@ -17,16 +17,10 @@ Studio needs a Radiance server, and ffmpeg for thumbnails and video: `brew insta
 - **Compose:** copy [`config/.env.example`](../config/.env.example) to `config/.env` and fill it in first. The first visit sets up Studio's administrator.
 - **Kubernetes:** the manifest runs Studio beside a Radiance already in the cluster, and its first lines give the namespace and secret to create. Studio's own deployment in [kubelab](https://github.com/maxexcloo/kubelab/tree/main/apps/base/studio) is a fuller example.
 
-## Configuration
-
-`studio --config studio.yaml --check` checks a file. Secrets are named by environment variable, never written in it.
+## Accounts
 
 - **First administrator:** with local accounts, `studio --config studio.yaml create-admin <username>` makes one without a browser, reading the password from `STUDIO_ADMIN_PASSWORD` or its input.
 - **Single sign-on:** turning on `auth.password-sign-in` lets that administrator sign in at `/sign-in?password=1` while the identity provider is out.
-- **Plugins:** Chat, Compare, notifications and share links run unless turned off. Civitai, cloud models, Dream, MCP, Reddit and Taste start turned off, and Dream also needs Taste. Turn them on in Administration › Plugins.
-- **Reddit** needs a [Redlib](https://github.com/redlib-org/redlib) instance with RSS enabled (`plugins.reddit.redlib-url`).
-- **Benchmarks** run from Administration › Performance where `betterbench` or `qualitybench` is installed beside Studio or runs as an HTTP sidecar (`benchmarks`).
-- **Bifrost metrics** come from the Cloud plugin's chat gateway (`plugins.cloud.chat.metrics-url`), a [Bifrost](https://github.com/maximhq/bifrost) gateway.
 
 ## studio-agent
 
