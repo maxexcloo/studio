@@ -10,8 +10,8 @@ const Screen = lazy(() => import("./upscale-compare"));
 
 /**
  * Names each upscale by its upscaler and size, as "RealPLKSR · 4096×4096", with its time when
- * another shares that name, and lists them as menu rows newest first: the upscaler, then its
- * size and age on the line below.
+ * another shares that name, and lists them as menu rows A–Z by upscaler, newest first within one:
+ * the upscaler, then its size and age on the line below.
  */
 export function useUpscaleNames() {
   const upscalers = useUpscalers();
@@ -29,11 +29,13 @@ export function useUpscaleNames() {
     description: `${size(u)} · ${ago(u.createdAt)}`,
   });
   const rows = (all: StoreUpscale[], pick: (id: number) => void, picked?: number): MenuItem[] =>
-    all.map((u) => ({
-      ...row(u),
-      checked: picked === undefined ? undefined : u.id === picked,
-      onSelect: () => pick(u.id),
-    }));
+    [...all]
+      .sort((a, b) => model(a).localeCompare(model(b)) || b.createdAt - a.createdAt)
+      .map((u) => ({
+        ...row(u),
+        checked: picked === undefined ? undefined : u.id === picked,
+        onSelect: () => pick(u.id),
+      }));
   return { name, row, rows };
 }
 
