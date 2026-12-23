@@ -226,3 +226,28 @@ func TestAnInvalidCloudRequestNeverRetries(t *testing.T) {
 		t.Fatal("a cloud 422 should be permanent and a 503 temporary")
 	}
 }
+
+func TestAJobMovingToAnotherModelTakesASizeThatModelMakes(t *testing.T) {
+	video, image := radiance.Model{}, radiance.Model{}
+	video.Capabilities.Video = true
+	image.Capabilities.Image, image.Capabilities.ImageMaxPixels, image.Capabilities.ImageSizeMultiple = true, 1024*1024, 16
+	for _, c := range []struct {
+		card       radiance.Model
+		give, want string
+	}{
+		{video, `{"size":"1920x1088"}`, `{"target":{"aspect_ratio":"30:17"}}`},
+		{video, `{"size":"1280x720","target":{"duration_seconds":5}}`, `{"target":{"aspect_ratio":"16:9","duration_seconds":5}}`},
+		{video, `{"prompt":"a gum tree"}`, `{"prompt":"a gum tree"}`},
+		{image, `{"size":"2048x2048"}`, `{"size":"1024x1024"}`},
+		{image, `{"size":"768x512"}`, `{"size":"768x512"}`},
+	} {
+		var params map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(c.give), &params); err != nil {
+			t.Fatal(err)
+		}
+		resize(c.card, params)
+		if got, _ := json.Marshal(params); string(got) != c.want {
+			t.Errorf("%s moved as %s, want %s", c.give, got, c.want)
+		}
+	}
+}
