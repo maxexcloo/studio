@@ -1,4 +1,4 @@
-import { For, Show, createSignal, untrack } from "solid-js";
+import { For, Show, createEffect, createSignal, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
 import { Chip } from "../../ui/chips";
@@ -56,17 +56,29 @@ export function Side(props: {
   // The profile seeds the text; typing stays local so a save landing mid-word can't rewind it.
   const [text, setText] = createSignal(untrack(() => props.side.text));
   let timer = 0;
+  let box!: HTMLDivElement;
   const type = (v: string) => {
     setText(v);
     clearTimeout(timer);
-    timer = window.setTimeout(() => props.onSave({ ...props.side, text: v }), 500);
+    timer = window.setTimeout(() => {
+      timer = 0;
+      props.onSave({ ...props.side, text: v });
+    }, 500);
   };
+  // Text changed elsewhere (Clear, a chat, another device) replaces what the box holds unless it
+  // is being typed in, so the next chip doesn't save the old text back.
+  createEffect(
+    () => props.side.text,
+    (saved) => {
+      if (!timer && !box.contains(document.activeElement)) setText(saved);
+    },
+  );
   const all = () => props.side.refs ?? [];
   const refs = () => all().filter((r) => !isRule(r));
   const save = (next: TasteRef[]) => props.onSave({ ...props.side, text: text(), refs: next });
   return (
     <Group title={props.title} plain>
-      <div class="space-y-3">
+      <div ref={box} class="space-y-3">
         <TextArea
           label={props.title}
           value={text()}
