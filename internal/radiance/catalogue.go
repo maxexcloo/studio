@@ -256,19 +256,17 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 			continue
 		}
 		pool, member := poolOf[model.ID]
-		model.Member = member
+		model.Member, model.Card = member, card
 		switch capabilities, stored := present(fields["capabilities"]), known[model.ID]; {
 		case capabilities != nil && !bytes.Equal(capabilities, stored):
 			seen[model.ID] = capabilities
 		// Radiance forgets a model's capabilities when it restarts until the model opens again, so
 		// its card takes those Radiance last listed.
 		case capabilities == nil && stored != nil:
-			fields["capabilities"] = stored
-			if card, err = json.Marshal(fields); err != nil || json.Unmarshal(stored, &model.Capabilities) != nil {
+			if !model.Recall(stored) {
 				continue
 			}
 		}
-		model.Card = card
 		if account.AllowsModel(model.ID) && !restricted[model.ID] && !restricted[pool] {
 			models = append(models, model)
 		}
@@ -280,6 +278,23 @@ func (c *Client) Catalogue(ctx context.Context, db *store.Store, account store.A
 		}
 	}
 	return models, nil
+}
+
+// Recall gives a card that states no capabilities those Radiance last listed for it, on the model
+// and in its card alike: Radiance forgets a model's when it restarts until the model opens again.
+// It reports whether the card now holds them.
+func (m *Model) Recall(stored json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if stored == nil || json.Unmarshal(m.Card, &fields) != nil || fields == nil {
+		return false
+	}
+	fields["capabilities"] = stored
+	card, err := json.Marshal(fields)
+	if err != nil || json.Unmarshal(stored, &m.Capabilities) != nil {
+		return false
+	}
+	m.Card = card
+	return true
 }
 
 // Stated reports whether the model's card lists capabilities, which Radiance learns of a model

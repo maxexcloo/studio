@@ -64,7 +64,7 @@ func cards(ctx context.Context, client *radiance.Client) (map[string]radiance.Mo
 }
 
 // recallCapabilities gives each card that states no capabilities those Radiance last listed for it,
-// as the catalogue does: Radiance forgets a model's when it restarts until the model opens again.
+// as the catalogue does (radiance.Model.Recall).
 func recallCapabilities(ctx context.Context, db *store.Store, cards map[string]radiance.Model) {
 	var known map[string]json.RawMessage
 	for id, card := range cards {
@@ -77,7 +77,7 @@ func recallCapabilities(ctx context.Context, db *store.Store, cards map[string]r
 				return
 			}
 		}
-		if raw := known[id]; raw != nil && json.Unmarshal(raw, &card.Capabilities) == nil {
+		if card.Recall(known[id]) {
 			cards[id] = card
 		}
 	}

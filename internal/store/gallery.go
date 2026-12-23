@@ -599,8 +599,8 @@ type GallerySet struct {
 }
 
 var setOrders = map[string]string{
-	"": "sets.latest DESC", "newest": "sets.latest DESC", "oldest": "sets.latest ASC", "most": "sets.members DESC, sets.latest DESC",
-	"fewest": "sets.members ASC, sets.latest DESC", "name": "lower(name) ASC", "nameReverse": "lower(name) DESC",
+	"": "sets.latest DESC", "newest": "sets.latest DESC", "oldest": "sets.latest ASC", "most": "shown DESC, sets.latest DESC",
+	"fewest": "shown ASC, sets.latest DESC", "name": "lower(name) ASC", "nameReverse": "lower(name) DESC",
 }
 
 // ValidSetSort reports whether sort orders sets.
@@ -624,12 +624,13 @@ func setsFrom(account int64, filter GalleryFilter) (string, []any) {
 }
 
 // Sets lists the sets with an item the filter keeps, in filter.Sort's order. Their times and covers
-// are the whole set's visible items, which the sets table keeps.
+// are the whole set's visible items, which the sets table keeps; Most and Fewest rank by the count
+// each one shows.
 func (s *Store) Sets(ctx context.Context, account int64, filter GalleryFilter, offset, limit int) ([]GallerySet, error) {
 	from, args := setsFrom(account, filter)
 	// Without statistics, SQLite may search each set's items by the filter's indexes instead of by set.
 	rows, err := s.read.QueryContext(ctx, `SELECT sets.id, sets.title, sets.origin_ref, coalesce(nullif(sets.title, ''), nullif(f.title, ''), f.prompt, '') AS name,
-		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`),
+		(SELECT count(*) FROM media n INDEXED BY media_set WHERE n.set_id = sets.id AND (? = '' OR n.kind = ?) AND `+fmt.Sprintf(runMember, "n")+`) AS shown,
 		EXISTS (SELECT 1 FROM media AS v WHERE v.set_id = sets.id AND v.kind = 'video' AND v.hidden = 0 AND v.deleted_at IS NULL),
 		sets.latest, coalesce(sets.cover_id, 0), coalesce(f.origin, sets.origin), coalesce(f.origin_ref, ''), coalesce(f.origin_detail, ''), coalesce(f.model, ''), sets.pinned != 0
 		`+from+`
