@@ -135,8 +135,7 @@ func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
 	f := pluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": cliproxy.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 5,
 			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud"}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud"}},
 		"taste": {Enabled: true},
 	})
 	credits := readJSON[struct {

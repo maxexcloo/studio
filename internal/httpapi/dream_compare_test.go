@@ -193,8 +193,7 @@ func TestDreamFollowsWhereWorkRuns(t *testing.T) {
 	defer upstream.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 2, "images": "cloud"}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "image-daily-limit": 2, "images": "cloud"}},
 		"taste": {Enabled: true},
 	})
 	events := stream(t, f, "")
@@ -218,8 +217,7 @@ func TestDreamFallsBackToRadianceWithoutCloudModels(t *testing.T) {
 	defer radiance.Close()
 	f := pluginStudio(t, radiance.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"cloud": {Enabled: true, Settings: map[string]any{"url": radiance.URL, "api-key-env": "STUDIO_TEST_DREAM_CLOUD", "daily-limit": 1}},
-		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel},
-			"cloud-image-models": []string{"grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud", "videos": "cloud"}},
+		"dream": {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "image-daily-limit": 1, "images": "cloud", "videos": "cloud"}},
 		"taste": {Enabled: true},
 	})
 	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"cloudModels": true}); err != nil {

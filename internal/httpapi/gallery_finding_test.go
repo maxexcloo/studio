@@ -776,7 +776,7 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat",
-		&radiance.Assistant{Model: "cloud/fixture-text", Fallback: "fixture-large", CloudChat: cloud})
+		&radiance.Assistant{Model: "cloud/fixture-text", Away: "fixture-large", CloudChat: cloud})
 	events := stream(t, d.fixture, "")
 	submit := func(prompt string) {
 		body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": prompt}})
