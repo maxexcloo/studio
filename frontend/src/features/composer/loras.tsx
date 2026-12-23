@@ -68,13 +68,19 @@ export function LorasChip() {
   const shown = () => draft().loras.filter((l) => usable(l.name));
   const on = () => shown().filter((l) => l.enabled).length;
   // Radiance sizes a model's LoRA slot to one rank and trims a stack that adds up to more.
-  const rank = () =>
-    draft()
+  // The LoRAs the model's card adds to every request share the slot with the chosen ones.
+  const rank = () => {
+    const chosen = draft()
       .loras.filter((l) => l.enabled)
-      .reduce((sum, l) => sum + (fits.data?.find((f) => f.name === l.name)?.rank ?? 0), 0);
+      .map((l) => l.name);
+    return [...new Set([...(current()?.caps.defaultLoras ?? []), ...chosen])].reduce(
+      (sum, name) => sum + (fits.data?.find((f) => f.name === name)?.rank ?? 0),
+      0,
+    );
+  };
   const trimmed = () => {
     const most = current()?.caps.loraRank;
-    return most && rank() > most
+    return most && on() && rank() > most
       ? "Too many LoRAs for this model at full strength. Each may look weaker."
       : undefined;
   };
