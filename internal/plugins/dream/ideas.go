@@ -1344,7 +1344,7 @@ func (b builder) animate() (card, error) {
 	return c, err
 }
 
-// animated is animate's clip from the latest limit images it may animate, or all of them for -1.
+// animated is animate's clip from limit of the images it may animate, or all of them for -1.
 func (b builder) animated(limit int) (card, error) {
 	bases, err := likedBases(b.ctx, b.tx, b.account.ID, "image", "animate", limit, true)
 	if bases = b.usable(bases); err != nil {

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -597,5 +598,40 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 		if job.ResultTitle != "Swaying Lantern" {
 			t.Fatalf("a card's job should be named as its source is titled: %q", job.ResultTitle)
 		}
+	}
+}
+
+// Liked work from long ago starts new work as readily as the newest.
+func TestLikedBasesDrawFromTheWholeHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	db, a := dreamStore(t)
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		for i := range 400 {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO media(account_id,kind,path,width,height,duration,mime,prompt,model,created_at,verdict)
+				VALUES (?,'image','x',1,1,0,'image/png',?,'m',0,'star')`, a.ID, fmt.Sprint("a lantern in fog ", i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var oldest int64
+	err := db.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT min(id)+200 FROM media WHERE account_id=?", a.ID).Scan(&oldest); err != nil {
+			return err
+		}
+		bases, err := likedBases(ctx, tx, a.ID, "image", "revisit", 20, true)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(bases, func(b base) bool { return b.id < oldest }) {
+			t.Fatalf("no base came from the older half of 400 likes: %+v", bases)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

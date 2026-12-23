@@ -138,7 +138,7 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 		AND NOT EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.source=?2 AND c.created_at>=?3)
 		AND (?6='image' OR m.action!='upscale' AND NOT EXISTS(SELECT 1 FROM job_references r WHERE r.job_id=m.job_id AND r.media_id IS NULL))
 		ORDER BY EXISTS(SELECT 1 FROM dream_cards c WHERE c.account_id=?1 AND c.source_id=m.id AND c.status!='withdrawn' AND c.created_at>=?7) ASC,
-			m.verdict='star' DESC,m.id DESC LIMIT ?4`, account, source, since, pool, referenced, kind, recentAny)
+			m.verdict='star' DESC,random() LIMIT ?4`, account, source, since, pool, referenced, kind, recentAny)
 	if err != nil {
 		return nil, err
 	}
@@ -157,8 +157,8 @@ func likedBases(ctx context.Context, tx *sql.Tx, account int64, kind, source str
 	if err != nil || len(out) <= 1 {
 		return out, err
 	}
-	// Shuffle within the candidate pool so Dream samples across the account's history rather than
-	// recycling only the newest starred images.
+	// The pool is drawn at random from the account's whole history, not its newest likes; shuffling
+	// it mixes starred and Dream-liked items.
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
