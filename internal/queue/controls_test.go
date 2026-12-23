@@ -262,10 +262,21 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	}
 	_, _, stream, _, stop := hub.Subscribe(second.ID, "test", "")
 	defer stop()
-	if _, err := q.Retry(ctx, second, b.ID); err != nil {
+	again, err := q.Retry(ctx, second, b.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 	recorded("b", "a", "a", "b")
+	// The retry names the job it runs again, so whoever asked for that job finds the retry.
+	if again.RetryOf != b.ID {
+		t.Fatalf("the retry runs job %d again, want %d", again.RetryOf, b.ID)
+	}
+	if latest, err := db.LatestJob(ctx, second.ID, b.ID); err != nil || latest.ID != again.ID {
+		t.Fatalf("job %d stands as job %d (%v), want its retry %d", b.ID, latest.ID, err, again.ID)
+	}
+	if both, err := db.JobsByID(ctx, second.ID, []int64{b.ID}); err != nil || len(both) != 2 {
+		t.Fatalf("asking for job %d found %d jobs (%v), want it and its retry", b.ID, len(both), err)
+	}
 	// Only the queue's counts tell the app the original left the failed list.
 	for {
 		select {

@@ -150,9 +150,9 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_failed", "clear_failed", "move", "pause_all", "resume_all"})
 }
 
-// job reads one job and, once done, its result links.
+// job reads one job, as its newest retry where it ran again, and once done its result links.
 func (s services) job(ctx context.Context, a store.Account, id int64) (any, error) {
-	job, err := s.Store.Job(ctx, a.ID, id)
+	job, err := s.Store.LatestJob(ctx, a.ID, id)
 	if err != nil {
 		return nil, err
 	}

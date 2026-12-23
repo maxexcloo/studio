@@ -27,6 +27,7 @@ import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
 import { CardActions, without } from "./card-actions";
+import { newest } from "./lineage";
 
 const height = () => (desktop() ? 160 : 120);
 const ratioOf = (w = 1, h = 1) => w / h || 1;
@@ -34,9 +35,10 @@ const CHUNK = 100;
 // Tiles a card mounts a frame once their items are read; the rest hold their place until their
 // turn, so a run of many never makes a long frame.
 const STEP = 8;
-const settled = (job: StoreJob) =>
-  job.status === "done" || job.status === "cancelled" || (job.status === "failed" && !job.retryAt);
+// A failed job may yet run again, by itself or by Retry in Activity, as a new job that names it.
+const settled = (job: StoreJob) => job.status === "done" || job.status === "cancelled";
 
+/** Each asked job as it stands now, by the ID asked for: its newest retry where it ran again. */
 async function fetchJobsBatch(ids: number[]) {
   const out: Record<number, StoreJob> = {};
   const missing: number[] = [];
@@ -51,10 +53,8 @@ async function fetchJobsBatch(ids: number[]) {
     const page = await api.request("GET /api/jobs", {
       query: { id: part.map(String) },
     });
-    for (const job of page.items ?? []) {
-      upsertJob(queryClient, job);
-      out[job.id] = job;
-    }
+    for (const job of page.items ?? []) upsertJob(queryClient, job);
+    for (const [id, job] of newest(page.items ?? [])) out[id] = job;
   }
   return out;
 }
@@ -98,19 +98,26 @@ export function useJobs(ids: () => number[]) {
     if (liveDone()) return false;
     const loaded = batch.data;
     return list.some((id) => {
-      const job = cachedJob(queryClient, id) ?? loaded?.[id];
+      const job = cachedJob(queryClient, loaded?.[id]?.id ?? id) ?? loaded?.[id];
       return !!job && !settled(job);
     });
   });
   const queue = useQueueJobs((list) => {
     const wanted = new Set(unique());
-    return list.filter((x) => wanted.has(x.id));
+    return list.filter((x) => wanted.has(x.retryOf ?? x.id));
   }, needsLive);
   const resolved = createMemo(() => {
-    const live = queue.isSuccess ? queue.data : undefined;
-    const byLive = live?.length ? new Map(live.map((j) => [j.id, j])) : undefined;
+    const live = newest(queue.isSuccess ? queue.data : []);
     const loaded = batch.isSuccess ? batch.data : undefined;
-    return ids().map((id) => byLive?.get(id) ?? cachedJob(queryClient, id) ?? loaded?.[id]);
+    return ids().map((id) => {
+      const known = [live.get(id), loaded?.[id]].filter((j) => !!j);
+      const now = known.reduce<StoreJob | undefined>(
+        (a, b) => (a && a.id > b.id ? a : b),
+        undefined,
+      );
+      // The cache holds its latest state once it has left the queue's list.
+      return cachedJob(queryClient, now?.id ?? id) ?? now;
+    });
   });
   createEffect(
     () =>

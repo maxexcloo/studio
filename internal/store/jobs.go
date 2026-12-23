@@ -38,6 +38,8 @@ type Job struct {
 	Temporary bool `json:"-"`
 	// RetryAt is when Studio runs a failed job again by itself, in Unix milliseconds; unset when it won't.
 	RetryAt int64 `json:"retryAt,omitempty"`
+	// RetryOf is the job this one runs again, the first of its lineage; unset on a job's first run.
+	RetryOf int64 `json:"retryOf,omitempty"`
 	// RetryAttempts counts the automatic retries before this job in its lineage.
 	RetryAttempts int `json:"-"`
 	// Origin, OriginRef and OriginDetail say who asked for the work, as on Media, which its results keep.
@@ -178,7 +180,7 @@ const jobFields = `id, account_id, kind, provider, model, parent_id, status, pro
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
-	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0)`
+	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0)`
 const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
 const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', result_title"
 
@@ -191,7 +193,7 @@ func scanJob(row scanner) (Job, error) {
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
 		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
-		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
+		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
 	if err != nil {
 		return j, err
 	}
@@ -334,12 +336,12 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 	if err := tx.QueryRowContext(ctx, `
 		INSERT INTO jobs (account_id, kind, provider, model, request, parent_id, status, created_at, updated_at, set_id, linked, group_id,
 			origin, origin_detail, origin_ref, action, fallback, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, retry_attempts, prompt,
-			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title)
-		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+			negative_prompt, size, aspect_ratio, seconds, seed, steps, count, loras, result_title, retry_of)
+		SELECT ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0)
 		WHERE ? IS NULL OR EXISTS (SELECT 1 FROM media WHERE id = ? AND account_id = ? AND deleted_at IS NULL)
 		RETURNING id`, j.AccountID, j.Kind, cmp.Or(j.Provider, ProviderRadiance), j.Model, string(j.Request), j.ParentID, now, now, j.SetID, linked, j.GroupID,
 		j.Origin, j.OriginDetail, j.OriginRef, j.Action, j.Fallback, string(triggers), j.UpscaleAfter != nil, upscale.Model, upscale.Size, j.Enhance, j.RetryAttempts, l.prompt, l.negative,
-		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle,
+		l.size, l.aspect, l.seconds, l.seed, l.steps, l.count, l.loras, j.ResultTitle, j.RetryOf,
 		j.ParentID, j.ParentID, j.AccountID).Scan(&id); err != nil {
 		return j, err
 	}
@@ -387,6 +389,12 @@ func (s *Store) Job(ctx context.Context, account, id int64) (Job, error) {
 	return scanJob(s.read.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+" FROM jobs WHERE account_id = ? AND id = ?", account, id))
 }
 
+// LatestJob reads a job as it stands now: its newest retry, or the job itself when it never ran again.
+func (s *Store) LatestJob(ctx context.Context, account, id int64) (Job, error) {
+	return scanJob(s.read.QueryRowContext(ctx, "SELECT "+jobSummaryColumns+` FROM jobs WHERE account_id = ?1
+		AND (id = ?2 OR retry_of = ?2) ORDER BY id DESC LIMIT 1`, account, id))
+}
+
 // AnyJob reads any account's job, for an administrator.
 func (s *Store) AnyJob(ctx context.Context, actor, id int64) (Job, error) {
 	var job Job
@@ -425,7 +433,8 @@ func (s *Store) JobsFrom(ctx context.Context, account int64, from Origin, limit 
 		account, from.Kind, from.Ref, string(wanted), string(wanted), limit)
 }
 
-// JobsByID returns the account's jobs matching ids (including archived jobs), ordered by id.
+// JobsByID returns the account's jobs matching ids (including archived jobs) and the jobs that ran
+// them again, ordered by id.
 func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job, error) {
 	if len(ids) == 0 {
 		return []Job{}, nil
@@ -434,8 +443,8 @@ func (s *Store) JobsByID(ctx context.Context, account int64, ids []int64) ([]Job
 	if err != nil {
 		return nil, err
 	}
-	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
-		account, string(wanted))
+	return s.jobs(ctx, jobSummaryColumns, `WHERE account_id = ?1 AND (id IN (SELECT value FROM json_each(?2))
+		OR retry_of IN (SELECT value FROM json_each(?2))) ORDER BY id`, account, string(wanted))
 }
 
 func (s *Store) Unfinished(ctx context.Context) ([]Job, error) {
