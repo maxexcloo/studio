@@ -20,12 +20,12 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { toast } from "../../ui/toast";
 import { Choice, rows } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, reactions, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
-import { SortButton } from "./frame";
 import { Pending } from "./pending";
 
 /**
@@ -201,12 +201,17 @@ export type SavedEntry = { savedAt: number; note: string } & (
 const name = (e: SavedEntry) => (e.kind === "model" ? e.model.name : mediaName(e.item));
 const likes = (e: SavedEntry) =>
   e.kind === "model" ? (e.model.stats?.thumbsUpCount ?? 0) : reactions(e.item.stats);
-const SORTS = [
-  { value: "newest", label: "Newest Saved" },
-  { value: "oldest", label: "Oldest Saved" },
-  { value: "popular", label: "Most Liked", divider: true },
-  { value: "name", label: "Name A–Z", divider: true },
-  { value: "nameReverse", label: "Name Z–A" },
+type SavedSorting = typeof view.savedSort;
+const SORTS: SortChoice<SavedSorting>[][] = [
+  [
+    { value: "newest", label: "Newest Saved" },
+    { value: "oldest", label: "Oldest Saved" },
+  ],
+  [{ value: "popular", label: "Most Liked" }],
+  [
+    { value: "name", label: "Name A–Z" },
+    { value: "nameReverse", label: "Name Z–A" },
+  ],
 ];
 const KINDS = [
   { value: "", label: "Everything" },
@@ -320,13 +325,6 @@ const kind = () => ({
   options: KINDS,
   onChange: (v: string) => setView({ savedKind: v as typeof view.savedKind }),
 });
-const sort = () => ({
-  label: "Sort",
-  value: view.savedSort,
-  options: SORTS,
-  onChange: (v: string) => setView({ savedSort: v as typeof view.savedSort }),
-});
-
 /** Saved's line beside the tabs: the list shown and, on desktop, its kind. */
 export const SavedStrip = (props: { saved: Saved }) => (
   <>
@@ -339,7 +337,12 @@ export const SavedStrip = (props: { saved: Saved }) => (
 
 /** The sort of what is saved, as a listing's is. */
 export const SavedSort = () => (
-  <SortButton items={rows(sort())} label={SORTS.find((s) => s.value === view.savedSort)?.label} />
+  <SortMenu
+    groups={SORTS}
+    value={view.savedSort}
+    onChange={(savedSort) => setView({ savedSort })}
+    fallback="newest"
+  />
 );
 
 /** A phone's choice of kind of what is saved; desktop's is in the strip. */

@@ -10,7 +10,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
 import type { Mine } from "./civitai-mine";
@@ -29,9 +29,9 @@ import {
   sort,
   SORTS,
   TYPES,
+  USUAL,
   view,
 } from "./civitai-options";
-import { SortButton } from "./frame";
 
 type Choices = {
   label: string;
@@ -227,16 +227,15 @@ export function ViewOptions() {
     <Menu
       label="View"
       items={() => [
-        ...LAYOUTS.map((l) => ({
+        ...LAYOUTS.map((l, i) => ({
+          section: i ? undefined : "Layout",
           label: l.label,
           checked: view.display === l.value,
           onSelect: () => setView({ display: l.value }),
         })),
-        ...group([
-          toggle("Badges", "Type, prompt and what you have.", "badges"),
-          toggle("Details", "Base model, downloads and likes.", "facts"),
-          toggle("Hide What I Have", "Models in Library and imported media.", "hideOwned"),
-        ]),
+        { ...toggle("Badges", "Type, prompt and what you have.", "badges"), section: "Show" },
+        toggle("Details", "Base model, downloads, likes.", "facts"),
+        toggle("Hide What I Have", "Skips models and media you have.", "hideOwned"),
       ]}
       trigger={(p) => (
         <Button
@@ -294,32 +293,33 @@ export function ListingStrip(props: { mine: Mine }) {
 }
 
 /**
- * Sort as one menu, as Reddit's: the usual sort's time ranges first, each a choice of its own
+ * Sort, as the gallery's: the usual sort's time ranges first, each a choice of its own
  * (`Most Reactions · This Week`), then the other sorts' and Newest, which ranks none. One creator's
- * or model's listing shows from all time, so its sorts have no ranges. Its button reads the choice
- * on desktop.
+ * or model's listing shows from all time, so its sorts have no ranges.
  */
 export function ListingSort() {
-  const label = () => (sort() === NEWEST || scoped() ? sort() : `${sort()} · ${PERIODS[period()]}`);
-  const menu = (): MenuItem[] =>
-    SORTS[kind()].flatMap((s, n): MenuItem[] =>
-      s === NEWEST || scoped()
-        ? [
-            {
-              label: s,
-              divider: !scoped() && n > 0,
-              checked: sort() === s,
-              onSelect: () => setSort(s),
-            },
-          ]
-        : Object.entries(PERIODS).map(([p, name], i) => ({
-            label: `${s} · ${name}`,
-            section: i ? undefined : s,
-            checked: sort() === s && period() === p,
-            onSelect: () => setSort(s, p),
-          })),
-    );
-  return <SortButton items={menu()} label={label()} />;
+  const ranged = (s: string) => s !== NEWEST && !scoped();
+  const named = (s: { sort: string; period: string }) =>
+    ranged(s.sort) ? `${s.sort}:${s.period}` : s.sort;
+  const groups = (): SortChoice<string>[][] =>
+    scoped()
+      ? [SORTS[kind()].map((s) => ({ value: s, label: s }))]
+      : SORTS[kind()].map((s) =>
+          s === NEWEST
+            ? [{ value: s, label: s }]
+            : Object.entries(PERIODS).map(([p, name]) => ({
+                value: `${s}:${p}`,
+                label: `${s} · ${name}`,
+              })),
+        );
+  return (
+    <SortMenu
+      groups={groups()}
+      value={named({ sort: sort(), period: period() })}
+      onChange={(chosen) => setSort(...(chosen.split(":") as [string, string?]))}
+      fallback={named(USUAL[kind()])}
+    />
+  );
 }
 
 /** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */

@@ -509,7 +509,6 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await sort.click();
   await row("Most Collected · This Week").click();
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
-  if (!isPhone(page)) await expect(sort).toHaveText("Most Collected · This Week");
   // Models keep their own.
   await browser(page).getByText("Models", { exact: true }).click();
   await sort.click();
