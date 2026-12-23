@@ -26,6 +26,7 @@ func TestItemsFromBeforeViewTrackingCountAsViewed(t *testing.T) {
 		"UPDATE schema_migrations SET applied_at = 1000000 WHERE scope = '' AND name = '009_parity.sql'",
 		"DELETE FROM schema_migrations WHERE scope = '' AND name >= '074_viewed_before_tracking.sql'",
 		"ALTER TABLE sets DROP COLUMN pinned",
+		"ALTER TABLE sets DROP COLUMN notes",
 		"DROP INDEX jobs_account_started",
 		"DROP INDEX jobs_retry_of",
 		"ALTER TABLE jobs DROP COLUMN retry_of",

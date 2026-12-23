@@ -61,15 +61,15 @@ func TestMCPToolsDryRunRerunASetAndInheritVariants(t *testing.T) {
 
 	events := stream(t, f, "")
 	var first queued
-	ok("generate", fmt.Sprintf(`{"prompt":"a red gum tree","models":[%q],"seed":7,"steps":12}`, radiancefake.ImageModel), &first)
+	ok("generate", fmt.Sprintf(`{"prompt":"a red gum tree","models":[%q],"seed":7,"steps":12,"title":"Gum Trees","notes":"Trying river gums at dawn."}`, radiancefake.ImageModel), &first)
 	// The result tells the model to stop at what was asked, as some add a batch of their own.
 	if !strings.Contains(first.Note, "Queue nothing further the user didn't ask for") {
 		t.Fatalf("the note should end the request at what was asked: %q", first.Note)
 	}
 	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
 	made, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
-	if err != nil || made.SetID == nil {
-		t.Fatalf("made %+v %v", made, err)
+	if err != nil || made.SetID == nil || made.SetTitle != "Gum Trees" || made.SetNotes != "Trying river gums at dawn." {
+		t.Fatalf("the run should carry the title and notes the call gave: %+v %v", made, err)
 	}
 
 	var again queued

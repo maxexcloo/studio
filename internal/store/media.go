@@ -37,6 +37,8 @@ type Media struct {
 	CreatedAt      int64           `json:"createdAt"`
 	// SetTitle is the set's own title, when it has one.
 	SetTitle string `json:"setTitle,omitempty"`
+	// SetNotes are the set's notes: what it was for, as whoever made it wrote them.
+	SetNotes string `json:"setNotes,omitempty"`
 	// ComparisonID is the newest comparison that includes this item or the job that made it.
 	ComparisonID *int64 `json:"comparisonId,omitempty"`
 	// ModelName is the model as its record names it, else Model as stored; LoRANames is each of
@@ -108,7 +110,7 @@ const mediaColumns = `media.id, media.account_id, media.kind, media.path, media.
 	media.prompt, media.model, media.settings, media.source_metadata, media.fallback, media.parent_id, media.set_id, media.created_at, media.title, media.notes,
 	media.verdict, media.hidden, media.viewed_at, media.review, media.issue, media.origin,
 	media.caption, media.tags, media.origin_ref, media.origin_detail, media.action, media.upscale_id, media.thumbhash,
-	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''),
+	coalesce((SELECT title FROM sets WHERE id = media.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = media.set_id), ''),
 	coalesce((SELECT width FROM media u WHERE u.id = media.upscale_id), 0), coalesce((SELECT height FROM media u WHERE u.id = media.upscale_id), 0),
 	coalesce((SELECT j.updated_at - j.started_at FROM jobs j WHERE j.id = media.job_id AND j.status = 'done' AND j.updated_at > j.started_at),
 		media.source_metadata->>'$.timing.finishedAt' - media.source_metadata->>'$.timing.startedAt', 0),
@@ -129,7 +131,7 @@ func scanMedia(row scanner) (Media, error) {
 	var settings, metadata, tags, loras string
 	err := row.Scan(&m.ID, &m.AccountID, &m.Kind, &m.Path, &m.Width, &m.Height, &m.Duration,
 		&m.MIME, &m.Prompt, &m.Model, &settings, &metadata, &m.Fallback, &m.ParentID, &m.SetID, &m.CreatedAt, &m.Title, &m.Notes, &m.Verdict, &m.Hidden, &m.ViewedAt, &m.Review, &m.Issue,
-		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.UpscaleWidth, &m.UpscaleHeight, &m.RunTime, &m.ComparisonID, &m.ModelName, &loras)
+		&m.Origin, &m.Caption, &tags, &m.OriginRef, &m.OriginDetail, &m.Action, &m.UpscaleID, &m.Thumbhash, &m.SetTitle, &m.SetNotes, &m.UpscaleWidth, &m.UpscaleHeight, &m.RunTime, &m.ComparisonID, &m.ModelName, &loras)
 	if err != nil {
 		return m, err
 	}
