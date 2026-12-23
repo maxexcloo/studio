@@ -58,7 +58,7 @@ export function ViewMenu() {
         choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
       ]}
       trigger={(p) => (
-        <Button {...p} variant={hiding() ? "secondary" : "ghost"} label="View" class="relative">
+        <Button {...p} variant="ghost" label="View" class="relative">
           <Icon of={LayoutGrid} />
           <Show when={hiding()}>
             <CountBadge count={hiding()} />

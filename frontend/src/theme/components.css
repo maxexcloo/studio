@@ -257,9 +257,16 @@
     --button-bg: var(--default);
     --button-bg-hover: var(--default-hover);
   }
+  /* No fill at rest: one shows under the pointer, with focus or a press, and stays only on a toggle
+     that is on or a trigger whose menu or popup is open. */
   .button--ghost {
     --button-bg-hover: var(--default);
     --button-fg: var(--default-foreground);
+    &:focus-visible,
+    &[aria-pressed="true"],
+    &[aria-haspopup][aria-expanded="true"] {
+      background-color: var(--button-bg-hover);
+    }
   }
   .button--danger {
     --button-bg: var(--danger);

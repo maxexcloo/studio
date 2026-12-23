@@ -110,7 +110,7 @@ export function Toolbar(props: {
       }
       select={
         <Button
-          variant={selecting(props.kind) ? "secondary" : "ghost"}
+          variant="ghost"
           label="Select"
           aria-pressed={selecting(props.kind) ? "true" : "false"}
           disabled={empty()}

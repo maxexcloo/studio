@@ -238,12 +238,7 @@ export function ViewOptions() {
         toggle("Hide Imported", "Skips models and media you have.", "hideOwned"),
       ]}
       trigger={(p) => (
-        <Button
-          {...p}
-          variant={view.hideOwned ? "secondary" : "ghost"}
-          label="View"
-          class="relative"
-        >
+        <Button {...p} variant="ghost" label="View" class="relative">
           <Icon of={LayoutGrid} />
           <Show when={view.hideOwned}>
             <CountBadge count={1} />
