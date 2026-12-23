@@ -1,11 +1,23 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { ArrowDown, ArrowUp } from "lucide";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { collate } from "../lib/sort";
 import { desktop } from "../lib/viewport";
 import { Chip } from "./chips";
+import { Icon } from "./icon";
 
-/** A labelled figure; one without a value wasn't measured or is zero, and isn't shown. */
-export type Stat = readonly [label: string, value: string | undefined];
+/**
+ * A labelled figure; one without a value wasn't measured or is zero, and isn't shown. A table sorts
+ * by a column whose figures give the number they stand for.
+ */
+export type Stat = readonly [
+  label: string,
+  value: string | undefined,
+  order?: number,
+  /** Shown under the column's heading rather than in each cell. */
+  unit?: string,
+];
 export type StatRow = {
   key: string;
   name: string;
@@ -35,11 +47,16 @@ export const Stats = (props: { stats: readonly Stat[]; class?: string }) => {
 };
 
 /**
- * Records and their figures as labelled values: an aligned table on desktop where its columns fit
- * (six at most), else each record's name over its figures. Columns no record has a value for are
- * left out.
+ * Records and their figures as a table: a header row naming each column over its unit, figures
+ * right-aligned beneath. Columns no record has a value for are left out. A table too wide for its
+ * card scrolls sideways within it, the names staying put. Where figures give their numbers, a
+ * heading sorts by its column, largest first, and Name sorts A–Z.
  */
-export function StatTable(props: { rows: StatRow[] }) {
+export function StatTable(props: {
+  rows: StatRow[];
+  /** The column the rows arrive sorted by, `Name` for A–Z. */
+  sorted?: string;
+}) {
   // In the order the records list them, whichever record first has a value.
   const columns = createMemo(() => {
     const valued = new Set(
@@ -49,45 +66,90 @@ export function StatTable(props: { rows: StatRow[] }) {
       (label) => valued.has(label),
     );
   });
-  const name = (r: StatRow) => (
-    <span class="flex min-w-0 items-center gap-2">
-      <span class="truncate text-base md:text-sm">{r.name}</span>
-      <Show when={r.flag}>{(flag) => <Chip size="sm">{flag()}</Chip>}</Show>
-    </span>
+  const order = (r: StatRow, label: string) => r.stats.find(([l]) => l === label)?.[2];
+  const unit = (label: string) =>
+    props.rows.flatMap((r) => r.stats).find(([l, , , u]) => l === label && u)?.[3];
+  const sortable = (label: string) => props.rows.some((r) => order(r, label) !== undefined);
+  const [chosen, setChosen] = createSignal<string>();
+  const sort = () => chosen() ?? props.sorted;
+  const rows = createMemo(() => {
+    const by = chosen();
+    if (!by) return props.rows;
+    if (by === "Name") return [...props.rows].sort((a, b) => collate(a.name, b.name));
+    return [...props.rows].sort(
+      (a, b) => (order(b, by) ?? -Infinity) - (order(a, by) ?? -Infinity),
+    );
+  });
+  /** A column's heading, a button where the column sorts; the arrow sits in the gap between columns. */
+  const heading = (label: string, numeric: boolean) => (
+    <Show when={numeric ? sortable(label) : columns().some(sortable)} fallback={label}>
+      <button
+        type="button"
+        class={[
+          "relative cursor-pointer rounded-sm outline-none focus-visible:status-focused",
+          sort() === label && "text-foreground",
+        ]}
+        onClick={() => setChosen(label)}
+      >
+        {label}
+        <Show when={sort() === label}>
+          <Icon
+            of={numeric ? ArrowDown : ArrowUp}
+            class={["absolute top-0.5 size-3", numeric ? "right-full mr-0.5" : "left-full ml-0.5"]}
+          />
+        </Show>
+      </button>
+    </Show>
   );
+  const sticky = "sticky left-0 z-1 bg-(--card-surface) text-left";
   return (
-    <Show
-      when={desktop() && columns().length <= 6}
-      fallback={
-        <For each={props.rows} keyed={(r) => r.key}>
-          {(r) => (
-            <div class="flex items-start gap-2 py-3">
-              <div class="min-w-0 flex-1 space-y-1">
-                {name(r())}
-                <Stats stats={r().stats} />
-              </div>
-              {r().trailing}
-            </div>
-          )}
-        </For>
-      }
-    >
+    <div class="overflow-x-auto overscroll-x-contain">
       <table class="w-full text-sm">
         <thead>
-          <tr class="text-xs text-muted">
-            <th class="py-2 text-left font-normal">Name</th>
+          <tr class="align-top text-xs text-muted">
+            <th
+              class={[sticky, "py-2 font-normal"]}
+              aria-sort={sort() === "Name" ? "ascending" : undefined}
+            >
+              {heading("Name", false)}
+            </th>
             <For each={columns()}>
               {(label) => (
-                <th class="py-2 pl-4 text-right font-normal whitespace-nowrap">{label}</th>
+                <th
+                  class="py-2 pl-4 text-right font-normal whitespace-nowrap"
+                  aria-sort={sort() === label ? "descending" : undefined}
+                >
+                  {heading(label, true)}
+                  <Show when={unit(label)}>{(u) => <div class="opacity-70">{u()}</div>}</Show>
+                </th>
               )}
             </For>
+            <Show when={props.rows.some((row) => row.trailing)}>
+              <td />
+            </Show>
           </tr>
         </thead>
         <tbody class="divide-y divide-separator border-t border-separator">
-          <For each={props.rows} keyed={(r) => r.key}>
+          <For each={rows()} keyed={(r) => r.key}>
             {(r) => (
               <tr>
-                <td class="w-full max-w-0 py-2.5">{name(r())}</td>
+                {/* The name takes the room the figures leave and cuts off, no narrower than reads. */}
+                <td
+                  class={[
+                    sticky,
+                    "w-full max-w-0 py-2.5 pr-3",
+                    desktop() ? "min-w-56" : "min-w-36",
+                  ]}
+                >
+                  <div
+                    class={
+                      desktop() ? "flex items-center gap-2" : "flex flex-col items-start gap-0.5"
+                    }
+                  >
+                    <span class="max-w-full min-w-0 truncate">{r().name}</span>
+                    <Show when={r().flag}>{(flag) => <Chip size="sm">{flag()}</Chip>}</Show>
+                  </div>
+                </td>
                 <For each={columns()}>
                   {(label) => (
                     <td class="py-2.5 pl-4 text-right whitespace-nowrap tabular-nums">
@@ -103,6 +165,6 @@ export function StatTable(props: { rows: StatRow[] }) {
           </For>
         </tbody>
       </table>
-    </Show>
+    </div>
   );
 }
