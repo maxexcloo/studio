@@ -9,7 +9,7 @@ import { onScrollFrame } from "../../lib/scroll-frame";
 import { undoable } from "../../lib/undo";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
-import { NamedAction } from "../../ui/action-bar";
+import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { ClampedText } from "../../ui/clamped-text";
 import { Empty, Spinner } from "../../ui/empty";
@@ -255,12 +255,13 @@ export default function Reddit() {
           onDone={() => setSelected(undefined)}
         >
           <Show when={chosen().some((p) => p.media?.length)}>
-            <NamedAction
+            <ActionButton
               label="Import"
-              icon={importing() ? <Spinner /> : <Icon of={Download} />}
               disabled={importing()}
               onClick={() => void importSelected()}
-            />
+            >
+              {importing() ? <Spinner /> : <Icon of={Download} />}
+            </ActionButton>
           </Show>
           <Menu
             label="Save"
@@ -276,10 +277,16 @@ export default function Reddit() {
                 onSelect: () => reddit.newCollection(chosen()),
               },
             ]}
-            trigger={(p) => <NamedAction {...p} menu label="Save" icon={<Icon of={Bookmark} />} />}
+            trigger={(p) => (
+              <ActionButton {...p} label="Save">
+                <Icon of={Bookmark} />
+              </ActionButton>
+            )}
           />
           <Show when={onSaved() || chosen().every((p) => reddit.saved().has(p.id))}>
-            <NamedAction label="Remove" icon={<Icon of={BookmarkX} />} onClick={removeSelected} />
+            <ActionButton label="Remove" onClick={removeSelected}>
+              <Icon of={BookmarkX} />
+            </ActionButton>
           </Show>
         </SelectingBar>
       }

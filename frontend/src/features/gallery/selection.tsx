@@ -14,7 +14,7 @@ import { For, onCleanup, Show } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
@@ -146,14 +146,14 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   onCleanup(() => setSelectionMenu(undefined));
 
   return (
-    // All and None follow the count, and the actions keep to the right.
+    // All follows the count, and the actions keep to the right.
     <Bar
       count={selection(props.kind).size}
       busy={busy()}
       onExit={() => setSelecting(props.kind, false)}
     >
       <span class="mx-1 h-6 w-px shrink-0 bg-separator" />
-      {/* As tall as the bar's actions, so All and None line up with them. */}
+      {/* As tall as the bar's actions, so All lines up with them. */}
       <Button
         variant="ghost"
         class="h-12! shrink-0 @max-xs:h-11!"
@@ -161,21 +161,11 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
       >
         All
       </Button>
-      <Show when={desktop()}>
-        <Button
-          variant="ghost"
-          class="h-12! shrink-0"
-          disabled={!selection(props.kind).size}
-          onClick={() => keep([])}
-        >
-          None
-        </Button>
-      </Show>
       <span class="ml-auto" />
       <Show when={selection(props.kind).size}>
         <Show when={desktop()}>
           <For each={groups().create} keyed={(i) => i.label}>
-            {(i) => <BarAction item={i()} named />}
+            {(i) => <BarAction item={i()} start />}
           </For>
         </Show>
         <ActionButton label={like()} on={all("star")} onClick={rate("star")}>
@@ -211,28 +201,17 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   );
 }
 
-/**
- * A selection row as a bar button: named where there is room for the create actions, else its icon,
- * opening its submenu as a menu.
- */
-function BarAction(props: { item: MenuItem; named?: boolean }) {
-  const button = (p: object) =>
-    props.named ? (
-      <NamedAction
-        {...p}
-        label={props.item.label}
-        icon={props.item.icon}
-        menu={!!props.item.items}
-      />
-    ) : (
-      <ActionButton
-        {...p}
-        label={props.item.label}
-        class={props.item.danger ? "text-danger" : undefined}
-      >
-        {props.item.icon}
-      </ActionButton>
-    );
+/** A selection row as a bar button, its icon alone, opening its submenu as a menu; `start` opens it from the bar's left. */
+function BarAction(props: { item: MenuItem; start?: boolean }) {
+  const button = (p: object) => (
+    <ActionButton
+      {...p}
+      label={props.item.label}
+      class={props.item.danger ? "text-danger" : undefined}
+    >
+      {props.item.icon}
+    </ActionButton>
+  );
   return (
     <Show
       when={props.item.items}
@@ -246,11 +225,11 @@ function BarAction(props: { item: MenuItem; named?: boolean }) {
       {(items) => (
         <Menu
           label={props.item.label}
-          placement={props.named ? "top-start" : "top-end"}
+          placement={props.start ? "top-start" : "top-end"}
           items={items()}
           trigger={button}
           lone={(item) => (
-            <BarAction item={{ ...item, label: buttonLabel(item.label) }} named={props.named} />
+            <BarAction item={{ ...item, label: buttonLabel(item.label) }} start={props.start} />
           )}
         />
       )}

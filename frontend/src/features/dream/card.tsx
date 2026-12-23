@@ -101,8 +101,6 @@ type FaceProps = {
   controls?: boolean;
   /** Full Screen: the media fills the screen with no header. */
   alone?: boolean;
-  /** Its media runs to a phone's edges, so it keeps no corners there. */
-  edge?: boolean;
   onImageTap?: (e: MouseEvent) => void;
   onWhy?: () => void;
   children?: JSX.Element;
@@ -159,7 +157,8 @@ export function CardFace(props: FaceProps) {
           "group/media relative min-h-0 flex-1 overflow-hidden",
           props.alone
             ? "bg-media"
-            : ["bg-surface shadow-raised", props.edge ? "md:rounded-lg" : "rounded-lg"],
+            : // It runs to a phone's edges, so it keeps no corners there.
+              "bg-surface shadow-raised md:rounded-lg",
         ]}
       >
         <Show when={props.media}>
