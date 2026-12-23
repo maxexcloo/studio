@@ -1,5 +1,5 @@
-import { Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { Bookmark, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide";
+import { createMemo, createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
@@ -14,13 +14,13 @@ import {
 } from "../../queries/browse";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
-import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { askText } from "../../ui/dialogs";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
+import { toast } from "../../ui/toast";
 import { Choice, rows } from "./civitai-bar";
 import type { Saved } from "./civitai-lists";
 import { openPath, reactions, setView, view } from "./civitai-options";
@@ -28,48 +28,75 @@ import { mediaName } from "./civitai-tiles";
 import { SortButton } from "./frame";
 import { Pending } from "./pending";
 
-/** Save Search: saves the listing on screen under a name of its own at one press, and removes it at the next. */
-export function useSaveSearch(listing: () => { name: string; path: string } | undefined) {
+/**
+ * Saved searches behind one button on every tab: the listing on screen saved under a name of its
+ * own, or renamed and deleted once it is, then each one to open, A–Z.
+ */
+export function SavedSearches(props: {
+  listing: () => { name: string; path: string } | undefined;
+}) {
   const pages = useCivitaiPages();
   const save = useSaveCivitaiPage(),
     remove = useDeleteCivitaiPage();
-  const saved = () => ready(pages)?.find((p) => p.path === listing()?.path);
-  return {
-    saved: () => !!saved(),
-    toggle: () => {
-      if (save.isPending || remove.isPending) return;
-      const at = saved();
-      if (at) return void remove.mutate(at.id).catch(() => {});
-      void save.mutate({ id: crypto.randomUUID(), ...listing()! }).catch(() => {});
-    },
+  const all = () => ready(pages) ?? [];
+  const current = () => all().find((p) => p.path === props.listing()?.path);
+  type Page = { id: string; name: string; path: string };
+  const rename = (page: Page) =>
+    askText({
+      title: "Rename Search",
+      label: "Name",
+      action: "Rename",
+      initial: page.name,
+      run: (name) => void save.mutate({ ...page, name }).catch(() => {}),
+    });
+  const add = () => {
+    const page = { id: crypto.randomUUID(), ...props.listing()! };
+    void save
+      .mutate(page)
+      .then(() =>
+        toast.success(`Saved ${page.name}`, {
+          action: { label: "Rename", onClick: () => rename(page) },
+        }),
+      )
+      .catch(() => {});
   };
-}
-export type SaveSearch = ReturnType<typeof useSaveSearch>;
-
-/** The account's saved searches, each opening the listing it names. */
-function SavedSearches() {
-  const pages = useCivitaiPages();
-  const remove = useDeleteCivitaiPage();
+  const items = (): MenuItem[] => [
+    ...(current()
+      ? [
+          {
+            label: "Rename Search…",
+            icon: <Icon of={Pencil} />,
+            onSelect: () => rename(current()!),
+          },
+          {
+            label: "Delete Search",
+            icon: <Icon of={Trash2} />,
+            danger: true,
+            onSelect: () => void remove.mutate(current()!.id).catch(() => {}),
+          },
+        ]
+      : props.listing()
+        ? [{ label: "Save Search", icon: <Icon of={Plus} />, onSelect: add }]
+        : []),
+    ...byLabel(all()).map((p, i) => ({
+      section: i ? undefined : "Saved Searches",
+      label: p.name,
+      checked: p.id === current()?.id,
+      onSelect: () => openPath(p.path),
+    })),
+  ];
   return (
-    <Show when={ready(pages)?.length}>
-      <div
-        class="flex flex-wrap items-center gap-2 px-(--media-text-inset) pb-3"
-        role="group"
-        aria-label="Saved Searches"
-      >
-        <Icon of={Search} class="size-4 text-muted" />
-        <For each={byLabel(ready(pages) ?? [])} keyed={(p) => p.id}>
-          {(p) => (
-            <Chip
-              onClick={() => openPath(p().path)}
-              onRemove={() => remove.mutate(p().id)}
-              removeLabel={`Remove ${p().name}`}
-            >
-              {p().name}
-            </Chip>
-          )}
-        </For>
-      </div>
+    <Show when={items().length}>
+      <Menu
+        label="Saved Searches"
+        placement={desktop() ? undefined : "top-end"}
+        items={items}
+        trigger={(p) => (
+          <Button {...p} variant="ghost" label="Saved Searches">
+            <Icon of={Bookmark} class={{ "fill-current": !!current() }} />
+          </Button>
+        )}
+      />
     </Show>
   );
 }
@@ -331,14 +358,13 @@ export const SavedKind = () => (
   </Show>
 );
 
-/** Saved searches over the saved tiles, which `children` draws. */
+/** The saved tiles, which `children` draws. */
 export function SavedTab(props: {
   entries: SavedEntries;
   children: () => import("@solidjs/web").JSX.Element;
 }) {
   return (
     <>
-      <SavedSearches />
       <Show
         when={!props.entries.failed()}
         fallback={<Pending what="Saved" query={props.entries.failed()!} />}

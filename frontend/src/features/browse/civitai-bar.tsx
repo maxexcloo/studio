@@ -1,4 +1,4 @@
-import { Bookmark, LayoutGrid, X } from "lucide";
+import { LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -31,7 +31,6 @@ import {
   TYPES,
   view,
 } from "./civitai-options";
-import type { SaveSearch as Saving } from "./civitai-saved";
 import { SortButton } from "./frame";
 
 type Choices = {
@@ -211,7 +210,7 @@ export function Filters(props: { mine: Mine }) {
 }
 
 /** How the listing shows, kept per account: its layout, then what each card shows. */
-export function ViewOptions(props: { save?: Saving }) {
+export function ViewOptions() {
   const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
     label,
     description,
@@ -233,17 +232,6 @@ export function ViewOptions(props: { save?: Saving }) {
           toggle("Details", "Base model, downloads and likes.", "facts"),
           toggle("Hide What I Have", "Models in Library and imported media.", "hideOwned"),
         ]),
-        // Desktop's bar has room for it.
-        ...(!desktop() && props.save
-          ? group([
-              {
-                label: "Save Search",
-                checked: props.save.saved(),
-                toggle: true,
-                onSelect: props.save.toggle,
-              },
-            ])
-          : []),
       ]}
       trigger={(p) => (
         <Button
@@ -328,20 +316,6 @@ export function ListingSort() {
     );
   return <SortButton items={menu()} label={label()} />;
 }
-
-/** Save Search, where desktop has room for it; a phone's is in View. */
-export const SaveSearch = (props: { save: Saving }) => (
-  <Show when={desktop()}>
-    <Button
-      variant="ghost"
-      label="Save Search"
-      aria-pressed={props.save.saved() ? "true" : "false"}
-      onClick={() => props.save.toggle()}
-    >
-      <Icon of={Bookmark} class={{ "fill-current": props.save.saved() }} />
-    </Button>
-  </Show>
-);
 
 /** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
 function Scope() {

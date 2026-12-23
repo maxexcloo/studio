@@ -30,7 +30,7 @@ import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { useHandoff } from "./civitai-actions";
-import { Filters, ListingSort, ListingStrip, SaveSearch, ViewOptions } from "./civitai-bar";
+import { Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
@@ -54,11 +54,11 @@ import {
 } from "./civitai-options";
 import {
   SavedKind,
+  SavedSearches,
   SavedSort,
   SavedStrip,
   SavedTab,
   useSavedEntries,
-  useSaveSearch,
 } from "./civitai-saved";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
@@ -110,10 +110,10 @@ export default function Civitai() {
   const mine = useMine(),
     saved = useSaved(),
     handoff = useHandoff(mine),
-    saveSearch = useSaveSearch(() => {
+    listing = () => {
       const path = listingPath(mine.asked());
       return path ? { name: listingName(mine.asked().length > 0), path } : undefined;
-    });
+    };
   const [model, setModel] = createSignal<Opened>();
   const [viewer, setViewer] = createSignal<{
     items: () => CivitaiItem[];
@@ -463,16 +463,8 @@ export default function Civitai() {
       }
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
-      view={
-        <Show when={view.tab === "saved"} fallback={<ViewOptions save={saveSearch} />}>
-          <ViewOptions />
-        </Show>
-      }
-      tools={
-        <Show when={view.tab !== "saved"}>
-          <SaveSearch save={saveSearch} />
-        </Show>
-      }
+      view={<ViewOptions />}
+      tools={<SavedSearches listing={listing} />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={() => (view.tab === "saved" ? savedEntries.refresh() : void source().refetch())}
