@@ -1,5 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import { Keyboard, LogOut, Palette, Settings, ShieldCheck, Smartphone, SunMoon } from "lucide";
+import { Keyboard, LogOut, Palette, Settings, Layers, Smartphone, SunMoon } from "lucide";
 import { Loading } from "solid-js";
 
 import { desktop, standalone, touchOnly } from "../../lib/viewport";
@@ -52,7 +52,7 @@ export function AccountMenu(props: { class: string }) {
       ? [
           {
             label: "Administration",
-            icon: <Icon of={ShieldCheck} />,
+            icon: <Icon of={Layers} />,
             onSelect: () => navigate("/administration"),
           },
         ]

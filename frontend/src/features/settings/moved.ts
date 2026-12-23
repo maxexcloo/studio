@@ -36,9 +36,3 @@ export function useMoved() {
     (to) => void (to && navigate(to + location.search, { replace: true })),
   );
 }
-
-/** An address that has gone, on its way to where it now leads. */
-export default function Moved() {
-  useMoved();
-  return null;
-}
