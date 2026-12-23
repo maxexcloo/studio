@@ -216,7 +216,7 @@
   --radius: 0.625rem;
   --field-radius: var(--radius-md);
 
-  /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> Civitai and Reddit -> menus -> modals/sheets -> popovers -> submenus -> tap bursts. */
+  /* Stacking layers: raised bars -> dock -> full-screen views -> Settings/Library -> Civitai and Reddit -> menus -> modals/sheets -> popovers -> submenus -> notifications -> tap bursts. */
   --layer-raised: 10;
   --layer-dock: 30;
   --layer-screen: 45;
@@ -226,6 +226,7 @@
   --z-index-overlay: 80;
   --layer-popover: 90;
   --layer-submenu: 91;
+  --layer-notice: 95;
   --layer-burst: 100;
 
   /* Gutters and safe areas: one clean geometry (inset on desktop, compact edge-to-edge media on phones). */

@@ -59,7 +59,8 @@ export default function Upkeep() {
                 size="sm"
                 variant="secondary"
                 aria-label="Run Catch Up"
-                disabled={catchUp.isPending || !left(u())}
+                pending={catchUp.isPending}
+                disabled={!left(u())}
                 onClick={() => catchUp.mutate()}
               >
                 Run

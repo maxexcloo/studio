@@ -5,18 +5,19 @@ import { thumbUrl } from "../../api/media";
 import type { JSONValue } from "../../api/types.gen";
 import { useRunCall } from "../../queries/chat";
 import { useLoraTitle } from "../../queries/library";
-import { useMediaModels, useModelName } from "../../queries/models";
+import { useMediaModels } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { ErrorMessage } from "../../ui/error-message";
+import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
-import { PickerChip } from "../../ui/picker-chip";
+import { Row } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Stepper } from "../../ui/stepper";
 import { TextArea } from "../../ui/text-field";
-import { ModelList } from "../composer/model-list";
 import { ASPECTS } from "../composer/profile";
+import { ModelSelect } from "../settings/model-select";
 import { type CallInputs, maxCount, singleItem, takesPrompt, withInputs } from "./call";
 
 /**
@@ -32,7 +33,6 @@ export function CallEditor(props: {
   const form = createUniqueId();
   const run = useRunCall(true);
   const media = useMediaModels();
-  const modelName = useModelName();
   const titleOf = useLoraTitle();
   // The editor starts from the call as it was: a call without a count made one, and one that took
   // no words of its own, as an edit from a template, has an empty field for them.
@@ -70,7 +70,6 @@ export function CallEditor(props: {
       );
   };
   const list = () => media.loaded(inputs().kind);
-  const current = () => list().find((m) => m.id === inputs().model);
   const removable = () => !singleItem(props.call.name);
   return (
     <Modal
@@ -92,53 +91,50 @@ export function CallEditor(props: {
       <form id={form} onSubmit={submit} class="space-y-4">
         <For each={inputs().prompts} keyed={false}>
           {(prompt, i) => (
-            <TextArea
-              label={inputs().prompts.length > 1 ? `Prompt ${i + 1}` : "Prompt"}
-              value={prompt()}
-              rows={3}
-              onChange={(v) => set({ prompts: inputs().prompts.with(i, v) })}
-            />
+            <Labelled label={inputs().prompts.length > 1 ? `Prompt ${i + 1}` : "Prompt"}>
+              <TextArea
+                label={inputs().prompts.length > 1 ? `Prompt ${i + 1}` : "Prompt"}
+                value={prompt()}
+                rows={3}
+                onChange={(v) => set({ prompts: inputs().prompts.with(i, v) })}
+              />
+            </Labelled>
           )}
         </For>
-        <div class="flex flex-wrap items-center gap-2">
+        <div>
           <Show when={props.inputs.model || props.call.name !== "more_like_this"}>
-            <PickerChip
-              label="Model"
-              tall
-              useDefault={{ differs: !!inputs().model, reset: () => set({ model: "" }) }}
-              text={current()?.name || modelName(inputs().model) || "Default Model"}
-            >
-              {(close) => (
-                <ModelList
-                  list={list()}
-                  current={inputs().model}
-                  onPick={(m) => {
-                    set({ model: m.id });
-                    close();
-                  }}
-                />
-              )}
-            </PickerChip>
+            <Row label="Model" stack>
+              <ModelSelect
+                label="Model"
+                models={list()}
+                value={inputs().model || undefined}
+                unset="Default"
+                onChange={(model) => set({ model: model ?? "" })}
+              />
+            </Row>
           </Show>
           <Show when={generate()}>
-            <Select
-              label="Aspect"
-              class="w-32"
-              value={inputs().aspect}
-              onChange={(aspect) => set({ aspect })}
-              options={[{ value: "", label: "Default" }, ...ASPECTS[inputs().kind]]}
-            />
+            <Row label="Shape" stack>
+              <Select
+                label="Shape"
+                value={inputs().aspect}
+                onChange={(aspect) => set({ aspect })}
+                options={[{ value: "", label: "Default" }, ...ASPECTS[inputs().kind]]}
+              />
+            </Row>
+          </Show>
+          <Show when={maxCount(props.call.name)}>
+            <Row label="Count">
+              <Stepper
+                label="Count"
+                value={inputs().count}
+                min={1}
+                max={maxCount(props.call.name)}
+                onChange={(count) => set({ count })}
+              />
+            </Row>
           </Show>
         </div>
-        <Show when={maxCount(props.call.name)}>
-          <Stepper
-            label="Count"
-            value={inputs().count}
-            min={1}
-            max={maxCount(props.call.name)}
-            onChange={(count) => set({ count })}
-          />
-        </Show>
         <Show when={inputs().loras.length}>
           <div class="flex flex-wrap gap-1.5 pointer-coarse:gap-y-3" aria-label="LoRAs">
             <For each={inputs().loras}>
