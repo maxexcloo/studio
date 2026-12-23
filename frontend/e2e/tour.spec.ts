@@ -51,8 +51,11 @@ const composer = async (page: Page, chip?: string | RegExp) => {
   await open(page, "/create");
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true }).first()).toBeVisible();
   if (!chip) return;
+  // A chip opens a popup, a menu or, on a phone, a sheet over the composer's own.
+  const layers = page.locator("[role=dialog], [role=menu], [role=listbox]");
+  const before = await layers.count();
   await button(page, chip).click();
-  await expect(button(page, chip)).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(() => layers.count()).toBeGreaterThan(before);
 };
 const library = (section: string) => (c: Context) =>
   at(c.page, `/library/${section}`, (p) => p.getByRole("dialog"));
@@ -292,6 +295,8 @@ const SCREENS: Screen[] = [
       await action(c.page, "Details").click();
       await expect(c.page.getByText("Dimensions").first()).toBeVisible();
     },
+    // Desktop shows Details beside the media already.
+    "phone",
   ],
   [
     "viewer-more-menu",
@@ -319,7 +324,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await openSource(c.page, "Civitai");
       await browser(c.page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-      await expect(c.page.getByText("Trigger Words")).toBeVisible();
+      await expect(c.page.getByText("1 / 1")).toBeVisible();
     },
   ],
   ["browse-reddit", (c) => openSource(c.page, "Reddit")],
