@@ -109,7 +109,7 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   ).toBeVisible();
 });
 
-test("The viewer's Upscales menu and U switch between the original and its upscale @shared", async ({
+test("The viewer's Upscales dropdown and U switch between the original and its upscale @shared", async ({
   page,
   request,
 }) => {
@@ -128,17 +128,17 @@ test("The viewer's Upscales menu and U switch between the original and its upsca
   await viewerReady(page);
   await expect(shownFile(page)).toHaveAttribute("src", upscaled);
 
-  const upscales = page.getByRole("button", { name: "Upscales", exact: true });
+  const upscales = page.getByRole("button", { name: /^Upscales: / });
   const pick = async (name: string | RegExp) => {
     await upscales.click();
     const entry = page.getByRole("menuitemradio", { name, exact: typeof name === "string" });
     await (isPhone(page) ? entry.tap() : entry.click());
   };
-  await expect(upscales).toHaveAttribute("aria-pressed", "true");
+  await expect(upscales).toHaveText("Fixture ImageSR");
   await pick("Original");
   await expect(shownFile(page)).toHaveAttribute("src", original);
-  // The menu stays for an item showing its original.
-  await expect(upscales).toHaveAttribute("aria-pressed", "false");
+  // The dropdown stays for an item showing its original, which it names.
+  await expect(upscales).toHaveText("Original");
   await pick("Fixture ImageSR");
   await expect(shownFile(page)).toHaveAttribute("src", upscaled);
 

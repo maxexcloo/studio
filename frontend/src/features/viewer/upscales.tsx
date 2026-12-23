@@ -1,9 +1,10 @@
-import { Columns2, Maximize2 } from "lucide";
+import { Columns2 } from "lucide";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { desktop } from "../../lib/viewport";
 import { fetchUpscales, useCachedUpscales, useShowUpscale } from "../../queries/media";
-import { ActionButton } from "../../ui/action-bar";
+import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
@@ -61,9 +62,15 @@ export function useUpscaleVersions() {
   return { all, rows, compare, flip };
 }
 
-/** The viewer's Upscales menu, there once the item has upscales and pressed while one shows. */
+/** The viewer's Upscales dropdown, there once the item has upscales and named for the version shown. */
 export function Upscales(props: { item: StoreMedia; placement: "top-end" | "bottom-end" }) {
-  const versions = useUpscaleVersions();
+  const versions = useUpscaleVersions(),
+    names = useUpscaleNames();
+  const shown = () => {
+    if (!props.item.upscaleId) return "Original";
+    const u = versions.all(props.item).find((x) => x.id === props.item.upscaleId);
+    return u ? names.row(u).label : "Upscale";
+  };
   // An item showing its original is asked about once it has shown for a moment, so paging past
   // one asks nothing.
   const [settled, setSettled] = createSignal<number>();
@@ -86,15 +93,18 @@ export function Upscales(props: { item: StoreMedia; placement: "top-end" | "bott
         placement={props.placement}
         items={() => [...versions.rows(props.item), versions.compare(props.item)]}
         trigger={(trigger) => (
-          <ActionButton
+          <Button
             {...trigger}
             data-upscales
-            label="Upscales"
-            on={!!props.item.upscaleId}
-            class="aria-pressed:bg-on-media/15"
+            variant="ghost"
+            size={desktop() ? "md" : "sm"}
+            menu
+            aria-label={`Upscales: ${shown()}`}
+            title="Upscales"
+            class="max-w-28 gap-1 md:max-w-44 px-2.5 text-sm text-current hover:bg-current/10 md:h-12! [&_svg]:size-3.5!"
           >
-            <Icon of={Maximize2} />
-          </ActionButton>
+            <span class="truncate">{shown()}</span>
+          </Button>
         )}
       />
     </Show>

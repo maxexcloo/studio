@@ -3,7 +3,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
-import { ActionButton } from "../../ui/action-bar";
+import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
@@ -21,7 +21,7 @@ const KEYS: Record<string, string> = {
 const BAR = ["accept", "dislike", "like"];
 
 /**
- * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale) as icons, then Like and
+ * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), by name on desktop, then Like and
  * Dislike (or Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯,
  * on every device. Each create menu's trigger carries `data-menu`, so keys can open it.
  */
@@ -68,9 +68,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
               placement="top-start"
               items={a().items!}
               trigger={(p) => (
-                <ActionButton {...p} data-menu={id} label={a().label} keys={KEYS[id]}>
-                  {a().icon}
-                </ActionButton>
+                <NamedAction {...p} data-menu={id} label={a().label} icon={a().icon} menu />
               )}
             />
           </span>
