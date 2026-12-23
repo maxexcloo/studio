@@ -37,6 +37,8 @@ data:
         enabled: true
         url: https://cloud-gateway.example.org
         api-key-env: STUDIO_CLOUD_API_KEY
+        # Each account's daily cloud runs from Chat, MCP and Dream.
+        daily-limit: 10
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

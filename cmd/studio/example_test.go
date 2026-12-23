@@ -63,7 +63,11 @@ func TestSamplesLoad(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil); err != nil {
+		cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+		if err == nil {
+			err = checkPlugins(cfg, plugin.Services{})
+		}
+		if err != nil {
 			t.Errorf("%s doesn't load: %v", path, err)
 		}
 	}

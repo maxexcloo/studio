@@ -107,7 +107,10 @@ var errRunning = errors.New("A reply is already running in this conversation")
 var errStopping = errors.New("Studio is stopping")
 var errUnavailable = errors.New("No text model is free right now")
 
-func (Plugin) Configure(deps plugin.Services, _ map[string]any) (plugin.Contribution, error) {
+func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.Contribution, error) {
+	if len(settings) != 0 {
+		return plugin.Contribution{}, errors.New("Chat has no plugin settings")
+	}
 	s := &service{Services: deps, saved: savedSteps{items: map[savedKey]saved{}, writing: map[savedKey]uint64{}, latest: map[savedKey]uint64{}}, recreating: map[string]bool{}, running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}, preloadSem: make(chan struct{}, 2)}
 	tasks := []func(context.Context){s.shutdown, s.resume}
 	migrations, _ := fs.Sub(embedded, "migrations")

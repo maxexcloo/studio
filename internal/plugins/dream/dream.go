@@ -74,7 +74,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		return plugin.Contribution{}, err
 	}
 	if !deps.Enabled("taste") {
-		return plugin.Contribution{}, errors.New("Dream requires the Taste plugin")
+		return plugin.Contribution{}, errors.New("Dream needs Taste: set plugins.taste.enabled")
 	}
 	if len(cfg.ImageModels)+len(cfg.VideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")

@@ -287,20 +287,20 @@ func (c *Config) validate() error {
 	}
 	var err error
 	if c.Radiance.APIKeyEnv != "" {
-		c.Radiance.APIKey, err = secret(c.Radiance.APIKeyEnv)
+		c.Radiance.APIKey, err = secret("radiance.api-key-env", c.Radiance.APIKeyEnv)
 	}
 	if err == nil && c.Auth.Mode == "oidc" {
-		c.Auth.ClientSecret, err = secret(c.Auth.ClientSecretEnv)
+		c.Auth.ClientSecret, err = secret("auth.client-secret-env", c.Auth.ClientSecretEnv)
 	}
 	if a := c.Agent; err == nil && a != nil {
 		if a.URL != "" {
-			a.APIKey, err = secret(a.APIKeyEnv)
+			a.APIKey, err = secret("agent.api-key-env", a.APIKeyEnv)
 		}
 		if err == nil && a.HFTokenEnv != "" {
-			a.HFToken, err = secret(a.HFTokenEnv)
+			a.HFToken, err = secret("agent.hf-token-env", a.HFTokenEnv)
 		}
 		if err == nil && a.CivitaiTokenEnv != "" {
-			a.CivitaiToken, err = secret(a.CivitaiTokenEnv)
+			a.CivitaiToken, err = secret("agent.civitai-token-env", a.CivitaiTokenEnv)
 		}
 	}
 	return err
@@ -331,10 +331,11 @@ func (b *Background) parse() error {
 	return nil
 }
 
-func secret(name string) (string, error) {
+// secret reads the environment variable that the setting key names.
+func secret(key, name string) (string, error) {
 	value := os.Getenv(name)
 	if value == "" {
-		return "", fmt.Errorf("%s is required", name)
+		return "", fmt.Errorf("%s: the environment variable %s is not set", key, name)
 	}
 	return value, nil
 }

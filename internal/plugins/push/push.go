@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -56,7 +57,10 @@ func (Plugin) Description() string { return "Notifies browsers and phones when w
 
 func (Plugin) On() bool { return true }
 
-func (Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
+func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
+	if len(settings) != 0 {
+		return plugin.Contribution{}, errors.New("Push has no plugin settings")
+	}
 	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
 	return plugin.Contribution{Init: s.init, Observe: s.observers(), Tasks: []func(context.Context){s.Run},
 		Routes: []plugin.Route{
