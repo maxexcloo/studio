@@ -257,8 +257,7 @@ jobs:
   # Screenshots of every screen for review by eye, on main only and outside Verified.
   tour:
     name: Tour
-    needs: due
-    if: github.event_name == 'push' && needs.due.outputs.run == 'true'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

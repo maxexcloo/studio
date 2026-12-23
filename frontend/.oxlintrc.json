@@ -76,6 +76,7 @@
       "files": [
         "e2e/**",
         "playwright.config.ts",
+        "playwright.tour.config.ts",
         "scripts/**",
         "src/**/*.test.ts",
         "src/data/fixtures.ts",

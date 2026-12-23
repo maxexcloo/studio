@@ -62,7 +62,7 @@ npm test
 
 # Screenshots of every screen, in `.studio-ci/tour`, for review by eye.
 [tasks.tour]
-run = "frontend/e2e/container.sh --project tour-desktop --project tour-phone"
+run = "frontend/e2e/container.sh --config playwright.tour.config.ts"
 
 # Setup
 [tasks.setup]

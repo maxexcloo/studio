@@ -19,6 +19,7 @@
   "include": [
     "e2e",
     "playwright.config.ts",
+    "playwright.tour.config.ts",
     "scripts",
     "src",
     "test",
