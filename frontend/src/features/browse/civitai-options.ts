@@ -100,6 +100,8 @@ export type View = {
   ratings: string[];
   /** Only images and videos that list their prompt. */
   prompted: boolean;
+  /** Only videos of these lengths, none for any. */
+  lengths: string[];
   /** Hides models in Library and media already imported, a filter. */
   hideOwned: boolean;
   badges: boolean;
@@ -127,6 +129,7 @@ const FILTERS = {
   bases: [] as string[],
   ratings: [] as string[],
   prompted: false,
+  lengths: [] as string[],
   creator: "",
   tag: "",
   mediaTag: undefined,
@@ -366,3 +369,21 @@ export function stalled<T>(pages: T[][], wanted: (item: T) => boolean, thin: boo
   const last = pages.slice(-2);
   return last.length === 2 && last.every((p) => p.filter(wanted).length < 4);
 }
+
+export const LENGTHS: Record<string, string> = {
+  short: "Under 10 s",
+  medium: "10–30 s",
+  long: "Over 30 s",
+};
+const lengthOf = (seconds: number) => (seconds < 10 ? "short" : seconds <= 30 ? "medium" : "long");
+/** Whether the videos shown are narrowed by length. */
+export const timed = () => view.tab === "videos" && view.lengths.length > 0;
+/** What narrows media here, after Civitai answers; a video Civitai gives no length for is of none. */
+export const kept = (item: {
+  duration?: number;
+  generation?: { prompt?: string };
+  mediaId?: number;
+}) =>
+  (!view.prompted || !!item.generation?.prompt) &&
+  (!view.hideOwned || !item.mediaId) &&
+  (!timed() || (!!item.duration && view.lengths.includes(lengthOf(item.duration))));

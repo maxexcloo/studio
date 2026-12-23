@@ -44,6 +44,9 @@ test("A Browse video's controls sit on its picture, whatever size its source nam
   expect(mute.x + mute.width).toBeLessThanOrEqual(picture.x + picture.width);
   expect(picture.y + picture.height - (mute.y + mute.height)).toBeLessThan(40);
   expect(mute.y + mute.height).toBeLessThanOrEqual(picture.y + picture.height);
+  // Redlib names no length, so Details show the clip's own once it has loaded.
+  if (!isPhone(page))
+    await expect(page.getByTitle("Length", { exact: true })).toHaveText(/^0:0\d$/);
 });
 
 test("A video tile playing under the mouse stops as it opens in the viewer", async ({ page }) => {

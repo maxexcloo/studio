@@ -23,6 +23,7 @@ import {
   zoomShortcuts,
 } from "../viewer/slides";
 import { swipeToPage } from "../viewer/zoom";
+import { noteLength } from "./clip-length";
 import { setViewing } from "./open";
 
 /** One image or video of an outside source, shown in the viewer without being in the Library. */
@@ -171,6 +172,7 @@ export function ExternalViewer(props: {
       // A source may name no size, or another than the clip's own; the clip's sizes its slide and
       // the box its controls sit on, so they keep to its picture.
       v.addEventListener("loadedmetadata", () => {
+        noteLength(data.key, v);
         const { content } = e;
         if (!v.videoWidth || (content.width === v.videoWidth && content.height === v.videoHeight))
           return;

@@ -86,6 +86,7 @@ export function PostsViewer(props: {
             post={at().post}
             reddit={props.reddit}
             image={at().media.kind === "image" ? at().media.path : undefined}
+            clip={at().media.kind === "video" ? `${at().post.id}:${at().index}` : undefined}
             onLeave={props.onClose}
             onOpen={(place) => {
               props.onClose();

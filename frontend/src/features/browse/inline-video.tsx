@@ -4,6 +4,7 @@ import { createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { saveSound, sound } from "../../lib/sound";
 import { Icon } from "../../ui/icon";
 import { VideoControls } from "../../ui/video-controls";
+import { noteLength } from "./clip-length";
 import { viewing } from "./open";
 
 /** The one video playing in a card, so starting another stops it. */
@@ -75,6 +76,7 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
     preload: "auto",
   });
   v.className = "absolute inset-0 size-full object-contain";
+  v.addEventListener("loadedmetadata", () => noteLength(props.key, v));
   // A tap on the picture pauses or plays it.
   v.addEventListener("click", () => (v.paused ? void v.play().catch(() => {}) : v.pause()));
   onSettled(() => {

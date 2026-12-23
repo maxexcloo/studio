@@ -1,7 +1,7 @@
 import { createMemo, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiUsedResource, MediaAIMetadata } from "../../api/types.gen";
-import { dateTime } from "../../lib/format";
+import { dateTime, duration } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/browse";
 import { ready } from "../../queries/client";
@@ -18,6 +18,7 @@ import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, ratingName, reactions, showOnly, typeName } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
+import { lengthOf } from "./clip-length";
 
 type RecipeProps = {
   item: CivitaiItem;
@@ -88,6 +89,11 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     props.onLeave();
   };
   const tab = () => (props.item.kind === "video" ? "videos" : "images");
+  // Civitai's own figure, else the clip's once it has loaded.
+  const length = () =>
+    props.item.kind === "video"
+      ? props.item.duration || lengthOf(String(props.item.id))
+      : undefined;
   const generation = (): [string, string | number | undefined][] => [
     ["Made With", made()?.tool],
     ["Model", used().length ? undefined : made()?.model],
@@ -172,7 +178,12 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       <Show when={props.item.width}>
         <DetailSection title="File">
           <div class="tabular-nums">
-            <Facts rows={[["Size", `${props.item.width} × ${props.item.height}`]]} />
+            <Facts
+              rows={[
+                ["Size", `${props.item.width} × ${props.item.height}`],
+                ["Length", length() && duration(length()!)],
+              ]}
+            />
           </div>
         </DetailSection>
       </Show>

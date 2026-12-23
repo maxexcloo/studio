@@ -289,7 +289,7 @@ export function FeedCard(
           model()!.modelVersions?.[0]?.baseModel,
           model()!.creator?.username && `by ${model()!.creator!.username}`,
         ]
-      : [madeWith(item()!)]
+      : [madeWith(item()!), !!item()!.duration && duration(item()!.duration!)]
     )
       .filter(Boolean)
       .join(" · ");

@@ -18,12 +18,14 @@ import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
   isMedia,
+  LENGTHS,
   kind,
   LAYOUTS,
   NEWEST,
   period,
   PERIODS,
   RATINGS,
+  timed,
   scoped,
   setSort,
   setView,
@@ -167,6 +169,7 @@ export function Filters(props: { mine: Mine }) {
     +!!view.ratings.length +
     +!!view.creator +
     +view.hideOwned +
+    +timed() +
     (isMedia() ? +view.prompted + +!!view.mediaTag : +!!view.types.length + +!!view.tag);
   return (
     <FilterPopup active={active()} onReset={clearFilters}>
@@ -201,6 +204,16 @@ export function Filters(props: { mine: Mine }) {
           onChange={(ratings) => setView({ ratings })}
         />
       </FilterSection>
+      <Show when={view.tab === "videos"}>
+        <FilterSection title="Length">
+          <Several
+            label="Length"
+            options={LENGTHS}
+            value={view.lengths}
+            onChange={(lengths) => setView({ lengths })}
+          />
+        </FilterSection>
+      </Show>
       <Show when={!isMedia()}>
         <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
         <FilterSection title="Type">
@@ -330,6 +343,10 @@ function ActiveChips(props: { inline?: boolean }) {
     ...view.ratings.map((r) => ({
       label: RATINGS[r]!,
       off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
+    })),
+    ...(timed() ? view.lengths : []).map((l) => ({
+      label: LENGTHS[l]!,
+      off: () => setView({ lengths: view.lengths.filter((x) => x !== l) }),
     })),
     ...(isMedia()
       ? view.mediaTag
