@@ -3090,7 +3090,7 @@ export type StoreDensity = "comfortable" | "compact" | "standard" | "theme";
 
 export type StoreFacetValue = { "count": number; "label"?: string; "value": string; };
 
-export type StoreFeature = { "description": string; "key": string; "label": string; };
+export type StoreFeature = { "description": string; "key": string; "label": string; "needs"?: string; };
 
 export type StoreGalleryCounts = { "all": number; "archived": number; "chats": number; "compared": number; "comparisons": number; "dream": number; "liked": number; "review": number; "runs": number; "uploads": number; };
 

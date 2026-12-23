@@ -22,15 +22,17 @@ type Feature struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
 	Refusal     string `json:"-"`
+	// Needs names the plugin the feature means nothing without; the app hides it while that plugin is off.
+	Needs string `json:"needs,omitempty"`
 }
 
 // Features lists every feature a group can grant.
 var Features = []Feature{
-	{"cloudModels", "Cloud Models", "Image, video and text models that run in the cloud.", "cloud models"},
-	{"dream", "Dream", "Studio makes new work by itself for them to judge.", "Dream"},
-	{"loras", "LoRAs", "The LoRA library and LoRAs in the composer.", "LoRAs"},
-	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant"},
-	{"uncensoredModels", "Uncensored Models", "Models marked uncensored in Library › Models.", "uncensored models"},
+	{"cloudModels", "Cloud Models", "Image, video and text models that run in the cloud.", "cloud models", "cloud"},
+	{"dream", "Dream", "Studio makes new work by itself for them to judge.", "Dream", "dream"},
+	{"loras", "LoRAs", "The LoRA library and LoRAs in the composer.", "LoRAs", ""},
+	{"promptAssistant", "Prompt Assistant", "Enhance, suggestions and prompt rewriting.", "the prompt assistant", ""},
+	{"uncensoredModels", "Uncensored Models", "Models marked uncensored in Library › Models.", "uncensored models", ""},
 }
 
 // features indexes Features by key.

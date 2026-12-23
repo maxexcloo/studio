@@ -15,6 +15,7 @@ import { count } from "../../../lib/format";
 import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { useModelNameOrId, useModels } from "../../../queries/models";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
@@ -24,9 +25,17 @@ import { DialogFooter, Modal } from "../../../ui/modal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 
+/** The features a group can grant here: none whose plugin is off. */
+function useOffered() {
+  const admin = useAdmin();
+  const me = useMe();
+  return () => (admin.data?.features ?? []).filter((f) => !f.needs || hasPlugin(me, f.needs));
+}
+
 /** Groups: which features and local models each group of people may use. */
 export default function Groups() {
   const admin = useAdmin();
+  const offered = useOffered();
   const change = useAdminChange();
   const [editing, setEditing] = createSignal<StoreGroup | "new">();
   const [deleting, setDeleting] = createSignal<StoreGroup>();
@@ -43,7 +52,7 @@ export default function Groups() {
               flags={[admin.data?.defaultGroup === g.id && "Default"]}
               meta={`${count(people(g.id), "person", "people")} · ${
                 g.allModels ? "All models" : count(g.models?.length ?? 0, "model")
-              } · ${count(Object.values(g.features ?? {}).filter(Boolean).length, "feature")}`}
+              } · ${count(offered().filter((f) => g.features?.[f.key]).length, "feature")}`}
               onOpen={() => setEditing(g)}
               menu={[
                 { label: "Edit", icon: <Icon of={Pencil} />, onSelect: () => setEditing(g) },
@@ -108,6 +117,7 @@ const blank = (features?: StoreFeature[] | null): StoreGroup => ({
 
 function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => void }) {
   const admin = useAdmin();
+  const offered = useOffered();
   const change = useAdminChange();
   const models = useModels(),
     modelName = useModelNameOrId();
@@ -156,7 +166,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
           }
         />
         <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-          <For each={sortedBy(admin.data?.features, (f) => f.label)}>
+          <For each={sortedBy(offered(), (f) => f.label)}>
             {(f) => (
               <SwitchRow
                 label={f.label}
