@@ -13,8 +13,9 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
+import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { viewerPath } from "../viewer/link";
-import { HoverClip, PILL } from "./clip";
+import { PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
 import { comparisonOf, PILE, Skim, StackCount, stacked, useSkim } from "./stack";
@@ -84,7 +85,7 @@ export function Tile(props: {
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
 }) {
-  const [hover, setHover] = createSignal(false);
+  const clip = useHoverPlay(() => props.item.kind === "video");
   const [broken, setBroken] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [attempt, setAttempt] = createSignal(0);
@@ -161,13 +162,10 @@ export function Tile(props: {
         ...place(props.box, stacked(props.item)),
         background: audio() ? undefined : warmedPlaceholderOf(props.item),
       }}
-      // Hovering a video tile plays it muted with a mouse; touch never autoplays.
-      onPointerEnter={(e) => {
-        if (props.item.kind === "video" && e.pointerType === "mouse") setHover(true);
-      }}
+      onPointerEnter={clip.enter}
       onPointerMove={skim.move}
       onPointerLeave={() => {
-        setHover(false);
+        clip.leave();
         skim.leave();
       }}
     >
@@ -190,6 +188,10 @@ export function Tile(props: {
           </div>
         }
       >
+        {/* Without a placeholder to hold its place, a sheen crosses it until its picture comes. */}
+        <Show when={!loaded() && !audio() && !warmedPlaceholderOf(props.item)}>
+          <span class="absolute inset-0 animate-shimmer overflow-hidden" />
+        </Show>
         <img
           src={src()}
           alt=""
@@ -202,7 +204,7 @@ export function Tile(props: {
           class={`size-full object-cover select-none transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) ${loaded() ? `[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015] ${props.item.verdict === "hide" ? "opacity-40" : ""}` : "scale-[0.985] opacity-0"}`}
         />
       </Show>
-      <HoverClip item={props.item} playing={hover()} />
+      <HoverClip src={displayUrl(props.item)} playing={clip.playing()} />
       <Show when={stacked(props.item)}>
         <Skim shown={skim.shown()} />
       </Show>

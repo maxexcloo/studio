@@ -1,0 +1,114 @@
+import { ImageOff } from "lucide";
+import { createSignal, onCleanup, Show, untrack } from "solid-js";
+
+import { scrolling } from "../lib/scrolling";
+import { reducedMotion } from "../theme/motion";
+import { Icon } from "./icon";
+import { playWhileSeen } from "./video-controls";
+
+const RETRIES = 3;
+
+/**
+ * A tile's picture, or a video's still, filling the positioned box that clips it: a sheen crosses
+ * the box until it loads, then it fades in. One of Studio's that fails is asked for again after 1, 2
+ * and 4 s, and a mark stands in for one that never comes, so no tile is a blank box.
+ */
+export function Poster(props: {
+  src?: string;
+  class?: string;
+  onLoad?: (img: HTMLImageElement) => void;
+}) {
+  const [loaded, setLoaded] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  // Every reload asks afresh, so none is answered from the cache.
+  const [tries, setTries] = createSignal(0);
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(retry));
+  const src = () =>
+    tries() ? `${props.src}${props.src!.includes("?") ? "&" : "?"}retry=${tries()}` : props.src;
+  return (
+    <>
+      <Show when={!loaded()}>
+        <Show
+          when={failed()}
+          fallback={<span class="absolute inset-0 animate-shimmer overflow-hidden" />}
+        >
+          <span class="absolute inset-0 grid place-items-center text-muted">
+            <Icon of={ImageOff} class="size-5" />
+          </span>
+        </Show>
+      </Show>
+      <img
+        src={src()}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        onLoad={(e: Event) => {
+          setLoaded(true);
+          props.onLoad?.(e.currentTarget as HTMLImageElement);
+        }}
+        onError={() => {
+          if (tries() < RETRIES && props.src?.startsWith("/"))
+            retry = setTimeout(() => setTries(tries() + 1), 1000 * 2 ** tries());
+          else setFailed(true);
+        }}
+        class={[
+          "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) select-none",
+          { "scale-[0.985] opacity-0": !loaded() },
+          props.class,
+        ]}
+      />
+    </>
+  );
+}
+
+/** The one tile a mouse rests on, so a second video never plays beside the first. */
+const [hovered, setHovered] = createSignal<object | undefined>(undefined, {
+  ownedWrite: true,
+});
+
+/** Whether the device asks for less data: Data Saver, or a reduced-data preference. */
+const savesData = () =>
+  !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData ||
+  matchMedia("(prefers-reduced-data: reduce)").matches;
+
+/**
+ * A video tile's play on hover, which `HoverClip` shows: with a mouse only, one tile at a time, not
+ * while anything scrolls, and never with Reduce Motion or data saving on. Touch never starts it.
+ */
+export function useHoverPlay(video: () => boolean) {
+  const tile = {};
+  const leave = () => {
+    if (untrack(hovered) === tile) setHovered(undefined);
+  };
+  onCleanup(leave);
+  return {
+    playing: () => hovered() === tile && !scrolling(),
+    enter: (e: PointerEvent) => {
+      if (e.pointerType === "mouse" && video() && !reducedMotion.matches && !savesData())
+        setHovered(tile);
+    },
+    leave,
+  };
+}
+
+/**
+ * A video playing muted from its start over its tile's still while `playing` and seen. It mounts
+ * only then, so a wall of tiles holds one video at most, and it goes as the mouse leaves.
+ */
+export function HoverClip(props: { src: string; playing: boolean }) {
+  return (
+    <Show when={props.playing}>
+      <video
+        ref={(v) => onCleanup(playWhileSeen(v))}
+        src={props.src}
+        autoplay
+        muted
+        loop
+        playsinline
+        class="pointer-events-none absolute inset-0 size-full object-cover"
+      />
+    </Show>
+  );
+}

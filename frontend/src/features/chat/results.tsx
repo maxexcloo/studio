@@ -4,7 +4,7 @@ import { Film } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { api } from "../../api/client";
-import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
+import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { cachedJob, keys, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
@@ -19,6 +19,7 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
+import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
 import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
@@ -122,7 +123,10 @@ export function useJobs(ids: () => number[]) {
       if (done) setLiveDone(true);
     },
   );
-  return { list: resolved, loading: () => unique().length > 0 && batch.isPending };
+  return {
+    list: resolved,
+    loading: () => unique().length > 0 && batch.isPending,
+  };
 }
 
 /** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
@@ -375,7 +379,10 @@ function Slot(props: { ratio: number; small?: boolean; children: JSX.Element }) 
       style={
         props.small
           ? undefined
-          : { width: `${Math.round(height() * props.ratio)}px`, height: `${height()}px` }
+          : {
+              width: `${Math.round(height() * props.ratio)}px`,
+              height: `${height()}px`,
+            }
       }
     >
       {props.children}
@@ -399,6 +406,7 @@ function Made(props: {
     () => props.id,
     () => !!cachedMedia(props.id) || props.ready,
   );
+  const clip = useHoverPlay(() => item.data?.kind === "video");
   return (
     <Slot ratio={props.ratio} small={props.small}>
       <Show
@@ -417,6 +425,8 @@ function Made(props: {
               { "ring-2 ring-foreground/40": props.marked },
             ]}
             style={{ background: warmedPlaceholderOf(m()) }}
+            onPointerEnter={clip.enter}
+            onPointerLeave={clip.leave}
           >
             <img
               src={thumbUrl(m())}
@@ -429,6 +439,7 @@ function Made(props: {
                 { "opacity-40": m().verdict === "hide" },
               ]}
             />
+            <HoverClip src={displayUrl(m())} playing={clip.playing()} />
             <Show when={m().kind === "video"}>
               <span class="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-background/70 px-1.5 py-0.5 text-xs tabular-nums [&_svg]:size-3">
                 <Icon of={Film} />

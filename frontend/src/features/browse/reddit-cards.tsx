@@ -22,6 +22,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { PILL } from "../gallery/clip";
 import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
@@ -62,26 +63,16 @@ function Picture(props: {
   const [loaded, setLoaded] = createSignal(false);
   return (
     <>
-      <img
+      <Poster
         src={props.src}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        draggable={false}
-        onLoad={(e: Event) => {
-          const el = e.currentTarget as HTMLImageElement;
+        class={[
+          props.contain ? "object-contain!" : "",
+          props.blurred ? "scale-110! blur-2xl" : "",
+        ].join(" ")}
+        onLoad={(el) => {
           setLoaded(true);
           if (el.naturalHeight) props.onShape?.(el.naturalWidth / el.naturalHeight);
         }}
-        class={[
-          "size-full transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out)",
-          props.contain ? "object-contain" : "object-cover",
-          {
-            "opacity-0": !loaded(),
-            "scale-[0.985]": !loaded() && !props.blurred,
-            "scale-110 blur-2xl": !!props.blurred,
-          },
-        ]}
       />
       <Show when={loaded() && !props.blurred && props.full}>
         <img
@@ -171,10 +162,16 @@ export function PostTile(props: CardProps & { square: boolean }) {
   const [shown, setShown] = createSignal(false);
   const madeWith = useMadeWith(() => props.post, shown);
   const saved = () => props.reddit.saved().has(props.post.id);
+  // A lone video plays on hover, unless it is veiled.
+  const video = () =>
+    props.post.media?.length === 1 && first()!.kind === "video" && !veil(props.post);
+  const clip = useHoverPlay(video);
   return (
     <article
       data-post={props.post.id}
       class="group relative overflow-hidden bg-surface md:rounded-tile"
+      onPointerEnter={clip.enter}
+      onPointerLeave={clip.leave}
     >
       <div class="relative overflow-hidden bg-default" style={{ "aspect-ratio": String(ratio()) }}>
         <Show when={src()} fallback={<Words post={props.post} />}>
@@ -191,6 +188,9 @@ export function PostTile(props: CardProps & { square: boolean }) {
             }}
           />
           <Veil of={veil(props.post)} />
+          <Show when={video()}>
+            <HoverClip src={first()!.file} playing={clip.playing()} />
+          </Show>
         </Show>
         <Show when={!props.selecting}>
           <Pills post={props.post} madeWith={madeWith()} />

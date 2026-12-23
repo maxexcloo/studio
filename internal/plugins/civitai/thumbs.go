@@ -2,6 +2,7 @@ package civitai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,8 +30,12 @@ func thumbnail(raw string) string {
 // rendition is the small still Civitai makes of a picture, or of a video's first frame, which
 // Studio makes its thumbnail from rather than the original.
 func rendition(raw string) string {
+	return withOptions(raw, "anim=false,width=450,optimized=true")
+}
+
+// withOptions is a Civitai picture or video's address asking for the rendition options name.
+func withOptions(raw, options string) string {
 	parts := strings.Split(raw, "/")
-	options := "anim=false,width=450,optimized=true"
 	for i, part := range parts {
 		if renditionOptions.MatchString(part) {
 			parts[i] = options
@@ -49,24 +54,44 @@ func (s *service) thumb(w http.ResponseWriter, r *http.Request, _ store.Account)
 	s.Media.RemoteThumb(w, r, src, s.fetchRendition(src))
 }
 
-// fetchRendition downloads a picture's rendition, keeping at most 32 MiB of it.
+// videoFile tells a Civitai video by its address.
+var videoFile = regexp.MustCompile(`(?i)\.(mp4|webm|mov)$`)
+
+// fetchRendition downloads a picture's rendition, keeping at most 32 MiB of it. A video Civitai has
+// no still of answers with its small transcode, whose first frame makes the thumbnail.
 func (s *service) fetchRendition(src string) func(context.Context) (io.ReadCloser, error) {
 	return func(ctx context.Context) (io.ReadCloser, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rendition(src), nil)
-		if err != nil {
-			return nil, err
+		body, err := s.fetchPicture(ctx, rendition(src))
+		var refused refusedError
+		if errors.As(err, &refused) && videoFile.MatchString(src) {
+			return s.fetchPicture(ctx, withOptions(src, "transcode=true,width=450"))
 		}
-		res, err := s.download.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		if res.StatusCode != http.StatusOK {
-			res.Body.Close()
-			return nil, fmt.Errorf("Civitai answered the picture with HTTP %d", res.StatusCode)
-		}
-		return struct {
-			io.Reader
-			io.Closer
-		}{io.LimitReader(res.Body, 32<<20), res.Body}, nil
+		return body, err
 	}
+}
+
+// refusedError is Civitai's answer to a rendition it won't make.
+type refusedError int
+
+func (e refusedError) Error() string {
+	return fmt.Sprintf("Civitai answered the picture with HTTP %d", int(e))
+}
+
+func (s *service) fetchPicture(ctx context.Context, address string) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.download.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, refusedError(res.StatusCode)
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(res.Body, 32<<20), res.Body}, nil
 }

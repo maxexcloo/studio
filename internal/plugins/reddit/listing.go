@@ -62,7 +62,7 @@ type postMedia struct {
 	Caption string `json:"caption,omitempty"`
 	// MediaID is the account's gallery item, once imported.
 	MediaID int64 `json:"mediaId,omitempty"`
-	// still is the Redlib path its thumbnail is made from: the image, or a video's poster.
+	// still is the Redlib path its thumbnail is made from: the image, or a video's poster, else the video.
 	still string
 }
 
@@ -227,7 +227,8 @@ func readMedia(content string) []postMedia {
 		if image := sitePath(tag[1]); image != "" {
 			found = append(found, shown("image", image, image))
 		} else if video := sitePath(tag[3]); video != "" {
-			found = append(found, shown("video", video, sitePath(tag[2])))
+			// A video without a poster shows its own first frame.
+			found = append(found, shown("video", video, cmp.Or(sitePath(tag[2]), video)))
 		}
 	}
 	return found
