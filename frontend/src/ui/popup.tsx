@@ -3,7 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
-import { closeFocus, focus, useOverlay } from "./overlay";
+import { closeFocus, focus, topOnly, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
 
 type PopupProps = {
@@ -31,7 +31,7 @@ type PopupProps = {
 /** A chip popup: anchored on desktop, a bottom sheet on phones. */
 export function Popup(props: PopupProps) {
   const [open, setOpen] = createSignal(false);
-  let trigger: HTMLElement | undefined;
+  let trigger: HTMLElement | undefined, content: HTMLDivElement | undefined;
   const close = () => setOpen(false);
   // Sheets take their own entry, so only the anchored popover needs one here.
   const reopen = untrack(() => props.reopens) ? () => setOpen(true) : undefined;
@@ -76,7 +76,10 @@ export function Popup(props: PopupProps) {
         <Popover.Portal mount={trigger?.closest<HTMLElement>("[role=dialog]") ?? undefined}>
           {/* Escape returns focus to the trigger, so a second Escape reaches the layer beneath. */}
           <Popover.Content
+            ref={content}
             tabindex="-1"
+            // A press or focus on a layer opened over it, such as a preview, is that layer's alone.
+            onInteractOutside={topOnly(() => content)}
             onCloseAutoFocus={closeFocus}
             onEscapeKeyDown={() => focus(trigger)}
             class={[

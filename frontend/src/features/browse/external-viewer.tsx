@@ -93,7 +93,10 @@ export function ExternalViewer(props: {
   /** Called with the index shown as it changes, so the caller can load more at the end. */
   onChange?: (index: number) => void;
   onClose: () => void;
+  /** The layer it takes when opened from a popup, which lies over dialogs: a z-index token. */
+  layer?: string;
 }) {
+  const layer = () => props.layer ?? "var(--z-index-overlay)";
   const [index, setIndex] = createSignal(untrack(() => props.start));
   const [ui, setUi] = createSignal(true);
   const [sheet, setSheet] = createSignal(false);
@@ -218,7 +221,7 @@ export function ExternalViewer(props: {
     // Level with dialogs and sheets, so each opened later lies over it: the viewer over the model it
     // came from, then its bars, then a phone's Details.
     viewer.element?.style.setProperty("pointer-events", "auto");
-    viewer.element?.style.setProperty("z-index", "var(--z-index-overlay)");
+    viewer.element?.style.setProperty("z-index", untrack(layer));
     setStarted(true);
     viewer.element?.setAttribute("role", "dialog");
     // Leave aria-modal unset so the sibling chrome and Details portal stays in the accessibility tree.
@@ -297,10 +300,13 @@ export function ExternalViewer(props: {
         <div
           data-theme="dark"
           data-preset={document.documentElement.dataset.preset}
+          // Its bars belong to the viewer's layer, for what closes on a press outside itself.
+          data-viewer
           class={[
-            "pointer-events-none fixed inset-0 z-(--z-index-overlay) text-on-media transition-opacity duration-(--duration-fast)",
+            "pointer-events-none fixed inset-0 text-on-media transition-opacity duration-(--duration-fast)",
             { "opacity-0 [&_*]:pointer-events-none!": !ui() },
           ]}
+          style={{ "z-index": layer() }}
         >
           {/* A video's controls sit on its picture, as in Studio's viewer. */}
           <Show when={video()} keyed>
@@ -329,13 +335,16 @@ export function ExternalViewer(props: {
                 </Show>
               </p>
             </NoticeSlot>
-            <span
-              role="status"
-              aria-label="Current Result"
-              class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-            >
-              {index() + 1} / {props.items.length}
-            </span>
+            {/* A lone item has no place to give. */}
+            <Show when={props.items.length > 1}>
+              <span
+                role="status"
+                aria-label="Current Result"
+                class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
+              >
+                {index() + 1} / {props.items.length}
+              </span>
+            </Show>
             <Show when={props.details}>
               <ActionButton
                 label="Details"
@@ -356,7 +365,11 @@ export function ExternalViewer(props: {
           <div
             data-chrome
             ref={trackBar("bottom")}
-            class="pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
+            class={[
+              "pointer-events-auto absolute bottom-0 left-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]",
+              // With no action to hold, the bar goes and the media takes its room.
+              { hidden: !actions().length },
+            ]}
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             {/* Its own short row, as these aren't Studio's items until imported. */}
