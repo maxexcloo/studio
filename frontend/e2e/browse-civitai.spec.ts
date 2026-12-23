@@ -283,8 +283,10 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await searches.click();
   await row("Rename Search…").click();
   const name = unique("Mossy");
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await page.getByRole("button", { name: "Rename", exact: true }).click();
+  // The notice offers Rename too, so the press is the dialog's own.
+  const renaming = page.getByRole("dialog", { name: "Rename Search", exact: true });
+  await renaming.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await renaming.getByRole("button", { name: "Rename", exact: true }).click();
   await browser(page).getByText("Videos", { exact: true }).click();
   await searches.click();
   await saved(name).click();
