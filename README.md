@@ -55,7 +55,7 @@ Administrators change settings in Settings › Admin and turn plugins on in its 
 
 ## Use From Other Apps
 
-Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
+Turn on the MCP plugin (`plugins.mcp` with `signing-key-env` in `studio.yaml`), then make a token in Settings › You › MCP. Studio's endpoint is `<its address>/mcp`, and each client sends the token as a bearer token.
 
 LibreChat, in `librechat.yaml`:
 

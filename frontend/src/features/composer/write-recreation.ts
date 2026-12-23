@@ -35,7 +35,7 @@ async function recreation(id: number, model: string) {
 
 /**
  * Writes an image's recreation for the composer's image model, else Studio's default, and opens the
- * composer on it, with the image as a reference when `image`. Cancel stops waiting for it.
+ * composer on it, with the image as a reference when `image`. Stop stops waiting for it.
  */
 export function useRecreateWithAI() {
   const navigate = useNavigate();

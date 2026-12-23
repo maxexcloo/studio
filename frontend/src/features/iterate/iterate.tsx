@@ -306,7 +306,7 @@ export default function Iterate() {
             },
           ]
         : []),
-      ...shared.map((item, i) => (i ? item : { ...item, divider: true })),
+      ...group(shared),
     ];
   };
   const source = (ref?: string) => {

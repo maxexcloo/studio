@@ -17,6 +17,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { group } from "../../ui/menu-items";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen, Screen } from "../../ui/screen";
 import { Segmented } from "../../ui/segmented";
@@ -177,12 +178,7 @@ function Workspace(props: { id: number; back: () => void }) {
           items={
             desktop()
               ? menu(c(), first(), props.back)
-              : [
-                  ...layoutItems(layout(), setLayout),
-                  ...menu(c(), first(), props.back).map((item, i) =>
-                    i ? item : { ...item, divider: true },
-                  ),
-                ]
+              : [...layoutItems(layout(), setLayout), ...group(menu(c(), first(), props.back))]
           }
           trigger={(p) => (
             <Button {...p} variant="ghost" label="More">

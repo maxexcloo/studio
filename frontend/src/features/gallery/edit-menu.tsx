@@ -13,7 +13,7 @@ import {
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
-import { keyHint } from "../../lib/shortcuts";
+import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
@@ -147,7 +147,7 @@ export function useEditMenu(ctx: {
         description: "Opens it in the composer as the picture to edit.",
         icon: icon(Pencil),
         disabled: !editors.length,
-        hint: ctx.options.keys === "viewer" ? keyHint("e") : undefined,
+        hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
         onSelect: () => ctx.editInComposer(m),
       },
       ...(masker
