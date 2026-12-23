@@ -478,6 +478,13 @@ func (s *Store) ClaimResubmit(ctx context.Context, id int64) (bool, error) {
 	return n == 1, err
 }
 
+// RequeueUnsent puts the running jobs their provider gave no ID back to wait, as Studio stops:
+// nothing holds them, so the next start sends them again in their turn.
+func (s *Store) RequeueUnsent(ctx context.Context) error {
+	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET status = 'queued', progress = 0, waiting = '' WHERE status = 'running' AND radiance_id = ''")
+	return err
+}
+
 // StartJob records when the provider took the job, the start of its run time.
 func (s *Store) StartJob(ctx context.Context, id int64) error {
 	_, err := s.write.ExecContext(ctx, "UPDATE jobs SET started_at = ? WHERE id = ? AND started_at IS NULL", time.Now().UnixMilli(), id)

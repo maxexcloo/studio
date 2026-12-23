@@ -305,6 +305,10 @@ func (q *Queue) clearSettled(ctx context.Context, job store.Job) {
 
 func (q *Queue) Wait() { q.wg.Wait() }
 
+// Requeue puts the runs a stop of Studio cut back to wait, once they are cancelled, so the next
+// start sends them again; a run cut without it, as by a crash, starts again only once.
+func (q *Queue) Requeue(ctx context.Context) error { return q.db.RequeueUnsent(ctx) }
+
 // Drain gives work without a remote ID time to finish before the host interrupts it.
 func (q *Queue) Drain(ctx context.Context) {
 	q.mu.Lock()

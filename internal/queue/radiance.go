@@ -448,10 +448,11 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 const refusalLimit = 15 * time.Minute
 
 // refusalDelay is the first wait after Radiance fails to load a model for memory, doubling with
-// each of refusalTries failures.
+// each of refusalTries failures. Radiance tries the load over and over while a request waits for
+// it, unloading whatever else is open each time, so a few refusals are already many failed loads.
 var refusalDelay = 20 * time.Second
 
-const refusalTries = 5
+const refusalTries = 2
 
 // resend reports how long to wait before sending a refused request again, given how many times
 // Radiance has failed to load the model for memory: while it loads the model, is busy or can't be

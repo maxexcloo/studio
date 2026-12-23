@@ -55,8 +55,8 @@ var tuned = []string{"guidance_scale", "latent_upscale", "num_inference_steps", 
 	"upscale_refine_steps"}
 
 // AutoRetry has Studio run a failed job again after delay, which doubles each time, up to attempts
-// times, then once more on the closest working model, which gets as many retries. Zero attempts
-// leaves retries to people.
+// times, then once more on the closest working model, which gets as many retries; a job whose
+// model couldn't load switches at once. Zero attempts leaves retries to people.
 func (q *Queue) AutoRetry(delay time.Duration, attempts int) {
 	q.retryMu.Lock()
 	defer q.retryMu.Unlock()
@@ -86,7 +86,10 @@ func (q *Queue) scheduleRetry(job store.Job, cause error) int64 {
 	if maximum <= 0 || job.RetryAttempts > 2*maximum {
 		return 0
 	}
-	if job.RetryAttempts < maximum && unserved(job, cause) {
+	// A model Radiance doesn't serve, or couldn't load however often the run asked while another
+	// could take the job, goes straight to that one: asking again would only have Radiance unload
+	// other models to fail the same load.
+	if job.RetryAttempts < maximum && (unserved(job, cause) || memoryWait(cause) && len(q.Nearest(q.ctx, job.Kind, job.Model)) > 0) {
 		job.RetryAttempts = maximum
 	}
 	if job.RetryAttempts == maximum {

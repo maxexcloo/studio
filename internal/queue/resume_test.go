@@ -35,8 +35,9 @@ func (s *streamer) Run(ctx context.Context, job store.Job, reporter *queue.Repor
 
 func (*streamer) Cancel(context.Context, store.Job) error { return nil }
 
-// A run a Studio restart interrupts starts again once; interrupted again, it fails.
-func TestInterruptedRunStartsAgainOnce(t *testing.T) {
+// A run a stop of Studio cuts goes back to wait and starts again each time; one cut without a
+// stop, as by a crash, starts again once and fails when cut again.
+func TestInterruptedRunStartsAgain(t *testing.T) {
 	dir := t.TempDir()
 	// A stand-in ffmpeg writes the thumbnail.
 	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nfor path do :; done\nif [ \"$path\" = \"-\" ]; then printf thumb; else printf thumb > \"$path\"; fi\n"), 0o700); err != nil {
@@ -83,13 +84,14 @@ func TestInterruptedRunStartsAgainOnce(t *testing.T) {
 		t.Fatalf("job %d didn't settle", id)
 		return store.Job{}
 	}
-	interrupt := func(id int64) {
+	interrupt := func(id int64) *queue.Queue {
 		t.Helper()
-		_, stop := start()
+		q, stop := start()
 		if job := status(id); job.Status != "running" {
 			t.Fatalf("job is %s, want running", job.Status)
 		}
 		stop()
+		return q
 	}
 
 	q, stop := start()
@@ -116,6 +118,11 @@ func TestInterruptedRunStartsAgainOnce(t *testing.T) {
 	}
 	status(again.ID)
 	stop()
+	for range 3 {
+		if err := interrupt(again.ID).Requeue(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	interrupt(again.ID)
 	_, stop = start()
 	defer stop()
