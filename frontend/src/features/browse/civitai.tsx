@@ -67,6 +67,8 @@ import {
   TABS,
   trail,
   TYPES,
+  SCREENFUL,
+  stalled,
   USUAL,
   view,
 } from "./civitai-options";
@@ -110,7 +112,6 @@ function Step(props: { back: () => void }) {
   return null;
 }
 /** A listing page this full of matches is worth following with another unasked. */
-const ENOUGH = 4;
 export default function Civitai() {
   onSettled(() => {
     // Opened from Library for one kind of model.
@@ -304,14 +305,12 @@ export default function Civitai() {
   );
   const viewable = () => entries().flatMap((e) => ("item" in e ? [e.item] : []));
 
-  // Two pages running with next to nothing that matches stop the reading, so a rare search never
-  // spends Civitai's rate limit; Search More reads on from there.
+  // Search More reads on from where a search that finds too little stopped.
   const [searched, setSearched] = createSignal({ search: "", pages: 0 });
+  const thin = () => isMedia() && shownMedia().length < SCREENFUL;
   const paused = () => {
-    if (!isMedia()) return false;
     const from = searched().search === place() ? searched().pages : 0;
-    const last = mediaPages().slice(from).slice(-2);
-    return last.length === 2 && last.every((p) => p.filter(wanted).length < ENOUGH);
+    return isMedia() && stalled(mediaPages().slice(from), wanted, thin());
   };
   const more = {
     get hasNextPage() {
@@ -554,13 +553,17 @@ export default function Civitai() {
                 when={!source().hasNextPage || paused()}
                 fallback={<LoadingState label="Searching" />}
               >
-                <Empty>No Matches</Empty>
+                <Empty>{source().hasNextPage ? "No Matches Yet" : "No Matches"}</Empty>
               </Show>
             }
           >
             {grid()}
           </Show>
-          <More query={more} paused={paused()} />
+          <More
+            query={more}
+            paused={paused()}
+            searching={thin() && read().length > shownMedia().length}
+          />
         </Show>
       </Show>
       <For each={trail()} keyed={false}>

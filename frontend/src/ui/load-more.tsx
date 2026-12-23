@@ -17,6 +17,8 @@ export function More(props: {
   };
   /** Stops automatic fetches after repeated empty pages so the user chooses whether to keep scanning. */
   paused?: boolean;
+  /** Names the wait, where the pages read are searched for the few that match. */
+  searching?: boolean;
   /** What scrolls the listing, where that isn't the page's pane. */
   root?: () => Element | null;
 }) {
@@ -48,7 +50,7 @@ export function More(props: {
   );
   return (
     <Show when={props.query.hasNextPage}>
-      <div ref={(el) => setEnd(el)} class="flex h-16 items-center justify-center">
+      <div ref={(el) => setEnd(el)} class="flex h-16 items-center justify-center gap-2">
         <Show
           when={props.query.isFetchNextPageError}
           fallback={
@@ -63,6 +65,9 @@ export function More(props: {
               }
             >
               <Spinner />
+              <Show when={props.searching}>
+                <span class="text-sm text-muted">Searching</span>
+              </Show>
             </Show>
           }
         >
