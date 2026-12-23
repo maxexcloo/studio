@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/auth"
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -169,7 +168,7 @@ func (a API) usage(w http.ResponseWriter, r *http.Request, session auth.Session)
 	rows, err := a.DB.Usage(r.Context(), owner, days)
 	if lookup(w, err) {
 		for i := range rows {
-			rows[i].ModelName = library.NameOfModel(r.Context(), a.DB, rows[i].Model)
+			rows[i].ModelName = radiance.NameOfModel(r.Context(), a.DB, rows[i].Model)
 		}
 		plugin.JSON(w, 200, rows)
 	}
@@ -185,7 +184,7 @@ func (a API) stats(w http.ResponseWriter, r *http.Request, session auth.Session)
 	stats, err := a.DB.Stats(r.Context(), session.Account.ID, zone)
 	if lookup(w, err) {
 		if stats.Model != "" {
-			stats.ModelName = library.NameOfModel(r.Context(), a.DB, stats.Model)
+			stats.ModelName = radiance.NameOfModel(r.Context(), a.DB, stats.Model)
 		}
 		plugin.JSON(w, 200, stats)
 	}

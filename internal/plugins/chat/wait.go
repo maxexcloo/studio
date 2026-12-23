@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
@@ -44,7 +43,7 @@ func (s *service) localReply(ctx context.Context, account int64, c Conversation,
 		}
 		s.wait(account, c.ID, loadingLine(name))
 	})
-	reason := queue.HoldReason(s.Radiance, c.Model)
+	reason := queue.HoldReason(s.Radiance, s.Store, c.Model)
 	for {
 		s.wait(account, c.ID, loading)
 		attempt, stop := context.WithCancelCause(ctx)
@@ -183,8 +182,7 @@ func (s *service) modelName(ctx context.Context, id string) string {
 			}
 		}
 	}
-	names, _ := library.ModelNames(ctx, s.Store)
-	return library.ModelName(model, names[model.ID])
+	return radiance.NameOfCard(ctx, s.Store, id, model)
 }
 
 // wait shows on the conversation what its reply waits for, or clears it.

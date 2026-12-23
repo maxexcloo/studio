@@ -1007,11 +1007,11 @@ func (s *service) sessionMix(ctx context.Context, account, since int64) (string,
 // writerName is a Radiance writer model as people read it.
 func (s *service) writerName(ctx context.Context, a store.Account, model string) string {
 	if models, err := s.Radiance.Catalogue(ctx, s.Store, a); err == nil {
-		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 && models[i].Metadata.Name != "" {
-			return models[i].Metadata.Name
+		if i := slices.IndexFunc(models, func(m radiance.Model) bool { return m.ID == model }); i >= 0 {
+			return radiance.NameOfCard(ctx, s.Store, model, models[i])
 		}
 	}
-	return radiance.ModelName(model)
+	return radiance.NameOfModel(ctx, s.Store, model)
 }
 
 // failCard fails one card that cannot be made, with its reason, and moves on to the next.

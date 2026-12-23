@@ -295,19 +295,10 @@ func Generation(ctx context.Context, db *store.Store, cloud *plugin.Cloud, model
 	return queue.Capabilities{}, false, nil
 }
 
-// ModelName names a Radiance model as /api/models and the pickers do: its card's display name,
-// then the Library record's (saved, from ModelNames), then its ID read as words.
+// ModelName names a Radiance model whose card is in hand as radiance.NameOfModel names it from its
+// ID: its Library record's name (saved, from ModelNames), then its card's, then its ID read as words.
 func ModelName(m radiance.Model, saved string) string {
-	return cmp.Or(m.Metadata.Name, saved, radiance.ModelName(m.ID))
-}
-
-// NameOfModel names a model from its ID alone, wherever a list holds IDs: as its Library record
-// does, else its ID or file name read as words, as one that is gone or the cloud's is.
-func NameOfModel(ctx context.Context, db *store.Store, id string) string {
-	if name := db.LibraryName(ctx, "model", id); name != id {
-		return name
-	}
-	return radiance.CloudModelName(strings.TrimSuffix(id, ".safetensors"))
+	return cmp.Or(saved, m.Metadata.Name, radiance.ModelName(m.ID))
 }
 
 // ModelNames are the names the Library's shared model records give Radiance models, by model ID.

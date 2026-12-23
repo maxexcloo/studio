@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -217,7 +217,7 @@ func (s *service) likeRates(w http.ResponseWriter, r *http.Request, a store.Acco
 		return err
 	})
 	for i, p := range profiles {
-		profiles[i].ModelName = library.NameOfModel(ctx, s.Store, p.Name)
+		profiles[i].ModelName = radiance.NameOfModel(ctx, s.Store, p.Name)
 	}
 	if replyError(w, err) {
 		// Learnt holds what comparisons taught, by model, LoRA, strength and guidance.

@@ -1,9 +1,13 @@
 package radiance
 
 import (
+	"cmp"
+	"context"
 	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 // ModelName reads an ID as words, "flux-3-image-klein-iq8r" as "Flux 3 Image Klein IQ8R", for a
@@ -54,6 +58,24 @@ func isNumber(word string) bool {
 
 // CloudModelName is a cloud chat model as people read it: "cloud/glm-flash" reads "GLM Flash".
 // Pickers list it under Cloud, so its name doesn't repeat that.
+// NameOfModel names a model from its ID alone, everywhere Studio shows one: as its Library record
+// does, else its card, else its ID or file name read as words, as one that is gone or the cloud's is.
+func NameOfModel(ctx context.Context, db *store.Store, id string) string {
+	if name := db.LibraryName(ctx, "model", id); name != id {
+		return name
+	}
+	return CloudModelName(strings.TrimSuffix(id, ".safetensors"))
+}
+
+// NameOfCard names a model whose card is in hand as NameOfModel does, with the card's own name
+// for a Studio whose Library hasn't read the cards.
+func NameOfCard(ctx context.Context, db *store.Store, id string, card Model) string {
+	if name := db.LibraryName(ctx, "model", id); name != id {
+		return name
+	}
+	return cmp.Or(card.Metadata.Name, ModelName(id))
+}
+
 func CloudModelName(id string) string {
 	return ModelName(strings.TrimPrefix(id, "cloud/"))
 }
