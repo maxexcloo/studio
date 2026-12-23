@@ -37,7 +37,8 @@ type service struct {
 	plugin.Services
 	client *remote.Client
 	// files streams media from Redlib for as long as the viewer plays it.
-	files *http.Client
+	files   *http.Client
+	redgifs *redgifs
 	// link is Studio's Redlib as browsers reach it, without a trailing slash, or empty.
 	link string
 	// blocked holds the subreddits Studio leaves out, lowercased.
@@ -111,7 +112,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 		blocked[name] = true
 	}
-	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked,
+	s := &service{Services: deps, client: client, link: strings.TrimRight(cfg.RedlibLink, "/"), blocked: blocked, redgifs: newRedgifs(),
 		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"},
@@ -221,7 +222,7 @@ func importKey(a store.Account, id string, index int) string {
 
 // open downloads one of Redlib's media paths once it proves to be the kind asked for.
 func (s *service) open(ctx context.Context, a store.Account, kind, path string, from store.Origin) (media.Input, error) {
-	body, _, err := media.Fetch(ctx, s.files, s.client.Base.String()+path)
+	body, _, err := media.Fetch(ctx, s.files, s.client.Base.String()+s.redgifs.path(ctx, path))
 	if err != nil {
 		return media.Input{}, err
 	}
