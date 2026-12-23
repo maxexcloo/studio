@@ -2,10 +2,6 @@ import { createStore } from "solid-js";
 
 import { accountKey } from "./account";
 
-/**
- * A store saved to localStorage under the account's own key, or `studio:<key>` when `device` makes
- * it device-wide. `unsaved` keys, such as search queries, live in the store but never in storage.
- */
 const parse = (raw: string | null) => {
   if (!raw) return {};
   try {
@@ -16,6 +12,10 @@ const parse = (raw: string | null) => {
   }
 };
 
+/**
+ * A store saved to localStorage under the account's own key, or `studio:<key>` when `device` makes
+ * it device-wide. `unsaved` keys, such as search queries, live in the store but never in storage.
+ */
 export function persisted<T extends object>(
   key: string,
   init: T,

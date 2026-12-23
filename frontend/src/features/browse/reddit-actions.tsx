@@ -47,9 +47,9 @@ import { USES, useImported, type Use } from "./use";
 const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";
 
-/** A dialog the menus open: a feed made or edited, or a collection named. */
 /** The feed New Feed or Edit Feed asks about while open. */
 export type FeedAsked = { id?: string; name?: string; subreddits: string[] };
+/** The dialog the menus open: a feed made or edited. */
 export const [asking, setAsking] = createSignal<{ feed: FeedAsked }>();
 
 type SavedPost = { post: RedditPost; lists: string[]; savedAt: number };

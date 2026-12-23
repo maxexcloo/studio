@@ -43,7 +43,7 @@ let lastInput = 0;
 for (const type of ["keydown", "pointerdown", "scroll", "wheel"])
   addEventListener(type, () => (lastInput = performance.now()), { capture: true, passive: true });
 
-/** Mounts the pages one an idle moment, each once the reader has been still for a second, so none lands in a scroll. */
+/** Mounts the pages one per idle moment, each once the reader has been still for a second, so none lands in a scroll. */
 function mountAhead(pages: Page[]) {
   const [next, ...rest] = pages;
   if (!next) return;

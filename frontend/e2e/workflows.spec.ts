@@ -13,7 +13,7 @@ async function leaveViewer(page: Page) {
   await expect(action(page, "Recreate")).toBeHidden();
 }
 
-// The composer is rebuilt apart from these journeys, so results are made through the API.
+// The composer has specs of its own, so results here are made through the API.
 
 test("A result opens in the viewer and Escape returns to the gallery", async ({
   page,

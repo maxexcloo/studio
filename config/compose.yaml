@@ -48,9 +48,8 @@ services:
     restart: unless-stopped
     user: "${RADIANCE_UID:-1000}:${RADIANCE_GID:-1000}"
     environment:
-      CIVITAI_API_TOKEN:
       STUDIO_AGENT_KEY: ${STUDIO_AGENT_KEY:?set STUDIO_AGENT_KEY in .env}
-    command: --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_KEY --civitai-token-env CIVITAI_API_TOKEN
+    command: --listen :8790 --model-dir /models --lora-dir /models/loras --radiance-config /models/radiance.yaml --key-env STUDIO_AGENT_KEY
     ports:
       - "127.0.0.1:8790:8790"
     volumes:

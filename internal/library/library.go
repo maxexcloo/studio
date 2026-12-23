@@ -13,10 +13,11 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// The seeds cover the Radiance model profile.
+//
 //go:embed migrations/*.sql seeds.json
 var contents embed.FS
 
-// The seeds cover the Radiance model profile.
 func migrations() fs.FS {
 	files, _ := fs.Sub(contents, "migrations")
 	return files

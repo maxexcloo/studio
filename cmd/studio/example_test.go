@@ -3,10 +3,12 @@ package main
 import (
 	"flag"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"go.yaml.in/yaml/v4"
 )
 
 var update = flag.Bool("update", false, "rewrite config/studio.example.yaml")
@@ -33,5 +35,36 @@ func TestExampleMatchesSettings(t *testing.T) {
 	}
 	if _, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil); err != nil {
 		t.Errorf("the example doesn't load: %v", err)
+	}
+}
+
+// The samples in config load as Studio reads them: compose's studio.yaml and the one in
+// kubernetes.yaml's ConfigMap.
+func TestSamplesLoad(t *testing.T) {
+	for _, name := range []string{"RADIANCE_API_KEY", "STUDIO_AGENT_KEY", "STUDIO_CLOUD_API_KEY", "STUDIO_OIDC_CLIENT_SECRET"} {
+		t.Setenv(name, "sample")
+	}
+	manifest, err := os.ReadFile("../../config/kubernetes.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var configMap struct {
+		Data map[string]string `yaml:"data"`
+	}
+	if err := yaml.Unmarshal(manifest, &configMap); err != nil {
+		t.Fatal(err)
+	}
+	kubernetes := filepath.Join(t.TempDir(), "studio.yaml")
+	if err := os.WriteFile(kubernetes, []byte(configMap.Data["studio.yaml"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"../../config/studio.yaml", kubernetes} {
+		file, err := config.Read(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil); err != nil {
+			t.Errorf("%s doesn't load: %v", path, err)
+		}
 	}
 }

@@ -187,7 +187,7 @@ export function useCompareSelected() {
 }
 
 /**
- * The collections to add the media to, then a new one; given the selection's kind, Remove from
+ * The collections to add the media to, then a new one; given the selection's kind, Remove From
  * Collection in a collection's view.
  */
 export function useCollectionItems() {

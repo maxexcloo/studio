@@ -50,7 +50,6 @@ export function Frame(props: {
   /** The tiles' columns, which the gallery's Zoom sets on desktop and a pinch steps; a feed has none. */
   columns?: number;
   onColumns?: (columns: number) => void;
-  /** The View menu. */
   view?: JSX.Element;
   tools?: JSX.Element;
   selecting?: boolean;

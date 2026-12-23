@@ -78,7 +78,6 @@ func clearUnattached(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// file serves an attached file.
 func (s *service) file(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id, ok := plugin.PathID(w, r, "fileId", "file")
 	if !ok {

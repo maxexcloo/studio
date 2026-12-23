@@ -1,5 +1,5 @@
 // The account event stream: the data layer's sync patches the core cache and its plugins' caches, and
-// the plugin modules still owned here register their own handlers with `onEvent`.
+// the modules here register their own handlers with `onEvent`.
 import { createSignal } from "solid-js";
 
 import type { StudioEvent, StudioEventMap } from "../api/types.gen";

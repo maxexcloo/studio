@@ -2,7 +2,7 @@
 
 ## Scope & Invariants
 
-- Studio is a single Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`, one npm package) for generating and managing media with [Radiance](https://codeberg.org/StillDeadcode/radiance) and optional compiled-in plugins enabled in `studio.yaml` (including the Cloud plugin). Read [`frontend/AGENTS.md`](frontend/AGENTS.md) and the Owner's Rules in [`frontend/DESIGN.md`](frontend/DESIGN.md) before UI work.
+- Studio is a single Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`, one npm package) for generating and managing media with [Radiance](https://codeberg.org/StillDeadcode/radiance) and optional compiled-in plugins turned on in `studio.yaml` or Settings › Admin › Plugins (including the Cloud plugin). Read [`frontend/AGENTS.md`](frontend/AGENTS.md) and the Owner's Rules in [`frontend/DESIGN.md`](frontend/DESIGN.md) before UI work.
 - Follow Radiance's cards and APIs directly rather than duplicating or inferring them.
 - Keep everyday screens free of admin and fleet internals (file variants, model IDs, provider slugs, worker lanes, fleet and gateway metrics, raw provider errors, paths); those belong in admin views only.
 - Archived previous apps (`archive/pre-rewrite`, `archive/react`) are read-only references.
@@ -15,13 +15,14 @@
 
 ## Delivery
 
-- CI (`.github/workflows/studio.yaml`) builds and publishes the only deliveries: `ghcr.io/maxexcloo/studio` (and `ghcr.io/maxexcloo/studio-agent` when its inputs change) plus static release binaries and checksums (`mise run dist`). Do not add a website, installer, self-updater or release signing.
-- PRs merge once `Verified` passes. Pushes to `main` run the full suite (race-enabled Go tests, all browser projects, image builds) and leave an untagged candidate image. Nothing releases on a schedule: dispatching `Release` (`release.yaml`) on `main` tags the candidate without rebuilding or retesting, waiting for the commit's push run if it hasn't finished, and opens `maxexcloo/kubelab`'s `studio-release` PR (`apps/base/studio`, and `apps/base/radiance` for `studio-agent`). If that push run failed, rerun its failed jobs first.
+- CI builds (`.github/workflows/studio.yaml`) and publishes (`release.yaml`) the only deliveries: `ghcr.io/maxexcloo/studio` (and `ghcr.io/maxexcloo/studio-agent` when its inputs change) plus static release binaries and checksums (`mise run dist`). Do not add a website, installer, self-updater or release signing.
+- PRs merge once `Verified` passes (checks, Go tests and every browser project). Pushes to `main` add the race-enabled Go tests, the image builds and the screen tour, and leave an untagged candidate image. Nothing releases on a schedule: dispatching `Release` on `main` tags the newest passed candidate at or after the commit without rebuilding or retesting, waiting for its push run if it hasn't finished, publishes the binaries, and opens and merges `maxexcloo/kubelab`'s `studio-release` PR (`apps/base/studio`, and `apps/base/radiance` for `studio-agent`). If that push run failed, rerun its failed jobs first.
 - Releases are pre-approved: agents may dispatch `Release` on `main` for merged work without asking. Roll back by reverting on `main`.
 
 ## Verification
 
 - Run `go generate ./cmd/studiocontract` after changing a Go handler or event payload so `frontend/src/api/types.gen.ts` stays in sync.
 - Run `mise run check` (or `cd frontend && npm run check && npm test` and `go vet ./... && go test -vet=off ./...`).
+- `mise run tour` saves a screenshot of every screen on desktop, tablet and phone, light and dark, in `.studio-ci/tour`; after a visible change to the gallery, viewer, composer or Dream, copy those four into `docs/screenshots`.
 - Browser specs (`frontend/e2e`) run in CI or via `mise run browser` against Studio and `cmd/fake-radiance`; tag device- and engine-independent cases `@shared`. Keep runtime data out of Git and test output, and never generate real media or call cloud providers in tests.
 - Verify live behaviour on the live deployment, never on a local copy of production data. Sign `agent-browser` in with `mise run browser-sign-in [email]` (the Git user without an email), load the state file it prints, and run `mise run browser-sign-out <file>` when done. Agents may read and write on live as the owner's own accounts (including the second account used for Dream); anyone else's account requires the owner's approval. Check Dream, Taste and gallery behaviour on that second account first, as the owner mostly uses it.

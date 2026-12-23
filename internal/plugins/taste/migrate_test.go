@@ -91,7 +91,6 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 	}
 }
 
-// Stored ratio shapes become their orientations, merged, a shape both liked and disliked staying liked.
 // migrated is a profile stored before a migration, as every migration leaves it.
 func migrated(t *testing.T, before, profile string) Preferences {
 	ctx := t.Context()
@@ -135,6 +134,7 @@ func migrated(t *testing.T, before, profile string) Preferences {
 	return p
 }
 
+// Stored ratio shapes become their orientations, merged, a shape both liked and disliked staying liked.
 func TestShapesBecomeOrientations(t *testing.T) {
 	p := migrated(t, "016", `{"likes":{"text":"Calm","refs":[
 		{"kind":"shapes","id":"0.67"},{"kind":"words","id":"lantern"},{"kind":"shapes","id":"0.8"},{"kind":"shapes","id":"1.05"}]},

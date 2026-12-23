@@ -308,7 +308,7 @@ type simLayout struct {
 	pools   []simPool
 }
 
-// Measured on Venus (see the queue design): an image of ~1 MP takes ~8 s on one card and ~4 s
+// Measured on Venus: an image of ~1 MP takes ~8 s on one card and ~4 s
 // on a two-card member set up for speed; a member loads in ~8 s.
 var simLayouts = []simLayout{
 	{"Venus", 2, []simEngine{{name: "img-fast", tp: 2, seconds: 4, lanes: 4}, {name: "img-1card", tp: 1, seconds: 8, lanes: 4},

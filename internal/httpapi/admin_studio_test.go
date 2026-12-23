@@ -160,7 +160,7 @@ func TestPeopleTurnOffOnlyUncensoredModels(t *testing.T) {
 	}
 }
 
-// An administrator sets another account's Defaults overrides and nothing else of theirs; an
+// An administrator sets another account's Settings › Models overrides and nothing else of theirs; an
 // ordinary account can't set anyone's.
 func TestAdministratorSetsAccountDefaults(t *testing.T) {
 	t.Parallel()

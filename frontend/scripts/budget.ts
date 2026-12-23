@@ -1,5 +1,5 @@
 // Fails the build when what the page loads up front (its scripts and stylesheets) exceeds the
-// gzip budget in KB, given as the argument. Lazy route chunks are not counted. Run from an app's directory.
+// gzip budget in KB, given as the argument. Lazy route chunks are not counted. Run from frontend/.
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 

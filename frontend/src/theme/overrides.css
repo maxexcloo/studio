@@ -63,7 +63,7 @@ body,
   overflow: hidden;
   overscroll-behavior: none;
 }
-/* iOS's status-bar tap scrolls only the document, so there it scrolls 1 px (lib/status-tap.ts). */
+/* iOS's status-bar tap scrolls only the document, so there it scrolls 1 px (lib/status-tap-ios.ts). */
 html[data-status-tap] {
   overflow-y: scroll;
   scrollbar-width: none;
@@ -511,8 +511,7 @@ body {
   }
 }
 
-/* A scroller whose clipped ends fade rather than cut a tile in half. */
-/* Fades a scroller's edges; --fade-start and --fade-end drop to 0 at an end with nothing past it. */
+/* Fades a scroller's clipped ends rather than cutting a tile in half; --fade-start and --fade-end drop to 0 at an end with nothing past it. */
 @utility fade-x {
   mask-image: linear-gradient(
     to right,

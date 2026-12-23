@@ -68,7 +68,6 @@ export function Deck(props: {
   active: boolean;
   canUndo: boolean;
   onUndo: () => void;
-  /** Undo sits in the page's header rather than the bar, as in Dream. */
   /** The view a card was judged in, when Undo puts it back. */
   revive?: (id: number) => Pick<Judged, "liked"> | undefined;
   onJudge: (card: DeckCard, verdict: Verdict, judged: Judged) => void;

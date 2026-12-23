@@ -236,7 +236,7 @@ func TestChatStreamsAndUsesStudioToolContract(t *testing.T) {
 					http.Error(w, "generation unavailable", 400)
 					return
 				}
-				// Queue controls before the generation must not use up the reply's generation limit.
+				// Queue controls in the same reply do not stop the generation that follows them.
 				for i := range 4 {
 					writeChunk(fmt.Sprintf(`{"choices":[{"delta":{"tool_calls":[{"index":%d,"id":"control%d","type":"function","function":{"name":"control_queue","arguments":"{\"action\":\"clear_failed\"}"}}]}}]}`, i, i))
 				}

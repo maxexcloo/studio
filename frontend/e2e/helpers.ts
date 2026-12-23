@@ -78,7 +78,6 @@ export async function chooseView(page: Page, view: string, gallery?: string) {
   await expect(page.getByRole("menu")).toBeHidden();
 }
 
-/** Opens the Filters panel. */
 export async function openFilters(page: Page) {
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Filters", exact: true });

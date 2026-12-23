@@ -18,7 +18,7 @@ import (
 
 // A model Radiance refuses to load while other models hold the memory, or whose load finds no
 // memory, is sent again, waiting for memory meanwhile, and fails saying so once that has happened
-// refusalTries times; a request Radiance can't serve fails at once as before.
+// refusalTries times; a request Radiance can't serve fails at once.
 func TestARefusedLoadWaitsForMemory(t *testing.T) {
 	delay := refusalDelay
 	refusalDelay = 10 * time.Millisecond

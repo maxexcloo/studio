@@ -196,7 +196,7 @@ func (s *Store) Preferences(ctx context.Context, account int64) (Preferences, er
 	return out, err
 }
 
-// AccountWork reads another account's Defaults overrides for an administrator.
+// AccountWork reads another account's Settings › Models overrides for an administrator.
 func (s *Store) AccountWork(ctx context.Context, admin, account int64) (WorkOverrides, error) {
 	if err := s.adminOf(ctx, admin, account); err != nil {
 		return WorkOverrides{}, err
@@ -205,7 +205,7 @@ func (s *Store) AccountWork(ctx context.Context, admin, account int64) (WorkOver
 	return prefs.WorkOverrides, err
 }
 
-// PatchAccountWork changes only another account's Defaults overrides, for an administrator.
+// PatchAccountWork changes only another account's Settings › Models overrides, for an administrator.
 func (s *Store) PatchAccountWork(ctx context.Context, admin, account int64, patch WorkOverrides) (Preferences, error) {
 	if err := s.adminOf(ctx, admin, account); err != nil {
 		return Preferences{}, err

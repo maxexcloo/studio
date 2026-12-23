@@ -1,5 +1,5 @@
 // Writes Brotli and gzip copies beside each text file in dist/ that they shrink; Studio sends
-// them to browsers that accept them. Run from an app's directory.
+// them to browsers that accept them. Run from frontend/.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";

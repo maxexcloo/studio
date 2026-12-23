@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes the older run.
+# A newer push to a pull request cancels its older run.
 concurrency:
   # Main finishes the run it started, so a commit to release always comes; a newer push replaces only the waiting run.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
