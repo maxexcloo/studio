@@ -64,7 +64,9 @@ export function ReferenceStrip() {
                       <button
                         {...p}
                         type="button"
-                        aria-label={desktop() ? `View ${name(e().at)}` : `${name(e().at)} Actions`}
+                        aria-label={
+                          desktop() ? `Preview ${name(e().at)}` : `${name(e().at)} Actions`
+                        }
                         ref={(el) =>
                           reorder(el, {
                             at: () => e().at,
@@ -111,7 +113,7 @@ export function ReferenceStrip() {
                               trigger={thumb}
                               items={[
                                 {
-                                  label: "View",
+                                  label: "Preview",
                                   icon: <Icon of={Eye} />,
                                   onSelect: () => view(e().id),
                                 },

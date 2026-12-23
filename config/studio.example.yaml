@@ -206,7 +206,7 @@
 #       url: https://cloud-gateway.example.org
 #       # Environment variable holding the management API key.
 #       management-key-env: STUDIO_CLOUD_MANAGEMENT_KEY
-#     # Optional OpenAI-compatible gateway for cloud/ chat models.
+#     # Optional OpenAI-compatible gateway for cloud text models.
 #     chat:
 #       # The gateway's address.
 #       url: https://text-gateway.example.org

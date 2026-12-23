@@ -70,7 +70,7 @@ What the owner asks for again and again, one line each with an example. Check ev
 - One component per job, reused: one viewer (cut down for previews), one set of video controls, one comparison view, one Details.
 - Sub-apps (Chat, Civitai, Reddit) follow Studio's own patterns, with nothing that feels like a frame.
 - One UI for phone and desktop that looks right on both; phones run edge to edge, with bars and the composer at the foot.
-- No sideways scrolling (but for the exceptions under Touch), page zoom or swipe-back on phones, and a screen fits without scrolling where it can.
+- No sideways scrolling (but for the exceptions under Layers, Focus & Phones), page zoom or swipe-back on phones, and a screen fits without scrolling where it can.
 - Gestures and scrolling stay smooth, at 120 frames a second where the device allows.
 
 ### Feedback & Media

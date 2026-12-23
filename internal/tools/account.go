@@ -147,13 +147,15 @@ type accountArgs struct {
 	Disabled *bool        `json:"disabled"`
 }
 
+var accountActions = []string{"list", "save_group", "set_default", "set_user"}
+
 func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args accountArgs
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	if args.Action == "delete_group" || args.Action == "delete_user" {
-		return nil, invalid("choose list, save_group, set_default or set_user")
+		return nil, plugin.Choose(accountActions)
 	}
 	return s.changeAccounts(ctx, a, args)
 }
@@ -232,7 +234,7 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 		// The change ends the account's sessions, so its open pages go too, as from Settings.
 		defer s.Disconnect(saved.ID, remove)
 	default:
-		return nil, invalid("choose list, save_group, set_default or set_user")
+		return nil, plugin.Choose(accountActions)
 	}
 	// Whoever the change reaches reads their access again, as after the same change in Settings.
 	recipients, err := s.Store.AccessRecipients(ctx, account, group)

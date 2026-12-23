@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { dayLabel, long, resets } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
-import { sortedBy } from "../../../lib/sort";
+import { byName, sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
 import { useCloudUsage } from "../../../queries/models";
@@ -94,12 +94,11 @@ export default function Usage() {
         ms: t.ms + (u.provider === "cloud" ? 0 : u.milliseconds),
       });
     }
-    const names = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
     const most = (of: (r: { outputs: number; failed: number; ms: number }) => number) =>
-      [...by.values()].sort((a, b) => of(b) - of(a) || names(a, b));
+      [...by.values()].sort((a, b) => of(b) - of(a) || byName(a, b));
     const sorted = {
       failed: () => most((r) => r.failed),
-      name: () => [...by.values()].sort(names),
+      name: () => [...by.values()].sort(byName),
       results: () => most((r) => r.outputs),
       time: () => most((r) => r.ms),
     }[sorting.by]();

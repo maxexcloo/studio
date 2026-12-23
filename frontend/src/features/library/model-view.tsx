@@ -20,6 +20,8 @@ export const KINDS: Record<string, string> = {
   audio: "Audio",
   image: "Image",
   image_mask: "Mask",
+  mask: "Mask",
+  upscale: "Upscale",
 };
 /** The composer output a model makes, if it makes one. */
 export const output = (m: Card) =>

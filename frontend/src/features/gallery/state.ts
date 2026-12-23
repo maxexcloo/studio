@@ -120,7 +120,9 @@ export const clearFilters = (kind: Kind, q = "") =>
 /** Whether any filter differs from how the page starts. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);
-  return FILTERS.some((k) => String(choices(kind)[k]) !== String(start[k]));
+  // View › Liked is a rating already, so Rating neither shows nor counts there.
+  const off = (k: (typeof FILTERS)[number]) => k === "rating" && choices(kind).view === "liked";
+  return FILTERS.some((k) => !off(k) && String(choices(kind)[k]) !== String(start[k]));
 };
 
 /** Run narrowing: kept in memory only, so a reload or Back to All drops them. */

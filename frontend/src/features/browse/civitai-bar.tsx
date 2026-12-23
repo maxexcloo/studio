@@ -1,6 +1,7 @@
 import { LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
+import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
@@ -111,8 +112,6 @@ const Several = (props: {
   />
 );
 
-const byName = (a: string, b: string) => a.localeCompare(b);
-
 /** The base models to narrow to: this Studio's own at one tap, then each by name, found by a search. */
 function Bases(props: { mine: Mine }) {
   const [all, setAll] = createSignal(false);
@@ -120,12 +119,12 @@ function Bases(props: { mine: Mine }) {
   const term = () => q().trim().toLowerCase();
   const own = () => props.mine.bases();
   // This Studio's own and those chosen first, each group A–Z.
-  const first = () => [...new Set([...own(), ...view.bases])].sort(byName);
+  const first = () => [...new Set([...own(), ...view.bases])].sort(collate);
   const rest = () =>
     props.mine
       .all()
       .filter((b) => !first().includes(b))
-      .sort(byName);
+      .sort(collate);
   const shown = () =>
     term()
       ? [...first(), ...rest()].filter((b) => b.toLowerCase().includes(term()))

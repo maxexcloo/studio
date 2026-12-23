@@ -12,7 +12,7 @@ import {
 
 import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
-import { sortedBy } from "../../../lib/sort";
+import { collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { useModelNameOrId, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
@@ -126,7 +126,7 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
     untrack(() => structuredClone(snapshot(props.group)) ?? blank(admin.data?.features)),
   );
   const form = createUniqueId();
-  const names = () => (models.data ?? []).map((m) => m.name).toSorted((a, b) => a.localeCompare(b));
+  const names = () => (models.data ?? []).map((m) => m.name).toSorted(collate);
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const id = group.id || group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
