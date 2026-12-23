@@ -20,6 +20,8 @@ type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
 }[keyof DreamPersonal];
 
+const MIX: Numeric[] = ["mixComparisons", "mixExisting", "mixNew"];
+
 const lengths: [string, string][] = [
   ["0", "Off"],
   ["-1", "Auto"],
@@ -58,7 +60,8 @@ export default function Dream() {
     clearTimeout(limitTimer);
     limitTimer = window.setTimeout(() => {
       const clear = () => setLimits({});
-      void allocate.mutate(limits()).then(clear, clear);
+      // Both limits go together: Studio saves the pair, so one sent alone would reset the other.
+      void allocate.mutate({ ...state.data.allocation, ...limits() }).then(clear, clear);
     }, 400);
   };
   const locked = (key: keyof DreamPersonal) => state.data.locked?.includes(key);
@@ -67,6 +70,12 @@ export default function Dream() {
   let timer = 0;
   // Sliders save once they settle; switches save at once.
   const slide = (key: Numeric, v: number) => {
+    // The mix's shares total at most 100, so one stops where the other two leave off.
+    if (MIX.includes(key)) {
+      let others = 0;
+      for (const k of MIX) if (k !== key) others += value(k);
+      v = Math.min(v, 100 - others);
+    }
     setLocal((l) => ({ ...l, [key]: v }));
     clearTimeout(timer);
     timer = window.setTimeout(() => {
