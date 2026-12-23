@@ -24,7 +24,7 @@ import { PageStack } from "./page-stack";
 import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
-import { UpdateBanner, useReleaseNotice } from "./update-banner";
+import { UpdateBanner } from "./update-banner";
 
 // Overlays that start closed load after the shell paints.
 const Browser = lazy(() => import("../browse/browser").then((m) => ({ default: m.Browser })));
@@ -180,7 +180,6 @@ function Shell(props: { children: JSX.Element }) {
   useAwayNotice();
   useAwayTitle();
   useReadyNotice();
-  useReleaseNotice();
   navigator.serviceWorker?.addEventListener("message", opened);
   onCleanup(() => navigator.serviceWorker?.removeEventListener("message", opened));
   useShortcuts("Studio", () => [
