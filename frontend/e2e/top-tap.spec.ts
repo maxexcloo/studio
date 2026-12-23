@@ -153,10 +153,19 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
     ),
   ).toBe(true);
   expect((await page.getByRole("banner").boundingBox())!.y).toBe(0);
+  // Its place is a tile's, not an offset: the gallery holds its tiles still as other results arrive above.
+  const held = page.locator("a[data-id]:not([inert] *)").first();
+  const id = await held.getAttribute("data-id");
+  const top = () =>
+    page
+      .locator(`a[data-id="${id}"]:not([inert] *)`)
+      .evaluate((el) => el.getBoundingClientRect().top);
+  const place = await top();
   await tab(page, "Chat").click();
   await expect(page.getByRole("textbox", { name: "Search Chats", exact: true })).toBeInViewport();
   await tab(page, "Images").click();
-  await expect.poll(offset).toBe(100);
+  await expect.poll(top).toBe(place);
+  expect(await offset()).toBeGreaterThan(0);
   await tab(page, "Images").tap();
   await expect.poll(offset).toBe(0);
 });
