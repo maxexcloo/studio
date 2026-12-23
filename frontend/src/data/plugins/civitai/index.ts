@@ -16,6 +16,7 @@ const refresh = (key: string[]) => (_payload: unknown, client: QueryClient) =>
 export default {
   events: {
     "civitai.bookmark.changed": refresh(["plugin", "civitai", "bookmarks"]),
+    "civitai.follows.changed": refresh(["plugin", "civitai", "follows"]),
     "civitai.pages.changed": refresh(["plugin", "civitai", "pages"]),
     "civitai.sync.changed": refresh(["plugin", "civitai", "sync"]),
     // A finished update check marks outdated LoRAs in Library.

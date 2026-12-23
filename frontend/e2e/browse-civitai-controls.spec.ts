@@ -162,7 +162,7 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     /^Select$/,
     ...make,
     /^Save to Collection$/,
-    /^Open on Civitai$/,
+    /^Go To$/,
     /^Copy Prompt$/,
   ]);
   await page.keyboard.press("Escape");
@@ -220,7 +220,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "Save to Collection",
     "More Images",
     "More Videos",
-    "Open on Civitai",
+    "Go To",
   ]);
   const sample = page.waitForRequest(/\/api\/plugins\/civitai\/media\?ids=/);
   await page.getByRole("menuitem", { name: "Reference", exact: true }).click();

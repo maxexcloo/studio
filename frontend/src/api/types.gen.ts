@@ -116,6 +116,14 @@ export interface StudioRoutes {
     response: void;
     transport: "json";
   };
+  "DELETE /api/plugins/civitai/follows/{username}": {
+    params: { "username": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<string> | null; };
+    transport: "json";
+  };
   "DELETE /api/plugins/civitai/lists/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -754,6 +762,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "baseModels": Array<string> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/civitai/follows": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<string> | null; };
     transport: "json";
   };
   "GET /api/plugins/civitai/media": {
@@ -2428,6 +2444,14 @@ export interface StudioRoutes {
     response: ChatConversation;
     transport: "json";
   };
+  "PUT /api/plugins/civitai/follows/{username}": {
+    params: { "username": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "items": Array<string> | null; };
+    transport: "json";
+  };
   "PUT /api/plugins/civitai/lists/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -2604,6 +2628,7 @@ export interface StudioEventMap {
   "chat.trail-step": ChatTrailStepWritten;
   "chat.turn": { "conversationId": string; "error": string; "status": string; "title": string; "turn": string; };
   "civitai.bookmark.changed": Record<string, never>;
+  "civitai.follows.changed": { "action": string; "username": string; };
   "civitai.pages.changed": { "action": string; "id": string; };
   "civitai.sync.changed": Record<string, never>;
   "civitai.updates.checked": Record<string, never>;
@@ -2680,6 +2705,7 @@ export const STUDIO_EVENT_NAMES = [
   "chat.trail-step",
   "chat.turn",
   "civitai.bookmark.changed",
+  "civitai.follows.changed",
   "civitai.pages.changed",
   "civitai.sync.changed",
   "civitai.updates.checked",

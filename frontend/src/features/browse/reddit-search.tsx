@@ -116,7 +116,7 @@ export function SearchField(props: {
             {
               key: "here",
               label: typed,
-              hint: placeLabel(here, props.reddit.feeds()),
+              hint: placeLabel(here, props.reddit.places()),
               icon: Search,
               run: () => props.onOpen(typed, false),
             },

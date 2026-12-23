@@ -317,7 +317,11 @@ export function ListingSort() {
 /** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
 function Scope() {
   const of = () =>
-    [view.creator && `By ${view.creator}`, isMedia() ? view.mediaTag?.name : view.tag]
+    [
+      view.creator && `By ${view.creator}`,
+      view.following && "Following",
+      isMedia() ? view.mediaTag?.name : view.tag,
+    ]
       .filter(Boolean)
       .join(" · ");
   return (
@@ -327,7 +331,7 @@ function Scope() {
         size="sm"
         class="min-w-11 shrink px-2"
         aria-label={`Remove ${of()}`}
-        onClick={() => setView({ creator: "", tag: "", mediaTag: undefined })}
+        onClick={() => setView({ creator: "", following: false, tag: "", mediaTag: undefined })}
       >
         <span class="min-w-0 truncate">{of()}</span>
         <Icon of={X} class="shrink-0" />
@@ -351,6 +355,7 @@ function ActiveChips(props: { inline?: boolean }) {
       off: () => setView({ bases: view.bases.filter((x) => x !== b) }),
     })),
     ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
+    ...(view.following ? [{ label: "Following", off: () => setView({ following: false }) }] : []),
     ...view.ratings.map((r) => ({
       label: RATINGS[r]!,
       off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),

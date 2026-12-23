@@ -9,6 +9,7 @@ import {
   Link,
   ListPlus,
   Rss,
+  Star,
   User,
   WandSparkles,
   type IconNode,
@@ -42,11 +43,21 @@ import { menuOf, type Act } from "./actions";
 import { importEach } from "./bulk-import";
 import { setBrowsing } from "./open";
 import { allImported, imported, noteImported, open } from "./reddit-state";
-import { memberPath, postPath, redditUrl, type Member } from "./redlib";
+import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
 import { USES, useImported, type Use } from "./use";
 
 const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";
+
+/** The subreddit and the author a post can be followed by. */
+export const followable = (p: RedditPost): Member[] => [
+  ...(p.subreddit && !p.subreddit.startsWith("u_")
+    ? [{ kind: "subreddit" as const, name: p.subreddit.toLowerCase() }]
+    : []),
+  ...(p.author && p.author !== "[deleted]"
+    ? [{ kind: "user" as const, name: p.author.toLowerCase() }]
+    : []),
+];
 
 /** The feed New Feed or Edit Feed asks about while open. */
 export type FeedAsked = { id?: string; name?: string; subreddits: string[] };
@@ -108,6 +119,20 @@ export function useReddit() {
   const follows = (m: Member) => marks().some((b) => b.kind === m.kind && b.id === m.name);
   const follow = (m: Member) =>
     void (follows(m) ? remove({ kind: m.kind, id: m.name }) : add({ kind: m.kind, id: m.name }));
+
+  /** Follow or Unfollow for a subreddit or user, as a menu's row. */
+  const followRow = (m: Member): MenuItem => ({
+    label: `${follows(m) ? "Unfollow" : "Follow"} ${memberLabel(m)}`,
+    icon: icon(Star),
+    onSelect: () => follow(m),
+  });
+  /** The feeds, and one of every subreddit followed. */
+  const places = createMemo((): RedditFeed[] => {
+    const subreddits = members("subreddit").map((m) => m.name);
+    return subreddits.length
+      ? [...feeds(), { id: "following", name: "Following", subreddits }]
+      : feeds();
+  });
 
   /** Saves a post, or takes it out of every collection with Undo. */
   const toggleSaved = (p: RedditPost) => {
@@ -385,6 +410,7 @@ export function useReddit() {
               icon: icon(ExternalLink),
               onSelect: () => void window.open(link(p), "_blank", "noopener,noreferrer"),
             },
+            ...followable(p).map((m, i) => ({ ...followRow(m), divider: !i })),
           ],
         },
       },
@@ -418,6 +444,7 @@ export function useReddit() {
     feeds,
     follow,
     follows,
+    places,
     importAll,
     importOne,
     importPosts,

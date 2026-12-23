@@ -13,6 +13,7 @@ import { Facts } from "../../ui/row";
 import { TagList } from "../../ui/tag-list";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
+import { FollowChip } from "./civitai-following";
 import { InstallButton, InstallMissing } from "./civitai-install";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
@@ -117,6 +118,7 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           <Chip onClick={() => leave({ tab: tab(), creator: props.item.username })}>
             {props.item.username}
           </Chip>
+          <FollowChip username={props.item.username} />
         </div>
       </DetailSection>
       <Show

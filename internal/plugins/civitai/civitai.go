@@ -170,7 +170,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"bookmark.changed", "pages.changed", "sync.changed", "updates.checked"},
+		Events:     []string{"bookmark.changed", "follows.changed", "pages.changed", "sync.changed", "updates.checked"},
 		Tasks:      tasks,
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
@@ -193,6 +193,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/pages", Handler: s.listPages},
 			{Method: "PUT", Path: "/pages/{id}", Handler: s.savePage},
 			{Method: "DELETE", Path: "/pages/{id}", Handler: s.deletePage},
+			{Method: "GET", Path: "/follows", Handler: s.listFollows},
+			{Method: "PUT", Path: "/follows/{username}", Handler: s.follow},
+			{Method: "DELETE", Path: "/follows/{username}", Handler: s.unfollow},
 		},
 	}, nil
 }

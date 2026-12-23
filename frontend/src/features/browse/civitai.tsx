@@ -35,6 +35,7 @@ import { useHandoff, useInstalls } from "./civitai-actions";
 import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
+import { FollowingMenu, useFollowing } from "./civitai-following";
 import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
@@ -124,7 +125,7 @@ export default function Civitai() {
     saved = useSaved(),
     handoff = useHandoff(mine),
     listing = () => {
-      const path = listingPath(mine.asked());
+      const path = !view.following && listingPath(mine.asked());
       return path ? { name: listingName(), path } : undefined;
     };
   const installs = useInstalls(),
@@ -248,8 +249,14 @@ export default function Civitai() {
     ...(view.model ? { modelId: String(view.model.id) } : {}),
     ...(view.mediaTag ? { tagId: String(view.mediaTag.id) } : {}),
   }));
-  const models = useCivitaiModels(modelQuery, () => view.tab === "models" && !view.installed),
-    media = useCivitaiMedia(mediaQuery, isMedia);
+  const following = useFollowing();
+  const creators = () => (view.following ? following.names() : undefined);
+  const models = useCivitaiModels(
+      modelQuery,
+      () => view.tab === "models" && !view.installed,
+      creators,
+    ),
+    media = useCivitaiMedia(mediaQuery, isMedia, creators);
   const source = () => (isMedia() ? media : models);
   /** The listing with what narrows it here, whose place in the scroll is its own. */
   const place = () =>
@@ -499,7 +506,12 @@ export default function Civitai() {
       filters={filters()}
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
-      tools={<SavedSearches listing={listing} />}
+      tools={
+        <>
+          <FollowingMenu following={following} />
+          <SavedSearches listing={listing} />
+        </>
+      }
       view={<ViewOptions />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}

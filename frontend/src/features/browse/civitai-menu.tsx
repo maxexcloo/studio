@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   Bookmark,
   Film,
   Download,
@@ -8,6 +9,8 @@ import {
   Images,
   SquareCheck,
   TextQuote,
+  User,
+  UserPlus,
   WandSparkles,
 } from "lucide";
 
@@ -20,10 +23,11 @@ import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 import { menuOf, type Act } from "./actions";
 import type { Handoff } from "./civitai-actions";
+import { followed, toggleFollow } from "./civitai-following";
 import { civitaiPage } from "./civitai-link";
 import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
-import { installable, mature } from "./civitai-options";
+import { installable, mature, showOnly } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 import { USES, type Use } from "./use";
 
@@ -221,8 +225,38 @@ export function tileMenu(
           ...(on.onMore ? moreActs(on.onMore) : []),
           openAct(pageOf(e)),
         ];
+  // Where it leads: its creator's listing, and following them, beside its page on Civitai.
+  const creator = "item" in e ? e.item.username : e.model.creator?.username;
+  const tab = "model" in e ? "models" : e.item.kind === "video" ? "videos" : "images";
+  const page = acts.at(-1)!;
+  const led: Act[] = creator
+    ? [
+        ...acts.slice(0, -1),
+        {
+          ...page,
+          row: {
+            label: "Go To",
+            icon: <Icon of={ArrowRight} />,
+            items: [
+              {
+                label: creator,
+                icon: <Icon of={User} />,
+                onSelect: () => showOnly({ tab, creator }),
+              },
+              { label: page.label, icon: page.icon, onSelect: () => void page.run() },
+              {
+                divider: true,
+                label: `${followed(creator) ? "Unfollow" : "Follow"} ${creator}`,
+                icon: <Icon of={UserPlus} />,
+                onSelect: () => toggleFollow(creator),
+              },
+            ],
+          },
+        },
+      ]
+    : acts;
   return menuOf(
-    acts,
+    led,
     on.onSelect && { label: "Select", icon: <Icon of={SquareCheck} />, onSelect: on.onSelect },
     prompt
       ? [{ label: "Copy Prompt", icon: <Icon of={TextQuote} />, onSelect: () => void copy(prompt) }]

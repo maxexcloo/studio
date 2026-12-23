@@ -21,6 +21,7 @@ import { toast } from "../../ui/toast";
 import { Markdown } from "../chat/markdown";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
+import { FollowChip } from "./civitai-following";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
@@ -284,6 +285,7 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
               <Chip onClick={() => p().leave({ tab: "models", creator: c().username })}>
                 {c().username}
               </Chip>
+              <FollowChip username={c().username} />
             </div>
           </DetailSection>
         )}
