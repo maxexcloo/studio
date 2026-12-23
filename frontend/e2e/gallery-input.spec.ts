@@ -143,7 +143,8 @@ test("A filter with nothing to show says so, and Filters' Use Default shows the 
   const filters = await openFilters(page);
   await pickFilter(filters, "Rating", "Disliked");
   await closeFilters(filters);
-  await searchMedia(page, prompt);
+  // Enter gives a phone its toolbar back.
+  await (await searchMedia(page, prompt)).press("Enter");
   await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
   const again = await openFilters(page);
   await again.getByRole("button", { name: "Use Default", exact: true }).click();

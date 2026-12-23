@@ -113,7 +113,7 @@ test("A reply shows an administrator its model and length, and keeps them after 
   const { id, title } = await createChat(request, "Stats");
   await openChat(page, { id, title });
   await say(page, "fixture:reply Four words of reply.");
-  const stats = log(page).getByText(/^Fixture Chat · 4 tokens/);
+  const stats = log(page).locator("dl", { hasText: /Tokens\s*4/ });
   await expect(stats).toBeVisible();
   await page.reload();
   await expect(stats).toBeVisible();
