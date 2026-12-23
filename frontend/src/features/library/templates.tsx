@@ -102,17 +102,20 @@ export function Templates() {
       .filter((g) => g.rows.length),
   );
   const revealed = useRevealed(groups, (g) => g.rows);
-  const meta = (e: LibraryEntry) =>
-    [
-      MENUS.filter((m) => usedIn(e).includes(m.value))
-        .map((m) => m.label)
-        .join(" & "),
+  /** What it does first, as models and LoRAs lead; its menus only where the heading doesn't say. */
+  const meta = (e: LibraryEntry, heading: string) => {
+    const used = MENUS.filter((m) => usedIn(e).includes(m.value))
+      .map((m) => m.label)
+      .join(" & ");
+    return [
+      recordLine(e.description, firstLine(dataOf(e).instruction)),
+      used !== heading && used,
       dataOf(e).modifier && "Modifier",
       savedLine(e),
-      recordLine(e.description, firstLine(dataOf(e).instruction)),
     ]
       .filter(Boolean)
       .join(" · ");
+  };
   const toggle = (e: LibraryEntry, on: boolean) =>
     void optimistic(save, () => {
       setFlipped((f) => ({ ...f, [e.id]: { version: e.version, on } }));
@@ -237,7 +240,7 @@ export function Templates() {
                       e().name.trim().toLowerCase() !== "uncensored" &&
                       "Uncensored",
                   ]}
-                  meta={meta(e())}
+                  meta={meta(e(), g().title)}
                   onOpen={() => openEditor({ entry: e() })}
                   trailing={
                     <Show when={isAdmin(me)}>
