@@ -23,6 +23,7 @@ import {
   useCivitaiOwnedModels,
 } from "../../queries/browse";
 import { queryClient, ready } from "../../queries/client";
+import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
@@ -38,7 +39,15 @@ import { Masonry } from "./civitai-grid";
 import { useInstalling } from "./civitai-install";
 import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
 import { ListsDialog, useSaved } from "./civitai-lists";
-import { mediaEntry, modelEntry, pageOf, refOf, tileMenu, type Entry } from "./civitai-menu";
+import {
+  mediaEntry,
+  modelEntry,
+  modelActs,
+  pageOf,
+  refOf,
+  tileMenu,
+  type Entry,
+} from "./civitai-menu";
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
@@ -109,7 +118,8 @@ export default function Civitai() {
     if (kind && TYPES[kind]) setView({ tab: "models", types: [kind] });
     setCivitaiKind(undefined);
   });
-  const mine = useMine(),
+  const me = useMe(),
+    mine = useMine(),
     saved = useSaved(),
     handoff = useHandoff(mine),
     listing = () => {
@@ -130,6 +140,19 @@ export default function Civitai() {
     const v = m && versionOf(m);
     if (!v || v.earlyAccess || !installs() || !installable(m.type) || have(m)) return undefined;
     return () => void install.mutate(v.id).catch(() => {});
+  };
+  /** A model tile's menu actions its viewer's bar leads with: the main one, then making from its sample. */
+  const leadOf = (e: Entry) => {
+    const m = modelOf(e);
+    const v = m && versionOf(m);
+    if (!v) return [];
+    return modelActs(m, v, {
+      mine,
+      handoff,
+      admin: isAdmin(me),
+      installs: installs() && !installing(v.id),
+      install: (version) => void install.mutate(version).catch(() => {}),
+    });
   };
   const [model, setModel] = createSignal<Opened>();
   const [viewer, setViewer] = createSignal<{
@@ -364,7 +387,7 @@ export default function Civitai() {
       ? tileMenu(e, {
           handoff,
           saved,
-          install: installOf(e),
+          model: leadOf(e),
           onSelect: () => toggle(e.key),
           onMore: moreOf(e),
         })
@@ -412,7 +435,7 @@ export default function Civitai() {
                       tileMenu(e(), {
                         handoff,
                         saved,
-                        install: installOf(e()),
+                        model: leadOf(e()),
                         onMore: moreOf(e()),
                       })
                     }
