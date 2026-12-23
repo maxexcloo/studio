@@ -14,6 +14,7 @@ import {
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { loadedIds, type LibraryKind, useDeleteItem, useSaveItem } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -136,7 +137,7 @@ export function useRecordMenu() {
           ]
         : []),
       ...own
-        .sort((a, b) => a.label.localeCompare(b.label))
+        .sort((a, b) => collate(a.label, b.label))
         .map((item, i) => (i ? item : { ...item, divider: true })),
       ...group
         .filter((item) => !item.danger)

@@ -111,7 +111,7 @@ export function ReferenceStrip() {
                               trigger={thumb}
                               items={[
                                 {
-                                  label: "View",
+                                  label: "Preview",
                                   icon: <Icon of={Eye} />,
                                   onSelect: () => view(e().id),
                                 },

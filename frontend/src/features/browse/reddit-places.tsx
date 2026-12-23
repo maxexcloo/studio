@@ -14,6 +14,7 @@ import { createSignal, Show } from "solid-js";
 
 import type { RedditSubredditInfo } from "../../data/plugins/reddit/queries";
 import { compact } from "../../lib/format";
+import { collate } from "../../lib/sort";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
@@ -64,7 +65,7 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
       "Feeds",
       props.reddit
         .feeds()
-        .toSorted((a, b) => a.name.localeCompare(b.name))
+        .toSorted((a, b) => collate(a.name, b.name))
         .map((f) => {
           const whole = row(feedPlace(f), f.name, f.user ? User : Layers, f.subreddits?.length);
           if (f.user) return whole;

@@ -6,6 +6,7 @@ import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { count } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
+import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
@@ -92,7 +93,7 @@ export default function Reddit() {
         ),
     );
     const byTitle = (a: (typeof found)[0], b: (typeof found)[0]) =>
-      a.post.title.localeCompare(b.post.title);
+      collate(a.post.title, b.post.title);
     const order: Record<SavedSort, (a: (typeof found)[0], b: (typeof found)[0]) => number> = {
       saved: (a, b) => b.savedAt - a.savedAt || byTitle(a, b),
       new: (a, b) => b.post.created - a.post.created || byTitle(a, b),

@@ -19,6 +19,7 @@ import { queries } from "../../data/cache/queries";
 import type { RedditBookmark, RedditFeed, RedditPost } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
 import { compact, count } from "../../lib/format";
+import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
 import {
   importRedditMedia,
@@ -96,13 +97,13 @@ export function useReddit() {
   const collections = createMemo(() => {
     const names = new Set(marks().flatMap((b) => (b.kind === "post" ? [b.list] : [])));
     names.delete(SAVED_LIST);
-    return [SAVED_LIST, ...[...names].toSorted((a, b) => a.localeCompare(b))];
+    return [SAVED_LIST, ...[...names].toSorted(collate)];
   });
   const members = (kind: Member["kind"]) =>
     marks()
       .filter((b) => b.kind === kind)
       .map((b): Member => ({ kind, name: b.id }))
-      .toSorted((a, b) => a.name.localeCompare(b.name));
+      .toSorted((a, b) => collate(a.name, b.name));
   const follows = (m: Member) => marks().some((b) => b.kind === m.kind && b.id === m.name);
   const follow = (m: Member) =>
     void (follows(m) ? remove({ kind: m.kind, id: m.name }) : add({ kind: m.kind, id: m.name }));
@@ -192,7 +193,7 @@ export function useReddit() {
     return [
       ...feeds()
         .filter((f) => !f.user)
-        .toSorted((a, b) => a.name.localeCompare(b.name))
+        .toSorted((a, b) => collate(a.name, b.name))
         .map((f) => {
           const on = !!f.subreddits?.includes(sub);
           return {

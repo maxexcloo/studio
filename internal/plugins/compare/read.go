@@ -51,7 +51,6 @@ type variant struct {
 	ids   []int64
 }
 
-// orders are the list's sorts. Newest and oldest page by ID; the rest page by offset.
 type listOptions struct {
 	id     int64
 	cursor int64

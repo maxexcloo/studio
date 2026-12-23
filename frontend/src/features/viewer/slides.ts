@@ -107,7 +107,7 @@ export function slideContent(
         "error",
         () =>
           e.content.slide?.isActive &&
-          toast.error("This clip couldn't be loaded.", {
+          toast.error("Couldn't load the clip.", {
             id: src,
             action: { label: "Try Again", onClick: () => v.load() },
           }),

@@ -61,7 +61,7 @@ export const SHORTCUTS = {
   },
   Compare: {
     pick: { keys: SIDES, label: "Pick a Winner, or Clear It" },
-    clear: { keys: RATING_KEYS.clear, label: "Clear Winner" },
+    clear: { keys: RATING_KEYS.clear, label: "Clear Winner, in Grid" },
     zoomIn: { keys: "+ or =", label: "Zoom In, in Split" },
     zoomOut: { keys: "-", label: "Zoom Out, in Split" },
     fit: { keys: "0", label: "Fit, in Split" },

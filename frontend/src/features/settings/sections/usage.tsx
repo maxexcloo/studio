@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
 import { dayLabel, long, resets } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
-import { byName, sortedBy } from "../../../lib/sort";
+import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
 import { useCloudUsage } from "../../../queries/models";
@@ -115,9 +115,7 @@ export default function Usage() {
     }
     return [...by]
       .map(([origin, t]) => ({ origin, ...t }))
-      .sort(
-        (a, b) => b.outputs - a.outputs || originName(a.origin).localeCompare(originName(b.origin)),
-      );
+      .sort((a, b) => b.outputs - a.outputs || collate(originName(a.origin), originName(b.origin)));
   });
   return (
     <>

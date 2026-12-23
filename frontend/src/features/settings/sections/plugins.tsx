@@ -5,6 +5,7 @@ import type { HttpapiAppSetting } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { matches } from "../../../lib/search";
+import { collate } from "../../../lib/sort";
 import { useRestart } from "../../../queries/admin";
 import { useModelNameOrId, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
@@ -121,12 +122,12 @@ function Settings(props: {
     // Which plugins run leads, then the rest A–Z.
     const rank = (g: string) => (g === "Enabled" ? 0 : 1);
     return [...new Set(shown.map(groupOf))]
-      .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+      .sort((a, b) => rank(a) - rank(b) || collate(a, b))
       .map((group) => ({
         group,
         list: shown
           .filter((s) => groupOf(s) === group)
-          .sort((a, b) => names(a.key).label.localeCompare(names(b.key).label)),
+          .sort((a, b) => collate(names(a.key).label, names(b.key).label)),
       }));
   });
   const shown = useRevealed(groups, (g) => g.list);

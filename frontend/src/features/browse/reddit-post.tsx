@@ -215,7 +215,18 @@ export function PostDetails(props: {
             <Show
               when={detail.data?.comments?.length}
               fallback={
-                <Empty compact>{detail.isError ? "Couldn't load comments." : "No Comments"}</Empty>
+                <Empty
+                  compact
+                  action={
+                    detail.isError && (
+                      <Button variant="secondary" onClick={() => void detail.refetch()}>
+                        Try Again
+                      </Button>
+                    )
+                  }
+                >
+                  {detail.isError ? "Couldn't load comments." : "No Comments"}
+                </Empty>
               }
             >
               <ul class="-ml-3">
