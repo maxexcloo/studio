@@ -843,7 +843,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 	active.mu.Unlock()
 
 	if job.Status == "cancelling" || timedOut || requeue {
-		// A cloud job that fell back runs, and cancels, on its new provider.
+		// A cloud job that moved to a local model has nothing left to stop.
 		err = q.cancelRemote(q.providers[job.Route()], job)
 		if q.ctx.Err() != nil {
 			return q.ctx.Err()
