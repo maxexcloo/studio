@@ -3,7 +3,6 @@ import { Clapperboard, Download, ImagePlus, RefreshCw, type IconNode } from "luc
 import { createEffect } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
-import { hasPlugin, useMe } from "../../queries/settings";
 import { toast } from "../../ui/toast";
 import { addItemReference, animate, recreate, referenceFailed } from "../composer/draft";
 import { useRecreateWithAI } from "../composer/write-recreation";
@@ -24,12 +23,9 @@ export const USES: { use: Use; label: string; icon: IconNode }[] = [
  */
 export function useImported() {
   const navigate = useNavigate();
-  const me = useMe();
   const ai = useRecreateWithAI();
-  const writes = () =>
-    hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && ai.available();
   // Read ahead, so a press finds the answer loaded.
-  createEffect(writes, () => {});
+  createEffect(ai.available, () => {});
   const carry = (item: StoreMedia, use: Use) => {
     if (use === "animate") animate(item);
     else if (use === "recreate") recreate(item);
@@ -41,7 +37,7 @@ export function useImported() {
     if (use === "import") return;
     if (use !== "recreate" || item.prompt.trim()) return carry(item, use);
     const instead = { label: "Reference", onClick: () => carry(item, "reference") };
-    if (item.kind === "image" && writes()) ai.run(item, false, instead);
+    if (item.kind === "image" && ai.available()) ai.run(item, false, instead);
     else toast("No prompt to recreate it from", { action: instead });
   };
 }

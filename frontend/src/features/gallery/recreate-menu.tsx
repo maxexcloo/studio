@@ -157,7 +157,7 @@ export function useRecreateMenu(ctx: {
         disabled: m.kind === "audio" && !m.prompt,
         onSelect: () => ctx.recreateInComposer(m),
       },
-      ...(m.kind === "image" && !m.prompt.trim() && hasPlugin(me, "chat") && ai.available()
+      ...(m.kind === "image" && !m.prompt.trim() && ai.available()
         ? [
             {
               label: "Recreate With AI",

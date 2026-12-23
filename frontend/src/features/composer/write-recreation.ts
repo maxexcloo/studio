@@ -9,8 +9,9 @@ import { firstReady } from "../../data/models";
 import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
 import { useMediaModels } from "../../queries/models";
-import { useWorkDefaults } from "../../queries/settings";
+import { hasPlugin, useMe, useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import { setBrowsing } from "../browse/open";
 import { composer, stageRecreation } from "./draft";
 
 const done = (data?: Recreation): data is ChatRecreation => !!data && !("status" in data);
@@ -42,13 +43,16 @@ async function recreation(id: number, model: string) {
  */
 export function useRecreateWithAI() {
   const navigate = useNavigate();
+  const me = useMe();
   const work = useWorkDefaults();
   const models = useMediaModels();
   // The model the composer would run: the draft's, else Studio's default, else the first ready.
   const model = () =>
     composer.image.model || work.data?.imageModel || firstReady(models.list("image"))?.id;
   return {
-    available: () => !!model(),
+    /** Whether Studio writes recreations for this account: Chat on, the prompt assistant allowed and a model to write for. */
+    available: () =>
+      hasPlugin(me, "chat") && !!me.data?.access.features?.promptAssistant && !!model(),
     run: (m: StoreMedia, image: boolean, instead?: { label: string; onClick: () => void }) => {
       let cancelled = false;
       const toastId = toast.loading("Writing a prompt…", {
@@ -65,6 +69,8 @@ export function useRecreateWithAI() {
           if (cancelled) return;
           stageRecreation(m.id, written, image);
           toast.dismiss(toastId);
+          // Browse opened over the composer's own page stays through a navigation to it.
+          setBrowsing(undefined);
           navigate("/create");
         },
         (e: Error) => !cancelled && toast.error(e.message, { id: toastId, action: instead }),
