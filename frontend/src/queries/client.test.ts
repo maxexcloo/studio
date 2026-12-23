@@ -86,3 +86,11 @@ test("a refresh under way holds neither the data shown nor a change made beside 
   expect(shown).toBe("b true");
   dispose();
 });
+
+test("a shared reader is made once, for every caller", async () => {
+  const { shared } = await import("./client");
+  let made = 0;
+  const useReader = shared(() => ({ n: ++made }));
+  expect(useReader()).toBe(useReader());
+  expect(made).toBe(1);
+});

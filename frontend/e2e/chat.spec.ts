@@ -43,6 +43,10 @@ test("A long chat marks where earlier messages fall outside the model's context 
     .toBe(1);
   await mark.scrollIntoViewIfNeeded();
   await expect(mark).toBeVisible();
+  // Off screen by now, the newest message skips its rendering.
+  const newest = page.locator("[data-message]").last();
+  await expect(newest).not.toBeInViewport();
+  expect(await newest.evaluate((el) => getComputedStyle(el).contentVisibility)).toBe("auto");
 });
 
 test("Chat search finds a chat by what its reply said @shared", async ({ page, request }) => {
