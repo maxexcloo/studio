@@ -12,6 +12,7 @@ const SECTIONS = [
   ["settings/models", "Models"],
   ["settings/notifications", "Notifications"],
   ["administration/plugins", "Plugins"],
+  ["administration/quality", "Quality"],
   ["administration/studio-models", "Models"],
   ["administration/workers", "Workers"],
   ["administration/usage", "Usage"],

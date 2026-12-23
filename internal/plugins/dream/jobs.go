@@ -64,6 +64,9 @@ func (s *service) makeJobs(ctx context.Context, a store.Account, c card, models 
 			return err
 		}
 		m.lean = lean
+		if err = s.steerByQuality(ctx, tx, a.ID, &m); err != nil {
+			return err
+		}
 		if scores, err = axisScores(ctx, tx, a.ID, s.picks); err != nil || c.ProjectID == nil {
 			return err
 		}

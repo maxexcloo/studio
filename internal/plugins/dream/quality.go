@@ -1,0 +1,342 @@
+package dream
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// Quality: the vision model marks each image Dream made for defects and for how fully it shows
+// its prompt. The marks join the image's own record of the model, settings, LoRAs and prompt that
+// made it, so Administration can say what works on each model, and with quality-steering Dream
+// draws a model whose images keep marking poorly less often.
+const (
+	qualityDays = 30
+	// A model's marks count once qualityAfter of its images are checked.
+	qualityAfter = 10
+	// A model averaging qualityFair or more keeps its whole weight; below that it loses a quarter
+	// of it a mark, down to qualityFloor.
+	qualityFair  = 8.0
+	qualityFloor = .25
+	// A report's finding needs findingAfter images on each side, findingGap marks apart.
+	findingAfter = 8
+	findingGap   = 1.0
+)
+
+// marks are one image's marks, from 1 (ruined) to 10 (faultless).
+type marks struct {
+	Artefacts   float64 `json:"artefacts"`
+	Anatomy     float64 `json:"anatomy"`
+	Lettering   float64 `json:"lettering"`
+	Sharpness   float64 `json:"sharpness"`
+	Composition float64 `json:"composition"`
+	Adherence   float64 `json:"adherence"`
+}
+
+func (m marks) list() []float64 {
+	return []float64{m.Artefacts, m.Anatomy, m.Lettering, m.Sharpness, m.Composition, m.Adherence}
+}
+
+// overall is the mean of the marks.
+func (m marks) overall() float64 {
+	var sum float64
+	for _, v := range m.list() {
+		sum += v
+	}
+	return sum / 6
+}
+
+func (m marks) valid() bool {
+	return !slices.ContainsFunc(m.list(), func(v float64) bool { return v < 1 || v > 10 })
+}
+
+const qualityReply = `{"artifacts": 1-10, "anatomy": 1-10, "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10, "note": "<the worst fault in one short line, or none>"}`
+
+// qualityCheck asks for an image's marks against the prompt that made it.
+func qualityCheck(prompt string) string {
+	return prompts.Lines("Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
+		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
+		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
+		"- lettering: any text in the image is legible and spelled right; 10 when it has none.",
+		"- sharpness: the subject is in focus, without unwanted blur or haze.",
+		"- composition: the framing and cropping suit the subject.",
+		"- adherence: it shows what the prompt describes, with nothing important missing or changed.",
+		prompts.JSON(qualityReply), prompts.Data("the prompt below")) + "\nPrompt: " + prompt
+}
+
+// unchecked selects from the images still waiting for a check at time ?1, as c (card) and x (media).
+var unchecked = ` FROM dream_cards c JOIN dream_jobs d ON d.card_id=c.id AND d.active
+	JOIN jobs j ON j.id=d.job_id JOIN media x ON x.job_id=j.id AND x.deleted_at IS NULL
+	WHERE c.kind='image' AND c.status IN ('ready','decided') AND x.kind='image'
+	AND NOT EXISTS(SELECT 1 FROM dream_quality q WHERE q.media_id=x.id
+		AND (q.scored_at IS NOT NULL OR q.attempts>=` + strconv.Itoa(reviewAttempts) + ` OR q.due>?1))`
+
+// qualityStartup queues the accounts whose images still wait for a check.
+func (s *service) qualityStartup(ctx context.Context) error {
+	return s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.account_id`+unchecked, time.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		ids, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+		for _, id := range ids {
+			s.quality.signal(id)
+		}
+		return err
+	})
+}
+
+// qualityStep checks the account's next image, newest first, then queues the next: one vision
+// request with a thumbnail of at most 1 MiB and a short JSON reply. Images older than a day are
+// caught up at most reviewBackfill a day.
+func (s *service) qualityStep(ctx context.Context, account int64) error {
+	now := time.Now()
+	day := now.UTC().Truncate(24 * time.Hour)
+	var mediaID int64
+	var prompt string
+	var next *int64
+	var waiting bool
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		var caughtUp int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM dream_quality q JOIN media x ON x.id=q.media_id
+			WHERE x.account_id=? AND q.scored_at>=? AND x.created_at<q.scored_at-86400000`, account, day.UnixMilli()).Scan(&caughtUp); err != nil {
+			return err
+		}
+		oldest := int64(0)
+		if caughtUp >= reviewBackfill {
+			oldest = now.Add(-24 * time.Hour).UnixMilli()
+		}
+		// The prompt is the one Radiance ran, where trigger words or a rewrite changed what was typed.
+		err := tx.QueryRowContext(ctx, `SELECT x.id,coalesce(nullif(x.settings->>'sent',''),x.prompt)`+unchecked+
+			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).Scan(&mediaID, &prompt)
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		// Wake for the earliest retry, or for tomorrow's catching up.
+		if err := tx.QueryRowContext(ctx, `SELECT min(q.due) FROM dream_quality q JOIN media x ON x.id=q.media_id
+			WHERE x.account_id=? AND q.scored_at IS NULL AND q.attempts<? AND q.due>?`, account, reviewAttempts, now.UnixMilli()).Scan(&next); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1`+unchecked+` AND c.account_id=?2)`, now.UnixMilli(), account).Scan(&waiting)
+	})
+	if err != nil {
+		return err
+	}
+	if mediaID == 0 {
+		if next != nil {
+			s.quality.schedule(account, time.UnixMilli(*next))
+		} else if waiting {
+			s.quality.schedule(account, day.Add(24*time.Hour))
+		}
+		return nil
+	}
+	item, err := s.Store.Media(ctx, account, mediaID)
+	if err != nil {
+		return err
+	}
+	image, err := s.Media.ThumbnailURL(item, 1<<20)
+	var text string
+	if err == nil {
+		err = s.Background.Do(ctx, radiance.Vision, s.Models.Vision, func(ctx context.Context) (err error) {
+			text, err = s.Radiance.Vision(ctx, s.Models.Vision, qualityCheck(trimPrompt(prompt)), []string{image})
+			return err
+		})
+	}
+	// A busy Radiance holds the check for Background's next turn without counting against it.
+	if radiance.Busy(err) && ctx.Err() == nil {
+		return errRetry
+	}
+	var reply struct {
+		marks
+		Artifacts float64
+		Note      string
+	}
+	if err == nil {
+		err = radiance.ReplyJSON(text, &reply)
+	}
+	reply.Artefacts = cmp.Or(reply.Artefacts, reply.Artifacts)
+	if err != nil || !reply.valid() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,attempts,due) VALUES (?1,1,?2)
+				ON CONFLICT(media_id) DO UPDATE SET attempts=attempts+1,due=?2+60000*(1<<attempts)`, mediaID, now.Add(time.Minute).UnixMilli())
+			return err
+		})
+	} else {
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error { return saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, now) })
+	}
+	if err == nil {
+		s.quality.signal(account)
+	}
+	return err
+}
+
+func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, note string, at time.Time) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,artefacts,anatomy,lettering,sharpness,composition,adherence,note,scored_at)
+		VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET artefacts=excluded.artefacts,anatomy=excluded.anatomy,
+		lettering=excluded.lettering,sharpness=excluded.sharpness,composition=excluded.composition,adherence=excluded.adherence,
+		note=excluded.note,scored_at=excluded.scored_at`, media, m.Artefacts, m.Anatomy, m.Lettering, m.Sharpness, m.Composition, m.Adherence,
+		radiance.Truncate(strings.TrimSpace(note), 300), at.UnixMilli())
+	return err
+}
+
+// checked is one checked image with what made it.
+type checked struct {
+	model string
+	marks
+	loras  bool
+	pixels int64
+	words  int
+}
+
+// readChecked reads the images checked over qualityDays, an account's or everyone's (account 0).
+func readChecked(ctx context.Context, tx *sql.Tx, account int64) ([]checked, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT x.model,q.artefacts,q.anatomy,q.lettering,q.sharpness,q.composition,q.adherence,
+		EXISTS(SELECT 1 FROM media_loras l WHERE l.media_id=x.id),x.width*x.height,x.prompt
+		FROM dream_quality q JOIN media x ON x.id=q.media_id
+		WHERE q.scored_at>=?1 AND (?2=0 OR x.account_id=?2)`, time.Now().AddDate(0, 0, -qualityDays).UnixMilli(), account)
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (c checked, err error) {
+		var prompt string
+		err = rows.Scan(&c.model, &c.Artefacts, &c.Anatomy, &c.Lettering, &c.Sharpness, &c.Composition, &c.Adherence, &c.loras, &c.pixels, &prompt)
+		c.words = len(strings.Fields(prompt))
+		return c, err
+	})
+}
+
+// qualityWeights is what each model keeps of its weight in Dream's mix for the account's marks:
+// all of it at qualityFair or with too few images checked.
+func qualityWeights(items []checked) map[string]float64 {
+	sums, counts := map[string]float64{}, map[string]int{}
+	for _, c := range items {
+		sums[c.model] += c.overall()
+		counts[c.model]++
+	}
+	weights := map[string]float64{}
+	for model, n := range counts {
+		if n >= qualityAfter {
+			weights[model] = min(1, max(qualityFloor, 1-(qualityFair-sums[model]/float64(n))/4))
+		}
+	}
+	return weights
+}
+
+// steerByQuality gives the mix the account's quality weights when quality-steering is on.
+func (s *service) steerByQuality(ctx context.Context, tx *sql.Tx, account int64, m *mix) error {
+	if !s.QualitySteering {
+		return nil
+	}
+	items, err := readChecked(ctx, tx, account)
+	m.quality = qualityWeights(items)
+	return err
+}
+
+// modelQuality is a model's average marks over the report's days.
+type modelQuality struct {
+	Model     string  `json:"model"`
+	ModelName string  `json:"modelName"`
+	Checked   int     `json:"checked"`
+	Overall   float64 `json:"overall"`
+	marks
+	// Findings are the settings that marked apart on this model.
+	Findings []qualityFinding `json:"findings"`
+}
+
+// qualityFinding says the images of one kind marked Gap higher than the rest: those made
+// without LoRAs ("no-loras") or with them ("loras"), at about a megapixel ("small") or more
+// ("large"), from a prompt under a hundred words ("short") or longer ("long").
+type qualityFinding struct {
+	Better string  `json:"better"`
+	Gap    float64 `json:"gap"`
+	Of     int     `json:"of"`
+	Others int     `json:"others"`
+}
+
+// splits are the ways a model's images divide in two, each named for its sides.
+var splits = []struct {
+	yes, no string
+	is      func(checked) bool
+}{
+	{"loras", "no-loras", func(c checked) bool { return c.loras }},
+	{"large", "small", func(c checked) bool { return c.pixels > 1300000 }},
+	{"long", "short", func(c checked) bool { return c.words >= 100 }},
+}
+
+// qualityReport averages each model's marks and names the settings that marked apart.
+func qualityReport(items []checked) []modelQuality {
+	byModel := map[string][]checked{}
+	for _, c := range items {
+		byModel[c.model] = append(byModel[c.model], c)
+	}
+	report := []modelQuality{}
+	for model, group := range byModel {
+		q := modelQuality{Model: model, Checked: len(group), Findings: []qualityFinding{}}
+		n := float64(len(group))
+		for _, c := range group {
+			q.Artefacts += c.Artefacts / n
+			q.Anatomy += c.Anatomy / n
+			q.Lettering += c.Lettering / n
+			q.Sharpness += c.Sharpness / n
+			q.Composition += c.Composition / n
+			q.Adherence += c.Adherence / n
+		}
+		q.Overall = q.overall()
+		for _, split := range splits {
+			var yes, no, yesSum, noSum float64
+			for _, c := range group {
+				if split.is(c) {
+					yes, yesSum = yes+1, yesSum+c.overall()
+				} else {
+					no, noSum = no+1, noSum+c.overall()
+				}
+			}
+			if yes < findingAfter || no < findingAfter {
+				continue
+			}
+			if gap := yesSum/yes - noSum/no; gap >= findingGap {
+				q.Findings = append(q.Findings, qualityFinding{split.yes, gap, int(yes), int(no)})
+			} else if gap <= -findingGap {
+				q.Findings = append(q.Findings, qualityFinding{split.no, -gap, int(no), int(yes)})
+			}
+		}
+		report = append(report, q)
+	}
+	slices.SortFunc(report, func(a, b modelQuality) int { return cmp.Compare(a.Model, b.Model) })
+	return report
+}
+
+// qualityOf answers Administration's report: every account's checked images by model.
+func (s *service) qualityOf(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if a.Role != store.Administrator {
+		replyError(w, store.ErrForbidden)
+		return
+	}
+	ctx := r.Context()
+	var items []checked
+	err := s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
+		items, err = readChecked(ctx, tx, 0)
+		return err
+	})
+	report := qualityReport(items)
+	for i, q := range report {
+		report[i].ModelName = radiance.NameOfModel(ctx, s.Store, q.Model)
+	}
+	if replyError(w, err) {
+		plugin.JSON(w, http.StatusOK, map[string]any{"models": report, "steering": s.QualitySteering})
+	}
+}

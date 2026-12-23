@@ -135,7 +135,7 @@
 #   # Embed gallery media with the embedding model for Similar; Taste embeds what it learns from
 #   # either way.
 #   embeddings: true
-#   # Review Dream project results with the vision model.
+#   # Review Dream project results and check every Dream image for faults with the vision model.
 #   dream-reviews: true
 #   # Suggest projects to Dream's Inbox; Suggest Now still works.
 #   dream-proposals: true
@@ -246,6 +246,9 @@
 #     # Minutes the queue is idle before Dream makes anything or changes the Radiance image model
 #     # loaded for other work. (app)
 #     idle-minutes: 5
+#     # Draws a model less often once Dream's own checks of its images keep marking them poorly;
+#     # Administration's Quality shows the marks either way. (app)
+#     quality-steering: false
 #     # The cloud text model that writes Dream's prompts. (app)
 #     writer-model: cloud/text-model
 #   mcp:

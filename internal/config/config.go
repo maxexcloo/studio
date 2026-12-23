@@ -105,7 +105,7 @@ type Background struct {
 	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true"`
 	Titles         bool `yaml:"titles" doc:"Title, caption and tag finished results from their prompts with a text model until captions reach them." default:"true"`
 	Embeddings     bool `yaml:"embeddings" doc:"Embed gallery media with the embedding model for Similar; Taste embeds what it learns from either way." default:"true"`
-	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results with the vision model." default:"true"`
+	DreamReviews   bool `yaml:"dream-reviews" doc:"Review Dream project results and check every Dream image for faults with the vision model." default:"true"`
 	DreamProposals bool `yaml:"dream-proposals" doc:"Suggest projects to Dream's Inbox; Suggest Now still works." default:"true"`
 	// From and To are the window's times after midnight in Location.
 	From, To time.Duration  `yaml:"-"`

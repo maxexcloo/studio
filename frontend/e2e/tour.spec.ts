@@ -427,6 +427,7 @@ const SCREENS: Screen[] = [
     "studio-models",
     "performance",
     "plugins",
+    "quality",
     "upkeep",
     "usage",
     "workers",

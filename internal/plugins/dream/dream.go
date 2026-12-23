@@ -37,10 +37,11 @@ type settings struct {
 	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true" required:"true"`
 	VideoLimit  int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true" required:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
-	Override    string `yaml:"override" options:"values:on,off" doc:"Turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
-	UnseenLimit int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
-	IdleMinutes int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes anything or changes the Radiance image model loaded for other work." default:"5" app:"true"`
-	WriterModel string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"The cloud text model that writes Dream's prompts." example:"cloud/text-model" app:"true"`
+	Override        string `yaml:"override" options:"values:on,off" doc:"Turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
+	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
+	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes anything or changes the Radiance image model loaded for other work." default:"5" app:"true"`
+	QualitySteering bool   `yaml:"quality-steering" doc:"Draws a model less often once Dream's own checks of its images keep marking them poorly; Administration's Quality shows the marks either way." default:"false" app:"true"`
+	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"The cloud text model that writes Dream's prompts." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -51,6 +52,7 @@ type service struct {
 	scheduler
 	proposals *scheduler
 	reviews   *scheduler
+	quality   *scheduler
 	// batching holds the accounts whose proposal batch is running, so Suggest Now and the worker
 	// never run one at once.
 	batching sync.Map
@@ -87,8 +89,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if cfg.Override != "" && cfg.Override != "on" && cfg.Override != "off" {
 		return plugin.Contribution{}, errors.New("override must be on or off")
 	}
-	proposals, reviews := newScheduler(), newScheduler()
-	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, picks: deps.Enabled("compare")}
+	proposals, reviews, quality := newScheduler(), newScheduler(), newScheduler()
+	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, quality: &quality, picks: deps.Enabled("compare")}
 	deps.Queue.SetQuiet(cfg.idle())
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker}
@@ -96,7 +98,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		tasks = append(tasks, func(ctx context.Context) { s.proposals.run(ctx, s.proposalStartup, s.proposalStep) })
 	}
 	if deps.Models.Vision != "" && deps.Switches.DreamReviews {
-		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) })
+		tasks = append(tasks, func(ctx context.Context) { s.reviews.run(ctx, s.reviewStartup, s.reviewStep) },
+			func(ctx context.Context) { s.quality.run(ctx, s.qualityStartup, s.qualityStep) })
 	}
 	return plugin.Contribution{
 		Tools:      s.tools(),
@@ -107,6 +110,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/state", Handler: s.access(s.state)},
 			{Method: "GET", Path: "/count", Handler: s.access(s.cardCounts)},
 			{Method: "GET", Path: "/like-rates", Handler: s.access(s.likeRates)},
+			{Method: "GET", Path: "/quality", Handler: s.qualityOf},
 			{Method: "POST", Path: "/visit", Handler: s.access(s.visit)},
 			{Method: "PUT", Path: "/allocation", Handler: s.access(s.setAllocation)},
 			{Method: "POST", Path: "/reset-limit", Handler: s.access(s.resetLimit)},
