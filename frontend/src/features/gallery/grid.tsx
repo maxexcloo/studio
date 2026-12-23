@@ -158,12 +158,14 @@ export function Grid(props: GridProps) {
       scrollMargin: margin(),
     }),
   );
-  // The rows drawn: those in view, or the first screen of a page not visited yet.
-  const drawn = createMemo(() => {
+  // The rows drawn: those in view, or the first screen of a page not visited yet. A page just
+  // shown keeps the rows it had until the virtualiser has measured its new scroller, so a swipe's
+  // page stays as it slid in rather than emptying and building its tiles again.
+  const drawn = createMemo<number[]>((was) => {
     const seen = virtual.items().map((v) => v.index);
-    return seen.length || shown()
-      ? seen
-      : rows().flatMap((r, i) => (r.top < innerHeight ? [i] : []));
+    if (seen.length) return seen;
+    if (shown()) return was ?? [];
+    return rows().flatMap((r, i) => (r.top < innerHeight ? [i] : []));
   });
   // Tiles render flat by item id, so a row shifting never remounts (and fades in) the tiles it
   // holds; a tile whose item and place are unchanged keeps its object, so its props don't rerun.
