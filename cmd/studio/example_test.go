@@ -4,6 +4,8 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
@@ -70,5 +72,38 @@ func TestSamplesLoad(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s doesn't load: %v", path, err)
 		}
+	}
+}
+
+// Every plugin configures from the example's settings with no services, as --check and a settings
+// check run it: Configure reads settings and declares, and leaves work to Init.
+func TestExamplePluginsConfigureWithoutServices(t *testing.T) {
+	example := string(config.Example(plugin.SettingTypes(plugins)))
+	for _, match := range regexp.MustCompile(`-env: (\w+)`).FindAllStringSubmatch(example, -1) {
+		t.Setenv(match[1], strings.Repeat("k", 32))
+	}
+	example = regexp.MustCompile(`(?m)^# ?`).ReplaceAllString(example, "")
+	_, example, _ = strings.Cut(example, "\nplugins:\n")
+	example = "models:\n  embedding: embedding-model\nplugins:\n" + example
+	example = strings.ReplaceAll(example, "enabled: false", "enabled: true")
+	path := filepath.Join(t.TempDir(), "studio.yaml")
+	if err := os.WriteFile(path, []byte(example), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := config.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := file.Resolve(config.Settings(plugin.SettingTypes(plugins)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := range plugins {
+		if !cfg.Plugins[id].Enabled {
+			t.Errorf("the example leaves %s off", id)
+		}
+	}
+	if err := checkPlugins(cfg, plugin.Services{}); err != nil {
+		t.Error(err)
 	}
 }
