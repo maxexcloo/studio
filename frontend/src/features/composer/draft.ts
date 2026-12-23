@@ -19,6 +19,9 @@ import {
   type VideoMode,
 } from "./profile";
 
+/** A seed picked at random, in the range every model takes. */
+export const randomSeed = () => Math.floor(Math.random() * 4e9);
+
 export type Kind = "image" | "video" | "audio";
 export type Lora = { name: string; strength: number; enabled: boolean; triggers?: string[] };
 export type Compare = {
@@ -323,12 +326,21 @@ export const takeLoras = (m: StoreMedia) =>
     loras: (m.settings.loras ?? []).map((l) => ({ ...l, enabled: true })),
   });
 
-/** Use Prompt in Composer: a prompt from elsewhere in the draft, keeping its model and settings. */
-export const usePrompt = (kind: Kind, prompt: string, negative: string) =>
-  replaceDraft(kind, { ...snapshot(composer[kind]), prompt, negative });
+/**
+ * Use Prompt in Composer: a prompt from elsewhere in the draft, with its seed where it lists one,
+ * keeping the draft's model and settings.
+ */
+export const usePrompt = (kind: Kind, prompt: string, negative: string, seed?: string) =>
+  replaceDraft(kind, {
+    ...snapshot(composer[kind]),
+    prompt,
+    negative,
+    ...(seed === undefined ? {} : { seed }),
+  });
 
 /** The draft's lists of references: frames/image refs, video reference pictures, clips, sounds and its song. */
-export type ReferenceField = "references" | "pictures" | "clips" | "sounds" | "song";
+export const REFERENCE_FIELDS = ["references", "pictures", "clips", "sounds", "song"] as const;
+export type ReferenceField = (typeof REFERENCE_FIELDS)[number];
 
 /** A request's references as the draft holds them: frames, reference pictures, clips, sounds and song. */
 function byRole(kind: Kind, refs: { id: number; role?: string }[]) {

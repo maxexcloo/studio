@@ -19,7 +19,15 @@ import {
 } from "../iterate/trail";
 import { useReviewFirst } from "../viewer/change";
 import { compareProblem, loraVariants, maxVariants, variantCount } from "./compare";
-import { chooseModel, composer, draft, revision, updateDraft, type Draft } from "./draft";
+import {
+  chooseModel,
+  composer,
+  draft,
+  randomSeed,
+  revision,
+  updateDraft,
+  type Draft,
+} from "./draft";
 import { useEnhanceReview } from "./enhance";
 import { clipReferences, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
@@ -251,7 +259,7 @@ export function useGenerate() {
         // The compared LoRAs go on top of the rest of the stack, every run on one seed.
         const stack = base.settings.loras ?? [],
           compared = new Set(d.compare.loras?.map((l) => l.name)),
-          seed = base.settings.seed ?? Math.floor(Math.random() * 4e9);
+          seed = base.settings.seed ?? randomSeed();
         const vary = { axis, base, values: axis === "seed" ? values.map(Number) : values };
         const { id } = await compare.mutate({
           prompt: axis === "prompt" ? values[0]! : d.prompt,

@@ -208,6 +208,11 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 			return card{}, err
 		}
 	}
+	// Read here, as the Library's names are not the draft's transaction's to read.
+	names := map[string]string{}
+	for _, model := range models {
+		names[model] = library.NameOfModel(ctx, s.Store, model)
+	}
 	distilled, guidance := map[string]bool{}, map[string]float64{}
 	for model, sh := range shapes {
 		distilled[model] = sh.distilled
@@ -232,7 +237,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return errConflict
 			}
 			b := builder{s: s, tx: tx, ctx: ctx, account: a, settings: current.Effective, kind: kind, provider: provider,
-				models: models, cloud: cloud, cards: cards, available: available, prompts: prompts, modifiers: modifiers, catalogue: catalogue, shapes: shapes, steering: lean.steering,
+				models: models, cloud: cloud, cards: cards, names: names, available: available, prompts: prompts, modifiers: modifiers, catalogue: catalogue, shapes: shapes, steering: lean.steering,
 				learnt: learnt{families: families, fits: fits, distilled: distilled, guidance: guidance, reword: s.Assistant != nil && !skipNew}, dropSteers: &dropSteers, draft: &draft,
 				rng: rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))}
 			if err := tx.QueryRowContext(ctx, `SELECT count(*),count(CASE kind WHEN ? THEN 1 END) FROM dream_cards WHERE account_id=?`, kind, a.ID).
@@ -403,8 +408,9 @@ type builder struct {
 	models   []string
 	// cloud are the cloud models a Radiance kind's new ideas may take a turn on.
 	cloud []string
-	// cards are the Radiance models' capabilities.
+	// cards are the Radiance models' capabilities, and names what a card's reason calls each model.
 	cards     map[string]queue.Capabilities
+	names     map[string]string
 	available int
 	prompts   []taste.Liked
 	// modifiers are the instructions of the Animate modifiers the account ticked.
@@ -1225,7 +1231,7 @@ func (b builder) remaster() (card, error) {
 		if target == "" {
 			continue
 		}
-		c := card{Source: "remaster", SourceID: &clip.id, Reason: "Remastering a clip you liked on " + target, Prompt: trimPrompt(clip.prompt)}
+		c := card{Source: "remaster", SourceID: &clip.id, Reason: "Remastering a clip you liked on " + b.names[target], Prompt: trimPrompt(clip.prompt)}
 		if p != nil {
 			c.ProjectID = &p.ID
 		}

@@ -41,7 +41,7 @@ export function fieldChanges(
       before: (before?.brief.loras ?? []).map(names.lora).join(", "),
       after: (after.brief.loras ?? []).map(names.lora).join(", "),
     },
-    { label: "Turns", before: turns(before), after: turns(after) },
+    { label: "Status", before: turns(before), after: turns(after) },
     { label: "Limits", before: limits(before), after: limits(after) },
   ].filter((c) => c.before !== c.after);
 }

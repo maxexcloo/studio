@@ -87,7 +87,8 @@ export function Toolbar(props: {
       }
       filters={
         <FilterPopup
-          active={activeCount(c())}
+          // Review starts at Unrated and Unviewed, which count for nothing until one changes.
+          active={filtersChanged(props.kind) ? activeCount(c()) : 0}
           onReset={() => clearFilters(props.kind, c().q)}
           changed={filtersChanged(props.kind)}
           class="w-128 outline-none"

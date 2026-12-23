@@ -6,7 +6,14 @@ import { reorder } from "../../lib/drag";
 import { fetchItem } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { draft, droppedId, droppedReference, updateDraft, type ReferenceField } from "./draft";
+import {
+  draft,
+  droppedId,
+  droppedReference,
+  REFERENCE_FIELDS,
+  updateDraft,
+  type ReferenceField,
+} from "./draft";
 
 /**
  * Moves a slot's item, into an empty slot too: a gap before it holds 0, as an End Frame with no
@@ -25,6 +32,15 @@ export const withoutAt = (list: number[], roles: string[], i: number) =>
   roles[i] === "Start Frame" && i < list.length - 1
     ? list.map((r, k) => (k === i ? 0 : r))
     : list.filter((_, k) => k !== i).filter((r, k, all) => r || all.slice(k).some(Boolean));
+
+/** Takes a deleted upload out of every slot it filled, each kind's slots named by `rolesOf`. */
+export const forgetReference = (id: number, rolesOf: (f: ReferenceField) => string[]) => {
+  for (const f of REFERENCE_FIELDS) {
+    let list = draft()[f];
+    while (list.includes(id)) list = withoutAt(list, rolesOf(f), list.indexOf(id));
+    if (list !== draft()[f]) updateDraft({ [f]: list });
+  }
+};
 
 /**
  * The list with `ref` in slot `at`: in place of what fills it, as the End Frame with the slots

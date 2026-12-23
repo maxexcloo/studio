@@ -206,12 +206,6 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
           (model) => props.actions.again(props.m, { count: props.m.settings.count ?? 1 }, model),
         )}
       />
-      <ActMenu
-        label="Edit"
-        icon={<Icon of={Pencil} />}
-        items={() => menus().edit(props.m)}
-        want={want("edit")}
-      />
       <Show when={props.m.kind === "image"}>
         <ActMenu
           label="Animate"
@@ -220,6 +214,12 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[] }) {
           want={want("motion")}
         />
       </Show>
+      <ActMenu
+        label="Edit"
+        icon={<Icon of={Pencil} />}
+        items={() => menus().edit(props.m)}
+        want={want("edit")}
+      />
       <ActMenu
         label="Upscale"
         icon={<Icon of={Maximize2} />}

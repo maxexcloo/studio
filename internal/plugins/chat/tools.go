@@ -12,7 +12,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-const writerProperty = `"model":{"type":"string","description":"A Radiance chat model to write with; omit for the default text model."}`
+const writerProperty = `"model":{"type":"string","description":"A Radiance text model to write with; omit for the default text model."}`
 
 func (s *service) tools() map[string]plugin.Tool {
 	promptSchema := plugin.Schema(writerProperty+`,"prompt":{"type":"string","description":"The generation prompt to work on."}`, `"prompt"`)

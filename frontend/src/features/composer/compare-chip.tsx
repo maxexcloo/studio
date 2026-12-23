@@ -11,7 +11,7 @@ import { Stepper } from "../../ui/stepper";
 import { TextArea } from "../../ui/text-field";
 import { maxVariants, strengthSweep, variantCount } from "./compare";
 import { LoraAxis } from "./compare-lora";
-import { draft, updateDraft, type Compare } from "./draft";
+import { draft, randomSeed, updateDraft, type Compare } from "./draft";
 import { ModelList } from "./model-list";
 import { dimensions, tiers } from "./profile";
 import { useCurrent } from "./submit";
@@ -25,8 +25,7 @@ const AXES: Record<string, Compare["axis"] | ""> = {
   Resolution: "size",
   Seed: "seed",
 };
-const seeds = (n: number) =>
-  Array.from({ length: n }, () => String(Math.floor(Math.random() * 4e9)));
+const seeds = (n: number) => Array.from({ length: n }, () => String(randomSeed()));
 // The choices last made on each axis, which start the next comparison; prompts stay in the draft.
 const [last, saveLast] = persisted("compare-setup", {
   models: [] as string[],

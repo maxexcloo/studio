@@ -44,7 +44,7 @@ import {
 } from "./reference-filters";
 import { Grid } from "./reference-grid";
 import { ReferencePreview } from "./reference-preview";
-import { placed, Slots, withoutAt } from "./reference-slots";
+import { forgetReference, placed, Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
 /** Empties every slot, with Undo. */
@@ -267,14 +267,7 @@ function Picker(props: {
   };
   const sent = (list: Iterable<File>, at?: [ReferenceField, number]) =>
     void (at ? files(list, ...at) : files(list)).catch(() => {});
-  // A deleted upload leaves every slot it filled.
-  const forget = (id: number) => {
-    for (const f of Object.keys(FIELDS) as ReferenceField[]) {
-      let list = draft()[f];
-      while (list.includes(id)) list = withoutAt(list, rolesOf(f), list.indexOf(id));
-      if (list !== draft()[f]) updateDraft({ [f]: list });
-    }
-  };
+  const forget = (id: number) => forgetReference(id, rolesOf);
   // Each list stays built once shown, hidden while another is, so switching back is instant; a
   // hidden one keeps the query it was last shown with.
   const shown = () => `${clip() ? want() : "picture"}:${filters().source}`;
