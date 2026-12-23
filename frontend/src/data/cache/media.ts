@@ -17,7 +17,10 @@ import {
 } from "./lists.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 
-const UPLOADS = ["upload", "share"];
+/** What the Uploads view lists (the server's rule): uploads, and imports that came without a prompt. */
+const uploaded = (item: StoreMedia) =>
+  ["upload", "share"].includes(item.origin) ||
+  (["civitai", "reddit"].includes(item.origin) && !item.prompt);
 const truthy = (value: string) => ["1", "t", "T", "true", "TRUE", "True"].includes(value);
 
 function instant(value: string | undefined) {
@@ -56,9 +59,7 @@ function matches(filter: MediaFilter, item: StoreMedia): boolean | undefined {
     // An upscaled copy lists as an item where the list asks for them.
     chosen || !item.hidden || (truthy(filter.upscales ?? "") && item.action === "upscale"),
     // Uploads list only when asked for, or in a set or a collection (the server's rule).
-    chosen ||
-      Boolean(filter.origin || filter.set || filter.collection) ||
-      !UPLOADS.includes(item.origin),
+    chosen || Boolean(filter.origin || filter.set || filter.collection) || !uploaded(item),
     !filter.kind || item.kind === filter.kind,
     // Disliked items list only under the Hidden filter, or any verdict, or chosen.
     filter.verdict === "any" ||

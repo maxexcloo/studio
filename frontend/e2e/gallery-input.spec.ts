@@ -189,19 +189,24 @@ test("A selection becomes a new collection the View menu opens", async ({ page, 
 });
 
 test("Uploads arriving while the list refreshes both show @shared", async ({ page, request }) => {
-  const first = await upload(request, `${unique("A first kite")}.png`, [40, 160, 90]);
+  // A colour of its own each: Studio adds the same file once, so a colour another spec uploads
+  // would answer with that older item, far down the list, rather than a new arrival.
+  const colour = () => [0, 1, 2].map(() => Math.floor(Math.random() * 256));
+  const first = await upload(request, `${unique("A first kite")}.png`, colour());
   await open(page, "/images");
   await chooseView(page, "Uploads");
   await expect(tile(page, first)).toBeVisible();
   // The list's refresh answers late, so the second upload's event arrives while it is under way.
+  // Only its first page waits, so a refresh takes as long however many pages Uploads holds.
   await page.route("**/api/media?*", async (route) => {
-    await new Promise((later) => setTimeout(later, 1500));
+    if (!new URL(route.request().url()).searchParams.has("cursor"))
+      await new Promise((later) => setTimeout(later, 1500));
     await route.continue();
   });
-  const second = await upload(request, `${unique("A second kite")}.png`, [160, 40, 90]);
+  const second = await upload(request, `${unique("A second kite")}.png`, colour());
   // Past the half-second batch of refreshes, so the third upload's refresh lands mid-fetch.
   await page.waitForTimeout(1000);
-  const third = await upload(request, `${unique("A third kite")}.png`, [90, 40, 160]);
+  const third = await upload(request, `${unique("A third kite")}.png`, colour());
   await expect(tile(page, second)).toBeVisible();
   await expect(tile(page, third)).toBeVisible();
   await expect(page.getByText("Couldn't load the gallery.")).toHaveCount(0);
