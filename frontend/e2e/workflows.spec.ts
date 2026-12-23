@@ -114,6 +114,10 @@ test("Compare on a selection compares the selected images as they are", async ({
   const response = await request.get(`/api/plugins/compare/comparisons/${id}`);
   const { variants } = (await response.json()) as { variants: { media: { id: number }[] }[] };
   expect(variants.map((v) => v.media[0]?.id).sort()).toEqual([first, second].sort());
+  // Back returns to the selection as it was.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(bar).toContainText("2 Selected");
 });
 
 test("A cold start loads the first screen's pictures before any animation frame", async ({

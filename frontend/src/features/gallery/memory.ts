@@ -4,15 +4,7 @@ import { leave, pushEntry, skipEntry } from "../../lib/back";
 import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, ios } from "../../lib/viewport";
-import {
-  choose,
-  floors,
-  narrowedWithEntry,
-  riding,
-  setTransient,
-  transient,
-  type Kind,
-} from "./state";
+import { choose, floors, narrowedWithEntry, riding, unnarrow, transient, type Kind } from "./state";
 
 const depth = (): number => history.state?._depth ?? 0;
 
@@ -43,7 +35,7 @@ export function useNarrowHistory(kind: () => Kind) {
       const narrow = history.state?.narrow;
       if (narrowedWithEntry(kind()) && depth() < (floors[kind()] ?? 0)) {
         const from = transient(kind()).set?.from ?? transient(kind()).thread?.from;
-        setTransient(kind(), {});
+        unnarrow(kind());
         if (from) choose(kind(), { view: from });
       } else if (desktop() && narrow === kind() && !narrowedWithEntry(kind())) skipEntry();
     };

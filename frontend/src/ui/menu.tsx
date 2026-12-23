@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Check, ChevronLeft, ChevronRight, ExternalLink } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
+import { useBack } from "../lib/back";
 import { TAP_SLOP } from "../lib/taps";
 import { desktop, standalone } from "../lib/viewport";
 import { swallowClick } from "./backdrop";
@@ -196,6 +197,8 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
         let modified = false;
         const mods = (e: MouseEvent) => e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
         const closeSub = () => setSubOpen(false);
+        // A phone drills in, and Back steps up one level.
+        useBack(() => subOpen() && !desktop(), closeSub);
         return (
           <>
             <Show when={(item().divider || item().section) && i() > 0}>

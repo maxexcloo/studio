@@ -3,6 +3,7 @@ import { Check, ListX, Pencil, Sparkles, X } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { DreamProjectInput, DreamProjectInputInput, DreamProposal } from "../../api/types.gen";
+import { kept } from "../../lib/entry";
 import { ago } from "../../lib/format";
 import { undoable } from "../../lib/undo";
 import {
@@ -38,7 +39,7 @@ export function Suggestions() {
   const suggest = useSuggest();
   const undo = useUndoDecision();
   const clear = useClearInbox();
-  const [q, setQ] = createSignal("");
+  const [q, setQ] = kept("suggestions:q", "");
   const [editing, setEditing] = createSignal<Editing>();
   const projects = useProjects();
   const navigate = useNavigate();

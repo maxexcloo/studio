@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
+import { kept } from "../../lib/entry";
 import {
   useDeleteProject,
   useProjects,
@@ -33,7 +34,7 @@ export function Projects() {
   const [editing, setEditing] = createSignal<DreamProject | "new">();
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
-  const [q, setQ] = createSignal("");
+  const [q, setQ] = kept("projects:q", "");
   const shown = createMemo(() =>
     projects.data.filter((p) =>
       `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()),

@@ -2,6 +2,7 @@ import { Plus, RotateCcw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
+import { kept } from "../../lib/entry";
 import { persisted } from "../../lib/persisted";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
@@ -56,7 +57,7 @@ const labelOf = (list: { value: string; label: string }[], value: string) =>
 
 /** Templates: the instructions behind Animate, Edit, Recreate and Improve Prompt, the built-ins among them. */
 export function Templates() {
-  const [q, setQ] = createSignal("");
+  const [q, setQ] = kept("templates:q", "");
   const [menuOf, setMenuOf] = createSignal("");
   const [status, setStatus] = createSignal("");
   // A switch shows its new value at once; it lapses when the saved version arrives or the save fails.
