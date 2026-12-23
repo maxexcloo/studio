@@ -280,6 +280,9 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 	// Civitai filters models by a mature switch only, where true includes mature models beside
 	// the rest; finer levels apply to their media and version images.
 	allow := levels&^safeLevels != 0
+	// Levels chosen that are all mature leave the rest out, so R alone lists only mature models.
+	mature := levels&safeLevels == 0
+	rated := func(m model) bool { return m.NSFW && allow || !m.NSFW && !mature }
 	var types []string
 	for _, kind := range r.URL.Query()["kind"] {
 		if modelTypes[kind] == "" {
@@ -313,7 +316,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		items = []model{}
 		for _, record := range records {
 			var m model
-			if json.Unmarshal(record, &m) == nil && (!m.NSFW || allow) {
+			if json.Unmarshal(record, &m) == nil && rated(m) {
 				items = append(items, m)
 			}
 		}
@@ -338,7 +341,7 @@ func (s *service) models(w http.ResponseWriter, r *http.Request, a store.Account
 		}
 		items = []model{}
 		for _, m := range list.Items {
-			if !m.NSFW || allow {
+			if rated(m) {
 				items = append(items, m)
 			}
 		}
