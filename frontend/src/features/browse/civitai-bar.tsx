@@ -260,7 +260,7 @@ export function ListingStrip() {
 
 /**
  * Sort, short: each ranked sort, whose time ranges open beside it, then Newest, which ranks none. The
- * button names the whole choice (`Most Reactions · This Week`). One creator's or model's listing
+ * button names the whole choice (`Most Reactions · Week`). One creator's or model's listing
  * shows from all time, so its sorts have no ranges.
  */
 export function ListingSort() {
@@ -272,7 +272,12 @@ export function ListingSort() {
       value: s,
       label: s,
       ...(ranged(s) && {
-        ranges: Object.entries(PERIODS).map(([p, name]) => ({ value: `${s}:${p}`, label: name })),
+        ranges: Object.entries(PERIODS).map(([p, name]) => ({
+          value: `${s}:${p}`,
+          label: name,
+          // Week, Month, All: the period's own name.
+          short: p.replace("Time", ""),
+        })),
       }),
     })),
   ];

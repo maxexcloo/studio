@@ -7,13 +7,14 @@ import { Menu, type MenuItem } from "./menu";
 
 /**
  * A sort; `order` names its two directions, ascending first, where the menu offers both, and
- * `ranges` its time ranges, which open beside it so the menu stays short.
+ * `ranges` its time ranges, which open beside it so the menu stays short; the button names a range
+ * by its `short` name.
  */
 export type SortChoice<T extends string> = {
   value: T;
   label: string;
   order?: [string, string];
-  ranges?: { value: T; label: string }[];
+  ranges?: { value: T; label: string; short: string }[];
 };
 
 /**
@@ -21,7 +22,7 @@ export type SortChoice<T extends string> = {
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
  * Use Default. `named` shows the current choice and a caret in place of the icon, as Browse's sources
- * do, a ranged sort with its range (`Top · This Week`).
+ * do, a ranged sort with its range (`Top · Week`).
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -37,7 +38,7 @@ export function SortMenu<T extends string>(props: {
   const within = (c: SortChoice<T>) => c.ranges?.find((r) => r.value === props.value);
   const chosen = () => {
     const c = props.groups.flat().find((c) => c.value === props.value || within(c));
-    return c && (within(c) ? `${c.label} · ${within(c)!.label}` : c.label);
+    return c && (within(c) ? `${c.label} · ${within(c)!.short}` : c.label);
   };
   const usual = (group: SortChoice<T>[]) =>
     group.some(

@@ -58,7 +58,7 @@ export type SavedSort = "saved" | "new" | "title" | "titleReverse" | "top";
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
  * Sort, short: the plain sorts, then each ranked sort, whose time ranges open beside it. The button
- * names the whole choice (`Top · This Week`).
+ * names the whole choice (`Top · Week`).
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
@@ -82,7 +82,12 @@ export function SortControls(props: Sorting) {
         ...(searching() ? ["top"] : ["top", "controversial"]).map((s) => ({
           value: s,
           label: names[s]!,
-          ranges: Object.entries(PERIODS).map(([p, name]) => ({ value: `${s}:${p}`, label: name })),
+          ranges: Object.entries(PERIODS).map(([p, name]) => ({
+            value: `${s}:${p}`,
+            label: name,
+            // Week, Month, All: the period's own name.
+            short: p[0]!.toUpperCase() + p.slice(1),
+          })),
         })),
       ],
     ];

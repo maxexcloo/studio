@@ -29,12 +29,12 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   );
   await pick("Most Collected", "This Week");
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
-  await expect(sort).toHaveText("Most Collected · This Week");
+  await expect(sort).toHaveText("Most Collected · Week");
   // Models keep their own.
   await showTab(page, "Models");
-  await expect(sort).toHaveText("Highest Rated · All Time");
+  await expect(sort).toHaveText("Highest Rated · All");
   await showTab(page, "Images");
-  await expect(sort).toHaveText("Most Collected · This Week");
+  await expect(sort).toHaveText("Most Collected · Week");
 });
 
 test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {

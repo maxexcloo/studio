@@ -35,9 +35,9 @@ const Floating = (props: { children: JSX.Element }) => (
 );
 
 /**
- * A browser's page under a header of two lines at most: Studio's mark, the search and Close, then where it is (`strip`), which on desktop holds Filters. Its controls (Zoom, the sort
+ * A browser's page under a header of two lines at most: Studio's mark, the search, a phone's sort and Close, then where it is (`strip`), which on desktop holds Filters. Its controls (Zoom, the sort
  * as text, Save, View, Refresh, then Select last) end the second line on desktop;
- * phones float them, after Filters, over the foot of the content, where the selection bar takes
+ * phones float the rest, after Filters, over the foot of the content, where the selection bar takes
  * their place. Phones scroll it with the window, desktop in its own pane.
  */
 export function Frame(props: {
@@ -110,7 +110,7 @@ export function Frame(props: {
           <Zoom class="mx-2" columns={columns()} onChange={(n) => props.onColumns?.(n)} />
         )}
       </Show>
-      {props.sort}
+      <Show when={desktop()}>{props.sort}</Show>
       {props.tools}
       {props.view}
       {refresh()}
@@ -131,6 +131,10 @@ export function Frame(props: {
           <div class="flex min-w-0 flex-1 items-center">
             <NoticeSlot class="flex-1">{props.search}</NoticeSlot>
           </div>
+          {/* A phone's sort sits beside its search, in reach of the place it sorts. */}
+          <Show when={!desktop()}>
+            <div class="flex max-w-[45%] min-w-0 shrink-0">{props.sort}</div>
+          </Show>
           <Button
             variant="ghost"
             label="Close"
