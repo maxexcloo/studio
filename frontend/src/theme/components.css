@@ -14,8 +14,9 @@
     --switch-thumb-off: #ffffff;
   }
   [data-theme="dark"] .switch {
-    --switch-off: color-mix(in oklab, var(--foreground) 18%, var(--background));
-    --switch-thumb-off: color-mix(in oklab, var(--foreground) 58%, var(--background));
+    /* Clear of a card in a dialog, itself some 15% ink. */
+    --switch-off: color-mix(in oklab, var(--foreground) 32%, var(--background));
+    --switch-thumb-off: color-mix(in oklab, var(--foreground) 78%, var(--background));
   }
   .switch__content {
     @apply relative inline-flex cursor-[inherit] items-center gap-3 text-sm font-medium text-foreground outline-none select-none no-highlight;
