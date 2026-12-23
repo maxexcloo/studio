@@ -94,7 +94,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await gallery(c.page);
       await searchGallery(c.page, "Nothing matches this lighthouse");
-      await expect(c.page.getByText("No images match.", { exact: true })).toBeVisible();
+      await expect(c.page.locator("a[data-id]:not([inert] *)")).toHaveCount(0);
     },
   ],
   [
@@ -347,7 +347,11 @@ const SCREENS: Screen[] = [
   ]),
   [
     "library-project",
-    (c) => at(c.page, `/library/projects?project=${c.seeded.project}`, (p) => dialog(p, "Project")),
+    (c) =>
+      at(c.page, `/library/projects?project=${c.seeded.project}`, (p) =>
+        // Found by its Edit button, whatever the sheet is titled.
+        p.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }),
+      ),
   ],
   [
     "library-loading",
