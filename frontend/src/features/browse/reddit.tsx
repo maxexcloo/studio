@@ -44,7 +44,7 @@ import {
 } from "./reddit-state";
 import { ViewMenu } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
-import { feedPlace, placeLabel, SAVED } from "./redlib";
+import { placeLabel, SAVED } from "./redlib";
 
 /** One place gone through, whose history entry Back takes before leaving Reddit. */
 function Step() {
@@ -74,8 +74,6 @@ export default function Reddit() {
     reading()?.post ?? (linked() && !post.data?.post?.media?.length ? post.data?.post : undefined);
   const shownPost = createMemo((prev?: RedditPost) => readPost() ?? prev);
   const share = useResolveShare();
-  // The custom feed on screen, which its viewer can rename.
-  const feed = () => reddit.feeds().find((f) => !f.user && feedPlace(f) === spot().place);
   setTrail([]);
   setReading(undefined);
 
@@ -349,7 +347,6 @@ export default function Reddit() {
             reddit={reddit}
             start={at.id}
             at={at.at}
-            onRenameFeed={feed() && (() => reddit.renameFeed(feed()!))}
             onMore={more}
             onClose={() => setViewing(undefined)}
           />

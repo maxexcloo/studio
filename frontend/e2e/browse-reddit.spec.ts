@@ -182,9 +182,8 @@ test("A post opens in the viewer, and its details show the comments @shared", as
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
   await expect(page.getByText("What a patient bird.")).toBeVisible();
   await expect(page.getByText(/^u\/robin · /)).toBeVisible();
-  const details = page.getByRole("complementary", { name: "Details" });
-  // Open on Reddit opens the configured Redlib.
-  await expect(details.getByRole("link", { name: "Open on Reddit" })).toHaveAttribute(
+  // A post's link opens the configured Redlib.
+  await expect(browser(page).locator("[data-post=heron1] a[data-card]")).toHaveAttribute(
     "href",
     /^http:\/\/[^/]+\/r\/birds\/comments\/heron1$/,
   );

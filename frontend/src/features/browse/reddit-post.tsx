@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Bookmark, Download, ExternalLink, WandSparkles } from "lucide";
+import { ArrowBigUp, Bookmark, Download, ExternalLink, WandSparkles } from "lucide";
 import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { MediaAIMetadata } from "../../api/types.gen";
@@ -8,7 +8,8 @@ import { compact } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/browse";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
-import { LoadingState } from "../../ui/empty";
+import { DetailSection } from "../../ui/detail-section";
+import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
 import { Embedded } from "./embedded";
@@ -98,7 +99,7 @@ const follow = (close: () => void) => (url: string) => {
 /** Settings a file, post or comment shares, and Use Prompt, which writes them in the composer. */
 function Generation(props: { metadata: MediaAIMetadata; reddit: Reddit }) {
   return (
-    <section aria-label="Generation" class="rounded-md bg-default px-3 pb-2">
+    <section aria-label="Generation">
       <Embedded metadata={props.metadata} />
       <Show when={props.metadata.prompt}>
         <Button
@@ -134,7 +135,10 @@ function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () =>
           <Posted created={props.comment.created} />
         </span>
         <Show when={props.comment.score !== undefined}>
-          <span class="shrink-0"> · {compact(props.comment.score!)}</span>
+          <span class="flex shrink-0 items-center" title="Score">
+            <Icon of={ArrowBigUp} class="size-3.5" />
+            {compact(props.comment.score!)}
+          </span>
         </Show>
       </p>
       <Rich html={props.comment.body} onOpen={follow(() => props.onLeave())} />
@@ -165,7 +169,7 @@ export function PostDetails(props: {
   onLeave: () => void;
   onOpen: (place: string) => void;
 }) {
-  let thread!: HTMLElement;
+  let thread!: HTMLDivElement;
   createEffect(
     () => props.comments,
     (asked) => {
@@ -184,23 +188,12 @@ export function PostDetails(props: {
       <h2 class="text-base font-medium wrap-break-word">{props.post.title}</h2>
       <Byline post={props.post} onOpen={props.onOpen} />
       <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
-      <div class="flex items-center justify-between gap-2">
-        <Counts
-          post={{
-            ...props.post,
-            ...(full() && { comments: full()!.comments, score: full()!.score }),
-          }}
-        />
-        <a
-          class="flex min-h-9 items-center gap-1 text-muted hover:text-foreground pointer-coarse:min-h-11"
-          href={props.reddit.link(props.post)}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Open on Reddit
-          <Icon of={ExternalLink} class="size-3.5" />
-        </a>
-      </div>
+      <Counts
+        post={{
+          ...props.post,
+          ...(full() && { comments: full()!.comments, score: full()!.score }),
+        }}
+      />
       <Show when={metadata()}>{(m) => <Generation metadata={m()} reddit={props.reddit} />}</Show>
       <Show when={props.post.link}>
         <a
@@ -213,24 +206,29 @@ export function PostDetails(props: {
         </a>
       </Show>
       <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
-      <section ref={thread} aria-label="Comments" class="border-t border-separator pt-1">
-        <Show when={!detail.isPending} fallback={<LoadingState compact label="Loading Comments" />}>
+      <div ref={thread}>
+        <DetailSection title="Comments">
           <Show
-            when={detail.data?.comments?.length}
-            fallback={
-              <p class="py-4 text-center text-muted">
-                {detail.isError ? "Couldn't load comments." : "No comments yet."}
-              </p>
-            }
+            when={!detail.isPending}
+            fallback={<LoadingState compact label="Loading Comments" />}
           >
-            <ul class="-ml-3">
-              <For each={detail.data?.comments ?? []}>
-                {(c) => <Comment comment={c} reddit={props.reddit} onLeave={props.onLeave} />}
-              </For>
-            </ul>
+            <Show
+              when={detail.data?.comments?.length}
+              fallback={
+                <Empty compact>
+                  {detail.isError ? "Couldn't load comments." : "No comments yet."}
+                </Empty>
+              }
+            >
+              <ul class="-ml-3">
+                <For each={detail.data?.comments ?? []}>
+                  {(c) => <Comment comment={c} reddit={props.reddit} onLeave={props.onLeave} />}
+                </For>
+              </ul>
+            </Show>
           </Show>
-        </Show>
-      </section>
+        </DetailSection>
+      </div>
     </div>
   );
 }
@@ -254,6 +252,15 @@ export function PostSheet(props: {
       onOpenChange={(o) => !o && props.onClose()}
       actions={
         <>
+          <Button
+            variant="ghost"
+            label="Open on Reddit"
+            onClick={() =>
+              void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer")
+            }
+          >
+            <Icon of={ExternalLink} />
+          </Button>
           <Show when={props.post.media?.length}>
             <Button
               variant="ghost"
