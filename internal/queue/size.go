@@ -40,6 +40,30 @@ func (q *Queue) fitSize(ctx context.Context, job store.Job, params map[string]js
 	return nil
 }
 
+// resize fits the size of a job moving to another model to that model's card, at the same shape: an
+// image larger than the model makes takes the most it makes, and a video is framed by its aspect
+// ratio, from which Radiance makes the model's own canvas.
+func resize(card radiance.Model, params map[string]json.RawMessage) {
+	var size string
+	if json.Unmarshal(params["size"], &size) != nil {
+		return
+	}
+	width, height := radiance.Size(size)
+	if width <= 0 || height <= 0 {
+		return
+	}
+	switch c := ModelCapabilities(card); {
+	case c.Kind == "video":
+		target := map[string]json.RawMessage{}
+		_ = json.Unmarshal(params["target"], &target)
+		target["aspect_ratio"], _ = json.Marshal(aspectOf(width, height))
+		params["target"], _ = json.Marshal(target)
+		delete(params, "size")
+	case c.Kind == "image" && c.MaxPixels > 0 && width*height > c.MaxPixels:
+		params["size"], _ = json.Marshal(c.Fit(float64(width)/float64(height), c.MaxPixels))
+	}
+}
+
 // fitBackground drops a transparent background from an image job whose model's card doesn't say
 // it makes one, since Radiance refuses it on an opaque model.
 func (q *Queue) fitBackground(ctx context.Context, job store.Job, params map[string]json.RawMessage) error {

@@ -4,17 +4,22 @@ import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./
 test("Follow keeps a subreddit among Reddit's places, with one feed of everything followed", async ({
   page,
 }) => {
-  const name = `own_${unique("").trim()}`.toLowerCase();
+  const [name, other] = [0, 1].map(() => `own_${unique("").trim()}`.toLowerCase());
   await openSource(page, "Reddit");
   const search = browser(page).getByRole("textbox", { name: "Search Reddit or Paste a Link" });
-  await search.fill(`r/${name}`);
-  await search.press("Enter");
-  await expect(browser(page).locator("[data-post]").first()).toBeVisible();
-  await browser(page).getByRole("button", { name: "Follow", exact: true }).click();
   const following = browser(page).getByRole("button", { name: "Following", exact: true });
-  await expect(following).toHaveAttribute("aria-pressed", "true");
-
   const places = browser(page).getByRole("button", { name: /^Places: / });
+  // Two, as a lone followed subreddit is its own page and makes no feed.
+  for (const sub of [other, name]) {
+    await search.fill(`r/${sub}`);
+    await search.press("Enter");
+    await expect(browser(page).locator("[data-post]").first()).toBeVisible();
+    await browser(page).getByRole("button", { name: "Follow", exact: true }).click();
+    await expect(following).toHaveAttribute("aria-pressed", "true");
+    // Its page keeps its own name once followed.
+    await expect(places).toHaveAccessibleName(`Places: r/${sub}`);
+  }
+
   await places.click();
   const menu = page.getByRole("menu", { name: "Places" });
   await expect(menu.getByRole("menuitemradio", { name: `r/${name}`, exact: true })).toBeVisible();

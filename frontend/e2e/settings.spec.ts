@@ -188,6 +188,25 @@ test("Density, Size and Animations change the app at once and follow the account
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 });
 
+test("A portrait tablet's setting holds its hint on one line over its select at every Size", async ({
+  page,
+}) => {
+  test.skip(isPhone(page));
+  await page.setViewportSize({ width: 820, height: 1180 });
+  for (const size of ["small", "standard", "large"]) {
+    await ownAppearance(page, { size });
+    await open(page, "/settings/models");
+    await expect(page.locator("html")).toHaveAttribute("data-size", size);
+    const hint = page.getByText("Images a run makes unless the composer sets a count.");
+    const box = (await hint.boundingBox())!;
+    const line = await hint.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(box.height).toBeLessThan(line * 1.5);
+    const select = (await hint.locator("xpath=../..").locator("[data-slot=select]").boundingBox())!;
+    expect(select.y).toBeGreaterThanOrEqual(box.y + box.height);
+    await page.screenshot({ path: test.info().outputPath(`settings-models-${size}.png`) });
+  }
+});
+
 test("A theme changed on another device shows here at once @shared", async ({ page }) => {
   await ownAppearance(page, { size: "standard" });
   const change = Promise.withResolvers<void>();
