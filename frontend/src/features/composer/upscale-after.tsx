@@ -1,4 +1,4 @@
-// Draft Then Upscale: the switch and the upscale's model and size, kept on the draft.
+// Upscale after a run: the switch and the upscale's model and size, kept on the draft.
 import { Show } from "solid-js";
 
 import { byName } from "../../lib/sort";
@@ -47,7 +47,7 @@ export function UpscaleAfter() {
   return (
     <Show when={after.engines().length}>
       <SwitchRow
-        label="Draft Then Upscale"
+        label="Upscale"
         hint="Each image it makes is upscaled too."
         checked={draft().upscale}
         onChange={(upscale) => updateDraft({ upscale })}
