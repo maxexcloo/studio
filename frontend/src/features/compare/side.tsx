@@ -72,8 +72,10 @@ export function Side(props: {
       </div>
       <div
         class={[
-          "relative overflow-hidden bg-shade",
+          "relative overflow-hidden",
           {
+            // Only a side still to come is a box; a result stands on the page.
+            "bg-shade": !props.item,
             "ring-2 ring-foreground ring-offset-2 ring-offset-background": props.selected,
           },
         ]}

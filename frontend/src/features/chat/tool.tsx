@@ -330,11 +330,11 @@ function Generation(props: {
   const [editing, setEditing] = createSignal(false);
   const [details, setDetails] = createSignal(false);
   const raw = () => (isAdmin(me) ? props.arguments : undefined);
-  const detailsToggle = () => (
+  const detailsToggle = (alone?: boolean) => (
     <Button
       variant="ghost"
       size="sm"
-      class="text-muted"
+      class={["text-muted", alone && "-ml-3"]}
       aria-expanded={details()}
       onClick={() => setDetails((d) => !d)}
     >
@@ -484,7 +484,7 @@ function Generation(props: {
           end={raw() && detailsToggle()}
         />
       </Show>
-      <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle()}</Show>
+      <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle(true)}</Show>
       <Show when={raw() && details()}>
         {/* Its text wraps to the card rather than widening it. */}
         <pre class="expand overflow-x-auto text-xs contain-inline-size whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">

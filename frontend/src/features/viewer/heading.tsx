@@ -59,13 +59,17 @@ export function Heading(props: { item: StoreMedia; models: Model[] | undefined }
 /** The item's place in its run or the list, beside the title, which a notification doesn't replace. */
 export function Position(props: { item: StoreMedia; position: string }) {
   const runPosition = useRunPosition(() => props.item);
+  const place = () => runPosition() ?? props.position;
   return (
-    <span
-      role="status"
-      aria-label="Current Result"
-      class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
-    >
-      {runPosition() ?? props.position}
-    </span>
+    // A lone item has no place to tell.
+    <Show when={place() !== "1 / 1"}>
+      <span
+        role="status"
+        aria-label="Current Result"
+        class="shrink-0 px-1 text-xs opacity-60 tabular-nums"
+      >
+        {place()}
+      </span>
+    </Show>
   );
 }

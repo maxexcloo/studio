@@ -393,7 +393,11 @@ export function Results(props: {
         </div>
       </Show>
       {/* Without an action row (still running, or nothing made), what follows it stands alone. */}
-      <Show when={!props.small && props.actions !== false && target()} fallback={props.end}>
+      <Show
+        when={!props.small && props.actions !== false && target()}
+        // Its text lines up with the card's.
+        fallback={<div class="-ml-3 flex empty:hidden">{props.end}</div>}
+      >
         {(id) => (
           <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-aria-expanded:opacity-100">
             <CardActions

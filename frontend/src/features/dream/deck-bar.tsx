@@ -43,7 +43,7 @@ const ROUND = { "--field-radius": "9999px" };
 /**
  * A deck's bar, one row at every width: the create menus and Upscale named on desktop and quiet icons on
  * phones, as in the viewer, then past a separator a plain Undo and the verdicts as circles: Like in the rating's own
- * colour, its thumb filled once given, Pass in red (which dislikes; Review calls it Dislike) with a filled thumb, and the
+ * colour, its thumb filled once given, Pass in red (which dislikes; Review calls it Dislike), and the
  * view's one filled answer, Accept or Review's Skip, named where there is room. Undo stays in place, disabled, with nothing to undo. Upscale runs at once; holding or
  * right-clicking it offers its settings and results, as Pass offers its reasons. Each create
  * trigger carries `data-menu`, so keys can find it.
@@ -178,7 +178,7 @@ export function DeckBar(props: {
               onClick={() => props.dislike()}
             >
               <Light to="left" class="inset-0 bg-danger/25" />
-              <Icon of={DISLIKE} class="relative fill-current" />
+              <Icon of={DISLIKE} class="relative" />
             </ActionButton>
           </ContextMenu>
           {/* The light rings the button from behind it. */}

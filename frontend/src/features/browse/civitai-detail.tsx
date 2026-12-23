@@ -2,7 +2,7 @@ import { Bookmark, Check, Download, ExternalLink, Library } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
-import { bytes, count, dayLabel } from "../../lib/format";
+import { bytes, compact, count, dayLabel } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/browse";
 import { ready } from "../../queries/client";
@@ -257,8 +257,9 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
         </p>
         <p class="text-muted tabular-nums">
           {[
-            m().stats && count(m().stats!.downloadCount, "download"),
-            m().stats && count(m().stats!.thumbsUpCount, "like"),
+            // Short, as Reddit's scores: "1.2K downloads".
+            m().stats && `${compact(m().stats!.downloadCount)} downloads`,
+            m().stats && `${compact(m().stats!.thumbsUpCount)} likes`,
           ]
             .filter(Boolean)
             .join(" · ")}

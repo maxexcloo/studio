@@ -76,7 +76,8 @@ export function Actions(props: {
     <div
       class={[
         "flex gap-0.5 text-muted md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-aria-expanded:opacity-100",
-        props.align === "end" ? "md:-mr-2" : "md:-ml-2",
+        // Starting a row its first icon lines up with the text above; after a reply's figures it keeps the row's gap.
+        props.align === "end" ? "md:-mr-2" : "md:first:-ml-2",
       ]}
     >
       <CopyButton text={props.text} />
