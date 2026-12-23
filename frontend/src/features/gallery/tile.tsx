@@ -54,7 +54,7 @@ const place = (box: Box, pile: boolean) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
   width: `${box.width}px`,
-  height: `${box.height - (pile ? 8 : 0)}px`,
+  height: `${box.height - (pile ? 14 : 0)}px`,
 });
 
 /**
