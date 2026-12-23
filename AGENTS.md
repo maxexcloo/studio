@@ -2,7 +2,7 @@
 
 ## Scope & Invariants
 
-- Studio is a single Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`, one npm package) for generating and managing media with [Radiance](https://codeberg.org/StillDeadcode/radiance) and optional compiled-in plugins enabled in `studio.yaml` (including the Cloud plugin). Read [`frontend/AGENTS.md`](frontend/AGENTS.md) before UI work.
+- Studio is a single Go binary (`cmd/`, `internal/`) embedding a Solid 2 web app (`frontend/`, one npm package) for generating and managing media with [Radiance](https://codeberg.org/StillDeadcode/radiance) and optional compiled-in plugins enabled in `studio.yaml` (including the Cloud plugin). Read [`frontend/AGENTS.md`](frontend/AGENTS.md) and the Owner's Rules in [`frontend/DESIGN.md`](frontend/DESIGN.md) before UI work.
 - Follow Radiance's cards and APIs directly rather than duplicating or inferring them.
 - Keep everyday screens free of admin and fleet internals (file variants, model IDs, provider slugs, worker lanes, fleet and gateway metrics, raw provider errors, paths); those belong in admin views only.
 - Archived previous apps (`archive/pre-rewrite`, `archive/react`) are read-only references.

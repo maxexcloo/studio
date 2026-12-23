@@ -2,6 +2,94 @@
 
 Cross-app interface conventions. Implementation details live in `src/ui/`, `src/theme/tokens.css` and `src/features/`; this file records only the shared rules that keep screens consistent.
 
+## Owner's Rules
+
+What the owner asks for again and again, one line each with an example. Check every change against these first; the sections after hold the detail, and #3896 the don'ts. A rule here wins over an older habit in the code.
+
+### Labels & Text
+
+- Labels are Title Case with `&`, and the shortest plain name: `Dream`, not `Dream Policy`; `Civitai`, not `Browse Civitai`.
+- One name per thing and per action everywhere: `Iterate` never `Trails`, `Activity` never `Queue`, `Stop` never `Cancel`.
+- A label, button, chip, tab or status stays on one line; where text must split, each line holds one thing (`Default` over the value it comes to).
+- Nothing is said twice: no title over a dropdown that names the same thing, no model named twice in a row, no group name repeated on its rows.
+- `Default` and `Automatic` show what they come to: `Automatic · Flux 2`, never bare, never `Not Set`.
+- Menu subtitles and hints are one short line, only where the label doesn't explain itself; hints for a field go in its placeholder.
+- A time beside a title is the title's size, faded, and apart from any icon.
+- No raw text on everyday screens: models by name, never an ID, slug, path, provider or raw error (`Flux 2`, not `flux-2-dev`).
+
+### Menus & Pickers
+
+- Groups, sections and options go A–Z unless an order is natural (sizes small to large, `Images`, `Videos`, `Text`); the default group comes first.
+- Special choices end a list after a divider: `Original Model`, then `Choose…`; `Custom…` last.
+- No menu, submenu, group or extra level for a single item: the lone action is its own button.
+- A few actions are action-bar buttons, not a menu; a desktop menu that fits shows flat, without scrolling.
+- The chosen option carries a check after its name, everywhere.
+- The same picker everywhere for the same choice: one model picker with the same family headings, one Filters panel.
+- Menus hold no filler icon space, no dividers inside a group, no headings for small groups and no dropdown arrow on `⋯` or action buttons.
+
+### Toolbars, Sort & Filters
+
+- One order app-wide: what the page is, search, `Sort`, `Filters`, Zoom, a gap, then `Select`, actions and `New X` last.
+- `Sort`, `Filters` and other obvious controls are icon-only with a tooltip, never text beside the icon (Usage's Sort is the icon).
+- Sort is its own control, never inside Filters or View; a name sort offers `Name A–Z` and `Name Z–A`.
+- `Use Default` always shows in a Filters panel, greyed at the default; no badge on Filters at its default.
+- Every Library section has search and the same controls as its siblings.
+
+### Layout & Space
+
+- Use the space: a desktop dialog grows wide before tall, containers fit their content and nothing leaves a large empty box.
+- Save vertical space: one row instead of two, an action in line with its heading or row, on the right.
+- No needless borders, boxes or cards around media, empty states or lone rows, and no double titles.
+- Like things match in size, radius and spacing; nothing round sits on square media, and nothing is cut off or misaligned.
+- Nothing jumps, flickers or resizes on load, on a click, when text changes or when new items arrive.
+- Dense figures go in a table, and it is plain which control a table belongs to.
+
+### Settings & Admin
+
+- Every setting has one home; model defaults live in the Models sections, and other screens link there.
+- Fewer settings: one control per thing, a dropdown where the choices are known, none added for its own sake.
+- You holds only an account's own choices; Studio-wide ones are Admin.
+- Nothing shows for a plugin that is off: no control, row, menu item or hint, neither greyed nor explained.
+- What the model or context can't do is hidden, never explained (`Negative Prompt` goes; its text stays in the draft).
+- Admin and fleet internals stay in Admin: file variants, model IDs, workers, quota counters.
+- Short lists show three rows, then `Show More (N)`; Activity's jobs always sit under a heading.
+
+### Actions, Hover & Navigation
+
+- The same item offers the same actions, icons and order on every surface: tile, menu, viewer, selection bar, Civitai and Reddit.
+- Item actions start `Animate`, `Edit`, `Recreate` and end with `Delete`; `New X` and the main action are right-most.
+- Every action whose icon isn't obvious has a tooltip, on every icon button app-wide.
+- What shows on hover stays while it is pressed or its menu is open, and nothing depends on hover on touch.
+- Back always returns to where you were: closing the viewer lands on its item, leaving Civitai or Reddit on the same page and place.
+- One menu or layer closes at a time; an outside tap closes it without passing through.
+- Ratings are thumbs up and down everywhere, and update at once on every surface.
+
+### Components & Phones
+
+- Standard components before custom ones: `src/ui/` and Kobalte, no one-off layout, CSS or reinvented list where a shared one does the job.
+- One component per job, reused: one viewer (cut down for previews), one set of video controls, one comparison view, one Details.
+- Sub-apps (Chat, Civitai, Reddit) follow Studio's own patterns, with nothing that feels like a frame.
+- One UI for phone and desktop that looks right on both; phones run edge to edge, with bars and the composer at the foot.
+- No sideways scrolling, page zoom or swipe-back on phones, and a screen fits without scrolling where it can.
+- Gestures and scrolling stay smooth, at 120 frames a second where the device allows.
+
+### Feedback & Media
+
+- Notices are rare: errors, `Undo` and what has nowhere else to confirm; no `Done`, `Cleared` or `Up to Date`.
+- A click always shows something happened, in place (the row's state changes; an Upkeep run says what it found).
+- Empty and loading states are one short Title Case line, centred both ways (`No Projects`), with no box or button.
+- Errors are short and prevented where possible; failed work retries and switches model by itself, shown only in Activity.
+- Media is as large as it can be, between the bars and never covered or cropped; opening it is instant.
+- Motion is quick and subtle: whatever opens also closes with motion, never slowly.
+- A video stops when you leave it, and its controls are the same in the viewer and Dream.
+
+### How to Work
+
+- When one inconsistency is reported, sweep the whole app for the same pattern and fix every case.
+- Look at each change in the running app on phone and desktop before merging; specs alone are not enough.
+- Keep it simple: no hacks, special cases or behaviour changes nobody asked for, and no regression without a reason.
+- Add a rule here when the owner states one, and a cheap check where it can be tested (`e2e/rules.spec.ts`, `src/rules.test.ts`).
+
 ## Tokens, Surfaces & Motion
 
 - Consume semantic tokens from `src/theme/tokens.css` (never literal colours, sizes, radii, z-indexes or durations).
