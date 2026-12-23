@@ -115,7 +115,7 @@ export function Projects() {
       />
       <FacetChips facets={facets()} />
       <Show when={projects.data.length}>
-        <p class="text-sm text-muted">Dream takes turns between your enabled projects.</p>
+        <p class="px-4 text-xs text-muted">Dream takes turns between your enabled projects.</p>
       </Show>
       <Show
         when={shown().length}

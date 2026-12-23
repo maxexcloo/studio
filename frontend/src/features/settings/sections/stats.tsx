@@ -25,7 +25,7 @@ export default function Stats() {
                 ["Audio", s().audio ? number(s().audio) : ""],
                 ["Megapixels", number(s().megapixels)],
                 ["Render Time", long(s().milliseconds)],
-                ["Upscales", number(s().upscales)],
+                ["Upscales", s().upscales ? number(s().upscales) : ""],
               ]}
             />
           </Group>

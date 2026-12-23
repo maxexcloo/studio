@@ -307,6 +307,7 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                       >
                         <RecordRow
                           name={t().name}
+                          oneLine
                           lead={<Cover ids={t().covers} />}
                           mark={
                             <Show when={selecting()}>
