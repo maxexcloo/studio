@@ -78,7 +78,8 @@ export function useHandoff(mine: Mine) {
         // An import shows in place, as the item's Imported mark.
         if (use === "import") return;
         // Read first, as carrying it into Composer closes the browser.
-        const made = use === "recreate" ? await recipe(item) : undefined;
+        // One without a prompt has its recreation written, which brings its own model and LoRAs.
+        const made = use === "recreate" && saved.prompt.trim() ? await recipe(item) : undefined;
         imported(saved, use);
         if (made) updateDraft(made);
       } catch (e) {
