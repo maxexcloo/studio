@@ -1,10 +1,14 @@
+import { createSignal, untrack } from "solid-js";
+
 import type { CivitaiItem } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
+import { useCivitaiMetadata } from "../../queries/browse";
+import { ready } from "../../queries/client";
 import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import { mediaActs } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
-import { Recipe, RecipeActions } from "./civitai-recipe";
+import { Recipe, silent, withFile } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 
@@ -43,14 +47,27 @@ export function CivitaiViewer(props: {
       title: mediaName(m),
       subtitle: m.baseModel,
     }));
-  const actions = (i: number): ExternalAction[] =>
-    props.items[i] ? mediaActs(props.items[i]!, { handoff: props.handoff, saved }) : [];
+  // The image shown gives Use Prompt what its file says where its post says nothing.
+  const [at, setAt] = createSignal(untrack(() => props.start));
+  const quiet = () =>
+    props.items[at()] && silent(props.items[at()]!) ? props.items[at()] : undefined;
+  const file = useCivitaiMetadata(
+    () => quiet()?.id ?? 0,
+    () => !!quiet(),
+  );
+  const actions = (i: number): ExternalAction[] => {
+    const item = props.items[i];
+    if (!item) return [];
+    const read = i === at() && quiet() ? withFile(item, ready(file)?.metadata) : item;
+    return mediaActs(read, { handoff: props.handoff, saved });
+  };
   return (
     <ExternalViewer
       items={items()}
       start={props.start}
       onClose={props.onClose}
       onChange={(i) => {
+        setAt(i);
         props.onShow?.(i);
         if (i > props.items.length - 4) props.onMore?.();
       }}
@@ -65,9 +82,6 @@ export function CivitaiViewer(props: {
             onLeave={props.onClose}
           />
         )
-      }
-      detailActions={(i) =>
-        props.items[i] && <RecipeActions item={props.items[i]!} handoff={props.handoff} />
       }
     />
   );

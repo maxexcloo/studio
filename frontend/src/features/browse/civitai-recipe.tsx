@@ -1,4 +1,3 @@
-import { WandSparkles } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiUsedResource, MediaAIMetadata } from "../../api/types.gen";
@@ -10,7 +9,6 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
-import { Icon } from "../../ui/icon";
 import { Facts } from "../../ui/row";
 import { TagList } from "../../ui/tag-list";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
@@ -47,8 +45,9 @@ export function Recipe(props: RecipeProps) {
   );
 }
 
-const silent = (item: CivitaiItem) => item.kind === "image" && !item.generation?.prompt;
-const withFile = (item: CivitaiItem, metadata?: MediaAIMetadata | null): CivitaiItem => ({
+/** An image whose post gives no prompt, which its file may. */
+export const silent = (item: CivitaiItem) => item.kind === "image" && !item.generation?.prompt;
+export const withFile = (item: CivitaiItem, metadata?: MediaAIMetadata | null): CivitaiItem => ({
   ...item,
   generation: { ...item.generation, ...metadata },
 });
@@ -200,31 +199,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     </div>
   );
 }
-
-/** Use Prompt, pinned under an item's Details; an image whose post says nothing is read from its file. */
-export function RecipeActions(props: { item: CivitaiItem; handoff: Handoff }) {
-  return (
-    <Show when={props.item.id} keyed>
-      <Show when={silent(props.item)} fallback={<UsePrompt {...props} />}>
-        <FileActions {...props} />
-      </Show>
-    </Show>
-  );
-}
-
-function FileActions(props: { item: CivitaiItem; handoff: Handoff }) {
-  const file = useCivitaiMetadata(() => props.item.id);
-  return <UsePrompt handoff={props.handoff} item={withFile(props.item, ready(file)?.metadata)} />;
-}
-
-const UsePrompt = (props: { item: CivitaiItem; handoff: Handoff }) => (
-  <Show when={props.item.generation?.prompt}>
-    <Button onClick={() => props.handoff.usePrompt(props.item)}>
-      <Icon of={WandSparkles} />
-      Use Prompt
-    </Button>
-  </Show>
-);
 
 /** A model or LoRA an item used: opened by its name, and installed or found in Library beside it. */
 function Resource(props: {

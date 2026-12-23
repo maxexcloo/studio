@@ -187,7 +187,13 @@ test("A Civitai image's prompt goes to Composer, and the browser returns where i
   await openSource(page, "Civitai");
   await showTab(page, "Images");
   await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
-  await (await modelDetails(page)).getByRole("button", { name: "Use Prompt", exact: true }).click();
+  // Once over the listing's own, in the viewer's bar; Details repeat none of it.
+  await expect(viewer(page)).toBeAttached();
+  const use = page
+    .getByRole("button", { name: "Use Prompt", exact: true })
+    .and(page.locator(":not([data-tile] *)"));
+  await expect(use).toHaveCount(1);
+  await use.click();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a heron in ink wash",
