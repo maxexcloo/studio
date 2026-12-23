@@ -58,13 +58,11 @@ test("Like in the viewer, then the Liked filter keeps only liked items", async (
   await page.getByRole("button", { name: "Remove Liked", exact: true }).click();
   await expect(tile(page, other!)).toBeVisible();
 
-  // Desktop's toolbar makes the same choice in one click.
-  if (isPhone(page)) return;
-  const liked = page.getByRole("button", { name: "Liked", exact: true });
-  await liked.click();
-  await expect(liked).toHaveAttribute("aria-pressed", "true");
+  // The View menu's Liked lists the same.
+  await chooseView(page, "Liked");
   await expect(tile(page, other!)).toBeHidden();
-  await liked.click();
+  await expect(tile(page, starred!)).toBeVisible();
+  await chooseView(page, "All");
   await expect(tile(page, other!)).toBeVisible();
 });
 

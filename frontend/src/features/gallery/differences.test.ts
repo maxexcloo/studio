@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { StoreMedia } from "../../api/types.gen.ts";
 import { media } from "../../data/fixtures.ts";
-import { contrast, differences } from "./differences.ts";
+import { contrast, differences, lineOf } from "./differences.ts";
 
 /** The badge of each tile in a run of one prompt with these differences. */
 const badges = (...changes: Partial<StoreMedia>[]) => {
@@ -64,4 +64,16 @@ test("items side by side are named by what differs, never by what they share", (
   });
   const seeds = [media(1, { settings: { seed: 1 } }), media(2, { settings: { seed: 2 } })];
   expect(contrast(seeds).names).toEqual(["Seed 1", "Seed 2"]);
+});
+
+test("a tile's line gives values, without the model a pinned caption names", () => {
+  const cells = [{ modelName: "Kromoss" }, { modelName: "MOSS Turbo", width: 512 }].map(
+    (change, i) => ({
+      type: "media" as const,
+      item: media(i + 1, { prompt: "a fjord", ...change }),
+    }),
+  );
+  const { parts } = differences(cells).get(2)!;
+  expect(lineOf(parts)).toMatch(/^MOSS Turbo · 512×\d+$/);
+  expect(lineOf(parts, true)).toMatch(/^512×\d+$/);
 });

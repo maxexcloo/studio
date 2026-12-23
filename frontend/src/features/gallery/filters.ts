@@ -60,7 +60,7 @@ export function filterOf(kind: Kind, c: Choices, t: Transient = {}): MediaFilter
           : c.origin.length
             ? c.origin
             : undefined,
-    verdict: c.rating || undefined,
+    verdict: c.view === "liked" ? "star" : c.rating || undefined,
     viewed: c.viewed ? String(c.viewed === "viewed") : undefined,
     comparison: c.comparison || undefined,
     originals: c.originals ? "1" : undefined,
@@ -106,7 +106,7 @@ export const narrowed = (kind: Kind) =>
 export const viewFilters = (kind: Kind, c: Choices): StoreGalleryFilterInput => ({
   kind,
   q: c.q || undefined,
-  verdict: c.rating || undefined,
+  verdict: c.view === "liked" ? "star" : c.rating || undefined,
   viewed: c.viewed ? c.viewed === "viewed" : undefined,
   comparison: c.comparison || undefined,
   originals: c.originals || undefined,

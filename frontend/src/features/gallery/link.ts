@@ -10,6 +10,7 @@ export const VIEWS: [
     | "chats"
     | "comparisons"
     | "dream"
+    | "liked"
     | "review"
     | "runs"
     | "uploads"
@@ -21,6 +22,7 @@ export const VIEWS: [
   ["chats", "Chats", "chats"],
   ["comparisons", "Comparisons", "comparisons"],
   ["dream", "Dream", "dream"],
+  ["liked", "Liked", "liked"],
   ["review", "Review", "review"],
   ["runs", "Runs", "runs"],
   ["uploads", "Uploads", "uploads"],

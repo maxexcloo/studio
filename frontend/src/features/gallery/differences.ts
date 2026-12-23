@@ -1,6 +1,6 @@
 // What sets a tile apart from the related tiles beside it, such as a LoRA's strengths: only the
 // settings that differ within its run, in a fixed order. Desktop writes them under the tile
-// ("LoRA Detail 0.8 · CFG 4"); a phone tile shows the shortest of them as a badge.
+// ("Detail 0.8 · CFG 4"); a phone tile shows the shortest of them as a badge.
 import type { StoreMedia } from "../../api/types.gen";
 import { stepsLabel } from "../../lib/format";
 import type { Cell } from "./layout";
@@ -153,8 +153,15 @@ function runDiffers(items: Facts[]): [number, Differs][] {
   });
 }
 
-/** The line under a desktop tile. */
-export const lineOf = (parts: Part[]) => parts.map((p) => p.text).join(" · ");
+/**
+ * The line under a desktop tile, each difference as its value ("Kromoss · detail 0.8 · CFG 4");
+ * `captioned` leaves out the model, which the tile's pinned caption already names.
+ */
+export const lineOf = (parts: Part[], captioned = false) =>
+  parts
+    .filter((p) => !captioned || p.label !== "Model")
+    .map((p) => p.short)
+    .join(" · ");
 
 /** Characters a phone badge holds before it truncates. */
 const BADGE = 22;

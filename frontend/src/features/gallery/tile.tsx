@@ -17,7 +17,7 @@ import { viewerPath } from "../viewer/link";
 import { HoverClip, PILL } from "./clip";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
-import { comparisonOf, Skim, StackCount, stacked, useSkim } from "./stack";
+import { comparisonOf, PILE, Skim, StackCount, stacked, useSkim } from "./stack";
 import { TileActions, TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -49,11 +49,12 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
     );
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
-const place = (box: Box) => ({
+/** A stack's tile stops short of its box, which leaves room below for the pile's edges (`PILE`). */
+const place = (box: Box, pile: boolean) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
   width: `${box.width}px`,
-  height: `${box.height}px`,
+  height: `${box.height - (pile ? 14 : 0)}px`,
 });
 
 /**
@@ -152,10 +153,10 @@ export function Tile(props: {
           : audio()
             ? "after:ring-1 after:ring-border"
             : "md:after:ring-1 md:after:ring-on-media/10",
-        { "bg-surface": audio() },
+        { "bg-surface": audio(), [PILE]: stacked(props.item) },
       ]}
       style={{
-        ...place(props.box),
+        ...place(props.box, stacked(props.item)),
         background: audio() ? undefined : warmedPlaceholderOf(props.item),
       }}
       // Hovering a video tile plays it muted with a mouse; touch never autoplays.
@@ -254,9 +255,6 @@ export function Tile(props: {
       <Show when={!props.selecting && (desktop() || props.item.duration || stacked(props.item))}>
         {/* It leaves room for ⋯ top right. */}
         <span class="absolute top-(--tile-inset) left-(--tile-inset) flex max-w-[calc(100%-2.75rem)] items-center gap-1">
-          <Show when={stacked(props.item)}>
-            <StackCount item={props.item} />
-          </Show>
           <Show when={props.item.duration}>
             <span class={PILL}>{duration(props.item.duration)}</span>
           </Show>
@@ -276,6 +274,9 @@ export function Tile(props: {
                 </span>
               )}
             </Show>
+          </Show>
+          <Show when={stacked(props.item)}>
+            <StackCount item={props.item} />
           </Show>
         </span>
       </Show>

@@ -28,7 +28,7 @@ import { failure } from "../activity/model";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import { newTrail } from "../iterate/trail";
-import { Details, EditDetails } from "../viewer/details";
+import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
 import type { Side as SideOf } from "./sides";
 import { Fitted, LABEL } from "./split";
@@ -234,12 +234,7 @@ export function SideBar(props: {
               </ActionButton>
             )}
           />
-          <Sheet
-            open={details()}
-            onOpenChange={setDetails}
-            title="Details"
-            actions={<EditDetails item={m()} />}
-          >
+          <Sheet open={details()} onOpenChange={setDetails} title="Details">
             <Details item={m()} />
           </Sheet>
         </ActionBar>

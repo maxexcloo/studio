@@ -126,7 +126,7 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
       label: e.name,
       onSelect: () => jobs.upscale(m, choices.sizeRequest(), e.id),
     }));
-    return [...rows, { ...chooseModels("Upscale", runs), divider: true }];
+    return [...rows, chooseModels("Upscale", runs)];
   };
   const menu = (m: StoreMedia): MenuItem[] => [
     ...models(m),
