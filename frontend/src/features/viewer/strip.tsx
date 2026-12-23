@@ -98,7 +98,7 @@ export const STRIP_HEIGHT = `calc(${THUMB} + var(--spacing) * 5)`;
 
 /**
  * The thumbnail strip centred on the current item, over the viewer's results, the item's run or
- * its versions (the choice is remembered beside it, in the same tray), in one row that scrolls
+ * its versions (the choice is remembered at its right end, in the same tray), in one row that scrolls
  * sideways within itself. Versions list newest first, with runs still being made ahead of them and
  * branches indented. Thumbnails load lazily.
  */
@@ -177,33 +177,6 @@ export function Strip(props: {
       ]}
       style={{ "--thumb": THUMB }}
     >
-      <Show when={available().length > 1}>
-        <Menu
-          label="Show"
-          placement="top-start"
-          items={() =>
-            available().map((value) => ({
-              label: LABELS[value],
-              description: ABOUT[value],
-              checked: value === source(),
-              onSelect: () => saveStrip({ source: value }),
-            }))
-          }
-          trigger={(p) => (
-            <Button
-              {...p}
-              variant="ghost"
-              menu
-              aria-label={`Show: ${LABELS[source()!]}`}
-              label={LABELS[source()!]}
-              // As tall as the thumbnails and on their row, above the room the strip leaves below them.
-              class="mt-0.5 h-(--thumb)! gap-0.5 w-auto! self-start rounded-sm! bg-chrome! px-2! text-on-media! ring-1 ring-on-media/20 [&>svg:last-child]:size-3.5!"
-            >
-              <Icon of={ICONS[source()!]} />
-            </Button>
-          )}
-        />
-      </Show>
       <div
         ref={(d) => {
           el = d;
@@ -250,8 +223,9 @@ export function Strip(props: {
               aria-current={m.id === props.item.id ? "true" : undefined}
               class={[
                 "relative h-(--thumb) shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-on-media",
-                // A dark hairline keeps each thumbnail clear of a light picture behind it.
-                m.id === props.item.id ? "ring-2 ring-brand" : "ring-1 ring-chrome",
+                // The gallery's selection ring, inside the thumbnail's edge.
+                m.id === props.item.id &&
+                  "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-2 after:ring-focus after:ring-inset",
               ]}
               style={{
                 background: placeholderOf(m),
@@ -282,6 +256,34 @@ export function Strip(props: {
           )}
         </For>
       </div>
+      <Show when={available().length > 1}>
+        <Menu
+          label="Show"
+          placement="top-end"
+          items={() =>
+            available().map((value) => ({
+              label: LABELS[value],
+              description: ABOUT[value],
+              checked: value === source(),
+              onSelect: () => saveStrip({ source: value }),
+            }))
+          }
+          trigger={(p) => (
+            <Button
+              {...p}
+              variant="ghost"
+              menu
+              aria-label={`Show: ${LABELS[source()!]}`}
+              label={LABELS[source()!]}
+              size="sm"
+              // Outlined over the media, with a light veil so it reads on a pale picture.
+              class="w-auto! gap-0.5 px-2! ring-1 ring-on-media/40 ring-inset [--button-bg-hover:var(--color-scrim)] [--button-bg:var(--color-veil)] [--button-fg:var(--color-on-media)] [&>svg:last-child]:size-3.5!"
+            >
+              <Icon of={ICONS[source()!]} />
+            </Button>
+          )}
+        />
+      </Show>
     </div>
   );
 }
