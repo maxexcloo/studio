@@ -144,12 +144,10 @@ export function ModelTile(
           pinned={view.captions}
           title={props.model.name}
           side={view.badges && typeName(props.model.type)}
-          detail={
+          // An upscaler's base is its type again.
+          detail={version()?.baseModel !== props.model.type ? version()?.baseModel : ""}
+          end={
             <>
-              {/* An upscaler's base is its type again. */}
-              <span class="min-w-0 truncate">
-                {version()?.baseModel !== props.model.type ? version()?.baseModel : ""}
-              </span>
               <span class="flex shrink-0 items-center gap-0.5">
                 <Icon of={Download} />
                 {compact(props.model.stats?.downloadCount ?? 0)}
@@ -212,14 +210,12 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
         <Caption
           pinned={view.captions}
           title={mediaName(props.item)}
-          detail={
-            <>
-              <span class="min-w-0 truncate">{madeWith(props.item)}</span>
-              <span class="flex shrink-0 items-center gap-0.5">
-                <Icon of={Heart} />
-                {compact(reactions(props.item.stats))}
-              </span>
-            </>
+          detail={madeWith(props.item)}
+          end={
+            <span class="flex shrink-0 items-center gap-0.5">
+              <Icon of={Heart} />
+              {compact(reactions(props.item.stats))}
+            </span>
           }
         />
       </span>

@@ -10,6 +10,7 @@ import { ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { Button } from "../../ui/button";
+import { CaptionLine } from "../../ui/caption";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
@@ -37,19 +38,17 @@ const RETRIES = 3;
 const DAY_MIN_WIDTH = 240;
 /** With a fine pointer a tile drags onto the composer. */
 const drags = matchMedia("(pointer: fine)").matches;
-/** A tile caption's second line: a sound's kind, else its model's name and, on the hover caption, how long its run took; none until the models load. */
+/** A tile caption's second line: a sound's kind, else its model's name; none until the models load. */
 export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): JSX.Element {
   if (!models) return "";
   const model = models.get(m.model);
   if (m.kind !== "audio")
-    return (
-      <>
-        <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />
-        {desktop() && m.runTime ? ` · ${elapsed(m.runTime)}` : ""}
-      </>
-    );
+    return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
+/** That line's end on desktop: how long the item's run took. */
+export const tileTime = (m: StoreMedia) =>
+  desktop() && m.kind !== "audio" && m.runTime ? elapsed(m.runTime) : undefined;
 /** A stack's tile stops short of its box, which leaves room below for the pile's edges (`PILE`). */
 const place = (box: Box, pile: boolean) => ({
   left: `${box.left}px`,
@@ -70,8 +69,9 @@ export function Tile(props: {
   captions: boolean;
   /** The caption's first line in place of the item's title, such as its run's. */
   title?: string;
-  /** The caption's second line, such as the model's name. */
+  /** The caption's second line, such as the model's name, and what ends it, such as a time. */
   detail: JSX.Element;
+  end?: JSX.Element;
   /** Under a day's heading a tile shows only its time. */
   byDay: boolean;
   selecting: boolean;
@@ -227,10 +227,14 @@ export function Tile(props: {
         {/* Title and detail share the thumbs' row. */}
         <div class="flex h-9 flex-col justify-center pointer-coarse:h-11">
           <Show when={props.title || props.item.title || (audio() && mediaLabel(props.item))}>
-            {(title) => <span class="truncate font-medium">{title()}</span>}
+            {(title) => <CaptionLine class="font-medium" left={title()} />}
           </Show>
           <Show when={props.detail}>
-            <span class={`truncate ${audio() ? "text-muted" : "opacity-80"}`}>{props.detail}</span>
+            <CaptionLine
+              class={audio() ? "text-muted" : "opacity-80"}
+              left={props.detail}
+              right={props.end}
+            />
           </Show>
         </div>
       </div>
