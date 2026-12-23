@@ -60,6 +60,10 @@ npm run check
 npm test
 '''
 
+# Screenshots of every screen, in `.studio-ci/tour`, for review by eye.
+[tasks.tour]
+run = "frontend/e2e/container.sh --project tour-desktop --project tour-phone"
+
 # Setup
 [tasks.setup]
 run = "npm ci --prefix frontend --no-audit --no-fund"
