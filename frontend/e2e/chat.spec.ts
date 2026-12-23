@@ -246,17 +246,20 @@ test("A chat result card's Animate runs on all its images, or those liked, in on
   await expect.poll(() => sent.map((ids) => ids.length)).toEqual([2]);
 });
 
-test("A chat result's tile takes Like, and F and D while focused", async ({ page, request }) => {
+test("A chat result's tile shows its rating only once it has one, and takes F and D while focused", async ({
+  page,
+  request,
+}) => {
   const title = unique("Kite Marks");
   const id = await chatRuns(request, title, [unique("A yellow kite")]);
   await openChat(page, { id, title });
   const result = log(page).locator("a[data-id]:not([inert] *)");
   await result.hover();
-  await result.getByRole("button", { name: "Like", exact: true }).click();
-  await expect(result.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
+  await expect(result.getByRole("button", { name: "Like", exact: true })).toBeHidden();
   await result.focus();
   await page.keyboard.press("d");
   await expect(result.getByRole("button", { name: "Undo Dislike", exact: true })).toBeVisible();
+  await expect(result.getByRole("button", { name: "Like", exact: true })).toBeHidden();
   await page.keyboard.press("f");
   await expect(result.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
 });
