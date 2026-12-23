@@ -57,7 +57,7 @@ export function without<T extends MenuItem>(items: T[], drop: (item: T) => boole
 }
 
 /** A compact action: its name on desktop, as `NamedAction` in a bar, and its icon on phones. */
-function Act(props: {
+export function Act(props: {
   label: string;
   icon: JSX.Element;
   menu?: boolean;

@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
-import { Film } from "lucide";
+import { Film, ListOrdered, Square } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { api } from "../../api/client";
@@ -11,7 +11,7 @@ import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
-import { usePreviews, useQueueJobs } from "../../queries/jobs";
+import { useCancel, usePreviews, useQueueJobs } from "../../queries/jobs";
 import { cachedMedia, useItem } from "../../queries/media";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
@@ -26,7 +26,7 @@ import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
-import { CardActions, without } from "./card-actions";
+import { Act, CardActions, without } from "./card-actions";
 import { newest } from "./lineage";
 
 const height = () => (desktop() ? 160 : 120);
@@ -246,6 +246,12 @@ export function Results(props: {
   );
   useExtendViewer(() => made().map((m) => m.id));
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
+  const [jobFor, setJobFor] = createSignal<number>();
+  const cancel = useCancel();
+  const stop = { label: "Stop", icon: <Icon of={Square} class="fill-current" />, danger: true };
+  /** The card's jobs still waiting or running, which Stop ends as Activity's does. */
+  const live = () =>
+    jobs().filter((j) => j?.status === "queued" || j?.status === "running") as StoreJob[];
   const [pointed, setPointed] = createSignal<number>();
   const target = () =>
     made().find((m) => m.id === pointed())?.id ??
@@ -273,7 +279,16 @@ export function Results(props: {
                   without(actions.context(menuFor()!), (i) => i.label === "Chat About This"),
                 ),
               ]
-            : []
+            : jobFor()
+              ? [
+                  { ...stop, onSelect: () => cancel.mutate(jobFor()!) },
+                  {
+                    label: "Show in Activity",
+                    icon: <Icon of={ListOrdered} />,
+                    onSelect: () => openActivity(jobFor()!),
+                  },
+                ]
+              : []
         }
       >
         <div
@@ -305,8 +320,11 @@ export function Results(props: {
           }}
           onContextMenu={(e) => {
             const m = at(e);
-            if (!m) return e.preventDefault();
+            const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
+            const waiting = live().find((j) => j.id === Number(job))?.id;
+            if (!m && !waiting) return e.preventDefault();
             setMenuFor(m);
+            setJobFor(waiting);
           }}
         >
           <For each={made()} keyed={(m) => m.id}>
@@ -348,6 +366,15 @@ export function Results(props: {
           </For>
         </div>
       </ContextMenu>
+      <Show when={!props.small && live().length}>
+        <div role="toolbar" aria-label="Run Actions" class="-ml-2 flex">
+          <Act
+            label={live().length > 1 ? "Stop All" : "Stop"}
+            icon={stop.icon}
+            onClick={() => live().forEach((j) => cancel.mutate(j.id))}
+          />
+        </div>
+      </Show>
       {/* Without an action row (still running, or nothing made), what follows it stands alone. */}
       <Show when={!props.small && props.actions !== false && target()} fallback={props.end}>
         {(id) => (
@@ -454,7 +481,7 @@ function Made(props: {
               </span>
             </Show>
             <Show when={!props.small}>
-              <TileThumbs item={m()} onStar={props.star} onHide={props.hide} />
+              <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
             </Show>
           </a>
         )}

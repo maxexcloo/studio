@@ -70,3 +70,27 @@ test("A disliked result still shows in its chat, opens in the viewer and can be 
     .poll(async () => (await (await request.get(`/api/media/${media}`)).json()).verdict)
     .toBe("neutral");
 });
+
+test("A run still going stops from its card in Chat, and a picture shows no rating until it has one @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Stops");
+  await openChat(page, { id, title });
+  const prompt = `fixture:slow ${unique("A heron at dusk")}`;
+  await say(page, `fixture:tool generate ${JSON.stringify({ prompt, models: ["fixture-image"] })}`);
+  await log(page)
+    .getByRole("toolbar", { name: "Run Actions" })
+    .getByRole("button", { name: "Stop", exact: true })
+    .click();
+  await expect(log(page).getByText("Stopped", { exact: true })).toBeVisible();
+  await expect(log(page).getByRole("toolbar", { name: "Run Actions" })).toHaveCount(0);
+
+  await say(
+    page,
+    `fixture:tool generate ${JSON.stringify({ prompt: unique("A heron at noon"), models: ["fixture-image"] })}`,
+  );
+  const tile = log(page).locator("a[data-id]:not([inert] *)");
+  await expect(tile).toHaveCount(1);
+  await expect(tile.getByRole("button", { name: "Like", exact: true })).toBeHidden();
+});
