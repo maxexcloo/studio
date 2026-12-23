@@ -315,15 +315,21 @@ body {
       transition-duration: var(--duration-base);
     }
   }
-  /* What Show More reveals grows open the same way as it mounts. */
+  /* What Show More or a switch reveals grows open the same way as it mounts or is shown. */
   :root:not([data-motion="off"]) .expand {
     interpolate-size: allow-keywords;
     overflow: clip;
     overflow-clip-margin: 0.25rem;
     transition:
       block-size var(--duration-base) var(--ease-out),
-      opacity var(--duration-base) var(--ease-out);
+      opacity var(--duration-base) var(--ease-out),
+      display var(--duration-base) allow-discrete;
     @starting-style {
+      block-size: 0;
+      opacity: 0;
+    }
+    /* A `Reveal` stays mounted, so it shrinks shut too. */
+    &[hidden] {
       block-size: 0;
       opacity: 0;
     }

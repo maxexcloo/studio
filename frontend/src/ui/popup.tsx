@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, merge, Show, untrack } from "solid-js";
 
 import { desktop } from "../lib/viewport";
+import { fluidBox } from "../theme/motion";
 import { closeFocus, focus, topOnly, useOverlay } from "./overlay";
 import { Sheet } from "./sheet";
 
@@ -97,16 +98,14 @@ export function Popup(props: PopupProps) {
             onInteractOutside={topOnly(() => content)}
             onCloseAutoFocus={closeFocus}
             onEscapeKeyDown={() => focus(trigger)}
-            class={[
-              "popover z-(--layer-popover) max-w-[calc(100vw-1rem)] data-closed:pointer-events-none motion-safe:data-expanded:animate-[popover-enter_var(--duration-fast)_var(--ease-out)] motion-safe:data-closed:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]",
-              props.class ?? "w-80",
-            ]}
+            class="popover z-(--layer-popover) data-closed:pointer-events-none motion-safe:data-expanded:animate-[popover-enter_var(--duration-fast)_var(--ease-out)] motion-safe:data-closed:animate-[fade-out_var(--duration-fast)_var(--ease-out)_forwards]"
           >
-            {/* This frame clips rather than the popover, which holds the popups opened from inside it. */}
+            {/* This frame sizes and clips rather than the popover, which holds the popups opened from inside it. */}
             <div
-              ref={hold}
+              ref={[hold, fluidBox]}
               class={[
-                "flex flex-col overflow-clip rounded-[inherit]",
+                "flex max-w-[calc(100vw-1rem)] flex-col overflow-clip rounded-[inherit]",
+                props.class ?? "w-80",
                 { "min-h-(--held)": props.tall },
                 props.fill
                   ? "h-[min(70vh,42rem,var(--kb-popper-content-available-height,100vh))]"

@@ -3,6 +3,7 @@ import { Ellipsis, RefreshCw } from "lucide";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../api/media";
+import { fluid } from "../theme/motion";
 import { Button } from "./button";
 import { Chip } from "./chips";
 import { Empty } from "./empty";
@@ -54,6 +55,7 @@ export const Group = (props: {
     </Show>
     <Show when={!props.empty} fallback={<Empty compact>{props.empty}</Empty>}>
       <div
+        ref={fluid}
         class={
           props.plain ? undefined : "divide-y divide-separator rounded-lg bg-(--card-surface) px-4"
         }
