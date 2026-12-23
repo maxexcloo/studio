@@ -180,7 +180,11 @@ export function useReddit() {
   };
   /** Imports an image or video and carries it into the composer. */
   const use = (p: RedditPost, index: number, how: Use) =>
-    take(p, index).then((item) => used(item, how), failed);
+    take(p, index).then(
+      // A post that shares its picture's prompt recreates from it.
+      (item) => used({ ...item, prompt: item.prompt || (p.metadata?.prompt ?? "") }, how),
+      failed,
+    );
   const usePrompt = (m: MediaAIMetadata) => {
     promptDraft("image", m.prompt ?? "", m.negative ?? "", m.seed ?? "");
     setBrowsing(undefined);

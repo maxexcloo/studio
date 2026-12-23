@@ -131,6 +131,43 @@ test("A picture's own prompt goes to the composer @shared", async ({ page }) => 
   );
 });
 
+test("Recreate writes a prompt from a picture that came without one, and offers a reference where it can't @shared", async ({
+  page,
+}) => {
+  // The stand-in has no model that reads pictures, so the writing answers from here.
+  let written = true;
+  await page.route("**/api/plugins/chat/recreate/*", async (route) => {
+    const url = new URL(route.request().url());
+    await new Promise((done) => setTimeout(done, 500));
+    return written
+      ? route.fulfill({
+          json: {
+            mediaId: Number(url.pathname.split("/").at(-1)),
+            model: url.searchParams.get("model"),
+            prompt: "a slow egret wading at dusk",
+            size: "1024x1024",
+          },
+        })
+      : route.fulfill({ status: 400, json: { error: "No chat model can read this image" } });
+  });
+  await openOwn(page);
+  await post(page, "A slow egret").click({ button: "right" });
+  await pick(page, "Recreate");
+  await expect(page.getByText("Writing a prompt…")).toBeVisible();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "a slow egret wading at dusk",
+  );
+  written = false;
+  await page.goBack();
+  await post(page, "A heron at dawn").click({ button: "right" });
+  await pick(page, "Recreate");
+  await expect(page.getByText("No chat model can read this image")).toBeVisible();
+  await page.getByRole("button", { name: "Reference", exact: true }).click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(browser(page)).toHaveCount(0);
+});
+
 test("Reddit keeps its place while Studio's pages are open @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   const popular = (await places(page)).getByRole("menuitemradio", { name: "Popular", exact: true });

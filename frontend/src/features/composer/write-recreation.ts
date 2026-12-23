@@ -5,8 +5,10 @@ import { useNavigate } from "@solidjs/router";
 import { QueryObserver } from "@tanstack/solid-query";
 
 import type { ChatRecreation, StoreMedia } from "../../api/types.gen";
+import { firstReady } from "../../data/models";
 import { chatQueries, type Recreation } from "../../data/plugins/chat/queries";
 import { queryClient } from "../../queries/client";
+import { useMediaModels } from "../../queries/models";
 import { useWorkDefaults } from "../../queries/settings";
 import { toast } from "../../ui/toast";
 import { composer, stageRecreation } from "./draft";
@@ -34,16 +36,20 @@ async function recreation(id: number, model: string) {
 }
 
 /**
- * Writes an image's recreation for the composer's image model, else Studio's default, and opens the
- * composer on it, with the image as a reference when `image`. Stop stops waiting for it.
+ * Writes an image's recreation for the model the composer's image draft would run, and opens the
+ * composer on it, with the image as a reference when `image`. Stop stops waiting for it, and a
+ * failure offers `instead` beside why.
  */
 export function useRecreateWithAI() {
   const navigate = useNavigate();
   const work = useWorkDefaults();
-  const model = () => composer.image.model || work.data?.imageModel;
+  const models = useMediaModels();
+  // The model the composer would run: the draft's, else Studio's default, else the first ready.
+  const model = () =>
+    composer.image.model || work.data?.imageModel || firstReady(models.list("image"))?.id;
   return {
     available: () => !!model(),
-    run: (m: StoreMedia, image: boolean) => {
+    run: (m: StoreMedia, image: boolean, instead?: { label: string; onClick: () => void }) => {
       let cancelled = false;
       const toastId = toast.loading("Writing a prompt…", {
         action: {
@@ -61,7 +67,7 @@ export function useRecreateWithAI() {
           toast.dismiss(toastId);
           navigate("/create");
         },
-        (e: Error) => !cancelled && toast.error(e.message, { id: toastId }),
+        (e: Error) => !cancelled && toast.error(e.message, { id: toastId, action: instead }),
       );
     },
   };
