@@ -38,9 +38,9 @@ export const stateOf = (state: string) => {
   return { label, dot: DOTS[color] ?? "bg-muted", blocked: BLOCKED[label] };
 };
 
-/** Aspects in portrait and landscape pairs. */
+/** Aspects in portrait and landscape pairs: an image's from square outwards, a video's from widescreen in. */
 export const ASPECTS = {
-  image: ["1:1", "4:5", "2:3", "3:2", "3:4", "4:3", "9:16", "16:9"],
+  image: ["1:1", "4:5", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9"],
   video: ["16:9", "9:16", "3:2", "2:3", "4:3", "3:4", "1:1"],
 } as const;
 /** Width over height of an aspect such as "3:2", 1 for one that doesn't parse. */

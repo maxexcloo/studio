@@ -44,7 +44,8 @@ const [last, saveLast] = persisted("compare-setup", {
  */
 export function CompareChip() {
   const { list, current } = useCurrent();
-  const loras = useLoras(() => current()?.id);
+  const all = useLoras(),
+    loras = useLoras(() => current()?.id);
   const c = () => draft().compare;
   // Compare runs images only. Sizes are remembered by name, since their pixels follow the aspect.
   const sizes = () =>
@@ -109,16 +110,19 @@ export function CompareChip() {
     updateDraft({ compare: first[axis]() });
   };
   const axisName = () => Object.keys(AXES).find((k) => AXES[k] === (c()?.axis ?? "")) ?? "Off";
+  // Only what the model can vary, and the axis already chosen.
+  const axes = () =>
+    Object.keys(AXES).filter(
+      (k) =>
+        k === axisName() ||
+        (AXES[k] === "lora"
+          ? !!current()?.caps.loras
+          : AXES[k] !== "size" || (!current()?.cloud && sizes().length > 1)),
+    );
   const vary = () => (
     <div class="flex shrink-0 items-center justify-between gap-3">
       <span class="text-sm">Vary</span>
-      <Select
-        label="Vary"
-        value={axisName()}
-        options={Object.keys(AXES)}
-        onChange={start}
-        class="w-40"
-      />
+      <Select label="Vary" value={axisName()} options={axes()} onChange={start} class="w-40" />
     </div>
   );
   const note = () => (
@@ -127,7 +131,7 @@ export function CompareChip() {
         {c()!.axis === "lora" && !c()!.loras?.length
           ? "Choose a LoRA to compare."
           : variantCount(c()!) < 2
-            ? "Pick at least two to compare."
+            ? "Add at least two values to compare."
             : `${variantCount(c()!)} runs open side by side in Compare.`}
       </p>
     </Show>
@@ -187,7 +191,6 @@ export function CompareChip() {
                 </Show>
                 <Show when={c()?.axis === "prompt"}>
                   <PromptsField values={c()!.values} onChange={(values) => set({ values })} />
-                  <p class="text-xs text-muted">One prompt per line.</p>
                 </Show>
                 <Show when={c()?.axis === "size"}>
                   <div class="-mx-3">
@@ -210,8 +213,9 @@ export function CompareChip() {
             <LoraAxis
               c={c()!}
               set={set}
-              loras={loras.data ?? []}
-              loading={loras.isPending}
+              all={all.data ?? []}
+              usable={(name) => !loras.data || loras.data.some((l) => l.name === name)}
+              loading={all.isPending}
               adding={adding()}
               head={
                 <>

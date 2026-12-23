@@ -1,26 +1,19 @@
 import type { JSX } from "@solidjs/web";
 import { Plus } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
-import { collate } from "../../lib/sort";
 import type { Lora as LibraryLora } from "../../queries/library";
 import { useLoraTitle } from "../../queries/library";
-import { useFamilyName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
-import { Empty, LoadingState } from "../../ui/empty";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
-import { familyOrder } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
-import { SearchField, TextField } from "../../ui/text-field";
-import { loraLine } from "../library/parts";
+import { TextField } from "../../ui/text-field";
 import { strengthSweep } from "./compare";
-import { draft, type Compare } from "./draft";
-import { LoraChoice } from "./lora-choice";
-import { liked } from "./loras";
+import type { Compare } from "./draft";
+import { LoraChoices } from "./lora-choices";
 import { PickerColumns, SCROLLS } from "./picker";
-import { editing, useCurrent } from "./submit";
 
 const byStrength = (values: string[]) => [...new Set(values)].sort((a, b) => Number(a) - Number(b));
 
@@ -31,49 +24,17 @@ const byStrength = (values: string[]) => [...new Set(values)].sort((a, b) => Num
 export function LoraAxis(props: {
   c: Compare;
   set: (patch: Partial<Compare>) => void;
-  loras: LibraryLora[];
+  /** Every LoRA, and whether the model takes each. */
+  all: LibraryLora[];
+  usable: (name: string) => boolean;
   loading: boolean;
   /** A phone's sheet shows the choices rather than the strengths. */
   adding: boolean;
   head: JSX.Element;
 }) {
-  const { current } = useCurrent();
   const titleOf = useLoraTitle();
-  const familyOf = useFamilyName();
-  const [q, setQ] = createSignal("");
   const chosen = () => props.c.loras ?? [];
   const has = (name: string) => chosen().some((l) => l.name === name);
-  // Speed LoRAs come with their model, hidden ones stay out of pickers and edit ones suit edits only.
-  const offered = createMemo(() =>
-    props.loras.filter(
-      (l) =>
-        !l.hidden &&
-        l.role !== "speed" &&
-        (l.role !== "edit" || has(l.name) || editing(draft(), current())),
-    ),
-  );
-  // Families A–Z under their headings, liked LoRAs first within each.
-  const list = createMemo(() => {
-    const needle = q().trim().toLowerCase();
-    const family = (l: LibraryLora) => (l.family ? familyOf(l.family) : "Other");
-    const sorted = offered()
-      .filter((l) =>
-        [titleOf(l.name), l.name, l.description, ...l.triggers]
-          .join(" ")
-          .toLowerCase()
-          .includes(needle),
-      )
-      .sort(
-        (a, b) =>
-          familyOrder(family(a), family(b)) ||
-          liked(b) - liked(a) ||
-          collate(titleOf(a.name), titleOf(b.name)),
-      );
-    return sorted.map((l, i) => ({
-      lora: l,
-      section: family(l) !== (sorted[i - 1] && family(sorted[i - 1]!)) ? family(l) : undefined,
-    }));
-  });
   const pick = (l: LibraryLora) =>
     props.set({
       loras: has(l.name)
@@ -85,43 +46,14 @@ export function LoraAxis(props: {
       even
       adding={props.adding}
       choices={
-        <>
-          {props.head}
-          <SearchField label="Search LoRAs" value={q()} onChange={setQ} />
-          <div class={SCROLLS}>
-            <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
-              <For
-                each={list()}
-                keyed={(x) => x.lora.name}
-                fallback={
-                  <li>
-                    <Show
-                      when={!props.loading}
-                      fallback={<LoadingState label="Loading LoRAs" compact />}
-                    >
-                      <Empty compact>{q().trim() ? "No Matches" : "No LoRAs"}</Empty>
-                    </Show>
-                  </li>
-                }
-              >
-                {(x) => (
-                  <>
-                    <Show when={x().section}>
-                      <li class="px-3 pt-2 pb-1 text-xs text-muted">{x().section}</li>
-                    </Show>
-                    <LoraChoice
-                      lora={x().lora}
-                      title={titleOf(x().lora.name)}
-                      detail={loraLine(x().lora)}
-                      on={has(x().lora.name)}
-                      onClick={() => pick(x().lora)}
-                    />
-                  </>
-                )}
-              </For>
-            </ul>
-          </div>
-        </>
+        <LoraChoices
+          all={props.all}
+          loading={props.loading}
+          usable={props.usable}
+          chosen={has}
+          onPick={pick}
+          head={props.head}
+        />
       }
       chosen={
         <div class={["space-y-3", SCROLLS]}>
@@ -145,7 +77,7 @@ export function LoraAxis(props: {
                     })
                   }
                 />
-                <Show when={props.loras.find((x) => x.name === l().name)?.range}>
+                <Show when={props.all.find((x) => x.name === l().name)?.range}>
                   {(r) => (
                     <p class="text-xs text-muted">
                       Suggested {r()[0]} to {r()[1]}

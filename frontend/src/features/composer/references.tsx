@@ -13,7 +13,6 @@ import {
 import { thumbUrl } from "../../api/media";
 import type { HttpapiUploadResult, StoreMedia } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
-import { undoable } from "../../lib/undo";
 import { useUploadReferences } from "../../queries/composer";
 import { LoadingState } from "../../ui/empty";
 import { ErrorMessage } from "../../ui/error-message";
@@ -47,13 +46,11 @@ import { ReferencePreview } from "./reference-preview";
 import { forgetReference, placed, Slots, withoutAt } from "./reference-slots";
 import { useCurrent } from "./submit";
 
-/** Empties every slot, with Undo. */
+/** Empties every slot and returns what puts them back. */
 function clearReferences() {
   const { references, pictures, clips, sounds, song, mask } = draft();
   updateDraft({ references: [], pictures: [], clips: [], sounds: [], song: [] });
-  undoable("References cleared", () =>
-    updateDraft({ references, pictures, clips, sounds, song, mask }),
-  );
+  return () => updateDraft({ references, pictures, clips, sounds, song, mask });
 }
 
 type Media = { pictures: string[]; clips: string[]; sounds: string[]; song: string[] };
@@ -352,7 +349,7 @@ function Picker(props: {
               count={props.count}
               most={kinds().reduce((sum, k) => sum + rolesOf(k.value).length, 0)}
               empty={!props.count}
-              onClear={() => (clearReferences(), setReplacing(null))}
+              onClear={() => (setReplacing(null), clearReferences())}
             />
             <div class={["space-y-4", SCROLLS]}>
               <Show when={takesBoth(current()?.caps ?? { kind: "video" })}>

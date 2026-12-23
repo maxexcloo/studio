@@ -19,7 +19,7 @@ export function Estimate(props: {
       // The run's own time, after what is ahead of it.
       s = e.seconds ? e.seconds * n + (e.wait ?? 0) : 0;
     return [
-      s && `≈ ${s < 90 ? `${s} s` : `${Math.round(s / 60)} min`}`,
+      s && `≈ ${s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`}`,
       e.credits && `${e.credits * n} Credits`,
     ]
       .filter(Boolean)

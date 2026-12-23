@@ -2,7 +2,6 @@ import { ExternalLink, GripVertical, X } from "lucide";
 import { For, Show, untrack } from "solid-js";
 
 import { reorder } from "../../lib/drag";
-import { undoable } from "../../lib/undo";
 import type { Lora as LibraryLora } from "../../queries/library";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";
@@ -46,7 +45,7 @@ export function LoraStack(props: {
         onClear={() => {
           const loras = draft().loras;
           updateDraft({ loras: [] });
-          undoable("LoRAs cleared", () => updateDraft({ loras }));
+          return () => updateDraft({ loras });
         }}
         action={
           <Button
@@ -68,9 +67,6 @@ export function LoraStack(props: {
       />
       <Show when={props.warning}>
         <p class="text-xs text-warning">{props.warning}</p>
-      </Show>
-      <Show when={enabled() >= MAX}>
-        <p class="text-xs text-muted">At most {MAX} LoRAs can be on at once.</p>
       </Show>
       <Show when={stack().length} fallback={<Empty compact>Nothing Chosen</Empty>}>
         <div class={SCROLLS}>

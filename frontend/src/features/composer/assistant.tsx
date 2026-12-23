@@ -1,4 +1,4 @@
-import { CircleMinus, WandSparkles } from "lucide";
+import { CircleMinus, PenLine, WandSparkles } from "lucide";
 import { flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
@@ -146,6 +146,7 @@ function Tools() {
             >
               <Templates mode={mode()} pick={(templateId) => askChange({ templateId }, close)} />
               <Choice
+                lead={<Icon of={PenLine} />}
                 description="Applies a change you describe."
                 onClick={() => {
                   close();
