@@ -63,7 +63,7 @@ test("Code a newer release removed reloads once, then offers the update @shared"
   page.on("request", (r) => r.isNavigationRequest() && loads.push(r.url()));
   await open(page, "/settings");
   await expect(page.getByText("A new version of Studio is ready.").first()).toBeVisible();
-  await expect(page.getByText(/module/i)).toHaveCount(0);
+  await expect(page.getByText(/module|properties of undefined/i)).toHaveCount(0);
   expect(loads.length).toBe(2);
 });
 

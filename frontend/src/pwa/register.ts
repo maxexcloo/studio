@@ -97,9 +97,12 @@ async function landUpdate() {
  * Whether `error` is a code chunk failing to load, as one a newer deploy removed does: Chromium,
  * WebKit and Firefox each word it their own way.
  */
+// A chunk a newer deploy removed rejects its import (or its preloaded CSS), which a boundary turns
+// into a reload through newBuild; preventing Vite's preloadError instead resolves it to nothing.
 export const chunkFailed = (error: unknown) =>
-  error instanceof TypeError &&
-  /dynamically imported module|module script failed/i.test(error.message);
+  (error instanceof TypeError &&
+    /dynamically imported module|module script failed/i.test(error.message)) ||
+  (error instanceof Error && error.message.startsWith("Unable to preload CSS"));
 
 async function clearAttention(registration: ServiceWorkerRegistration) {
   if (document.visibilityState !== "visible") return;

@@ -11,7 +11,7 @@ import { screens } from "./features/shell/preload";
 import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/back";
 import { ios, trackKeyboard } from "./lib/viewport";
-import { registerServiceWorker, reloadForChunk } from "./pwa/register";
+import { registerServiceWorker } from "./pwa/register";
 import { queryClient } from "./queries/client";
 
 const none = () => null;
@@ -78,7 +78,3 @@ render(
 // load defers, leaving their buttons dead; registering it once covers every portal.
 registerDelegatedContainer(document.body, root);
 void registerServiceWorker();
-// A route chunk a newer deploy removed fails to load; reloading picks up the new build.
-window.addEventListener("vite:preloadError", (event) => {
-  if (reloadForChunk()) event.preventDefault();
-});
