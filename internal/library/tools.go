@@ -114,7 +114,7 @@ func (l library) filesTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "cancel":
 		return plugin.Invoke(ctx, l.cancelDownload, a, http.MethodDelete, "/", map[string]string{"id": args.ID}, nil)
 	}
-	return nil, plugin.ToolError{Message: "Choose list, download or cancel"}
+	return nil, plugin.Choose([]string{"list", "download", "cancel"})
 }
 
 type recordArgs struct {
@@ -317,7 +317,7 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "info":
 		return plugin.Invoke(ctx, l.adapterInfo, a, http.MethodGet, "/?model="+url.QueryEscape(args.Model)+"&id="+url.QueryEscape(args.Name), nil, nil)
 	}
-	return nil, plugin.ToolError{Message: "Choose list or info"}
+	return nil, plugin.Choose([]string{"list", "info"})
 }
 
 // loraList is a model's LoRAs as the assistant chooses from them: each one's name and the start of

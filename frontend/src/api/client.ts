@@ -211,7 +211,7 @@ export function upload<R extends FetchRoute>(
             ),
           );
     xhr.onerror = () => reject(new StudioError(route, 0, unreachable));
-    xhr.onabort = () => reject(new StudioError(route, 0, "Upload cancelled."));
+    xhr.onabort = () => reject(new StudioError(route, 0, "Upload stopped."));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(body);
   });

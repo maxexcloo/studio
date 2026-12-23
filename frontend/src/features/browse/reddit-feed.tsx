@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { redditQueries } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
+import { byName } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
@@ -122,7 +123,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
   const targets = (move: boolean): MenuItem[] =>
     others()
       .filter((f) => !f.user)
-      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .toSorted(byName)
       .map((f) => ({
         label: f.name,
         disabled: merged(held(f), chosen()).length > MOST,

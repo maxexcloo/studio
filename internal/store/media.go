@@ -60,7 +60,7 @@ type Media struct {
 	Action  string   `json:"action,omitempty"`
 	Caption string   `json:"caption"`
 	Tags    []string `json:"tags"`
-	// Fallback says why a cloud run ran on a local model instead.
+	// Fallback says why the run used another model than asked, as a job's does.
 	Fallback string `json:"fallback,omitempty"`
 	// Timing is set only on a single item that a job made.
 	Timing *Timing `json:"timing,omitempty"`

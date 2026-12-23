@@ -11,7 +11,7 @@ import {
 } from "lucide";
 
 import { MAX_IMAGE_COUNT, type LibraryTemplate, type StoreMedia } from "../../api/types.gen";
-import { keyHint } from "../../lib/shortcuts";
+import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
@@ -115,7 +115,7 @@ export function useRecreateMenu(ctx: {
           description: ABOUT.runAgain,
           icon: icon(Shuffle),
           disabled: !m.prompt,
-          hint: ctx.keys ? keyHint("r") : undefined,
+          hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.again.keys) : undefined,
         },
         (model) => again(m, {}, model),
         true,
@@ -152,7 +152,7 @@ export function useRecreateMenu(ctx: {
         label: "Recreate in Composer",
         description: ABOUT.toComposer,
         icon: icon(Repeat2),
-        hint: ctx.keys ? keyHint("p") : undefined,
+        hint: ctx.keys ? keyHint(SHORTCUTS.Viewer.composer.keys) : undefined,
         // An uploaded clip has no text or settings to take there.
         disabled: m.kind === "audio" && !m.prompt,
         onSelect: () => ctx.recreateInComposer(m),
