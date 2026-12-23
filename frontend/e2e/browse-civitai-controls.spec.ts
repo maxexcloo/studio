@@ -1,4 +1,4 @@
-import { expect, isPhone, test } from "./fixtures";
+import { expect, isPhone, open, test } from "./fixtures";
 import { openFilters } from "./helpers";
 import {
   browser,
@@ -193,4 +193,20 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
   const sample = page.waitForRequest(/\/api\/plugins\/civitai\/media\?ids=/);
   await page.getByRole("menuitem", { name: "Reference", exact: true }).click();
   await sample;
+});
+
+test("Civitai's viewer and page each close with × at the top bar's end, back to where they opened @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await open(page, "/images");
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  await expect(viewer(page)).toBeAttached();
+  await page.locator("[data-chrome]").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(browser(page).getByRole("link", { name: "Image by painter" }).first()).toBeVisible();
+  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
 });
