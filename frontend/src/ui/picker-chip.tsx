@@ -81,7 +81,12 @@ export function PickerChip(props: ChipProps) {
           aria-label={props.icon || !props.text ? props.label : undefined}
           class={[
             "gap-1.5",
-            props.fill ? "min-w-0 flex-1" : props.shrink && named() ? "min-w-0 shrink" : "shrink-0",
+            // Filling its row it reads as a select: the name 12 px in, ▾ 8 px from the end.
+            props.fill
+              ? "min-w-0 flex-1 ps-3 pe-2"
+              : props.shrink && named()
+                ? "min-w-0 shrink"
+                : "shrink-0",
           ]}
         >
           {props.icon}
