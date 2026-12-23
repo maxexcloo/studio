@@ -155,7 +155,10 @@ export default function Reddit() {
   });
   // The address names the place, its sort or search and the post open, so a reload or a link opens them again.
   createEffect(
-    () => address((viewing() && (seen() ?? viewing()!.id)) || reading()?.post.id || linked()?.id),
+    () =>
+      address(
+        ((viewing() || linked()) && seen()) || viewing()?.id || reading()?.post.id || linked()?.id,
+      ),
     (at) => void setPlace("reddit", at),
   );
   const failed = () => {
@@ -351,11 +354,17 @@ export default function Reddit() {
       </Show>
       <Show when={linked() && post.data?.post?.media?.length ? post.data.post : undefined} keyed>
         {(p) => (
+          // The listing follows it, so the viewer steps on from an address as from a tile.
           <PostsViewer
-            posts={[p]}
+            posts={[p, ...posts().filter((x) => x.id !== p.id)]}
             reddit={reddit}
             start={p.id}
-            onClose={() => setLinked(undefined)}
+            onMore={more}
+            onShow={setSeen}
+            onClose={() => {
+              setLinked(undefined);
+              setSeen(undefined);
+            }}
           />
         )}
       </Show>
