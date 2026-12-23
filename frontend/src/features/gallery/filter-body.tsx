@@ -71,12 +71,17 @@ export function FilterBody(props: { kind: Kind }) {
           },
         ]
       : []),
-    {
-      title: "Rating",
-      value: c().rating,
-      options: RATING_OPTIONS,
-      onChange: (v: string) => set({ rating: v as Choices["rating"] }),
-    },
+    // Liked is a rating already.
+    ...(c().view === "liked"
+      ? []
+      : [
+          {
+            title: "Rating",
+            value: c().rating,
+            options: RATING_OPTIONS,
+            onChange: (v: string) => set({ rating: v as Choices["rating"] }),
+          },
+        ]),
     {
       title: "Viewed",
       value: c().viewed,

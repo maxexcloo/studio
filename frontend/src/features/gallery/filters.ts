@@ -90,7 +90,7 @@ export const listFilter = (kind: Kind) => filterOf(kind, choices(kind), transien
 export const activeCount = (c: Choices) =>
   FACETS.reduce((n, k) => n + c[k].length, 0) +
   (c.date ? 1 : 0) +
-  (c.rating ? 1 : 0) +
+  (c.rating && c.view !== "liked" ? 1 : 0) +
   (c.viewed ? 1 : 0) +
   (c.comparison ? 1 : 0) +
   (c.originals ? 1 : 0) +

@@ -303,11 +303,11 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                   >
                     {item().icon}
                     <span class="min-w-0 flex-1 truncate">{item().label}</span>
-                    <Show when={item().hint}>
-                      <span class="truncate text-xs text-muted">{item().hint}</span>
-                    </Show>
                     <Show when={item().checked}>
                       <Icon of={Check} class="shrink-0" />
+                    </Show>
+                    <Show when={item().hint}>
+                      <span class="truncate text-xs text-muted">{item().hint}</span>
                     </Show>
                     <Icon of={ChevronRight} class="ml-auto shrink-0 text-muted" />
                   </DropdownMenu.SubTrigger>
