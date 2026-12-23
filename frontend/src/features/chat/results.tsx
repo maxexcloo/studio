@@ -337,7 +337,8 @@ export function Results(props: {
           </For>
         </div>
       </ContextMenu>
-      <Show when={!props.small && props.actions !== false && target()}>
+      {/* Without an action row (still running, or nothing made), what follows it stands alone. */}
+      <Show when={!props.small && props.actions !== false && target()} fallback={props.end}>
         {(id) => (
           <div class="md:[@media(hover:hover)]:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 md:has-aria-expanded:opacity-100">
             <CardActions

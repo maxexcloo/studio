@@ -476,7 +476,7 @@ function Generation(props: {
       </Show>
       <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle()}</Show>
       <Show when={raw() && details()}>
-        <pre class="overflow-x-auto text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+        <pre class="expand overflow-x-auto text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
           {pretty(raw()!)}
         </pre>
       </Show>
