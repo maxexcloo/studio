@@ -101,7 +101,7 @@ export function useEditMenu(ctx: {
     { ...reference(m), divider: true },
     {
       label: "Save Frame as Image",
-      description: "Saves this frame as an image.",
+      description: ctx.options.frameAt ? undefined : "Saves the last frame.",
       icon: icon(ImageDown),
       // Outside the viewer no frame is showing, so the clip's last one is saved.
       onSelect: () =>
@@ -145,7 +145,6 @@ export function useEditMenu(ctx: {
       {
         divider: true,
         label: "Edit in Composer",
-        description: "Edits it in the composer.",
         icon: icon(Pencil),
         disabled: !editors.length,
         hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,

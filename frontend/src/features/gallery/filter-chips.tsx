@@ -21,6 +21,7 @@ import {
   SIMILAR,
   transient,
   unnarrow,
+  viewIsOrigin,
   type Facet,
   type Kind,
 } from "./state";
@@ -77,7 +78,9 @@ export function FilterChips(props: { kind: Kind; inline?: boolean }) {
   const c = () => choices(props.kind);
   const t = () => transient(props.kind);
   const facetChips = () =>
-    (Object.keys(TITLES) as Facet[]).flatMap((f) => c()[f].map((v) => ({ f, v })));
+    (Object.keys(TITLES) as Facet[])
+      .filter((f) => f !== "origin" || !viewIsOrigin(c()))
+      .flatMap((f) => c()[f].map((v) => ({ f, v })));
   // The counts name only a chosen value, so a gallery with none chosen doesn't read them: they
   // list every tag, and every item made rereads them.
   const facets = useShownFacets(

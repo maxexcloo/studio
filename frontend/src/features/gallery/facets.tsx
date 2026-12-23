@@ -14,7 +14,7 @@ import { familyOrder } from "../../ui/menu-items";
 import { SearchField } from "../../ui/text-field";
 import { listFilter } from "./filters";
 import { originName } from "./origins";
-import { choices, choose, type Facet, type Kind } from "./state";
+import { choices, choose, viewIsOrigin, type Facet, type Kind } from "./state";
 
 /** The facets' titles, in the filters' A–Z order. */
 export const TITLES: Record<Facet, string> = {
@@ -198,7 +198,9 @@ export function useShownFacets(kind: () => Kind, wanted?: () => boolean) {
     shown: () => {
       if (facets.isError) throw facets.error;
       return (Object.keys(TITLES) as Facet[]).filter(
-        (f) => values(f).length > 1 || choices(kind())[f].length,
+        (f) =>
+          !(f === "origin" && viewIsOrigin(choices(kind()))) &&
+          (values(f).length > 1 || choices(kind())[f].length),
       );
     },
     values,

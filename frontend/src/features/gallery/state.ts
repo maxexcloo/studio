@@ -118,12 +118,15 @@ const unfiltered = (kind: Kind) => {
 /** Puts every filter back as the page starts and, unless one is given to keep, clears the search. */
 export const clearFilters = (kind: Kind, q = "") =>
   choose(kind, { q, ...unfiltered(kind), saved: undefined, edited: undefined });
+/** Whether the view is an origin already (Uploads, Dream), so Origin neither shows nor counts there. */
+export const viewIsOrigin = (c: Choices) => c.view === "uploads" || c.view === "dream";
 /** How many filters differ from how the page starts, each value of one that holds several counting: the Filters button's badge. */
 export const filtersChanged = (kind: Kind) => {
   const start = unfiltered(kind);
   const c = choices(kind);
   // View › Liked is a rating already, so Rating neither shows nor counts there.
-  const off = (k: (typeof FILTERS)[number]) => k === "rating" && c.view === "liked";
+  const off = (k: (typeof FILTERS)[number]) =>
+    (k === "rating" && c.view === "liked") || (k === "origin" && viewIsOrigin(c));
   return FILTERS.reduce((n, k) => {
     const value = c[k];
     if (off(k) || String(value) === String(start[k])) return n;
@@ -141,8 +144,8 @@ export type Transient = {
   set?: { id: number; title: string; from?: string };
   /** The items that look most like this one, closest first. */
   similar?: { id: number; title: string };
-  /** A date jump: the list starts at that local day (by `until`) and pages newer items in above. */
-  jump?: { day: string; until: number; label: string };
+  /** A date jump: the list starts at that local day (before `until` newest first, from `from` oldest first) and pages the rest in above. */
+  jump?: { day: string; from: number; until: number; label: string };
 };
 const transients = perKind(() => createSignal<Transient>({}));
 /** The choices each gallery had before a narrowing from elsewhere cleared them. */

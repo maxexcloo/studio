@@ -28,14 +28,14 @@ const period = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** Serves the gallery's list and timeline from `items`, a page of 45 at a time. */
 async function serve(page: Page) {
-  await page.route("**/api/gallery/timeline?*", (route) =>
-    route.fulfill({
-      json: Array.from({ length: DAYS }, (_, d) => ({
-        period: period(items[d * 15]!.createdAt),
-        items: 15,
-      })),
-    }),
-  );
+  await page.route("**/api/gallery/timeline?*", (route) => {
+    const days = Array.from({ length: DAYS }, (_, d) => ({
+      period: period(items[d * 15]!.createdAt),
+      items: 15,
+    }));
+    const oldest = new URL(route.request().url()).searchParams.get("sort") === "oldest";
+    return route.fulfill({ json: oldest ? days.reverse() : days });
+  });
   await page.route(/\/api\/media\?/, (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.has("ids")) return route.continue();
@@ -43,7 +43,7 @@ async function serve(page: Page) {
     const oldest = p.get("sort") === "oldest";
     const list = (oldest ? [...items].reverse() : items).filter(
       (m) =>
-        (!p.has("until") || m.createdAt <= Number(p.get("until"))) &&
+        (!p.has("until") || m.createdAt < Number(p.get("until"))) &&
         (!p.has("from") || m.createdAt >= Number(p.get("from"))),
     );
     const start = Number(p.get("cursor") ?? 0);
@@ -112,6 +112,37 @@ test("Clicking the date scrubber's track lands on the day there @shared", async 
       timeZone: "Australia/Sydney",
     }),
   );
+  const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
+  const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
+  await expect
+    .poll(async () => (await heading.boundingBox())?.y ?? -1)
+    .toBeGreaterThan(top.y + top.height);
+  expect((await heading.boundingBox())!.y).toBeLessThan(top.y + 120);
+});
+
+test("Clicking the date scrubber's track lands on the day there with the oldest first @shared", async ({
+  page,
+}) => {
+  await serve(page);
+  await open(page, "/images");
+  await page.getByRole("button", { name: "Sort", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
+  const gallery = page.getByRole("region", { name: "Images", exact: true });
+  const sydney = (t: number) =>
+    new Date(t).toLocaleDateString("en-AU", {
+      day: "numeric",
+      month: "short",
+      timeZone: "Australia/Sydney",
+    });
+  await expect(gallery.getByRole("heading").first()).toContainText(sydney(items.at(-1)!.createdAt));
+  const scrubber = page.getByRole("slider", { name: "Date", exact: true });
+  const track = (await scrubber.boundingBox())!;
+  await page.mouse.click(track.x + track.width / 2, track.y + track.height * 0.6125);
+
+  // The track keeps the newest day at its top, so the same day is under the pointer; it lands at
+  // the top of the list, with the older days paging in above it.
+  const day = (await scrubber.getAttribute("aria-valuetext"))!;
+  expect(day).toBe(sydney(items[24 * 15]!.createdAt));
   const heading = gallery.getByRole("heading", { name: new RegExp(`\\b${day}\\b`) });
   const top = (await page.getByRole("button", { name: /^Remove From / }).boundingBox())!;
   await expect
