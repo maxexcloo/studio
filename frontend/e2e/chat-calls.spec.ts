@@ -94,3 +94,34 @@ test("A run still going stops from its card in Chat, and a picture shows no rati
   await expect(tile).toHaveCount(1);
   await expect(tile.getByRole("button", { name: "Like", exact: true })).toBeHidden();
 });
+
+test("A card keeps its height while its jobs are read, so the thread below it stays put @shared", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await createChat(request, "Steady");
+  await openChat(page, { id, title });
+  await say(
+    page,
+    `fixture:tool generate ${JSON.stringify({ prompt: unique("A still pond"), models: ["fixture-image"] })}`,
+  );
+  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  await expect(tiles).toHaveCount(1);
+  const card = log(page).locator("div.rounded-lg.border").last();
+  const made = (await card.boundingBox())!.height;
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/api\/jobs\?.*\bid=/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const reading = page.waitForRequest(/\/api\/jobs\?.*\bid=/);
+  await page.reload();
+  await reading;
+  await expect.poll(async () => (await card.boundingBox())?.height).toBe(made);
+  await expect(tiles).toHaveCount(0);
+  release();
+  await expect(tiles).toHaveCount(1);
+  expect((await card.boundingBox())!.height).toBe(made);
+});
