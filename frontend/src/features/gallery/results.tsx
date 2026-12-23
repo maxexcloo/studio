@@ -144,7 +144,8 @@ export function Results(props: {
     <Show
       when={c().view !== "review"}
       fallback={
-        <div class="flex min-h-96 flex-1 flex-col overflow-clip">
+        // The deck brings its own gutter, as in Dream, so it takes back the page's.
+        <div class="-mx-(--page-inset) flex min-h-96 flex-1 flex-col overflow-clip">
           <Loading fallback={<LoadingState label="Loading Review" />}>
             <Review
               items={items()}

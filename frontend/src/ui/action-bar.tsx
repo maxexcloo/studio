@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { omit, Show } from "solid-js";
+import { omit } from "solid-js";
 
 import { Button, type ButtonProps } from "./button";
 
@@ -39,27 +39,5 @@ export function ActionButton(props: ButtonProps & { label: string; on?: boolean 
         props.class,
       ]}
     />
-  );
-}
-
-/**
- * An action shown by name (with a caret when it opens a menu) in a container of at least 56rem, and as
- * its icon alone below that.
- */
-export function NamedAction(
-  props: ButtonProps & { label: string; icon: JSX.Element; menu?: boolean; on?: boolean },
-) {
-  const rest = omit(props, "icon", "menu", "class", "children");
-  return (
-    <ActionButton {...rest} class={["@4xl:w-auto! @4xl:gap-1 @4xl:px-3", props.class]}>
-      <span class="contents @4xl:hidden">{props.icon}</span>
-      <span class="hidden @4xl:inline">{props.label}</span>
-      <Show when={props.menu}>
-        <span
-          aria-hidden="true"
-          class="hidden size-0 border-x-[3px] border-t-[4px] border-x-transparent border-t-current opacity-60 @4xl:block"
-        />
-      </Show>
-    </ActionButton>
   );
 }

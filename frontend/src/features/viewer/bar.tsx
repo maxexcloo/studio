@@ -3,7 +3,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS } from "../../lib/shortcuts";
-import { ActionButton, NamedAction } from "../../ui/action-bar";
+import { ActionButton } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { PREPARE_AFTER } from "../gallery/action-menus";
@@ -21,10 +21,9 @@ const KEYS: Record<string, string> = {
 const BAR = ["accept", "dislike", "like"];
 
 /**
- * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale), named where the bar has
- * room, then Like and Dislike (or Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯, on every
- * device. Each create menu's trigger carries
- * `data-menu`, so keys can open it.
+ * The viewer's one bar: the create menus (Animate, Edit, Recreate, Upscale) as icons, then Like and
+ * Dislike (or Accept, where the item has it) and the rest, by name and in their shared groups, in ⋯,
+ * on every device. Each create menu's trigger carries `data-menu`, so keys can open it.
  */
 export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: () => void }) {
   // The menus' suggestions are asked for once the item has shown for a moment, and again as a
@@ -56,7 +55,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
       .filter((a) => a.group === "create")
       .map((a) => a.id),
   );
-  const named = () => (
+  const creating = () => (
     <For each={creates()}>
       {(id) => {
         const a = () => byId().get(id)!;
@@ -69,14 +68,9 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
               placement="top-start"
               items={a().items!}
               trigger={(p) => (
-                <NamedAction
-                  {...p}
-                  data-menu={id}
-                  label={a().label}
-                  keys={KEYS[id]}
-                  icon={a().icon}
-                  menu
-                />
+                <ActionButton {...p} data-menu={id} label={a().label} keys={KEYS[id]}>
+                  {a().icon}
+                </ActionButton>
               )}
             />
           </span>
@@ -140,7 +134,7 @@ export function ViewerBar(props: { item: StoreMedia; actions: Actions; onStar: (
   return (
     <div role="toolbar" class="flex flex-wrap items-center justify-center gap-2">
       <Show when={creates().length}>
-        <div class="flex flex-wrap items-center justify-center gap-0.5">{named()}</div>
+        <div class="flex flex-wrap items-center justify-center gap-0.5">{creating()}</div>
       </Show>
       <div class="flex flex-wrap items-center justify-center gap-0.5">
         <For each={main()}>{(id) => action(id)}</For>

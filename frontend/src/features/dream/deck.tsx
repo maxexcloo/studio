@@ -233,7 +233,6 @@ export function Deck(props: {
         media={c().media}
         bare={top() ? bare() : role() !== "leaving"}
         alone={bare() && (top() || role() === "leaving")}
-        edge={!props.review}
         controls={controls()}
         onImageTap={tapImage}
         onWhy={() => setDetails(true)}
@@ -270,8 +269,8 @@ export function Deck(props: {
   };
 
   return (
-    // Dream's card sits on the media gutter; the gallery's own page already gives Review its inset and width.
-    <div class={["mx-auto flex min-h-0 w-full flex-1 flex-col", { "max-w-5xl": !props.review }]}>
+    // The card sits on the media gutter, in Dream and in Review alike.
+    <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
       {/* Full Screen takes the whole screen, over Studio's own bars. */}
       <div
         ref={pinch}
@@ -279,7 +278,7 @@ export function Deck(props: {
           "flex min-h-0 flex-1 flex-col",
           bare() && card()
             ? "fixed inset-0 z-(--layer-raised) bg-media pt-[env(safe-area-inset-top)] pb-(--safe-bottom)"
-            : ["relative", { "px-(--media-inset)": !props.review }],
+            : "relative px-(--media-inset)",
         ]}
         style={{ "container-type": "size" }}
       >
