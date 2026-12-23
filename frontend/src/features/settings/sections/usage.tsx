@@ -159,7 +159,7 @@ export default function Usage() {
           fallback="results"
         />
       </PageControls>
-      <Group title="By Model" empty={!rows().length && "No results in this period."}>
+      <Group title="By Model" empty={!rows().length && "No Results"}>
         <StatTable
           rows={rows().map((r) => ({
             key: `${r.kind}\n${r.model}`,

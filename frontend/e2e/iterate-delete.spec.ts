@@ -47,7 +47,7 @@ test("Deleting the open trail deletes its disliked pictures too and opens a fres
   await pick(page, "Delete");
   const dialog = page.getByRole("dialog", { name: "Delete Iterate", exact: true });
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(page.getByText("Start Iterating")).toBeVisible();
+  await expect(page.getByText("No Steps", { exact: true })).toBeVisible();
   for (const id of ids)
     await expect.poll(async () => (await request.get(`/api/media/${id}`)).status()).toBe(404);
   if (isPhone(page)) await backToTrails(page);

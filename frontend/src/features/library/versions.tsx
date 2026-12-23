@@ -20,7 +20,7 @@ export function Versions(props: {
   );
   return (
     <div class="divide-y divide-separator rounded-lg bg-(--card-surface) px-4">
-      <For each={versions.data} fallback={<Empty compact>No versions.</Empty>}>
+      <For each={versions.data} fallback={<Empty compact>No Versions</Empty>}>
         {(v) => (
           <RecordRow
             name={`Version ${v.version}`}

@@ -187,7 +187,7 @@ function PickRefs(props: Props & { kind: "loras" | "models"; name: string }) {
           groups={groups}
           id={(r) => `${r.ref.kind}:${r.ref.id}`}
           loading={props.kind === "models" ? models.isPending : loras.isPending}
-          empty={rows().length ? "Nothing matches." : "Nothing to add yet."}
+          empty={rows().length ? "No Matches" : "Nothing to Add"}
         >
           {(r) => (
             <Choice

@@ -52,7 +52,7 @@ export function ModelList(props: {
       label="Search Models"
       groups={groups}
       id={(p) => p.id}
-      empty={props.list.length ? "No models match." : "No models yet."}
+      empty={props.list.length ? "No Matches" : "No Models"}
     >
       {(p) => (
         <Choice

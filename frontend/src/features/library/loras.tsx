@@ -323,8 +323,8 @@ export function Loras() {
         fallback={
           <Empty>
             {q().trim() || rating() || status() || family() || role() || uncensored()
-              ? "No LoRAs match."
-              : "No LoRAs yet."}
+              ? "No Matches"
+              : "No LoRAs"}
           </Empty>
         }
       >

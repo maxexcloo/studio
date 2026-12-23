@@ -4,7 +4,10 @@ import { Show } from "solid-js";
 
 import { Icon } from "./icon";
 
-/** An optional short title, one subdued line, and at most the action that fills the view; `compact` fits it into a popup or list. */
+/**
+ * An empty state's one short Title Case line, centred both ways; `compact` fits it into a popup or
+ * list. Only a failure takes an `action` (Try Again), and only Dream's deck a `title` over its line.
+ */
 export const Empty = (props: {
   children?: JSX.Element;
   title?: string;

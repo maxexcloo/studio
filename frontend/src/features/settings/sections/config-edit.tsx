@@ -101,7 +101,7 @@ export function EditSetting(props: {
         >
           {(choices) => (
             <div class="max-h-64 space-y-0.5 overflow-y-auto">
-              <Show when={choices().length} fallback={<Empty compact>Nothing to choose.</Empty>}>
+              <Show when={choices().length} fallback={<Empty compact>Nothing to Choose</Empty>}>
                 <For each={groups()}>
                   {([family, list]) => (
                     <>

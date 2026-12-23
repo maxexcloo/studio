@@ -127,7 +127,7 @@ export function Grid(props: {
         keyed={(m) => m.id}
         fallback={
           <Empty compact class="col-span-full py-8">
-            {`No ${props.label.toLowerCase()} ${props.filter.q || props.filter.verdict ? "match." : "yet."}`}
+            {props.filter.q || props.filter.verdict ? "No Matches" : `No ${props.label}`}
           </Empty>
         }
       >

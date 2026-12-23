@@ -279,19 +279,9 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
           props.loading ? (
             <LoadingState label="Loading Iterate" />
           ) : q().trim() || filters() ? (
-            <Empty
-              action={
-                filters() ? (
-                  <Button variant="secondary" onClick={() => setShown(NO_FILTERS)}>
-                    Use Default
-                  </Button>
-                ) : undefined
-              }
-            >
-              No iterates match.
-            </Empty>
+            <Empty>No Matches</Empty>
           ) : (
-            <Empty>No iterates yet.</Empty>
+            <Empty>No Iterates</Empty>
           )
         }
       >

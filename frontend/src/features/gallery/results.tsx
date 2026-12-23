@@ -23,7 +23,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { TABS } from "../shell/pages";
 import { warmPages } from "../shell/warm";
 import { differences, lineOf } from "./differences";
-import { filterOf, activeCount, narrowed } from "./filters";
+import { filterOf, narrowed } from "./filters";
 import { Grid, type GridApi } from "./grid";
 import type { Cell } from "./layout";
 import { NothingYet } from "./nothing-yet";
@@ -33,9 +33,7 @@ import { Skeleton } from "./skeleton";
 import {
   byDay,
   choices,
-  clearFilters,
   columnsOf,
-  choose,
   setTransient,
   transient,
   type Kind,
@@ -55,12 +53,11 @@ export function Results(props: {
   days: { period: string; items: number }[] | undefined;
 }) {
   const c = () => choices(props.kind);
-  const filtered = () => !!activeCount(c()) || Object.keys(transient(props.kind)).length > 0;
   const ids = () => (transient(props.kind).ids ?? "").split(",").map(Number).filter(Boolean);
   const list = useMediaList(() => filterOf(props.kind, c(), transient(props.kind)));
   const listed = useItems(ids);
   const jumped = () => transient(props.kind).jump;
-  const noun = () => TABS[galleryPage(props.kind)].label.toLowerCase();
+  const label = () => TABS[galleryPage(props.kind)].label;
   // Items newer than a date jump, oldest first from the jump; without a jump this is the main list's own (cached) query.
   const newer = useMediaList(() => {
     const t = transient(props.kind);
@@ -155,7 +152,7 @@ export function Results(props: {
                 list.hasNextPage ? (
                   <LoadingState label="Loading Review" />
                 ) : (
-                  <Empty>All caught up.</Empty>
+                  <Empty>All Caught Up</Empty>
                 )
               }
               onLow={more}
@@ -167,57 +164,31 @@ export function Results(props: {
       <Show
         when={cells().length}
         fallback={
-          <Switch fallback={<NothingYet noun={noun()} />}>
+          <Switch fallback={<NothingYet label={label()} />}>
             {/* Similar's item has no vector yet; the list refreshes itself once it has. */}
             <Match when={list.data?.pages[0]?.pending}>
-              <Empty title="Not Ready Yet" />
+              <Empty>Not Ready Yet</Empty>
             </Match>
             <Match when={narrowed(props.kind)}>
-              <Empty
-                action={
-                  // Each clears what it names; a run, thread or jump counts as a filter.
-                  <div class="flex gap-2">
-                    <Show when={c().q.trim()}>
-                      <Button variant="secondary" onClick={() => choose(props.kind, { q: "" })}>
-                        Clear Search
-                      </Button>
-                    </Show>
-                    <Show when={filtered()}>
-                      <Button
-                        variant="secondary"
-                        onClick={() => {
-                          clearFilters(props.kind, c().q);
-                          setTransient(props.kind, {});
-                        }}
-                      >
-                        Use Default
-                      </Button>
-                    </Show>
-                  </div>
-                }
-              >
-                No {noun()} {noun() === "audio" ? "matches" : "match"}.
-              </Empty>
+              <Empty>No Matches</Empty>
             </Match>
             <Match when={c().view === "comparisons"}>
-              <Empty>
-                No comparisons yet. Start one from the composer or an item's Recreate menu.
-              </Empty>
+              <Empty>No Comparisons</Empty>
             </Match>
             <Match when={c().view === "liked"}>
-              <Empty>Nothing liked yet.</Empty>
+              <Empty>Nothing Liked</Empty>
             </Match>
             <Match when={c().view === "uploads"}>
-              <Empty>No uploads yet. Drop files here or use Import.</Empty>
+              <Empty>No Uploads</Empty>
             </Match>
             <Match when={c().view === "archived"}>
-              <Empty>Nothing archived.</Empty>
+              <Empty>Nothing Archived</Empty>
             </Match>
             <Match when={c().view === "dream"}>
-              <Empty>No Dream results yet. Kept ones show here.</Empty>
+              <Empty>No Dream Results</Empty>
             </Match>
             <Match when={c().view.startsWith("collection:")}>
-              <Empty>No {noun()} in this collection.</Empty>
+              <Empty>No {label()}</Empty>
             </Match>
           </Switch>
         }

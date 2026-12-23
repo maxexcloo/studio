@@ -279,7 +279,7 @@ export function Editor(props: { id: number; ref: (editor: MaskEditor) => void })
   return (
     <div class="space-y-3">
       <Show when={missing()}>
-        <Empty compact title="Couldn't Load Image" />
+        <Empty compact>Couldn't Load Image</Empty>
       </Show>
       <div
         ref={frame}

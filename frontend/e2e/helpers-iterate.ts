@@ -34,7 +34,7 @@ export async function openFromList(page: Page, name: string) {
 /** Starts a new trail; on a phone an empty one, which may still follow another spec's, has New Iterate only in its list. */
 export async function newTrail(page: Page) {
   const button = page.getByRole("button", { name: "New Iterate", exact: true });
-  const empty = page.getByText("Start Iterating");
+  const empty = page.getByText("No Steps", { exact: true });
   await expect(button.or(empty).first()).toBeVisible();
   if (!(await button.isVisible())) await backToTrails(page);
   await button.click();

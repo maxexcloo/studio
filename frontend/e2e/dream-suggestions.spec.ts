@@ -54,7 +54,7 @@ test("A suggestion shows each field it changes, and its evidence opens @shared",
   // Search narrows the list to what matches.
   const search = page.getByRole("textbox", { name: "Search Suggestions", exact: true });
   await search.fill(unique("Nothing"));
-  await expect(page.getByText("No suggestions match.")).toBeVisible();
+  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
   await search.fill("fog");
   await expect(card).toBeVisible();
   // Decline acts at once, asking no reason, and offers Undo.

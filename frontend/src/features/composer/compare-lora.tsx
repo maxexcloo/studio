@@ -122,9 +122,7 @@ export function LoraAxis(props: {
                   when={!props.loading}
                   fallback={<LoadingState label="Loading LoRAs" compact />}
                 >
-                  <Empty compact>
-                    {q().trim() ? "No LoRAs match." : "No LoRAs fit this model."}
-                  </Empty>
+                  <Empty compact>{q().trim() ? "No Matches" : "No LoRAs"}</Empty>
                 </Show>
               </li>
             }

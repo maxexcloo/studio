@@ -196,7 +196,7 @@ export function Files() {
         </Group>
       </Show>
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
-        <Empty>{q().trim() || active() ? "No files match." : "No files yet."}</Empty>
+        <Empty>{q().trim() || active() ? "No Matches" : "No Files"}</Empty>
       </Show>
       <For each={revealed.groups()}>
         {(dir) => (

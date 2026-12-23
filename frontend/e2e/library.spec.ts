@@ -77,10 +77,10 @@ test("A phone's Library search clears and gives the toolbar back on Cancel", asy
   test.skip(!isPhone(page), "Phones only");
   await open(page, "/library/models");
   await search(page, "Models", unique("Nothing"));
-  await expect(page.getByText("No models match.")).toBeVisible();
+  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sort", exact: true })).toBeVisible();
-  await expect(page.getByText("No models match.")).toHaveCount(0);
+  await expect(page.getByText("No Matches", { exact: true })).toHaveCount(0);
 });
 
 test("LoRAs filters installed, available and outdated @shared", async ({ page }) => {

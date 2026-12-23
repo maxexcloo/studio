@@ -271,47 +271,37 @@ function Picker(props: {
               </Button>
             </Show>
           </div>
-          <div class={SCROLLS}>
-            <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
-              <For
-                each={list()}
-                keyed={(l) => l.name}
-                fallback={
-                  <li>
-                    <Show
-                      when={!props.loading}
-                      fallback={<LoadingState label="Loading LoRAs" compact />}
-                    >
-                      <Empty compact>
-                        {q().trim() || family()
-                          ? "No LoRAs match."
-                          : props.all.length && browse.scope === "fits"
-                            ? "No LoRAs fit this model."
-                            : "No LoRAs yet."}
-                      </Empty>
-                    </Show>
-                  </li>
-                }
-              >
-                {(l) => (
-                  <LoraChoice
-                    lora={l()}
-                    title={titleOf(l().name)}
-                    detail={[
-                      l().family && familyOf(l().family),
-                      loraLine(l()),
-                      l().liked !== null && `${l().liked}% Liked`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    on={chosen(l().name)}
-                    disabled={!props.usable(l().name) && !chosen(l().name)}
-                    onClick={() => toggle(l())}
-                  />
-                )}
-              </For>
-            </ul>
-          </div>
+          <Show
+            when={list().length}
+            fallback={
+              <Show when={!props.loading} fallback={<LoadingState label="Loading LoRAs" />}>
+                <Empty compact>{q().trim() || family() ? "No Matches" : "No LoRAs"}</Empty>
+              </Show>
+            }
+          >
+            <div class={SCROLLS}>
+              <ul aria-label="LoRA Choices" class="space-y-0.5 max-md:-mx-2">
+                <For each={list()} keyed={(l) => l.name}>
+                  {(l) => (
+                    <LoraChoice
+                      lora={l()}
+                      title={titleOf(l().name)}
+                      detail={[
+                        l().family && familyOf(l().family),
+                        loraLine(l()),
+                        l().liked !== null && `${l().liked}% Liked`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      on={chosen(l().name)}
+                      disabled={!props.usable(l().name) && !chosen(l().name)}
+                      onClick={() => toggle(l())}
+                    />
+                  )}
+                </For>
+              </ul>
+            </div>
+          </Show>
         </div>
       }
       chosen={

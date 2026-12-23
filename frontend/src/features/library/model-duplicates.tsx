@@ -73,7 +73,7 @@ function Dialog(props: { open: boolean; onClose: () => void }) {
         <p class="text-sm text-muted">
           Merging keeps the chosen record, fills in any settings it lacks and deletes the others.
         </p>
-        <For each={groups()} fallback={<Empty compact>No duplicates.</Empty>}>
+        <For each={groups()} fallback={<Empty compact>No Duplicates</Empty>}>
           {([name, list]) => (
             <DuplicateGroup
               name={name}

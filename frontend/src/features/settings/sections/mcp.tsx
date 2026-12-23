@@ -53,7 +53,7 @@ export default function Mcp() {
       <Group title="Tokens">
         <Preview
           items={sortedBy(tokens.data, (t) => t.label)}
-          fallback={<Empty>No tokens yet.</Empty>}
+          fallback={<Empty>No Tokens</Empty>}
           action={
             <Button
               size="sm"

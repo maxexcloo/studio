@@ -425,7 +425,7 @@ export default function Civitai() {
                 when={!source().hasNextPage || paused()}
                 fallback={<LoadingState label="Searching" />}
               >
-                <Empty>{`No ${view.tab} match these filters${paused() ? " so far" : ""}.`}</Empty>
+                <Empty>No Matches</Empty>
               </Show>
             }
           >

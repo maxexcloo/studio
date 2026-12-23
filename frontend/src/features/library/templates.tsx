@@ -224,8 +224,8 @@ export function Templates() {
         fallback={
           <Empty>
             {q().trim() || menuOf() || status() || modifier() || uncensored()
-              ? "No templates match."
-              : "No templates yet."}
+              ? "No Matches"
+              : "No Templates"}
           </Empty>
         }
       >
