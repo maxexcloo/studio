@@ -510,5 +510,7 @@ for (const scheme of ["light", "dark"] as const)
           fullPage: /^(settings|administration)-/.test(name),
           path: `${TOUR_DIR}/${info.project.name.replace("tour-", "")}-${scheme}/${name}.png`,
         });
+        // A listing a screen's own route is still answering can outlast the test.
+        await page.unrouteAll({ behavior: "ignoreErrors" });
       });
   });

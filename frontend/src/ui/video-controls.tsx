@@ -155,19 +155,39 @@ export function VideoControls(props: {
   let resume = false;
   // The drag's place, read at once: the signal's write shows only after the handler.
   let held: number | undefined;
-  // One seek at a time: a move during one waits, and only the last is made.
+  // The place to show next: one seek at a time, and only the last place asked for. The first waits
+  // for the pause, as WebKit can lose a seek that overlaps one and then never end it. A seek that
+  // isn't the drag's (a loop starting again) isn't waited for, since a pause can lose that too.
   let next: number | undefined;
-  const seeked = () => {
+  let pausing = false;
+  let seeking = false;
+  const step = () => {
+    const v = props.video;
+    if (pausing || seeking) return;
+    if (!v.paused) {
+      pausing = true;
+      return v.pause();
+    }
     if (next === undefined) return;
     const to = next;
     next = undefined;
-    rough(to);
-  };
-  const rough = (to: number) => {
-    const v = props.video;
-    if (v.seeking) return void (next = to);
+    seeking = true;
     if (v.fastSeek) v.fastSeek(to);
     else v.currentTime = to;
+  };
+  const paused = () => {
+    pausing = false;
+    step();
+  };
+  const seeked = () => {
+    // Another seek's end can arrive during the drag's own.
+    if (props.video.seeking) return;
+    seeking = false;
+    step();
+  };
+  const rough = (to: number) => {
+    next = to;
+    step();
   };
   const where = (e: PointerEvent) =>
     Math.min(Math.max((e.clientX - bar.left) / bar.width, 0), 1) * length();
@@ -178,7 +198,7 @@ export function VideoControls(props: {
     bar = el.getBoundingClientRect();
     el.setPointerCapture(e.pointerId);
     resume = !props.video.paused;
-    props.video.pause();
+    props.video.addEventListener("pause", paused);
     props.video.addEventListener("seeked", seeked);
     held = where(e);
     setDrag(held);
@@ -194,7 +214,9 @@ export function VideoControls(props: {
     const to = held;
     if (to === undefined) return;
     held = undefined;
+    props.video.removeEventListener("pause", paused);
     props.video.removeEventListener("seeked", seeked);
+    pausing = seeking = false;
     next = undefined;
     seek(to);
     setDrag(undefined);

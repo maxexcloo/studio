@@ -266,6 +266,12 @@ func TestMain(m *testing.M) {
 	if err := os.WriteFile(filepath.Join(root, "ffprobe"), []byte(probe), 0o700); err != nil {
 		panic(err)
 	}
+	// Written here, before any test forks: a fork under way while a script is written holds it
+	// open, and running it then fails as busy.
+	bench := "#!/bin/sh\n[ \"$BETTERBENCH_API_KEY\" = key ] || exit 1\nwhile [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\ncat > \"$out\" <<'END'\n" + betterBenchFile + "\nEND\n"
+	if err := os.WriteFile(filepath.Join(root, "fixture-betterbench"), []byte(bench), 0o700); err != nil {
+		panic(err)
+	}
 	os.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for name, value := range map[string]string{
 		"RADIANCE_API_KEY":                "fixture",

@@ -110,7 +110,11 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   await expect(log(page).getByText("1 Item", { exact: true })).toBeVisible();
   await expect(log(page).locator("a[data-id]:not([inert] *)")).toHaveCount(0);
   await call.click();
-  await expect(log(page).getByText(String(id), { exact: true })).toBeVisible();
+  // In its own card: an ID is a small number, which a count or a time elsewhere can show too.
+  const fold = log(page).locator("details", {
+    has: page.getByText("Review Images", { exact: true }),
+  });
+  await expect(fold.getByText(String(id), { exact: true })).toBeVisible();
   await expect(log(page).locator("a[data-id]:not([inert] *)")).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
