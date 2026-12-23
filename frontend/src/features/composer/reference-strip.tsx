@@ -1,16 +1,14 @@
-import { useNavigate } from "@solidjs/router";
 import { Eye, Trash2, X } from "lucide";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
 import { reorder } from "../../lib/drag";
 import { desktop } from "../../lib/viewport";
-import { cachedMedia } from "../../queries/media";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { viewerPath } from "../viewer/link";
 import { composer, draft, updateDraft, type ReferenceField } from "./draft";
 import { clipSlots, slots } from "./profile";
+import { ReferencePreview } from "./reference-preview";
 import { move, withoutAt } from "./reference-slots";
 import { FIELDS } from "./references";
 import { useCurrent } from "./submit";
@@ -19,12 +17,16 @@ const KIND = { image: "image", video: "video", audio: "audio" } as const;
 
 /**
  * The draft's references the model takes, under the prompt, numbered within each kind; those past
- * its slots are flagged. A click opens one in the viewer, paging through its kind, and its X removes
+ * its slots are flagged. A click previews one, paging through its kind, and its X removes
  * it; a tap offers View and Remove. Dragging one (held first, on a touch screen) reorders its kind.
  */
 export function ReferenceStrip() {
   const { current } = useCurrent();
-  const navigate = useNavigate();
+  const [preview, setPreview] = createSignal<{
+    id: number;
+    ids: number[];
+    kind: "image" | "video" | "audio";
+  }>();
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const rolesOf = (f: ReferenceField) =>
     f === "references" ? slots(caps(), draft().videoMode) : clipSlots(caps(), draft().videoMode)[f];
@@ -33,6 +35,14 @@ export function ReferenceStrip() {
     (Object.keys(FIELDS) as ReferenceField[]).filter(
       (f) => rolesOf(f).length && draft()[f].some(Boolean),
     );
+  // A deleted upload leaves every slot it filled.
+  const forget = (id: number) => {
+    for (const f of Object.keys(FIELDS) as ReferenceField[]) {
+      let list = draft()[f];
+      while (list.includes(id)) list = withoutAt(list, rolesOf(f), list.indexOf(id));
+      if (list !== draft()[f]) updateDraft({ [f]: list });
+    }
+  };
   return (
     <Show when={groups().length}>
       <div
@@ -48,13 +58,7 @@ export function ReferenceStrip() {
             const entries = () => refs().flatMap((id, at) => (id ? [{ id, at }] : []));
             const kind = () => KIND[FIELDS[field()].want];
             const view = (id: number) =>
-              navigate(
-                viewerPath(
-                  // A song may be a video, for its sound.
-                  { id, kind: cachedMedia(id)?.kind ?? kind() },
-                  { from: "/create", ids: entries().map((e) => e.id) },
-                ),
-              );
+              setPreview({ id, ids: entries().map((e) => e.id), kind: kind() });
             const name = (at: number) =>
               `${roles()[at] ?? FIELDS[field()].label}${at < roles().length ? "" : " (Over the Limit)"}`;
             return (
@@ -149,6 +153,13 @@ export function ReferenceStrip() {
           }}
         </For>
       </div>
+      <ReferencePreview
+        id={preview()?.id ?? null}
+        ids={preview()?.ids}
+        kind={preview()?.kind ?? "image"}
+        onClose={() => setPreview(undefined)}
+        onDeleted={forget}
+      />
     </Show>
   );
 }

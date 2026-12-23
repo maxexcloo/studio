@@ -69,7 +69,9 @@ const preloadPanel = () => void Panel.preload();
 
 /** Layers above the dock (popovers, menus, sheets) and a notification's action don't count as leaving it. */
 const above = (el: Element | null) =>
-  !!el?.closest(".popover, [role=dialog], [role=menu], [role=listbox], [role=status]");
+  !!el?.closest(
+    ".popover, [role=dialog], [role=menu], [role=listbox], [role=status], [data-viewer]",
+  );
 /**
  * The composer docked at the bottom of Images and Videos, and held open under Iterate's steps,
  * where phones type in place too; a list of trails in their place goes without it. The same prompt
