@@ -7,8 +7,8 @@ import { Button } from "../../ui/button";
 import { CountBadge } from "../../ui/count-badge";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
-import { choice } from "../../ui/menu-items";
+import { Menu } from "../../ui/menu";
+import { captions, choice } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
 import { hiding, prefs, savePrefs, type Layout, type Veil } from "./reddit-state";
 
@@ -26,13 +26,6 @@ const VEILS: { value: Veil; label: string }[] = [
 
 /** How posts show, as the gallery's View menu: their layout, then what shows, A–Z. */
 export function ViewMenu() {
-  const toggle = (label: string, description: string, key: "titles" | "mediaOnly"): MenuItem => ({
-    label,
-    description,
-    checked: prefs[key],
-    toggle: true,
-    onSelect: () => savePrefs({ [key]: !prefs[key] }),
-  });
   return (
     <Menu
       label="View"
@@ -43,12 +36,18 @@ export function ViewMenu() {
           checked: prefs.display === l.value,
           onSelect: () => savePrefs({ display: l.value }),
         })),
-        { ...toggle("Media Only", "Skips posts without media.", "mediaOnly"), section: "Show" },
-        choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
-        choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
         ...(prefs.display === "feed"
           ? []
-          : [toggle("Titles", "Each tile's title and place.", "titles")]),
+          : [captions(prefs.captions, (on) => savePrefs({ captions: on }))]),
+        {
+          label: "Media Only",
+          description: "Skips posts without media.",
+          checked: prefs.mediaOnly,
+          toggle: true,
+          onSelect: () => savePrefs({ mediaOnly: !prefs.mediaOnly }),
+        },
+        choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
+        choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) => savePrefs({ spoilers })),
       ]}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View" class="relative">

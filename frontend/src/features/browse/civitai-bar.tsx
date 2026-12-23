@@ -10,6 +10,7 @@ import { Chips } from "../../ui/chips";
 import { FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { captions } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
@@ -217,13 +218,6 @@ export function Filters(props: { mine: Mine }) {
 
 /** How the listing shows, kept per account: its layout, then what each card shows. */
 export function ViewOptions() {
-  const toggle = (label: string, description: string, key: "badges" | "facts") => ({
-    label,
-    description,
-    checked: view[key],
-    toggle: true,
-    onSelect: () => setView({ [key]: !view[key] }),
-  });
   return (
     <Menu
       label="View"
@@ -234,8 +228,17 @@ export function ViewOptions() {
           checked: view.display === l.value,
           onSelect: () => setView({ display: l.value }),
         })),
-        { ...toggle("Badges", "Type, prompt and what you have.", "badges"), section: "Show" },
-        toggle("Details", "Base model, downloads, likes.", "facts"),
+        {
+          section: "Show",
+          label: "Badges",
+          description: "Type, prompt and what you have.",
+          checked: view.badges,
+          toggle: true,
+          onSelect: () => setView({ badges: !view.badges }),
+        },
+        ...(view.display === "feed"
+          ? []
+          : [captions(view.captions, (on) => setView({ captions: on }))]),
       ]}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View">

@@ -18,10 +18,7 @@ import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
 import { flush, reactions, typeName, view } from "./civitai-options";
 import { InlineGallery } from "./inline-gallery";
-import { ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
-
-/** The room under a model's picture for its name and, with details shown, its facts. */
-export const modelFoot = () => scaled(view.facts ? 50 : 32);
+import { Caption, ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
 
 type TileProps = {
   selecting: boolean;
@@ -75,13 +72,12 @@ function Tile(props: {
 
 /**
  * A tile with its corners as the gallery's: pills top left, `⋯` top right on desktop and Save bottom
- * right, where Like sits, all over its picture, which ends `foot` above the tile's own end.
+ * right, where Like sits, all over its picture.
  */
 function Savable(
   props: TileProps & {
     label: string;
     id: string;
-    foot?: number;
     /** A video's play on hover. */
     clip?: ReturnType<typeof useHoverPlay>;
     children: JSX.Element;
@@ -105,10 +101,7 @@ function Savable(
         {props.children}
       </Tile>
       <Show when={!props.selecting}>
-        <span
-          class="pointer-events-none absolute inset-x-0 top-0 z-2 [&_button]:pointer-events-auto"
-          style={{ bottom: `${props.foot ?? 0}px` }}
-        >
+        <span class="pointer-events-none absolute inset-0 z-2 [&_button]:pointer-events-auto">
           <Show when={desktop()}>
             <TileActions />
           </Show>
@@ -129,52 +122,45 @@ export function ModelTile(
   const version = () => props.model.modelVersions?.[0];
   const cover = () => version()?.images?.[0];
   return (
-    <Savable {...props} id={`model:${props.model.id}`} label={props.model.name} foot={modelFoot()}>
-      <span class="flex size-full flex-col">
-        <span class="relative block min-h-0 w-full flex-1 overflow-hidden bg-default">
-          <Poster src={cover()?.thumbnail} />
-          <Show when={view.badges && !props.selecting}>
-            <span class={PILLS}>
-              <Show when={cover()?.hasPositivePrompt}>
-                <PromptMark />
-              </Show>
-              <Show when={props.have}>
-                <span class={PILL}>
-                  {props.have}
-                  <Show when={!props.have!.startsWith("Installing")}>
-                    <Icon of={Check} />
-                  </Show>
-                </span>
-              </Show>
-            </span>
-          </Show>
-        </span>
-        <span class="block w-full shrink-0 px-2 py-1.5" style={{ height: `${modelFoot()}px` }}>
-          <span class="flex items-baseline gap-2">
-            <span class="min-w-0 flex-1 truncate text-sm font-medium">{props.model.name}</span>
-            <Show when={view.badges}>
-              <span class="shrink-0 text-xs text-muted">{typeName(props.model.type)}</span>
+    <Savable {...props} id={`model:${props.model.id}`} label={props.model.name}>
+      <span class="relative block size-full overflow-hidden bg-default">
+        <Poster src={cover()?.thumbnail} />
+        <Show when={view.badges && !props.selecting}>
+          <span class={PILLS}>
+            <Show when={cover()?.hasPositivePrompt}>
+              <PromptMark />
+            </Show>
+            <Show when={props.have}>
+              <span class={PILL}>
+                {props.have}
+                <Show when={!props.have!.startsWith("Installing")}>
+                  <Icon of={Check} />
+                </Show>
+              </span>
             </Show>
           </span>
-          <Show when={view.facts}>
-            <span class="flex items-center justify-between gap-2 text-xs text-muted tabular-nums">
+        </Show>
+        <Caption
+          pinned={view.captions}
+          title={props.model.name}
+          side={view.badges && typeName(props.model.type)}
+          detail={
+            <>
+              {/* An upscaler's base is its type again. */}
               <span class="min-w-0 truncate">
-                {/* An upscaler's base is its type again. */}
                 {version()?.baseModel !== props.model.type ? version()?.baseModel : ""}
               </span>
-              <span class="flex shrink-0 items-center gap-2">
-                <span class="flex items-center gap-0.5">
-                  <Icon of={Download} class="size-3" />
-                  {compact(props.model.stats?.downloadCount ?? 0)}
-                </span>
-                <span class="hidden items-center gap-0.5 md:flex">
-                  <Icon of={ThumbsUp} class="size-3" />
-                  {compact(props.model.stats?.thumbsUpCount ?? 0)}
-                </span>
+              <span class="flex shrink-0 items-center gap-0.5">
+                <Icon of={Download} />
+                {compact(props.model.stats?.downloadCount ?? 0)}
               </span>
-            </span>
-          </Show>
-        </span>
+              <span class="flex shrink-0 items-center gap-0.5">
+                <Icon of={ThumbsUp} />
+                {compact(props.model.stats?.thumbsUpCount ?? 0)}
+              </span>
+            </>
+          }
+        />
       </span>
     </Savable>
   );
@@ -217,14 +203,19 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
             </Show>
           </span>
         </Show>
-        <Show when={view.facts}>
-          <span
-            class={`pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) [&_svg]:size-3.5 ${PILL}`}
-          >
-            <Icon of={Heart} />
-            {compact(reactions(props.item.stats))}
-          </span>
-        </Show>
+        <Caption
+          pinned={view.captions}
+          title={mediaName(props.item)}
+          detail={
+            <>
+              <span class="min-w-0 truncate">{props.item.baseModel}</span>
+              <span class="flex shrink-0 items-center gap-0.5">
+                <Icon of={Heart} />
+                {compact(reactions(props.item.stats))}
+              </span>
+            </>
+          }
+        />
       </span>
     </Savable>
   );

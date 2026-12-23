@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
-import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
+import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import type { Reddit } from "./reddit-actions";
 import { PostActions, PostDetails } from "./reddit-post";

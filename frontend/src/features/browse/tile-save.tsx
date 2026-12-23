@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { Bookmark, Check, Sparkles } from "lucide";
 import { Show } from "solid-js";
 
@@ -50,5 +51,37 @@ export const ComfyMark = () => (
 export const ImportedMark = () => (
   <span class={PILL} role="img" aria-label="Imported" title="Imported">
     <Icon of={Check} />
+  </span>
+);
+
+/**
+ * A browser tile's caption, as the gallery's: over the foot of its picture, its title on one line
+ * and a fainter line of detail under it, beside Save. Pinned, or shown on hover or focus.
+ */
+export const Caption = (props: {
+  pinned: boolean;
+  title: string;
+  /** What kind of thing it is, at the title's end. */
+  side?: string | false;
+  detail?: JSX.Element;
+}) => (
+  <span
+    class={[
+      "pointer-events-none absolute inset-x-0 bottom-0 block bg-linear-to-t from-shade/50 to-transparent pt-6 pr-10 pb-0.5 pl-(--tile-inset) text-left text-xs leading-4 text-on-media transition-opacity duration-(--duration-fast) pointer-coarse:pr-12 pointer-coarse:pb-0",
+      !props.pinned &&
+        "opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-has-focus-visible:opacity-100",
+    ]}
+  >
+    <span class="flex h-9 flex-col justify-center pointer-coarse:h-11">
+      <span class="flex items-baseline gap-2">
+        <span class="min-w-0 flex-1 truncate font-medium">{props.title}</span>
+        <Show when={props.side}>
+          <span class="shrink-0 opacity-80">{props.side}</span>
+        </Show>
+      </span>
+      <span class="flex items-center gap-2 truncate tabular-nums opacity-80 [&_svg]:size-3">
+        {props.detail}
+      </span>
+    </span>
   </span>
 );

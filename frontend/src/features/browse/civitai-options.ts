@@ -103,7 +103,8 @@ export type View = {
   /** Hides models in Library and media already imported, a filter. */
   hideOwned: boolean;
   badges: boolean;
-  facts: boolean;
+  /** Pins each tile's caption; otherwise it shows on hover. */
+  captions: boolean;
   display: Layout;
   columns: Columns;
   savedKind: "" | "models" | "images" | "videos";
@@ -141,7 +142,7 @@ export const [view, setView] = persisted<View>(
     sorts: USUAL,
     hideOwned: false,
     badges: true,
-    facts: true,
+    captions: true,
     display: "feed",
     columns: [2, 5],
     savedKind: "",
@@ -279,6 +280,8 @@ export function openPath(path: string) {
 /** What the address carries beside the tab and its sort: what would otherwise go with a reload. */
 const HELD = ["q", "creator", "tag"] as const;
 const NAMED = ["mediaTag", "model", "version"] as const;
+/** A version the listing is of goes by `modelVersion`, as `version` is the open model's. */
+const param = (key: (typeof NAMED)[number]) => (key === "version" ? "modelVersion" : key);
 
 /** What is open over the listing: a model, at one of its versions, or an image or video. */
 export type Open = {
@@ -288,12 +291,12 @@ export type Open = {
 
 /**
  * The listing as Browse's address holds it, with what is open over it: "/models?sort=Newest",
- * "/models/7?modelVersionId=70" or "/images/42".
+ * "/models/7?version=70" or "/images/42".
  */
 export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
-  for (const key of NAMED) if (view[key]) p.set(key, `${view[key].id} ${view[key].name}`);
+  for (const key of NAMED) if (view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (view.tab !== "saved") {
     p.set("sort", sort());
     if (sort() !== NEWEST && !scoped()) p.set("period", period());
@@ -301,7 +304,7 @@ export function place(open: Open = {}) {
   const { model, media } = open;
   const here = myModels() ? "mine" : view.tab;
   const shown = model ? "models" : media ? (media.kind === "video" ? "videos" : "images") : here;
-  if (model?.version) p.set("modelVersionId", String(model.version));
+  if (model?.version) p.set("version", String(model.version));
   // What is open names its own kind, so the tab it lies over goes beside it.
   if (shown !== here) p.set("tab", here);
   const id = model?.id ?? media?.id;
@@ -329,7 +332,7 @@ export function openPlace(place: string) {
     tag: p.get("tag") ?? "",
     mediaTag: named("mediaTag"),
     model: named("model"),
-    version: named("version"),
+    version: named("modelVersion"),
     // A sort it gives becomes that kind of listing's; one it leaves out stays.
     ...(asked && {
       sorts: {
@@ -346,5 +349,7 @@ export function openPlace(place: string) {
   const id = Number(item) || was || 0;
   if (id <= 0) return {};
   if (shown === "images" || shown === "videos") return { media: id };
-  return { model: { id, version: Number(p.get("modelVersionId")) || wasVersion || undefined } };
+  // And older ones still name its version as Civitai does.
+  const version = Number(p.get("version") ?? p.get("modelVersionId")) || wasVersion || undefined;
+  return { model: { id, version } };
 }

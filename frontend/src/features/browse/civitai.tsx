@@ -70,7 +70,7 @@ import {
 } from "./civitai-saved";
 import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
-import { FeedCard, feedHeight, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
+import { FeedCard, feedHeight, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
 import { Frame } from "./frame";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "./open";
@@ -87,7 +87,7 @@ const height = (e: Entry, lane: number) => {
   const of = mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0];
   const shape = Math.min(2.2, Math.max(0.5, (of && of.width / of.height) || 1));
   const even = modelOf(e) ? 0.8 : 1;
-  return lane / (view.display === "grid" ? even : shape) + (modelOf(e) ? modelFoot() : 0);
+  return lane / (view.display === "grid" ? even : shape);
 };
 const thumbnail = (e: Entry) =>
   (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
