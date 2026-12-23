@@ -87,8 +87,8 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
-"title":{"type":"string","description":"A short Title Case name for the run, such as its subject; keep names the user gave."},
-"notes":{"type":"string","maxLength":2000,"description":"One or two sentences on what the run explores and why, shown with it in the gallery."},
+"title":{"type":"string","description":"Always give one: a short Title Case name for the run, such as its subject; keep names the user gave."},
+"notes":{"type":"string","maxLength":2000,"description":"Always give them: one or two sentences on what the run explores and why, shown with it in the gallery."},
 "titles":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"A short Title Case name for each prompt's results, in the prompts' order."},
 "negative_prompt":{"type":"string","description":"What to keep out of the result."},
 "references":{"type":"array","items":{"type":"integer"},"maxItems":4,"description":"Gallery IDs to edit from or follow."},
@@ -113,7 +113,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
-			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
+			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name every run with title and notes. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "set":{"type":"integer","description":"Instead of ids: a result set's ID, to run each of its items again, one result each."},
 "only":{"enum":["hidden"],"description":"set: only its hidden items."},

@@ -31,6 +31,12 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 			var messages []map[string]string
 			_ = json.Unmarshal(body["messages"], &messages)
 			// The rewrite gets a new scene for the one repeating prompt.
+			// A run its call left unnamed is named from the request.
+			if strings.Contains(messages[0]["content"], "Name a run") {
+				messages[len(messages)-1]["content"] = `fixture:reply {"title":"Harbour Bicycles","notes":"Bicycles by the sea, as asked."}`
+				body["messages"], _ = json.Marshal(messages)
+				data, _ = json.Marshal(body)
+			}
 			if strings.Contains(messages[0]["content"], "Rewrite each as a new scene") {
 				messages[len(messages)-1]["content"] = `fixture:reply {"prompts":["A violinist plays on a rooftop at noon."]}`
 				body["messages"], _ = json.Marshal(messages)
@@ -52,8 +58,12 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	base := "/api/plugins/chat/conversations"
 	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	turn := func(repeat bool) {
-		args, _ := json.Marshal(map[string]any{"models": []string{radiancefake.ImageModel}, "repeat": repeat, "title": "Lighthouse Rides", "notes": "Trying bicycles by the sea.",
-			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}})
+		call := map[string]any{"models": []string{radiancefake.ImageModel}, "repeat": repeat,
+			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}}
+		if !repeat {
+			call["title"], call["notes"] = "Lighthouse Rides", "Trying bicycles by the sea."
+		}
+		args, _ := json.Marshal(call)
 		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args)})
 		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
 		// The jobs can finish before the turn's last reply, so the events are counted in any order.
@@ -81,6 +91,12 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	// Asking for the same again in the next turn queues it again, even with the same arguments.
 	turn(true)
 	turn(true)
+	// A call that names no run has Studio name it.
+	if sets, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 3 || !slices.ContainsFunc(sets, func(s store.GallerySet) bool {
+		return s.Title == "Harbour Bicycles" && s.Notes == "Bicycles by the sea, as asked."
+	}) {
+		t.Fatalf("the unnamed run's title and notes: %+v %v", sets, err)
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	slices.Sort(queued)
