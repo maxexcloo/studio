@@ -125,11 +125,7 @@ export function Suggested(props: { model: string; pick: (text: string) => void }
       >
         <For
           each={byLabel(suggestions.data?.list ?? [])}
-          fallback={
-            <p class="truncate px-3 py-2 text-xs text-muted" title={suggestions.data?.error}>
-              {suggestions.data?.error ?? "No Suggestions"}
-            </p>
-          }
+          fallback={<p class="px-3 py-2 text-xs text-muted">No Suggestions</p>}
         >
           {(s) => (
             <Choice lead={<Icon of={Sparkles} />} onClick={() => props.pick(s.text)}>

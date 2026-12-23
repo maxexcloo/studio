@@ -281,18 +281,11 @@ function CustomSize(props: { caps: QueueCapabilities; size: string }) {
               onBlur={() => setTyped({})}
               onKeyDown={(e) => step(side, e)}
               inputmode="numeric"
-              placeholder="1024"
+              placeholder={`Multiple of ${props.caps.sizeMultiple ?? 16}`}
             />
           )}
         </For>
       </div>
-      <p class="text-xs text-muted">
-        Multiples of {props.caps.sizeMultiple ?? 16}
-        <Show when={props.caps.maxPixels}>
-          , up to {(props.caps.maxPixels! / 1e6).toFixed(1)} MP
-        </Show>
-        .
-      </p>
     </div>
   );
 }

@@ -142,7 +142,7 @@ test("Space, the middle button and a sideways swipe pan a large picture without 
 
   await drag("left");
   expect(await painted()).toBe(true);
-  await editor.getByRole("button", { name: "Use Mask", exact: true }).click();
+  await editor.getByRole("button", { name: "Use", exact: true }).click();
   // Studio sends the mask at the picture's own size.
   await expect(page.locator("body")).toHaveAttribute("data-sent", "4096x2048");
 });

@@ -67,7 +67,7 @@ export function MaskChip() {
               leading={
                 <Show when={draft().mask}>
                   <Button variant="secondary" onClick={() => done("")}>
-                    Remove Mask
+                    Remove
                   </Button>
                 </Show>
               }
@@ -76,7 +76,7 @@ export function MaskChip() {
                 Cancel
               </Button>
               <Button disabled={editor()?.busy()} onClick={() => done(editor()!.take())}>
-                Use Mask
+                Use
               </Button>
             </DialogFooter>
           )

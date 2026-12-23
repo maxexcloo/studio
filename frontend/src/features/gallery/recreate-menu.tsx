@@ -98,7 +98,7 @@ export function useRecreateMenu(ctx: {
       disabled: !m.prompt,
       onSelect: () =>
         askText({
-          title: "Custom",
+          title: "Custom Change",
           label: "Change",
           action: "Recreate",
           placeholder: "Make it night, keep the framing",
