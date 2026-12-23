@@ -87,7 +87,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
 "song":{"type":"integer","description":"A gallery audio or video ID to use as a video's soundtrack, only on a video model whose models entry has song."},
-"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Strength; 0 leaves the LoRA out. Omit for the LoRA's default."}},"required":["name"]}},
+"loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Only when the user gives a number; omit for the LoRA's own strength. 0 leaves it out."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
 "resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"A video's scale, or an image larger than the default, only where the model makes it natively."},
 "dry_run":{"type":"boolean","description":"Check the call and return what it would queue, without queueing."},
@@ -584,6 +584,19 @@ func (s services) fitLoRAs(ctx context.Context, model string, loras []store.LoRA
 	return nil
 }
 
+// strengthFits refuses a LoRA strength outside the range its Library record gives, else outside
+// -2 to 2. Zero, which leaves the LoRA out, always fits.
+func strengthFits(known library.LoRAs, name string, strength float64) error {
+	low, high := -2.0, 2.0
+	if r := known.Of(name).StrengthRange; r != nil {
+		low, high = r[0], r[1]
+	}
+	if strength != 0 && (strength < low || strength > high) {
+		return invalid(fmt.Sprintf("%s takes strengths from %s to %s", name, strconv.FormatFloat(low, 'g', -1, 64), strconv.FormatFloat(high, 'g', -1, 64)))
+	}
+	return nil
+}
+
 // requestSettings turns the tool's named controls, over its other settings, into one model's,
 // leaving out and naming those its card says it doesn't take.
 func (s services) requestSettings(ctx context.Context, args generateArgs, model string, card queue.Capabilities) (store.Settings, []string, error) {
@@ -611,29 +624,33 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	if len(args.LoRAs) > 0 {
 		settings.LoRAs = nil
 	}
-	var known library.LoRAs
-	if slices.ContainsFunc(args.LoRAs, func(l loraArgument) bool { return l.Strength == nil }) {
-		var err error
-		if known, err = library.LoadLoRAs(ctx, s.Store); err != nil {
+	if len(settings.LoRAs) > 0 || len(args.LoRAs) > 0 {
+		known, err := library.LoadLoRAs(ctx, s.Store)
+		if err != nil {
 			return settings, nil, err
 		}
-	}
-	for _, lora := range args.LoRAs {
-		if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
-			return settings, nil, invalid("name each LoRA as the loras tool lists it")
+		for _, lora := range settings.LoRAs {
+			if err := strengthFits(known, lora.Name, lora.Strength); err != nil {
+				return settings, nil, err
+			}
 		}
-		// Radiance applies a LoRA at full strength unless told otherwise.
-		strength := cmp.Or(known.Of(lora.Name).Strength, 1)
-		if lora.Strength != nil {
-			strength = *lora.Strength
+		for _, lora := range args.LoRAs {
+			if strings.TrimSpace(lora.Name) == "" || strings.Contains(lora.Name, ":") {
+				return settings, nil, invalid("name each LoRA as the loras tool lists it")
+			}
+			// Radiance applies a LoRA at full strength unless told otherwise.
+			strength := cmp.Or(known.Of(lora.Name).Strength, 1)
+			if lora.Strength != nil {
+				strength = *lora.Strength
+			}
+			if err := strengthFits(known, lora.Name, strength); err != nil {
+				return settings, nil, err
+			}
+			if strength == 0 {
+				continue
+			}
+			settings.LoRAs = append(settings.LoRAs, store.LoRA{Name: lora.Name, Strength: strength})
 		}
-		if strength < -2 || strength > 2 {
-			return settings, nil, invalid("LoRA strengths go from -2 to 2")
-		}
-		if strength == 0 {
-			continue
-		}
-		settings.LoRAs = append(settings.LoRAs, store.LoRA{Name: lora.Name, Strength: strength})
 	}
 	if args.Seconds < 0 {
 		return settings, nil, invalid("choose a positive video length")
