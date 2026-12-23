@@ -60,6 +60,12 @@ func (a *Assistant) For(ctx context.Context) (model string, away bool) {
 	return a.Model, false
 }
 
+// here reports whether a call is background work while someone is here, which leaves Radiance's
+// models to them.
+func (a *Assistant) here(ctx context.Context) bool {
+	return ctx.Value(backgroundKey{}) != nil && a.Unattended != nil && !a.Unattended(ctx)
+}
+
 // AssistantStatus is the model background work uses now and what the away model did today.
 type AssistantStatus struct {
 	// Away says nothing but Dream is running or queued.
@@ -207,14 +213,18 @@ func (a *Assistant) CloudOut() bool {
 }
 
 // Local names the Radiance model to answer with. A Radiance away model answers background work
-// while nobody is here, loaded if need be, since nobody waits behind it. Otherwise a resident chat
-// model answers, the call's model first when it names one, else preferred; without one, only work
-// a person waits on loads a Radiance away model.
+// while nobody is here, loaded if need be, since nobody waits behind it, and none answers it while
+// someone is, as Radiance's models are theirs then. Otherwise a resident chat model answers, the
+// call's model first when it names one, else preferred; without one, only work a person waits on
+// loads a Radiance away model.
 func (a *Assistant) Local(ctx context.Context, models []Model, preferred string, waiting bool) (string, bool) {
 	model, away := a.For(ctx)
 	if away && !CloudModel(model) && slices.ContainsFunc(models, func(m Model) bool { return m.ID == model && m.Capabilities.Chat }) {
 		a.took(model, away)
 		return model, true
+	}
+	if !waiting && a.here(ctx) {
+		return "", false
 	}
 	if !CloudModel(model) {
 		preferred = cmp.Or(model, preferred)
@@ -235,8 +245,9 @@ func (a *Assistant) cold() string {
 }
 
 // LocalVision names the Radiance chat model that reads images, where its card says it does: a
-// Radiance away model for background work while nobody is here, loaded if need be; else a resident
-// one, the call's model first; without one, only work a person waits on loads the call's model or a Radiance away model.
+// Radiance away model for background work while nobody is here, loaded if need be, and none for it
+// while someone is; else a resident one, the call's model first; without one, only work a person
+// waits on loads the call's model or a Radiance away model.
 func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting bool) (string, bool) {
 	want, away := a.For(ctx)
 	reads := func(id string) bool {
@@ -247,6 +258,9 @@ func (a *Assistant) LocalVision(ctx context.Context, models []Model, waiting boo
 	if away && reads(want) {
 		a.took(want, away)
 		return want, true
+	}
+	if !waiting && a.here(ctx) {
+		return "", false
 	}
 	first := ""
 	for _, m := range models {

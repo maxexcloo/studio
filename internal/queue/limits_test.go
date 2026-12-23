@@ -225,11 +225,17 @@ func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
 		image.release <- struct{}{}
 		time.Sleep(4 * time.Minute)
 		synctest.Wait()
+		if q.Unattended(ctx) {
+			t.Fatal("someone is still here within the quiet")
+		}
 		if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "queued" || len(image.started) != 0 {
 			t.Fatalf("Dream's job should wait out the quiet: %+v", got)
 		}
 		time.Sleep(2 * time.Minute)
 		synctest.Wait()
+		if !q.Unattended(ctx) {
+			t.Fatal("nobody is here once the quiet has passed")
+		}
 		if got := <-image.started; got != dream.ID {
 			t.Fatalf("Dream's job = %d, want %d once the quiet has passed", got, dream.ID)
 		}

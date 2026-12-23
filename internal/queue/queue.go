@@ -528,6 +528,20 @@ func (q *Queue) ownWorkWaitsDB() bool {
 // so a long background run doesn't start between a person's runs.
 func (q *Queue) SetQuiet(quiet time.Duration) { q.quiet = quiet }
 
+// Unattended reports whether nobody is here: nothing but Dream runs or waits, and nobody's own
+// work changed within the quiet time. Background writers use Radiance's models only then.
+func (q *Queue) Unattended(ctx context.Context) bool {
+	away, err := q.db.Away(ctx)
+	if err != nil || !away {
+		return false
+	}
+	if q.quiet <= 0 {
+		return true
+	}
+	changed, err := q.db.OwnWorkChanged(ctx)
+	return err == nil && time.Since(time.UnixMilli(changed)) >= q.quiet
+}
+
 // quietHolds reports whether anyone's own work changed within the quiet time, and looks again once
 // it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
 func (q *Queue) quietHolds() bool {
