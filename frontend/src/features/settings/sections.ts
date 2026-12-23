@@ -18,6 +18,7 @@ import {
   Palette,
   Plug,
   Puzzle,
+  ScanSearch,
   Sparkles,
   User,
   Users,
@@ -256,6 +257,17 @@ export const ADMINISTRATION: Section[] = [
     group: "Studio",
     icon: Puzzle,
     view: lazy(() => import("./sections/plugins")),
+  },
+  {
+    id: "quality",
+    title: "Quality",
+    group: "Studio",
+    icon: ScanSearch,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/quality"),
+      (m) => m.Quality,
+    ),
   },
   {
     id: "upkeep",

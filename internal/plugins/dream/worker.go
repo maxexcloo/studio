@@ -170,8 +170,11 @@ func (s *service) reconcile(ctx context.Context, account int64) error {
 	if err == nil {
 		for _, c := range changes {
 			s.Publish(account, "card", map[string]any{"id": c.ID, "status": c.Status})
-			if c.Status == "ready" && c.Project && s.Models.Vision != "" {
-				s.reviews.signal(account)
+			if c.Status == "ready" && s.Models.Vision != "" {
+				s.quality.signal(account)
+				if c.Project {
+					s.reviews.signal(account)
+				}
 			}
 		}
 		if slices.ContainsFunc(changes, func(c change) bool { return c.Status == "withdrawn" }) {

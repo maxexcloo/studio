@@ -262,6 +262,9 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 				return err
 			}
 			b.mix.lean = lean
+			if err = s.steerByQuality(ctx, tx, a.ID, &b.mix); err != nil {
+				return err
+			}
 			// More Like This, series, continuations and remasters take their turns before the mix
 			// while the feed has room. A mix category with no room is skipped.
 			firsts := []func() (card, error){b.steered, b.series, b.continuation, b.remaster}

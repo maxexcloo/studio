@@ -948,6 +948,14 @@ export interface StudioRoutes {
     response: DreamCardPage;
     transport: "json";
   };
+  "GET /api/plugins/dream/quality": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: { "models": Array<DreamModelQuality> | null; "steering": boolean; };
+    transport: "json";
+  };
   "GET /api/plugins/dream/state": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2926,6 +2934,8 @@ export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: 
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
+export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "sharpness": number; };
+
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 
 export type DreamPersonal = { "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
@@ -2943,6 +2953,8 @@ export type DreamProjectInputInput = { "animationTheme"?: string; "brief": Dream
 export type DreamProjectStats = { "discarded": number; "kept": number; "liked": number; "missed": number; "review": number | null; "share": number; };
 
 export type DreamProposal = { "appliedId"?: number; "createdAt": number; "draft": DreamProjectInput; "evidence": Array<number> | null; "id": number; "kind": string; "projectId"?: number; "reason"?: string; "status": string; "title": string; "why"?: string; };
+
+export type DreamQualityFinding = { "better": string; "gap": number; "of": number; "others": number; };
 
 export type DreamQuota = { "admitted": number; "ceiling": number; "limit": number; "unlimited": boolean; "used": number; };
 

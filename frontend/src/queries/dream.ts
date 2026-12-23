@@ -183,6 +183,8 @@ export const recordVisit = () =>
 export const useLikeRates = (enabled: () => boolean) =>
   useQuery(() => ({ ...dreamQueries.likeRates(), enabled: enabled() }));
 
+export const useQuality = () => useQuery(() => dreamQueries.quality());
+
 export type ReviewAction = "like" | "dislike" | "skip";
 /**
  * Gallery Review: Like and Dislike star and hide an item as the gallery does; Skip leaves it unrated

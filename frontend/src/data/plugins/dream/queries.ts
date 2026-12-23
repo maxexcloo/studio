@@ -17,6 +17,7 @@ export const dreamKeys = {
   inbox: ["plugin", "dream", "inbox"],
   likeRates: ["plugin", "dream", "like-rates"],
   past: ["plugin", "dream", "past"],
+  quality: ["plugin", "dream", "quality"],
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
   results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
@@ -52,6 +53,13 @@ export const dreamQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/plugins/dream/like-rates"),
       queryKey: dreamKeys.likeRates,
+    }),
+  /** Every account's checked Dream images by model; each check changes it, so each visit rereads it. */
+  quality: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/plugins/dream/quality"),
+      queryKey: dreamKeys.quality,
+      staleTime: 0,
     }),
   state: () =>
     queryOptions({

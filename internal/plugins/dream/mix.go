@@ -54,6 +54,9 @@ type mix struct {
 	// explored counts the explore cards made, which take turns over what they explore.
 	explored int
 	lean     leaning
+	// quality is what each model keeps of its weight for Dream's own checks of its images
+	// (qualityWeights), read only with quality-steering.
+	quality map[string]float64
 }
 
 // leaning is how much the person's Taste favours each model and LoRA, by its own references and
@@ -187,8 +190,15 @@ func (m mix) spread(key string) float64 {
 	return max(spreadFloor, 1-float64(m.used[key])/float64(m.images))
 }
 
-// weight is a model's or LoRA's like rate times its spread and the person's leaning.
-func (m mix) weight(key string) float64 { return m.judged[key].rate() * m.spread(key) * m.lean.of(key) }
+// weight is a model's or LoRA's like rate times its spread and the person's leaning, and for a
+// model what its checked images leave it.
+func (m mix) weight(key string) float64 {
+	w := m.judged[key].rate() * m.spread(key) * m.lean.of(key)
+	if kept, ok := m.quality[strings.TrimPrefix(key, "model:")]; ok && strings.HasPrefix(key, "model:") {
+		w *= kept
+	}
+	return w
+}
 
 // model keeps an unfinished run's model, or else draws one by its weight and what comparisons
 // taught of it, leaving the last clip's model lastClipWeight and passing over models that keep
