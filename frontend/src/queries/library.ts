@@ -88,6 +88,15 @@ export const useLoraTitle = () => {
   const titles = useLoraTitles();
   return (name: string) => titles(name) ?? name;
 };
+/** The strength a LoRA runs at when none is given: its Library record's, else 1, as the server runs it. */
+export const useLoraStrength = () => {
+  const entries = useLibraryItems(() => "loras");
+  const strengths = createMemo(
+    () =>
+      new Map((ready(entries) ?? []).map((e) => [e.id, (e.data as LoraRecord | null)?.strength])),
+  );
+  return (name: string) => strengths().get(name) ?? 1;
+};
 /** The LoRAs Radiance offers for a model, or every installed one. */
 export const useLoras = (model: () => string | undefined = () => undefined) => {
   const entries = useLibraryItems(() => "loras");

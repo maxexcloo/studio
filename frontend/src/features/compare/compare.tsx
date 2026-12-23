@@ -147,6 +147,8 @@ function Workspace(props: { id: number; back: () => void }) {
       ...k.clear,
       run: () => (layout() === "split" ? zoomFit() : c().winnerId && canPick() && clearWinner()),
     },
+    // Listed only: the row above answers the key.
+    k.fit,
     { ...k.zoomIn, run: zoomIn },
     { ...k.zoomOut, run: zoomOut },
     { ...k.back, run: () => props.back() },

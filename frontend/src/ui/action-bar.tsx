@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { omit, Show } from "solid-js";
 
+import { withKeys } from "../lib/shortcuts";
 import { desktop } from "../lib/viewport";
 import { Button, type ButtonProps } from "./button";
 
@@ -65,6 +66,7 @@ export function NamedAction(
         variant="ghost"
         {...rest}
         menu={props.menu}
+        title={props.keys && withKeys(props.label, props.keys)}
         class={[
           "h-12! px-3 text-sm text-current hover:bg-current/10",
           props.iconed ? "gap-1.5" : "gap-1 [&_svg]:size-3.5!",

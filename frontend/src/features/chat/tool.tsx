@@ -7,7 +7,7 @@ import { thumbUrl } from "../../api/media";
 import type { RadianceChatCall, StoreJob, StoreMedia } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { useChatTools, useRunCall } from "../../queries/chat";
-import { useLoraTitle } from "../../queries/library";
+import { useLoraStrength, useLoraTitle } from "../../queries/library";
 import { fetchItem, useMediaList } from "../../queries/media";
 import { useModelName } from "../../queries/models";
 import { isAdmin, useMe } from "../../queries/settings";
@@ -379,6 +379,7 @@ function Generation(props: {
         .map((r) => r.id)
         .join(",")}`,
     );
+  const strengthOf = useLoraStrength();
   const toComposer = async (i: CallInputs) => {
     if ((props.name === "reuse" || props.name === "more_like_this") && i.items[0]) {
       recreate(await fetchItem(i.items[0]!));
@@ -391,7 +392,7 @@ function Generation(props: {
         ...(i.count && { count: i.count }),
         loras: i.loras.map((l) => ({
           name: l.name,
-          strength: l.strength ?? 1,
+          strength: l.strength ?? strengthOf(l.name),
           enabled: true,
         })),
         references: props.name === "animate" ? i.items.slice(0, 1) : i.items,
