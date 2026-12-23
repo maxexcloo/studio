@@ -264,10 +264,10 @@ const names = ["Ink Wash", "Film Grain", "Soft Light", "Hidden Helper", "Turbo S
 /** A catalogue of LoRAs for this page alone, so the shared one stays as other specs expect. */
 export async function withLoras(page: Page, seeded: Seeded) {
   const id = (title: string) => title.toLowerCase().replaceAll(" ", "-");
-  await page.route(/\/api\/plugins\/administration\/loras\?/, (route) =>
+  await page.route(/\/api\/plugins\/library\/loras\?/, (route) =>
     route.fulfill({ json: { data: names.map((t) => ({ id: id(t), rank: 8 })) } }),
   );
-  await page.route(/\/api\/plugins\/administration\/loras\/usage/, (route) =>
+  await page.route(/\/api\/plugins\/library\/loras\/usage/, (route) =>
     route.fulfill({ json: { items: [{ name: id(names[0]!), uses: 3, latest: seeded.media[0] }] } }),
   );
   await page.route(/\/api\/plugins\/library\/items\/loras/, (route) =>
