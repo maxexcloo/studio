@@ -365,9 +365,7 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
 	families := map[string]string{radiancefake.ImageModel: "fixture"}
-	jobsFor := func(name string) ([]store.Job, error) {
-		inputs := fmt.Sprintf(`{"sides":[{"label":"With","model":%q,"params":{"loras":[{"name":%q,"weight":0.8}]}},{"label":"Without","model":%[1]q,"params":{}}]}`,
-			radiancefake.ImageModel, name)
+	made := func(inputs string) ([]store.Job, error) {
 		c := card{Kind: "image", Provider: store.ProviderRadiance, Members: 2, Source: "comparison", Prompt: "a gum tree", Inputs: json.RawMessage(inputs)}
 		if err := db.Write(ctx, func(tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
@@ -377,12 +375,21 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 		}
 		return s.makeJobs(ctx, a, c, []string{radiancefake.ImageModel}, families, nil, 0, leaning{})
 	}
+	jobsFor := func(name string) ([]store.Job, error) {
+		return made(fmt.Sprintf(`{"sides":[{"label":"With","model":%q,"params":{"loras":[{"name":%q,"weight":0.8}]}},{"label":"Without","model":%[1]q,"params":{}}]}`,
+			radiancefake.ImageModel, name))
+	}
 	jobs, err := jobsFor(radiancefake.Adapter)
 	if err != nil || len(jobs) != 2 || !carries(jobs[0].Request, []string{radiancefake.Adapter}) || carries(jobs[1].Request, []string{radiancefake.Adapter}) {
 		t.Fatalf("the sides should run with and without the LoRA: %+v, %v", jobs, err)
 	}
 	if _, err := jobsFor("another-base"); !errors.Is(err, errLoRAs) {
 		t.Fatalf("a comparison losing its LoRA should not be made: %v", err)
+	}
+	same := fmt.Sprintf(`{"sides":[{"label":"0.8","model":%q,"params":{"loras":[{"name":%q,"weight":0.8}]}},{"label":"0.8","model":%[1]q,"params":{"loras":[{"name":%[2]q,"weight":0.8}]}}]}`,
+		radiancefake.ImageModel, radiancefake.Adapter)
+	if _, err := made(same); !errors.Is(err, errSame) {
+		t.Fatalf("a comparison whose sides would run the same request should not be made: %v", err)
 	}
 }
 
