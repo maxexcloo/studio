@@ -251,7 +251,7 @@ func (b *Background) check(ctx context.Context, work Work, model string) (time.D
 			if m.Waiting > 0 {
 				return b.poll, fmt.Sprintf("%d requests wait for %s, %s", m.Waiting, m.ID, cmp.Or(m.WaitingFor, m.State))
 			}
-		case m.State == "loading" || m.State == "waiting" || m.Waiting > 0:
+		case m.State != "failed" && (m.State == "loading" || m.State == "waiting" || m.Waiting > 0):
 			why := m.ID + " is " + m.State
 			if m.WaitingFor != "" {
 				why += " for " + m.WaitingFor
@@ -283,7 +283,7 @@ func (f Fleet) room(m FleetModel, work Work) bool {
 		return false
 	}
 	for _, other := range f.Models {
-		if !other.Adapter && (other.InFlight > 0 || other.Waiting > 0 || other.State == "resident" && other.TP >= 2) {
+		if !other.Adapter && (other.InFlight > 0 || other.Waiting > 0 && other.State != "failed" || other.State == "resident" && other.TP >= 2) {
 			return false
 		}
 	}

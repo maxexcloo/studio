@@ -248,6 +248,24 @@ func TestBackgroundSaysWhatItWaitsFor(t *testing.T) {
 	}
 }
 
+// A failed model's stale queue holds no background work, neither in the fleet check nor for room.
+func TestBackgroundIgnoresAFailedModelsQueue(t *testing.T) {
+	failed := FleetModel{ID: "ltx", State: "failed", Waiting: 2, WaitingFor: "accelerator"}
+	fleet := Fleet{
+		Models: []FleetModel{{ID: "small", State: "resident"}, failed},
+		Cards:  []FleetCard{{FreeBytes: 3 << 30}},
+	}
+	b := NewBackground(func(context.Context) (Fleet, error) { return fleet, nil }, Window{}, 60)
+	if wait, why := b.check(t.Context(), Vision, "small"); wait != 0 {
+		t.Fatalf("a failed model's queue held vision work: %v", why)
+	}
+	cold := FleetModel{ID: "embed", State: "cold"}
+	fleet.Models = append(fleet.Models, cold)
+	if !fleet.room(cold, Embedding) {
+		t.Fatal("a failed model's queue held an embedding model's room")
+	}
+}
+
 // Background chat waits behind what people wait for in Radiance's queue.
 func TestBackgroundChatAsksForLowerPriority(t *testing.T) {
 	var bodies []string
