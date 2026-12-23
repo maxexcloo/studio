@@ -65,6 +65,17 @@ func TestRemoteThumbIsMadeOnceAndKept(t *testing.T) {
 		t.Fatalf("the picture was fetched %d times", fetches.Load())
 	}
 
+	remoteRetry = 0
+	var drops atomic.Int64
+	dropping := func(ctx context.Context) (io.ReadCloser, error) {
+		if drops.Add(1) == 1 {
+			return nil, io.EOF
+		}
+		return fetch(ctx)
+	}
+	if w := get("https://example.test/dropped.jpeg", dropping); w.Code != 200 {
+		t.Fatalf("a dropped connection was not tried again: %d", w.Code)
+	}
 	failing := func(context.Context) (io.ReadCloser, error) { return nil, errors.New("upstream is down") }
 	if w := get("https://example.test/b.jpeg", failing); w.Code != http.StatusBadGateway {
 		t.Fatalf("failed fetch answered %d", w.Code)

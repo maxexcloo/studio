@@ -1,7 +1,7 @@
 import { Clapperboard, CornerLeftUp, Ellipsis, GitBranch, Pencil, Shuffle, Trash2 } from "lucide";
 import { createSignal, For, Show } from "solid-js";
 
-import { mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
+import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { duration } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
@@ -12,8 +12,9 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import type { useItemActions } from "../gallery/actions";
-import { CORNER, HoverClip } from "../gallery/clip";
+import { CORNER } from "../gallery/clip";
 import { ABOUT } from "./about";
 import type { Step } from "./steps";
 import { writer } from "./trail";
@@ -108,7 +109,10 @@ export function StepView(props: {
       aria-label={heading(props.step)}
       class={["pt-2 pb-4", { "animate-step-in": props.arrives }]}
       // Steps out of view skip layout and paint, so a long trail scrolls as lightly as a short one.
-      style={{ "content-visibility": "auto", "contain-intrinsic-size": "auto 32rem" }}
+      style={{
+        "content-visibility": "auto",
+        "contain-intrinsic-size": "auto 32rem",
+      }}
     >
       <Page class="pb-2">
         <Show when={stepChange() || stepStatus() || props.source}>
@@ -218,14 +222,17 @@ export function StepView(props: {
  */
 function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href: string }) {
   const [loaded, setLoaded] = createSignal(false);
-  const [hover, setHover] = createSignal(false);
+  const clip = useHoverPlay(() => props.item.kind === "video");
   return (
     <div
-      onPointerEnter={(e) => setHover(props.item.kind === "video" && e.pointerType === "mouse")}
-      onPointerLeave={() => setHover(false)}
+      onPointerEnter={clip.enter}
+      onPointerLeave={clip.leave}
       data-id={props.item.id}
       class="group relative overflow-hidden md:rounded-tile"
-      style={{ "aspect-ratio": props.aspect, background: warmedPlaceholderOf(props.item) }}
+      style={{
+        "aspect-ratio": props.aspect,
+        background: warmedPlaceholderOf(props.item),
+      }}
     >
       <a
         href={props.href}
@@ -252,7 +259,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href:
             { "opacity-40": loaded() && props.item.verdict === "hide" },
           ]}
         />
-        <HoverClip item={props.item} playing={hover()} />
+        <HoverClip src={displayUrl(props.item)} playing={clip.playing()} />
         <Show when={props.item.kind === "video"}>
           <span class={CORNER}>{duration(props.item.duration)}</span>
         </Show>

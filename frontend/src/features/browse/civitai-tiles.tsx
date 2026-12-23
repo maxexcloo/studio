@@ -12,6 +12,7 @@ import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { PILL } from "../gallery/clip";
 import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
@@ -21,26 +22,6 @@ import { ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-sav
 
 /** The room under a model's picture for its name and, with details shown, its facts. */
 export const modelFoot = () => scaled(view.facts ? 50 : 32);
-
-/** A thumbnail fading in once loaded, over the placeholder that already holds its space. */
-export function Thumb(props: { src?: string; class?: string }) {
-  const [loaded, setLoaded] = createSignal(false);
-  return (
-    <img
-      src={props.src}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      draggable={false}
-      onLoad={() => setLoaded(true)}
-      class={[
-        "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out)",
-        { "scale-[0.985] opacity-0": !loaded() },
-        props.class,
-      ]}
-    />
-  );
-}
 
 type TileProps = {
   selecting: boolean;
@@ -97,10 +78,22 @@ function Tile(props: {
  * right, where Like sits, all over its picture, which ends `foot` above the tile's own end.
  */
 function Savable(
-  props: TileProps & { label: string; id: string; foot?: number; children: JSX.Element },
+  props: TileProps & {
+    label: string;
+    id: string;
+    foot?: number;
+    /** A video's play on hover. */
+    clip?: ReturnType<typeof useHoverPlay>;
+    children: JSX.Element;
+  },
 ) {
   return (
-    <div data-tile={props.id} class="group relative size-full">
+    <div
+      data-tile={props.id}
+      class="group relative size-full"
+      onPointerEnter={(e) => props.clip?.enter(e)}
+      onPointerLeave={() => props.clip?.leave()}
+    >
       <Tile
         label={props.label}
         href={props.href}
@@ -139,7 +132,7 @@ export function ModelTile(
     <Savable {...props} id={`model:${props.model.id}`} label={props.model.name} foot={modelFoot()}>
       <span class="flex size-full flex-col">
         <span class="relative block min-h-0 w-full flex-1 overflow-hidden bg-default">
-          <Thumb src={cover()?.thumbnail} />
+          <Poster src={cover()?.thumbnail} />
           <Show when={view.badges && !props.selecting}>
             <span class={PILLS}>
               <span class={PILL}>{typeName(props.model.type)}</span>
@@ -187,10 +180,16 @@ export const mediaName = (item: CivitaiItem) =>
   `${item.kind === "video" ? "Video" : "Image"} by ${item.username}`;
 
 export function MediaTile(props: TileProps & { item: CivitaiItem }) {
+  const clip = useHoverPlay(() => props.item.kind === "video");
   return (
-    <Savable {...props} id={`media:${props.item.id}`} label={mediaName(props.item)}>
+    <Savable {...props} id={`media:${props.item.id}`} label={mediaName(props.item)} clip={clip}>
       <span class="relative block size-full overflow-hidden bg-default">
-        <Thumb src={props.item.thumbnail} />
+        <Poster src={props.item.thumbnail} />
+        {/* Civitai's small transcode, as a tile needs no more. */}
+        <HoverClip
+          src={props.item.url.replace("/original=true/", "/transcode=true,width=450/")}
+          playing={clip.playing()}
+        />
         <Show when={!props.selecting}>
           <span class={PILLS}>
             <Show when={props.item.kind === "video"}>
@@ -242,7 +241,7 @@ const wider = (url: string) => url.replace("/original=true/", "/width=1200/");
 /** An image or video's thumbnail, whole, and a still's larger picture over it once loaded. */
 export const Sample = (props: { thumbnail?: string; url?: string; still: boolean }) => (
   <>
-    <Thumb src={props.thumbnail} class="object-contain!" />
+    <Poster src={props.thumbnail} class="object-contain!" />
     <Show when={props.still && props.url}>
       <img
         src={wider(props.url!)}

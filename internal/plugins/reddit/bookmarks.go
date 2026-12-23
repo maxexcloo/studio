@@ -1,6 +1,7 @@
 package reddit
 
 import (
+	"cmp"
 	"database/sql"
 	"encoding/json"
 	"net/http"
@@ -51,7 +52,7 @@ func (p *post) saved(id string) bool {
 		}
 		still := m.Path
 		if m.Kind == "video" {
-			still = thumbPath(m.Thumbnail)
+			still = cmp.Or(thumbPath(m.Thumbnail), m.Path)
 		}
 		p.Media[i] = shown(m.Kind, m.Path, still)
 		p.Media[i].Width, p.Media[i].Height = m.Width, m.Height

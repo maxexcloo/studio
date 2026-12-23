@@ -21,6 +21,9 @@ const (
 	remoteKeep = 20000
 )
 
+// remoteRetry is the wait before a failed thumbnail's second try; the third waits twice it.
+var remoteRetry = 500 * time.Millisecond
+
 type remoteThumbs struct {
 	mu     sync.Mutex
 	making map[string]chan struct{}
@@ -112,14 +115,29 @@ func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(cont
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	// A host that drops a connection usually answers the next one.
+	err := f.makeRemoteThumb(ctx, dir, name, fetch)
+	for try := 1; err != nil && try < 3; try++ {
+		select {
+		case <-time.After(time.Duration(try) * remoteRetry):
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+		err = f.makeRemoteThumb(ctx, dir, name, fetch)
+	}
+	return path, err
+}
+
+// makeRemoteThumb fetches a picture, or a video for its first frame, and writes its thumbnail.
+func (f *Files) makeRemoteThumb(ctx context.Context, dir, name string, fetch func(context.Context) (io.ReadCloser, error)) error {
 	body, err := fetch(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer body.Close()
 	source, err := os.CreateTemp(dir, ".source-")
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.Remove(source.Name())
 	_, err = io.Copy(source, body)
@@ -127,14 +145,14 @@ func (f *Files) WarmRemoteThumb(ctx context.Context, key string, fetch func(cont
 		err = closeErr
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
 	made := filepath.Join(dir, ".made-"+name+".webp")
 	defer os.Remove(made)
 	if err := f.thumbnail(ctx, source.Name(), made); err != nil {
-		return "", err
+		return err
 	}
-	return path, os.Rename(made, path)
+	return os.Rename(made, filepath.Join(dir, name+".webp"))
 }
 
 // pruneRemote removes the oldest thumbnails beyond remoteKeep.
