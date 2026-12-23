@@ -5,6 +5,8 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
+import { persisted } from "../../lib/persisted";
+import { byName } from "../../lib/sort";
 import {
   useDeleteProject,
   useProjects,
@@ -16,8 +18,10 @@ import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { CountBadge } from "../../ui/count-badge";
 import { Empty } from "../../ui/empty";
+import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Stats } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
@@ -27,6 +31,20 @@ import { useLimitNames } from "./project-limits";
 import { projectStats, ProjectSheet } from "./project-sheet";
 
 /** Projects A–Z: what Dream works on, how each is going and its share of turns. */
+type Sort = "name" | "created";
+const SORTS: SortChoice<Sort>[][] = [
+  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
+  [{ value: "created", label: "Created", order: ["Newest First", "Oldest First"] }],
+];
+const STATUSES = [
+  { value: "enabled", label: "Enabled" },
+  { value: "disabled", label: "Disabled" },
+];
+const [sorting, setSorting] = persisted("library-projects-sort", {
+  by: "name" as Sort,
+  descending: false,
+});
+
 export function Projects() {
   const projects = useProjects();
   const proposals = useProposals();
@@ -35,10 +53,18 @@ export function Projects() {
   const [search] = useSearchParams<{ project?: string }>();
   const open = () => Number(search.project) || undefined;
   const [q, setQ] = kept("projects:q", "");
+  const [status, setStatus] = createSignal("");
+  // Created lists the newest first, as its menu offers that direction first.
+  const order = (by: Sort, sign: number) => (a: DreamProject, b: DreamProject) =>
+    sign * (by === "created" ? b.id - a.id : byName(a, b));
   const shown = createMemo(() =>
-    projects.data.filter((p) =>
-      `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()),
-    ),
+    projects.data
+      .filter(
+        (p) =>
+          `${p.name} ${p.brief.description}`.toLowerCase().includes(q().trim().toLowerCase()) &&
+          (!status() || p.enabled === (status() === "enabled")),
+      )
+      .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
@@ -46,6 +72,25 @@ export function Projects() {
         q={q()}
         onQ={setQ}
         noun="Projects"
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="name"
+          />
+        }
+        filters={
+          <FilterPopup active={+!!status()} onReset={() => setStatus("")}>
+            <FilterFacets
+              facets={[
+                { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
+              ]}
+            />
+          </FilterPopup>
+        }
         tools={
           <Show when={(proposals.data ?? []).length}>
             {(n) => (
