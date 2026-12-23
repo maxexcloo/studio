@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter
 func (residentHeld) Cancel(context.Context, store.Job) error { return nil }
 
 func (residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
-	return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}, {ID: "cool", State: "cold"}}}, nil, nil
+	return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}, {ID: "cool", State: "cold"}, {ID: "chill", State: "cold"}}}, nil, nil
 }
 
 type affinityFixture struct {
@@ -238,6 +239,42 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	}
 	if order := strings.Join(got, " "); order != "cold cold cold cool cool cool" {
 		t.Fatalf("models ran in the order %s, want each drained before the next loads", order)
+	}
+}
+
+// One person's loads on several models don't all go before another person's one: accounts take
+// turns at overdue loads, each account's longest wait first.
+func TestAccountsTakeTurnsAtOverdueLoads(t *testing.T) {
+	f := newAffinityFixture(t)
+	other, err := f.q.db.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.admit("warm", "")
+	f.next()
+	cold, cool := f.admit("cold", ""), f.admit("cool", "")
+	chill, err := f.q.Admit(t.Context(), other, store.Job{Kind: "image", Model: "chill", Request: []byte(`{"prompt":"a gum tree"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.q.mu.Lock()
+	for i, id := range []int64{cold.ID, cool.ID, chill.ID} {
+		d, ok := f.q.deferred[id]
+		if !ok {
+			f.q.mu.Unlock()
+			t.Fatalf("job %d's load was not deferred", id)
+		}
+		d.since = time.Now().Add(-affinityLimit - time.Duration(3-i)*time.Minute)
+		f.q.deferred[id] = d
+	}
+	f.q.mu.Unlock()
+	var got []int64
+	for range 3 {
+		f.provider.finish <- struct{}{}
+		got = append(got, f.next())
+	}
+	if !slices.Equal(got, []int64{cold.ID, chill.ID, cool.ID}) {
+		t.Fatalf("loads ran in the order %v, want the other account's %d between this one's %d and %d", got, chill.ID, cold.ID, cool.ID)
 	}
 }
 

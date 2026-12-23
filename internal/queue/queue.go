@@ -85,8 +85,10 @@ type Queue struct {
 	fleetDirty bool
 	lastModel  string
 	turn       turn
-	deferred   map[int64]deferral
-	wg         sync.WaitGroup
+	// turns is when a model of each account's last took a turn.
+	turns    map[int64]time.Time
+	deferred map[int64]deferral
+	wg       sync.WaitGroup
 }
 
 type run struct {
@@ -144,7 +146,7 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{},
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}}
 }
 
