@@ -294,7 +294,7 @@ test("Select Subject fills the mask, undoably, and shows why it failed @shared",
   await select.click();
   await expect(editor.getByRole("status")).toContainText("Selecting Subject…");
   await expect(undo).toBeDisabled();
-  await expect(editor.getByRole("button", { name: "Use Mask", exact: true })).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "Use", exact: true })).toBeDisabled();
   expect(await undo.boundingBox()).toEqual(before);
   await editor.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(editor.getByRole("status")).toBeHidden();
@@ -322,7 +322,7 @@ test("A mask goes with the picture it was painted on @shared", async ({ page }) 
   const editor = page.getByRole("dialog", { name: "Mask", exact: true });
   await editor.getByRole("button", { name: "Select Subject", exact: true }).click();
   await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeEnabled();
-  await editor.getByRole("button", { name: "Use Mask", exact: true }).click();
+  await editor.getByRole("button", { name: "Use", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit Mask", exact: true })).toBeVisible();
   await references.click();
   await pictures.getByRole("button", { pressed: true }).click();

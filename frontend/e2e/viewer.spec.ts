@@ -323,7 +323,7 @@ test("Edit's Paint Mask… opens the composer's mask editor on the item, and Can
   await expect(page).toHaveURL(/\/create$/);
   const editor = page.getByRole("dialog", { name: "Mask", exact: true });
   await expect(editor.getByRole("button", { name: "Select Subject", exact: true })).toBeVisible();
-  await expect(editor.getByRole("button", { name: "Use Mask", exact: true })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "Use", exact: true })).toBeVisible();
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page).toHaveURL(viewer);
 });

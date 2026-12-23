@@ -25,10 +25,13 @@ export function FilterBody(props: { kind: Kind }) {
   const me = useMe();
   const facets = useShownFacets(() => props.kind);
   const pages = usePageCounts(() => props.kind);
-  // Comparisons narrows only a gallery that holds both compared items and others.
+  // Comparisons narrows only a gallery that holds both compared items and others, so never Uploads.
   const compared = () => {
     const counts = ready(pages);
-    return !!c().comparison || (!!counts && counts.compared > 0 && counts.compared < counts.all);
+    return (
+      c().view !== "uploads" &&
+      (!!c().comparison || (!!counts && counts.compared > 0 && counts.compared < counts.all))
+    );
   };
   const set = (patch: Partial<Choices>) => choose(props.kind, patch);
   // The filters mount once the panel has painted, then one facet a frame, so no frame is long.

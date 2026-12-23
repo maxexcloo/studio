@@ -133,7 +133,7 @@ export function useEditMenu(ctx: {
         icon: icon(PenLine),
         onSelect: () =>
           askText({
-            title: "Custom",
+            title: "Custom Change",
             label: "Change",
             action: "Edit",
             placeholder: "Make it night, keep the framing",

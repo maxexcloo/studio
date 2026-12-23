@@ -334,7 +334,17 @@ export default function Viewer() {
     { ...k.accept, run: () => item() && accept(item()!) },
     { ...k.edit, run: () => item() && edit(item()!) },
     { ...k.upscale, run: () => item() && void upscale(item()!).catch(noop) },
-    { ...k.again, run: () => item()?.prompt && actions.again(item()!) },
+    {
+      ...k.again,
+      // As the menu's row runs it: on its own model while that can run, else not at all.
+      run: () => {
+        const m = item();
+        if (m?.prompt)
+          actions
+            .rerun(m, { label: "Run Again" }, (model) => actions.again(m, {}, model))
+            .onSelect?.();
+      },
+    },
     { ...k.composer, run: () => item() && openInComposer(item()!) },
     {
       ...k.play,

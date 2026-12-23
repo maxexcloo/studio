@@ -305,11 +305,6 @@ function Picker(props: {
                 </ErrorMessage>
               )}
             </For>
-            <Show when={replacing() !== null}>
-              <p class="text-xs text-muted">
-                Pick the {want() === "image" ? "picture" : want()} for slot {replacing()! + 1}.
-              </p>
-            </Show>
             <For each={built()} keyed={(k) => k}>
               {(key) => {
                 const on = () => key() === shown();

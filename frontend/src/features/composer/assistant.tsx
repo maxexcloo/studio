@@ -151,7 +151,7 @@ function Tools() {
                 onClick={() => {
                   close();
                   askText({
-                    title: "Custom",
+                    title: "Custom Change",
                     label: "Change",
                     action: "Change Prompt",
                     placeholder: "Make it a winter scene at dusk",

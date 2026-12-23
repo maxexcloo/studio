@@ -68,11 +68,13 @@ export function long(ms: number) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 export const bytes = (n: number) =>
-  n < 1e6
-    ? `${Math.round(n / 1e3)} KB`
-    : n < 1e9
-      ? `${(n / 1e6).toFixed(1)} MB`
-      : `${(n / 1e9).toFixed(1)} GB`;
+  n < 1e3
+    ? "Under 1 KB"
+    : n < 1e6
+      ? `${Math.round(n / 1e3)} KB`
+      : n < 1e9
+        ? `${(n / 1e6).toFixed(1)} MB`
+        : `${(n / 1e9).toFixed(1)} GB`;
 export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** "16 Steps", unless the model's name already gives its steps, as Radiance names fixed-step models. */
 export const stepsLabel = (steps: number | undefined, model: string) =>

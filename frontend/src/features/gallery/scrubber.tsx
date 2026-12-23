@@ -158,7 +158,7 @@ export function Scrubber(props: {
             class="pointer-events-none absolute right-8 rounded-full bg-overlay px-3 py-1.5 text-sm font-medium whitespace-nowrap shadow-overlay tabular-nums md:right-10"
             style={{ top: `calc(${starts()[active()!] * 100}% - 1rem)` }}
           >
-            {label(d().period)} · {count(d().items, "Result")}
+            {label(d().period)} · {count(d().items, "Item")}
           </span>
         )}
       </Show>
