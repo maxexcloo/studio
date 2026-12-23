@@ -24,7 +24,7 @@ type Liked struct {
 // liked from anywhere else comes before what Dream made for them, so Dream builds on their choices
 // rather than its own work, and a prompt weighs as its best result however many results share it.
 // Likes and Dislikes text is for text writers (SteeringFor), never added to these prompts.
-func Inspiration(ctx context.Context, db *store.Store, account int64, area string) ([]Liked, error) {
+func Inspiration(ctx context.Context, db *store.Store, f Facts, account int64, area string) ([]Liked, error) {
 	var on bool
 	if err := db.Read(ctx, func(tx *sql.Tx) (err error) {
 		on, err = Applies(ctx, tx, account, area)
@@ -37,7 +37,7 @@ func Inspiration(ctx context.Context, db *store.Store, account int64, area strin
 	if err != nil {
 		return nil, err
 	}
-	steer(samples, p)
+	steer(samples, p, f)
 	never, _ := p.Dislikes.split()
 	phrases := never.phrases()
 	// A prompt ranks by its best result, and is left out once its dislikes outweigh its likes.

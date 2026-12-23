@@ -25,21 +25,25 @@ func (s *sample) setTags(raw string) {
 	}
 }
 
-// excluded reports whether a sample names a word or tag the person never wants, or used a model,
-// LoRA or shape they never want.
-func (s sample) excluded(p Preferences) bool {
+// excluded reports whether a sample names a word or tag the person never wants, or had anything
+// else they never want.
+func (s sample) excluded(p Preferences, f Facts) bool {
 	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
-	values := s.values()
+	values := s.values(f)
 	return slices.ContainsFunc(p.Dislikes.Refs, func(r Ref) bool {
 		return r.Never && (r.Kind == "words" && Mentions(text, r.ID) || hasFold(values[r.Kind], r.ID))
 	})
 }
 
-// values lists what a sample had of each trait kind but words: its model, LoRAs, shape, resolution, traits and tags.
-func (s sample) values() map[string][]string {
-	out := map[string][]string{"loras": s.loras, "tags": s.tagList}
+// values lists what a sample had of each reference kind but words: its model and that model's
+// family, its LoRAs and their roles, its shape, resolution, traits and tags.
+func (s sample) values(f Facts) map[string][]string {
+	out := map[string][]string{"loras": s.loras, "roles": f.roles(s.loras), "tags": s.tagList}
 	if s.model != "" {
 		out["models"] = []string{s.model}
+	}
+	if family := f.family(s.model); family != "" {
+		out["families"] = []string{family}
 	}
 	if s.shape != "" {
 		out["shapes"] = []string{s.shape}
@@ -48,7 +52,7 @@ func (s sample) values() map[string][]string {
 		out["resolutions"] = []string{s.resolution}
 	}
 	if s.model != "" {
-		out["traits"] = Traits(s.model, s.loras)
+		out["traits"] = append(Traits(s.model, s.loras), f.traits(s.model)...)
 	}
 	return out
 }
@@ -60,13 +64,13 @@ const lessWeight = 0.25
 // no liking; a liked result with a liked model, LoRA, shape or tag counts at least as much as the
 // best liked result plus one more, and one only made doubles; with a disliked one it keeps a quarter. Words and text steer
 // only the text writers.
-func steer(samples []sample, p Preferences) {
+func steer(samples []sample, p Preferences, f Facts) {
 	top := 1.0
 	for _, item := range samples {
 		top = max(top, item.weight)
 	}
 	marked := func(item sample, s Side) bool {
-		values := item.values()
+		values := item.values(f)
 		return slices.ContainsFunc(s.Refs, func(r Ref) bool { return hasFold(values[r.Kind], r.ID) })
 	}
 	for i := range samples {
@@ -75,7 +79,7 @@ func steer(samples []sample, p Preferences) {
 			continue
 		}
 		switch {
-		case item.excluded(p):
+		case item.excluded(p, f):
 			item.weight = 0
 		case marked(*item, p.Likes):
 			if item.made {
@@ -108,8 +112,8 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	weights := map[[2]string]float64{}
 	for _, item := range samples {
 		names := map[[2]string]bool{}
-		for kind, values := range item.values() {
-			// Resolutions and traits steer samples but aren't learnt.
+		for kind, values := range item.values(Facts{}) {
+			// Only words, models, LoRAs, shapes and tags are learnt; the rest steer samples.
 			if traitLimits[kind] == 0 {
 				continue
 			}

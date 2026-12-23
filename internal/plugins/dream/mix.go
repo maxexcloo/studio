@@ -56,28 +56,34 @@ type mix struct {
 	lean     leaning
 }
 
-// leaning is how much the person's Taste favours each model and LoRA; Dream never uses one at 0.
+// leaning is how much the person's Taste favours each model and LoRA, by its own references and
+// those naming its family, traits or role; Dream never uses one at 0.
 type leaning struct {
 	steering taste.Steering
+	facts    taste.Facts
 }
 
 func (l leaning) of(key string) float64 {
 	kind, id, _ := strings.Cut(key, ":")
 	switch kind {
 	case "model":
-		return l.steering.Lean("models", id)
+		return l.steering.ModelLean(l.facts, id)
 	case "lora":
-		return l.steering.Lean("loras", id)
+		return l.steering.LoRALean(l.facts, id)
 	}
 	return 1
 }
 
 func (l leaning) allows(key string) bool { return l.of(key) > 0 }
 
-// readLeaning reads the account's Taste steering for Dream.
+// readLeaning reads the account's Taste steering for Dream and the facts its references match.
 func (s *service) readLeaning(ctx context.Context, account int64) (leaning, error) {
 	steering, err := taste.SteeringFor(ctx, s.Store, account, "dream")
-	return leaning{steering}, err
+	if err != nil {
+		return leaning{}, err
+	}
+	facts, err := taste.ReadFacts(ctx, s.Services)
+	return leaning{steering, facts}, err
 }
 
 // readMix reads the mix for an account's kind. Judged results are the person's own likes and

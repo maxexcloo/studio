@@ -3216,13 +3216,15 @@ export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; 
 
 export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
 
-export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; };
+export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; };
 
 export type TastePromptIdea = { "brief"?: string; "label": string; "prompt": string; };
 
 export type TasteRef = { "id": string; "kind": string; "never"?: boolean; };
 
 export type TasteRefInput = { "id": string; "kind": string; "never"?: boolean; };
+
+export type TasteResolution = { "id": string; "name": string; };
 
 export type TasteSide = { "refs": Array<TasteRef> | null; "text": string; };
 

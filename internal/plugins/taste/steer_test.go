@@ -50,7 +50,7 @@ func TestMarksSteerFromScores(t *testing.T) {
 		}
 	}
 
-	steer(samples, p)
+	steer(samples, p, Facts{})
 	if samples[0].weight != 0.25 || samples[2].weight != 2 || samples[3].weight != -1 {
 		t.Fatalf("liked samples not steered as their likes and dislikes say, or a disliked one changed: %+v", samples)
 	}
@@ -58,7 +58,7 @@ func TestMarksSteerFromScores(t *testing.T) {
 	// A model disliked as never teaches no liking at all, as an excluded subject does.
 	never := []sample{{model: "alpha", weight: 1}, {prompt: "a lantern", weight: 1}, {model: "beta", weight: 1}}
 	p.Dislikes.Refs = []Ref{{Kind: "models", ID: "alpha", Never: true}, {Kind: "words", ID: "lantern", Never: true}}
-	steer(never, p)
+	steer(never, p, Facts{})
 	if never[0].weight != 0 || never[1].weight != 0 || never[2].weight != 1 {
 		t.Fatalf("never-marked dislikes still taught liking: %+v", never)
 	}

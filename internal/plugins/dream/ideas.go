@@ -198,7 +198,7 @@ func (s *service) propose(ctx context.Context, a store.Account, state accountSta
 	var prompts []taste.Liked
 	var err error
 	if steering {
-		if prompts, err = taste.Inspiration(ctx, s.Store, a.ID, "dream"); err != nil {
+		if prompts, err = taste.Inspiration(ctx, s.Store, lean.facts, a.ID, "dream"); err != nil {
 			return card{}, err
 		}
 	}
@@ -703,7 +703,7 @@ var ideaAspects = []float64{1, 4. / 5, 2. / 3, 3. / 4, 9. / 16, 3. / 2, 4. / 3, 
 // aspects of each orientation the person likes or Taste learnt they like, each weighted by its
 // orientation's learnt score and how they mark it, leaving out those they never want: an image's
 // size at about the model's own pixels, or a clip's target aspect ratio, from which Radiance makes
-// the model's canvas. Its pixels are the resolution tier Taste leans to most of those the model
+// the model's canvas. Its pixels are those whose resolution Taste leans to most of what the model
 // offers, the model's own while that leans no less. The model's own shape and pixels set nothing.
 func (b builder) aspect(model string, params map[string]any) {
 	own := b.shapes[model]
@@ -745,7 +745,7 @@ func (b builder) aspect(model string, params map[string]any) {
 		}
 		draw -= weight
 	}
-	area := b.resolution(model)
+	area := b.resolution(model, ratio)
 	if name(ratio) == name(float64(own.width)/float64(own.height)) && area == own.width*own.height {
 		return
 	}
@@ -758,25 +758,33 @@ func (b builder) aspect(model string, params map[string]any) {
 	}
 }
 
-// resolution is the pixels of the tier Taste leans to most of those the model offers, as the
-// composer offers them: an image model's own and larger, a video model's own and smaller, within
-// its card's limit; the model's own while that leans no less, a draw among the rest otherwise.
-func (b builder) resolution(model string) int {
+// tiers are the pixels an idea may take beside its model's own, as the composer's resolution tiers.
+var tiers = map[string][]int{"image": {0.5e6, 1.05e6, 2.1e6, 4.2e6}, "video": {0.41e6, 0.92e6, 2.07e6}}
+
+// resolution is the pixels, at a ratio, whose resolution Taste leans to most of those the model
+// offers, as the composer offers them: an image model's own and larger, a video model's own and
+// smaller, within its card's limit; the model's own while that leans no less, a draw among the
+// rest otherwise.
+func (b builder) resolution(model string, ratio float64) int {
 	own := b.shapes[model]
 	area := own.width * own.height
-	ownTier := taste.Resolution(b.kind, float64(own.width), float64(own.height))
-	best, picks := b.steering.Lean("resolutions", ownTier), []int{area}
-	for _, t := range taste.Tiers[b.kind] {
+	lean := func(pixels int) float64 {
+		width, height := radiance.Size(b.cards[model].Fit(ratio, pixels))
+		return b.steering.Lean("resolutions", taste.Resolution(float64(width), float64(height)))
+	}
+	ownLean := lean(area)
+	best, picks := ownLean, []int{area}
+	for _, pixels := range tiers[b.kind] {
 		limit := b.cards[model].MaxPixels
-		larger := t.Pixels >= float64(area)*.95
-		if t.ID == ownTier || limit > 0 && t.Pixels > float64(limit)*1.02 || larger != (b.kind == "image") {
+		larger := float64(pixels) >= float64(area)*.95
+		if larger && float64(pixels) <= float64(area)*1.05 || limit > 0 && float64(pixels) > float64(limit)*1.02 || larger != (b.kind == "image") {
 			continue
 		}
-		switch lean := b.steering.Lean("resolutions", t.ID); {
-		case lean > best:
-			best, picks = lean, []int{int(t.Pixels)}
-		case lean == best && best != b.steering.Lean("resolutions", ownTier):
-			picks = append(picks, int(t.Pixels))
+		switch l := lean(pixels); {
+		case l > best:
+			best, picks = l, []int{pixels}
+		case l == best && best != ownLean:
+			picks = append(picks, pixels)
 		}
 	}
 	return picks[b.rng.IntN(len(picks))]
