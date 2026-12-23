@@ -20,6 +20,7 @@ import { TagList } from "../../ui/tag-list";
 import { toast } from "../../ui/toast";
 import { Markdown } from "../chat/markdown";
 import { useInstalls, type Handoff } from "./civitai-actions";
+import { Comments } from "./civitai-comments";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
@@ -389,6 +390,7 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           <ListPicker refs={[p().ref()]} />
         </DetailSection>
       </Show>
+      <Comments kind="model" id={p().ref().id} />
     </div>
   );
 }

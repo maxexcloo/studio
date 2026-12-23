@@ -4,6 +4,7 @@ import type {
   CivitaiBookmarkEditInput,
   CivitaiBookmarkList,
   CivitaiItem,
+  CivitaiCommentPage,
   CivitaiMediaPage,
   CivitaiMediaStats,
   CivitaiModel,
@@ -47,6 +48,7 @@ const nextPage = (last: Listing, pages: Listing[]): Cursor | undefined =>
 export const civitaiKeys = {
   all: ["plugin", "civitai"],
   bookmarks: ["plugin", "civitai", "bookmarks"],
+  comments: (kind: string, id: number) => ["plugin", "civitai", "comments", kind, id],
   enums: ["plugin", "civitai", "enums"],
   media: (query: CivitaiMediaQuery) => ["plugin", "civitai", "media", query],
   metadata: (id: number) => ["plugin", "civitai", "metadata", id],
@@ -106,6 +108,18 @@ export const civitaiQueries = {
         }),
       queryKey: civitaiKeys.media(query),
       ...listed,
+    }),
+  /** A model's, image's or video's comments, a page at a time. */
+  comments: (kind: "model" | "media", id: number) =>
+    infiniteQueryOptions({
+      getNextPageParam: (last: CivitaiCommentPage) => last.cursor || undefined,
+      initialPageParam: "",
+      queryFn: ({ pageParam }): Promise<CivitaiCommentPage> =>
+        api.request("GET /api/plugins/civitai/comments", {
+          query: { kind, id: String(id), ...(pageParam && { cursor: pageParam }) },
+        }),
+      queryKey: civitaiKeys.comments(kind, id),
+      staleTime: fresh,
     }),
   /** The generation metadata an image's file carries, else what Civitai lists for it. */
   metadata: (id: number) =>
