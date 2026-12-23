@@ -101,7 +101,8 @@ export default function ReviewDialog(props: {
         </DialogFooter>
       }
     >
-      <form id="review-prompt" onSubmit={run} class="flex flex-col gap-4">
+      {/* A phone's sheet is full height, which the prompt takes rather than leaving it bare. */}
+      <form id="review-prompt" onSubmit={run} class="flex min-h-full flex-col gap-4">
         <p class="text-sm text-muted">Edit the assistant's prompt before it runs.</p>
         <Failure title="Couldn't Write the Prompt" error={writer.error} />
         <Failure
@@ -111,9 +112,10 @@ export default function ReviewDialog(props: {
           error={queue.error}
         />
         {/* The field stays while the prompt is written, so the dialog keeps its size. */}
-        <div class="relative flex">
+        <div class="relative flex flex-1">
           <TextArea
             label="Prompt"
+            class="flex-1"
             value={prompt()}
             onChange={setPrompt}
             readOnly={writer.isPending}

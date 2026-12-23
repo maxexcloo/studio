@@ -21,6 +21,7 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { byFamily, choice } from "../../ui/menu-items";
+import { useTakesReferences } from "../composer/submit";
 import type { ChangeAsk } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
 import { useItemChoices, type Options } from "./item-jobs";
@@ -83,14 +84,21 @@ export function useEditMenu(ctx: {
     settings = useEditSettings(),
     media = useMediaModels(),
     videoEdit = useVideoEdit(),
-    saveFrame = useSaveFrame();
+    saveFrame = useSaveFrame(),
+    takesReferences = useTakesReferences();
   const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
-  const reference = (m: StoreMedia): MenuItem => ({
-    label: "Reference in Composer",
-    description: "Adds it as a reference.",
-    icon: icon(ImagePlus),
-    onSelect: () => ctx.referenceInComposer(m),
-  });
+  // There only where the composer's model takes a reference.
+  const reference = (m: StoreMedia): MenuItem[] =>
+    takesReferences()
+      ? [
+          {
+            label: "Reference in Composer",
+            description: "Adds it as a reference.",
+            icon: icon(ImagePlus),
+            onSelect: () => ctx.referenceInComposer(m),
+          },
+        ]
+      : [];
   const video = (m: StoreMedia): MenuItem[] => [
     ...VIDEO_EDITS.map(([label, id, of, description]) => ({
       label,
@@ -98,17 +106,20 @@ export function useEditMenu(ctx: {
       icon: icon(of),
       onSelect: () => videoEdit.mutate({ id: m.id, edit: id }).catch(noop),
     })),
-    { ...reference(m), divider: true },
-    {
-      label: "Save Frame as Image",
-      description: ctx.options.frameAt ? undefined : "Saves the last frame.",
-      icon: icon(ImageDown),
-      // Outside the viewer no frame is showing, so the clip's last one is saved.
-      onSelect: () =>
-        saveFrame
-          .mutate({ id: m.id, at: ctx.options.frameAt?.() ?? Math.max(0, m.duration - 0.01) })
-          .catch(noop),
-    },
+    // Its frame's two rows are one group, whichever leads it.
+    ...[
+      ...reference(m),
+      {
+        label: "Save Frame as Image",
+        description: ctx.options.frameAt ? undefined : "Saves the last frame.",
+        icon: icon(ImageDown),
+        // Outside the viewer no frame is showing, so the clip's last one is saved.
+        onSelect: () =>
+          saveFrame
+            .mutate({ id: m.id, at: ctx.options.frameAt?.() ?? Math.max(0, m.duration - 0.01) })
+            .catch(noop),
+      },
+    ].map((item, i) => ({ ...item, divider: i === 0 })),
   ];
   const editable = () => media.loaded("image").filter((x) => x.caps.edit);
   const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
@@ -160,7 +171,7 @@ export function useEditMenu(ctx: {
             },
           ]
         : []),
-      reference(m),
+      ...reference(m),
     ];
   };
   /** Edit in Composer, as its row runs it: nothing while no model edits. */

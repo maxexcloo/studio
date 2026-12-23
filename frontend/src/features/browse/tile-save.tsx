@@ -5,7 +5,7 @@ import { Show } from "solid-js";
 import { desktop } from "../../lib/viewport";
 import { CaptionLine } from "../../ui/caption";
 import { Icon } from "../../ui/icon";
-import { PILL } from "../gallery/clip";
+import { PILL } from "../../ui/pill";
 
 /**
  * Save in a browser tile's bottom-right corner, where the gallery's Like sits. A phone's tile stays
