@@ -1,4 +1,5 @@
 import type { JSX } from "@solidjs/web";
+import { useQuery } from "@tanstack/solid-query";
 import { Film, ListOrdered, Square } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
@@ -9,7 +10,8 @@ import { cachedJob, keys, queries, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
-import { queryClient } from "../../queries/client";
+import { chatResults } from "../../queries/chat";
+import { queryClient, ready } from "../../queries/client";
 import { useCancel, usePreviews } from "../../queries/jobs";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { useObserved } from "../../queries/observed";
@@ -25,6 +27,7 @@ import { failure } from "../activity/model";
 import { ratio } from "../composer/profile";
 import { useItemActions } from "../gallery/actions";
 import { TileThumbs } from "../gallery/tile-actions";
+import { pagePlace } from "../shell/pages";
 import { useExtendViewer, useOpenViewer } from "../viewer/link";
 import { Act, CardActions, without } from "./card-actions";
 import { newest } from "./lineage";
@@ -252,7 +255,19 @@ export function Results(props: {
       return () => cancelAnimationFrame(frame);
     },
   );
-  useExtendViewer(() => made().map((m) => m.id));
+  // The viewer steps from a card's items on through the chat's other results, oldest first; what a
+  // call found steps through itself alone.
+  const chat = () => (props.small ? undefined : /^\/chat\/([^/]+)/.exec(pagePlace())?.[1]);
+  const others = useQuery(() => ({
+    ...chatResults(chat() ?? "new"),
+    enabled: !!chat() && chat() !== "new",
+  }));
+  const sequence = createMemo(() => {
+    const own = made().map((m) => m.id);
+    const rest = (chat() && ready(others)?.ids) || [];
+    return rest.length ? [...new Set([...rest, ...own])].sort((a, b) => a - b) : own;
+  });
+  useExtendViewer(sequence);
   const [menuFor, setMenuFor] = createSignal<StoreMedia>();
   const [jobFor, setJobFor] = createSignal<number>();
   const cancel = useCancel();
@@ -277,12 +292,7 @@ export function Results(props: {
         items={() =>
           menuFor()
             ? [
-                ...newTab(
-                  openViewer.href(
-                    menuFor()!,
-                    made().map((x) => x.id),
-                  ),
-                ),
+                ...newTab(openViewer.href(menuFor()!, sequence())),
                 ...group(
                   without(actions.context(menuFor()!), (i) => i.label === "Chat About This"),
                 ),
@@ -309,13 +319,7 @@ export function Results(props: {
           onFocusIn={point}
           onClick={(e) => {
             const m = at(e);
-            if (m)
-              return follow(e, () =>
-                openViewer(
-                  m,
-                  made().map((x) => x.id),
-                ),
-              );
+            if (m) return follow(e, () => openViewer(m, sequence()));
             const job = (e.target as HTMLElement).closest<HTMLElement>("[data-job]")?.dataset.job;
             if (job) openActivity(Number(job));
           }}
@@ -353,12 +357,7 @@ export function Results(props: {
                   marked={!props.small && made().length > 1 && target() === m().id}
                   star={actions.star}
                   hide={actions.hide}
-                  href={(m) =>
-                    openViewer.href(
-                      m,
-                      made().map((x) => x.id),
-                    )
-                  }
+                  href={(m) => openViewer.href(m, sequence())}
                 />
               </Show>
             )}
