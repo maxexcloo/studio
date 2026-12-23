@@ -26,8 +26,8 @@ import { desktop, ios } from "./viewport";
  */
 /** Each open layer's close, by id. */
 const open = new Map<number, () => void>();
-/** Closes of open layers that took no entry. */
-const loose = new Set<() => void>();
+/** Closes of open layers that took no entry, each with the depth in history it opened at. */
+const loose = new Map<() => void, number>();
 /** The address of each open layer that has its own, such as Browse's, by id. */
 const addresses = new Map<number, string>();
 /** Ids of the layers whose entries sit on top of history, oldest first. */
@@ -87,7 +87,8 @@ addEventListener(
       resume();
       return;
     }
-    for (const close of loose) close();
+    // One left open on the entry history returns to, as a selection is, stays.
+    for (const [close, depth] of loose) if (depth !== history.state?._depth) close();
     const landed = history.state?.layer;
     if (history.state?.stray || (landed !== undefined && !entries.includes(landed))) {
       e.stopImmediatePropagation();
@@ -212,7 +213,7 @@ export function useDismiss(on: () => boolean, close: () => void, reopen?: () => 
     () => on() && desktop(),
     (shown) => {
       if (!shown) return;
-      loose.add(close);
+      loose.set(close, history.state?._depth);
       return () => loose.delete(close);
     },
   );

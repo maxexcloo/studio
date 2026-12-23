@@ -236,7 +236,7 @@ test("A phone's Back steps up from a submenu, leaving its menu open", async ({ p
   await viewNew(page, request, "A drilled-in buoy");
   await action(page, "More").click();
   const row = page.getByRole("menuitem", { name: "Add to Collection", exact: true });
-  await row.click();
+  await row.tap();
   const up = page.getByRole("menu").getByRole("button", { name: "Back", exact: true });
   await expect(up).toBeVisible();
   await page.goBack();
