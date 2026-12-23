@@ -297,11 +297,11 @@ test.describe("In iOS Safari", () => {
     await page.getByRole("button", { name: "Studio", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "Civitai", exact: true }).click();
     await expect(browser(page)).toBeVisible();
-    await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
+    await expect(page).toHaveURL(/\/browse\/civitai\/mine\?sort=/);
     expect(await page.evaluate(() => history.length)).toBe(length);
     await page.reload();
     await expect(browser(page)).toBeVisible();
-    await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
+    await expect(page).toHaveURL(/\/browse\/civitai\/mine\?sort=/);
     // Leaving returns to the page it was opened over.
     await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
     await expect(browser(page)).toBeHidden();

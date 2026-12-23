@@ -191,16 +191,17 @@ test("One sort menu picks a sort and its time range at once @shared", async ({ p
   await openSource(page, "Reddit");
   const sort = browser(page).getByRole("button", { name: /^Sort/ });
   await expect(sort).toHaveText("Hot");
+  // The menu stays short: Top's time ranges open beside it.
   await sort.click();
-  await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveText(["Hot", "New", "Rising"]);
+  await page.getByRole("menuitem", { name: "Top", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "This Week", exact: true }).click();
   await expect(sort).toHaveText("Top · This Week");
   await sort.click();
-  await expect(
-    page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }),
-  ).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("menuitemradio", { name: "Hot", exact: true })).toHaveAttribute(
+  await page.getByRole("menuitem", { name: "Top", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: "This Week", exact: true })).toHaveAttribute(
     "aria-checked",
-    "false",
+    "true",
   );
 });
 
@@ -302,11 +303,21 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
 }) => {
   await openPost(page, "A heron at dawn");
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
-  await expect(bar.getByRole("button")).toHaveCount(4);
-  // Another test may have imported or saved this post already.
-  const names = [/^(Import|Show in Gallery)$/, "Reference", /^Saved?$/, "Open on Reddit"];
-  for (const name of names)
-    await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
+  // Importing it, making from it, saving it, then where it leads, as its menu lists them. Another
+  // test may have imported or saved this post already.
+  const names = [
+    /^(Import|Show in Gallery)$/,
+    /^Reference$/,
+    /^Recreate$/,
+    /^Animate$/,
+    /^Saved?$/,
+    /^Open on Reddit$/,
+  ];
+  await expect(bar.getByRole("button")).toHaveCount(names.length);
+  const shown = await bar
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent ?? ""));
+  shown.forEach((name, i) => expect(name.trim()).toMatch(names[i]!));
   // Desktop shows each action's name beside its icon; a phone's bar is icons only.
   await expect(bar.getByText("Reference", { exact: true })).toHaveCount(isMobile ? 0 : 1);
   // One row: every action sits on the same line.
@@ -362,7 +373,7 @@ test("Reddit's address follows the source shown and goes with Back @shared", asy
   await openSource(page, "Reddit");
   await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
   await pickFromMark(page, "Civitai");
-  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/mine\?sort=/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
@@ -376,7 +387,8 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await search(page).press("Enter");
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/hot$/);
   await browser(page).getByRole("button", { name: /^Sort/ }).click();
-  await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Top", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "This Week", exact: true }).click();
   await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
   await post(page, "A heron at dawn").click();
   await expect(viewer(page)).toBeAttached();
@@ -424,11 +436,14 @@ test("Selecting swaps the bar of controls for the selection's, as tall", async (
     (await browser(page).locator("[data-browse-bar] [role=toolbar]").boundingBox())!.height;
   // A phone's controls float where the selection bar takes their place.
   const controls = isPhone(page) ? await height() : undefined;
+  const before = await post(page, "A heron at dawn").boundingBox();
   await browser(page).getByRole("button", { name: "Select", exact: true }).click();
   await expect(browser(page).locator("[data-browse-bar]")).toHaveCount(1);
   const bar = browser(page).getByRole("toolbar", { name: "Selection", exact: true });
   const empty = await height();
   expect(empty).toBe(controls ?? empty);
+  // Nothing in the list moves or resizes.
+  expect(await post(page, "A heron at dawn").boundingBox()).toEqual(before);
   await post(page, "A heron at dawn").click();
   await expect(post(page, "A heron at dawn")).toHaveAttribute("aria-pressed", "true");
   await expect(bar.getByText("1 Selected")).toBeVisible();

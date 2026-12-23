@@ -28,10 +28,10 @@ import { TileActions } from "../gallery/tile-actions";
 import { CardLink } from "./card-link";
 import { InlineGallery } from "./inline-gallery";
 import type { Reddit } from "./reddit-actions";
-import { Byline, Counts, Dot, Flags, Posted } from "./reddit-meta";
+import { Byline, Counts, Flags, Posted } from "./reddit-meta";
 import { allImported, flush, listing, prefs, setReading, spot, veil } from "./reddit-state";
 import { memberOf } from "./redlib";
-import { ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
+import { Caption, ComfyMark, ImportedMark, PILLS, PromptMark, TileSave } from "./tile-save";
 
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
 const shapes = new Map<string, number>();
@@ -202,39 +202,40 @@ export function PostTile(props: CardProps & { square: boolean }) {
           </span>
         </Show>
       </div>
-      <div class={prefs.titles ? "p-2" : undefined}>
-        <CardLink
-          href={props.reddit.link(props.post)}
-          label={props.post.title}
-          selecting={props.selecting}
-          selected={props.selected}
-          stretch
-          onPress={() => props.onOpen()}
-          // Its focus ring sits over the picture, inside the tile.
-          class="text-left text-sm after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
-        >
-          <Show when={prefs.titles && src()}>
-            <span class="line-clamp-2">{props.post.title}</span>
-          </Show>
-        </CardLink>
-        <Show when={prefs.titles}>
-          <p class="flex items-center text-xs text-muted tabular-nums">
-            <span class="min-w-0 truncate">
-              {memberOf(spot().place) && !listing().everywhere && props.post.author
-                ? `u/${props.post.author}`
-                : `r/${props.post.subreddit}`}
-            </span>
-            <Dot />
-            <Posted created={props.post.created} />
-            <Show when={props.post.score !== undefined}>
-              <span class="ml-auto flex shrink-0 items-center pl-1">
-                <Icon of={ArrowBigUp} class="size-3.5" />
-                {compact(props.post.score!)}
+      <CardLink
+        href={props.reddit.link(props.post)}
+        label={props.post.title}
+        selecting={props.selecting}
+        selected={props.selected}
+        stretch
+        onPress={() => props.onOpen()}
+        // Its focus ring sits over the picture, inside the tile.
+        class="after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
+      />
+      <Show when={src()}>
+        <Caption
+          pinned={prefs.captions}
+          title={props.post.title}
+          detail={
+            <>
+              <span class="min-w-0 truncate">
+                {memberOf(spot().place) && !listing().everywhere && props.post.author
+                  ? `u/${props.post.author}`
+                  : `r/${props.post.subreddit}`}
               </span>
-            </Show>
-          </p>
-        </Show>
-      </div>
+              <span class="shrink-0">
+                <Posted created={props.post.created} />
+              </span>
+              <Show when={props.post.score !== undefined}>
+                <span class="flex shrink-0 items-center">
+                  <Icon of={ArrowBigUp} />
+                  {compact(props.post.score!)}
+                </span>
+              </Show>
+            </>
+          }
+        />
+      </Show>
       <Show when={props.selected}>
         <Ring flat={flush()} />
       </Show>
@@ -278,7 +279,11 @@ export function PostCard(props: CardProps & { onOpenAt: (index: number) => void 
       ]}
     >
       <div class="space-y-1.5 px-4 pt-3 pb-3">
-        <div class={["flex items-center justify-between gap-3", above()]} inert={props.selecting}>
+        {/* As tall as the tick, so selecting moves nothing. */}
+        <div
+          class={["flex min-h-6 items-center justify-between gap-3", above()]}
+          inert={props.selecting}
+        >
           <Byline post={props.post} />
           <Show when={props.selecting}>
             <Tick on={props.selected} inline />

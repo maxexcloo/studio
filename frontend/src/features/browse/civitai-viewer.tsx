@@ -1,13 +1,9 @@
-import { Bookmark, Download, ExternalLink, Image, ImagePlus } from "lucide";
-
 import type { CivitaiItem } from "../../api/types.gen";
 import { desktop } from "../../lib/viewport";
-import { Icon } from "../../ui/icon";
 import type { Handoff } from "./civitai-actions";
-import { civitaiPage } from "./civitai-link";
 import { useSaved } from "./civitai-lists";
+import { mediaActs } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
-import { mature } from "./civitai-options";
 import { Recipe, RecipeActions } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
@@ -47,43 +43,8 @@ export function CivitaiViewer(props: {
       title: mediaName(m),
       subtitle: m.baseModel,
     }));
-  const actions = (i: number): ExternalAction[] => {
-    const item = props.items[i];
-    if (!item) return [];
-    const ref = { kind: "media" as const, id: item.id, name: mediaName(item) };
-    const on = !!saved.of(ref);
-    return [
-      item.mediaId
-        ? {
-            label: "Show in Gallery",
-            icon: <Icon of={Image} />,
-            run: () => props.handoff.inGallery(item),
-          }
-        : {
-            label: "Import",
-            icon: <Icon of={Download} />,
-            busy: props.handoff.busy(),
-            run: () => props.handoff.use(item, "import"),
-          },
-      {
-        label: "Reference",
-        icon: <Icon of={ImagePlus} />,
-        busy: props.handoff.busy(),
-        run: () => props.handoff.use(item, "reference"),
-      },
-      {
-        label: on ? "Saved" : "Save",
-        icon: <Icon of={Bookmark} class={{ "fill-current": on }} />,
-        on,
-        run: () => saved.toggle(ref),
-      },
-      {
-        label: "Open on Civitai",
-        icon: <Icon of={ExternalLink} />,
-        run: () => open(civitaiPage(item.source, mature(item.nsfwLevel)), "_blank", "noreferrer"),
-      },
-    ];
-  };
+  const actions = (i: number): ExternalAction[] =>
+    props.items[i] ? mediaActs(props.items[i]!, { handoff: props.handoff, saved }) : [];
   return (
     <ExternalViewer
       items={items()}

@@ -1,4 +1,4 @@
-import { ArrowLeft, Search } from "lucide";
+import { ArrowLeft } from "lucide";
 import {
   createEffect,
   createMemo,
@@ -29,10 +29,9 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
-import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
 import { useHandoff, useInstalls } from "./civitai-actions";
-import { Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
+import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
@@ -43,6 +42,7 @@ import { mediaEntry, modelEntry, pageOf, refOf, tileMenu, type Entry } from "./c
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
+  myModels,
   listingName,
   listingPath,
   installable,
@@ -54,9 +54,11 @@ import {
   setView,
   showOnly,
   step,
+  type Tab,
   TABS,
   trail,
   TYPES,
+  USUAL,
   view,
 } from "./civitai-options";
 import {
@@ -67,8 +69,9 @@ import {
   SavedTab,
   useSavedEntries,
 } from "./civitai-saved";
+import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
-import { FeedCard, feedHeight, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
+import { FeedCard, feedHeight, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
 import { Frame } from "./frame";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "./open";
@@ -85,7 +88,7 @@ const height = (e: Entry, lane: number) => {
   const of = mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0];
   const shape = Math.min(2.2, Math.max(0.5, (of && of.width / of.height) || 1));
   const even = modelOf(e) ? 0.8 : 1;
-  return lane / (view.display === "grid" ? even : shape) + (modelOf(e) ? modelFoot() : 0);
+  return lane / (view.display === "grid" ? even : shape);
 };
 const thumbnail = (e: Entry) =>
   (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
@@ -235,9 +238,16 @@ export default function Civitai() {
   const mediaPages = () => (media.data?.pages ?? []).map((p) => p.items ?? []);
   const read = createMemo(() => unique(mediaPages().flat()));
   const shownMedia = createMemo(() => read().filter(wanted));
-  // The Models landing opens with what this Studio has, of the kinds and base models asked for.
+  // My Models opens with what this Studio has, of the kinds and base models asked for.
+  // Another sort lists Civitai's order alone, so what leads it is what the sort names.
   const landing = () =>
-    view.tab === "models" && !view.q && !view.tag && !view.creator && !view.hideOwned;
+    myModels() &&
+    !view.q &&
+    !view.tag &&
+    !view.creator &&
+    !view.hideOwned &&
+    sort() === USUAL.models.sort &&
+    period() === USUAL.models.period;
   const owned = useCivitaiOwnedModels(
     () => (mine.owned() ?? []).slice(0, 100),
     () => {
@@ -339,12 +349,25 @@ export default function Civitai() {
     onSave: () => saved.toggle(refOf(e())),
   });
 
+  /** Lists a model's images or videos, which Back returns from. */
+  const moreOf = (e: Entry) => {
+    const m = modelOf(e);
+    return m
+      ? (tab: "images" | "videos") => showOnly({ tab, model: { id: m.id, name: m.name } })
+      : undefined;
+  };
   // The tile a hold or right-click landed on, whose actions the menu lists.
   const [held, setHeld] = createSignal<Entry>();
   const menu = () => {
     const e = held();
     return e
-      ? tileMenu(e, { handoff, saved, install: installOf(e), onSelect: () => toggle(e.key) })
+      ? tileMenu(e, {
+          handoff,
+          saved,
+          install: installOf(e),
+          onSelect: () => toggle(e.key),
+          onMore: moreOf(e),
+        })
       : [];
   };
   const hold = (el: HTMLElement) =>
@@ -385,7 +408,14 @@ export default function Civitai() {
                     have={modelOf(e()) && have(modelOf(e())!)}
                     onInstall={installOf(e())}
                     busy={handoff.busy()}
-                    menu={() => tileMenu(e(), { handoff, saved, install: installOf(e()) })}
+                    menu={() =>
+                      tileMenu(e(), {
+                        handoff,
+                        saved,
+                        install: installOf(e()),
+                        onMore: moreOf(e()),
+                      })
+                    }
                     onImport={() => handoff.use(mediaOf(e())!, "import")}
                     onPrompt={() => handoff.usePrompt(mediaOf(e())!)}
                   />
@@ -404,6 +434,23 @@ export default function Civitai() {
     setSeen(undefined);
     setModel({ id, version, name, stepped: true });
   };
+  // My Models is a view of its own beside Models, where this Studio has models to narrow to.
+  const views = () =>
+    TABS.flatMap((t) =>
+      t.value === "models" && mine.bases().length
+        ? [t, { value: "mine" as const, label: "My Models" }]
+        : [t],
+    );
+  const shown = () => (myModels() && mine.bases().length ? "mine" : view.tab);
+  const show = (to: string) => {
+    setSelected(undefined);
+    step();
+    setView(
+      to === "mine" || to === "models"
+        ? { tab: "models", mine: to === "mine" }
+        : { tab: to as Tab },
+    );
+  };
   const filters = () => (
     <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
       <SavedFilters />
@@ -419,23 +466,25 @@ export default function Civitai() {
               <Icon of={ArrowLeft} />
             </Button>
           </Show>
-          <Segmented
-            label="Show"
-            value={view.tab}
-            onChange={(tab) => {
-              setSelected(undefined);
-              step();
-              setView({ tab });
-            }}
-            options={TABS}
-            class="shrink-0 max-md:grow"
-          />
+          {/* A phone has no room for five tabs beside what narrows them, so there they are one picker. */}
+          <Show
+            when={desktop()}
+            fallback={<Choice label="Show" value={shown()} options={views()} onChange={show} />}
+          >
+            <Segmented
+              label="Show"
+              value={shown()}
+              onChange={show}
+              options={views()}
+              class="shrink-0"
+            />
+          </Show>
           <Show when={view.tab === "saved"}>
             <SavedStrip saved={saved} />
           </Show>
           <Show when={desktop()}>{filters()}</Show>
           <Show when={view.tab !== "saved"}>
-            <ListingStrip mine={mine} />
+            <ListingStrip />
           </Show>
         </>
       }
@@ -447,8 +496,8 @@ export default function Civitai() {
       filters={filters()}
       columns={view.display === "feed" ? undefined : columnsOn(view.columns)}
       onColumns={(n) => setView({ columns: withColumns(view.columns, n) })}
-      view={<ViewOptions />}
       tools={<SavedSearches listing={listing} />}
+      view={<ViewOptions />}
       selecting={!!selected()}
       onSelecting={() => setSelected(selected() ? undefined : new Set<string>())}
       onRefresh={() => (view.tab === "saved" ? savedEntries.refresh() : void source().refetch())}
@@ -521,58 +570,5 @@ export default function Civitai() {
         )}
       </Show>
     </Frame>
-  );
-}
-
-/** The search: names on Models, what the pages read say on Images and Videos, and Saved's own; a pasted Civitai link opens what it names. */
-function SearchField(props: { onLink: (link: CivitaiLink) => void }) {
-  const now = () => (view.tab === "saved" ? view.savedQ : view.q);
-  const [text, setText] = createSignal(untrack(now));
-  let timer = 0;
-  const apply = (value: string, entered = false) => {
-    clearTimeout(timer);
-    // A link opens once entered, whole.
-    const link = civitaiLink(value);
-    if (link) {
-      if (!entered) return;
-      setText(now());
-      return props.onLink(link);
-    }
-    if (value.trim() !== now())
-      setView(view.tab === "saved" ? { savedQ: value.trim() } : { q: value.trim() });
-  };
-  // A tab or a saved search brings its own words.
-  createEffect(now, (q) => {
-    if (untrack(text).trim() !== q) setText(q);
-  });
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        apply(text(), true);
-        // Enter on a phone's keyboard puts it away.
-        if (!desktop()) (document.activeElement as HTMLElement | null)?.blur();
-      }}
-      class="relative min-w-0 flex-1 md:max-w-xl"
-    >
-      <TextField
-        label="Search Civitai"
-        hideLabel
-        placeholder={`Search ${TABS.find((t) => t.value === view.tab)!.label}`}
-        value={text()}
-        onChange={(value) => {
-          setText(value);
-          clearTimeout(timer);
-          timer = window.setTimeout(() => apply(value), 400);
-        }}
-        icon={<Icon of={Search} />}
-        inputmode="search"
-        enterkeyhint="search"
-        onClear={() => {
-          setText("");
-          apply("");
-        }}
-      />
-    </form>
   );
 }

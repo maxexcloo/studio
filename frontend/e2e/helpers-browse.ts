@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, open } from "./fixtures";
+import { civitaiMedia } from "./upstream";
 
 export const browser = (page: Page) => page.getByRole("dialog", { name: "Browse", exact: true });
 
@@ -59,4 +60,45 @@ export async function expectCompact(page: Page) {
     expect(last).toBeLessThanOrEqual(box.y);
   }).toPass();
   await page.evaluate(() => scrollTo(0, 0));
+}
+
+/** Civitai's media host, which the stand-in API names, answers in the browser. */
+export async function civitaiPictures(page: Page) {
+  await page.context().route(`${civitaiMedia}/**`, (route) =>
+    route.fulfill({
+      contentType: "image/gif",
+      body: Buffer.from("R0lGODlhAQABAAAAACw=", "base64"),
+    }),
+  );
+}
+
+/** Shows one of Civitai's views: a tab on desktop, a row of the picker on a phone. */
+export async function showTab(page: Page, name: string) {
+  if (!isPhone(page)) return browser(page).getByText(name, { exact: true }).click();
+  await browser(page).getByRole("button", { name: "Show", exact: true }).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
+/** The view shown: the tab chosen on desktop, the picker's name on a phone. */
+export const expectTab = (page: Page, name: string) =>
+  isPhone(page)
+    ? expect(browser(page).getByRole("button", { name: "Show", exact: true })).toHaveText(name)
+    : expect(browser(page).getByRole("radio", { name, exact: true })).toBeChecked();
+
+export const civitaiViewer = (page: Page) =>
+  page.getByRole("dialog", { name: "Viewer", exact: true });
+
+/** A model's Details: beside its pictures on desktop, a sheet on a phone. */
+export async function modelDetails(page: Page) {
+  await expect(civitaiViewer(page)).toBeAttached();
+  if (!isPhone(page)) return page.getByRole("complementary", { name: "Details", exact: true });
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  return sheet(page, "Details");
+}
+
+export async function openModel(page: Page) {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
+  return modelDetails(page);
 }

@@ -92,17 +92,19 @@ export type View = {
   tab: Tab;
   sorts: Record<Kind, Sorting>;
   types: string[];
-  /** Base models chosen by name; `mine` narrows to those this Studio's models take instead. */
+  /** Base models chosen by name. */
   bases: string[];
+  /** My Models: the Models tab narrowed to what this Studio's models take, led by those it has. */
   mine: boolean;
   /** Rating levels, none for every level the account may see. */
   ratings: string[];
   /** Only images and videos that list their prompt. */
   prompted: boolean;
-  /** Hides models in Library and media already imported. */
+  /** Hides models in Library and media already imported, a filter. */
   hideOwned: boolean;
   badges: boolean;
-  facts: boolean;
+  /** Pins each tile's caption; otherwise it shows on hover. */
+  captions: boolean;
   display: Layout;
   columns: Columns;
   savedKind: "" | "models" | "images" | "videos";
@@ -123,7 +125,6 @@ export type View = {
 const FILTERS = {
   types: [] as string[],
   bases: [] as string[],
-  mine: true,
   ratings: [] as string[],
   prompted: false,
   creator: "",
@@ -137,10 +138,11 @@ export const [view, setView] = persisted<View>(
   "civitai",
   {
     tab: "models",
+    mine: true,
     sorts: USUAL,
     hideOwned: false,
     badges: true,
-    facts: true,
+    captions: true,
     display: "feed",
     columns: [2, 5],
     savedKind: "",
@@ -154,11 +156,13 @@ export const [view, setView] = persisted<View>(
   ["q", "savedQ", "creator", "tag", "mediaTag", "model", "version", "list"],
 );
 
+/** The view the picker shows: My Models is the Models tab narrowed to this Studio's. */
+export const myModels = () => view.tab === "models" && view.mine;
 export const isMedia = () => view.tab === "images" || view.tab === "videos";
 /** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
 export const flush = () => !desktop() && view.display === "grid" && isMedia();
-/** Use Default: the filters as the browser starts, narrowed to My Models. */
-export const clearFilters = () => setView({ ...FILTERS });
+/** Use Default: no filters. */
+export const clearFilters = () => setView({ ...FILTERS, hideOwned: false });
 /** Whether the listing is one creator's or model's, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
   isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator;
@@ -276,6 +280,8 @@ export function openPath(path: string) {
 /** What the address carries beside the tab and its sort: what would otherwise go with a reload. */
 const HELD = ["q", "creator", "tag"] as const;
 const NAMED = ["mediaTag", "model", "version"] as const;
+/** A version the listing is of goes by `modelVersion`, as `version` is the open model's. */
+const param = (key: (typeof NAMED)[number]) => (key === "version" ? "modelVersion" : key);
 
 /** What is open over the listing: a model, at one of its versions, or an image or video. */
 export type Open = {
@@ -285,27 +291,22 @@ export type Open = {
 
 /**
  * The listing as Browse's address holds it, with what is open over it: "/models?sort=Newest",
- * "/models/7?modelVersionId=70" or "/images/42".
+ * "/models/7?version=70" or "/images/42".
  */
 export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
-  for (const key of NAMED) if (view[key]) p.set(key, `${view[key].id} ${view[key].name}`);
+  for (const key of NAMED) if (view[key]) p.set(param(key), `${view[key].id} ${view[key].name}`);
   if (view.tab !== "saved") {
     p.set("sort", sort());
     if (sort() !== NEWEST && !scoped()) p.set("period", period());
   }
   const { model, media } = open;
-  const shown = model
-    ? "models"
-    : media
-      ? media.kind === "video"
-        ? "videos"
-        : "images"
-      : view.tab;
-  if (model?.version) p.set("modelVersionId", String(model.version));
+  const here = myModels() ? "mine" : view.tab;
+  const shown = model ? "models" : media ? (media.kind === "video" ? "videos" : "images") : here;
+  if (model?.version) p.set("version", String(model.version));
   // What is open names its own kind, so the tab it lies over goes beside it.
-  if (shown !== view.tab) p.set("tab", view.tab);
+  if (shown !== here) p.set("tab", here);
   const id = model?.id ?? media?.id;
   return `/${shown}${id ? `/${id}` : ""}${p.size ? `?${p}` : ""}`;
 }
@@ -315,7 +316,8 @@ export function openPlace(place: string) {
   const url = new URL(place.replace(/^\/?/, "/"), "https://studio.invalid");
   const [shown = "", item] = url.pathname.split("/").filter(Boolean);
   const p = url.searchParams;
-  const tab = TABS.find((t) => t.value === (p.get("tab") ?? shown))?.value;
+  const name = p.get("tab") ?? shown;
+  const tab = name === "mine" ? "models" : TABS.find((t) => t.value === name)?.value;
   const named = (key: string) => {
     const [id, ...name] = (p.get(key) ?? "").split(" ");
     return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
@@ -324,12 +326,13 @@ export function openPlace(place: string) {
   const asked = listed && SORTS[listed].find((s) => s === p.get("sort"));
   only({
     ...(tab && { tab }),
+    ...(tab === "models" && { mine: name === "mine" }),
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",
     tag: p.get("tag") ?? "",
     mediaTag: named("mediaTag"),
     model: named("model"),
-    version: named("version"),
+    version: named("modelVersion"),
     // A sort it gives becomes that kind of listing's; one it leaves out stays.
     ...(asked && {
       sorts: {
@@ -346,5 +349,7 @@ export function openPlace(place: string) {
   const id = Number(item) || was || 0;
   if (id <= 0) return {};
   if (shown === "images" || shown === "videos") return { media: id };
-  return { model: { id, version: Number(p.get("modelVersionId")) || wasVersion || undefined } };
+  // And older ones still name its version as Civitai does.
+  const version = Number(p.get("version") ?? p.get("modelVersionId")) || wasVersion || undefined;
+  return { model: { id, version } };
 }

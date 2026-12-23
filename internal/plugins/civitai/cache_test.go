@@ -79,8 +79,8 @@ func TestInstallRefusesFlaggedFilesAndAnnotateMarksInstallTarget(t *testing.T) {
 	if !early(modelVersion{EarlyAccessEndsAt: "2999-01-01T00:00:00.000Z"}) || early(modelVersion{Availability: "Public", EarlyAccessEndsAt: "2020-01-01T00:00:00.000Z"}) {
 		t.Fatal("early access should follow Civitai's availability and end date")
 	}
-	if got := plainLines("<p>First &amp; <b>bold</b></p><ul><li>One</li><li>Two</li></ul>"); got != "First & bold\nOne\nTwo" {
-		t.Fatalf("description lines = %q", got)
+	if got := markdown(`<h2>Use</h2><p>First &amp; <b>bold</b> at <a href="https://example.com/a">the page</a><br>next</p><ul><li>One</li><li><em>Two</em></li></ul>`); got != "### Use\n\nFirst & **bold** at [the page](https://example.com/a)\nnext\n\n- One\n- *Two*" {
+		t.Fatalf("description = %q", got)
 	}
 	// weights marks the primary safetensors Model file as the install target.
 	models := []model{{

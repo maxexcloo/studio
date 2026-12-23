@@ -1,14 +1,10 @@
-import { Bookmark, Download, ExternalLink, Images, Image as ImageIcon, ImagePlus } from "lucide";
 import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
-import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
-import { Icon } from "../../ui/icon";
-import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
+import type { RedditPost } from "../../data/plugins/reddit/queries";
+import { ExternalViewer, type ExternalItem } from "./external-viewer";
 import type { Reddit } from "./reddit-actions";
 import { PostActions, PostDetails } from "./reddit-post";
-import { allImported, imported, open } from "./reddit-state";
-
-type Shown = { post: RedditPost; media: RedditPostMedia; index: number };
+import { open } from "./reddit-state";
 
 /** Posts in the viewer, stepping through each one's images and videos in turn. */
 export function PostsViewer(props: {
@@ -32,7 +28,6 @@ export function PostsViewer(props: {
       if (more.length) setPosts((p) => [...p, ...more]);
     },
   );
-  const [busy, setBusy] = createSignal(false);
   const shown = createMemo(() =>
     posts().flatMap((post) => (post.media ?? []).map((media, index) => ({ post, media, index }))),
   );
@@ -56,60 +51,6 @@ export function PostsViewer(props: {
       0,
       shown().findIndex((s) => s.post.id === props.start && s.index === (props.at ?? 0)),
     );
-  const guard = (run: () => Promise<unknown>) => async () => {
-    setBusy(true);
-    await run();
-    setBusy(false);
-  };
-  const actions = ({ post, media, index }: Shown): ExternalAction[] => {
-    const { reddit } = props;
-    const item = imported(post, index);
-    const many = post.media!.length;
-    const saved = reddit.saved().has(post.id);
-    return [
-      item
-        ? {
-            label: "Show in Gallery",
-            icon: <Icon of={ImageIcon} />,
-            run: () => reddit.view(item, media.kind),
-          }
-        : {
-            label: "Import",
-            icon: <Icon of={Download} />,
-            busy: busy(),
-            run: guard(() => reddit.importOne(post, index)),
-          },
-      ...(many > 1
-        ? [
-            allImported(post)
-              ? { label: "Show Run", icon: <Icon of={Images} />, run: () => reddit.openRun(post) }
-              : {
-                  label: `Import All ${many}`,
-                  icon: <Icon of={Images} />,
-                  busy: busy(),
-                  run: guard(() => reddit.importAll(post)),
-                },
-          ]
-        : []),
-      {
-        label: "Reference",
-        icon: <Icon of={ImagePlus} />,
-        busy: busy(),
-        run: guard(() => reddit.use(post, index, "reference")),
-      },
-      {
-        label: saved ? "Saved" : "Save",
-        icon: <Icon of={Bookmark} class={{ "fill-current": saved }} />,
-        on: saved,
-        run: () => reddit.toggleSaved(post),
-      },
-      {
-        label: "Open on Reddit",
-        icon: <Icon of={ExternalLink} />,
-        run: () => void window.open(reddit.link(post), "_blank", "noopener,noreferrer"),
-      },
-    ];
-  };
   return (
     <ExternalViewer
       items={items()}
@@ -119,7 +60,7 @@ export function PostsViewer(props: {
         props.onShow?.(shown()[i]!.post.id);
         if (i > shown().length - 6) props.onMore?.();
       }}
-      actions={(i) => actions(shown()[i]!)}
+      actions={(i) => props.reddit.acts(shown()[i]!.post, shown()[i]!.index)}
       details={(i) => {
         const at = () => shown()[i]!;
         return (

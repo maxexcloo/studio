@@ -25,7 +25,7 @@ export type Veil = "show" | "blur" | "hide";
 export const [prefs, savePrefs] = persisted("reddit", {
   display: "feed" as Layout,
   columns: [2, 5] as Columns,
-  titles: true,
+  captions: true,
   mediaOnly: true,
   hideImported: false,
   nsfw: "show" as Veil,
@@ -43,8 +43,8 @@ export const [prefs, savePrefs] = persisted("reddit", {
   recent: [] as string[],
 });
 
-/** A phone's grid of bare pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
-export const flush = () => !desktop() && prefs.display === "grid" && !prefs.titles;
+/** A phone's grid of pictures runs edge to edge as a photo grid: no gaps, corners or rings. */
+export const flush = () => !desktop() && prefs.display === "grid";
 
 /** Where Reddit is, kept while the app is open so leaving for Studio and coming back changes nothing. */
 type Spot = { place: string; q: string; everywhere: boolean };
@@ -171,5 +171,4 @@ export const veil = (p: RedditPost) =>
       ? "Spoiler"
       : undefined;
 /** The view's choices away from their defaults that hide posts. */
-export const hiding = () =>
-  +prefs.hideImported + +(prefs.nsfw === "hide") + +(prefs.spoilers === "hide");
+export const hiding = () => +(prefs.nsfw === "hide") + +(prefs.spoilers === "hide");

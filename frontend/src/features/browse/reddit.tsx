@@ -8,6 +8,7 @@ import { count } from "../../lib/format";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
+import { desktop } from "../../lib/viewport";
 import { useRedditListing, useRedditPost, useResolveShare } from "../../queries/browse";
 import { queryClient } from "../../queries/client";
 import { Button } from "../../ui/button";
@@ -43,7 +44,7 @@ import {
   trail,
   visible,
 } from "./reddit-state";
-import { ViewMenu } from "./reddit-view";
+import { Filters, ViewMenu } from "./reddit-view";
 import { PostsViewer } from "./reddit-viewer";
 import { placeLabel, SAVED } from "./redlib";
 
@@ -227,13 +228,19 @@ export default function Reddit() {
     <Frame
       search={<SearchField reddit={reddit} onOpen={onText} />}
       strip={
-        <Strip
-          reddit={reddit}
-          about={pages()[0]?.about}
-          collection={collected()}
-          onCollection={setCollection}
-        />
+        <>
+          <Strip
+            reddit={reddit}
+            about={pages()[0]?.about}
+            collection={collected()}
+            onCollection={setCollection}
+          />
+          <Show when={desktop()}>
+            <Filters />
+          </Show>
+        </>
       }
+      filters={<Filters />}
       sort={
         <SortControls
           savedSort={prefs.savedSort}

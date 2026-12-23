@@ -55,13 +55,10 @@ const SAVED_SORTS: SortChoice<SavedSort>[][] = [
 ];
 export type SavedSort = "saved" | "new" | "title" | "titleReverse" | "top";
 
-/** The sort each kind of place opens with. */
-const USUAL = { front: "hot", search: "relevance", subreddit: "hot", user: "new" } as const;
-
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort, as the gallery's: the plain sorts, then each ranked sort's time ranges as choices of their
- * own (`Top · This Week`), so any listing is one pick away.
+ * Sort, short: the plain sorts, then each ranked sort, whose time ranges open beside it. The button
+ * names the whole choice (`Top · This Week`).
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
@@ -80,13 +77,14 @@ export function SortControls(props: Sorting) {
       ? ["comments", "hot", "new", "relevance"]
       : ["hot", "new", "rising"].filter((s) => !user() || s !== "rising");
     return [
-      plain.map((s) => ({ value: s, label: names[s]! })),
-      ...(searching() ? ["top"] : ["top", "controversial"]).map((s) =>
-        Object.entries(PERIODS).map(([p, name]) => ({
-          value: `${s}:${p}`,
-          label: `${names[s]} · ${name}`,
+      [
+        ...plain.map((s) => ({ value: s, label: names[s]! })),
+        ...(searching() ? ["top"] : ["top", "controversial"]).map((s) => ({
+          value: s,
+          label: names[s]!,
+          ranges: Object.entries(PERIODS).map(([p, name]) => ({ value: `${s}:${p}`, label: name })),
         })),
-      ),
+      ],
     ];
   };
   const pick = (chosen: string) => {
@@ -97,15 +95,7 @@ export function SortControls(props: Sorting) {
   return (
     <Show
       when={spot().place === SAVED}
-      fallback={
-        <SortMenu
-          groups={groups()}
-          value={value()}
-          onChange={pick}
-          fallback={USUAL[kind()]}
-          named
-        />
-      }
+      fallback={<SortMenu groups={groups()} value={value()} onChange={pick} named />}
     >
       <SortMenu
         groups={SAVED_SORTS}
