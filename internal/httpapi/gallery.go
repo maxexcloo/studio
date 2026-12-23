@@ -67,7 +67,7 @@ func (a API) parseGallery(values url.Values) (store.GalleryFilter, error) {
 	for key, out := range map[string]func(bool){"has-video": func(b bool) { f.Video = &b },
 		"viewed": func(b bool) { f.Viewed = &b }, "originals": func(b bool) { f.Originals = b },
 		"upscales": func(b bool) { f.Upscales = b }, "folded": func(b bool) { f.Folded = b },
-		"chats": func(b bool) { f.Chats = b }} {
+		"chats": func(b bool) { f.Chats = b }, "comparisons": func(b bool) { f.Comparisons = b }} {
 		if v := values.Get(key); v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {

@@ -40,7 +40,6 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/comparisons", Handler: s.list},
 			{Method: "POST", Path: "/comparisons", Handler: s.run},
-			{Method: "GET", Path: "/comparisons/count", Handler: s.count},
 			{Method: "GET", Path: "/comparisons/{id}", Handler: s.detail},
 			{Method: "PATCH", Path: "/comparisons/{id}", Handler: s.edit},
 			{Method: "DELETE", Path: "/comparisons/{id}", Handler: s.archive},

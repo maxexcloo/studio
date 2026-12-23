@@ -38,6 +38,9 @@ type GalleryFilter struct {
 	Folded bool `json:"folded,omitempty"`
 	// Chats lists each chat by its newest item alone, which carries the chat's count as its Stack.
 	Chats bool `json:"chats,omitempty"`
+	// Comparisons lists each comparison in use by its newest item alone, which carries the
+	// comparison's count as its Stack; it needs the Compare plugin.
+	Comparisons bool `json:"comparisons,omitempty"`
 	// Verdict is star, hide, neutral or any; hidden items list only when asked for, or chosen.
 	Verdict string `json:"verdict,omitempty"`
 	From    *int64 `json:"from,omitempty"`
@@ -117,8 +120,11 @@ const runMember = `%[1]s.hidden = 0 AND %[1]s.deleted_at IS NULL AND %[1]s.verdi
 
 func (s *Store) Gallery(ctx context.Context, account int64, filter GalleryFilter, cursor *GalleryPosition, limit int) ([]Media, error) {
 	items, err := s.gallery(ctx, account, filter, cursor, limit)
-	if err != nil || !filter.Folded && !filter.Chats {
+	if err != nil || !filter.Folded && !filter.Chats && !filter.Comparisons {
 		return items, err
+	}
+	if filter.Comparisons {
+		return items, s.comparisonStacks(ctx, items)
 	}
 	if filter.Chats {
 		return items, s.chatStacks(ctx, account, items)
@@ -181,6 +187,39 @@ func (s *Store) chatStacks(ctx context.Context, account int64, items []Media) er
 	}
 	for i, m := range items {
 		items[i].Stack = counts[[2]string{m.OriginRef, m.Kind}]
+	}
+	return rows.Err()
+}
+
+// comparisonMembers lists, by comparison and kind, the items of the comparisons in use that the
+// gallery lists by default; an item in several belongs to the newest, as its ComparisonID says.
+var comparisonMembers = `SELECT max(c.comparison_id) AS comparison, n.kind AS kind, n.id AS id
+	FROM compared_media c JOIN media n ON n.id = c.media_id OR n.job_id = c.job_id
+	WHERE NOT c.archived AND ` + fmt.Sprintf(runMember, "n") + ` GROUP BY n.id`
+
+// comparisonStacks sets, onto each item, the comparison it stands for and how many items of its
+// kind that holds.
+func (s *Store) comparisonStacks(ctx context.Context, items []Media) error {
+	ids := make([]int64, len(items))
+	at := make(map[int64]int, len(items))
+	for i, m := range items {
+		ids[i], at[m.ID] = m.ID, i
+	}
+	raw, _ := json.Marshal(ids)
+	rows, err := s.read.QueryContext(ctx, `WITH members AS (`+comparisonMembers+`)
+		SELECT l.id, l.comparison, (SELECT count(*) FROM members n WHERE n.comparison = l.comparison AND n.kind = l.kind)
+		FROM members l WHERE l.id IN (SELECT value FROM json_each(?))`, string(raw))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, comparison int64
+		var n int
+		if err := rows.Scan(&id, &comparison, &n); err != nil {
+			return err
+		}
+		items[at[id]].ComparisonID, items[at[id]].Stack = &comparison, n
 	}
 	return rows.Err()
 }
@@ -395,6 +434,10 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		add(`(media.origin = 'chat' AND media.origin_ref <> '' AND media.origin_ref NOT LIKE 'trail:%' AND NOT EXISTS (SELECT 1 FROM media n INDEXED BY media_origin_ref
 			WHERE n.account_id = media.account_id AND n.origin_ref = media.origin_ref AND n.origin_ref <> '' AND n.origin = 'chat'
 			AND (n.created_at, n.id) > (media.created_at, media.id) AND n.kind = media.kind AND ` + fmt.Sprintf(runMember, "n") + `))`)
+	}
+	if filter.Comparisons {
+		// Its comparison's newest item of its kind.
+		add("media.id IN (SELECT max(id) FROM (" + comparisonMembers + ") GROUP BY comparison, kind)")
 	}
 	switch filter.Verdict {
 	case "any":
