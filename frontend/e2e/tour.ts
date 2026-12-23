@@ -7,8 +7,12 @@ export const TOUR_DIR = "../.studio-ci/tour";
 /** What the seed step made for the tour to open. */
 export interface TourSeed {
   audio: number;
+  /** The picture Dream's card shows. */
+  card: number;
   chat: string;
   comparison: number;
+  /** The picture the viewer opens on. */
+  image: number;
   video: number;
 }
 

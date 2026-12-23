@@ -4,6 +4,9 @@ import base, { phone } from "./playwright.config";
 
 // The screen tour takes screenshots rather than testing, so it runs apart from the functional specs.
 const tour = /tour\.spec\.ts$/;
+// The fake Radiance answers the tour's prompts with these pictures and clip, so its screens show
+// real-looking media; `global-setup.ts` reads it.
+process.env.TOUR_SAMPLES = "e2e/samples";
 
 export default defineConfig({
   ...base,

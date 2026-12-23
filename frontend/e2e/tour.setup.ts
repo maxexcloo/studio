@@ -5,18 +5,36 @@ import { chatRuns, generate, test as setup } from "./fixtures";
 import { TOUR_DIR, type TourSeed } from "./tour";
 
 setup("Seed the tour", async ({ request, seeded }) => {
-  // Shapes enough to fill a gallery row or two on desktop.
-  for (const [prompt, size] of [
-    ["A tour jetty at low tide", "768x1024"],
-    ["A tour ridge under cloud", "1024x1024"],
-    ["A tour market at night", "1280x720"],
-  ])
-    await generate(request, { prompt, count: 4, size });
+  // A picture for each of `samples` but the chat's, named by a word of its prompt.
+  const made: Record<string, number> = {};
+  for (const [prompt, size = "1024x768"] of [
+    ["A container port across flat water, muted tones"],
+    ["A glass cup of black tea on a cafe table"],
+    ["Dry desert hills under a streaked blue sky"],
+    ["A striped beacon on a breakwater in calm water at dawn"],
+    ["Rowboats moored side by side, seen from above"],
+    ["A snowfield range under a wide blue sky"],
+    ["Red gum blossom in morning light, macro"],
+    ["A mug of coffee on weathered timber, from above"],
+    ["A mountain ridge above a small lake at sunset"],
+    ["A wooden bowl of dark grapes, still life"],
+    ["Sand dunes in low light with long shadows"],
+    ["A blue boathouse at the end of a long jetty", "768x1024"],
+    ["A boardwalk down to the sea at sunset"],
+    ["A snowy peak in alpenglow under a pink sky"],
+    ["A white lighthouse with a red lantern room at dusk"],
+  ] as [string, string?][])
+    [made[prompt]] = (await generate(request, { prompt, size })).results;
   const [video] = (
-    await generate(request, { prompt: "A tour kite over dunes" }, "done", {
-      kind: "video",
-      model: "fixture-video",
-    })
+    await generate(
+      request,
+      { prompt: "Lenticular clouds drifting over a range, time lapse" },
+      "done",
+      {
+        kind: "video",
+        model: "fixture-video",
+      },
+    )
   ).results;
   const [audio] = (
     await generate(
@@ -32,8 +50,12 @@ setup("Seed the tour", async ({ request, seeded }) => {
   await request.put(`/api/media/${seeded.media[0]}/verdict`, { data: { verdict: "star" } });
   const tour: TourSeed = {
     audio: audio!,
-    chat: await chatRuns(request, "Tour Lighthouses", ["A tour lighthouse at dusk"]),
+    card: made["A blue boathouse at the end of a long jetty"]!,
+    chat: await chatRuns(request, "Tour Lighthouses", [
+      "A headland beacon in silhouette against a violet dusk",
+    ]),
     comparison: ((await compared.json()) as { id: number }).id,
+    image: made["A white lighthouse with a red lantern room at dusk"]!,
     video: video!,
   };
   // A screen that has gone leaves no screenshot behind.

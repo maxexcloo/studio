@@ -7,11 +7,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 const (
@@ -58,20 +61,50 @@ var mp4 []byte
 
 var imageData = base64.StdEncoding.EncodeToString(png)
 
-func New() http.Handler { return serve(nil, &Fleet{}) }
+func New() http.Handler { return serve(nil, &Fleet{}, nil) }
+
+// WithSamples serves the fixtures with the pictures and clips of files in place of the fixture's
+// own, for screenshots: a prompt with a file's name among its words gets that file, as `jetty.jpg`
+// answers "A jetty at low tide" and `clouds.mp4` a video of clouds, and any other prompt the next
+// of them in turn.
+func WithSamples(files fs.FS) http.Handler { return serve(nil, &Fleet{}, files) }
+
+// unnamed counts the samples given to prompts that name none, so each gets the next.
+var unnamed atomic.Int64
+
+// sample is the file with ext among files for prompt, or nil without files.
+func sample(files fs.FS, prompt, ext string) []byte {
+	if files == nil {
+		return nil
+	}
+	names, _ := fs.Glob(files, "*"+ext)
+	if len(names) == 0 {
+		return nil
+	}
+	words := strings.FieldsFunc(strings.ToLower(prompt), func(r rune) bool { return !unicode.IsLetter(r) })
+	name := names[int(unnamed.Add(1))%len(names)]
+	for _, named := range names {
+		if slices.Contains(words, strings.TrimSuffix(named, ext)) {
+			name = named
+			break
+		}
+	}
+	data, _ := fs.ReadFile(files, name)
+	return data
+}
 
 // WithFleet serves the fixtures with fleet's load and admission queue.
-func WithFleet(fleet *Fleet) http.Handler { return serve(nil, fleet) }
+func WithFleet(fleet *Fleet) http.Handler { return serve(nil, fleet, nil) }
 
 // Cold serves the fixtures with ChatModel cold: the first chat asks Radiance to load it, which takes
 // load. Meanwhile its card says loading, and a streamed chat gets its event stream at once with a
 // keepalive comment every keepalive, as Radiance's router sends.
 func Cold(load, keepalive time.Duration) http.Handler {
-	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})}, &Fleet{})
+	return serve(&loader{load: load, keepalive: keepalive, state: "cold", open: make(chan struct{})}, &Fleet{}, nil)
 }
 
-func serve(chatLoad *loader, fleet *Fleet) http.Handler {
-	videos := &videoJobs{jobs: map[string]video{}}
+func serve(chatLoad *loader, fleet *Fleet, samples fs.FS) http.Handler {
+	videos := &videoJobs{jobs: map[string]video{}, samples: samples}
 	adapters := &adapterCatalogue{names: map[string]string{Adapter: imageBase, OtherAdapter: coldBase}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -82,14 +115,14 @@ func serve(chatLoad *loader, fleet *Fleet) http.Handler {
 	mux.HandleFunc("GET /v1/models", catalogue)
 	mux.HandleFunc("GET /v1/models/{id}", catalogue)
 	mux.HandleFunc("POST /v1/images/generations", func(w http.ResponseWriter, r *http.Request) {
-		images(w, r, "image_generation")
+		images(w, r, "image_generation", samples)
 	})
 	mux.HandleFunc("POST /v1/images/edits", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 			upscaleImage(w, r)
 			return
 		}
-		images(w, r, "image_edit")
+		images(w, r, "image_edit", samples)
 	})
 	mux.HandleFunc("POST /v1/images/mask", mask)
 	mux.HandleFunc("POST /v1/videos", videos.start)
@@ -278,7 +311,8 @@ func done(w http.ResponseWriter) {
 }
 
 type videoJobs struct {
-	mu   sync.Mutex
-	next int
-	jobs map[string]video
+	mu      sync.Mutex
+	next    int
+	jobs    map[string]video
+	samples fs.FS
 }

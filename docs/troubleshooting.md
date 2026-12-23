@@ -94,7 +94,7 @@ The gateway or the provider behind it failed. Retry later, or pick a local model
 
 ### Model Downloads Are Unavailable
 
-Downloads need studio-agent, which manages Radiance's files. Settings › About shows administrators `Connected` once it is set up; [`README.md`](../README.md) describes the three ways to run it.
+Downloads need studio-agent, which manages Radiance's files. Settings › About shows administrators `Connected` once it is set up; [`setup.md`](setup.md) describes the three ways to run it.
 
 ### Upscaling Is Unavailable
 

@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	_ "image/jpeg"
 	_ "image/png"
 	"io"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strconv"
@@ -27,7 +29,7 @@ type picture struct {
 	Model  string  `json:"model"`
 }
 
-func images(w http.ResponseWriter, r *http.Request, kind string) {
+func images(w http.ResponseWriter, r *http.Request, kind string, samples fs.FS) {
 	var input struct {
 		Model    string `json:"model"`
 		N        int    `json:"n"`
@@ -116,6 +118,15 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 			return
 		}
 	}
+	// A finished image: the fixture's, or a sample picture.
+	shown := func() (data, format, size string) {
+		if file := sample(samples, input.Prompt, ".jpg"); file != nil {
+			if config, _, err := image.DecodeConfig(bytes.NewReader(file)); err == nil {
+				return base64.StdEncoding.EncodeToString(file), "jpeg", fmt.Sprintf("%dx%d", config.Width, config.Height)
+			}
+		}
+		return imageData, "png", "64x48"
+	}
 	// Radiance renders a request's images as one batch: each preview step sends every image's
 	// preview, then every image completes.
 	if input.Stream {
@@ -137,7 +148,8 @@ func images(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	output := make([]picture, 0, input.N)
 	for index := range input.N {
-		final := picture{Data: imageData, Format: "png", Size: "64x48", Index: index, Model: served}
+		data, format, size := shown()
+		final := picture{Data: data, Format: format, Size: size, Index: index, Model: served}
 		if input.Stream {
 			final.Type = kind + ".completed"
 		}
@@ -199,6 +211,8 @@ type video struct {
 	Error    map[string]string `json:"error,omitempty"`
 	order    int
 	fail     bool
+	// content is the sample clip its prompt named, else the fixture's.
+	content []byte
 }
 
 // start takes a video request, or an upscaler's clip upscale, as JSON or as a multipart form,
@@ -254,6 +268,10 @@ func (v *videoJobs) start(w http.ResponseWriter, r *http.Request) {
 			ID:     fmt.Sprintf("video_fixture_%d", v.next),
 			Object: "video", Model: model, Status: "queued", Seconds: "1",
 			Size: size, Seed: seed, order: v.next, fail: prompt == "fixture:fail",
+			content: mp4,
+		}
+		if clip := sample(v.samples, prompt, ".mp4"); clip != nil {
+			job.content = clip
 		}
 		v.jobs[job.ID] = job
 		v.mu.Unlock()
@@ -311,7 +329,7 @@ func (v *videoJobs) content(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "video/mp4")
-	http.ServeContent(w, r, "fixture.mp4", time.Time{}, bytes.NewReader(mp4))
+	http.ServeContent(w, r, "fixture.mp4", time.Time{}, bytes.NewReader(job.content))
 }
 
 func (v *videoJobs) cancel(w http.ResponseWriter, r *http.Request) {

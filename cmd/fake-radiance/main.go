@@ -16,7 +16,12 @@ import (
 
 func main() {
 	address := flag.String("listen", "127.0.0.1:8090", "HTTP address for the local fixture server")
+	samples := flag.String("samples", "", "Folder of pictures and clips that answer the prompts naming them, for screenshots")
 	flag.Parse()
+	handler := radiancefake.New()
+	if *samples != "" {
+		handler = radiancefake.WithSamples(os.DirFS(*samples))
+	}
 
 	listener, err := net.Listen("tcp", *address)
 	if err != nil {
@@ -25,7 +30,7 @@ func main() {
 	}
 	fmt.Printf("http://%s\n", listener.Addr())
 	server := &http.Server{
-		Handler:           radiancefake.New(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
