@@ -15,8 +15,8 @@ export type SortChoice<T extends string> = {
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
- * `fallback`, its group comes first and the button shows while another sort is chosen; a sort has
- * no Use Default. `named` shows the current choice in place of the icon, as Browse's sources do.
+ * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
+ * Use Default. `named` shows the current choice in place of the icon, as Browse's sources do.
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -24,13 +24,11 @@ export function SortMenu<T extends string>(props: {
   onChange: (value: T) => void;
   descending?: boolean;
   onDescending?: (descending: boolean) => void;
-  /** The usual sort, which leaves the button plain. */
+  /** The usual sort, whose group leads the menu. */
   fallback?: T;
   disabled?: boolean;
   named?: boolean;
 }) {
-  const changed = () =>
-    props.fallback !== undefined && (props.value !== props.fallback || !!props.descending);
   const chosen = () => props.groups.flat().find((c) => c.value === props.value);
   const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
   const items = (): MenuItem[] =>
@@ -64,7 +62,7 @@ export function SortMenu<T extends string>(props: {
       trigger={(p) => (
         <Button
           {...p}
-          variant={changed() ? "secondary" : "ghost"}
+          variant="ghost"
           label={props.named ? undefined : "Sort"}
           aria-label="Sort"
           title="Sort"

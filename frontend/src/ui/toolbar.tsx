@@ -138,7 +138,7 @@ export function Toolbar(
                   when={desktop()}
                   fallback={
                     <Button
-                      variant={props.q ? "secondary" : "ghost"}
+                      variant="ghost"
                       label={`Search ${props.noun}`}
                       disabled={props.searchDisabled}
                       onClick={() => setSearching(true)}

@@ -84,7 +84,7 @@ export function Frame(props: {
   });
   const select = () => (
     <Button
-      variant={props.selecting ? "secondary" : "ghost"}
+      variant="ghost"
       label="Select"
       aria-pressed={props.selecting ? "true" : "false"}
       onClick={() => props.onSelecting?.()}

@@ -111,13 +111,7 @@ export const FilterFacets = (props: { facets: FilterFacet[] }) => (
 
 /** The Filters button, its badge counting the filters in use. */
 const trigger = (p: object, props: { active: number; disabled?: boolean }): JSX.Element => (
-  <Button
-    {...p}
-    variant={props.active ? "secondary" : "ghost"}
-    label="Filters"
-    class="relative"
-    disabled={props.disabled}
-  >
+  <Button {...p} variant="ghost" label="Filters" class="relative" disabled={props.disabled}>
     <Icon of={SlidersHorizontal} />
     <Show when={props.active}>
       <CountBadge count={props.active} />

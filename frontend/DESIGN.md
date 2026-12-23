@@ -65,6 +65,7 @@ What the owner asks for again and again, one line each with an example. Check ev
 - The same item offers the same actions, icons and order on every surface: tile, menu, viewer, selection bar, Civitai and Reddit.
 - Item actions start `Animate`, `Edit`, `Recreate` and end with `Delete`; `New X` and the main action are right-most.
 - Every action whose icon isn't obvious has a tooltip, on every icon button app-wide.
+- Icon and plain buttons are highlighted only under the pointer, with focus or a press: a fill stays only on a toggle that is on (`Select`) and on a trigger while its menu is open, never for a changed `Sort` or `Filters`, whose badge says so.
 - What shows on hover stays while it is pressed or its menu is open, and nothing depends on hover on touch.
 - Back always returns to where you were: closing the viewer lands on its item, leaving Civitai or Reddit on the same page and place.
 - One menu or layer closes at a time; an outside tap closes it without passing through.
