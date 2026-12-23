@@ -115,10 +115,8 @@ export function Details(props: {
       }
     >
       <Section title="Why Dream Made This">
-        <p class="text-sm">{props.card.reason}</p>
-      </Section>
-      <Section>
-        <div class="divide-y divide-separator">
+        <p class="mb-1 text-sm">{props.card.reason}</p>
+        <div>
           <Facts
             rows={[
               [
