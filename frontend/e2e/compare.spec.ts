@@ -49,7 +49,7 @@ test("A comparison opens from its tile, and Back returns to the list @shared", a
   await tile(page, id).click();
   await expect(page).toHaveURL(new RegExp(`/compare/${id}(?:\\?|$)`));
   await expect(heading(page, title)).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
 });
 

@@ -65,7 +65,7 @@ export const SHORTCUTS = {
     zoomIn: { keys: "+ or =", label: "Zoom In, in Split" },
     zoomOut: { keys: "-", label: "Zoom Out, in Split" },
     fit: { keys: "0", label: "Fit, in Split" },
-    back: { keys: "Escape", label: "Back" },
+    back: { keys: "Escape", label: "Close" },
   },
   // Core, so its keys list while the Compare plugin is off.
   "Compare Upscale": {
