@@ -99,13 +99,11 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     }
     case "media.embedded":
       refreshSoon(client, settingsKeys.descriptions);
-      invalidate(client, {
-        predicate: ({ queryKey }) => {
-          if (queryKey[0] !== keys.mediaLists[0]) return false;
-          const filter = queryKey[1] as MediaFilter | undefined;
-          return Boolean(filter?.similar || filter?.q);
-        },
-      });
+      // One arrives per new item: each list reads again once per burst, never restarting a read.
+      for (const { queryKey } of client.getQueryCache().findAll({ queryKey: keys.mediaLists })) {
+        const filter = queryKey[1] as MediaFilter | undefined;
+        if (filter?.similar || filter?.q) refreshSoon(client, queryKey, true);
+      }
       break;
     case "gallery.purged":
       for (const id of event.payload.ids ?? []) purgeMedia(client, id);

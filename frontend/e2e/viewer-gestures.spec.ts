@@ -115,7 +115,7 @@ test("A video's bar scrubs with the time over its thumb, and lands where it is l
   await page.mouse.move(box.x + box.width * 0.5, y, { steps: 4 });
   // It waits while scrubbed, and says where the thumb is.
   await expect(bar.getByText("0:00 / 0:01", { exact: true })).toBeVisible();
-  expect(await paused()).toBe(true);
+  await expect.poll(paused).toBe(true);
   await expect(bar).toHaveAttribute("aria-valuenow", "0.5");
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))

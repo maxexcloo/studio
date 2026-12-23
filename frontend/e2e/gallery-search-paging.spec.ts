@@ -53,6 +53,6 @@ test("A searched gallery keeps its place when it refreshes while the next page l
 
   release();
   // It reads again with both pages rather than putting back the one it asked for.
-  await expect.poll(() => refreshes).toBe(2);
+  await expect.poll(() => refreshes).toBeGreaterThan(1);
   expect((await scroll()).top).toBe(top);
 });

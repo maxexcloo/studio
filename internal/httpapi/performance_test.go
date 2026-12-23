@@ -2,8 +2,6 @@ package httpapi_test
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -74,12 +72,7 @@ func TestBenchmarkRunnerRecordsTheToolsResults(t *testing.T) {
 		t.Skip("the fixture tool is a shell script")
 	}
 	f := studio(t, t.TempDir(), "http://127.0.0.1:1")
-	tool := filepath.Join(t.TempDir(), "betterbench")
-	script := "#!/bin/sh\n[ \"$BETTERBENCH_API_KEY\" = key ] || exit 1\nwhile [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\ncat > \"$out\" <<'END'\n" + betterBenchFile + "\nEND\n"
-	if err := os.WriteFile(tool, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	runner := benchmark.NewRunner(t.Context(), f.db, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: tool})
+	runner := benchmark.NewRunner(t.Context(), f.db, nil, "http://radiance", "key", map[store.Suite]string{store.SuiteBetterBench: "fixture-betterbench"})
 	if err := runner.Start(benchmark.Run{Suite: store.SuiteQualityBench, Model: "chat"}, "max"); err != benchmark.ErrNotInstalled {
 		t.Fatalf("a missing tool: %v", err)
 	}
