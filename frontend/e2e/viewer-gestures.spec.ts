@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, upload } from "./fixtures";
-import { searchFor, tile } from "./helpers";
+import { closeViewer, searchFor, tile } from "./helpers";
 
 test("A double tap zooms in at the point and a second one back out to fit", async ({
   page,
@@ -78,4 +78,15 @@ test("Leaving the viewer while it opens leaves the app usable @shared", async ({
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.locator("[data-shell]")).not.toHaveAttribute("inert");
   await expect(page.locator(".pswp")).toHaveCount(0);
+});
+
+test("The app behind the viewer is inert once it has opened, until it has closed @shared", async ({
+  page,
+  seeded,
+}) => {
+  await open(page, `/images/${seeded.media[0]}`);
+  const shell = page.locator("[data-shell]");
+  await expect(shell).toHaveAttribute("inert");
+  await closeViewer(page);
+  await expect(shell).not.toHaveAttribute("inert");
 });

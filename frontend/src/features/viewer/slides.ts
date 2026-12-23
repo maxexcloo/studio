@@ -332,15 +332,17 @@ export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
 ];
 
 const shell = () => document.querySelector("[data-shell]");
-/** Makes the open viewer modal: the app behind it is inert and the viewer itself takes focus. */
+/**
+ * Makes the open viewer modal: the app behind it is inert and the viewer itself takes focus. The app
+ * turns inert once the viewer has opened and back once it has closed, never as either starts:
+ * the change restyles every tile behind it, which held the first frame of the zoom back.
+ */
 export function modal(viewer: PhotoSwipe) {
-  const free = () => shell()?.removeAttribute("inert");
-  viewer.on("close", free);
-  viewer.on("destroy", free);
+  viewer.on("openingAnimationEnd", () => shell()?.setAttribute("inert", ""));
+  viewer.on("destroy", () => shell()?.removeAttribute("inert"));
   viewer.element?.setAttribute("role", "dialog");
   // Leave aria-modal unset: [data-shell] is already inert, and the viewer HUD/Details sit in a sibling portal.
   viewer.element?.setAttribute("aria-label", "Viewer");
-  shell()?.setAttribute("inert", "");
   viewer.element?.setAttribute("tabindex", "-1");
   requestAnimationFrame(() => viewer.element?.focus({ preventScroll: true }));
 }
