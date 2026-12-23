@@ -1,5 +1,5 @@
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { chooseView, pick, searchGallery } from "./helpers";
+import { chooseView, pick, searchGallery, viewerReady } from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -268,6 +268,26 @@ test("A chat result's tile shows its rating only once it has one, and takes F an
   await expect(result.getByRole("button", { name: "Like", exact: true })).toBeHidden();
   await page.keyboard.press("f");
   await expect(result.getByRole("button", { name: "Undo Like", exact: true })).toBeVisible();
+});
+
+test("The viewer steps from a chat result on through the chat's other results", async ({
+  page,
+  request,
+}) => {
+  const title = unique("Kite Steps");
+  const id = await chatRuns(request, title, [unique("A grey kite"), unique("A white kite")]);
+  await openChat(page, { id, title });
+  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  await expect(tiles).toHaveCount(2);
+  const [first, second] = await tiles.evaluateAll((all) =>
+    all.map((t) => t.getAttribute("data-id")),
+  );
+  await tiles.first().click();
+  await expect(page).toHaveURL(new RegExp(`/images/${first}\\?`));
+  // The other turn's result is next, though its card is another.
+  await viewerReady(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`));
 });
 
 test("A generation's Open leads to what it made @shared", async ({ page, request }) => {
