@@ -407,7 +407,7 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
       <Show when={m().tags?.length}>
         <DetailSection title="Tags">
           <div class="flex flex-wrap gap-2">
-            <For each={m().tags} keyed={(t) => t}>
+            <For each={m().tags?.toSorted()} keyed={(t) => t}>
               {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t() })}>{t()}</Chip>}
             </For>
           </div>

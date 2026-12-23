@@ -1,4 +1,4 @@
-import { Bookmark, LayoutGrid, X } from "lucide";
+import { LayoutGrid, X } from "lucide";
 import { createSignal, For, Show, untrack } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
@@ -10,7 +10,7 @@ import { CountBadge } from "../../ui/count-badge";
 import { FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
 import type { Mine } from "./civitai-mine";
@@ -29,10 +29,9 @@ import {
   sort,
   SORTS,
   TYPES,
+  USUAL,
   view,
 } from "./civitai-options";
-import type { SaveSearch as Saving } from "./civitai-saved";
-import { SortButton } from "./frame";
 
 type Choices = {
   label: string;
@@ -112,14 +111,21 @@ const Several = (props: {
   />
 );
 
+const byName = (a: string, b: string) => a.localeCompare(b);
+
 /** The base models to narrow to: this Studio's own at one tap, then each by name, found by a search. */
 function Bases(props: { mine: Mine }) {
   const [all, setAll] = createSignal(false);
   const [q, setQ] = createSignal("");
   const term = () => q().trim().toLowerCase();
   const own = () => props.mine.bases();
-  const first = () => [...new Set([...own(), ...view.bases])];
-  const rest = () => props.mine.all().filter((b) => !first().includes(b));
+  // This Studio's own and those chosen first, each group A–Z.
+  const first = () => [...new Set([...own(), ...view.bases])].sort(byName);
+  const rest = () =>
+    props.mine
+      .all()
+      .filter((b) => !first().includes(b))
+      .sort(byName);
   const shown = () =>
     term()
       ? [...first(), ...rest()].filter((b) => b.toLowerCase().includes(term()))
@@ -152,7 +158,7 @@ function Bases(props: { mine: Mine }) {
   );
 }
 
-/** Every filter in one panel: for models their type, tag and base; for media the prompt switch. */
+/** Every filter in one panel, A–Z: for models their tag and type too; for media the prompt switch. */
 export function Filters(props: { mine: Mine }) {
   const me = useMe();
   const ratings = () =>
@@ -184,6 +190,7 @@ export function Filters(props: { mine: Mine }) {
           <Bases mine={props.mine} />
         </FilterSection>
       </Show>
+      <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
       <FilterSection title="Rating">
         <Several
           label="Rating"
@@ -193,6 +200,7 @@ export function Filters(props: { mine: Mine }) {
         />
       </FilterSection>
       <Show when={!isMedia()}>
+        <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
         <FilterSection title="Type">
           <Several
             label="Type"
@@ -202,16 +210,12 @@ export function Filters(props: { mine: Mine }) {
           />
         </FilterSection>
       </Show>
-      <Typed label="Creator" value={view.creator} onChange={(creator) => setView({ creator })} />
-      <Show when={!isMedia()}>
-        <Typed label="Tag" value={view.tag} onChange={(tag) => setView({ tag })} />
-      </Show>
     </FilterPopup>
   );
 }
 
 /** How the listing shows, kept per account: its layout, then what each card shows. */
-export function ViewOptions(props: { save?: Saving }) {
+export function ViewOptions() {
   const toggle = (label: string, description: string, key: "badges" | "facts" | "hideOwned") => ({
     label,
     description,
@@ -223,27 +227,15 @@ export function ViewOptions(props: { save?: Saving }) {
     <Menu
       label="View"
       items={() => [
-        ...LAYOUTS.map((l) => ({
+        ...LAYOUTS.map((l, i) => ({
+          section: i ? undefined : "Layout",
           label: l.label,
           checked: view.display === l.value,
           onSelect: () => setView({ display: l.value }),
         })),
-        ...group([
-          toggle("Badges", "Type, prompt and what you have.", "badges"),
-          toggle("Details", "Base model, downloads and likes.", "facts"),
-          toggle("Hide What I Have", "Models in Library and imported media.", "hideOwned"),
-        ]),
-        // Desktop's bar has room for it.
-        ...(!desktop() && props.save
-          ? group([
-              {
-                label: "Save Search",
-                checked: props.save.saved(),
-                toggle: true,
-                onSelect: props.save.toggle,
-              },
-            ])
-          : []),
+        { ...toggle("Badges", "Type, prompt and what you have.", "badges"), section: "Show" },
+        toggle("Details", "Base model, downloads, likes.", "facts"),
+        toggle("Hide What I Have", "Skips models and media you have.", "hideOwned"),
       ]}
       trigger={(p) => (
         <Button
@@ -301,47 +293,34 @@ export function ListingStrip(props: { mine: Mine }) {
 }
 
 /**
- * Sort as one menu, as Reddit's: the usual sort's time ranges first, each a choice of its own
+ * Sort, as the gallery's: the usual sort's time ranges first, each a choice of its own
  * (`Most Reactions · This Week`), then the other sorts' and Newest, which ranks none. One creator's
- * or model's listing shows from all time, so its sorts have no ranges. Its button reads the choice
- * on desktop.
+ * or model's listing shows from all time, so its sorts have no ranges.
  */
 export function ListingSort() {
-  const label = () => (sort() === NEWEST || scoped() ? sort() : `${sort()} · ${PERIODS[period()]}`);
-  const menu = (): MenuItem[] =>
-    SORTS[kind()].flatMap((s, n): MenuItem[] =>
-      s === NEWEST || scoped()
-        ? [
-            {
-              label: s,
-              divider: !scoped() && n > 0,
-              checked: sort() === s,
-              onSelect: () => setSort(s),
-            },
-          ]
-        : Object.entries(PERIODS).map(([p, name], i) => ({
-            label: `${s} · ${name}`,
-            section: i ? undefined : s,
-            checked: sort() === s && period() === p,
-            onSelect: () => setSort(s, p),
-          })),
-    );
-  return <SortButton items={menu()} label={label()} />;
+  const ranged = (s: string) => s !== NEWEST && !scoped();
+  const named = (s: { sort: string; period: string }) =>
+    ranged(s.sort) ? `${s.sort}:${s.period}` : s.sort;
+  const groups = (): SortChoice<string>[][] =>
+    scoped()
+      ? [SORTS[kind()].map((s) => ({ value: s, label: s }))]
+      : SORTS[kind()].map((s) =>
+          s === NEWEST
+            ? [{ value: s, label: s }]
+            : Object.entries(PERIODS).map(([p, name]) => ({
+                value: `${s}:${p}`,
+                label: `${s} · ${name}`,
+              })),
+        );
+  return (
+    <SortMenu
+      groups={groups()}
+      value={named({ sort: sort(), period: period() })}
+      onChange={(chosen) => setSort(...(chosen.split(":") as [string, string?]))}
+      fallback={named(USUAL[kind()])}
+    />
+  );
 }
-
-/** Save Search, where desktop has room for it; a phone's is in View. */
-export const SaveSearch = (props: { save: Saving }) => (
-  <Show when={desktop()}>
-    <Button
-      variant="ghost"
-      label="Save Search"
-      aria-pressed={props.save.saved() ? "true" : "false"}
-      onClick={() => props.save.toggle()}
-    >
-      <Icon of={Bookmark} class={{ "fill-current": props.save.saved() }} />
-    </Button>
-  </Show>
-);
 
 /** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
 function Scope() {

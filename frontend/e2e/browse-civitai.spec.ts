@@ -264,29 +264,75 @@ test("Selected Civitai images import together", async ({ page, request }) => {
   expect(imports).toBe(2);
 });
 
-test("One press saves a Civitai search under a name of its own", async ({ page }) => {
+test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its menu", async ({
+  page,
+}) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const term = unique("Moss");
   const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
   await search.fill(term);
   await search.press("Enter");
-  // A phone's bar keeps it under View.
-  const save = page.getByRole("button", { name: "Save Search", exact: true });
-  if (await save.isVisible()) {
-    await save.click();
-    await expect(save).toHaveAttribute("aria-pressed", "true");
-  } else {
-    await browser(page).getByRole("button", { name: "View", exact: true }).click();
-    const row = page.getByRole("menuitemcheckbox", { name: "Save Search", exact: true });
-    await row.click();
-    await expect(row).toBeChecked();
-    await page.keyboard.press("Escape");
-  }
-  await browser(page).getByRole("radio", { name: "Saved", exact: true }).click({ force: true });
-  await expect(
-    browser(page).getByRole("button", { name: new RegExp(`^Models · "${term}"`) }),
-  ).toBeVisible();
+  const searches = browser(page).getByRole("button", { name: "Saved Searches", exact: true });
+  const row = (name: string | RegExp) => page.getByRole("menuitem", { name });
+  const saved = (name: string | RegExp) => page.getByRole("menuitemradio", { name });
+  await searches.click();
+  await row("Save Search").click();
+  await expect(page.getByText(`Saved Models · "${term}"`)).toBeVisible();
+  // Renamed from its own menu, it opens again from any other listing.
+  await searches.click();
+  await row("Rename Search…").click();
+  const name = unique("Mossy");
+  // The notice offers Rename too, so Enter submits the dialog's own.
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await field.fill(name);
+  await field.press("Enter");
+  await browser(page).getByText("Videos", { exact: true }).click();
+  await searches.click();
+  await saved(name).click();
+  await expect(browser(page).getByRole("radio", { name: "Models", exact: true })).toBeChecked();
+  await expect(search).toHaveValue(term);
+  await searches.click();
+  await expect(saved(name)).toHaveAttribute("aria-checked", "true");
+  await row("Delete Search").click();
+  await searches.click();
+  await expect(saved(name)).toHaveCount(0);
+});
+
+test("A LoRA installs from its tile's menu, and its tile says how far it is @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // Installing needs studio-agent beside Radiance, which these tests run without.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  let started = false;
+  const download = {
+    id: "ink-wash",
+    name: "ink-wash.safetensors",
+    url: "https://civitai.com/api/download/models/70",
+    state: "downloading",
+    received: 42,
+    total: 100,
+  };
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({ json: { files: [], downloads: started ? [download] : [] } }),
+  );
+  await page.route("**/api/plugins/civitai/model-versions/70/install", (route) => {
+    started = true;
+    return route.fulfill({ json: download });
+  });
+  await openSource(page, "Civitai");
+  await browser(page)
+    .getByRole("link", { name: "Ink Wash", exact: true })
+    .click({ button: "right" });
+  const asked = page.waitForRequest("**/api/plugins/civitai/model-versions/70/install");
+  await page.getByRole("menuitem", { name: "Install", exact: true }).click();
+  await asked;
+  await page.reload();
+  await expect(browser(page).getByText("Installing 42%")).toBeVisible();
 });
 
 test("Browse has its own address: a reload keeps it and Back closes it in one step", async ({
@@ -463,7 +509,6 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await sort.click();
   await row("Most Collected · This Week").click();
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
-  if (!isPhone(page)) await expect(sort).toHaveText("Most Collected · This Week");
   // Models keep their own.
   await browser(page).getByText("Models", { exact: true }).click();
   await sort.click();

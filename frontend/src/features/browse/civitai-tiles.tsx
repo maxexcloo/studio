@@ -182,7 +182,13 @@ function Savable(
 
 const badges = "pointer-events-none absolute flex items-center gap-1";
 
-export function ModelTile(props: TileProps & { model: CivitaiModel; installed?: boolean }) {
+export function ModelTile(
+  props: TileProps & {
+    model: CivitaiModel;
+    /** What this Studio has of it: Installed, In Library or how far its install is. */
+    have?: string;
+  },
+) {
   const version = () => props.model.modelVersions?.[0];
   const cover = () => version()?.images?.[0];
   return (
@@ -196,10 +202,12 @@ export function ModelTile(props: TileProps & { model: CivitaiModel; installed?: 
         <span class="relative block min-h-0 w-full flex-1 overflow-hidden bg-default">
           <Thumb src={cover()?.thumbnail} />
           <Show when={view.badges}>
-            <Show when={(props.installed || props.model.imported) && !props.selecting}>
+            <Show when={props.have && !props.selecting}>
               <span class={`${badges} ${PILL} top-(--tile-inset) left-(--tile-inset)`}>
-                {props.installed ? "Installed" : "In Library"}
-                <Icon of={Check} class="size-3" />
+                {props.have}
+                <Show when={!props.have!.startsWith("Installing")}>
+                  <Icon of={Check} class="size-3" />
+                </Show>
               </span>
             </Show>
             <span class={`${badges} bottom-(--tile-inset) left-(--tile-inset)`}>
@@ -327,7 +335,9 @@ export const Sample = (props: { thumbnail?: string; url?: string; still: boolean
 export function FeedCard(
   props: TileProps & {
     of: { model: CivitaiModel } | { item: CivitaiItem };
-    installed?: boolean;
+    have?: string;
+    /** Installs a LoRA this Studio can, at one press. */
+    onInstall?: () => void;
     busy: boolean;
     onImport: () => void;
     onPrompt: () => void;
@@ -395,10 +405,12 @@ export function FeedCard(
         <Show when={item()?.generation?.tool === "ComfyUI"}>
           <Chip title="Has ComfyUI Metadata">Comfy</Chip>
         </Show>
-        <Show when={props.installed || model()?.imported}>
-          <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-            {props.installed ? "Installed" : "In Library"}
-            <Icon of={Check} class="size-3.5" />
+        <Show when={props.have}>
+          <span class="flex shrink-0 items-center gap-1 text-xs text-muted tabular-nums">
+            {props.have}
+            <Show when={!props.have!.startsWith("Installing")}>
+              <Icon of={Check} class="size-3.5" />
+            </Show>
           </span>
         </Show>
         <Show when={props.selecting}>
@@ -458,6 +470,11 @@ export function FeedCard(
               onClick={() => props.onImport()}
             >
               <Icon of={item()!.mediaId ? Check : Download} />
+            </Button>
+          </Show>
+          <Show when={props.onInstall}>
+            <Button variant="ghost" label="Install" onClick={() => props.onInstall!()}>
+              <Icon of={Download} />
             </Button>
           </Show>
           <Button variant="ghost" label="Save to List" onClick={() => props.onLists()}>

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowDownUp, RefreshCw, SquareCheck, X } from "lucide";
+import { RefreshCw, SquareCheck, X } from "lucide";
 import { createEffect, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
@@ -11,7 +11,6 @@ import { ActionBar } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { closeScreen } from "../../ui/screen";
 import { SelectionBar } from "../../ui/selection-bar";
@@ -187,39 +186,6 @@ export function Frame(props: {
     </>
   );
 }
-
-/** Every sort in one menu: behind an icon in a phone's bar, and reading the choice on desktop. */
-export const SortButton = (props: {
-  items: MenuItem[];
-  /** The choice, which desktop's button reads; without it the icon serves there too. */
-  label?: string;
-}) => (
-  <Menu
-    label="Sort"
-    placement={desktop() && props.label ? undefined : "top-end"}
-    items={props.items}
-    trigger={(p) => (
-      <Show
-        when={desktop() && props.label}
-        fallback={
-          <Button {...p} variant="ghost" label="Sort">
-            <Icon of={ArrowDownUp} />
-          </Button>
-        }
-      >
-        <Button
-          {...p}
-          variant="ghost"
-          menu
-          aria-label={`Sort: ${props.label}`}
-          class="shrink-0 px-2"
-        >
-          {props.label}
-        </Button>
-      </Show>
-    )}
-  />
-);
 
 /** The selection bar, with All, or None once all are chosen, before what can be done with them. */
 export const SelectingBar = (props: {
