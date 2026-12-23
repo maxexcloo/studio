@@ -2,26 +2,18 @@ import type { JSX } from "@solidjs/web";
 import { CircleAlert, CircleCheck, X } from "lucide";
 import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
 
+import { desktop } from "../lib/viewport";
 import { Button } from "./button";
 import { ClampedText } from "./clamped-text";
 import { Spinner } from "./empty";
 import { Icon } from "./icon";
-import { notice, toast } from "./toast";
+import { notice, toast, type Notice } from "./toast";
 
 /** Mounted slots, oldest first; the last, the header on top, shows the notification. */
 const [slots, setSlots] = createSignal<symbol[]>([]);
 
-/**
- * A header's title, which a notification replaces for a moment (held while pointed at or the tab is hidden), its action
- * and Dismiss beside it. The slot is also the live region that announces it.
- */
-export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
-  const slot = Symbol();
-  onSettled(() => {
-    setSlots((s) => [...s, slot]);
-    return () => setSlots((s) => s.filter((x) => x !== slot));
-  });
-  const shown = () => (slots().at(-1) === slot ? notice() : undefined);
+/** Dismisses the notification showing once its time is up, held while pointed at or the tab is hidden. */
+function useExpiry(shown: () => Notice | undefined) {
   let timer = 0;
   const hold = () => clearTimeout(timer);
   const run = () => {
@@ -37,6 +29,62 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
     hold();
     document.removeEventListener("visibilitychange", run);
   });
+  return { onPointerEnter: hold, onPointerLeave: run };
+}
+
+/** A notification's parts: its icon, its words, its action and Dismiss. */
+const Parts = (props: { notice: Notice }) => (
+  <>
+    <Show when={props.notice.kind !== "message"}>
+      <span class="shrink-0 text-muted">
+        {props.notice.kind === "loading" ? (
+          <Spinner />
+        ) : (
+          <Icon of={props.notice.kind === "error" ? CircleAlert : CircleCheck} />
+        )}
+      </span>
+    </Show>
+    <ClampedText text={props.notice.message} class="flex-1" />
+    <Show when={props.notice.action}>
+      {(a) => (
+        <Button
+          variant="secondary"
+          size="sm"
+          class="shrink-0"
+          onClick={() => {
+            a().onClick();
+            toast.dismiss(props.notice.id);
+          }}
+        >
+          {a().label}
+        </Button>
+      )}
+    </Show>
+    <Button
+      variant="ghost"
+      size="sm"
+      label="Dismiss"
+      class="shrink-0"
+      onClick={() => toast.dismiss(props.notice.id)}
+    >
+      <Icon of={X} />
+    </Button>
+  </>
+);
+
+/**
+ * A phone header's title, which a notification replaces for a moment, its action and Dismiss
+ * beside it. The slot is also the live region that announces it. Desktop's headers keep their
+ * titles: `Toaster` shows the notification there.
+ */
+export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
+  const slot = Symbol();
+  onSettled(() => {
+    setSlots((s) => [...s, slot]);
+    return () => setSlots((s) => s.filter((x) => x !== slot));
+  });
+  const shown = () => (!desktop() && slots().at(-1) === slot ? notice() : undefined);
+  const expiry = useExpiry(shown);
   return (
     <>
       {/* Shown again, the title fades back in: its animation restarts as it leaves `display: none`. */}
@@ -60,50 +108,40 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
               ]
             : "sr-only"
         }
-        onPointerEnter={hold}
-        onPointerLeave={run}
+        {...expiry}
       >
-        <Show when={shown()}>
-          {(n) => (
-            <>
-              <Show when={n().kind !== "message"}>
-                <span class="shrink-0 text-muted">
-                  {n().kind === "loading" ? (
-                    <Spinner />
-                  ) : (
-                    <Icon of={n().kind === "error" ? CircleAlert : CircleCheck} />
-                  )}
-                </span>
-              </Show>
-              <ClampedText text={n().message} />
-              <Show when={n().action}>
-                {(a) => (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    class="shrink-0"
-                    onClick={() => {
-                      a().onClick();
-                      toast.dismiss(n().id);
-                    }}
-                  >
-                    {a().label}
-                  </Button>
-                )}
-              </Show>
-              <Button
-                variant="ghost"
-                size="sm"
-                label="Dismiss"
-                class="shrink-0"
-                onClick={() => toast.dismiss(n().id)}
-              >
-                <Icon of={X} />
-              </Button>
-            </>
-          )}
-        </Show>
+        <Show when={shown()}>{(n) => <Parts notice={n()} />}</Show>
       </div>
     </>
+  );
+}
+
+/** A snackbar's surface, as the toaster's notification and what stacks with it wear. */
+export const SNACKBAR =
+  "pointer-events-auto flex w-fit max-w-md items-center gap-2 nest-bar bg-overlay ps-3 text-sm shadow-overlay [--nest-inset:--spacing(1.5)] animate-rise";
+
+/**
+ * Desktop's notifications: a snackbar in the bottom right corner, clear of the composer and over
+ * whatever is open, with its action and Dismiss. Mounted once; `children` stack above it, as a
+ * prompt that stays. Kobalte leaves a top layer usable and unhidden beside an open dialog.
+ */
+export function Toaster(props: { children?: JSX.Element }) {
+  const shown = () => (desktop() ? notice() : undefined);
+  const expiry = useExpiry(shown);
+  return (
+    <div
+      data-kb-top-layer
+      class="pointer-events-none fixed right-4 bottom-(--dock-clear) z-(--layer-notice) flex flex-col items-end gap-2"
+    >
+      {props.children}
+      <div
+        role={shown() ? "status" : undefined}
+        aria-live={shown()?.kind === "error" ? "assertive" : "polite"}
+        class={shown() ? SNACKBAR : "sr-only"}
+        {...expiry}
+      >
+        <Show when={shown()}>{(n) => <Parts notice={n()} />}</Show>
+      </div>
+    </div>
   );
 }

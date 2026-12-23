@@ -8,7 +8,7 @@ type Options = {
   duration?: number;
   action?: { label: string; onClick: () => void };
 };
-type Notice = Required<Pick<Options, "id" | "duration">> &
+export type Notice = Required<Pick<Options, "id" | "duration">> &
   Pick<Options, "action"> & { kind: Kind; message: string };
 
 const [notice, setNotice] = createSignal<Notice>();
@@ -27,7 +27,7 @@ function show(kind: Kind, message: string, options: Options = {}) {
   return id;
 }
 
-/** The notification showing; `ui/notice-slot.tsx` renders it in the header on top. */
+/** The notification showing; `ui/notice-slot.tsx` renders it, in a phone's header on top or desktop's corner. */
 export { notice };
 
 /** Shows a notification and returns its id. */

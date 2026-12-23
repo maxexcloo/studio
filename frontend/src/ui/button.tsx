@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide";
 import { omit, Show, type ComponentProps } from "solid-js";
 
 import { withKeys } from "../lib/shortcuts";
+import { Spinner } from "./empty";
 import { Icon } from "./icon";
 
 export type ButtonProps = ComponentProps<typeof KButton> & {
@@ -15,15 +16,28 @@ export type ButtonProps = ComponentProps<typeof KButton> & {
   keys?: string;
   /** Opens a menu: a caret follows the text. */
   menu?: boolean;
+  /** At work on its press: a spinner leads its text and it takes no more presses. */
+  pending?: boolean;
 };
 
 export function Button(props: ButtonProps) {
   const variant = () => props.variant ?? "primary";
-  const rest = omit(props, "variant", "size", "label", "keys", "menu", "class", "children");
+  const rest = omit(
+    props,
+    "variant",
+    "size",
+    "label",
+    "keys",
+    "menu",
+    "pending",
+    "class",
+    "children",
+  );
   return (
     <KButton
       aria-label={props.label}
       {...rest}
+      disabled={props.disabled || props.pending}
       // A title of its own wins; one left undefined keeps the name.
       title={props.title ?? (props.label && withKeys(props.label, props.keys))}
       class={[
@@ -35,6 +49,9 @@ export function Button(props: ButtonProps) {
         props.class,
       ]}
     >
+      <Show when={props.pending}>
+        <Spinner />
+      </Show>
       {props.children}
       <Show when={props.menu}>
         <Icon of={ChevronDown} class="shrink-0 opacity-60" />
