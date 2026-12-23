@@ -206,8 +206,8 @@ export function Tile(props: {
         />
       </Show>
       <HoverClip src={displayUrl(props.item)} playing={clip.playing()} />
-      <Show when={stacked(props.item)}>
-        <Skim shown={skim.shown()} />
+      <Show when={skim.at() !== undefined}>
+        <Skim item={props.item} at={skim.at() ?? 0} />
       </Show>
       <div
         class={`pointer-events-none absolute inset-x-0 bottom-0 pt-6 pr-17 pb-0.5 pl-(--tile-inset) pointer-coarse:pr-19 pointer-coarse:pb-0 text-xs leading-4 transition-opacity duration-(--duration-fast) ${
