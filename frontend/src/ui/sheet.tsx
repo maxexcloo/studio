@@ -182,7 +182,7 @@ function Panel(
           {props.children}
         </div>
         <Show when={props.footer}>
-          <div class="flex flex-wrap items-center justify-end gap-2 border-t border-separator px-4 pt-3 pb-(--safe-bottom) md:px-5">
+          <div class="flex flex-wrap items-center justify-end gap-2 border-t border-separator px-4 pt-3 pb-(--safe-bottom) empty:hidden md:px-5">
             {props.footer}
           </div>
         </Show>

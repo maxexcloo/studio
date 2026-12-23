@@ -8,7 +8,7 @@ import { civitaiPage } from "./civitai-link";
 import { useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { mature } from "./civitai-options";
-import { Recipe } from "./civitai-recipe";
+import { Recipe, RecipeActions } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 
@@ -108,6 +108,9 @@ export function CivitaiViewer(props: {
             onLeave={props.onClose}
           />
         )
+      }
+      detailActions={(i) =>
+        props.items[i] && <RecipeActions item={props.items[i]!} handoff={props.handoff} />
       }
     />
   );

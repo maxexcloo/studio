@@ -5,7 +5,7 @@ import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/quer
 import { Icon } from "../../ui/icon";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 import type { Reddit } from "./reddit-actions";
-import { PostDetails } from "./reddit-post";
+import { PostActions, PostDetails } from "./reddit-post";
 import { allImported, imported, open } from "./reddit-state";
 
 type Shown = { post: RedditPost; media: RedditPostMedia; index: number };
@@ -127,6 +127,16 @@ export function PostsViewer(props: {
               props.onClose();
               open(place);
             }}
+          />
+        );
+      }}
+      detailActions={(i) => {
+        const at = () => shown()[i]!;
+        return (
+          <PostActions
+            post={at().post}
+            reddit={props.reddit}
+            image={at().media.kind === "image" ? at().media.path : undefined}
           />
         );
       }}

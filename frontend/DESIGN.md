@@ -30,6 +30,7 @@ What the owner asks for again and again, one line each with an example. Check ev
 - Browse's item menus share one shape: `Import` (`Show in Gallery` once imported); `Select`; `Reference` and `Save to Collection`; `Animate`, `Recreate` and `Use Prompt`; where it leads (Reddit's `Go To`); then the rest.
 - Saving is one control: a bookmark that saves at once on a tile or in a viewer, and one `Save to Collection` in a menu, holding `Saved`, each collection and `New Collection…`. Reddit and Civitai both say Collection.
 - Entering Select or choosing the first item never changes a bar's height: a selection bar is as tall as the bar it replaces.
+- Browse's Details follow the main viewer's order: description, tags and creator (Reddit: flair, author and post text) first, then prompt and generation, version and models, file, stats, and comments under their heading. Their actions (`Use Prompt`, `Install`, `Save`) stay pinned under the panel while the info scrolls.
 - A control that switches what is shown (the viewer's strip, its Upscales) names or shows the current choice with a small dropdown arrow, never a highlight alone.
 
 ### Toolbars, Sort & Filters

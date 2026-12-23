@@ -90,6 +90,8 @@ export function ExternalViewer(props: {
   /** The bar's actions for the item at `index`. */
   actions: (index: number) => ExternalAction[];
   details?: (index: number) => JSX.Element;
+  /** What Details does with the item, pinned under them while they scroll. */
+  detailActions?: (index: number) => JSX.Element;
   /** Called with the index shown as it changes, so the caller can load more at the end. */
   onChange?: (index: number) => void;
   onClose: () => void;
@@ -402,10 +404,15 @@ export function ExternalViewer(props: {
           <Show when={panel()}>
             <aside
               aria-label="Details"
-              class="pointer-events-auto absolute inset-y-0 right-0 animate-view-enter overflow-y-auto border-l border-border bg-background px-4 pt-4 pb-6 text-foreground"
+              class="pointer-events-auto absolute inset-y-0 right-0 flex animate-view-enter flex-col border-l border-border bg-background text-foreground"
               style={{ width: `${PANEL}px` }}
             >
-              {props.details!(index())}
+              <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6">
+                {props.details!(index())}
+              </div>
+              <div class="flex shrink-0 gap-2 border-t border-border px-4 py-3 *:min-w-0 *:flex-1 empty:hidden">
+                {props.detailActions?.(index())}
+              </div>
             </aside>
           </Show>
         </div>
@@ -413,7 +420,12 @@ export function ExternalViewer(props: {
       {/* Beside the chrome's portal, as a portal within it gets no delegated clicks. */}
       <Show when={!roomy() && props.details}>
         {(details) => (
-          <Sheet open={sheet()} onOpenChange={setSheet} title="Details">
+          <Sheet
+            open={sheet()}
+            onOpenChange={setSheet}
+            title="Details"
+            footer={props.detailActions?.(index())}
+          >
             {details()(index())}
           </Sheet>
         )}

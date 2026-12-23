@@ -2,7 +2,6 @@ import type { JSX } from "@solidjs/web";
 import { ArrowBigUp, Bookmark, Check, Download, ExternalLink, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
-import type { MediaAIMetadata } from "../../api/types.gen";
 import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
 import { compact } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/browse";
@@ -96,23 +95,26 @@ const follow = (close: () => void) => (url: string) => {
   return true;
 };
 
-/** Settings a file, post or comment shares, and Use Prompt, which writes them in the composer. */
-function Generation(props: { metadata: MediaAIMetadata; reddit: Reddit }) {
+/** The settings a post shares: its shown image's own, else what the post or its page says. */
+function usePostMetadata(props: { post: RedditPost; image?: string }) {
+  const detail = useRedditPost(() => props.post);
+  const embedded = useRedditMetadata(() => props.image);
+  const file = () => (props.image ? embedded.data?.metadata : undefined);
+  return () => file() ?? props.post.metadata ?? detail.data?.post?.metadata;
+}
+
+/** Use Prompt, pinned under a post's Details, which writes its settings in the composer. */
+export function PostActions(props: { post: RedditPost; reddit: Reddit; image?: string }) {
+  const metadata = usePostMetadata(props);
   return (
-    <section aria-label="Generation">
-      <Embedded metadata={props.metadata} />
-      <Show when={props.metadata.prompt}>
-        <Button
-          variant="secondary"
-          size="sm"
-          class="my-1"
-          onClick={() => props.reddit.usePrompt(props.metadata)}
-        >
+    <Show when={metadata()?.prompt ? metadata() : undefined}>
+      {(m) => (
+        <Button onClick={() => props.reddit.usePrompt(m())}>
           <Icon of={WandSparkles} />
           Use Prompt
         </Button>
-      </Show>
-    </section>
+      )}
+    </Show>
   );
 }
 
@@ -157,7 +159,10 @@ function Comment(props: { comment: RedditComment; reddit: Reddit; onLeave: () =>
   );
 }
 
-/** Everything about a post beside its media: who, where, its settings, its text and its comments. */
+/**
+ * Everything about a post beside its media, in the main viewer's order: its title, who and where,
+ * its flair and text, the settings it shares, its figures, then its comments.
+ */
 export function PostDetails(props: {
   post: RedditPost;
   reddit: Reddit;
@@ -177,24 +182,16 @@ export function PostDetails(props: {
     },
   );
   const detail = useRedditPost(() => props.post);
-  const embedded = useRedditMetadata(() => props.image);
+  const metadata = usePostMetadata(props);
   // The listing's copy shows at once; the post's own page fills in what it left out.
   const full = () => detail.data?.post;
   const text = () => props.post.text ?? full()?.text;
-  const file = () => (props.image ? embedded.data?.metadata : undefined);
-  const metadata = () => file() ?? props.post.metadata ?? full()?.metadata;
   return (
     <div class="flex flex-col gap-3 text-sm">
       <h2 class="text-base font-medium wrap-break-word">{props.post.title}</h2>
       <Byline post={props.post} onOpen={props.onOpen} />
       <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
-      <Counts
-        post={{
-          ...props.post,
-          ...(full() && { comments: full()!.comments, score: full()!.score }),
-        }}
-      />
-      <Show when={metadata()}>{(m) => <Generation metadata={m()} reddit={props.reddit} />}</Show>
+      <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
       <Show when={props.post.link}>
         <a
           href={props.post.link}
@@ -205,7 +202,19 @@ export function PostDetails(props: {
           {props.post.link}
         </a>
       </Show>
-      <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
+      <Show when={metadata()}>
+        {(m) => (
+          <section aria-label="Generation">
+            <Embedded metadata={m()} />
+          </section>
+        )}
+      </Show>
+      <Counts
+        post={{
+          ...props.post,
+          ...(full() && { comments: full()!.comments, score: full()!.score }),
+        }}
+      />
       <div ref={thread}>
         <DetailSection title="Comments">
           <Show
@@ -265,6 +274,7 @@ export function PostSheet(props: {
       placement="right"
       title="Post"
       onOpenChange={(o) => !o && props.onClose()}
+      footer={<PostActions post={props.post} reddit={props.reddit} />}
       actions={
         <>
           <Show when={props.post.media?.length}>

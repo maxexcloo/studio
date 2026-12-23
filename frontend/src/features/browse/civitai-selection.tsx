@@ -62,7 +62,17 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
       <Menu
         label="Save"
         placement="top-end"
-        items={() => collectionItems(props.saved, refs())}
+        // A choice here finishes the selection, as Reddit's does.
+        items={() =>
+          collectionItems(props.saved, refs()).map((row) => ({
+            ...row,
+            toggle: false,
+            onSelect: () => {
+              row.onSelect?.();
+              done();
+            },
+          }))
+        }
         trigger={(p) => (
           <Button {...p} variant="ghost" label="Save">
             <Icon of={Bookmark} />

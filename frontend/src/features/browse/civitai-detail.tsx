@@ -12,7 +12,7 @@ import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Progress } from "../../ui/progress";
-import { Facts, Row } from "../../ui/row";
+import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { toast } from "../../ui/toast";
@@ -205,6 +205,7 @@ export function CivitaiModel(props: Props) {
           title={page.m()?.name ?? "Model"}
           placement="right"
           tall
+          footer={<ModelActions page={page} />}
           actions={
             <>
               <Button
@@ -229,15 +230,16 @@ export function CivitaiModel(props: Props) {
         onClose={props.onClose}
         actions={actions}
         details={() => <ModelDetails page={page} heading />}
+        detailActions={() => <ModelActions page={page} />}
       />
     </Show>
   );
 }
 
 /**
- * A model's Details: its name and what it is, the version with whether this Studio has it, Install
- * and Save, then its trigger words, facts in plain words and description. Its files' names and
- * hashes show only to an administrator.
+ * A model's Details, in the main viewer's order: its name and what it is, its description, tags and
+ * creator, then its trigger words, the version with whether this Studio has it, its file and its
+ * figures. Its files' names and hashes show only to an administrator.
  */
 function ModelDetails(props: { page: Page; heading?: boolean }) {
   const p = () => props.page;
@@ -252,74 +254,29 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           {[typeName(m().type), p().current()?.baseModel, p().runs()].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <div class="flex items-center gap-3">
-        <span class="shrink-0 text-muted">Version</span>
-        <Select
-          label="Version"
-          class="min-w-0 flex-1"
-          value={String(p().current()?.id ?? "")}
-          options={p()
-            .versions()
-            .map((v) => ({
-              value: String(v.id),
-              label: v.name,
-              description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
-            }))}
-          onChange={(v) => p().setVersion(Number(v))}
-        />
-        <Show when={p().inLibrary(p().current())}>
-          {(state) => (
-            <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-              <Icon of={Check} class="size-3.5" />
-              {state()}
-            </span>
-          )}
-        </Show>
-      </div>
-      <div class="flex gap-2 *:min-w-0 *:flex-1">
-        <Show
-          when={p().installed()}
-          fallback={
-            <Show when={p().canInstall() && p().current()}>
-              {(v) => (
-                <InstallButton
-                  version={v().id}
-                  replaces={p().older()}
-                  label={p().older() ? "Update" : "Install"}
-                />
-              )}
-            </Show>
-          }
-        >
-          {(id) => (
-            <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
-              <Icon of={Library} />
-              Show in Library
-            </Button>
-          )}
-        </Show>
-        <Button
-          variant="secondary"
-          aria-pressed={p().saved() ? "true" : "false"}
-          onClick={() => p().save()}
-        >
-          <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
-          {p().saved() ? "Saved" : "Save"}
-        </Button>
-      </div>
-      <Show when={p().install.download()}>
-        {(d) => (
-          <div class="space-y-1">
-            <Show when={d().state === "downloading"}>
-              <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
-            </Show>
-            <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
-              {d().error ??
-                (d().state === "done"
-                  ? "Downloaded. Adding to Library…"
-                  : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
-            </p>
+      <Show when={m().description}>
+        <DetailSection title="Description">
+          <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
+        </DetailSection>
+      </Show>
+      <Show when={m().tags?.length}>
+        <DetailSection title="Tags">
+          <div class="flex flex-wrap gap-2">
+            <For each={m().tags?.toSorted()} keyed={(t) => t}>
+              {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t() })}>{t()}</Chip>}
+            </For>
           </div>
+        </DetailSection>
+      </Show>
+      <Show when={m().creator}>
+        {(c) => (
+          <DetailSection title="Creator">
+            <div class="flex flex-wrap gap-2">
+              <Chip onClick={() => p().leave({ tab: "models", creator: c().username })}>
+                {c().username}
+              </Chip>
+            </div>
+          </DetailSection>
         )}
       </Show>
       <Show when={p().current()?.trainedWords?.length}>
@@ -346,35 +303,61 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           </div>
         </DetailSection>
       </Show>
-      <div class="tabular-nums">
-        <Facts
-          rows={[
-            [
-              "File",
-              p().file() &&
-                [p().file()!.metadata.format, bytes(p().file()!.sizeKB * 1024), scan(p().file()!)]
-                  .filter(Boolean)
-                  .join(" · "),
-            ],
-            ["Licence", m().licence ?? "No restrictions listed"],
-            [
-              "Published",
-              p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
-            ],
-            ["Downloads", m().stats?.downloadCount.toLocaleString("en-AU")],
-            ["Likes", m().stats?.thumbsUpCount.toLocaleString("en-AU")],
-          ]}
+      <div class="flex items-center gap-3">
+        <span class="shrink-0 text-muted">Version</span>
+        <Select
+          label="Version"
+          class="min-w-0 flex-1"
+          value={String(p().current()?.id ?? "")}
+          options={p()
+            .versions()
+            .map((v) => ({
+              value: String(v.id),
+              label: v.name,
+              description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
+            }))}
+          onChange={(v) => p().setVersion(Number(v))}
         />
-        <Show when={m().creator}>
-          {(c) => (
-            <Row dense label="Creator">
-              <Chip onClick={() => p().leave({ tab: "models", creator: c().username })}>
-                {c().username}
-              </Chip>
-            </Row>
+        <Show when={p().inLibrary(p().current())}>
+          {(state) => (
+            <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+              <Icon of={Check} class="size-3.5" />
+              {state()}
+            </span>
           )}
         </Show>
       </div>
+      <Show when={p().install.download()}>
+        {(d) => (
+          <div class="space-y-1">
+            <Show when={d().state === "downloading"}>
+              <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
+            </Show>
+            <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
+              {d().error ??
+                (d().state === "done"
+                  ? "Downloaded. Adding to Library…"
+                  : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
+            </p>
+          </div>
+        )}
+      </Show>
+      <DetailSection title="File">
+        <div class="tabular-nums">
+          <Facts
+            rows={[
+              [
+                "File",
+                p().file() &&
+                  [p().file()!.metadata.format, bytes(p().file()!.sizeKB * 1024), scan(p().file()!)]
+                    .filter(Boolean)
+                    .join(" · "),
+              ],
+              ["Licence", m().licence ?? "No restrictions listed"],
+            ]}
+          />
+        </div>
+      </DetailSection>
       <Show when={p().admin() && p().current()?.files?.length}>
         <DetailSection title="Files">
           <Facts
@@ -387,25 +370,63 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           />
         </DetailSection>
       </Show>
-      <Show when={m().tags?.length}>
-        <DetailSection title="Tags">
-          <div class="flex flex-wrap gap-2">
-            <For each={m().tags?.toSorted()} keyed={(t) => t}>
-              {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t() })}>{t()}</Chip>}
-            </For>
-          </div>
-        </DetailSection>
-      </Show>
-      <Show when={m().description}>
-        <DetailSection title="Description">
-          <p class="break-words whitespace-pre-line text-muted">{m().description}</p>
-        </DetailSection>
-      </Show>
+      <DetailSection title="Stats">
+        <div class="tabular-nums">
+          <Facts
+            rows={[
+              [
+                "Published",
+                p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
+              ],
+              ["Downloads", m().stats?.downloadCount.toLocaleString("en-AU")],
+              ["Likes", m().stats?.thumbsUpCount.toLocaleString("en-AU")],
+            ]}
+          />
+        </div>
+      </DetailSection>
       <Show when={p().saved()}>
         <DetailSection title="Collections">
           <ListPicker refs={[p().ref()]} />
         </DetailSection>
       </Show>
     </div>
+  );
+}
+
+/** Install and Save, pinned under a model's Details. */
+function ModelActions(props: { page: Page }) {
+  const p = () => props.page;
+  return (
+    <Show when={p().m()}>
+      <Show
+        when={p().installed()}
+        fallback={
+          <Show when={p().canInstall() && p().current()}>
+            {(v) => (
+              <InstallButton
+                version={v().id}
+                replaces={p().older()}
+                label={p().older() ? "Update" : "Install"}
+              />
+            )}
+          </Show>
+        }
+      >
+        {(id) => (
+          <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
+            <Icon of={Library} />
+            Show in Library
+          </Button>
+        )}
+      </Show>
+      <Button
+        variant="secondary"
+        aria-pressed={p().saved() ? "true" : "false"}
+        onClick={() => p().save()}
+      >
+        <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
+        {p().saved() ? "Saved" : "Save"}
+      </Button>
+    </Show>
   );
 }

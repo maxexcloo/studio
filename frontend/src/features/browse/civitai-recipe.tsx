@@ -1,7 +1,7 @@
 import { WandSparkles } from "lucide";
 import { createMemo, For, Show } from "solid-js";
 
-import type { CivitaiItem, CivitaiUsedResource } from "../../api/types.gen";
+import type { CivitaiItem, CivitaiUsedResource, MediaAIMetadata } from "../../api/types.gen";
 import { dateTime } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/browse";
@@ -29,28 +29,32 @@ type RecipeProps = {
 };
 
 /**
- * How an image or video was made: its prompts to copy or use, the models and LoRAs with what is
- * installed here, then the settings. An image whose post says nothing is read from its own file.
+ * An image's or video's Details, in the main viewer's order: its tags and creator, its prompts, how
+ * it was generated, the models and LoRAs with what is installed here, then its file and figures. An
+ * image whose post says nothing is read from its own file.
  */
 export function Recipe(props: RecipeProps) {
-  const silent = () => props.item.kind === "image" && !props.item.generation?.prompt;
   // One per item, so each one's reads start and end with it.
   return (
     <Show when={props.item.id} keyed>
-      <Show when={silent()} fallback={<Made {...props} />}>
+      <Show when={silent(props.item)} fallback={<Made {...props} />}>
         <FromFile {...props} />
       </Show>
     </Show>
   );
 }
 
+const silent = (item: CivitaiItem) => item.kind === "image" && !item.generation?.prompt;
+const withFile = (item: CivitaiItem, metadata?: MediaAIMetadata | null): CivitaiItem => ({
+  ...item,
+  generation: { ...item.generation, ...metadata },
+});
+
 function FromFile(props: RecipeProps) {
   const file = useCivitaiMetadata(() => props.item.id);
-  const item = () => ({
-    ...props.item,
-    generation: { ...props.item.generation, ...ready(file)?.metadata },
-  });
-  return <Made {...props} item={item()} reading={file.isPending} />;
+  return (
+    <Made {...props} item={withFile(props.item, ready(file)?.metadata)} reading={file.isPending} />
+  );
 }
 
 function Made(props: RecipeProps & { reading?: boolean }) {
@@ -82,8 +86,35 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     props.onLeave();
   };
   const tab = () => (props.item.kind === "video" ? "videos" : "images");
+  const generation = (): [string, string | number | undefined][] => [
+    ["Made With", made()?.tool],
+    ["Model", used().length ? undefined : made()?.model],
+    ["Steps", made()?.steps],
+    ["Sampler", made()?.sampler],
+    ["Scheduler", made()?.scheduler],
+    ["Guidance", made()?.guidance],
+    ["Seed", made()?.seed],
+  ];
   return (
     <div class="flex flex-col pb-4 text-sm">
+      <Show when={props.item.tags?.length}>
+        <DetailSection title="Tags">
+          <div class="flex flex-wrap gap-2">
+            <For each={props.item.tags?.toSorted(byName)} keyed={(t) => t.id}>
+              {(t) => (
+                <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t() } })}>{t().name}</Chip>
+              )}
+            </For>
+          </div>
+        </DetailSection>
+      </Show>
+      <DetailSection title="Creator">
+        <div class="flex flex-wrap gap-2">
+          <Chip onClick={() => leave({ tab: tab(), creator: props.item.username })}>
+            {props.item.username}
+          </Chip>
+        </div>
+      </DetailSection>
       <Show
         when={made()?.prompt}
         fallback={
@@ -93,10 +124,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
         {(text) => (
           <DetailSection title="Prompt" copy={{ text: text(), label: "Copy Prompt" }}>
             <p class="break-words whitespace-pre-wrap">{text()}</p>
-            <Button class="mt-3 w-full" onClick={() => props.handoff.usePrompt(props.item)}>
-              <Icon of={WandSparkles} />
-              Use Prompt
-            </Button>
           </DetailSection>
         )}
       </Show>
@@ -110,7 +137,14 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           </DetailSection>
         )}
       </Show>
-      <Show when={used().length}>
+      <Show when={generation().some(([, value]) => value)}>
+        <DetailSection title="Generation">
+          <div class="tabular-nums">
+            <Facts rows={generation()} />
+          </div>
+        </DetailSection>
+      </Show>
+      <Show when={used().length || props.item.baseModel}>
         <DetailSection title="Models & LoRAs">
           <div class="divide-y divide-separator">
             <For each={used()} keyed={(r) => r.key}>
@@ -133,22 +167,21 @@ function Made(props: RecipeProps & { reading?: boolean }) {
               )}
             </For>
           </div>
+          <Facts rows={[["Base Model", props.item.baseModel]]} />
           <InstallMissing versions={[...new Set(missing())]} />
         </DetailSection>
       </Show>
-      <DetailSection title="Settings">
+      <Show when={props.item.width}>
+        <DetailSection title="File">
+          <div class="tabular-nums">
+            <Facts rows={[["Size", `${props.item.width} × ${props.item.height}`]]} />
+          </div>
+        </DetailSection>
+      </Show>
+      <DetailSection title="Stats">
         <div class="tabular-nums">
           <Facts
             rows={[
-              ["Made With", made()?.tool],
-              ["Model", used().length ? undefined : made()?.model],
-              ["Base Model", props.item.baseModel],
-              ["Size", props.item.width && `${props.item.width} × ${props.item.height}`],
-              ["Steps", made()?.steps],
-              ["Sampler", made()?.sampler],
-              ["Scheduler", made()?.scheduler],
-              ["Guidance", made()?.guidance],
-              ["Seed", made()?.seed],
               ["Made", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
               ["Rating", ratingName(props.item.nsfwLevel)],
               [
@@ -159,24 +192,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           />
         </div>
       </DetailSection>
-      <DetailSection title="Creator">
-        <div class="flex flex-wrap gap-2">
-          <Chip onClick={() => leave({ tab: tab(), creator: props.item.username })}>
-            {props.item.username}
-          </Chip>
-        </div>
-      </DetailSection>
-      <Show when={props.item.tags?.length}>
-        <DetailSection title="Tags">
-          <div class="flex flex-wrap gap-2">
-            <For each={props.item.tags?.toSorted(byName)} keyed={(t) => t.id}>
-              {(t) => (
-                <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t() } })}>{t().name}</Chip>
-              )}
-            </For>
-          </div>
-        </DetailSection>
-      </Show>
       <Show when={saved.of(ref())}>
         <DetailSection title="Collections">
           <ListPicker refs={[ref()]} />
@@ -185,6 +200,31 @@ function Made(props: RecipeProps & { reading?: boolean }) {
     </div>
   );
 }
+
+/** Use Prompt, pinned under an item's Details; an image whose post says nothing is read from its file. */
+export function RecipeActions(props: { item: CivitaiItem; handoff: Handoff }) {
+  return (
+    <Show when={props.item.id} keyed>
+      <Show when={silent(props.item)} fallback={<UsePrompt {...props} />}>
+        <FileActions {...props} />
+      </Show>
+    </Show>
+  );
+}
+
+function FileActions(props: { item: CivitaiItem; handoff: Handoff }) {
+  const file = useCivitaiMetadata(() => props.item.id);
+  return <UsePrompt handoff={props.handoff} item={withFile(props.item, ready(file)?.metadata)} />;
+}
+
+const UsePrompt = (props: { item: CivitaiItem; handoff: Handoff }) => (
+  <Show when={props.item.generation?.prompt}>
+    <Button onClick={() => props.handoff.usePrompt(props.item)}>
+      <Icon of={WandSparkles} />
+      Use Prompt
+    </Button>
+  </Show>
+);
 
 /** A model or LoRA an item used: opened by its name, and installed or found in Library beside it. */
 function Resource(props: {
