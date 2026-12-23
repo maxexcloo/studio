@@ -62,6 +62,8 @@ type Capabilities struct {
 	RefineSteps   int     `json:"refineSteps,omitempty"`
 	// LoRARank is the combined rank a LoRA stack keeps whole, once the card says.
 	LoRARank int `json:"loraRank,omitempty"`
+	// DefaultLoRAs are the LoRAs the card adds to every request, which take up part of that rank.
+	DefaultLoRAs []string `json:"defaultLoras,omitempty"`
 	// Length is the clip lengths a video model makes, once its card says.
 	Length *VideoLength `json:"length,omitempty"`
 	// StartFrame and EndFrame say whether a video model starts from a picture and ends on one;
@@ -150,6 +152,14 @@ func Ratio(aspect string) (float64, bool) {
 	return x / y, true
 }
 
+func defaultLoRAs(m radiance.Model) []string {
+	var names []string
+	for _, d := range m.DefaultLoRAs() {
+		names = append(names, d.Name)
+	}
+	return names
+}
+
 func ModelCapabilities(m radiance.Model) Capabilities {
 	switch {
 	case m.Capabilities.Image:
@@ -157,7 +167,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
-			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, Transparent: c.ImageTransparent,
+			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m), Transparent: c.ImageTransparent,
 			Rebalance: c.ImageRebalance}
 		out.Guidance = requestDefault(m, "guidance_scale")
 		if c.ImageGuidance != nil && out.Guidance == 0 {
@@ -181,7 +191,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 			Samplers: m.Capabilities.VideoSamplers, Audio: m.Capabilities.VideoAudioShift != nil, LoRAs: takesLoRAs(m),
 			FixedSteps: m.Capabilities.VideoFixedSteps, MaxSteps: m.Capabilities.VideoMaxSteps,
 			DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), m.Capabilities.VideoDefaultSteps),
-			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank,
+			StepRange:    m.Capabilities.VideoRecommendedSteps, LoRARank: m.Capabilities.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m),
 			LatentUpscale: m.Capabilities.VideoLatentUpscaleMax, RefineSteps: m.Capabilities.VideoUpscaleRefineSteps,
 			Length: videoLength(m), DefaultSize: m.Capabilities.VideoDefaultSize, StartFrame: inputs.keyframes || !inputs.noPicture, EndFrame: inputs.keyframes,
 			KeyframesWithRefs: inputs.keyframesWithRefs, VideoReferences: inputs.images, VideoClips: inputs.videos, VideoSounds: inputs.audios, Song: inputs.song}
