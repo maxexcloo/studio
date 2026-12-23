@@ -46,6 +46,8 @@ export function createVirtualizer(
     count: 0,
     estimateSize: () => 0,
     overscan: 3,
+    // Where the scroller already is, so taking one up never moves it.
+    initialOffset: () => scroller()?.scrollTop ?? 0,
     getScrollElement: () => scroller() ?? null,
     scrollToFn: elementScroll,
     observeElementRect: observeRect,

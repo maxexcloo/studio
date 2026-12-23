@@ -8,7 +8,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, shapeOf } from "./reddit-cards";
-import { flush, path, prefs } from "./reddit-state";
+import { cameBack, flush, path, prefs } from "./reddit-state";
 
 /**
  * Posts in the layout chosen. A click opens one, or while selecting, or with Shift or Cmd, selects;
@@ -23,8 +23,10 @@ export function Posts(props: {
 }) {
   const [frame, setFrame] = createSignal<HTMLElement>();
   createEffect(
-    () => [path(), prefs.display].join(" "),
-    () => void fadeIn(frame()!),
+    () => [path(), prefs.display] as const,
+    ([at], before) => {
+      if (!(before && before[0] !== at && cameBack())) fadeIn(frame()!);
+    },
   );
   const columns = createMemo(() => columnsOn(prefs.columns));
   // Each post goes to the shortest column once and stays there, so tiles never jump columns as more

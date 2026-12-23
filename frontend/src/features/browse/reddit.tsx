@@ -209,7 +209,7 @@ export default function Reddit() {
     ([at, ready], before) => {
       if (before && before[0] === at && before[1] === ready) return;
       const el = scroller();
-      if (el && ready) requestAnimationFrame(() => el.scrollTo({ top: scrolled.get(at) ?? 0 }));
+      if (el && ready) el.scrollTo({ top: scrolled.get(at) ?? 0 });
       if (before && before[0] !== at) setSelected(undefined);
     },
   );

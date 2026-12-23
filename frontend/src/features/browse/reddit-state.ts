@@ -72,6 +72,10 @@ export const scrolled = new Map<string, number>();
 const same = (a: Spot, b: Spot) =>
   a.place.toLowerCase() === b.place.toLowerCase() && a.q === b.q && a.everywhere === b.everywhere;
 
+/** Whether the listing shown was come back to, which shows as it was left rather than fading in. */
+let returned = false;
+export const cameBack = () => returned;
+
 export function go(to: Partial<Spot>) {
   const from = spot();
   const next = { place: from.place, q: "", everywhere: false, ...to };
@@ -79,6 +83,7 @@ export function go(to: Partial<Spot>) {
   // A listing opened afresh starts at its top; Back keeps its place.
   scrolled.delete(next.place === SAVED ? SAVED : listingPath(listingOf(next)));
   setTrail((t) => [...t.slice(-19), from]);
+  returned = false;
   setSpot(next);
   if (next.q) setSearches((s) => [next.q, ...s.filter((q) => q !== next.q)].slice(0, 6));
 }
@@ -92,6 +97,7 @@ export const open = (place: string) => go({ place });
 export function back() {
   const to = trail().at(-1);
   if (!to) return;
+  returned = true;
   setTrail((t) => t.slice(0, -1));
   setSpot(to);
 }
