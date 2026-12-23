@@ -173,6 +173,13 @@ func TestGalleryFindsByEveryFilterAndSort(t *testing.T) {
 		t.Fatalf("shuffle should lead with one of each set: %v", shuffled)
 	}
 
+	// An item that leaves the gallery leaves the order, so the pages before the last stay full.
+	exec(t, f, "UPDATE media SET hidden = 1 WHERE id = ?", first.Items[0].ID)
+	again := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?sort=shuffle&seed=a&limit=3", "", nil, 200))
+	if len(again.Items) != 3 || again.NextCursor != "3" || len(ids(t, f, "/api/media?sort=shuffle&seed=a&limit=3&cursor=3")) != 1 {
+		t.Fatalf("shuffle pages after an item left: %+v", again)
+	}
+	exec(t, f, "UPDATE media SET hidden = 0 WHERE id = ?", first.Items[0].ID)
 	sets := readJSON[pages[store.GallerySet]](t, request(t, f, "GET", "/api/sets?sort=most", "", nil, 200))
 	if len(sets.Items) != 2 || sets.Items[0].ID != *namedSet(t, f, 1, "set-a") || sets.Items[0].Members != 2 || sets.Items[0].Name != "Gum trees at dusk" ||
 		sets.Items[1].Origin != "chat" || sets.Items[1].OriginRef != "c1" {
