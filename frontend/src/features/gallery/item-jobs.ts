@@ -10,7 +10,7 @@ import type {
   StudioRequest,
 } from "../../api/types.gen";
 import { canRun } from "../../data/models";
-import { ready, reportError } from "../../queries/client";
+import { noop, ready, reportError } from "../../queries/client";
 import { useAssistantModel } from "../../queries/composer";
 import { useUpscalers } from "../../queries/edits";
 import { useSubmit } from "../../queries/jobs";
@@ -31,8 +31,6 @@ import { automaticEditor, automaticVideo } from "./item-models";
 import { itemContext } from "./suggestions";
 import { imageSizes, type Size, sizeKey, sizeOf, videoFit, videoFits } from "./upscale-sizes";
 
-/** Failures already show through the mutation cache's toast. */
-export const noop = () => {};
 /** Drops undefined fields, as the JSON request body would. */
 const json = (v: object) => JSON.parse(JSON.stringify(v)) as JSONValue;
 const plain = (v: StoreJobInputInput) => json(v) as StoreJobInputInput;

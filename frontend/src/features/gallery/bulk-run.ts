@@ -1,7 +1,7 @@
 import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
+import { noop } from "../../queries/client";
 import { cachedMedia, useBulk } from "../../queries/media";
-import { noop } from "./item-jobs";
 import { chosen, selection, setSelecting, setSelection } from "./selection-state";
 import { type Kind } from "./state";
 

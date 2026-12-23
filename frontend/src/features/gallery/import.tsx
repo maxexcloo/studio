@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { ClipboardPaste, FileUp, FolderUp, Link } from "lucide";
 
+import { noop } from "../../queries/client";
 import { useImportUrl, useUpload } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { askText } from "../../ui/dialogs";
@@ -10,7 +11,6 @@ import { toast } from "../../ui/toast";
 import { civitaiLink } from "../browse/civitai-link";
 import { useBrowseItems } from "../browse/entries";
 import { openLink } from "../browse/open";
-import { noop } from "./actions";
 import { choose, setTransient, type Kind } from "./state";
 
 const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);

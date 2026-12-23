@@ -7,6 +7,7 @@ import type { Options, useItemJobs } from "./item-jobs";
 import type { Mode } from "./suggestions";
 
 type Loaded = ReturnType<typeof import("./item-menus").useItemMenus>;
+type Actions = ReturnType<typeof import("./actions").useItemActions>;
 type Key = keyof Loaded["menus"];
 
 const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
@@ -83,4 +84,28 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
       start();
     },
   };
+}
+
+/**
+ * An item's context menu rows, whose definitions (`actions.tsx`) stay out of the first page load
+ * as its submenus do: they load once the page is idle, or when a menu opens first.
+ */
+export function useItemContext(options: Options) {
+  const owner = getOwner();
+  const [loaded, setLoaded] = createSignal<Actions>();
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    import("./actions").then(
+      (mod) => {
+        if (owner && isDisposed(owner)) return;
+        setLoaded(() => runWithOwner(owner, () => mod.useItemActions(options)));
+      },
+      () => (started = false),
+    );
+  };
+  if ("requestIdleCallback" in window) requestIdleCallback(start);
+  else setTimeout(start);
+  return (m: StoreMedia): MenuItem[] => loaded()?.context(m) ?? (start(), PENDING);
 }

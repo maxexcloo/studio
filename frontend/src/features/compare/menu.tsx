@@ -3,6 +3,7 @@ import { Archive, Blend, Images, Pencil, Plus, RefreshCw, Repeat2, RotateCcw, Un
 
 import type { CompareComparison, JSONValue, StoreMedia } from "../../api/types.gen";
 import { canRun } from "../../data/models";
+import { noop } from "../../queries/client";
 import {
   comparisonTemplate,
   useAddVariants,
@@ -17,7 +18,6 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily } from "../../ui/menu-items";
 import { recreate } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
-import { noop } from "../gallery/actions";
 import { narrow, openNarrowed } from "../gallery/state";
 import { comparisonDraft } from "./draft";
 

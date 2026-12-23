@@ -14,6 +14,7 @@ import {
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
 import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
+import { noop } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
@@ -22,7 +23,7 @@ import type { MenuItem } from "../../ui/menu";
 import { byFamily, choice } from "../../ui/menu-items";
 import type { ChangeAsk } from "../viewer/change";
 import { ideaSections } from "./idea-sections";
-import { noop, useItemChoices, type Options } from "./item-jobs";
+import { useItemChoices, type Options } from "./item-jobs";
 import type { useSuggestions } from "./suggestions";
 import { allows, templateGroups } from "./template-menu";
 

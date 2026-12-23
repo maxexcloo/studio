@@ -13,12 +13,13 @@ import {
   Share,
   Trash2,
 } from "lucide";
+
+import type { StoreMedia } from "../../api/types.gen";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
-
-import type { StoreMedia } from "../../api/types.gen";
 import { keyHint, RATING_KEYS, SHORTCUTS } from "../../lib/shortcuts";
+import { noop } from "../../queries/client";
 import { useDelete, useRating } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
@@ -28,11 +29,9 @@ import { chatAbout } from "../chat/links";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";
-import { noop, useItemJobs, writingLabel, type Options } from "./item-jobs";
+import { useItemJobs, writingLabel, type Options } from "./item-jobs";
 import { useCollectionItems } from "./selection-menus";
 import { copyActions, download, downloadGif, makingGif, shareOne } from "./share";
-
-export { noop };
 
 const icon = (of: Parameters<typeof Icon>[0]["of"]) => <Icon of={of} />;
 
