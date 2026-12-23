@@ -1,7 +1,5 @@
 import { useNavigate } from "@solidjs/router";
 import {
-  ArrowDown,
-  ArrowUp,
   AudioLines,
   CircleAlert,
   Film,
@@ -51,13 +49,10 @@ import {
 } from "./model";
 import { Sent } from "./sent";
 
-/** Shared context for rows: which runs are paused, places in line and moving one. */
+/** Shared context for rows: which runs are paused and places in line. */
 export type RowContext = {
   held: number[];
   line: Map<number, number>;
-  shift: (id: number, by: -1 | 1) => void;
-  /** Whether that move changes anything: not past a lane's end, nor for a Dream job. */
-  shifts: (id: number, by: -1 | 1) => boolean;
   close: () => void;
   /** Which rows are open, kept by the panel so a row its group remounts stays open. */
   open: (id: number) => boolean;
@@ -188,27 +183,16 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       ? [
           ...editItem(),
           {
-            label: "Move Earlier",
-            icon: <Icon of={ArrowUp} />,
+            // A job of its own is no run.
+            label: `${held() ? "Resume" : "Pause"}${props.run ? " Run" : ""}`,
             divider: editItem().length > 0,
-            disabled: !props.ctx.shifts(job().id, -1),
-            onSelect: () => props.ctx.shift(job().id, -1),
-          },
-          {
-            label: "Move Later",
-            icon: <Icon of={ArrowDown} />,
-            disabled: !props.ctx.shifts(job().id, 1),
-            onSelect: () => props.ctx.shift(job().id, 1),
-          },
-          {
-            label: held() ? "Resume Run" : "Pause Run",
             description: pauseRun(held()),
-            icon: <Icon of={held() ? Play : Pause} />,
+            icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },
           {
             label: "Stop",
-            icon: <Icon of={Square} />,
+            icon: <Icon of={Square} class="fill-current" />,
             danger: true,
             divider: true,
             onSelect: () => cancel.mutate(job().id),
@@ -228,7 +212,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             ...editItem(),
             {
               label: "Stop",
-              icon: <Icon of={Square} />,
+              icon: <Icon of={Square} class="fill-current" />,
               danger: true,
               divider: editItem().length > 0,
               disabled: job().status === "cancelling",
@@ -258,7 +242,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
         disabled={job().status === "cancelling"}
         onClick={() => cancel.mutate(job().id)}
       >
-        <Icon of={Square} />
+        <Icon of={Square} class="fill-current" />
       </Button>
     </Show>
   );

@@ -127,8 +127,9 @@ export function RecordRow(props: {
           </span>
           <span
             class={[
-              "block text-xs text-muted",
-              props.wrapMeta ? "line-clamp-2 wrap-break-word" : "truncate",
+              "text-xs text-muted",
+              // `block` would take the clamp's own display, so the line would never cut off.
+              props.wrapMeta ? "line-clamp-2 wrap-break-word" : "block truncate",
             ]}
           >
             {props.meta}

@@ -146,7 +146,7 @@ export function DownloadRow(props: { download: AgentDownload }) {
         }
       >
         <Button size="sm" variant="ghost" label="Stop" onClick={() => stop.mutate(d().id)}>
-          <Icon of={Square} />
+          <Icon of={Square} class="fill-current" />
         </Button>
       </Show>
     </TransferRow>
@@ -167,7 +167,7 @@ function UploadRow(props: { upload: Upload }) {
         when={u().error}
         fallback={
           <Button size="sm" variant="ghost" label="Stop" onClick={() => u().stop()}>
-            <Icon of={Square} />
+            <Icon of={Square} class="fill-current" />
           </Button>
         }
       >

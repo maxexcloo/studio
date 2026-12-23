@@ -109,7 +109,7 @@ export function Notices(props: { close: () => void }) {
             </Button>
           }
         >
-          <Icon of={Pause} />
+          <Icon of={Pause} class="fill-current" />
           Paused. Resume to start waiting work.
         </Notice>
       </Show>
@@ -127,7 +127,7 @@ export function Notices(props: { close: () => void }) {
             </Show>
           }
         >
-          <Icon of={Pause} />
+          <Icon of={Pause} class="fill-current" />
           Paused by an admin.
         </Notice>
       </Show>
