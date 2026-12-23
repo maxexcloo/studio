@@ -28,11 +28,36 @@ var (
 		"a crowded train carriage", "a greenhouse full of plants", "a desert roadside diner", "a library after hours",
 		"a harbor at low tide", "a rooftop garden in the city", "a forest clearing in fog", "a laundromat at midnight",
 		"a seaside fairground", "a workshop full of tools", "a flooded street", "a theater backstage",
+		"a ferry deck in wind", "a corner store at closing time", "a hotel corridor", "a school gym after class",
+		"a bus stop in heavy rain", "a hillside vineyard", "a hair salon", "a bowling alley", "a parking garage rooftop",
+		"a narrow bookshop", "a riverside campsite", "a ski lift in bright sun", "a tiled public bathhouse",
+		"a flower market at dawn", "a karaoke room", "an airport gate before boarding", "a kitchen garden in summer",
+		"a museum hall", "a stairwell with one window", "a pier at dusk", "a tailor's fitting room", "a cliff-top path",
+		"a wedding marquee", "a subway platform", "a record store", "a suburban backyard pool", "a hospital waiting room",
+		"an orchard at harvest", "a basement music venue", "a frozen lake", "a street food stall", "a sleeper train cabin",
+	}}
+	// Actions are what the subject is caught doing, so a writer left to itself doesn't stand everyone
+	// still looking at the camera.
+	Actions = Axis{"action", []string{
+		"tying a shoelace", "laughing at something out of frame", "running to catch something", "carrying more than they can hold",
+		"climbing over a railing", "dancing with no one watching", "eating with their hands", "shaking off an umbrella",
+		"reaching for a high shelf", "pulling a sweater over their head", "leaning out of a window", "blowing on a hot drink",
+		"mid-jump off a low wall", "wringing out wet hair", "counting coins into a palm", "squinting into the sun",
+		"asleep where they sat down", "arguing a point with both hands", "fixing something with a tool", "balancing along a curb",
+		"waving to someone far away", "wiping a fogged window", "kneeling to look closely at something", "catching a thrown object",
+		"spinning so their clothes flare out", "pushing a heavy door open", "yawning and stretching", "hauling a bag onto a shoulder",
+		"whispering to someone beside them", "crouching to pet an animal", "writing on a steamed-up mirror", "struggling with a map in the wind",
+		"biting into fruit", "walking away, glancing back over a shoulder", "lying flat on the ground looking up", "peeling off a wet jacket",
+		"singing along with eyes closed", "shielding a flame with cupped hands", "hopping on one foot to pull on a shoe",
+		"bracing against a strong gust", "dozing against a window", "sorting through a box of old things", "stepping over a puddle",
+		"losing a hat to the wind", "pouring something carefully", "chasing a rolling object", "stretching up on tiptoe", "shrugging mid-conversation",
 	}}
 	Lighting = Axis{"lighting", []string{
 		"golden-hour sunlight", "blue-hour twilight", "neon light at night", "soft overcast daylight",
 		"hard midday sun with crisp shadows", "candlelight or firelight", "strong rim light that outlines the subject",
-		"direct on-camera flash at night",
+		"direct on-camera flash at night", "dappled light through leaves", "a single bare bulb overhead", "low winter sun through a window",
+		"the glow of a screen in a dark room", "fog-diffused streetlights", "fluorescent tubes with a green cast",
+		"storm light under dark clouds", "light bouncing up off water",
 	}}
 	Media = Axis{"lens or medium", []string{
 		"a photograph", "a cinematic film still", "a black-and-white photograph", "a fine-art analog photograph with film grain",
@@ -50,7 +75,10 @@ var (
 	Compositions = Axis{"composition", []string{
 		"a wide view that sets the subject in its surroundings", "a close-up", "an overhead view", "a low angle looking up",
 		"a silhouette against the light", "an off-center subject with generous negative space", "a medium shot at eye level",
-		"a view through a foreground frame, such as a doorway, window or foliage",
+		"a view through a foreground frame, such as a doorway, window or foliage", "a full-length view from across the room or street",
+		"a tight crop on the hands and what they hold", "a view from behind, over the subject's shoulder", "a reflection in a mirror, window or puddle",
+		"a profile view against a plain background", "a high angle looking down from a balcony or stairs",
+		"a subject small in a large space", "a tilted, off-balance frame caught in motion",
 	}}
 )
 

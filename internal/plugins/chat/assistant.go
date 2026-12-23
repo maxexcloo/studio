@@ -592,7 +592,7 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 	if strings.TrimSpace(input.Change) == "" {
 		what = "Take each in its own creative direction."
 		cues = "Choices drawn for the variations, one line each, in order; use each where the prompt leaves it open:\n" +
-			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
+			strings.Join(prompts.Cues(seeded(), n, prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Moods, prompts.Compositions), "\n")
 	}
 	current, _ := json.Marshal(input.Prompt)
 	var draft assistantDraft

@@ -130,7 +130,7 @@ func (b builder) history(w *writing) error {
 	if w.kind == "image" {
 		// A new concept draws its subject too, always when exploring and half the time when balanced.
 		subject := w.aim == newConcept && (b.settings.Exploration == "exploratory" || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
-		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, subject, b.rng); err != nil {
+		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, b.rng); err != nil {
 			return err
 		}
 		w.examples = prompts.Examples(b.rng, 2)
@@ -286,6 +286,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Framing != "" {
 		user = append(user, "Compose it as "+l.Framing+".")
+	}
+	if l.Action != "" {
+		user = append(user, "Catch the subject "+l.Action+", or doing something as specific, unless the subject rules that out.")
 	}
 	if l.Lighting != "" {
 		user = append(user, "Light it with "+l.Lighting+", unless the medium rules that out.")

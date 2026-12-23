@@ -20,6 +20,7 @@ var (
 	ideaSettings = shared(prompts.Settings)
 	ideaMoods    = shared(prompts.Moods)
 	ideaSubjects = shared(prompts.Subjects)
+	ideaActions  = shared(prompts.Actions)
 	ideaTwists   = []option[string]{
 		{"an impossible change of scale", 1},
 		{"an object made of an unexpected material", 1},
@@ -43,12 +44,13 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 	return out
 }
 
-// look is a new image idea's drawn medium, composition, light, palette, setting, mood, subject
-// and twist; each but the composition is "" where the idea keeps a basis's or brief's look or
-// draws none.
+// look is a new image idea's drawn medium, composition, action, light, palette, setting, mood,
+// subject and twist; each but the composition is "" where the idea keeps a basis's or brief's look
+// or draws none.
 type look struct {
 	Medium   string `json:"medium,omitempty"`
 	Framing  string `json:"framing,omitempty"`
+	Action   string `json:"action,omitempty"`
 	Lighting string `json:"lighting,omitempty"`
 	Palette  string `json:"palette,omitempty"`
 	Setting  string `json:"setting,omitempty"`
@@ -67,14 +69,23 @@ const (
 	twistShare     = 1. / 3
 )
 
-// drawLook draws a new idea's look for an account: only a composition where open is false, as a
-// taste idea keeps its basis's look and a project's brief sets its own, and a subject only where
-// subject is true, for a new concept as far as its exploration level strays.
-func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, subject bool, rng *rand.Rand) (look, error) {
+// drawLook draws a new idea's look for an account: a composition always, an action unless a
+// project's brief sets its own (brief), and the rest only where open, as a taste idea keeps its
+// basis's look; a subject only where subject is true, for a new concept as far as its exploration
+// level strays.
+func drawLook(ctx context.Context, tx *sql.Tx, account int64, open, brief, subject bool, rng *rand.Rand) (look, error) {
 	var l look
 	var err error
-	if l.Framing, err = drawOption(ctx, tx, account, "framing", ideaFramings, rng); err != nil || !open {
+	if l.Framing, err = drawOption(ctx, tx, account, "framing", ideaFramings, rng); err != nil {
 		return l, err
+	}
+	if !brief {
+		if l.Action, err = drawOption(ctx, tx, account, "action", ideaActions, rng); err != nil {
+			return l, err
+		}
+	}
+	if !open {
+		return l, nil
 	}
 	if l.Medium, err = drawOption(ctx, tx, account, "medium", ideaMedia, rng); err != nil {
 		return l, err

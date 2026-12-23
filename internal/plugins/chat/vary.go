@@ -47,11 +47,11 @@ func (s *service) varied(ctx context.Context, account int64, c Conversation) (st
 		return variety["low"], nil
 	}
 	rng := seeded()
-	axes, n := []prompts.Axis{prompts.Settings, prompts.Lighting, prompts.Compositions, prompts.Moods}, 4
+	axes, n := []prompts.Axis{prompts.Settings, prompts.Actions, prompts.Lighting, prompts.Compositions, prompts.Moods}, 8
 	if c.Variety == "high" {
-		axes, n = append(axes, prompts.Media, prompts.Palettes), 6
+		axes, n = append(axes, prompts.Media, prompts.Palettes), 12
 	}
-	text := variety[c.Variety] + "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order; skip any choice that clashes with what they asked for or set earlier.\n" +
+	text := variety[c.Variety] + "\nChoices drawn for this reply: when it writes several new prompts and the person leaves these open, give each prompt the next line's choices, in order, and with more prompts than lines go round again, pairing each line's choices with a setting and action of your own; skip any choice that clashes with what they asked for or set earlier.\n" +
 		strings.Join(prompts.Cues(rng, n, axes...), "\n") + "\n" + prompts.Examples(rng, 2)
 	var titles []string
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {

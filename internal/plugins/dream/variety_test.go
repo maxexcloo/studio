@@ -20,16 +20,19 @@ func TestIdeasVaryTheirMediumAndComposition(t *testing.T) {
 		}
 		rng := seeded()
 		for range 20 {
-			l, err := drawLook(ctx, tx, a.ID, true, true, rng)
+			l, err := drawLook(ctx, tx, a.ID, true, false, true, rng)
 			if err != nil {
 				return err
 			}
-			if l.Medium == ideaMedia[0].value || l.Framing == ideaFramings[0].value || l.Lighting == "" || l.Setting == "" || l.Mood == "" || l.Subject == "" {
+			if l.Medium == ideaMedia[0].value || l.Framing == ideaFramings[0].value || l.Action == "" || l.Lighting == "" || l.Setting == "" || l.Mood == "" || l.Subject == "" {
 				t.Fatalf("a look the latest ideas overused came again, or none was drawn: %+v", l)
 			}
 		}
-		if l, err := drawLook(ctx, tx, a.ID, false, false, rng); err != nil || (l != look{Framing: l.Framing}) || l.Framing == "" {
-			t.Fatalf("a taste idea keeps its basis's look but takes a composition: %+v %v", l, err)
+		if l, err := drawLook(ctx, tx, a.ID, false, false, false, rng); err != nil || (l != look{Framing: l.Framing, Action: l.Action}) || l.Framing == "" || l.Action == "" {
+			t.Fatalf("a taste idea keeps its basis's look but takes a composition and an action: %+v %v", l, err)
+		}
+		if l, err := drawLook(ctx, tx, a.ID, false, true, false, rng); err != nil || (l != look{Framing: l.Framing}) {
+			t.Fatalf("a project's idea takes only a composition: %+v %v", l, err)
 		}
 		return nil
 	})
