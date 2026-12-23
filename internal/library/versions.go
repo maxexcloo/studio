@@ -50,6 +50,12 @@ func (l library) versions(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	result := []entryVersion{}
 	err := l.Store.Read(ctx, func(tx *sql.Tx) error {
+		// A record marked uncensored hides the versions saved before it was.
+		var hidden bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM library_items WHERE owner_id=? AND kind=? AND id=? AND uncensored=1 AND NOT ?)`,
+			owner, kind, id, a.Access.Features["uncensoredModels"]).Scan(&hidden); err != nil || hidden {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, "SELECT "+fields+`,saved_at,coalesce((SELECT name FROM accounts WHERE id=saved_by),'')
 			FROM library_item_versions WHERE owner_id=? AND kind=? AND id=? AND (uncensored=0 OR ?)
 			AND (?=0 OR version<?) ORDER BY version DESC LIMIT 101`, owner, kind, id, a.Access.Features["uncensoredModels"], before, before)

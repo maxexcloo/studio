@@ -247,6 +247,11 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		if k, err = library.LoadLoRAs(ctx, s.Store); err != nil {
 			return recreation{}, err
 		}
+		restricted, err := library.RestrictedLoRAs(ctx, s.Store, a)
+		if err != nil {
+			return recreation{}, err
+		}
+		available = slices.DeleteFunc(available, func(name string) bool { return restricted[name] })
 		for _, name := range available[:min(100, len(available))] {
 			if k.Of(name).Role != library.RoleEdit {
 				candidates = append(candidates, name)
