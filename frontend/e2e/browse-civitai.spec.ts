@@ -570,3 +570,31 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await sort.click();
   await expect(row("Most Collected · This Week")).toHaveAttribute("aria-checked", "true");
 });
+
+test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {
+  test.skip(isPhone(page), "Desktop's history");
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  const details = page.getByRole("complementary", { name: "Details", exact: true });
+  await details.getByRole("button", { name: /^Ink Wash/ }).click();
+  await expect(details.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\/9\?/);
+  await expect(viewer(page)).toBeAttached();
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(browser(page).getByRole("radio", { name: "Images", exact: true })).toBeChecked();
+  // Then the tab it came from, in the page too, and only then Studio.
+  await browser(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(browser(page).getByRole("radio", { name: "Models", exact: true })).toBeChecked();
+  await browser(page).getByText("Images", { exact: true }).click();
+  await page.goBack();
+  await expect(browser(page).getByRole("radio", { name: "Models", exact: true })).toBeChecked();
+  await expect(browser(page)).toBeVisible();
+  await page.goBack();
+  await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});

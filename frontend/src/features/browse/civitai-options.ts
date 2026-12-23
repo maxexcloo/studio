@@ -1,7 +1,10 @@
+import { createSignal } from "solid-js";
+
 import type { CivitaiMediaStats } from "../../api/types.gen";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
+import { places } from "./open";
 
 /** Civitai's sorts for each kind of listing, the usual one first, with Newest, which ranks no period. */
 export const NEWEST = "Newest";
@@ -166,8 +169,19 @@ export const sort = () => view.sorts[kind()].sort;
 export const period = () => (scoped() || sort() === NEWEST ? "AllTime" : view.sorts[kind()].period);
 export const setSort = (sort: string, period = view.sorts[kind()].period) =>
   setView({ sorts: { ...view.sorts, [kind()]: { sort, period } } });
+/** The addresses gone through, newest last: Back returns to each before it leaves Civitai. */
+export const [trail, setTrail] = createSignal<string[]>([]);
+/** Notes where the browser is as it moves elsewhere: to another tab, listing or item. */
+export function step() {
+  const from = places().civitai;
+  if (from) setTrail((t) => [...t.slice(-19), from]);
+}
 /** Opens a listing of one thing, such as a creator's models, over whatever was filtered before. */
-export const showOnly = (patch: Partial<View>) =>
+export function showOnly(patch: Partial<View>) {
+  step();
+  only(patch);
+}
+const only = (patch: Partial<View>) =>
   setView({
     q: "",
     creator: "",
@@ -225,6 +239,7 @@ export function listingName(mine: boolean) {
 
 /** Opens a saved search's path in place of the current filters. */
 export function openPath(path: string) {
+  step();
   const url = new URL(path, "https://studio.invalid");
   const p = url.searchParams;
   const tab = url.pathname.slice(1) as Tab;
@@ -307,7 +322,7 @@ export function openPlace(place: string) {
   };
   const listed = tab && tab !== "saved" ? tab : undefined;
   const asked = listed && SORTS[listed].find((s) => s === p.get("sort"));
-  showOnly({
+  only({
     ...(tab && { tab }),
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",

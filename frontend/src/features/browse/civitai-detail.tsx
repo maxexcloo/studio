@@ -39,6 +39,8 @@ export type Opened = {
   name: string;
   version?: number;
   seed?: Model;
+  /** Opened from another item, which closing it returns to. */
+  stepped?: boolean;
 };
 type Props = {
   open: Opened;
