@@ -33,7 +33,7 @@ type deckCounts struct {
 func (s *service) deck(ctx context.Context, tx *sql.Tx, account int64) (deckCounts, error) {
 	var counts deckCounts
 	rows, err := tx.QueryContext(ctx, `SELECT kind,sum(status='ready' AND NOT apart),
-		sum(status IN ('pending','generating') AND source!='comparison'),sum(status='failed'),sum(status='ready' AND apart)
+		sum(status='generating' AND source!='comparison'),sum(status='failed'),sum(status='ready' AND apart)
 		FROM (SELECT c.*,`+apart+` AS apart FROM dream_cards c WHERE c.account_id=? AND c.status IN ('ready','pending','generating','failed'))
 		GROUP BY kind`, account)
 	if err != nil {

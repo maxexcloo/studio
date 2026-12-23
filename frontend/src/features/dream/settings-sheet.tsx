@@ -254,7 +254,7 @@ function Fields() {
   );
 }
 
-/** What Dream made today in each mix group, as shares to set beside the sliders. */
+/** Today's use of the daily limit, the number Dream Status shows, and its share in each mix group to set beside the sliders. */
 function Today() {
   const state = useDreamState();
   const line = (kind: "image" | "video", label: string) => {
@@ -262,7 +262,7 @@ function Today() {
     const total = s ? s.comparison + s.existing + s.new : 0;
     if (!s || !total) return undefined;
     const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
-    return `${label}: ${total} made, ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
+    return `${label}: ${state.data[kind].used}, ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
   };
   const lines = () => [line("image", "Images"), line("video", "Videos")].filter(Boolean);
   return (

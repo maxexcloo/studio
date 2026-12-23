@@ -34,7 +34,7 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,account_id,kind,model,request,status,error,created_at,updated_at)
-			VALUES (1,?,'image','fixture','{}','failed','Radiance returned HTTP 400: boom',0,0)`, a.ID); err != nil {
+			VALUES (1,?,'image','fixture','{}','failed','Radiance returned HTTP 400: boom',0,?)`, a.ID, time.Now().UnixMilli()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO dream_jobs(card_id,job_id) SELECT id,1 FROM dream_cards WHERE status='generating'")

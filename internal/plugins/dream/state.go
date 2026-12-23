@@ -233,18 +233,19 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	}
 }
 
-// split is how many cards of each mix group Dream made.
+// split is how much of each mix group Dream made.
 type split struct {
 	New        int `json:"new"`
 	Comparison int `json:"comparison"`
 	Existing   int `json:"existing"`
 }
 
-// madeToday is the mix of the cards Dream made today, by kind.
+// madeToday is the mix of today's use of the daily limit, by kind: the jobs allowance counts as
+// used, by their card's group.
 func madeToday(ctx context.Context, tx *sql.Tx, account int64, now time.Time) (map[string]split, error) {
 	start, end := localDay(now)
-	rows, err := tx.QueryContext(ctx, `SELECT kind,source,count(*) FROM dream_cards WHERE account_id=? AND created_at>=? AND created_at<?
-		GROUP BY kind,source`, account, start.UnixMilli(), end.UnixMilli())
+	rows, err := tx.QueryContext(ctx, `SELECT j.kind,c.source,count(*) FROM dream_cards c JOIN `+todaysJobs+` AND d.card_id=c.id AND `+sinceReset+`
+		GROUP BY j.kind,c.source`, account, start.Unix()/86400, start.UnixMilli(), end.UnixMilli())
 	if err != nil {
 		return nil, err
 	}
