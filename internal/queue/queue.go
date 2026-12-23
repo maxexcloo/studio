@@ -51,6 +51,10 @@ type Queue struct {
 	prepareHook Prepare
 	expandHook  Prepare
 	providers   map[string]Provider
+	// quiet is how long Dream's waiting work stays waiting after anyone's own work last changed,
+	// and quietTimer, which q.mu guards, looks again once it has passed.
+	quiet      time.Duration
+	quietTimer *time.Timer
 
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
@@ -345,7 +349,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 			turnWaits = q.modelWaitsDB(holder, ownWork(job))
 		}
 		if job.Background() {
-			ownWaits = q.ownWorkWaitsDB()
+			ownWaits = q.ownWorkWaitsDB() || q.quietHolds()
 		}
 		if job.Kind == "video" {
 			imagesWait = q.imagesWaitDB(job.Background())
@@ -518,6 +522,50 @@ func (q *Queue) ownWorkWaitsDB() bool {
 		slog.Error("read waiting work; Dream's waits", "error", err)
 	}
 	return waits || err != nil
+}
+
+// SetQuiet sets how long after anyone's own work last changed Dream's waiting work stays waiting,
+// so a long background run doesn't start between a person's runs.
+func (q *Queue) SetQuiet(quiet time.Duration) { q.quiet = quiet }
+
+// Unattended reports whether nobody is here: nothing but Dream runs or waits, and nobody's own
+// work changed within the quiet time. Background writers use Radiance's models only then.
+func (q *Queue) Unattended(ctx context.Context) bool {
+	away, err := q.db.Away(ctx)
+	if err != nil || !away {
+		return false
+	}
+	if q.quiet <= 0 {
+		return true
+	}
+	changed, err := q.db.OwnWorkChanged(ctx)
+	return err == nil && time.Since(time.UnixMilli(changed)) >= q.quiet
+}
+
+// quietHolds reports whether anyone's own work changed within the quiet time, and looks again once
+// it has passed. Callers must not hold q.mu. When the queue can't be read, Dream's work waits.
+func (q *Queue) quietHolds() bool {
+	if q.quiet <= 0 {
+		return false
+	}
+	changed, err := q.db.OwnWorkChanged(q.ctx)
+	if err != nil {
+		if q.ctx.Err() == nil {
+			slog.Error("read when people's work last changed; Dream's waits", "error", err)
+		}
+		return true
+	}
+	wait := time.Until(time.UnixMilli(changed).Add(q.quiet))
+	if wait <= 0 {
+		return false
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.quietTimer != nil {
+		q.quietTimer.Stop()
+	}
+	q.quietTimer = time.AfterFunc(wait, q.releaseNext)
+	return true
 }
 
 // modelWaitsDB reports whether model's work waits unheld, its own only when ownOnly; a failed read

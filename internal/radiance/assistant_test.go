@@ -102,6 +102,18 @@ func TestBackgroundWorkSwitchesToTheAwayModelWhileNobodyIsHere(t *testing.T) {
 	if model, ok := a.Local(background, []Model{cold}, "", false); ok {
 		t.Fatalf("background work shouldn't load the away model while someone is here, got %q", model)
 	}
+	// Nor does it use a model Radiance already holds, which is the person's while they are here.
+	warm := Model{ID: "local-vision", State: "resident"}
+	warm.Capabilities.Chat, warm.Capabilities.ImageInput = true, true
+	if model, ok := a.Local(background, []Model{warm}, "", false); ok {
+		t.Fatalf("background work shouldn't use a resident model while someone is here, got %q", model)
+	}
+	if model, ok := a.LocalVision(background, []Model{warm}, false); ok {
+		t.Fatalf("background work shouldn't read images on a resident model while someone is here, got %q", model)
+	}
+	if model, ok := a.Local(t.Context(), []Model{warm}, "", false); !ok || model != "local-vision" {
+		t.Fatalf("what a person asks for should use the resident model, got %q", model)
+	}
 	if status := a.Status(t.Context()); status.Away || status.Model != "cloud/text" {
 		t.Fatalf("status while here: %+v", status)
 	}

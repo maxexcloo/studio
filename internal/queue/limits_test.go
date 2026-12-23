@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/media"
@@ -180,4 +181,63 @@ func dreamVideoYields(t *testing.T, untaken bool) {
 			t.Fatalf("Dream's yielded video should be back in Studio's queue: %+v", got)
 		}
 	}
+}
+
+// Dream's waiting work stays waiting for the quiet time after a person's run ends, so a long
+// background run doesn't start between two of theirs.
+func TestDreamWaitsOutTheQuietAfterOwnWork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		dir := t.TempDir()
+		db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hub := events.New()
+		files, err := media.New(filepath.Join(dir, "studio"), db, hub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		image := &gatedProvider{started: make(chan int64, 2), release: make(chan struct{})}
+		q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"image": image})
+		q.SetQuiet(5 * time.Minute)
+		defer func() {
+			close(image.release)
+			cancel()
+			q.Wait()
+			db.Close()
+		}()
+		account, err := db.Account(ctx, "fixture", "Fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		own, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: store.OriginComposer, Request: []byte(`{"prompt":"a gum tree"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := <-image.started; got != own.ID {
+			t.Fatalf("own job = %d, want %d", got, own.ID)
+		}
+		dream, err := q.Admit(ctx, account, store.Job{Kind: "image", Model: "flux", Origin: "dream", Request: []byte(`{"prompt":"a creek"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		image.release <- struct{}{}
+		time.Sleep(4 * time.Minute)
+		synctest.Wait()
+		if q.Unattended(ctx) {
+			t.Fatal("someone is still here within the quiet")
+		}
+		if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "queued" || len(image.started) != 0 {
+			t.Fatalf("Dream's job should wait out the quiet: %+v", got)
+		}
+		time.Sleep(2 * time.Minute)
+		synctest.Wait()
+		if !q.Unattended(ctx) {
+			t.Fatal("nobody is here once the quiet has passed")
+		}
+		if got := <-image.started; got != dream.ID {
+			t.Fatalf("Dream's job = %d, want %d once the quiet has passed", got, dream.ID)
+		}
+	})
 }

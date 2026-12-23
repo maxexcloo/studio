@@ -69,6 +69,13 @@ func (s *Store) OwnWorkWaits(ctx context.Context, paused string) (bool, error) {
 	return waits, err
 }
 
+// OwnWorkChanged is when anyone's own work last changed, in Unix milliseconds; 0 with none.
+func (s *Store) OwnWorkChanged(ctx context.Context) (int64, error) {
+	var at int64
+	err := s.read.QueryRowContext(ctx, "SELECT coalesce(max(updated_at),0) FROM jobs WHERE origin<>'dream'").Scan(&at)
+	return at, err
+}
+
 // ImagesWait reports whether a Radiance image waits unheld that a waiting video starts after:
 // anyone's own, and Dream's too for Dream's video. One for a model in paused, a JSON array, can't
 // start, so no video waits for it.

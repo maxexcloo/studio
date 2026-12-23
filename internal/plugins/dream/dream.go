@@ -89,6 +89,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	proposals, reviews := newScheduler(), newScheduler()
 	s := &service{Services: deps, settings: cfg, scheduler: newScheduler(), proposals: &proposals, reviews: &reviews, picks: deps.Enabled("compare")}
+	deps.Queue.SetQuiet(cfg.idle())
 	migrations, _ := fs.Sub(schema, "migrations")
 	tasks := []func(context.Context){s.worker}
 	if deps.Switches.DreamProposals {
