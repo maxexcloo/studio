@@ -2,7 +2,9 @@
  * The deck's order: cards Undo brought back on top, the latest first, then the cards already on
  * screen in the order they showed, then the rest shuffled. A card arriving while you judge waits
  * behind the ones showing rather than jumping on top, and a card brought back stays whether or not
- * a refetch has caught up with its Undo yet.
+ * a refetch has caught up with its Undo yet. `cards` holds only Studio's newest, so a card
+ * showing that is older than all of them was pushed out by new ones and stays; one missing from
+ * among them was decided elsewhere and goes.
  *
  * Dream writes its ideas in runs, so Studio's order groups cards by idea, project and model. The
  * rest are shuffled by `seed`, which stays the same while the page is open so cards keep their
@@ -11,15 +13,16 @@
 export function deal<T extends { id: number; kind: string }>(
   cards: T[],
   revived: T[],
-  showing: number[],
+  showing: T[],
   seed: number,
 ): T[] {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const out = new Map<number, T>();
   for (const c of revived) out.set(c.id, byId.get(c.id) ?? c);
-  for (const id of showing) {
-    const c = byId.get(id);
-    if (c && !out.has(id)) out.set(id, c);
+  const oldest = byId.size ? Math.min(...byId.keys()) : -Infinity;
+  for (const c of showing) {
+    const now = byId.get(c.id) ?? (c.id < oldest ? c : undefined);
+    if (now && !out.has(c.id)) out.set(c.id, now);
   }
   for (const c of shuffle(
     cards.filter((c) => !out.has(c.id)),
