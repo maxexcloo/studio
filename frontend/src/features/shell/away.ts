@@ -1,6 +1,6 @@
 // Tells of what finished while the app was hidden or offline, once, as it returns: "3 New Images ·
-// 1 Reply Ready" in the shell's pill, whose press opens the newest in its gallery, picked out, or
-// else the chat.
+// 1 Reply Ready" in the shell's pill, new items only in their own gallery, whose press picks them
+// out there, or else opens the chat.
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 
@@ -12,7 +12,7 @@ import { away } from "../../queries/events";
 import { lastCreated } from "../../queries/media";
 import { browsing } from "../browse/open";
 import { highlight, revealTile } from "../gallery/reveal";
-import { GALLERIES, type Kind } from "../gallery/state";
+import { GALLERIES, kindAt, type Kind } from "../gallery/state";
 import { page } from "./pages";
 
 const NOUNS: Record<Kind, string> = {
@@ -36,10 +36,14 @@ export const skipAway = () => {
   skipUntil = Date.now() + 10_000;
 };
 
-/** What to tell of: Dream's own work only on Dream, and no reply in the chat already open. */
-function awayNews(a: Away, onDream: boolean, openChat?: string) {
+/** The path Studio shows: the desktop composer stays docked over its page. */
+const shownPath = (pathname: string) =>
+  desktop() && pathname.startsWith("/create") ? `/${page()}` : pathname;
+
+/** What to tell of: new items only in the gallery showing, where a press finds them, and no reply in the chat already open. */
+function awayNews(a: Away, gallery?: Kind, openChat?: string) {
   const media = a.media.filter(
-    (m): m is StoreMedia & { kind: Kind } => m.kind in NOUNS && (onDream || m.origin !== "dream"),
+    (m): m is StoreMedia & { kind: Kind } => m.kind === gallery && m.origin !== "dream",
   );
   const replies = a.replies.filter((id) => id !== openChat);
   const parts: string[] = [];
@@ -90,7 +94,7 @@ export function useAwayNotice() {
       told = a;
       if (Date.now() < skipUntil) return;
       const chat = /^\/chat\/([^/]+)/.exec(location.pathname)?.[1];
-      const { media, message, replies } = awayNews(a, page() === "dream", chat);
+      const { media, message, replies } = awayNews(a, kindAt(shownPath(location.pathname)), chat);
       if (message) tell(message, media, replies[0]);
     },
   );
@@ -107,10 +111,8 @@ export function useReadyNotice() {
     if (!m || document.hidden || m.hidden || m.origin !== "composer" || m.originRef) return;
     if (!(m.kind in READY) || browsing()) return;
     const kind = m.kind as Kind;
-    // The desktop composer stays docked over its page, so a gallery under it shows the result itself.
-    const shown =
-      desktop() && location.pathname.startsWith("/create") ? `/${page()}` : location.pathname;
-    if (shown === GALLERIES[kind]) return;
+    // A gallery shows the result itself.
+    if (shownPath(location.pathname) === GALLERIES[kind]) return;
     tell(READY[kind], [{ ...m, kind }]);
   });
 }

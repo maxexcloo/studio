@@ -24,12 +24,20 @@ test("Returning tells of what finished while away, and a press picks it out in t
   // Its tile arriving shows the stream knows where to resume.
   const [first] = (await generate(request, { prompt: unique("A lit harbour") })).results;
   await expect(tile(page, first!)).toBeAttached();
+  const notice = page.getByRole("button", { name: /\d+ New Images?/ });
+  // Another page says nothing of new images.
   await tab(page, "Videos").click();
+  await setVisible(page, false);
+  await generate(request, { prompt: unique("A harbour missed elsewhere") });
+  const back = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/events");
+  await setVisible(page, true);
+  await back;
+  await expect(notice).toBeHidden();
+  await tab(page, "Images").click();
   await setVisible(page, false);
   const made = (await generate(request, { prompt: unique("A missed harbour"), count: 2 })).results;
   await setVisible(page, true);
   // One pill over the page, never in the header.
-  const notice = page.getByRole("button", { name: /\d+ New Images?/ });
   await expect(notice).toBeVisible();
   await expect(page.locator("header").filter({ has: notice })).toHaveCount(0);
   await notice.click();
