@@ -447,18 +447,22 @@ func clipSeconds(card radiance.Model, raw json.RawMessage) (float64, bool) {
 // Radiance takes to load a model; past it the job fails with Radiance's last refusal.
 const refusalLimit = 15 * time.Minute
 
-// refusalDelay is the first wait after Radiance fails to load a model for memory, doubling with
-// each of refusalTries failures. Radiance tries the load over and over while a request waits for
-// it, unloading whatever else is open each time, so a few refusals are already many failed loads.
+// refusalDelay is the first wait after Radiance refuses to load a model, doubling with each of
+// refusalTries refusals.
 var refusalDelay = 20 * time.Second
 
-const refusalTries = 2
+const refusalTries = 5
 
 // resend reports how long to wait before sending a refused request again, given how many times
-// Radiance has failed to load the model for memory: while it loads the model, is busy or can't be
-// reached, after its Retry-After, or refusalTries times, each wait twice the last, while the load
-// finds no memory, as every try may unload a model that is working.
+// Radiance has refused to load the model: while it loads the model, is busy or can't be reached,
+// after its Retry-After, or refusalTries times, each wait twice the last, while it refuses the
+// load, as every try may unload a model that is working. A load that found no memory isn't asked
+// for again: Radiance has by then tried it over and over for as long as it lets a request wait,
+// unloading the other models each time.
 func resend(err error, refusals int) (time.Duration, bool) {
+	if response, ok := errors.AsType[*radiance.HTTPError](err); ok && response.Code == "insufficient_memory" {
+		return 0, false
+	}
 	if memoryWait(err) {
 		return refusalDelay << refusals, refusals < refusalTries
 	}
