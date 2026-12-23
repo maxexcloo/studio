@@ -1,8 +1,18 @@
-import { Search } from "lucide";
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
+import { ArrowLeft, Search } from "lucide";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
+import { useBack } from "../../lib/back";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
@@ -13,6 +23,7 @@ import {
   useCivitaiOwnedModels,
 } from "../../queries/browse";
 import { queryClient, ready } from "../../queries/client";
+import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -39,9 +50,12 @@ import {
   period,
   place as address,
   sort,
+  setTrail,
   setView,
   showOnly,
+  step,
   TABS,
+  trail,
   TYPES,
   view,
 } from "./civitai-options";
@@ -75,6 +89,14 @@ const height = (e: Entry, lane: number) => {
 };
 const thumbnail = (e: Entry) =>
   (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
+/** One address gone through, whose history entry Back takes before leaving Civitai. */
+function Step(props: { back: () => void }) {
+  useBack(
+    () => true,
+    () => props.back(),
+  );
+  return null;
+}
 /** A listing page this full of matches is worth following with another unasked. */
 const ENOUGH = 4;
 export default function Civitai() {
@@ -134,6 +156,12 @@ export default function Civitai() {
       .catch(() => undefined);
     return items?.length ? setViewer({ items: () => items, start: 0 }) : missing();
   };
+  /** Shows what an address names: its listing, and the model, image or video open over it. */
+  const visit = (to: string) => {
+    const open = openPlace(to);
+    if (open.model) setModel({ ...open.model, name: "Model" });
+    else if (open.media) void openLink({ media: open.media });
+  };
   onSettled(() => {
     // Opened from its address, or from a link pasted into Import.
     const to = untrack(asked);
@@ -141,10 +169,20 @@ export default function Civitai() {
     if (!to) return;
     const link = civitaiLink(to);
     if (link) return void openLink(link);
-    const open = openPlace(to);
-    if (open.model) setModel({ ...open.model, name: "Model" });
-    else if (open.media) void openLink({ media: open.media });
+    visit(to);
   });
+  /** Returns to where the browser was before it last moved elsewhere. */
+  const back = () => {
+    const to = trail().at(-1);
+    if (to === undefined) return;
+    setTrail((t) => t.slice(0, -1));
+    setViewer();
+    setSeen(undefined);
+    setModel();
+    setSelected(undefined);
+    visit(to);
+  };
+  onCleanup(() => setTrail([]));
   // The address names the listing and the model, image or video open over it, so a reload or a link opens them again.
   createEffect(
     () => {
@@ -359,10 +397,12 @@ export default function Civitai() {
       </ContextMenu>
     </div>
   );
+  // A model opened from an image or video closes back onto it.
   const openAt = (id: number, version: number, name: string) => {
+    step();
     setViewer();
     setSeen(undefined);
-    setModel({ id, version, name });
+    setModel({ id, version, name, stepped: true });
   };
   const filters = () => (
     <Show when={view.tab === "saved"} fallback={<Filters mine={mine} />}>
@@ -374,11 +414,17 @@ export default function Civitai() {
       search={<SearchField onLink={(link) => void openLink(link)} />}
       strip={
         <>
+          <Show when={trail().length}>
+            <Button variant="ghost" label="Back" class="shrink-0" onClick={back}>
+              <Icon of={ArrowLeft} />
+            </Button>
+          </Show>
           <Segmented
             label="Show"
             value={view.tab}
             onChange={(tab) => {
               setSelected(undefined);
+              step();
               setView({ tab });
             }}
             options={TABS}
@@ -445,12 +491,15 @@ export default function Civitai() {
           <More query={more} paused={paused()} />
         </Show>
       </Show>
+      <For each={trail()} keyed={false}>
+        {() => <Step back={back} />}
+      </For>
       <Show when={model()?.id} keyed>
         <CivitaiModel
           open={model()!}
           mine={mine}
           handoff={handoff}
-          onClose={() => setModel(undefined)}
+          onClose={() => (model()?.stepped ? back() : setModel(undefined))}
         />
       </Show>
       <ListsDialog />
