@@ -1,4 +1,4 @@
-import { Bookmark, Pencil, Plus, Trash2 } from "lucide";
+import { Pencil, Plus, Star, Trash2 } from "lucide";
 import { createMemo, createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -104,7 +104,7 @@ export function SavedSearches(props: {
             label="Save Search"
             onClick={() => name({ id: crypto.randomUUID(), ...props.listing()! }, false)}
           >
-            <Icon of={Bookmark} />
+            <Icon of={Star} />
           </Button>
         </Show>
       }
@@ -115,7 +115,7 @@ export function SavedSearches(props: {
         items={items}
         trigger={(p) => (
           <Button {...p} variant="ghost" label="Saved Searches">
-            <Icon of={Bookmark} class={{ "fill-current": !!current() }} />
+            <Icon of={Star} class={{ "fill-current": !!current() }} />
           </Button>
         )}
       />
@@ -385,7 +385,7 @@ export function SavedTab(props: {
         <Show when={!props.entries.pending()} fallback={<LoadingState label="Loading Saved" />}>
           <Show
             when={props.entries.entries().length}
-            fallback={<Empty>{props.entries.empty() ? "Nothing Saved" : "No Matches"}</Empty>}
+            fallback={<Empty>{props.entries.empty() ? "No Saved Items" : "No Matches"}</Empty>}
           >
             {props.children()}
           </Show>

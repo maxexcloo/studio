@@ -261,6 +261,7 @@ export function Strip(props: {
           : []),
         {
           label: "Open First",
+          description: "Reddit opens here.",
           icon: <Icon of={House} />,
           checked: prefs.home === here(),
           onSelect: () => savePrefs({ home: prefs.home === here() ? "" : here() }),
