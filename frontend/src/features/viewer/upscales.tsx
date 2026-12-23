@@ -15,7 +15,7 @@ const lastShown = new Map<number, number>();
 
 /**
  * An item's versions, one definition for the Upscale menu's Show rows and the viewer's Upscales
- * menu: the original and each upscale, the one shown ticked, and Compare on the one shown, else
+ * menu: each upscale A–Z, then the original, the one shown ticked, and Compare on the one shown, else
  * the latest. Picking one shows it in the item's place.
  */
 export function useUpscaleVersions() {
@@ -32,9 +32,13 @@ export function useUpscaleVersions() {
   const rows = (m: StoreMedia, original?: Partial<MenuItem>): MenuItem[] => {
     const list = all(m);
     if (!list.length) return [];
+    // The upscales A–Z, then the original after a divider; a section heading heads the first row.
+    const [first, ...rest] = names.rows(list, (id) => pick(m, id), m.upscaleId ?? 0);
+    const { hint, ...head } = original ?? {};
     return [
-      { ...original, label: "Original", checked: !m.upscaleId, onSelect: () => pick(m) },
-      ...names.rows(list, (id) => pick(m, id), m.upscaleId ?? 0),
+      { ...head, ...first! },
+      ...rest,
+      { hint, label: "Original", divider: true, checked: !m.upscaleId, onSelect: () => pick(m) },
     ];
   };
   const compare = (m: StoreMedia): MenuItem => {
