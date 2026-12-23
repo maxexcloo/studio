@@ -2,6 +2,9 @@ package httpapi_test
 
 import (
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -82,4 +85,49 @@ func TestRedditSavedPostsAndCollections(t *testing.T) {
 	if items = list().Items; len(items) != 0 {
 		t.Fatalf("a blocked subreddit's saved posts should stay unlisted: %+v", items)
 	}
+}
+
+func TestRedditProfileThatListsNothingAnswersWithASearch(t *testing.T) {
+	t.Parallel()
+	item := func(id string) string {
+		return `<item><title>A heron</title><link>https://redlib.example/r/birds/comments/` + id + `/post/</link><author>quiet</author>` +
+			`<pubDate>Mon, 7 Dec 2026 01:20:15 +0000</pubDate></item>`
+	}
+	redlib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		items := ""
+		switch {
+		case r.URL.Path == "/user/busy/submitted.rss":
+			items = item("own1")
+		case r.URL.Path == "/search.rss" && r.URL.Query().Get("q") == "author:quiet" && r.URL.Query().Get("after") == "":
+			items = item("found1")
+		case r.URL.Path == "/user/gone/submitted.rss":
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		io.WriteString(w, `<rss version="2.0"><channel>`+items+`</channel></rss>`)
+	}))
+	defer redlib.Close()
+	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
+		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL}}})
+	type page struct {
+		Items    []struct{ ID string }
+		Next     string
+		Searched bool
+	}
+	list := func(query string) page {
+		return readJSON[page](t, request(t, f, "GET", "/api/plugins/reddit/listing?path="+query, "", nil, 200))
+	}
+	if got := list("/user/busy/submitted"); len(got.Items) != 1 || got.Items[0].ID != "own1" || got.Searched {
+		t.Errorf("a profile with posts = %+v", got)
+	}
+	got := list("/user/quiet/submitted")
+	if len(got.Items) != 1 || got.Items[0].ID != "found1" || !got.Searched || !strings.HasPrefix(got.Next, "search:") {
+		t.Fatalf("an empty profile = %+v", got)
+	}
+	// Its next page goes on with the search, under the profile's own path.
+	if more := list("/user/quiet/submitted&after=" + got.Next); !more.Searched {
+		t.Errorf("the search's next page = %+v", more)
+	}
+	// With nothing to find either, the profile's own answer stands.
+	request(t, f, "GET", "/api/plugins/reddit/listing?path=/user/gone/submitted", "", nil, 502).Body.Close()
 }

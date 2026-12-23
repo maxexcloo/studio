@@ -72,6 +72,8 @@ type listingPage struct {
 	Next string `json:"next"`
 	// About describes the subreddit on its first page.
 	About *subredditInfo `json:"about,omitempty"`
+	// Searched marks a user's posts found by a search, their profile listing none.
+	Searched bool `json:"searched,omitempty"`
 }
 
 var (
@@ -280,9 +282,52 @@ func readFeed(body io.Reader) (listingPage, []comment, error) {
 }
 
 // listing answers a Redlib listing page (`path`, as the browser's place menu names it) after a
-// post (`after`), with the first picture of each post warming as a thumbnail.
+// post (`after`), with the first picture of each post warming as a thumbnail. A user's profile
+// that lists nothing, as a hidden or suspended one does, answers with a search for their posts.
 func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Account) {
 	raw, after := r.URL.Query().Get("path"), r.URL.Query().Get("after")
+	author, searched := "", false
+	if page, err := url.Parse(raw); err == nil {
+		if match := userRoute.FindStringSubmatch(strings.TrimSuffix(page.Path, "/")); match != nil {
+			author = "/search?q=author%3A" + match[1] + "&sort=new&t=all"
+		}
+	}
+	// A search's pages after its first name themselves, as the address stays the profile's.
+	if rest, ok := strings.CutPrefix(after, "search:"); ok && author != "" {
+		raw, after, searched = author, rest, true
+	}
+	page, status, problem := s.read(r.Context(), raw, after)
+	if author != "" && !searched && after == "" && status != 400 && len(page.Items) == 0 {
+		if found, failed, _ := s.read(r.Context(), author, ""); failed == 0 && len(found.Items) > 0 {
+			page, status, searched = found, 0, true
+		}
+	}
+	if status != 0 {
+		plugin.Problem(w, status, problem)
+		return
+	}
+	if searched {
+		page.Searched = true
+		if page.Next != "" {
+			page.Next = "search:" + page.Next
+		}
+	}
+	stills := []string{}
+	for _, each := range page.Items {
+		if shown := each.Media; len(shown) > 0 && shown[0].still != "" {
+			stills = append(stills, shown[0].still)
+		}
+	}
+	if err := s.markImported(r.Context(), a, page.Items); err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Media.WarmRemoteThumbs(s.Context, stills, s.fetchMedia)
+	plugin.JSON(w, 200, page)
+}
+
+// read lists one of Redlib's pages, or says why not as a status and a message.
+func (s *service) read(ctx context.Context, raw, after string) (listingPage, int, string) {
 	search, slice, cursor := raw, 0, after
 	if match := searchMore.FindStringSubmatch(after); match != nil {
 		slice, _ = strconv.Atoi(match[1])
@@ -291,32 +336,25 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 	}
 	route, query, ok := listingPath(raw, cursor)
 	if !ok {
-		plugin.Problem(w, 400, "Choose a subreddit, user, search or the front page")
-		return
+		return listingPage{}, 400, "Choose a subreddit, user, search or the front page"
 	}
-	details := s.details(r.Context(), route+query)
-	body, err := s.client.Download(r.Context(), s.client.Base.String()+route+".rss"+query, nil)
+	details := s.details(ctx, route+query)
+	body, err := s.client.Download(ctx, s.client.Base.String()+route+".rss"+query, nil)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)
-		plugin.Problem(w, 502, "Redlib didn't answer; try again shortly")
-		return
+		return listingPage{}, 502, "Redlib didn't answer; try again shortly"
 	}
 	defer body.Close()
 	page, _, err := readFeed(body)
 	if err != nil {
-		plugin.Problem(w, 502, "Redlib answered with a feed Studio can't read")
-		return
+		return listingPage{}, 502, "Redlib answered with a feed Studio can't read"
 	}
 	page.Items = slices.DeleteFunc(page.Items, func(p post) bool { return s.hides(p.Subreddit) })
-	stills := []string{}
 	found, matched := details(), false
 	for i := range page.Items {
 		if more, ok := found.posts[page.Items[i].ID]; ok {
 			page.Items[i].add(more)
 			matched = true
-		}
-		if shown := page.Items[i].Media; len(shown) > 0 && shown[0].still != "" {
-			stills = append(stills, shown[0].still)
 		}
 	}
 	// The page knows whether another follows; without it, an empty feed is the end.
@@ -332,12 +370,7 @@ func (s *service) listing(w http.ResponseWriter, r *http.Request, a store.Accoun
 	if after == "" && (found.about == nil || !s.hides(found.about.Name)) {
 		page.About = found.about
 	}
-	if err := s.markImported(r.Context(), a, page.Items); err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	s.Media.WarmRemoteThumbs(s.Context, stills, s.fetchMedia)
-	plugin.JSON(w, 200, page)
+	return page, 0, ""
 }
 
 // markImported names the gallery item of each image and video the account has imported.

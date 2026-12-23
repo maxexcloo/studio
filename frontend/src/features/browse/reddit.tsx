@@ -316,6 +316,13 @@ export default function Reddit() {
             />
           )}
         </Show>
+        <Show when={!onSaved() && pages()[0]?.searched}>
+          <p
+            class={`w-full shrink-0 pb-3 text-sm text-muted max-md:px-4 ${prefs.display === "feed" ? "mx-auto max-w-2xl" : ""}`}
+          >
+            Found by search, as this profile lists no posts.
+          </p>
+        </Show>
         <Show
           when={posts().length}
           fallback={
