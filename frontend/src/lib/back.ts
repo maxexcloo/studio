@@ -14,9 +14,9 @@ import { desktop, ios } from "./viewport";
  * Back closes the top sheet or dialog. Each one open takes a history entry at the same address,
  * which Back pops; closing it any other way takes the entry back off, so history never grows.
  * The router never sees these entries: their pops stop here and return to the address it shows.
- * A route push made from one first steps off the layers and closes them, so the page they were
- * over lies straight beneath the new one; a replace keeps them. A layer that `reopens` opens again
- * when history returns to that page. Route-backed overlays already close on Back and take none,
+ * A route push made from one first steps off the layers, so the page they were over lies straight
+ * beneath the new one; a replace keeps them. Back on that page, a layer that `reopens` opens again
+ * and one that stayed open, as a mode does, takes its entry again. Route-backed overlays already close on Back and take none,
  * and nothing does on iOS.
  *
  * On desktop, menus, popups and modes (`useDismiss`) take no entry, so opening one leaves Forward
@@ -35,6 +35,8 @@ const entries: number[] = [];
 /** How each layer that opens again does so, by a key this page load alone uses, and those showing. */
 const reopens = new Map<string, () => void>();
 const showing = new Set<string>();
+/** Ids of the layers a push stepped off that stayed open, as a mode does: back on their page, each takes an entry again. */
+const floating = new Set<number>();
 const load = Date.now().toString(36);
 let ids = 0,
   // Pops of our own entries still to arrive, and the history steps waiting for them.
@@ -97,7 +99,15 @@ addEventListener(
       here = address();
       const keys: string[] = history.state?.reopen ?? [];
       // Once the router has read this pop.
-      setTimeout(() => keys.forEach((key) => reopens.get(key)?.()));
+      setTimeout(() => {
+        for (const id of floating) {
+          if (!open.has(id)) continue;
+          entries.push(id);
+          history.pushState({ ...history.state, layer: id }, "");
+        }
+        floating.clear();
+        keys.forEach((key) => reopens.get(key)?.());
+      });
       return;
     }
     e.stopImmediatePropagation();
@@ -217,15 +227,14 @@ export function skipEntry() {
 
 /**
  * Wraps the router's history writes; a write waits for our pending pops. A push first steps off the
- * layers' entries and closes them, leaving on the page's entry the layers to open again there.
+ * layers' entries, leaving on the page's entry the layers to open again there.
  */
 export function routeChange(to: LocationChange, write: (to: LocationChange) => void) {
-  let left: (() => void)[] = [],
-    reopen: string[] | undefined;
+  let reopen: string[] | undefined;
   afterPops(function run() {
     const replace = !!to.replace || ios;
     if (!replace && entries.length) {
-      left = entries.map((id) => open.get(id)!);
+      for (const id of entries) floating.add(id);
       reopen = [...showing];
       popping++;
       history.go(-entries.length);
@@ -254,7 +263,6 @@ export function routeChange(to: LocationChange, write: (to: LocationChange) => v
       },
     });
     here = address();
-    for (const close of left) close?.();
   });
 }
 
