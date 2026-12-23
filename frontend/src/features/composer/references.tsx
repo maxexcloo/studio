@@ -44,7 +44,7 @@ import {
 import { Grid } from "./reference-grid";
 import { ReferencePreview } from "./reference-preview";
 import { forgetReference, placed, Slots, withoutAt } from "./reference-slots";
-import { useCurrent } from "./submit";
+import { useCurrent, useTakesReferences } from "./submit";
 
 /** Empties every slot and returns what puts them back. */
 function clearReferences() {
@@ -77,7 +77,7 @@ export function ReferencesChip() {
   const caps = () => current()?.caps ?? { kind: composer.kind };
   const roles = () => slots(caps(), draft().videoMode);
   const media = () => clipSlots(caps(), draft().videoMode);
-  const takes = () => !!roles().length || Object.values(media()).some((m) => m.length);
+  const takes = useTakesReferences();
   const refs = () =>
     [
       ...draft().references.slice(0, roles().length),

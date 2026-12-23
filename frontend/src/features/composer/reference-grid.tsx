@@ -9,8 +9,8 @@ import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
+import { PILL } from "../../ui/pill";
 import { Ring, Tick } from "../../ui/selection-bar";
-import { PILL } from "../gallery/clip";
 import { SCROLLS } from "./picker";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */

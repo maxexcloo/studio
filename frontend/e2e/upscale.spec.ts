@@ -65,14 +65,17 @@ test("An item shows its chosen upscale, compares it and recreates it from the Up
   const compare = page.getByRole("dialog", { name: "Compare Upscale", exact: true });
   // The original sits left of the shown upscale, and either side takes any other.
   const side = (name: string) => compare.getByRole("button", { name: new RegExp(`^${name}`) });
-  // Each names its upscaler and size, standing in for its side's label.
-  await expect(side("Left Side")).toHaveText(/^Original · \d+ × \d+$/);
-  await expect(side("Right Side")).toHaveText(/^Fixture ImageSR · \d+ × \d+/);
-  await expect(compare.getByText(/^Fixture ImageSR · /)).toHaveCount(1);
+  // Each names its upscaler, standing in for its side's label, with its size where there is room:
+  // a phone's two sides show the name whole and the size in the list.
+  const sized = isPhone(page) ? "$" : " · \\d+ × \\d+";
+  await expect(side("Left Side")).toHaveText(new RegExp(`^Original${sized}`));
+  await expect(side("Right Side")).toHaveText(new RegExp(`^Fixture ImageSR${sized}`));
+  await expect(compare.getByText(/^Fixture ImageSR/)).toHaveCount(1);
   await side("Left Side").click();
   const other = page.getByRole("option", { name: /^Fixture SeedVR2/ });
+  await expect(other).toContainText(/\d+ × \d+/);
   await (isPhone(page) ? other.tap() : other.click());
-  await expect(side("Left Side")).toHaveText(/^Fixture SeedVR2 · /);
+  await expect(side("Left Side")).toHaveText(new RegExp(`^Fixture SeedVR2${sized}`));
   await expect(compare.locator(`img[src*="/api/media/${seedvr!.id}/file"]`)).toBeVisible();
   await compare.getByRole("button", { name: "Close", exact: true }).click();
   await expect(compare).toHaveCount(0);

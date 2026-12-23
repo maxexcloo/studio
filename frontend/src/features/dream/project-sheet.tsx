@@ -25,6 +25,7 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
+import { PILL } from "../../ui/pill";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
@@ -229,7 +230,9 @@ function Body(props: { project: DreamProject }) {
                     <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
                   </a>
                   <Show when={scores().get(m().id) !== undefined}>
-                    <span class="pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) rounded-xl bg-scrim px-2 py-0.75 text-xs leading-4 text-on-media tabular-nums">
+                    <span
+                      class={`pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) ${PILL}`}
+                    >
                       {scores().get(m().id)}/10
                     </span>
                   </Show>

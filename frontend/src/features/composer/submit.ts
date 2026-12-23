@@ -29,7 +29,7 @@ import {
   type Draft,
 } from "./draft";
 import { useEnhanceReview } from "./enhance";
-import { clipReferences, lengths, slots, stateOf } from "./profile";
+import { clipReferences, clipSlots, lengths, slots, stateOf } from "./profile";
 import { busy, previewed } from "./proposal";
 import { request } from "./request";
 import { useUpscaleAfter } from "./upscale-after";
@@ -96,6 +96,18 @@ export function readCurrent() {
 /** One reading of `readCurrent` for the whole composer, which its chips share. */
 export const CurrentModel = createContext<ReturnType<typeof readCurrent> | null>(null);
 export const useCurrent = () => useContext(CurrentModel) ?? readCurrent();
+
+/** Whether the draft's model takes a reference of any kind: the References chip and Reference in Composer show only then. */
+export function useTakesReferences() {
+  const { current } = useCurrent();
+  return () => {
+    const caps = current()?.caps ?? { kind: composer.kind };
+    const mode = draft().videoMode;
+    return (
+      slots(caps, mode).length > 0 || Object.values(clipSlots(caps, mode)).some((m) => m.length)
+    );
+  };
+}
 
 /** The prompt field's name and hint: audio's is the text spoken, or a song's lyrics. */
 export function usePromptText() {

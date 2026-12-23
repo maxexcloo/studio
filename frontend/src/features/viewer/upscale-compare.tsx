@@ -3,6 +3,7 @@ import { createSignal, Loading } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { desktop } from "../../lib/viewport";
 import { ready } from "../../queries/client";
 import { useItem, useUpscales } from "../../queries/media";
 import { ActionButton } from "../../ui/action-bar";
@@ -27,17 +28,23 @@ export default function UpscaleCompareScreen(props: {
   const names = useUpscaleNames();
   const all = () => ready(upscales) ?? [];
   const media = (id: number, item: { data?: StoreMedia }) => (id ? item.data! : props.original);
-  const label = (id: number, m: StoreMedia) => {
-    const u = all().find((u) => u.id === id);
-    return u ? names.name(u, all()) : `${id ? "Upscale" : "Original"} · ${m.width} × ${m.height}`;
-  };
+  // A phone's two sides have no room for a size beside the name, so it goes on the option's second line.
+  const side = (id: number, name: string, size: string, full = `${name} · ${size}`) =>
+    desktop()
+      ? { value: String(id), label: full }
+      : { value: String(id), label: name, description: size };
+  const sized = (id: number, m: StoreMedia) =>
+    side(id, id ? "Upscale" : "Original", `${m.width} × ${m.height}`);
   /** Every side, named as the upscale's own menu names it; the opened upscale by its size until the list lands. */
   const sides = () => [
-    { value: "0", label: label(0, props.original) },
-    ...all().map((u) => ({ value: String(u.id), label: names.name(u, all()) })),
+    sized(0, props.original),
+    ...all().map((u) => {
+      const row = names.row(u);
+      return side(u.id, row.label, row.description, names.name(u, all()));
+    }),
     ...(all().some((u) => u.id === right()) || !right()
       ? []
-      : [{ value: String(right()), label: label(right(), media(right(), rightItem)) }]),
+      : [sized(right(), media(right(), rightItem))]),
   ];
   // A screen takes every key, so the viewer beneath answers none.
   useShortcuts("Compare Upscale", [
