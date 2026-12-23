@@ -101,7 +101,7 @@ func validUnseen(n int, rules settings) bool {
 func (s *service) validSettings(p personal, state accountState, patch map[string]json.RawMessage) string {
 	for _, kind := range []string{"image", "video"} {
 		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && !s.runs(kind, state.provider(kind)) {
-			return "Dream has no " + string(state.provider(kind)) + " " + kind + " model configured"
+			return "Dream has no " + kind + " model configured"
 		}
 	}
 	mix := []int{p.MixNew, p.MixComparisons, p.MixExisting}

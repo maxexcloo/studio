@@ -163,7 +163,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":50,"mixComparisons":50,"mixExisting":0}`, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "waiting", "1 images are unseen")
+	waitState(t, f, "waiting", "Waiting on 1 Image to Judge")
 	counts := func() (feed, comparisons int) {
 		if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
 			return tx.QueryRow(`SELECT count(*) FILTER (WHERE source!='comparison'),count(*) FILTER (WHERE source='comparison')
@@ -184,7 +184,7 @@ func TestDreamComparisonsHaveTheirOwnUnseenLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100}`, nil, 200).Body.Close()
-	waitState(t, f, "waiting", "20 comparisons are unseen")
+	waitState(t, f, "waiting", "Waiting on 20 Comparisons to Judge")
 	if feed, comparisons := counts(); feed != 0 || comparisons != 20 {
 		t.Fatalf("comparisons should stop at their own limit: %d feed cards, %d comparisons", feed, comparisons)
 	}
@@ -315,7 +315,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 	ownJob(f, other.ID, "dream", "done")
 	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
 	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitState(t, f, "waiting", "1 images are unseen")
+	waitState(t, f, "waiting", "Waiting on 1 Image to Judge")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 1 || cards[0].Status != "ready" {
 		t.Fatalf("another account's Dream job should not hold Dream: %+v", cards)
 	}
@@ -331,7 +331,7 @@ func TestDreamSettingsPolicyAndDelays(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(t, f, "PUT", dreamAPI+"/settings", imagesOnly, nil, 200).Body.Close()
-	waitState(t, f, "waiting", "1 images are unseen")
+	waitState(t, f, "waiting", "Waiting on 1 Image to Judge")
 	if cards := depthCards(t, f, "/cards"); len(cards) != 1 || cards[0].Status != "ready" {
 		t.Fatalf("Dream should stop at the unseen limit: %+v", cards)
 	}
