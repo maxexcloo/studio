@@ -135,7 +135,9 @@ export function withInputs(
   }
   if (before.model !== after.model) {
     if (name === "generate") delete a.model;
-    a[f.model!] = name === "generate" ? [after.model] : after.model;
+    // Default names no model, so the tool picks its own.
+    if (!after.model) delete a[f.model!];
+    else a[f.model!] = name === "generate" ? [after.model] : after.model;
   }
   if (before.count !== after.count) a.count = after.count;
   if (before.aspect !== after.aspect) {

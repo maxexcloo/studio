@@ -506,9 +506,6 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 		if records, err = appendMessages(ctx, tx, c, items...); err != nil {
 			return err
 		}
-		if err = versions(ctx, tx, c.ID, records); err != nil {
-			return err
-		}
 		if !chosen.Capabilities.ImageInput {
 			var images bool
 			err = tx.QueryRowContext(ctx, branch+`SELECT COALESCE(json_array_length(value,'$.images'),0)>0 FROM chat_messages

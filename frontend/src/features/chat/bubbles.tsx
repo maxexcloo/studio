@@ -21,6 +21,9 @@ import { Tools } from "./tool";
 import { VersionSteps } from "./versions";
 
 /** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
+/** What a call that was cut short shows in place of a result. */
+const STOPPED = JSON.stringify({ error: "Stopped" });
+
 const Fold = (props: { label: string; text: string; busy?: boolean }) => {
   let details!: HTMLDetailsElement;
   return (
@@ -126,7 +129,11 @@ export function Reply(props: {
       </Show>
       <Tools
         calls={props.message.tool_calls ?? []}
-        result={(call) => props.results.get(`${props.message.id}:${call}`)}
+        result={(call) =>
+          props.results.get(`${props.message.id}:${call}`) ??
+          // A call a stop or restart cut short has no result, and waits for none once its reply ends.
+          (props.busy && props.last ? undefined : STOPPED)
+        }
         lost={
           props.lost?.startsWith(`${props.message.id}:`)
             ? props.lost.slice(`${props.message.id}:`.length)

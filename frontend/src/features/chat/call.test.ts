@@ -42,4 +42,12 @@ describe("withInputs", () => {
       models: ["b"],
     });
   });
+
+  it("names no model once Default is chosen", () => {
+    const json = JSON.stringify({ prompt: "A heron", models: ["a"] });
+    const before = callInputs("generate", json)!;
+    expect(withInputs("generate", json, before, { ...before, model: "" })).toEqual({
+      prompt: "A heron",
+    });
+  });
 });
