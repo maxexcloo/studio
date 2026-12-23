@@ -16,8 +16,8 @@ import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import { SwitchRow } from "../../../ui/switch";
-import { Placed } from "./configuration";
 import { DefaultRows, ModelRows } from "./default-rows";
+import { Placed } from "./plugins";
 
 /** Models: what this account's new work starts with, over Studio's in Settings › Admin › Models. */
 export default function Models() {

@@ -10,7 +10,7 @@ import {
   Keyboard,
   Palette,
   Plug,
-  SlidersHorizontal,
+  Puzzle,
   User,
   Users,
   Wrench,
@@ -36,11 +36,11 @@ const of = <M>(load: () => Promise<M>, pick: (m: M) => Component) =>
   lazy(() => load().then((m) => ({ default: pick(m) })));
 const models = () => import("./sections/models");
 const upkeep = () => import("./sections/upkeep");
-const configuration = () => import("./sections/configuration");
 
 /** Where a section that has gone now lives, for links made before it moved. */
 export const MOVED: Record<string, string> = {
-  browse: "configuration",
+  browse: "plugins",
+  configuration: "plugins",
   defaults: "models",
   metadata: "upkeep",
   "model-policy": "studio-models",
@@ -102,13 +102,6 @@ export const SECTIONS: Section[] = [
     view: lazy(() => import("./sections/accounts")),
   },
   {
-    id: "configuration",
-    title: "Configuration",
-    group: "Admin",
-    icon: SlidersHorizontal,
-    view: of(configuration, (m) => m.default),
-  },
-  {
     id: "studio-models",
     title: "Models",
     group: "Admin",
@@ -121,6 +114,13 @@ export const SECTIONS: Section[] = [
     group: "Admin",
     icon: Gauge,
     view: lazy(() => import("./sections/performance")),
+  },
+  {
+    id: "plugins",
+    title: "Plugins",
+    group: "Admin",
+    icon: Puzzle,
+    view: lazy(() => import("./sections/plugins")),
   },
   {
     id: "upkeep",

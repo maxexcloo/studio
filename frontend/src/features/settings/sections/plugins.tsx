@@ -10,7 +10,6 @@ import { useModelNameOrId, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
-import { Empty } from "../../../ui/empty";
 import { Group } from "../../../ui/group";
 import { GroupedPicker } from "../../../ui/grouped-picker";
 import { familyOrder } from "../../../ui/menu-items";
@@ -19,7 +18,6 @@ import { Row } from "../../../ui/row";
 import { Select, type Choice } from "../../../ui/select";
 import { Stepper } from "../../../ui/stepper";
 import { SwitchRow } from "../../../ui/switch";
-import { SearchField } from "../../../ui/text-field";
 import { keyTitle as title, Locked } from "../form";
 import { ModelSelect } from "../model-select";
 import { useSettingChoices } from "./config-choices";
@@ -40,7 +38,7 @@ const names = (key: string) => {
   if (LABELS[key]) return { group: title([parts[0]]), label: LABELS[key] };
   if (parts[0] === "plugins")
     return parts[2] === "enabled"
-      ? { group: "Plugins", label: title([parts[1]]) }
+      ? { group: "Enabled", label: title([parts[1]]) }
       : { group: title([parts[1]]), label: title(parts.slice(2)) };
   if (parts.length === 1) return { group: "Studio", label: title(parts) };
   return { group: BLOCKS[parts[0]] ?? title([parts[0]]), label: title(parts.slice(1)) };
@@ -62,7 +60,7 @@ const effective = (s: HttpapiAppSetting, agent: boolean) => {
 };
 const NONE = "unset";
 
-/** The section a block's settings show in, by key prefix; the rest stay in Configuration. */
+/** The section a block's settings show in, by key prefix; the rest show in Plugins. */
 const HOMES: Record<string, string> = {
   agent: "workers",
   background: "upkeep",
@@ -76,34 +74,17 @@ function usePlace() {
   const me = useMe();
   return (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
-    if (block === "plugins" && field === "enabled") return "configuration";
+    if (block === "plugins" && field === "enabled") return "plugins";
     if (block === "plugins" && !hasPlugin(me, plugin)) return undefined;
     if (s.needs && !hasPlugin(me, s.needs)) return undefined;
     if (s.options?.startsWith("models:") || WITH_MODELS.has(s.key)) return "models";
-    return HOMES[block] ?? "configuration";
+    return HOMES[block] ?? "plugins";
   };
 }
 
-/** Configuration: the plugins and the settings without a section of their own; search finds every setting. A value in studio.yaml wins and shows locked. */
-export default function Configuration() {
-  const [q, setQ] = createSignal("");
-  const place = usePlace();
-  return (
-    <>
-      <SearchField label="Search Settings" value={q()} onChange={setQ} />
-      <Settings
-        search
-        match={(s) =>
-          q().trim()
-            ? !!place(s) &&
-              `${names(s.key).group} ${names(s.key).label} ${s.description}`
-                .toLowerCase()
-                .includes(q().trim().toLowerCase())
-            : place(s) === "configuration"
-        }
-      />
-    </>
-  );
+/** Plugins: which run, then each running plugin's settings. A value in studio.yaml wins and shows locked. */
+export default function Plugins() {
+  return <Placed section="plugins" />;
 }
 
 /** The settings that show in a section, under a heading for each block. */
@@ -126,8 +107,6 @@ export function Placed(props: {
 
 function Settings(props: {
   match: (s: HttpapiAppSetting) => boolean;
-  /** Says so when nothing matches. */
-  search?: boolean;
   /** Heads even a lone group, for settings shown among a section's own. */
   titled?: boolean;
   hint?: string;
@@ -142,8 +121,8 @@ function Settings(props: {
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
     const groupOf = (s: HttpapiAppSetting) => props.groupOf?.(s.key) ?? names(s.key).group;
-    // Plugins lead, then the rest A–Z.
-    const rank = (g: string) => (g === "Plugins" ? 0 : 1);
+    // Which plugins run leads, then the rest A–Z.
+    const rank = (g: string) => (g === "Enabled" ? 0 : 1);
     return [...new Set(shown.map(groupOf))]
       .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
       .map((group) => ({
@@ -157,11 +136,7 @@ function Settings(props: {
   return (
     <>
       {/* Keyed by name, as the groups are rebuilt on every change and must not remount their fields. */}
-      <For
-        each={shown.groups()}
-        keyed={(g) => g.group}
-        fallback={props.search && <Empty>No settings match.</Empty>}
-      >
+      <For each={shown.groups()} keyed={(g) => g.group}>
         {(g) => (
           <Group
             title={props.titled || groups().length > 1 ? g().group : undefined}

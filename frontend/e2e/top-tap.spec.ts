@@ -36,8 +36,8 @@ async function scrollDown(page: Page) {
 
 test("A tap on the top bar's empty space scrolls a layer to the top", async ({ page }) => {
   test.skip(!isPhone(page), "The bar's tap is for phones");
-  await open(page, "/settings/configuration");
-  await expect(page.getByRole("dialog", { name: "Configuration" })).toBeVisible();
+  await open(page, "/settings/plugins");
+  await expect(page.getByRole("dialog", { name: "Plugins" })).toBeVisible();
   const offset = await scrollDown(page);
   // Right of the title, which picks the section.
   await page.touchscreen.tap(290, 28);
@@ -123,11 +123,11 @@ test("A header page that scrolls with the window holds it only while it shows, b
   await tab(page, "Dream").click();
   await expect(html).toHaveAttribute("data-scroll", "page");
   await page.evaluate(() => {
-    history.pushState(null, "", "/settings/configuration");
+    history.pushState(null, "", "/settings/plugins");
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(html).toHaveAttribute("data-scroll", "layer");
-  const settings = page.getByRole("dialog", { name: "Configuration" });
+  const settings = page.getByRole("dialog", { name: "Plugins" });
   await expect(settings).toBeVisible();
   await settings.getByRole("button", { name: "Close", exact: true }).click();
   await expect(html).toHaveAttribute("data-scroll", "page");
@@ -170,8 +170,8 @@ test.describe("On iOS", () => {
     page,
   }) => {
     test.skip(!isPhone(page), "The status bar is a phone's");
-    await open(page, "/settings/configuration");
-    const settings = page.getByRole("dialog", { name: "Configuration" });
+    await open(page, "/settings/plugins");
+    const settings = page.getByRole("dialog", { name: "Plugins" });
     await expect(page.locator("html")).toHaveAttribute("data-scroll", "layer");
     const first = settings.locator("section").first();
     const top = async () => (await first.boundingBox())!.y;
