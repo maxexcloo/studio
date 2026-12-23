@@ -22,7 +22,7 @@ export function useUpscaleAfter() {
   const sizes = (): Choice[] => [
     { value: "2x", label: "2×" },
     { value: "4x", label: "4×" },
-    ...(engine()?.targets ?? []).map((t) => ({ value: String(t), label: `To ${edgeLabel(t)}` })),
+    ...(engine()?.targets ?? []).map((t) => ({ value: String(t), label: edgeLabel(t) })),
   ];
   const size = () =>
     [draft().upscaleSize, choices.size()].find((s) => sizes().some((o) => o.value === s)) ?? "2x";

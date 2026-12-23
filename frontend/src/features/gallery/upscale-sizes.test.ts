@@ -53,7 +53,7 @@ test("an image's upscale size keeps its aspect ratio, and sizes read back from t
 
 test("an image is offered only the sizes its upscaler's scales reach", () => {
   const image = { width: 1024, height: 1024 };
-  // 2× restores at 2×, which a 4×-only upscaler doesn't run; To 4K restores at 4×.
+  // 2× restores at 2×, which a 4×-only upscaler doesn't run; 4K restores at 4×.
   expect(imageSizes(image, { ...engine(0, 0), scales: [4] })).toEqual([
     { scale: 4 },
     { target: 4096 },
