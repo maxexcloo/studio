@@ -1,47 +1,40 @@
-import {
-  Bookmark,
-  BookmarkX,
-  Download,
-  ExternalLink,
-  Image as ImageIcon,
-  ListPlus,
-  Search,
-  SquareCheck,
-  TextQuote,
-  WandSparkles,
-} from "lucide";
+import { Search } from "lucide";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel as Model } from "../../api/types.gen";
 import { civitaiQueries, type CivitaiModelQuery } from "../../data/plugins/civitai/queries";
-import { copy } from "../../lib/clipboard";
 import { columnsOn, withColumns } from "../../lib/columns";
 import { pick } from "../../lib/pick";
 import { desktop } from "../../lib/viewport";
-import { useCivitaiMedia, useCivitaiModels, useCivitaiOwnedModels } from "../../queries/browse";
+import {
+  useCivitaiInstall,
+  useCivitaiMedia,
+  useCivitaiModels,
+  useCivitaiOwnedModels,
+} from "../../queries/browse";
 import { queryClient, ready } from "../../queries/client";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import type { MenuItem } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
-import { useHandoff } from "./civitai-actions";
+import { useHandoff, useInstalls } from "./civitai-actions";
 import { Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
 import { matches, MediaSearch } from "./civitai-find";
 import { Masonry } from "./civitai-grid";
-import { civitaiLink, civitaiPage, type CivitaiLink } from "./civitai-link";
-import { ListsDialog, openLists, useSaved, type Ref } from "./civitai-lists";
+import { useInstalling } from "./civitai-install";
+import { civitaiLink, civitaiVersion, type CivitaiLink } from "./civitai-link";
+import { ListsDialog, openLists, useSaved } from "./civitai-lists";
+import { mediaEntry, modelEntry, pageOf, refOf, tileMenu, type Entry } from "./civitai-menu";
 import { useMine } from "./civitai-mine";
 import {
   isMedia,
   listingName,
   listingPath,
-  mature,
+  installable,
   openPlace,
   period,
   place as address,
@@ -61,17 +54,12 @@ import {
   useSavedEntries,
 } from "./civitai-saved";
 import { SelectedBar } from "./civitai-selection";
-import { FeedCard, feedHeight, mediaName, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
+import { FeedCard, feedHeight, MediaTile, modelFoot, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
 import { Frame } from "./frame";
 import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "./open";
 import { Pending } from "./pending";
-import { USES } from "./use";
 
-/** What a tile shows: a model, or an image or video. */
-type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });
-const modelEntry = (model: Model): Entry => ({ key: `model:${model.id}`, model });
-const mediaEntry = (item: CivitaiItem): Entry => ({ key: `media:${item.id}`, item });
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),
 ];
@@ -89,17 +77,6 @@ const thumbnail = (e: Entry) =>
   (mediaOf(e) ?? modelOf(e)!.modelVersions?.[0]?.images?.[0])?.thumbnail;
 /** A listing page this full of matches is worth following with another unasked. */
 const ENOUGH = 4;
-const refOf = (e: Entry): Ref =>
-  "model" in e
-    ? { kind: "model", id: e.model.id, name: e.model.name }
-    : { kind: "media", id: e.item.id, name: mediaName(e.item) };
-
-/** An entry's page on Civitai, which a middle click or Open on Civitai opens. */
-const pageOf = (e: Entry) =>
-  "model" in e
-    ? civitaiPage(e.model.source ?? `https://civitai.com/models/${e.model.id}`, e.model.nsfw)
-    : civitaiPage(e.item.source, mature(e.item.nsfwLevel));
-
 export default function Civitai() {
   onSettled(() => {
     // Opened from Library for one kind of model.
@@ -114,6 +91,21 @@ export default function Civitai() {
       const path = listingPath(mine.asked());
       return path ? { name: listingName(mine.asked().length > 0), path } : undefined;
     };
+  const installs = useInstalls(),
+    install = useCivitaiInstall(),
+    installing = useInstalling();
+  const versionOf = (m: Model) => civitaiVersion(m.modelVersions ?? [], mine.takers);
+  /** What this Studio has of a model, as its tile says it. */
+  const have = (m: Model) =>
+    installing(versionOf(m)?.id) ??
+    (mine.has(m.id) ? "Installed" : m.imported ? "In Library" : undefined);
+  /** Installs a LoRA's version for this Studio from its tile, where the account may and it isn't here. */
+  const installOf = (e: Entry) => {
+    const m = modelOf(e);
+    const v = m && versionOf(m);
+    if (!v || v.earlyAccess || !installs() || !installable(m.type) || have(m)) return undefined;
+    return () => void install.mutate(v.id).catch(() => {});
+  };
   const [model, setModel] = createSignal<Opened>();
   const [viewer, setViewer] = createSignal<{
     items: () => CivitaiItem[];
@@ -306,78 +298,11 @@ export default function Civitai() {
 
   // The tile a hold or right-click landed on, whose actions the menu lists.
   const [held, setHeld] = createSignal<Entry>();
-  const menu = (): MenuItem[] => {
+  const menu = () => {
     const e = held();
-    if (!e) return [];
-    const ref = refOf(e);
-    const url = pageOf(e);
-    const item = "item" in e ? e.item : undefined;
-    const prompt = item?.generation?.prompt;
-    return [
-      ...(item
-        ? USES.filter((u) => u.use !== "import").map((u) => ({
-            label: u.label,
-            icon: <Icon of={u.icon} />,
-            onSelect: () => void handoff.use(item, u.use),
-          }))
-        : []),
-      ...(prompt
-        ? [
-            {
-              label: "Use Prompt",
-              icon: <Icon of={WandSparkles} />,
-              onSelect: () => handoff.usePrompt(item!),
-            },
-          ]
-        : []),
-      ...group([
-        {
-          label: "Open on Civitai",
-          icon: <Icon of={ExternalLink} />,
-          onSelect: () => open(url, "_blank", "noreferrer"),
-        },
-        ...(item?.mediaId
-          ? [
-              {
-                label: "Show in Gallery",
-                icon: <Icon of={ImageIcon} />,
-                onSelect: () => handoff.inGallery(item),
-              },
-            ]
-          : []),
-      ]),
-      ...group([
-        ...(item && !item.mediaId
-          ? [
-              {
-                label: "Import",
-                icon: <Icon of={Download} />,
-                onSelect: () => void handoff.use(item, "import"),
-              },
-            ]
-          : []),
-        {
-          label: saved.of(ref) ? "Remove From Saved" : "Save",
-          icon: <Icon of={saved.of(ref) ? BookmarkX : Bookmark} />,
-          onSelect: () => saved.toggle(ref),
-        },
-        {
-          label: "Save to List…",
-          icon: <Icon of={ListPlus} />,
-          onSelect: () => openLists([ref]),
-        },
-        { label: "Select", icon: <Icon of={SquareCheck} />, onSelect: () => toggle(e.key) },
-      ]),
-      ...(prompt
-        ? group([
-            {
-              label: "Copy Prompt",
-              icon: <Icon of={TextQuote} />,
-              onSelect: () => void copy(prompt),
-            },
-          ])
-        : []),
-    ];
+    return e
+      ? tileMenu(e, { handoff, saved, install: installOf(e), onSelect: () => toggle(e.key) })
+      : [];
   };
   const hold = (el: HTMLElement) =>
     el.addEventListener(
@@ -407,14 +332,15 @@ export default function Civitai() {
                       when={modelOf(e())}
                       fallback={<MediaTile {...tile(e)} item={mediaOf(e())!} />}
                     >
-                      {(m) => <ModelTile {...tile(e)} model={m()} installed={mine.has(m().id)} />}
+                      {(m) => <ModelTile {...tile(e)} model={m()} have={have(m())} />}
                     </Show>
                   }
                 >
                   <FeedCard
                     {...tile(e)}
                     of={e()}
-                    installed={!!modelOf(e()) && mine.has(modelOf(e())!.id)}
+                    have={modelOf(e()) && have(modelOf(e())!)}
+                    onInstall={installOf(e())}
                     busy={handoff.busy()}
                     onImport={() => void handoff.use(mediaOf(e())!, "import")}
                     onPrompt={() => handoff.usePrompt(mediaOf(e())!)}

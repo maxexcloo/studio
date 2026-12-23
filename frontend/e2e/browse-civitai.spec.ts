@@ -297,6 +297,42 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   await expect(saved(name)).toHaveCount(0);
 });
 
+test("A LoRA installs from its tile's menu, and its tile says how far it is @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // Installing needs studio-agent beside Radiance, which these tests run without.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  let started = false;
+  const download = {
+    id: "ink-wash",
+    name: "ink-wash.safetensors",
+    url: "https://civitai.com/api/download/models/70",
+    state: "downloading",
+    received: 42,
+    total: 100,
+  };
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({ json: { files: [], downloads: started ? [download] : [] } }),
+  );
+  await page.route("**/api/plugins/civitai/model-versions/70/install", (route) => {
+    started = true;
+    return route.fulfill({ json: download });
+  });
+  await openSource(page, "Civitai");
+  await browser(page)
+    .getByRole("link", { name: "Ink Wash", exact: true })
+    .click({ button: "right" });
+  const asked = page.waitForRequest("**/api/plugins/civitai/model-versions/70/install");
+  await page.getByRole("menuitem", { name: "Install", exact: true }).click();
+  await asked;
+  await page.reload();
+  await expect(browser(page).getByText("Installing 42%")).toBeVisible();
+});
+
 test("Browse has its own address: a reload keeps it and Back closes it in one step", async ({
   page,
 }) => {

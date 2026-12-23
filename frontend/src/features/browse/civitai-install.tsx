@@ -13,6 +13,17 @@ import { Icon } from "../../ui/icon";
 const from = (version: number | undefined, d: AgentDownload) =>
   new RegExp(`/api/download/models/${version}(\\D|$)`).test(d.url);
 
+/** What a version's download says of it on a tile while it is under way, by its percentage. */
+export function useInstalling() {
+  const files = useFiles();
+  return (version: number | undefined) => {
+    const d = ready(files)?.downloads?.find(
+      (d) => from(version, d) && (d.state === "queued" || d.state === "downloading"),
+    );
+    return d && `Installing ${Math.round((d.received / (d.total || 1)) * 100)}%`;
+  };
+}
+
 /** Where a version's download stands; `replaces` is the Library record its install updates. */
 export function useInstall(version: () => number | undefined, replaces?: () => string | undefined) {
   const install = useCivitaiInstall();
