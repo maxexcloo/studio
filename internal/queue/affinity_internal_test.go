@@ -193,8 +193,9 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 	for _, model := range []string{"cold", "cool", "cold", "cool", "cold", "cool"} {
 		f.admit(model, "chat")
 	}
-	// Once every rewrite has landed, each model's first job waits for its load; both are then made
-	// overdue.
+	// Once every rewrite has landed, each model has a job waiting for its load. The rewrites land in
+	// any order, so which jobs those are and which waited first vary: every one is made overdue,
+	// cold's the longest.
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
 		f.q.mu.Lock()
 		rewritten := 0
@@ -205,9 +206,16 @@ func TestOverdueLoadsDrainOneModelAtATime(t *testing.T) {
 			default:
 			}
 		}
-		if rewritten == 6 && len(f.q.deferred) == 2 {
+		models := map[string]bool{}
+		for _, d := range f.q.deferred {
+			models[d.model] = true
+		}
+		if rewritten == 6 && len(models) == 2 {
 			for id, d := range f.q.deferred {
-				d.since = d.since.Add(-affinityLimit)
+				d.since = time.Now().Add(-affinityLimit)
+				if d.model == "cold" {
+					d.since = d.since.Add(-time.Minute)
+				}
 				f.q.deferred[id] = d
 			}
 			f.q.mu.Unlock()
