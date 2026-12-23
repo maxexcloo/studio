@@ -4,6 +4,7 @@ import type { StoreMedia } from "../../api/types.gen";
 // The views of the item dialogs: mounted once, so they outlive the menu that opened them.
 import { noop } from "../../queries/client";
 import { useRename } from "../../queries/media";
+import { useRenameRun } from "../../queries/runs";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
 import { DialogFooter, Modal } from "../../ui/modal";
@@ -16,44 +17,65 @@ export function ItemDialogs() {
     <>
       <ReviewPrompt />
       <Show when={rename()}>
-        {(item) => (
-          <RenameDialog item={item()} open={renaming()} onClose={() => setRenaming(false)} />
+        {(of) => (
+          <RenameDialog
+            item={of().item}
+            run={of().run}
+            open={renaming()}
+            onClose={() => setRenaming(false)}
+          />
         )}
       </Show>
     </>
   );
 }
 
-function RenameDialog(props: { item: StoreMedia; open: boolean; onClose: () => void }) {
+/** An item's title and notes, or with `run` its run's. */
+function RenameDialog(props: {
+  item: StoreMedia;
+  run: boolean;
+  open: boolean;
+  onClose: () => void;
+}) {
   const form = createUniqueId();
-  const rename = useRename();
-  const [title, setTitle] = createSignal(() => props.item.title);
-  const [notes, setNotes] = createSignal(() => props.item.notes);
+  const renameItem = useRename(),
+    renameRun = useRenameRun();
+  const rename = () => (props.run ? renameRun : renameItem);
+  const was = () =>
+    props.run
+      ? { title: props.item.setTitle ?? "", notes: props.item.setNotes ?? "" }
+      : { title: props.item.title, notes: props.item.notes };
+  const [title, setTitle] = createSignal(() => was().title);
+  const [notes, setNotes] = createSignal(() => was().notes);
   const save = (e: Event) => {
     e.preventDefault();
     // Closes once saved; a failure stays open with what was typed.
-    void rename
-      .mutate({ id: props.item.id, title: title(), notes: notes() })
+    void rename()
+      .mutate({
+        id: props.run ? props.item.setId! : props.item.id,
+        title: title(),
+        notes: notes(),
+      })
       .then(() => props.onClose(), noop);
   };
   // An earlier failure doesn't show on the next opening.
   createEffect(
     () => props.open,
-    (o) => void (o && rename.reset()),
+    (o) => void (o && rename().reset()),
   );
-  const unchanged = () => title() === props.item.title && notes() === props.item.notes;
+  const unchanged = () => title() === was().title && notes() === was().notes;
   return (
     <Modal
       open={props.open}
       onOpenChange={(o) => !o && props.onClose()}
-      title="Title & Notes"
+      title={props.run ? "Run Title & Notes" : "Title & Notes"}
       size="lg"
       footer={
         <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onClose()}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={unchanged() || rename.isPending}>
+          <Button type="submit" form={form} disabled={unchanged() || rename().isPending}>
             Save
           </Button>
         </DialogFooter>
@@ -62,7 +84,7 @@ function RenameDialog(props: { item: StoreMedia; open: boolean; onClose: () => v
       <form id={form} onSubmit={save} class="space-y-4">
         <TextField label="Title" value={title()} onChange={setTitle} />
         <TextArea label="Notes" value={notes()} onChange={setNotes} placeholder="Notes" rows={3} />
-        <Show when={rename.error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Show>
+        <Show when={rename().error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Show>
       </form>
     </Modal>
   );

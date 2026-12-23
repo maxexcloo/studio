@@ -5,11 +5,12 @@ import type { StoreMedia } from "../../api/types.gen";
 import { confirmAction } from "../../ui/dialogs";
 
 // Kept mounted with the last item, so the dialog plays its exit.
-const [rename, setRename] = createSignal<StoreMedia>();
+const [rename, setRename] = createSignal<{ item: StoreMedia; run: boolean }>();
 const [renaming, setRenaming] = createSignal(false);
 export { rename, renaming, setRenaming };
-export const openRename = (item: StoreMedia) => {
-  setRename(item);
+/** Title & Notes for an item, or with `run` for the run it belongs to. */
+export const openRename = (item: StoreMedia, run = false) => {
+  setRename({ item, run });
   setRenaming(true);
 };
 /** Delete, confirmed with the count: it removes the items and their files for good. */

@@ -316,6 +316,32 @@ test("Runs folds each request's results into one tile that deals them out in the
   await expect(viewButton(page)).toHaveAccessibleName(/^Runs/);
 });
 
+test("A run's tile is told by its title and notes, which its menu and Details edit @shared", async ({
+  page,
+  request,
+}) => {
+  const made = (await generate(request, { prompt: unique("A run with notes"), count: 2 })).results;
+  const newest = Math.max(...made);
+  const title = unique("Bells at dusk");
+  await open(page, "/images");
+  await chooseView(page, "Runs");
+  await tile(page, newest).click({ button: "right" });
+  await pick(page, "Run Title & Notes…");
+  const dialog = page.getByRole("dialog", { name: "Run Title & Notes", exact: true });
+  await dialog.getByLabel("Title", { exact: true }).fill(title);
+  await dialog.getByLabel("Notes", { exact: true }).fill("Two takes for the poster.");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(tile(page, newest)).toContainText(title);
+  await expect(tile(page, newest)).toContainText("Two takes for the poster.");
+  // Details offers the same dialog, holding what was saved.
+  await open(page, `/images/${newest}`);
+  await page.getByRole("button", { name: "Run Title & Notes", exact: true }).click();
+  await expect(dialog.getByLabel("Notes", { exact: true })).toHaveValue(
+    "Two takes for the poster.",
+  );
+});
+
 test("Upload Files adds each file to Uploads and reports the ones it can't import", async ({
   page,
 }) => {

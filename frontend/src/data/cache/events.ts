@@ -113,11 +113,11 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       invalidate(client, { queryKey: keys.sets });
       break;
     case "set.updated": {
-      // A set's title shows on its card and on each of its items.
-      const { id, title } = event.payload;
+      // A set's title and notes show on its card and on each of its items.
+      const { id, title, notes } = event.payload;
       invalidate(client, { queryKey: keys.sets });
       const titled = (item: StoreMedia) =>
-        item.setId === id ? { ...item, setTitle: title } : item;
+        item.setId === id ? { ...item, setTitle: title, setNotes: notes } : item;
       client.setQueriesData<Pages<StoreMedia>>(
         { queryKey: keys.mediaLists },
         (data) =>
@@ -220,6 +220,7 @@ function onlyViewedChanged(before: StoreMedia | undefined, after: StoreMedia) {
 const UNCOUNTED = new Set([
   "fallback",
   "issue",
+  "setNotes",
   "setTitle",
   "sourceMetadata",
   "thumbhash",

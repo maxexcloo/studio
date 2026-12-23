@@ -68,6 +68,8 @@ export function Tile(props: {
   item: StoreMedia;
   box: Box;
   captions: boolean;
+  /** The caption's first line in place of the item's title, such as its run's. */
+  title?: string;
   /** The caption's second line, such as the model's name. */
   detail: JSX.Element;
   /** Under a day's heading a tile shows only its time. */
@@ -224,7 +226,7 @@ export function Tile(props: {
       >
         {/* Title and detail share the thumbs' row. */}
         <div class="flex h-9 flex-col justify-center pointer-coarse:h-11">
-          <Show when={props.item.title || (audio() && mediaLabel(props.item))}>
+          <Show when={props.title || props.item.title || (audio() && mediaLabel(props.item))}>
             {(title) => <span class="truncate font-medium">{title()}</span>}
           </Show>
           <Show when={props.detail}>
