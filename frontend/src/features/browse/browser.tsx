@@ -1,6 +1,7 @@
 import { useBeforeLeave } from "@solidjs/router";
 import { lazy, Loading, Match, Show, Switch } from "solid-js";
 
+import { useReopen } from "../../lib/back";
 import { desktop } from "../../lib/viewport";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
@@ -29,6 +30,12 @@ export function Browser() {
   // Studio's own actions that open another page, such as the composer, leave Browse for it; the
   // pages beneath only replace their address, which keeps it.
   useBeforeLeave((e) => !e.options?.replace && browsing() && setBrowsing(undefined));
+  // Back from that page opens the source it left again.
+  let last: ReturnType<typeof source>;
+  useReopen(
+    () => !!(last = source() ?? last) && !!source(),
+    () => setBrowsing(last),
+  );
   return (
     <Show when={source()}>
       {(s) => (

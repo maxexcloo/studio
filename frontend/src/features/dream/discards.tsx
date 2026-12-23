@@ -26,6 +26,7 @@ export function Discards() {
       title={`Discarded ${KINDS.find((k) => k.value === prefs.kind)!.label}`}
       placement="right"
       tall={!desktop()}
+      reopens
       actions={
         <Show when={discardsOpen()}>
           <Loading fallback={null}>

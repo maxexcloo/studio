@@ -28,6 +28,8 @@ type SheetProps = {
   untitled?: boolean;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
+  /** Opens again when history returns to the page a link inside it left. */
+  reopens?: boolean;
 };
 
 /**
@@ -45,6 +47,7 @@ export function Sheet(props: SheetProps) {
         actions={props.actions}
         footer={props.footer}
         routed={props.routed}
+        reopens={props.reopens}
         untitled={props.untitled}
         class={props.tall ? "h-[min(48rem,calc(100dvh-4rem))]" : undefined}
       >
@@ -56,7 +59,10 @@ export function Sheet(props: SheetProps) {
 
 function Drawer(props: SheetProps) {
   const dismiss = () => props.onOpenChange(false);
-  const tap = useOverlay(() => props.open && !props.routed, dismiss);
+  const tap = useOverlay(() => props.open && !props.routed, dismiss, {
+    layer: true,
+    reopen: untrack(() => props.reopens) ? () => props.onOpenChange(true) : undefined,
+  });
   const motion = createSheetMotion(dismiss);
   const [present, setPresent] = createSignal(
     untrack(() => props.open),

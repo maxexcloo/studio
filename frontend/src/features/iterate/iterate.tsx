@@ -31,11 +31,13 @@ import { StepView } from "./step-view";
 import { type Step, useSteps } from "./steps";
 import {
   editPrompt,
+  listed,
   listing,
   newTrail,
   openTrail,
   pending,
   setBrowsing,
+  showList,
   setLatest,
   trail,
   varyPrompt,
@@ -117,9 +119,14 @@ export default function Iterate() {
       return owner ? scrollWithWindow("page", owner) : undefined;
     },
   );
+  // Back leaves the list for the trail it opened over, and a trail picked from the list for the list.
   useBack(
-    () => listing() && page() === "iterate",
+    () => listing() && !listed() && page() === "iterate",
     () => setBrowsing(false),
+  );
+  useBack(
+    () => listed() && !listing() && !wide() && page() === "iterate",
+    () => setBrowsing(true),
   );
   const view = () => (desktop() ? scroller : documentScroller());
   const live = () =>
@@ -328,11 +335,7 @@ export default function Iterate() {
         <DetailHeader
           title={shown()?.name ?? "New Iterate"}
           back={
-            <Button
-              variant="ghost"
-              class="-ml-3 shrink-0 lg:hidden"
-              onClick={() => setBrowsing(true)}
-            >
+            <Button variant="ghost" class="-ml-3 shrink-0 lg:hidden" onClick={() => showList()}>
               <Icon of={ArrowLeft} />
               Iterate
             </Button>

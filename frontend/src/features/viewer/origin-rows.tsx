@@ -9,7 +9,7 @@ import { Button } from "../../ui/button";
 import { Row } from "../../ui/row";
 import { originName } from "../gallery/origins";
 import { chatOf } from "../gallery/stack";
-import { GALLERIES, narrow, type Kind } from "../gallery/state";
+import { GALLERIES, narrow, openNarrowed, type Kind } from "../gallery/state";
 import { useOriginThread } from "./origin";
 
 const link = "underline underline-offset-2";
@@ -23,8 +23,8 @@ export function OriginRows(props: { item: StoreMedia }) {
   const kind = () => props.item.kind as Kind;
   // A run's or a chat's results, in the gallery narrowed to them.
   const inGallery = (t: Parameters<typeof narrow>[1]) => {
-    narrow(kind(), t);
-    navigate(GALLERIES[kind()]);
+    const k = kind();
+    openNarrowed(navigate, k, () => narrow(k, t));
   };
   return (
     <>

@@ -73,7 +73,7 @@ export default function Compare() {
     </Empty>
   );
   return (
-    <Screen label="Comparison" routed onClose={exit}>
+    <Screen label="Comparison" routed place={params.id} onClose={exit}>
       <Guard what="the comparison" gone={gone}>
         <Loading fallback={<LoadingState label="Loading Comparison" />}>
           <Show when={comparison.data} fallback={gone}>

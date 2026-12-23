@@ -39,6 +39,8 @@ export function Modal(props: {
   untitled?: boolean;
   /** Its route opens and closes it, so Back already does. */
   routed?: boolean;
+  /** Opens again when history returns to the page a link inside it left. */
+  reopens?: boolean;
   class?: string;
   /** Controls beside the close button. */
   actions?: JSX.Element;
@@ -57,6 +59,10 @@ export function Modal(props: {
   const backdrop = useOverlay(
     () => props.open && !props.routed,
     () => props.onOpenChange(false),
+    {
+      layer: true,
+      reopen: untrack(() => props.reopens) ? () => props.onOpenChange(true) : undefined,
+    },
   );
   createEffect(
     () => props.open,
