@@ -342,6 +342,15 @@ test("A small phone shows Generate without scrolling, but not while typing", asy
   await prompt.tap();
   await page.setViewportSize({ width: 375, height: 367 });
   await expect(generate).toBeHidden();
+  // Generate is hidden by the typing already, so the keyboard is waited for by the height Studio
+  // has read: WebKit reports a resize a moment late, and one undone before then is never seen.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.documentElement.style.getPropertyValue("--visual-viewport-height"),
+      ),
+    )
+    .toBe("367px");
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(generate).toBeInViewport({ ratio: 1 });
 });
