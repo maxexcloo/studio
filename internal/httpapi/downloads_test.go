@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -117,7 +118,15 @@ func TestModelFileDownloads(t *testing.T) {
 		t.Fatalf("upload not stored: %+v %v", uploaded, err)
 	}
 	request(t, f, "PUT", "/api/plugins/library/files/loras/uploaded.safetensors", weights, nil, 409).Body.Close()
+	request(t, f, "PUT", "/api/plugins/library/items/loras/other", `{"name":"Other","data":{"strength":0.7}}`, nil, 201).Body.Close()
 	moved := readJSON[agent.File](t, request(t, f, "PATCH", "/api/plugins/library/files/loras/other.safetensors", `{"name":"styles/other.safetensors"}`, nil, 200))
+	// The record follows its file, keeping the old name as an alias.
+	var record string
+	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+		return tx.QueryRowContext(t.Context(), "SELECT group_concat(id || ' ' || data) FROM library_items WHERE kind='loras' AND name='Other'").Scan(&record)
+	}); err != nil || !strings.HasPrefix(record, "styles/other ") || !strings.Contains(record, `"aliases":["other"]`) {
+		t.Fatalf("renamed LoRA's record: %q %v", record, err)
+	}
 	eventOf(t, events, "library.file.removed")
 	read := readJSON[map[string]string](t, request(t, f, "POST", "/api/plugins/library/checksums", `{"directory":"loras","name":"`+moved.Name+`"}`, nil, 200))
 	if read["sha256"] != hex.EncodeToString(sum[:]) {

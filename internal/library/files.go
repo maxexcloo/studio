@@ -264,8 +264,8 @@ func (l library) administrators(ctx context.Context) []int64 {
 	return ids
 }
 
-// renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata and a
-// model's fleet entries move with it.
+// renameFile moves a model or LoRA file to another name in its folder; a LoRA's metadata and
+// record and a model's fleet entries move with it.
 func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		Name string `json:"name"`
@@ -278,6 +278,11 @@ func (l library) renameFile(w http.ResponseWriter, r *http.Request, a store.Acco
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return
+	}
+	if directory == "loras" {
+		if err := l.moveLora(r.Context(), strings.TrimSuffix(name, ".safetensors"), strings.TrimSuffix(file.Name, ".safetensors"), 0); err != nil {
+			slog.Error("move a renamed LoRA's record", "error", err)
+		}
 	}
 	for _, id := range l.administrators(r.Context()) {
 		l.Publish(id, "file.removed", map[string]string{"directory": directory, "name": name})
