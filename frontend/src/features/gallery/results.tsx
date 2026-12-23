@@ -102,10 +102,18 @@ export function Results(props: {
     const all = cells();
     return untrack(() => differences(all));
   });
-  // Desktop writes them under the tiles; a phone tile shows a badge instead.
-  const lines = createMemo(
-    () => new Map(desktop() ? [...differs()].map(([id, d]) => [id, lineOf(d.parts)] as const) : []),
-  );
+  // Desktop writes them under the tiles, less what a pinned caption says (a sound's names no
+  // model); a phone tile shows a badge instead.
+  const lines = createMemo(() => {
+    const captioned = prefs.data?.tileCaptions === true && props.kind !== "audio";
+    return new Map(
+      desktop()
+        ? [...differs()]
+            .map(([id, d]) => [id, lineOf(d.parts, captioned)] as const)
+            .filter(([, line]) => line)
+        : [],
+    );
+  });
   let grid: GridApi | undefined;
   // A phone's shown page scrolls with the window; one that gives it up (to another tab or a layer
   // over it) is hidden.
