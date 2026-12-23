@@ -284,6 +284,27 @@ test.describe("In iOS Safari", () => {
     expect(await page.evaluate(() => history.length)).toBe(length);
   });
 
+  test("Browse shows its address without taking an entry, and a reload opens it again", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(!isPhone(page) || browserName !== "webkit", "iOS Safari");
+    await open(page, "/videos");
+    const length = await page.evaluate(() => history.length);
+    await page.getByRole("button", { name: "Studio", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Civitai", exact: true }).click();
+    await expect(browser(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
+    expect(await page.evaluate(() => history.length)).toBe(length);
+    await page.reload();
+    await expect(browser(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
+    // Leaving returns to the page it was opened over.
+    await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
+    await expect(browser(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/videos$/);
+  });
+
   test("Closing the composer returns to the viewer it opened from, then to the gallery", async ({
     page,
     request,

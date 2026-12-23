@@ -102,6 +102,67 @@ export function listingPath(l: Listing) {
   return `${l.place}/${l.sort}${timed(l.sort) ? `?t=${l.period}` : ""}`;
 }
 
+const key = <T extends object>(of: T, value: string | null | undefined) =>
+  value && value in of ? (value as keyof T) : undefined;
+
+/**
+ * A listing as Browse's address holds it, with the post open over it: "/r/pics/top?t=week",
+ * "/r/pics/search?q=heron&sort=relevance&t=all" or "/hot/comments/abc123".
+ */
+export function listingAddress(l: Listing, post?: string) {
+  const open = post ? `/comments/${post}` : "";
+  if (l.place === SAVED)
+    return `${SAVED}${open}${l.q ? `?${new URLSearchParams({ q: l.q })}` : ""}`;
+  if (l.q) {
+    const within = !l.everywhere && searchable(l.place);
+    const query = new URLSearchParams({ q: l.q, sort: l.searchSort, t: l.searchPeriod });
+    return `${within ? l.place : ""}/search${open}?${query}`;
+  }
+  return `${l.place}/${l.sort}${open}${timed(l.sort) ? `?t=${l.period}` : ""}`;
+}
+
+/** What an address names: a place or a search, the sort and time range it gives, and the post open over it. */
+export type Address = {
+  place: string;
+  q: string;
+  everywhere: boolean;
+  sort?: Sort;
+  searchSort?: SearchSort;
+  period?: Period;
+  post?: string;
+};
+
+/** Reads Browse's address, with or without its leading slash, as older links have it. */
+export function readAddress(address: string): Address {
+  const url = new URL(address.replace(/^\/?/, "/"), "https://studio.invalid");
+  const parts = decodeURIComponent(url.pathname).split("/").filter(Boolean);
+  const post = parts.at(-2) === "comments" ? parts.splice(-2)[1]!.toLowerCase() : undefined;
+  const search = parts.at(-1) === "search" && !!parts.pop();
+  const period = key(PERIODS, url.searchParams.get("t"));
+  const [first, name] = parts;
+  const user = (first === "user" || first === "u") && name;
+  const place = user
+    ? `/user/${name}/submitted`
+    : first === "r" && name
+      ? `/r/${name}`
+      : first === SAVED.slice(1)
+        ? SAVED
+        : "";
+  const q = search || place === SAVED ? (url.searchParams.get("q") ?? "") : "";
+  if (q && place !== SAVED)
+    return {
+      place,
+      q,
+      everywhere: !searchable(place),
+      searchSort: key(SEARCH_SORTS, url.searchParams.get("sort")),
+      period,
+      post,
+    };
+  // The sort follows the place: a subreddit may itself be named for one.
+  const sort = key(SORTS, parts[user ? 3 : place ? 2 : 0]);
+  return { place, q, everywhere: false, sort, period, post };
+}
+
 /** What a pasted Reddit link names: a post, a share link Studio resolves to one, or a place to list. */
 export type Link =
   | { post: { id: string; subreddit?: string } }
@@ -113,9 +174,6 @@ export const redditUrl = (redlib: string | undefined, path: string) =>
   `${redlib || "https://www.reddit.com"}${path}`;
 export const postPath = (p: { id: string; subreddit?: string }) =>
   `${p.subreddit ? `/r/${p.subreddit}` : ""}/comments/${p.id}`;
-
-const key = <T extends object>(of: T, value: string | null | undefined) =>
-  value && value in of ? (value as keyof T) : undefined;
 
 /**
  * Reads a pasted reddit.com or redd.it link, or one on the Redlib Studio links to, or a typed

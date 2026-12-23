@@ -43,6 +43,11 @@ const ShortcutsSheet = lazy(() =>
 );
 
 const search = new URLSearchParams(location.search);
+/** The browser this address opens and its place, as "/browse/reddit/r/pics/top?t=week" has them, and the page it was opened over. */
+const [, linkedSource, linkedPath] =
+  /^\/browse\/(reddit|civitai)(\/.*)?$/.exec(location.pathname) ?? [];
+const linkedPlace = linkedPath ? linkedPath + location.search : "";
+const linkedOver: string | undefined = history.state?.under;
 
 export function App(props: { children: JSX.Element }) {
   return (
@@ -121,12 +126,18 @@ function Shell(props: { children: JSX.Element }) {
     (ready) => {
       if (!ready || linked) return;
       linked = true;
-      const source = (["reddit", "civitai"] as const).find((s) => search.has(s));
+      // Older links name the browser in the page's query: "?reddit=r/pics".
+      const source =
+        (linkedSource as "reddit" | "civitai" | undefined) ??
+        (["reddit", "civitai"] as const).find((s) => search.has(s));
       if (!source) return;
       // The browser's own entry carries its address, so the page beneath drops it.
-      navigate(location.pathname, { replace: true, scroll: false });
+      navigate(linkedSource ? (linkedOver ?? "/images") : location.pathname, {
+        replace: true,
+        scroll: false,
+      });
       if (!hasPlugin(me, source)) return;
-      const place = search.get(source);
+      const place = linkedSource ? linkedPlace : search.get(source);
       if (place) openLink(source, place);
       else setBrowsing(source);
     },

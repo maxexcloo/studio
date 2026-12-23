@@ -136,9 +136,12 @@ test("Recreate writes a prompt from a picture that came without one, and offers 
 }) => {
   // The stand-in has no model that reads pictures, so the writing answers from here.
   let written = true;
+  // The writing waits to be seen at work.
+  let show = () => {};
+  const seen = new Promise<void>((done) => (show = done));
   await page.route("**/api/plugins/chat/recreate/*", async (route) => {
     const url = new URL(route.request().url());
-    await new Promise((done) => setTimeout(done, 500));
+    await seen;
     return written
       ? route.fulfill({
           json: {
@@ -154,6 +157,7 @@ test("Recreate writes a prompt from a picture that came without one, and offers 
   await post(page, "A slow egret").click({ button: "right" });
   await pick(page, "Recreate");
   await expect(page.getByText("Writing a prompt…")).toBeVisible();
+  show();
   await expect(page).toHaveURL(/\/create$/);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "a slow egret wading at dusk",
@@ -172,7 +176,7 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   await openSource(page, "Reddit");
   const popular = (await places(page)).getByRole("menuitemradio", { name: "Popular", exact: true });
   // Each place is a link, so it opens in a new tab too.
-  await expect(popular).toHaveAttribute("href", "?reddit=r/popular");
+  await expect(popular).toHaveAttribute("href", "/browse/reddit/r/popular");
   await popular.click();
   await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
@@ -238,19 +242,19 @@ test("A post's subreddit and author link to their places in Browse @shared", asy
   ).toBeVisible();
   await expect(details.locator("time").first()).toHaveAttribute("title", /\d{2}:\d{2}, /);
   const sub = details.getByRole("link", { name: "r/birds", exact: true });
-  await expect(sub).toHaveAttribute("href", "?reddit=r/birds");
+  await expect(sub).toHaveAttribute("href", "/browse/reddit/r/birds");
   await details.getByRole("link", { name: "u/heronwatcher", exact: true }).click();
   await expect(viewer(page)).toBeHidden();
   await expect(
     browser(page).getByRole("button", { name: "Places: u/heronwatcher", exact: true }),
   ).toBeVisible();
   // The address follows the place, and opens it too, as a new tab or a reload does.
-  await expect(page).toHaveURL(/\?reddit=user\/heronwatcher\/submitted$/);
+  await expect(page).toHaveURL(/\/browse\/reddit\/user\/heronwatcher\/submitted\/new$/);
   await page.goto("/images?reddit=r/birds");
   await expect(
     browser(page).getByRole("button", { name: "Places: r/birds", exact: true }),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\?reddit=r\/birds$/);
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/hot$/);
 });
 
 test("A Reddit post's link given to Import opens the post in Reddit @shared", async ({ page }) => {
@@ -356,11 +360,41 @@ test("Studio's mark switches to Civitai, then back to Studio @shared", async ({ 
 
 test("Reddit's address follows the source shown and goes with Back @shared", async ({ page }) => {
   await openSource(page, "Reddit");
-  await expect(page).toHaveURL(/\/images\?reddit$/);
+  await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
   await pickFromMark(page, "Civitai");
-  await expect(page).toHaveURL(/\/images\?civitai$/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Reddit's address names the place, its sort and the post open: a reload keeps them and a pasted address opens them", async ({
+  page,
+}) => {
+  await openSource(page, "Reddit");
+  await search(page).fill("r/birds");
+  await search(page).press("Enter");
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/hot$/);
+  await browser(page).getByRole("button", { name: /^Sort/ }).click();
+  await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
+  await post(page, "A heron at dawn").click();
+  await expect(viewer(page)).toBeAttached();
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\/comments\/heron1\?t=week$/);
+  await page.reload();
+  await expect(viewer(page)).toBeAttached();
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\/comments\/heron1\?t=week$/);
+  // Back closes the post and leaves its listing, in the sort it had.
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/top\?t=week$/);
+  await page.goto("/browse/reddit/r/birds/search?q=heron&sort=new&t=all");
+  await expect(search(page)).toHaveValue("heron");
+  await expect(post(page, "A heron at dawn")).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/reddit\/r\/birds\/search\?q=heron&sort=new&t=all$/);
+  await page.goBack();
+  await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
 });
 

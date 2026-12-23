@@ -112,6 +112,8 @@ export default function Civitai() {
     start: number;
     more?: () => void;
   }>();
+  /** The place in the viewer it has stepped to. */
+  const [seen, setSeen] = createSignal<number>();
   const [selected, setSelected] = createSignal<Set<string>>();
 
   /** Opens what a pasted Civitai link names. */
@@ -140,11 +142,15 @@ export default function Civitai() {
     const link = civitaiLink(to);
     if (link) return void openLink(link);
     const open = openPlace(to);
-    if (open) setModel({ ...open, name: "Model" });
+    if (open.model) setModel({ ...open.model, name: "Model" });
+    else if (open.media) void openLink({ media: open.media });
   });
-  // The address names the listing and the model open over it, so a reload or a link opens them again.
+  // The address names the listing and the model, image or video open over it, so a reload or a link opens them again.
   createEffect(
-    () => address(model()),
+    () => {
+      const v = viewer();
+      return address({ model: model(), media: v?.items()[seen() ?? v.start] });
+    },
     (at) => void setPlace("civitai", at),
   );
 
@@ -355,6 +361,7 @@ export default function Civitai() {
   );
   const openAt = (id: number, version: number, name: string) => {
     setViewer();
+    setSeen(undefined);
     setModel({ id, version, name });
   };
   const filters = () => (
@@ -455,8 +462,12 @@ export default function Civitai() {
             mine={mine}
             handoff={handoff}
             onMore={v.more}
+            onShow={setSeen}
             onModel={openAt}
-            onClose={() => setViewer(undefined)}
+            onClose={() => {
+              setViewer(undefined);
+              setSeen(undefined);
+            }}
           />
         )}
       </Show>

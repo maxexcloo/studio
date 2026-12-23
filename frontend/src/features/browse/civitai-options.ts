@@ -258,36 +258,78 @@ export function openPath(path: string) {
   });
 }
 
-/** What the address carries: the tab, and what would otherwise go with a reload. */
+/** What the address carries beside the tab and its sort: what would otherwise go with a reload. */
 const HELD = ["q", "creator", "tag"] as const;
 const NAMED = ["mediaTag", "model", "version"] as const;
 
-/** The listing as the address holds it, with the model open over it; empty when nothing narrows it. */
-export function place(open?: { id: number; version?: number }) {
+/** What is open over the listing: a model, at one of its versions, or an image or video. */
+export type Open = {
+  model?: { id: number; version?: number };
+  media?: { id: number; kind: string };
+};
+
+/**
+ * The listing as Browse's address holds it, with what is open over it: "/models?sort=Newest",
+ * "/models/7?modelVersionId=70" or "/images/42".
+ */
+export function place(open: Open = {}) {
   const p = new URLSearchParams();
   for (const key of HELD) if (view[key]) p.set(key, view[key]);
   for (const key of NAMED) if (view[key]) p.set(key, `${view[key].id} ${view[key].name}`);
-  if (open) p.set("open", [open.id, open.version].filter(Boolean).join(" "));
-  return p.size ? `${view.tab}?${p}` : "";
+  if (view.tab !== "saved") {
+    p.set("sort", sort());
+    if (sort() !== NEWEST && !scoped()) p.set("period", period());
+  }
+  const { model, media } = open;
+  const shown = model
+    ? "models"
+    : media
+      ? media.kind === "video"
+        ? "videos"
+        : "images"
+      : view.tab;
+  if (model?.version) p.set("modelVersionId", String(model.version));
+  // What is open names its own kind, so the tab it lies over goes beside it.
+  if (shown !== view.tab) p.set("tab", view.tab);
+  const id = model?.id ?? media?.id;
+  return `/${shown}${id ? `/${id}` : ""}${p.size ? `?${p}` : ""}`;
 }
 
-/** Opens what an address holds, and returns the model it had open. */
+/** Opens what an address holds, with or without its leading slash, and returns what it had open. */
 export function openPlace(place: string) {
-  const [tab, query] = place.split("?");
-  const p = new URLSearchParams(query);
+  const url = new URL(place.replace(/^\/?/, "/"), "https://studio.invalid");
+  const [shown = "", item] = url.pathname.split("/").filter(Boolean);
+  const p = url.searchParams;
+  const tab = TABS.find((t) => t.value === (p.get("tab") ?? shown))?.value;
   const named = (key: string) => {
     const [id, ...name] = (p.get(key) ?? "").split(" ");
     return Number(id) > 0 ? { id: Number(id), name: name.join(" ") } : undefined;
   };
+  const listed = tab && tab !== "saved" ? tab : undefined;
+  const asked = listed && SORTS[listed].find((s) => s === p.get("sort"));
   showOnly({
-    ...(TABS.some((t) => t.value === tab) && { tab: tab as Tab }),
+    ...(tab && { tab }),
     q: p.get("q") ?? "",
     creator: p.get("creator") ?? "",
     tag: p.get("tag") ?? "",
     mediaTag: named("mediaTag"),
     model: named("model"),
     version: named("version"),
+    // A sort it gives becomes that kind of listing's; one it leaves out stays.
+    ...(asked && {
+      sorts: {
+        ...view.sorts,
+        [listed]: {
+          sort: asked,
+          period: PERIODS[p.get("period") ?? ""] ? p.get("period")! : view.sorts[listed].period,
+        },
+      },
+    }),
   });
-  const [id, version] = (p.get("open") ?? "").split(" ").map(Number);
-  return id! > 0 ? { id: id!, version: version || undefined } : undefined;
+  // Older links name the model open as `open`, its version after a space.
+  const [was, wasVersion] = (p.get("open") ?? "").split(" ").map(Number);
+  const id = Number(item) || was || 0;
+  if (id <= 0) return {};
+  if (shown === "images" || shown === "videos") return { media: id };
+  return { model: { id, version: Number(p.get("modelVersionId")) || wasVersion || undefined } };
 }

@@ -3,10 +3,12 @@ import { expect, test } from "vitest";
 import {
   exportFeeds,
   importFeeds,
+  listingAddress,
   listingPath,
   memberOf,
   placeKind,
   placeLabel,
+  readAddress,
   redditLink,
   typed,
   type Listing,
@@ -23,6 +25,52 @@ const at = (patch: Partial<Listing>): string =>
     searchPeriod: "all",
     ...patch,
   });
+
+test("Browse's address names the place, its sort or search and the post open, and reads back", () => {
+  const listing: Listing = {
+    place: "/r/pics",
+    sort: "top",
+    period: "week",
+    q: "",
+    everywhere: false,
+    searchSort: "relevance",
+    searchPeriod: "all",
+  };
+  expect(listingAddress(listing)).toBe("/r/pics/top?t=week");
+  expect(listingAddress({ ...listing, place: "", sort: "hot" }, "abc123")).toBe(
+    "/hot/comments/abc123",
+  );
+  expect(listingAddress({ ...listing, q: "grey heron" })).toBe(
+    "/r/pics/search?q=grey+heron&sort=relevance&t=all",
+  );
+  expect(listingAddress({ ...listing, q: "heron", everywhere: true })).toBe(
+    "/search?q=heron&sort=relevance&t=all",
+  );
+  expect(readAddress("/r/pics/top?t=week")).toMatchObject({
+    place: "/r/pics",
+    sort: "top",
+    period: "week",
+  });
+  // A subreddit named for a sort is still a place.
+  expect(readAddress("/r/top")).toMatchObject({ place: "/r/top", sort: undefined });
+  expect(readAddress("/user/heronwatcher/submitted/new/comments/ABC123")).toMatchObject({
+    place: "/user/heronwatcher/submitted",
+    sort: "new",
+    post: "abc123",
+  });
+  expect(readAddress("/r/pics/search?q=grey+heron&sort=top&t=month")).toMatchObject({
+    place: "/r/pics",
+    q: "grey heron",
+    everywhere: false,
+    searchSort: "top",
+    period: "month",
+  });
+  expect(readAddress("/search?q=heron")).toMatchObject({ place: "", q: "heron", everywhere: true });
+  expect(readAddress("/saved")).toMatchObject({ place: "/saved" });
+  // Older links have no leading slash, and name a user as Reddit's short links do.
+  expect(readAddress("r/a+b")).toMatchObject({ place: "/r/a+b" });
+  expect(readAddress("u/heronwatcher")).toMatchObject({ place: "/user/heronwatcher/submitted" });
+});
 
 test("Listings name their sort, and a time range only where it ranks one", () => {
   expect(at({})).toBe("/hot");

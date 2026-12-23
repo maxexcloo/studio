@@ -18,6 +18,8 @@ export function PostsViewer(props: {
   start: string;
   at?: number;
   onMore?: () => void;
+  /** Called with the post shown as the viewer steps to it. */
+  onShow?: (id: string) => void;
   onClose: () => void;
 }) {
   // The listing may lose posts while they show, as one leaves Saved; the viewer only gains them.
@@ -113,7 +115,10 @@ export function PostsViewer(props: {
       items={items()}
       start={first()}
       onClose={props.onClose}
-      onChange={(i) => i > shown().length - 6 && props.onMore?.()}
+      onChange={(i) => {
+        props.onShow?.(shown()[i]!.post.id);
+        if (i > shown().length - 6) props.onMore?.();
+      }}
       actions={(i) => actions(shown()[i]!)}
       details={(i) => {
         const at = () => shown()[i]!;

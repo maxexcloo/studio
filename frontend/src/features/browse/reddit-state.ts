@@ -6,10 +6,12 @@ import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import type { SavedSort } from "./reddit-bar";
 import {
+  listingAddress,
   listingPath,
   type Listing,
   type Period,
   placeKind,
+  readAddress,
   redditLink,
   SAVED,
   type SearchSort,
@@ -61,6 +63,9 @@ const listingOf = (s: Spot): Listing => ({
 export const listing = () => listingOf(spot());
 export const path = () => (spot().place === SAVED ? SAVED : listingPath(listing()));
 
+/** The listing as Browse's address holds it, with the post open over it. */
+export const address = (post?: string) => listingAddress(listing(), post);
+
 /** How far each listing was scrolled. */
 export const scrolled = new Map<string, number>();
 
@@ -89,6 +94,31 @@ export function back() {
   if (!to) return;
   setTrail((t) => t.slice(0, -1));
   setSpot(to);
+}
+
+/**
+ * Opens what Browse's address names, with nothing behind it but Studio, and returns the post it had
+ * open. A sort it gives becomes that kind of place's; one it leaves out stays.
+ */
+export function openAddress(text: string) {
+  const at = readAddress(text);
+  go({ place: at.place, q: at.q, everywhere: at.everywhere });
+  setTrail([]);
+  const kind = placeKind(at.place);
+  const { search } = prefs.sorts;
+  const was = prefs.sorts[kind];
+  if (at.q && at.place !== SAVED)
+    savePrefs({
+      sorts: {
+        ...prefs.sorts,
+        search: { sort: at.searchSort ?? search.sort, period: at.period ?? search.period },
+      },
+    });
+  else if (at.sort)
+    savePrefs({
+      sorts: { ...prefs.sorts, [kind]: { sort: at.sort, period: at.period ?? was.period } },
+    });
+  return at.post;
 }
 
 /** Opens what typed text names: a place, else a search within `everywhere` or this place; returns a post's link for the caller. */

@@ -60,7 +60,7 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await search.fill("https://civitai.com/models/7/ink-wash?modelVersionId=70");
   await search.press("Enter");
   await expect(viewer(page)).toBeAttached();
-  await expect(page).toHaveURL(/\?civitai=models%3Fopen%3D7/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?.*modelVersionId=70/);
   await page.reload();
   const model = await modelDetails(page);
   await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
@@ -353,13 +353,37 @@ test("Browse has its own address: a reload keeps it and Back closes it in one st
   page,
 }) => {
   await openSource(page, "Civitai");
-  await expect(page).toHaveURL(/\/images\?civitai$/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
   await page.reload();
   await expect(browser(page)).toBeVisible();
-  await expect(page).toHaveURL(/\/images\?civitai$/);
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
   await page.goBack();
   await expect(browser(page)).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
+});
+
+test("Civitai's address names the tab, its sort and the image open: a reload keeps them and older links still open", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  await openSource(page, "Civitai");
+  await browser(page).getByText("Images", { exact: true }).click();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\?sort=Most\+Reactions&period=Month$/);
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  await expect(viewer(page)).toBeAttached();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\/\d+\?sort=/);
+  await page.reload();
+  await expect(viewer(page)).toBeAttached();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\/\d+\?sort=/);
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(browser(page).getByRole("radio", { name: "Images", exact: true })).toBeChecked();
+  await expect(page).toHaveURL(/\/browse\/civitai\/images\?sort=Most\+Reactions&period=Month$/);
+  // A link from before Browse had addresses of its own.
+  await page.goto("/images?civitai=models%3Fopen%3D7");
+  const model = await modelDetails(page);
+  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
 
 test("One press moves between Civitai, Reddit and Studio, each kept as it was", async ({
@@ -370,7 +394,7 @@ test("One press moves between Civitai, Reddit and Studio, each kept as it was", 
   await openSource(page, "Civitai");
   await browser(page).getByText("Videos", { exact: true }).click();
   await go("Reddit");
-  await expect(page).toHaveURL(/\?reddit$/);
+  await expect(page).toHaveURL(/\/browse\/reddit\/hot$/);
   await expect(browser(page).getByRole("textbox", { name: "Search Civitai" })).toHaveCount(0);
   await go("Civitai");
   await expect(browser(page).getByRole("radio", { name: "Videos", exact: true })).toBeChecked();
