@@ -56,12 +56,10 @@ func (l *lora) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// within holds a LoRA's strength to its record's range, where the record gives one.
+// within holds a LoRA's strength to the range it takes.
 func within(k library.LoRAs, name string, w float64) float64 {
-	if r := k.Of(name).StrengthRange; r != nil {
-		return min(max(w, r[0]), r[1])
-	}
-	return w
+	low, high := k.Of(name).Range()
+	return min(max(w, low), high)
 }
 
 // ladder is the strengths Dream compares a LoRA at: strengthLadder, else five steps across its

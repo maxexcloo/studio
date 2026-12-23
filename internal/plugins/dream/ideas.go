@@ -588,7 +588,7 @@ func (b builder) idea() (card, error) {
 		case "model":
 			in.Model, c.Reason, aim = other, "Exploring another model", "another model, so show what it does well"
 		case "lora":
-			params["loras"], c.Reason, aim = []lora{b.learnt.recorded(fresh)}, "Trying the "+fresh+" LoRA", "the "+fresh+" LoRA"
+			params["loras"], c.Reason, aim = []lora{b.learnt.recorded(fresh)}, "Trying the "+b.learnt.loras.Of(fresh).Name()+" LoRA", "the "+fresh+" LoRA"
 		default:
 			c.Reason, aim = "Exploring a new concept", newConcept
 		}
@@ -1399,7 +1399,7 @@ func (b builder) animated(limit int) (card, error) {
 			})
 			if fresh := b.mix.untried(fitting, b.rng); fresh != "" {
 				params["loras"] = []lora{b.learnt.recorded(fresh)}
-				c.Reason = "Animating an image you liked with the " + fresh + " LoRA"
+				c.Reason = "Animating an image you liked with the " + b.learnt.loras.Of(fresh).Name() + " LoRA"
 			}
 		}
 		if len(params) > 0 {

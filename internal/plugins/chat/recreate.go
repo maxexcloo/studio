@@ -299,7 +299,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 		out.Negative = menuText(parsed.Negative, 600)
 	}
 	var chosen []string
-	out.LoRAs = loraPicks(candidates, parsed.LoRAs, func(name string) float64 { return k.Of(name).Strength })
+	out.LoRAs = loraPicks(candidates, parsed.LoRAs, k.Of)
 	for _, pick := range out.LoRAs {
 		chosen = append(chosen, pick.Name)
 	}
