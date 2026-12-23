@@ -1,4 +1,4 @@
-import { Dynamic } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Loading, Show } from "solid-js";
 
 import { keyboard } from "../../lib/viewport";
@@ -96,7 +96,7 @@ export function ComposerDrawer(props: {
           />
         </div>
         <Loading fallback={<ModelsLoading class="min-h-44" />}>
-          <Guard what="the composer">
+          <ModelsGuard class="min-h-44">
             <Dynamic
               component={props.panel}
               flush
@@ -104,7 +104,7 @@ export function ComposerDrawer(props: {
               onSent={props.onClose}
               onSwitchKind={props.onSwitchKind}
             />
-          </Guard>
+          </ModelsGuard>
         </Loading>
         <Show when={typing()}>
           {/* The bar's controls leave focus, and so the keyboard, in the prompt. Presses in a popup opened from it bubble here too, and keep their own. */}
@@ -145,5 +145,14 @@ export function ModelsLoading(props: { class?: string }) {
       label={unanswered(models) ? "Radiance isn't answering." : "Loading Models"}
       class={props.class}
     />
+  );
+}
+
+/** The composer's controls, which a failure replaces with one line where `ModelsLoading` stood, as tall. */
+export function ModelsGuard(props: { class?: string; children: JSX.Element }) {
+  return (
+    <Guard compact what="the models" class={`justify-center! text-sm! ${props.class ?? "py-4"}`}>
+      {props.children}
+    </Guard>
   );
 }
