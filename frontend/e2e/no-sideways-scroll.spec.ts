@@ -13,7 +13,7 @@ const routes = [
   "/library/templates",
   "/settings/account",
   "/settings/appearance",
-  "/settings/configuration",
+  "/settings/plugins",
   "/settings/models",
 ];
 

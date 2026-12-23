@@ -244,11 +244,11 @@ function Expanded(props: PanelProps) {
             </Show>
             <ModelChip shrink={split()} />
             <NextFrame when={props.flush}>
-              <ReferencesChip />
-              <MaskChip />
               <Show when={caps()?.loras}>
                 <LorasChip />
               </Show>
+              <ReferencesChip />
+              <MaskChip />
               <Show when={composer.kind !== "audio"}>
                 <SizeChip />
               </Show>

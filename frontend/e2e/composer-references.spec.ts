@@ -72,8 +72,12 @@ test("A tile's corner button previews a choice without picking it", async ({ pag
     .getByRole("button", { name: /^Preview / })
     .first()
     .click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
-  await expect(preview.getByRole("img", { name: "Reference Preview", exact: true })).toBeVisible();
+  // The cut-down viewer opens over the picker, which stays open beneath it once it closes.
+  const viewer = page.getByRole("dialog", { name: "Viewer", exact: true });
+  await expect(viewer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+  await expect(pictures.getByRole("button", { name: /^Preview / }).first()).toBeVisible();
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(0);
 });
 
@@ -105,7 +109,8 @@ test("The chosen references reorder under the prompt and open in the viewer @sha
   await strip.getByRole("button", { name: "Remove Reference 2", exact: true }).click();
   await expect(thumbs).toHaveCount(1);
   await thumbs.first().click();
-  await expect(page).toHaveURL(/\/images\/\d+\?from=\/create/);
+  await expect(page.getByRole("dialog", { name: "Viewer", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/create/);
 });
 
 test("Switching kind keeps each list built @shared", async ({ page }) => {

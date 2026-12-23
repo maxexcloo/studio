@@ -42,7 +42,7 @@ func TestEnhancersAreComparedOnlyOnOrOff(t *testing.T) {
 	}
 	for _, x := range comparisonAxes(source, []string{"a"}, catalogue, nil, learnt{loras: library.LoRAs{"add_detail": {}, "ink": {OnOff: true}}}, seeded()) {
 		if x.name == "strength" && x.subject != "strength:add_detail" {
-			t.Fatalf("Compare As On/Off in the Library should decide: %+v", x)
+			t.Fatalf("Compare as On/Off in the Library should decide: %+v", x)
 		}
 	}
 }

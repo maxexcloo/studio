@@ -23,7 +23,7 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { Segmented } from "../../ui/segmented";
-import { SortButton } from "./frame";
+import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SAVED_LIST, setAsking, type Reddit } from "./reddit-actions";
 import { PlacesMenu } from "./reddit-places";
 import { back, go, listing, open, path, prefs, savePrefs, spot, trail } from "./reddit-state";
@@ -39,79 +39,75 @@ import {
   searchable,
   SORTS,
   timed,
-  type Period,
   type Sort,
 } from "./redlib";
 
-const SAVED_SORTS = {
-  saved: "Last Saved",
-  new: "Newest",
-  title: "Title A–Z",
-  titleReverse: "Title Z–A",
-  top: "Top",
-} as const;
-export type SavedSort = keyof typeof SAVED_SORTS;
+const SAVED_SORTS: SortChoice<SavedSort>[][] = [
+  [
+    { value: "saved", label: "Last Saved" },
+    { value: "new", label: "Newest" },
+  ],
+  [
+    { value: "title", label: "Title A–Z" },
+    { value: "titleReverse", label: "Title Z–A" },
+  ],
+  [{ value: "top", label: "Top" }],
+];
+export type SavedSort = "saved" | "new" | "title" | "titleReverse" | "top";
+
+/** The sort each kind of place opens with. */
+const USUAL = { front: "hot", search: "relevance", subreddit: "hot", user: "new" } as const;
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort as one menu, each of its time ranges a choice of its own (`Top · This Week`), so any
- * listing is one pick away; its button reads the choice on desktop.
+ * Sort, as the gallery's: the plain sorts, then each ranked sort's time ranges as choices of their
+ * own (`Top · This Week`), so any listing is one pick away.
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
   const kind = () => (searching() ? "search" : placeKind(spot().place));
   const user = () => kind() === "user";
-  // A user's posts have no Rising, so they load Hot instead.
-  const sort = () => {
-    const chosen = prefs.sorts[kind()].sort;
-    return user() && chosen === "rising" ? "hot" : chosen;
-  };
-  const period = () => prefs.sorts[kind()].period;
   const ranged = (s: string) => (searching() ? s === "top" : timed(s as Sort));
-  const label = () => {
-    const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
-    const name = names[sort()]!;
-    return ranged(sort()) ? `${name} · ${PERIODS[period()]}` : name;
+  // A user's posts have no Rising, so they load Hot instead.
+  const value = () => {
+    const { sort: chosen, period } = prefs.sorts[kind()];
+    const sort = user() && chosen === "rising" ? "hot" : chosen;
+    return ranged(sort) ? `${sort}:${period}` : sort;
   };
-  const pick = (s: string, p: Period) =>
-    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort: s, period: p } } });
-  const menu = (): MenuItem[] => {
-    const plain = searching()
-      ? (["relevance", "hot", "new", "comments"] as const)
-      : (["hot", "new", "rising"] as const).filter((s) => !user() || s !== "rising");
-    const timedSorts = searching() ? (["top"] as const) : (["top", "controversial"] as const);
+  const groups = (): SortChoice<string>[][] => {
     const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
+    const plain = searching()
+      ? ["comments", "hot", "new", "relevance"]
+      : ["hot", "new", "rising"].filter((s) => !user() || s !== "rising");
     return [
-      // A search's other sorts look over all time.
-      ...plain.map((s) => ({
-        label: names[s]!,
-        checked: sort() === s,
-        onSelect: () => pick(s, searching() ? "all" : period()),
-      })),
-      ...timedSorts.flatMap((s) =>
-        (Object.entries(PERIODS) as [Period, string][]).map(([p, name], i) => ({
+      plain.map((s) => ({ value: s, label: names[s]! })),
+      ...(searching() ? ["top"] : ["top", "controversial"]).map((s) =>
+        Object.entries(PERIODS).map(([p, name]) => ({
+          value: `${s}:${p}`,
           label: `${names[s]} · ${name}`,
-          section: i ? undefined : names[s],
-          checked: sort() === s && period() === p,
-          onSelect: () => pick(s, p),
         })),
       ),
     ];
   };
-  const saves = (): MenuItem[] =>
-    (Object.entries(SAVED_SORTS) as [SavedSort, string][]).map(([value, name]) => ({
-      label: name,
-      // Recency, then by title, then by score.
-      divider: value === "title" || value === "top",
-      checked: value === props.savedSort,
-      onSelect: () => props.onSavedSort(value),
-    }));
-  const onSaved = () => spot().place === SAVED;
+  const pick = (chosen: string) => {
+    // A search's other sorts look over all time.
+    const [sort, period = searching() ? "all" : prefs.sorts[kind()].period] = chosen.split(":");
+    savePrefs({ sorts: { ...prefs.sorts, [kind()]: { sort, period } } });
+  };
   return (
-    <SortButton
-      items={onSaved() ? saves() : menu()}
-      label={onSaved() ? SAVED_SORTS[props.savedSort] : label()}
-    />
+    <Show
+      when={spot().place === SAVED}
+      fallback={
+        <SortMenu groups={groups()} value={value()} onChange={pick} fallback={USUAL[kind()]} />
+      }
+    >
+      <SortMenu
+        groups={SAVED_SORTS}
+        value={props.savedSort}
+        onChange={props.onSavedSort}
+        fallback="saved"
+      />
+    </Show>
   );
 }
 
@@ -343,7 +339,7 @@ export function Strip(props: {
   return (
     <>
       <Show when={trail().length}>
-        <Button variant="ghost" label="Back" class="-ml-2 shrink-0" onClick={back}>
+        <Button variant="ghost" label="Back" class="shrink-0" onClick={back}>
           <Icon of={ArrowLeft} />
         </Button>
       </Show>

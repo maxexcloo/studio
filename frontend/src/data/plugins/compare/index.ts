@@ -1,25 +1,20 @@
-// Compare's events keep the list and open comparisons current. Compare publishes its own changes;
+// Compare's events keep open comparisons current. Compare publishes its own changes;
 // a variant's job settling or its media leaving is a core event, which refreshes only the
 // comparisons that hold it, and its media changing patches them in place. The key is compareKeys.all, written out so these handlers load without
 // the queries.
 const all = ["plugin", "compare"];
-import type { InfiniteData, QueryClient } from "@tanstack/query-core";
+import type { QueryClient } from "@tanstack/query-core";
 
 import type { StoreJob, StoreMedia } from "../../../api/types.gen.ts";
 import { invalidate, patch, refreshSoon } from "../../cache/lists.ts";
 import { keys } from "../../cache/queries.ts";
 import type { StudioPlugin } from "../define.ts";
-import type { Comparison, ComparisonPage } from "./queries.ts";
+import type { Comparison } from "./queries.ts";
 
 type Holds = (variant: NonNullable<Comparison["variants"]>[number]) => boolean;
 
 function refresh(client: QueryClient, held: Holds) {
-  const holds = (data: unknown) => {
-    const comparisons = (data as InfiniteData<ComparisonPage> | undefined)?.pages?.flatMap(
-      (page) => page.comparisons ?? [],
-    ) ?? [data as Comparison | undefined];
-    return comparisons.some((each) => each?.variants?.some(held));
-  };
+  const holds = (data: unknown) => !!(data as Comparison | undefined)?.variants?.some(held);
   invalidate(client, {
     predicate: (query) =>
       query.queryKey[0] === all[0] && query.queryKey[1] === all[1] && holds(query.state.data),
@@ -52,8 +47,9 @@ export default {
   events: {
     "compare.changed": (_change, client) => {
       invalidate(client, { queryKey: all });
-      // The gallery counts how many of its items are compared.
+      // The gallery counts its compared items and lists a tile per comparison.
       refreshSoon(client, keys.pageCountLists);
+      refreshSoon(client, keys.mediaLists);
     },
     "job.cancelled": settled,
     "job.done": settled,

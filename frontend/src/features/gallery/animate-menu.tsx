@@ -51,7 +51,7 @@ function useAnimateSettings() {
               "Model",
               <Icon of={FileCog} />,
               [
-                { label: choices.videoUnset(), value: "" },
+                { label: choices.videoUnset(m), value: "" },
                 ...byFamily(video, (x) => ({ label: x.name, value: x.id })),
               ],
               choices.videoChoice(),

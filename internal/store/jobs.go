@@ -46,8 +46,8 @@ type Job struct {
 	OriginDetail string `json:"originDetail,omitempty"`
 	// Action is what the work does to its parent, one of Actions, which its results keep.
 	Action string `json:"action,omitempty"`
-	// Fallback says why a cloud job ran on a local model instead, such as "Cloud limit reached,
-	// so it ran locally".
+	// Fallback says why the job ran on another model than asked: a cloud job run locally ("Cloud
+	// limit reached, so it ran locally") or a switch between models ("Switched to <model>").
 	Fallback  string   `json:"fallback,omitempty"`
 	ID        int64    `json:"id"`
 	AccountID int64    `json:"-"`

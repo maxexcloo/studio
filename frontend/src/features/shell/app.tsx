@@ -2,7 +2,9 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, Errored, lazy, Loading, onCleanup, Show } from "solid-js";
 
+import { returnsWith } from "../../lib/back";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
+import { desktop } from "../../lib/viewport";
 import { refetchFailed } from "../../queries/client";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -10,6 +12,7 @@ import { CopyButton } from "../../ui/copy-button";
 import { Empty } from "../../ui/empty";
 import { newBuild } from "../../ui/guard";
 import { NewPill } from "../../ui/new-pill";
+import { Toaster } from "../../ui/notice-slot";
 import { AccountGate } from "../auth/gate";
 import { openLink, setBrowsing } from "../browse/open";
 import { highlightOnReveal } from "../gallery/reveal";
@@ -98,6 +101,7 @@ function Content(props: { children: JSX.Element }) {
 function Shell(props: { children: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
+  returnsWith((to, state) => navigate(to, { replace: true, state }));
   createEffect(
     // A viewer opened away from its gallery page keeps that page underneath.
     () => pagePath(location),
@@ -184,7 +188,9 @@ function Shell(props: { children: JSX.Element }) {
         class="fixed inset-x-(--content-inset) top-0 flex h-(--visual-viewport-height) translate-y-(--vvtop) flex-col pt-[env(safe-area-inset-top)]"
       >
         <TopBar />
-        <UpdateBanner />
+        <Show when={!desktop()}>
+          <UpdateBanner />
+        </Show>
         <div class="relative flex min-h-0 flex-1 flex-col">
           <PageStack />
           <Show when={awayNotice()}>
@@ -196,6 +202,11 @@ function Shell(props: { children: JSX.Element }) {
         </div>
         <Loading>{props.children}</Loading>
       </div>
+      <Toaster>
+        <Show when={desktop()}>
+          <UpdateBanner />
+        </Show>
+      </Toaster>
       <ReportDialog />
       <Loading fallback={null}>
         <Dialogs />

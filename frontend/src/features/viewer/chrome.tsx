@@ -19,7 +19,7 @@ import type { useItemActions } from "../gallery/actions";
 import { AudioPanel } from "./audio";
 import { ViewerBar } from "./bar";
 import { CompareSides } from "./compare";
-import { Details, EditDetails } from "./details";
+import { Details } from "./details";
 import { Heading, Position } from "./heading";
 import { bars, trackBar } from "./layout";
 import { MediaBox } from "./media-box";
@@ -285,9 +285,6 @@ export function ViewerChrome(props: {
             style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
           >
             <Show when={props.opened}>
-              <div class="-mt-2 -mr-2 flex justify-end">
-                <EditDetails item={it()} />
-              </div>
               <Details item={it()} />
             </Show>
           </aside>
@@ -305,12 +302,7 @@ export function DetailsSheet(props: {
 }) {
   return (
     <Show when={!desktop()}>
-      <Sheet
-        open={props.open}
-        onOpenChange={props.onOpenChange}
-        title="Details"
-        actions={<EditDetails item={props.item} />}
-      >
+      <Sheet open={props.open} onOpenChange={props.onOpenChange} title="Details">
         <Details item={props.item} />
       </Sheet>
     </Show>

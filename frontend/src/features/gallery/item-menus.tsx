@@ -27,7 +27,7 @@ import { useEditMenu, useEditSettings } from "./edit-menu";
 import { useItemChoices, whileWriting, type Options, type useItemJobs } from "./item-jobs";
 import { useRecreateMenu, useRecreateSettings } from "./recreate-menu";
 import { reviewPrompt } from "./review-prompt";
-import { GALLERIES, showSimilar, type Kind } from "./state";
+import { openNarrowed, showSimilar, type Kind } from "./state";
 import { itemContext, useSuggestions } from "./suggestions";
 import { useUpscaleMenu } from "./upscale-menu";
 
@@ -207,8 +207,7 @@ export function useItemMenus(options: Options, jobs: ReturnType<typeof useItemJo
             })
             .then(
               () => {
-                showSimilar(m);
-                navigate(GALLERIES[m.kind as Kind]);
+                openNarrowed(navigate, m.kind as Kind, () => showSimilar(m));
               },
               (e) => toast.error(e instanceof Error ? e.message : "Couldn't find similar items."),
             ),

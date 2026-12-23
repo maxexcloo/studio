@@ -118,6 +118,7 @@ export function Activity(props: { class: string }) {
   return (
     <Popup
       title="Activity"
+      reopens
       actions={
         <Loading fallback={null}>
           <Errored fallback={null}>

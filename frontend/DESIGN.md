@@ -2,6 +2,94 @@
 
 Cross-app interface conventions. Implementation details live in `src/ui/`, `src/theme/tokens.css` and `src/features/`; this file records only the shared rules that keep screens consistent.
 
+## Owner's Rules
+
+What the owner asks for again and again, one line each with an example. Check every change against these first; the sections after hold the detail, and #3896 the don'ts. A rule here wins over an older habit in the code.
+
+### Labels & Text
+
+- Labels are Title Case with `&`, and the shortest plain name: `Dream`, not `Dream Policy`; `Civitai`, not `Browse Civitai`.
+- One name per thing and per action everywhere: `Iterate` never `Trails`, `Activity` never `Queue`, `Stop` never `Cancel`.
+- A label, button, chip, tab or status stays on one line; where text must split, each line holds one thing (`Default` over the value it comes to).
+- Nothing is said twice: no title over a dropdown that names the same thing, no model named twice in a row, no group name repeated on its rows.
+- `Default` and `Automatic` show what they come to: `Automatic · Flux 2`, never bare, never `Not Set`.
+- Menu subtitles and hints are one short line, only where the label doesn't explain itself; hints for a field go in its placeholder.
+- A time beside a title is the title's size, faded, and apart from any icon.
+- No raw text on everyday screens: models by name, never an ID, slug, path, provider or raw error (`Flux 2`, not `flux-2-dev`).
+
+### Menus & Pickers
+
+- Groups, sections and options go A–Z unless an order is natural (sizes small to large, `Images`, `Videos`, `Text`); the default group comes first.
+- Special choices end a list after a divider: `Original Model`, then `Choose…`; `Custom…` last.
+- No menu, submenu, group or extra level for a single item: the lone action is its own button.
+- A few actions are action-bar buttons, not a menu; a desktop menu that fits shows flat, without scrolling.
+- The chosen option carries a check after its name, everywhere.
+- The same picker everywhere for the same choice: one model picker with the same family headings, one Filters panel.
+- Menus hold no filler icon space, no dividers inside a group, no headings for small groups and no dropdown arrow on `⋯` or action buttons.
+
+### Toolbars, Sort & Filters
+
+- One order app-wide: what the page is, search, `Sort`, `Filters`, Zoom, a gap, then `Select`, actions and `New X` last.
+- `Sort`, `Filters` and other obvious controls are icon-only with a tooltip, never text beside the icon (Usage's Sort is the icon).
+- Sort is its own control, never inside Filters or View; a name sort offers `Name A–Z` and `Name Z–A`.
+- `Use Default` always shows in a Filters panel, greyed at the default; no badge on Filters at its default.
+- Every Library section has search and the same controls as its siblings.
+
+### Layout & Space
+
+- Use the space: a desktop dialog grows wide before tall, containers fit their content and nothing leaves a large empty box.
+- Save vertical space: one row instead of two, an action in line with its heading or row, on the right.
+- No needless borders, boxes or cards around media, empty states or lone rows, and no double titles.
+- Like things match in size, radius and spacing; nothing round sits on square media, and nothing is cut off or misaligned.
+- Nothing jumps, flickers or resizes on load, on a click, when text changes or when new items arrive.
+- Dense figures go in a table, and it is plain which control a table belongs to.
+
+### Settings & Admin
+
+- Every setting has one home; model defaults live in the Models sections, and other screens link there.
+- Fewer settings: one control per thing, a dropdown where the choices are known, none added for its own sake.
+- You holds only an account's own choices; Studio-wide ones are Admin.
+- Nothing shows for a plugin that is off: no control, row, menu item or hint, neither greyed nor explained.
+- What the model or context can't do is hidden, never explained (`Negative Prompt` goes; its text stays in the draft).
+- Admin and fleet internals stay in Admin: file variants, model IDs, workers, quota counters.
+- Short lists show three rows, then `Show More (N)`; Activity's jobs always sit under a heading.
+
+### Actions, Hover & Navigation
+
+- The same item offers the same actions, icons and order on every surface: tile, menu, viewer, selection bar, Civitai and Reddit.
+- Item actions start `Animate`, `Edit`, `Recreate` and end with `Delete`; `New X` and the main action are right-most.
+- Every action whose icon isn't obvious has a tooltip, on every icon button app-wide.
+- What shows on hover stays while it is pressed or its menu is open, and nothing depends on hover on touch.
+- Back always returns to where you were: closing the viewer lands on its item, leaving Civitai or Reddit on the same page and place.
+- One menu or layer closes at a time; an outside tap closes it without passing through.
+- Ratings are thumbs up and down everywhere, and update at once on every surface.
+
+### Components & Phones
+
+- Standard components before custom ones: `src/ui/` and Kobalte, no one-off layout, CSS or reinvented list where a shared one does the job.
+- One component per job, reused: one viewer (cut down for previews), one set of video controls, one comparison view, one Details.
+- Sub-apps (Chat, Civitai, Reddit) follow Studio's own patterns, with nothing that feels like a frame.
+- One UI for phone and desktop that looks right on both; phones run edge to edge, with bars and the composer at the foot.
+- No sideways scrolling, page zoom or swipe-back on phones, and a screen fits without scrolling where it can.
+- Gestures and scrolling stay smooth, at 120 frames a second where the device allows.
+
+### Feedback & Media
+
+- Notices are rare: errors, `Undo` and what has nowhere else to confirm; no `Done`, `Cleared` or `Up to Date`.
+- A click always shows something happened, in place (the row's state changes; an Upkeep run says what it found).
+- Empty and loading states are one short Title Case line, centred both ways (`No Projects`), with no box or button.
+- Errors are short and prevented where possible; failed work retries and switches model by itself, shown only in Activity.
+- Media is as large as it can be, between the bars and never covered or cropped; opening it is instant.
+- Motion is quick and subtle: whatever opens also closes with motion, never slowly.
+- A video stops when you leave it, and its controls are the same in the viewer and Dream.
+
+### How to Work
+
+- When one inconsistency is reported, sweep the whole app for the same pattern and fix every case.
+- Look at each change in the running app on phone and desktop before merging; specs alone are not enough.
+- Keep it simple: no hacks, special cases or behaviour changes nobody asked for, and no regression without a reason.
+- Add a rule here when the owner states one, and a cheap check where it can be tested (`e2e/rules.spec.ts`, `src/rules.test.ts`).
+
 ## Tokens, Surfaces & Motion
 
 - Consume semantic tokens from `src/theme/tokens.css` (never literal colours, sizes, radii, z-indexes or durations).
@@ -20,15 +108,15 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 - One filled primary action per view, named by its bare verb (`Save`, `Create`, `Compare`); add a noun only when ambiguous. Consequential actions sit in a Danger Zone or row menu and confirm via `ui/confirm.tsx` (no question mark in the title).
 - Optional features (plugins, `studio-agent`, cloud, multi-user) hide completely when inactive, neither greyed, empty nor with a note that they need the plugin: gate a control with `hasPlugin`, and a setting by its `needs` tag.
 - Controls for what the chosen model or context can't do (references, negative prompt, seed, LoRAs, voice and the like) hide rather than explaining why; what the draft already holds stays in it, unsent, for a model that can. Limits within a feature show only as compact counts.
-- Every toolbar keeps one order (`ui/toolbar.tsx`): on the left, what the page or section is (the gallery's View menu), then search (a field, or on phones an icon that opens it over the row with `Cancel`), a quick filter where one earns its place (the gallery's `Liked`, on desktop), `Sort`, `Filters` and Zoom or View; after a gap on the right, `Select`, then the screen's actions and `New X` last. A few actions are each an icon button named by its tooltip (`Duplicates`, `Export LoRAs`, `Check for Updates`, as `ui/menu.tsx` `ItemButtons`), only those the tab has; more share one menu (the gallery's `Import`). Rows without room for the gap (Chat's and Iterate's lists, pickers) keep the same order. Settings has no toolbar, but a data page (Usage, Performance, Workers) starts with one row of controls (`ui/group.tsx` `PageControls`): its period, account and other filters, then a labelled `Sort`, with `Refresh` at the end only where the data isn't live. It wraps on phones.
+- Every toolbar keeps one order (`ui/toolbar.tsx`): on the left, what the page or section is (the gallery's View menu), then search (a field, or on phones an icon that opens it over the row with `Cancel`), `Sort`, `Filters` and Zoom or View; after a gap on the right, `Select`, then the screen's actions and `New X` last. A few actions are each an icon button named by its tooltip (`Duplicates`, `Export LoRAs`, `Check for Updates`, as `ui/menu.tsx` `ItemButtons`), only those the tab has; more share one menu (the gallery's `Import`). Rows without room for the gap (Chat's and Iterate's lists, pickers) keep the same order. Settings has no toolbar, but a data page (Usage, Performance, Accounts) starts with one row of controls (`ui/group.tsx` `PageControls`): its period, account and other filters, then `Sort`, with `Refresh` at the end only where the data isn't live. In any bar or row of controls, `Sort`, `Filters`, `Refresh`, `More`, Zoom, View, Close and copying a value shown beside it are each an icon alone, named by its tooltip; `Search` is a field, or an icon on a phone's toolbar; `New X` shows its name, except beside the search of Chat's and Iterate's lists, which have no room; `Edit` and `Copy` as a row's own action are the bare verb. It wraps on phones.
 - Civitai and Reddit open over the current page in one shared frame (`features/browse/frame.tsx`): a header of two lines at most, holding Studio's mark (which switches between Studio, Civitai and Reddit), search and `Back to Studio`, then the tabs or place. The controls end the second line on desktop and float in a bar at the foot on phones, where the selection bar takes their place. Both open as a feed. Leaving returns to the same page and place.
-- Group subsections with headings, never accordions. Short inline lists show 3 rows with `Show More (N)` / `Show Less` (sessions show the 3 most recent). An action on the rows a list shows (`Sign Out Others`, `Clear All`, `New X`, Taste's `Refresh`) ends its last row, right of `Show More`. A group's heading holds no buttons, switches or filters, only what describes the list (a count, a note) and the `⋯` menu of what it names: filters go in the page's controls, and an action that isn't about a list's rows is a row of its own, named for it with a button of its bare verb (`Catch Up` · `Run`), destructive ones last in a `Danger Zone`. No loose button rows end a page. Flags (`Default`, `Disabled`, `Uncensored`, `Pinned`, `Available`) follow record names inline rather than taking their own column.
+- Group subsections with headings, never accordions. Short inline lists show 3 rows with `Show More (N)` / `Show Less` (sessions show the 3 most recent). An action on the rows a list shows (`Sign Out Others`, `Clear All`, `New X`, Taste's `Refresh`) ends its last row, right of `Show More`. A group's heading holds no buttons, switches or filters, only what describes the list (a count, a note) and the `⋯` menu of what it names: filters go in the page's controls (the one exception: where a switch chooses which of one group's lists shows, as Workers' `Running & Waiting` / `Failed & Stopped`, it is that group's heading, with Refresh at its row's end, `Group` `head`), and an action that isn't about a list's rows is a row of its own, named for it with a button of its bare verb (`Catch Up` · `Run`), destructive ones last in a `Danger Zone`. No loose button rows end a page. Flags (`Default`, `Disabled`, `Uncensored`, `Pinned`, `Available`) follow record names inline rather than taking their own column.
 - Lists of jobs (Activity, Settings › Workers) hold every job in a group under a heading, even a single one, so no row sits loose: a run under what it is, and a job of its own under who asked for it (`Composer`, `Iterate`, `Chat`, `MCP`, `Dream`).
 - Every setting has one home in Settings, grouped by topic, and model choices live only in the two Models sections (You › Models for the account's, Admin › Models for Studio's). Elsewhere a setting shows only as its effective value, read-only with a link to its home; per-item overrides (one chat's model, one Dream project's style) and quick controls for the current draft are not settings. An unset setting shows what Studio uses in its place, never `Not Set`: an inherited choice (`Automatic`, `Default` and the like) names what it comes to after a middle dot (`Automatic · Flux 2`, `Default · 30 Seconds`), alone only while that depends on the work at hand, and `None` where nothing stands in.
 - Every control says what it does: a setting row carries a one-line `hint`, a named option or a menu row whose label doesn't say what happens a one-line `description`, and a button without text, or with a bare verb outside a dialog's footer, a tooltip (`label` or `title`), which is its name and, where a shortcut presses it and doesn't just open its menu, the key after it (`Like (F)`, from `Button` `keys`), unless it sits in a row whose hint already explains it. Self-evident rows (`Delete`, `Rename…`, `Copy Link`) and model names take none. Explanations are sentence case, in the third person (`Returns…`, `Frees…`) unless they tell the reader what to do (`Leave blank to clear.`), and end with a full stop (a bare value such as `Default`, a count or a name doesn't), say what happens and when to use it, and never say why something is unavailable.
 - Setting controls: switches apply immediately and optimistically (rolling back on failure); number fields commit on blur/Enter; free text, passwords and record edits use a dialog with `Save` (except Taste's Likes/Dislikes).
 - Dialogs and sheets with actions end with one footer row: `Cancel` then one filled primary on the right (or `Done` or `Close` alone), and any other action (`Use Default`, `Remove`, `Report Only`) on the left (`DialogFooter` `leading`). Choice-only popups have no footer. Single-field dialogs use the title as the field label. A dialog that ticks several choices (`chooseMany`) lists them as a picker does, under their headings with a check after each one ticked, and holds `Select All` in its title row, which reads `Select None` once all are ticked; each heading over two or more choices ends in its own `Select All` for that section.
-- Figures show as labelled values, never as one line joined by dots (`ui/stat-table.tsx`): an aligned table on desktop where its columns fit, else each record's name over its labelled figures. Models show by name, and a zero or unmeasured figure is left out, as is a row of nothing but zeros. A record row's one detail line (`RecordRow` `meta`) describes it and may join its parts with middle dots; a few figures outside a table use the same labelled values (`Stats`).
+- Figures show as labelled values, never as one line joined by dots (`ui/stat-table.tsx`): a table with a header row naming each column over its unit, figures right-aligned, sortable by a column where cheap; one too wide for its card scrolls sideways within it, the names staying put. Models show by name, and a zero or unmeasured figure is left out, as is a row of nothing but zeros. A record row's one detail line (`RecordRow` `meta`) describes it and may join its parts with middle dots; a few figures outside a table use the same labelled values (`Stats`).
 - Empty, loading and error states stay distinct: centred empty states with a short title, at most one subdued line and an optional action, never boxed in an empty card (`Group` `empty`); loading fades in after 150 ms; submitting disables controls rather than relabelling them.
 
 ## Actions, Menus & Ratings
@@ -49,20 +137,21 @@ Cross-app interface conventions. Implementation details live in `src/ui/`, `src/
 - Escape and outside tap/click close only the topmost layer (first outside tap consumed on phones; Escape preserves active text edits). Every backdrop uses `cursor-pointer` and `ui/backdrop.ts` for iOS tap handling. Overlays manage focus, Escape and Back via `ui/overlay.ts` and `lib/back.ts`.
 - Close and exit buttons keep one side by what they close. What opens over the page (dialogs, sheets, layers, the viewer and other full-screen views) closes with `×` at the top right, ending its header. A mode's bar (the selection bar) leads with `×` on the left, before its count, so the actions on its right never sit beside it. Phones swipe down or go back from the viewer instead.
 - On desktop, chip popups anchor to their trigger and large views open as centred dialogs (no side sheets). On phones, full-screen sheets use the solid page surface, pin their footer above the safe area, keep the keyboard down on open, and move only the actively edited surface with the visual viewport.
-- Composer chip popups have no heading unless their setting has a default: then the title row holds `Use Default`, always there and greyed while the setting is its default (`PickerChip` `useDefault`). A plain list of choices that includes the default (Length) marks that row `Default` instead and has no heading. Groups get labels only when there are several; a free entry follows the list after a divider, labelled by its placeholder (`ui/picker-chip.tsx` `CHOICES` insets the list).
+- Composer chips keep one order in every mode, leaving out what a mode lacks: Model, LoRA, References, Size, Count, Settings, AI Tools, Compare. Composer chip popups have no heading unless their setting has a default: then the title row holds `Use Default`, always there and greyed while the setting is its default (`PickerChip` `useDefault`). A plain list of choices that includes the default (Length) marks that row `Default` instead and has no heading. Groups get labels only when there are several; a free entry follows the list after a divider, labelled by its placeholder (`ui/picker-chip.tsx` `CHOICES` insets the list).
 - Popups and sheets pin their header and footer around one scrolling body. A sheet drags closed from its header only, so its body always scrolls natively. Pickers with something chosen (LoRAs, references) are wide and of fixed height on desktop, the choices and what is chosen scrolling side by side; phones show one at a time, starting on the choices when nothing is chosen.
 - No sideways scrolling on phones except media paging, the viewer thumbnail strip and chat code/formula blocks.
-- On iOS and iPadOS, in Safari or installed, route changes replace history so the edge swipe doesn't trap users; in other browsers, routes push and Back unwinds overlays before pages.
+- Whatever takes you out of where you are returns there (`lib/back.ts`): Back, a phone's back gesture and the layer's own Close or Back all return to the place it was opened from, with its scroll, filters and selection as left. Each dialog, sheet and full-screen layer takes one history entry, on desktop too, so Back closes exactly one and closing it any other way takes the entry back; menus, popups and modes take none on desktop, leaving Forward alone. A link out of a layer steps off its entry first, so its page lies straight beneath the new one, and a layer marked `reopens` (Activity, Dream's Details and Discards, Civitai and Reddit) opens again on the way back. A gallery narrowed from elsewhere (`openNarrowed`, or a link's address) shares that navigation's entry, and stepping back past it drops the narrowing. A close built on `leave` steps back when Studio opened the place and swaps a linked one for its home. The router never scrolls: each page keeps its own place.
+- On iOS and iPadOS, in Safari or installed, route changes replace history so the edge swipe doesn't trap users; its one entry carries the trail of places left, which Close steps back along. In other browsers, routes push and Back unwinds overlays before pages.
 - Shortcuts scope to the active surface and never capture typing, IME composition or background layers.
 
 ## Media, Tiles & Feedback
 
 - Reserve media dimensions, virtualise large galleries, lazy-load images, and never autoplay tile videos (only Dream's top card plays). Share one mute setting per account across viewer, Dream and comparisons; release closed players. A video plays only while seen: at least half in view on a visible tab, with no viewer, dialog, sheet, screen or other page over it; it pauses otherwise and plays on when seen again (`lib/seen.ts`, which `ui/video-controls.tsx` `usePlayback` and `playWhileSeen` apply, so a new video takes one of them). A video's controls are one component everywhere (`ui/video-controls.tsx`): a thin progress bar along the media's foot to seek by, with round Mute and Play buttons over the media, bottom right, in Dream too, whose card holds Full Screen top right. Compare's sides are the one exception: they loop without controls, and each side's actions hold Mute.
 - A tile that stands for a folded run or chat (View › Runs, View › Chats) deals it out on a tap or click instead of opening the viewer, and a mouse moved along its lower edge skims its items.
-- Gallery tiles open the viewer on single tap (no double-tap; phone hold after 400 ms opens the item menu; no hover states on touch). Every gallery tile, whatever its kind, keeps the same corners on `--tile-inset`: info pills top left (a folded run's item count, shown on phones too, then a clip's length, then the time, then the origin icon, each its own pill), `⋯` top right, Like and Dislike bottom right with a sound's Play above them, and the caption bottom left. On desktop the pills, `⋯`, Like and Dislike always show and the caption shows on hover or focus unless `Tile Captions` pins it; a phone tile stays quiet, with only a clip's length, a given verdict, its badge and a pinned caption (a sound always keeps its caption there, having no hover).
+- Gallery tiles open the viewer on single tap (no double-tap; phone hold after 400 ms opens the item menu; no hover states on touch). Every gallery tile, whatever its kind, keeps the same corners on `--tile-inset`: info pills top left (a clip's length, then the time, then the origin icon, then a folded run's item count, shown on phones too, each its own pill; a folded run or chat is a pile, the edges of two cards showing below its tile), `⋯` top right, Like and Dislike bottom right with a sound's Play above them, and the caption bottom left. On desktop the pills, `⋯`, Like and Dislike always show and the caption shows on hover or focus unless `Tile Captions` pins it; a phone tile stays quiet, with only a clip's length, a given verdict, its badge and a pinned caption (a sound always keeps its caption there, having no hover).
 - On phones, pure picture grids (the gallery and its views, Iterate's steps, and Civitai's and Reddit's bare grids) run edge to edge as even squares without gaps, corners or hairlines, and show selection as a tick over a dimmed picture (`Ring` `flat`). Anything else that meets a phone's screen edge (Dream's card, Civitai's and Reddit's cards) is square there; only inset elements keep their corners.
 - Form mutation failures display inline; all other errors surface once through the query client's default notification.
-- Notifications appear one at a time in the topmost header slot (`ui/notice-slot.tsx`) rather than floating over content, reserved for errors, `Undo` and actions with nowhere else to confirm; the one exception is the new-arrivals pill below, which floats. Routine success confirms in place.
+- Notifications appear one at a time, reserved for errors, `Undo` and actions with nowhere else to confirm (`ui/notice-slot.tsx`). On desktop each is a snackbar in the bottom right corner, over whatever is open, with its action and Dismiss (`Toaster`); nothing there is an inline bar that pushes the page down, and a prompt that stays, as an update ready to load, stacks in the same corner. On phones it takes the topmost header's title for a moment rather than floating over content, and the update prompt is a bar under the top bar. The one notice that floats on both is the new-arrivals pill below. Routine success confirms in place: a button at work shows `pending` (a spinner, and no more presses) and what it found replaces its row's hint, any list behind Show More.
 - Something new arriving (results since the last visit, a reply below, what finished while away) is told by one floating pill, `ui/new-pill.tsx`, never in a header or nav row: it hides while anything scrolls and returns once that stops, shows only while what it tells of is still unseen, and a press goes to the start of what is new. Chat's Newest waits until the thread is more than half a screen from its end, so it never covers the last message being read.
 - A list that loads as it scrolls does so through `ui/load-more.tsx` `More`: the next page loads as its end nears, with a spinner while it does and `Try Again` once it failed.
 - A chip for what the gallery is narrowed to (`ui/active-filters.tsx`) removes it with its ×; one whose narrowing has a setting opens a menu from its label (Similar's strength, a chat's runs and Whole Chat).

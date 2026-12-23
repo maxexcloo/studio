@@ -22,22 +22,33 @@ async function civitaiPictures(page: Page) {
   );
 }
 
+const viewer = (page: Page) => page.getByRole("dialog", { name: "Viewer", exact: true });
+
+/** A model's Details: beside its pictures on desktop, a sheet on a phone. */
+async function modelDetails(page: Page) {
+  await expect(viewer(page)).toBeAttached();
+  if (!isPhone(page)) return page.getByRole("complementary", { name: "Details", exact: true });
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  return sheet(page, "Details");
+}
+
 async function openModel(page: Page) {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
-  const model = sheet(page, "Ink Wash");
-  await expect(model).toBeVisible();
-  return model;
+  return modelDetails(page);
 }
 
-test("Civitai lists models and opens one with its version, trigger words and licence", async ({
+test("Civitai lists models and opens one in the viewer with its version, trigger words and licence", async ({
   page,
 }) => {
   const model = await openModel(page);
-  await expect(model.getByText("Flux.1 D", { exact: true })).toBeVisible();
+  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
+  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
   await expect(model.getByText(/Credit required/)).toBeVisible();
+  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText("1 / 1");
 });
 
 test("A pasted Civitai link opens its model, which the address keeps over a reload @shared", async ({
@@ -48,10 +59,53 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
   await search.fill("https://civitai.com/models/7/ink-wash?modelVersionId=70");
   await search.press("Enter");
-  await expect(sheet(page, "Ink Wash")).toBeVisible();
+  await expect(viewer(page)).toBeAttached();
   await expect(page).toHaveURL(/\?civitai=models%3Fopen%3D7/);
   await page.reload();
-  await expect(sheet(page, "Ink Wash")).toBeVisible();
+  const model = await modelDetails(page);
+  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  // Back closes the model and leaves the listing.
+  await page.goBack();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(browser(page)).toBeVisible();
+});
+
+test("A model's other version takes the viewer's place, and one without pictures opens as a sheet", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // The stand-in's model with an older version of two pictures and an oldest of none.
+  await page.route("**/api/plugins/civitai/models/7", async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const [first] = json.modelVersions;
+    const picture = first.images[0];
+    json.modelVersions.push(
+      {
+        ...first,
+        id: 71,
+        name: "v0.9",
+        images: [12, 13].map((id) => ({ ...picture, url: picture.url.replace("9", String(id)) })),
+      },
+      { ...first, id: 72, name: "v0.1", images: [] },
+    );
+    await route.fulfill({ response: res, json });
+  });
+  await openSource(page, "Civitai");
+  await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
+  const model = await modelDetails(page);
+  const place = page.getByRole("status", { name: "Current Result" });
+  await expect(place).toHaveText("1 / 1");
+  await model.getByRole("button", { name: /^Version/ }).click();
+  await page.getByRole("option", { name: /^v0\.9/ }).click();
+  await expect(place).toHaveText("1 / 2");
+  await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v0.9");
+  await model.getByRole("button", { name: /^Version/ }).click();
+  await page.getByRole("option", { name: /^v0\.1/ }).click();
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(sheet(page, "Ink Wash").getByRole("button", { name: /^Version/ })).toHaveText(
+    "v0.1",
+  );
 });
 
 test("Civitai's Type filter narrows the listing @shared", async ({ page }) => {
@@ -74,7 +128,10 @@ test("Civitai bookmarks a model and lists it under Saved @shared", async ({ page
   const add = model.getByRole("button", { name: "Save", exact: true });
   if (await add.isVisible()) await add.click();
   await expect(model.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
-  await model.getByRole("button", { name: "Close", exact: true }).click();
+  // A phone's Details close first, then the viewer.
+  if (isPhone(page)) await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(viewer(page)).toHaveCount(0);
   await browser(page).getByText("Saved", { exact: true }).click();
   await expect(browser(page).getByRole("link", { name: "Ink Wash", exact: true })).toBeVisible();
 });
@@ -207,29 +264,75 @@ test("Selected Civitai images import together", async ({ page, request }) => {
   expect(imports).toBe(2);
 });
 
-test("One press saves a Civitai search under a name of its own", async ({ page }) => {
+test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its menu", async ({
+  page,
+}) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const term = unique("Moss");
   const search = browser(page).getByRole("textbox", { name: "Search Civitai", exact: true });
   await search.fill(term);
   await search.press("Enter");
-  // A phone's bar keeps it under View.
-  const save = page.getByRole("button", { name: "Save Search", exact: true });
-  if (await save.isVisible()) {
-    await save.click();
-    await expect(save).toHaveAttribute("aria-pressed", "true");
-  } else {
-    await browser(page).getByRole("button", { name: "View", exact: true }).click();
-    const row = page.getByRole("menuitemcheckbox", { name: "Save Search", exact: true });
-    await row.click();
-    await expect(row).toBeChecked();
-    await page.keyboard.press("Escape");
-  }
-  await browser(page).getByRole("radio", { name: "Saved", exact: true }).click({ force: true });
-  await expect(
-    browser(page).getByRole("button", { name: new RegExp(`^Models · "${term}"`) }),
-  ).toBeVisible();
+  const searches = browser(page).getByRole("button", { name: "Saved Searches", exact: true });
+  const row = (name: string | RegExp) => page.getByRole("menuitem", { name });
+  const saved = (name: string | RegExp) => page.getByRole("menuitemradio", { name });
+  await searches.click();
+  await row("Save Search").click();
+  await expect(page.getByText(`Saved Models · "${term}"`)).toBeVisible();
+  // Renamed from its own menu, it opens again from any other listing.
+  await searches.click();
+  await row("Rename Search…").click();
+  const name = unique("Mossy");
+  // The notice offers Rename too, so Enter submits the dialog's own.
+  const field = page.getByRole("textbox", { name: "Name", exact: true });
+  await field.fill(name);
+  await field.press("Enter");
+  await browser(page).getByText("Videos", { exact: true }).click();
+  await searches.click();
+  await saved(name).click();
+  await expect(browser(page).getByRole("radio", { name: "Models", exact: true })).toBeChecked();
+  await expect(search).toHaveValue(term);
+  await searches.click();
+  await expect(saved(name)).toHaveAttribute("aria-checked", "true");
+  await row("Delete Search").click();
+  await searches.click();
+  await expect(saved(name)).toHaveCount(0);
+});
+
+test("A LoRA installs from its tile's menu, and its tile says how far it is @shared", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // Installing needs studio-agent beside Radiance, which these tests run without.
+  await page.route("**/api/settings/deployment", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
+  });
+  let started = false;
+  const download = {
+    id: "ink-wash",
+    name: "ink-wash.safetensors",
+    url: "https://civitai.com/api/download/models/70",
+    state: "downloading",
+    received: 42,
+    total: 100,
+  };
+  await page.route("**/api/plugins/library/files", (route) =>
+    route.fulfill({ json: { files: [], downloads: started ? [download] : [] } }),
+  );
+  await page.route("**/api/plugins/civitai/model-versions/70/install", (route) => {
+    started = true;
+    return route.fulfill({ json: download });
+  });
+  await openSource(page, "Civitai");
+  await browser(page)
+    .getByRole("link", { name: "Ink Wash", exact: true })
+    .click({ button: "right" });
+  const asked = page.waitForRequest("**/api/plugins/civitai/model-versions/70/install");
+  await page.getByRole("menuitem", { name: "Install", exact: true }).click();
+  await asked;
+  await page.reload();
+  await expect(browser(page).getByText("Installing 42%")).toBeVisible();
 });
 
 test("Browse has its own address: a reload keeps it and Back closes it in one step", async ({
@@ -336,15 +439,15 @@ test("A Civitai card links to Civitai, and while selecting a press on its name s
   ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("Civitai's zoom steps its columns and keeps them after a reload @shared", async ({ page }) => {
+test("Civitai's zoom steps its columns and keeps them after a reload", async ({ page }) => {
+  test.skip(isPhone(page), "A phone pinches instead.");
   await civitaiPictures(page);
   await openSource(page, "Civitai");
   const view = () => browser(page).getByRole("button", { name: "View", exact: true }).click();
   const zoom = async () => {
     await view();
     await page.getByRole("menuitemradio", { name: "Grid", exact: true }).click();
-    await view();
-    return page.getByRole("slider", { name: "Zoom" });
+    return browser(page).getByRole("slider", { name: "Zoom" });
   };
   const slider = await zoom();
   const before = await slider.getAttribute("aria-valuetext");
@@ -406,7 +509,6 @@ test("One sort menu picks Civitai's sort and its time range, kept per kind of li
   await sort.click();
   await row("Most Collected · This Week").click();
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
-  if (!isPhone(page)) await expect(sort).toHaveText("Most Collected · This Week");
   // Models keep their own.
   await browser(page).getByText("Models", { exact: true }).click();
   await sort.click();

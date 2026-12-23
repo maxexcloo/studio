@@ -16,7 +16,7 @@ export function useBrowseItems() {
           label: "Civitai",
           description: "Models, LoRAs & images.",
           icon: <CivitaiMark />,
-          logo: opts.logos ? <CivitaiLogo class="h-5" /> : undefined,
+          logo: opts.logos ? <CivitaiLogo class="h-4.5" /> : undefined,
           onSelect: () => openCivitai(opts.civitai),
         },
         opts.reddit !== false &&
@@ -24,7 +24,7 @@ export function useBrowseItems() {
             label: "Reddit",
             description: "Posts & media.",
             icon: <RedditMark />,
-            logo: opts.logos ? <RedditLogo class="h-8" /> : undefined,
+            logo: opts.logos ? <RedditLogo class="h-7" /> : undefined,
             onSelect: () => setBrowsing("reddit"),
           },
       ] as (MenuItem | false)[]

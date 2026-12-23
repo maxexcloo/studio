@@ -1,9 +1,7 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import { MAX_CHAT_INSTRUCTIONS, type StoreWorkDefaults } from "../../../api/types.gen";
-import { sortedBy } from "../../../lib/sort";
-import { useAdmin, useAdminChange, useSaveWorkDefaults } from "../../../queries/admin";
-import { useModels } from "../../../queries/models";
+import { useSaveWorkDefaults } from "../../../queries/admin";
 import {
   hasPlugin,
   useMe,
@@ -14,10 +12,9 @@ import {
 import { Button } from "../../../ui/button";
 import { askText } from "../../../ui/dialogs";
 import { Group } from "../../../ui/group";
-import { Row } from "../../../ui/row";
-import { SwitchRow } from "../../../ui/switch";
-import { Placed } from "./configuration";
+import { Row, RowValue } from "../../../ui/row";
 import { DefaultRows, ModelRows } from "./default-rows";
+import { Placed } from "./plugins";
 
 /** Models: what this account's new work starts with, over Studio's in Settings › Admin › Models. */
 export default function Models() {
@@ -41,12 +38,10 @@ export default function Models() {
       <Show when={hasPlugin(me, "chat")}>
         <Group title="Chat">
           <Row label="Chat Instructions" hint="New chats follow these." stack>
-            <span
-              class="min-w-0 truncate text-sm text-muted md:max-w-80"
+            <RowValue
+              text={preferences.data?.chatInstructions?.split("\n")[0] || "None"}
               title={preferences.data?.chatInstructions}
-            >
-              {preferences.data?.chatInstructions?.split("\n")[0] || "None"}
-            </span>
+            />
             <Button
               variant="secondary"
               size="sm"
@@ -77,11 +72,10 @@ export default function Models() {
 const GROUPS: Record<string, string> = {
   assistant: "Assistant",
   models: "Assistant",
-  "plugins.cloud": "Fallbacks",
   "plugins.dream": "Dream",
 };
 
-/** Settings › Admin › Models: what everyone's new work starts with until they choose their own, Studio's other model settings, then the models kept to people with Uncensored Models access. */
+/** Settings › Admin › Models: what everyone's new work starts with until they choose their own, then Studio's other model settings. */
 export function StudioModels() {
   const work = useStudioDefaults();
   const save = useSaveWorkDefaults();
@@ -104,39 +98,6 @@ export function StudioModels() {
           return GROUPS[block === "plugins" ? `plugins.${plugin}` : block] ?? "Other";
         }}
       />
-      <ModelPolicy />
     </>
-  );
-}
-
-const POLICY_KINDS = new Set(["image", "video", "audio", "chat"]);
-
-/** Which local generation and chat models are restricted to people with Uncensored Models access. */
-function ModelPolicy() {
-  const admin = useAdmin();
-  const models = useModels();
-  const change = useAdminChange();
-  return (
-    <Group
-      title="Uncensored Models"
-      hint="Models turned on here show only to people with Uncensored Models access."
-    >
-      <For
-        each={sortedBy(
-          models.data?.filter((m) => POLICY_KINDS.has(m.capabilities.kind)),
-          (m) => m.name,
-        )}
-        keyed={(m) => m.id}
-      >
-        {(m) => (
-          <SwitchRow
-            label={m().name}
-            hint={m().familyName}
-            checked={!!admin.data?.restrictedModels?.includes(m().id)}
-            onChange={(uncensored) => change.mutate({ op: "policy", model: m().id, uncensored })}
-          />
-        )}
-      </For>
-    </Group>
   );
 }

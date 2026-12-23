@@ -235,9 +235,12 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     if (item().href && !mods(e)) e.preventDefault();
                     modified = false;
                   }}
-                  class={[row, { "text-danger": item().danger }]}
+                  class={[row, { "text-danger": item().danger, "min-h-12 px-3": !!item().logo }]}
                 >
-                  {item().logo ?? item().icon}
+                  {/* Logos share one line box, wide enough that the menu has room around them. */}
+                  <Show when={item().logo} fallback={item().icon}>
+                    <span class="flex h-8 min-w-44 flex-1 items-center">{item().logo}</span>
+                  </Show>
                   <span class={item().logo ? "sr-only" : "min-w-0 flex-1"}>
                     {/* Kobalte names the row by its label alone, describing it by the line below. */}
                     <DropdownMenu.ItemLabel class="block truncate">
@@ -249,11 +252,12 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                       </DropdownMenu.ItemDescription>
                     </Show>
                   </span>
-                  <Show when={item().hint}>
-                    <span class="text-xs text-muted">{item().hint}</span>
-                  </Show>
+                  {/* The tick sits before the hint, so a list's hints keep one column; a logo's row has no label to push it to the end. */}
                   <Show when={item().checked}>
                     <Icon of={Check} class="ml-auto" />
+                  </Show>
+                  <Show when={item().hint}>
+                    <span class="text-xs text-muted tabular-nums">{item().hint}</span>
                   </Show>
                 </DropdownMenu.Item>
               }

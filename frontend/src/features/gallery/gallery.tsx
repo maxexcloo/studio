@@ -1,13 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  Loading,
-  Match,
-  Show,
-  Switch,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 
 import { useDismiss } from "../../lib/back";
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
@@ -35,9 +26,7 @@ import { byDay, choices, choose, columnsOf, transient, galleryPage, type Kind } 
 import { Toolbar } from "./toolbar";
 import { useUnseen } from "./unseen";
 
-const Comparisons = lazy(() => import("../compare/list").then((m) => ({ default: m.Comparisons })));
-
-/** Images or Videos: toolbar, active filters, and the grid, runs or comparisons the view asks for. */
+/** Images or Videos: toolbar, active filters, and the grid or Review's deck the view asks for. */
 export function Gallery(props: { kind: Kind }) {
   const pageName = () => galleryPage(props.kind);
   let openSearch = () => {};
@@ -79,14 +68,11 @@ export function Gallery(props: { kind: Kind }) {
   useNarrowHistory(() => props.kind);
   useScrollMemory(
     view,
-    () => JSON.stringify([c().view, c().runSort, filterOf(props.kind, c(), transient(props.kind))]),
+    () => JSON.stringify([c().view, filterOf(props.kind, c(), transient(props.kind))]),
     () => !!transient(props.kind).jump,
   );
-  // Comparisons count their own records, not the gallery's items.
   const total = () =>
-    c().view !== "comparisons" && timeline.isSuccess
-      ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0)
-      : undefined;
+    timeline.isSuccess ? (timeline.data ?? []).reduce((n, d) => n + d.items, 0) : undefined;
   // One memo for Results to read: an inline conditional there, remade on every read, hangs Solid when
   // Review replaces the grid before the timeline loads.
   // Undefined until the first timeline arrives, then the last one while another loads: whether the
@@ -177,45 +163,30 @@ export function Gallery(props: { kind: Kind }) {
               <FilterChips kind={props.kind} />
             </Show>
           </div>
-          <Switch
-            fallback={
-              <Guard what="the gallery">
-                <Loading
-                  fallback={
-                    <Show
-                      when={c().view !== "review"}
-                      fallback={<LoadingState label="Loading Review" />}
-                    >
-                      <Skeleton
-                        columns={columnsOf(c())}
-                        days={byDay(c())}
-                        // Until the timeline says how many days there are, a gallery is taken to
-                        // be long enough for the scrubber.
-                        scrubber={byDay(c()) && (days()?.length ?? 4) > 3}
-                      />
-                    </Show>
-                  }
+          <Guard what="the gallery">
+            <Loading
+              fallback={
+                <Show
+                  when={c().view !== "review"}
+                  fallback={<LoadingState label="Loading Review" />}
                 >
-                  <Show when={pane()}>
-                    {(el) => (
-                      <Results
-                        kind={props.kind}
-                        scroller={() => view()!}
-                        pane={el()}
-                        days={days()}
-                      />
-                    )}
-                  </Show>
-                </Loading>
-              </Guard>
-            }
-          >
-            <Match when={c().view === "comparisons"}>
-              <Loading fallback={<LoadingState label="Loading Comparisons" />}>
-                <Comparisons kind={props.kind} />
-              </Loading>
-            </Match>
-          </Switch>
+                  <Skeleton
+                    columns={columnsOf(c())}
+                    days={byDay(c())}
+                    // Until the timeline says how many days there are, a gallery is taken to
+                    // be long enough for the scrubber.
+                    scrubber={byDay(c()) && (days()?.length ?? 4) > 3}
+                  />
+                </Show>
+              }
+            >
+              <Show when={pane()}>
+                {(el) => (
+                  <Results kind={props.kind} scroller={() => view()!} pane={el()} days={days()} />
+                )}
+              </Show>
+            </Loading>
+          </Guard>
         </Page>
       </div>
       {/* Pops up with what is new since the last visit while it is out of view; a tap goes to it. */}
@@ -231,7 +202,7 @@ export function Gallery(props: { kind: Kind }) {
       <Show when={page() === pageName()}>
         {/* Remade as the view changes, as only the grid takes the keys beyond Search. */}
         <Show
-          when={["comparisons", "review"].includes(c().view)}
+          when={c().view === "review"}
           fallback={<GalleryKeys kind={props.kind} search={() => openSearch()} grid />}
         >
           <GalleryKeys kind={props.kind} search={() => openSearch()} />

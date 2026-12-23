@@ -8,7 +8,7 @@ const SECTIONS = [
   ["appearance", "Appearance"],
   ["models", "Models"],
   ["notifications", "Notifications"],
-  ["configuration", "Configuration"],
+  ["plugins", "Plugins"],
   ["studio-models", "Models"],
   ["workers", "Workers"],
   ["usage", "Usage"],
@@ -34,9 +34,6 @@ test("A link to Defaults, which Models took in, opens Models @shared", async ({ 
   await open(page, "/settings/defaults");
   await expect(page).toHaveURL(/\/settings\/models$/);
   await expect(page.getByText("Image Count", { exact: true }).first()).toBeVisible();
-  await open(page, "/settings/model-policy");
-  await expect(page).toHaveURL(/\/settings\/studio-models$/);
-  await expect(page.getByRole("heading", { name: "Uncensored Models", level: 3 })).toBeVisible();
 });
 
 test("Settings lists You and Admin and switches between sections @shared", async ({ page }) => {
@@ -51,7 +48,7 @@ test("Settings lists You and Admin and switches between sections @shared", async
   await nav.getByRole("link", { name: "Workers", exact: true }).click();
   await expect(title(page, "Workers")).toBeVisible();
   await open(page, "/settings/admin");
-  await expect(nav.locator("[aria-current]")).toHaveText("Configuration");
+  await expect(nav.locator("[aria-current]")).toHaveText("Models");
 });
 
 test("On a phone, Settings' title picks its section, in its groups", async ({ page }) => {
@@ -166,7 +163,7 @@ test("A theme changed on another device shows here at once @shared", async ({ pa
   await expect(page.locator("html")).toHaveAttribute("data-size", "large");
 });
 
-test("Configuration holds Dream's policy, which applies once Studio restarts, and finds settings shown elsewhere @shared", async ({
+test("Plugins holds Dream's policy, which applies once Studio restarts @shared", async ({
   page,
 }) => {
   const save = () =>
@@ -176,7 +173,7 @@ test("Configuration holds Dream's policy, which applies once Studio restarts, an
         new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
         r.ok(),
     );
-  await open(page, "/settings/configuration");
+  await open(page, "/settings/plugins");
   const limit = page.getByRole("spinbutton", { name: "Unseen Limit", exact: true });
   const before = await limit.inputValue();
   await limit.fill("999");
@@ -191,11 +188,9 @@ test("Configuration holds Dream's policy, which applies once Studio restarts, an
   saved = save();
   await limit.press("Enter");
   await saved;
-  // Settings with a section of their own show there, and search still finds them here.
-  const window = page.getByText("Window", { exact: true }).first();
-  await expect(window).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Search Settings", exact: true }).fill("window");
-  await expect(window).toBeVisible();
+  // Settings with a section of their own show there, not here.
+  await expect(page.getByText("Window", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Dream", exact: true })).toBeVisible();
 });
 
 test("A typed number setting saves once, when Enter is pressed @shared", async ({ page }) => {
@@ -211,7 +206,7 @@ test("A typed number setting saves once, when Enter is pressed @shared", async (
         new URL(r.url()).pathname.startsWith("/api/admin/settings/") &&
         r.ok(),
     );
-  await open(page, "/settings/configuration");
+  await open(page, "/settings/plugins");
   const minutes = page.getByRole("spinbutton", { name: "Idle Minutes", exact: true });
   const before = await minutes.inputValue();
   await minutes.press("ControlOrMeta+a");
@@ -314,7 +309,7 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
   // Pausing a service would hold every other spec's work, so this only finds the control.
   await expect(page.getByRole("button", { name: "Pause Images", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Library › Models", exact: true })).toBeVisible();
-  await expect(page.getByText(/Card 0 [\d.]+ GiB Free/)).toBeVisible();
+  await expect(page.getByText(/Card 0 · [\d.]+ GiB Free/)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
 });
 

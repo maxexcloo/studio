@@ -39,7 +39,7 @@ func TestChatWaitsWhileRadianceLoadsTheModel(t *testing.T) {
 }
 
 // Recreate With AI reads images with a resident chat model that reads them, else loads
-// assistant.model or the fallback only where its card says it reads images.
+// assistant.model or the away model only where its card says it reads images.
 func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
 	model := func(id, state string, image bool) Model {
 		m := Model{ID: id, State: state}
@@ -56,10 +56,10 @@ func TestLocalVisionChoosesAChatModelThatReadsImages(t *testing.T) {
 	}{
 		{&Assistant{}, []Model{text, vision}, t.Context(), true, "vision"},
 		{&Assistant{Model: "cold-vision"}, []Model{text, cold}, t.Context(), true, "cold-vision"},
-		{&Assistant{Fallback: "cold-vision"}, []Model{cold}, t.Context(), true, "cold-vision"},
-		{&Assistant{Fallback: "text"}, []Model{model("text", "cold", false)}, t.Context(), true, ""},
+		{&Assistant{Away: "cold-vision"}, []Model{cold}, t.Context(), true, "cold-vision"},
+		{&Assistant{Away: "text"}, []Model{model("text", "cold", false)}, t.Context(), true, ""},
 		{&Assistant{Model: "cloud/vision"}, []Model{text}, t.Context(), true, ""},
-		{&Assistant{Model: "cold-vision", Fallback: "cold-vision"}, []Model{text, cold}, t.Context(), false, ""},
+		{&Assistant{Model: "cold-vision", Away: "cold-vision"}, []Model{text, cold}, t.Context(), false, ""},
 		{&Assistant{Away: "cold-vision", Unattended: func(context.Context) bool { return true }}, []Model{text, cold}, WithBackground(t.Context()), false, "cold-vision"},
 	} {
 		if got, _ := c.assistant.LocalVision(c.ctx, c.models, c.waiting); got != c.want {

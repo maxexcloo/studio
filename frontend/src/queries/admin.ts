@@ -111,8 +111,7 @@ export const useAdminChange = () =>
         | { op: "update"; id: number; account: AccountPatch }
         | { op: "delete" | "gallery" | "taste"; id: number }
         | { op: "group"; group: StoreGroupInput; isNew: boolean }
-        | { op: "deleteGroup" | "defaultGroup"; group: string }
-        | { op: "policy"; model: string; uncensored: boolean },
+        | { op: "deleteGroup" | "defaultGroup"; group: string },
     ): Promise<unknown> => {
       switch (change.op) {
         case "create":
@@ -147,10 +146,6 @@ export const useAdminChange = () =>
           });
         case "defaultGroup":
           return api.request("PUT /api/admin/default-group", { body: { groupId: change.group } });
-        case "policy":
-          return api.request("PUT /api/admin/model-policy", {
-            body: { model: change.model, uncensored: change.uncensored },
-          });
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: keys.admin }),

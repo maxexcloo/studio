@@ -34,16 +34,16 @@ const EVENTS: {
     hint: "When a chat reply finishes while Studio is in the background.",
   },
   {
-    key: "dreamPaused",
-    plugin: "dream",
-    label: "Dream Paused",
-    hint: "When Dream waits for your review.",
-  },
-  {
     key: "dreamQuota",
     plugin: "dream",
     label: "Dream Limit Reached",
     hint: "When Dream reaches today's limit.",
+  },
+  {
+    key: "dreamPaused",
+    plugin: "dream",
+    label: "Dream Paused",
+    hint: "When Dream waits for your review.",
   },
   { key: "jobFailed", label: "Failed", hint: "When a generation fails after its retries." },
   {

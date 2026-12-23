@@ -4,7 +4,6 @@ import { Show } from "solid-js";
 import type { StoreGalleryFilterInput } from "../../api/types.gen";
 import { sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
-import { useComparisonCount } from "../../queries/compare";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import {
@@ -26,12 +25,8 @@ import { activeCount, RANGES, narrowed, openView, viewFilters } from "./filters"
 import { hasView, VIEWS } from "./link";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
-/** What the views that aren't plain lists show. */
-const ABOUT: Record<string, string> = {
-  chats: "Folds each chat into one tile.",
-  review: "Deals your unrated results one at a time.",
-  runs: "Folds each run into one tile.",
-};
+/** The views that fold the list into one tile each, under Group By. */
+const FOLDS = ["chats", "comparisons", "runs"];
 
 /**
  * The View menu: views, saved views, collections and Save View. Its button names the view and, once
@@ -47,8 +42,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     saveView = useSaveView(),
     deleteView = useDeleteView(),
     pages = usePageCounts(() => props.kind);
-  const compares = () => props.kind !== "audio" && hasPlugin(me, "compare");
-  const comparisons = useComparisonCount(() => props.kind, compares);
   const go = (view: string) => {
     setTransient(props.kind, {});
     choose(props.kind, { view });
@@ -90,23 +83,40 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ]
       .filter(Boolean)
       .join(" · ") || noun();
-  const viewItems = (): MenuItem[] => [
-    ...VIEWS.filter(
+  const viewRow = ([v, l, page]: (typeof VIEWS)[number]): MenuItem => ({
+    label: l,
+    hint: ready(pages)?.[page!]?.toString(),
+    checked: c().view === v && !c().saved,
+    onSelect: () => {
+      go(v);
+      if (v === "all") clearFilters(props.kind);
+    },
+  });
+  // What the list shows, then how it folds, then Review, which deals instead of listing.
+  const viewItems = (): MenuItem[] => {
+    const has = VIEWS.filter(
       ([v]) =>
         hasView(v, props.kind, (id) => hasPlugin(me, id)) &&
         // Archived shows once anything is archived.
         (v !== "archived" || !!ready(pages)?.archived || c().view === v),
-    ).map(([v, l, page], i) => ({
-      divider: i === 0,
-      label: l,
-      description: ABOUT[v],
-      hint: (v === "comparisons" ? ready(comparisons) : ready(pages)?.[page!])?.toString(),
-      checked: c().view === v && !c().saved,
-      onSelect: () => {
-        go(v);
-        if (v === "all") clearFilters(props.kind);
-      },
-    })),
+    );
+    const folds = has.filter(([v]) => FOLDS.includes(v));
+    return [
+      ...has
+        .filter(([v]) => v !== "review" && !FOLDS.includes(v))
+        .map((x, i) => ({ ...viewRow(x), section: i ? undefined : "Show" })),
+      ...folds.map((x, i) => ({ ...viewRow(x), section: i ? undefined : "Group By" })),
+      ...has
+        .filter(([v]) => v === "review")
+        .map((x) => ({
+          ...viewRow(x),
+          divider: true,
+          description: "Rates one at a time.",
+        })),
+      ...rest(),
+    ];
+  };
+  const rest = (): MenuItem[] => [
     ...sortedBy(ready(collections), (c) => c.name).map((x, i) => ({
       section: i ? undefined : "Collections",
       label: x.name,
@@ -126,7 +136,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           {
             divider: true,
             label: "Upscales as Items",
-            description: "Lists each upscale as a tile of its own.",
             toggle: true,
             checked: c().upscales,
             onSelect: () => choose(props.kind, { upscales: !c().upscales }),
@@ -178,9 +187,13 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     {
       divider: !collection() && !saved(),
       label: "Save View…",
-      description: "Keeps these filters, search and sort as a view.",
       icon: <Icon of={BookmarkPlus} />,
-      disabled: !activeCount(c()) && !c().q && c().sort === "newest" && c().view !== "uploads",
+      disabled:
+        !activeCount(c()) &&
+        !c().q &&
+        c().sort === "newest" &&
+        c().view !== "uploads" &&
+        c().view !== "liked",
       onSelect: () =>
         askText({
           title: "Save View",
@@ -198,7 +211,6 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ? [
           {
             label: saved() ? "Update View" : `Update ${updating()!.name}`,
-            description: "Saves the current filters, search and sort over it.",
             icon: <Icon of={Save} />,
             onSelect: () => {
               const { id, name } = updating()!;

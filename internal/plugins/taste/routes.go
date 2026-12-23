@@ -188,8 +188,12 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		}
 	}
 	liked, disliked := traits(raw, p)
+	facts, err := ReadFacts(ctx, s.Services)
+	if !respond(w, err) {
+		return
+	}
 	training := slices.Clone(raw)
-	steer(training, p)
+	steer(training, p, facts)
 	var examples []sample
 	for _, item := range training {
 		if item.weight > 0 && item.prompt != "" {

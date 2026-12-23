@@ -8,6 +8,7 @@ import { Select } from "../../ui/select";
 import { Slider } from "../../ui/slider";
 import { SwitchRow } from "../../ui/switch";
 import { TextArea, TextField } from "../../ui/text-field";
+import { LocalFallback, useCloudKind } from "./cloud-fields";
 import { ModelFields } from "./model-fields";
 import { type RecordData } from "./parts";
 
@@ -129,6 +130,7 @@ export function Fields(props: {
   set: (patch: Partial<RecordData>) => void;
 }) {
   const me = useMe();
+  const cloudKind = useCloudKind();
   const d = () => props.data;
   const kind = () => d().kind ?? "improve";
   const types = () => typesFor((id) => hasPlugin(me, id));
@@ -213,7 +215,7 @@ export function Fields(props: {
         </Labelled>
         <Show when={hasPlugin(me, "dream")}>
           <SwitchRow
-            label="Compare As On/Off"
+            label="Compare as On/Off"
             hint="Dream only compares results with and without it. On by default for enhancers."
             checked={d().compareOnOff ?? d().role === "enhancer"}
             onChange={(on) =>
@@ -292,7 +294,18 @@ export function Fields(props: {
         />
       </Match>
       <Match when={props.kind === "models"}>
-        <ModelFields id={props.id} data={d()} set={props.set} />
+        <Show
+          when={cloudKind(props.id)}
+          fallback={<ModelFields id={props.id} data={d()} set={props.set} />}
+        >
+          {(kind) => (
+            <LocalFallback
+              kind={kind()}
+              value={d().fallback}
+              onChange={(fallback) => props.set({ fallback })}
+            />
+          )}
+        </Show>
       </Match>
     </Switch>
   );

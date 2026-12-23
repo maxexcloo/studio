@@ -31,7 +31,11 @@ export default {
       invalidate(client, { queryKey: keys.models });
     },
     "library.item.deleted": refresh,
-    "library.item.saved": refresh,
+    // A model's record carries its name and its Uncensored flag, which the pickers' listing reads.
+    "library.item.saved": (payload, client) => {
+      refresh(payload, client);
+      if (payload.kind === "models") invalidate(client, { queryKey: keys.models });
+    },
     "media.deleted": used,
   },
   id: "library",

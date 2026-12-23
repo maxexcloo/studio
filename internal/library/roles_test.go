@@ -39,7 +39,7 @@ func TestOnlyANameOrRoleDecidesWhatALoRADoes(t *testing.T) {
 		t.Fatalf("a LoRA tagged realistic is no enhancer but Civitai's character tag marks a character, and one named Realism is an enhancer: %+v", k)
 	}
 	if k.Of("civitai:2").Role != RoleStyle || !k.Of("civitai:2").OnOff || k.Of("sdxl_lightning_4step").Role != RoleSpeed {
-		t.Fatalf("a record's role and Compare As On/Off should decide, and a name should say speed: %+v", k)
+		t.Fatalf("a record's role and Compare as On/Off should decide, and a name should say speed: %+v", k)
 	}
 	if k.Of("widen").Role != RoleEdit {
 		t.Fatalf("a record's edit role should decide: %+v", k)

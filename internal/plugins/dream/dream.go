@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -28,19 +30,17 @@ func (Plugin) Description() string {
 }
 
 type settings struct {
-	CloudImageModels []string `yaml:"cloud-image-models" options:"models:cloud:image" needs:"cloud" doc:"Cloud image models Dream may use." example:"[cloud-image-model]" app:"true"`
-	CloudVideoModels []string `yaml:"cloud-video-models" options:"models:cloud:video" needs:"cloud" doc:"Cloud video models Dream may use." example:"[cloud-video-model]" app:"true"`
-	ImageModels      []string `yaml:"image-models" options:"models:image" doc:"Radiance image models Dream may use. With none, Dream uses every image model with a Library record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms it for Dream." example:"[image-model]" app:"true"`
-	VideoModels      []string `yaml:"video-models" options:"models:video" doc:"Radiance video models Dream may use, best first; a liked video is remastered on the first that improves on it. With none, Dream uses every video model with a Library record once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file." example:"[video-model]" app:"true"`
-	Images           string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
-	Videos           string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
-	ImageLimit       int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
-	VideoLimit       int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
+	ImageModels []string `yaml:"image-models" options:"models:image+cloud" doc:"Image models Dream may use, Radiance's and the cloud's. With no Radiance model, Dream uses every image model with a Library record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms it for Dream." example:"[image-model]" app:"true"`
+	VideoModels []string `yaml:"video-models" options:"models:video+cloud" doc:"Video models Dream may use, Radiance's and the cloud's, best first; a liked video is remastered on the first that improves on it. With no Radiance model, Dream uses every video model with a Library record once a daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file." example:"[video-model]" app:"true"`
+	Images      string   `yaml:"images" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its images: on Radiance or in the cloud." default:"radiance" app:"true"`
+	Videos      string   `yaml:"videos" options:"values:radiance,cloud" needs:"cloud" doc:"Where Dream makes its videos: on Radiance or in the cloud." default:"radiance" app:"true"`
+	ImageLimit  int      `yaml:"image-daily-limit" min:"0" max:"10000" doc:"Dream's daily images for each account; 0 makes none." example:"12" app:"true"`
+	VideoLimit  int      `yaml:"video-daily-limit" min:"0" max:"10000" doc:"Dream's daily videos for each account; 0 makes none." example:"4" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override    string `yaml:"override" options:"values:on,off" doc:"on or off turns Dream on or off for every account; unset leaves each account's choice." example:"off" app:"true"`
 	UnseenLimit int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never pauses." default:"1000" app:"true"`
 	IdleMinutes int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Minutes the queue is idle before Dream makes anything or changes the Radiance image model loaded for other work." default:"5" app:"true"`
-	WriterModel string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" doc:"The cloud chat model that writes Dream's prompts; an uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the assistant model writes them." default:"cloud/deepseek-flash-uncensored" app:"true"`
+	WriterModel string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" doc:"The cloud chat model that writes Dream's prompts; an uncensored one only for accounts with uncensored models. Unset, unavailable or failing, the While You're Away model writes them." example:"cloud/text-model" app:"true"`
 }
 
 func (Plugin) Settings() any { return &settings{} }
@@ -76,10 +76,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if !deps.Enabled("taste") {
 		return plugin.Contribution{}, errors.New("Dream requires the Taste plugin")
 	}
-	if len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) != 0 && !deps.Enabled("cloud") {
-		return plugin.Contribution{}, errors.New("cloud Dream models require the Cloud plugin")
-	}
-	if len(cfg.ImageModels)+len(cfg.VideoModels)+len(cfg.CloudImageModels)+len(cfg.CloudVideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
+	if len(cfg.ImageModels)+len(cfg.VideoModels) == 0 && cfg.ImageLimit+cfg.VideoLimit <= 0 {
 		return plugin.Contribution{}, errors.New("image-daily-limit, video-daily-limit or a list of Dream models is required")
 	}
 	for _, where := range []string{cfg.Images, cfg.Videos} {
@@ -232,21 +229,18 @@ func (s *service) runs(kind string, provider store.Provider) bool {
 	return len(s.models(kind, provider)) > 0 || provider == store.ProviderRadiance && limit > 0
 }
 
+// models are the kind's models Dream may use on the provider: one list holds Radiance's and the
+// cloud's, told apart by the cloud's family.
 func (s *service) models(kind string, provider store.Provider) []string {
-	if provider == store.ProviderCloud {
-		switch kind {
-		case "image":
-			return s.CloudImageModels
-		case "video":
-			return s.CloudVideoModels
+	listed := s.ImageModels
+	if kind == "video" {
+		listed = s.VideoModels
+	}
+	var out []string
+	for _, id := range listed {
+		if strings.HasPrefix(id, radiance.CloudFamily+"-") == (provider == store.ProviderCloud) {
+			out = append(out, id)
 		}
-		return nil
 	}
-	switch kind {
-	case "image":
-		return s.ImageModels
-	case "video":
-		return s.VideoModels
-	}
-	return nil
+	return out
 }

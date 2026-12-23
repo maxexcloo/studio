@@ -129,7 +129,7 @@ func TestNewIdeasTakeTheResolutionTasteLeansTo(t *testing.T) {
 			steering: taste.Steering{On: true, Likes: likes, Never: never}}
 		out := map[int]int{}
 		for range 100 {
-			out[b.resolution("m")]++
+			out[b.resolution("m", float64(own.width)/float64(own.height))]++
 		}
 		return out
 	}
@@ -137,30 +137,30 @@ func TestNewIdeasTakeTheResolutionTasteLeansTo(t *testing.T) {
 	if got := steered("image", square, 0); len(got) != 1 || got[1024*1024] != 100 {
 		t.Fatalf("without a leaning an idea keeps the model's own pixels: %v", got)
 	}
-	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "2k"}); len(got) != 1 || got[4.2e6] != 100 {
-		t.Fatalf("a liked 2K should be taken where the model offers it: %v", got)
+	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "1.5k-2k"}); len(got) != 1 || got[4.2e6] != 100 {
+		t.Fatalf("a liked 1.5K–2K should be taken where the model offers it: %v", got)
 	}
-	if got := steered("image", square, 2.2e6, taste.Ref{Kind: "resolutions", ID: "2k"}); len(got) != 1 || got[1024*1024] != 100 {
-		t.Fatalf("a liked tier past the model's limit isn't offered: %v", got)
+	if got := steered("image", square, 2.2e6, taste.Ref{Kind: "resolutions", ID: "1.5k-2k"}); len(got) != 1 || got[1024*1024] != 100 {
+		t.Fatalf("a liked resolution past the model's limit isn't offered: %v", got)
 	}
-	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "0.5k"}); len(got) != 1 || got[1024*1024] != 100 {
+	if got := steered("image", shape{width: 1536, height: 1536}, 0, taste.Ref{Kind: "resolutions", ID: "up-to-1k"}); len(got) != 1 || got[1536*1536] != 100 {
 		t.Fatalf("an image model never goes below its own size: %v", got)
 	}
-	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "1k", Never: true}); got[2.1e6] == 0 || got[4.2e6] == 0 || got[1024*1024] > 0 {
-		t.Fatalf("a model's own tier never wanted should give way to the others it offers: %v", got)
+	if got := steered("image", square, 0, taste.Ref{Kind: "resolutions", ID: "up-to-1k", Never: true}); got[2.1e6] == 0 || got[4.2e6] == 0 || got[1024*1024] > 0 {
+		t.Fatalf("a model's own resolution never wanted should give way to the others it offers: %v", got)
 	}
-	if got := steered("video", shape{width: 1280, height: 720}, 0, taste.Ref{Kind: "resolutions", ID: "480p"}); len(got) != 1 || got[0.41e6] != 100 {
-		t.Fatalf("a liked 480p should be taken by a 720p video model: %v", got)
+	if got := steered("video", shape{width: 1280, height: 720}, 0, taste.Ref{Kind: "resolutions", ID: "up-to-1k"}); len(got) != 1 || got[0.41e6] != 100 {
+		t.Fatalf("a liked Up to 1K should be taken by a 720p video model: %v", got)
 	}
 
-	// The tier sets an image's size at the drawn aspect.
+	// The resolution sets an image's size at the drawn aspect.
 	b := builder{kind: "image", provider: store.ProviderRadiance, rng: seeded(), shapes: map[string]shape{"m": square},
-		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "resolutions", ID: "2k"}}},
+		steering: taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "resolutions", ID: "1.5k-2k"}}},
 			Never: taste.Side{Refs: []taste.Ref{{Kind: "shapes", ID: "landscape", Never: true}, {Kind: "shapes", ID: "portrait", Never: true}}}}}
 	params := map[string]any{}
 	b.aspect("m", params)
 	if params["size"] != "2048x2048" {
-		t.Fatalf("a liked 2K square should size the idea at 2048x2048: %v", params)
+		t.Fatalf("a liked 1.5K–2K square should size the idea at 2048x2048: %v", params)
 	}
 }
 

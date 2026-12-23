@@ -10,17 +10,18 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
-// "models" (an ID), "loras" (a name), "shapes" (an orientation: square, landscape or portrait),
-// "resolutions" (a tier's ID, such as "1k" or "720p"), "traits" (one of TraitPairs, such as
-// "loras") or "tags".
+// "models" (an ID), "families" (a model family's key), "loras" (a name), "roles" (a LoRA role of
+// the Library's), "shapes" (an orientation: square, landscape or portrait), "resolutions" (a
+// gallery Size band's ID, such as "1k-1.5k"), "traits" (one of TraitPairs, such as "loras") or "tags".
 // A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
-// and a model, LoRA, shape, resolution or trait never used.
+// and anything else never used.
 type Ref struct {
 	Kind  string `json:"kind"`
 	ID    string `json:"id"`
@@ -115,12 +116,12 @@ type preferenceEdit struct {
 	Areas    *[]string `json:"areas,omitempty"`
 }
 
-var refKinds = []string{"words", "models", "loras", "shapes", "resolutions", "traits", "tags"}
+var refKinds = []string{"words", "models", "families", "loras", "roles", "shapes", "resolutions", "traits", "tags"}
 
 // cleanSide trims the text and references, lowercases tags and drops blank and repeated
-// references, a trait giving way to its opposite after it; it fails on an unknown kind, a shape that isn't an orientation, a resolution that
-// isn't a tier, a trait not of TraitPairs,
-// a word or tag over 80 characters or past a limit.
+// references, a trait giving way to its opposite after it; it fails on an unknown kind, a shape
+// that isn't an orientation, a resolution that isn't a gallery Size band, a role the Library has
+// none of, a trait not of TraitPairs, a word or tag over 80 characters or past a limit.
 func cleanSide(s Side) (Side, bool) {
 	out := Side{Text: strings.TrimSpace(s.Text), Refs: []Ref{}}
 	for _, r := range s.Refs {
@@ -133,7 +134,11 @@ func cleanSide(s Side) (Side, bool) {
 				return out, false
 			}
 		case "resolutions":
-			if _, ok := tierNamed(r.ID); !ok {
+			if resolutionName(r.ID) == "" {
+				return out, false
+			}
+		case "roles":
+			if !slices.Contains(library.Roles, library.Role(r.ID)) {
 				return out, false
 			}
 		case "traits":
@@ -193,6 +198,13 @@ type profile struct {
 	Notes       []Note      `json:"notes"`
 	// Asks are what they keep asking for or asking to leave out.
 	Asks []Ask `json:"asks"`
+	// Resolutions are the ranges Likes and Dislikes offer: the gallery's Size bands, by its names.
+	Resolutions []resolution `json:"resolutions"`
+}
+
+type resolution struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func (s *service) profile(ctx context.Context, account int64) (profile, error) {
@@ -209,6 +221,9 @@ func (s *service) profile(ctx context.Context, account int64) (profile, error) {
 	})
 	if err != nil {
 		return profile{}, err
+	}
+	for _, band := range store.GallerySizes {
+		out.Resolutions = append(out.Resolutions, resolution{band.ID, band.Label})
 	}
 	out.Learnt, err = s.explanation(ctx, account)
 	return out, err
@@ -378,7 +393,7 @@ func (s *service) never(ctx context.Context, account int64, text string) (string
 	return "", err
 }
 
-// Lean is how much to favour a model, LoRA, shape or resolution (kind as a Ref's): none for one marked never,
+// Lean is how much to favour a model, family, LoRA, role, shape or resolution (kind as a Ref's): none for one marked never,
 // double for a liked one and lessWeight for a disliked one while the area's taste is on, else 1.
 func (s Steering) Lean(kind, id string) float64 {
 	switch {
@@ -442,21 +457,24 @@ func (s Steering) Lines() []string {
 	resolutions := func(side Side) []string {
 		var out []string
 		for _, id := range side.ids("resolutions") {
-			t, _ := tierNamed(id)
-			out = append(out, t.Name)
+			out = append(out, resolutionName(id))
 		}
 		return out
 	}
 	add("What they like: ", s.Likes.Text)
 	add("More of: ", append(s.Likes.ids("words"), s.Likes.ids("tags")...)...)
 	add("Favorite models: ", s.Likes.ids("models")...)
+	add("Favorite model families: ", s.Likes.ids("families")...)
 	add("Favorite LoRAs: ", s.Likes.ids("loras")...)
+	add("Favorite LoRA roles: ", s.Likes.ids("roles")...)
 	add("Favorite shapes: ", shapes(s.Likes)...)
 	add("Favorite resolutions: ", resolutions(s.Likes)...)
 	add("What they dislike: ", s.Dislikes.Text)
 	add("Less of: ", append(s.Dislikes.ids("words"), s.Dislikes.ids("tags")...)...)
 	add("Use these models less: ", s.Dislikes.ids("models")...)
+	add("Use these model families less: ", s.Dislikes.ids("families")...)
 	add("Use these LoRAs less: ", s.Dislikes.ids("loras")...)
+	add("Use these LoRA roles less: ", s.Dislikes.ids("roles")...)
 	add("Use these shapes less: ", shapes(s.Dislikes)...)
 	add("Use these resolutions less: ", resolutions(s.Dislikes)...)
 	add("Prefer results: ", traits(s.Likes)...)
@@ -464,7 +482,9 @@ func (s Steering) Lines() []string {
 	add("Their taste, as Studio learned it: ", s.Learnt)
 	add(prompts.NeverLead, s.Phrases()...)
 	add("Never use these models: ", s.Never.ids("models")...)
+	add("Never use these model families: ", s.Never.ids("families")...)
 	add("Never use these LoRAs: ", s.Never.ids("loras")...)
+	add("Never use these LoRA roles: ", s.Never.ids("roles")...)
 	add("Never use these shapes: ", shapes(s.Never)...)
 	add("Never use these resolutions: ", resolutions(s.Never)...)
 	add("Never make results: ", traits(s.Never)...)

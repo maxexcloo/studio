@@ -4,17 +4,23 @@ import { leave, pushEntry, skipEntry } from "../../lib/back";
 import { documentScroller, programmaticScroll } from "../../lib/document-scroll";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { desktop, ios } from "../../lib/viewport";
-import { choose, GALLERIES, setTransient, transient, type Kind } from "./state";
+import {
+  choose,
+  floors,
+  narrowedWithEntry,
+  riding,
+  setTransient,
+  transient,
+  type Kind,
+} from "./state";
 
-const narrowedWithEntry = (kind: Kind) => {
-  const t = transient(kind);
-  return !!(t.set || t.ids || t.thread || t.jump);
-};
+const depth = (): number => history.state?._depth ?? 0;
 
 /**
- * Narrowing (a run, a date jump, a thread) takes a history entry, so Back leaves it instead of the
- * page, for the view a run was opened from; removing its chip takes the entry back. iOS keeps a
- * single entry, so there it takes none.
+ * Narrowing (a run, a date jump, a thread, Similar) made on the gallery takes a history entry, so
+ * Back leaves it instead of the page, for the view a run was opened from; removing its chip takes
+ * the entry back. Narrowing that arrives with a navigation shares that entry instead. Stepping
+ * back past either drops the narrowing. iOS keeps a single entry, so there it takes none.
  * On desktop, a step forward onto the entry of a narrowing since removed steps straight back.
  */
 export function useNarrowHistory(kind: () => Kind) {
@@ -22,15 +28,20 @@ export function useNarrowHistory(kind: () => Kind) {
     () => narrowedWithEntry(kind()),
     (on, was) => {
       if (ios) return;
-      if (on && !was) pushEntry({ narrow: kind() });
-      else if (!on && was) leave(() => {}, "narrow");
+      if (on && !was) {
+        if (riding.delete(kind())) return;
+        floors[kind()] = depth() + 1;
+        pushEntry({ narrow: kind(), _depth: floors[kind()] });
+      } else if (!on && was) {
+        delete floors[kind()];
+        leave(() => {}, "narrow");
+      }
     },
   );
   onSettled(() => {
     const popped = () => {
       const narrow = history.state?.narrow;
-      // Only a pop onto the gallery itself leaves the narrowing; a viewer's entry lies above it.
-      if (!narrow && location.pathname === GALLERIES[kind()] && narrowedWithEntry(kind())) {
+      if (narrowedWithEntry(kind()) && depth() < (floors[kind()] ?? 0)) {
         const from = transient(kind()).set?.from ?? transient(kind()).thread?.from;
         setTransient(kind(), {});
         if (from) choose(kind(), { view: from });

@@ -1,7 +1,17 @@
 import type { Page } from "@playwright/test";
 
 import { chatRuns, expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
-import { closeViewer, searchFor, tab, tile, viewButton, viewerReady } from "./helpers";
+import {
+  closeViewer,
+  pick,
+  searchFor,
+  tab,
+  tile,
+  viewButton,
+  viewerAction,
+  viewerReady,
+} from "./helpers";
+import { browser, openSource } from "./helpers-browse";
 
 /** Settings' layer, named on phones by the section its title picks. */
 const settings = (page: Page) =>
@@ -116,6 +126,93 @@ test("Forward onto a narrowing since removed steps straight back", async ({ page
   await expect(page).toHaveURL(/\/videos$/);
 });
 
+test("Show Run goes back to the viewer in one step, and the gallery beneath is whole again @shared", async ({
+  page,
+  request,
+}) => {
+  const prompt = unique("A run by the weir");
+  const [id] = (await generate(request, { prompt, count: 2 })).results;
+  await open(page, "/images");
+  await tile(page, id!).click();
+  await viewerReady(page);
+  await page.getByRole("link", { name: "Show Run", exact: true }).click();
+  const chip = page.getByRole("button", { name: /^Remove Run: / });
+  await expect(chip).toBeVisible();
+  await expect(viewer(page)).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
+  await viewerReady(page);
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
+  await expect(viewer(page)).toBeHidden();
+  await expect(chip).toBeHidden();
+});
+
+test("Activity opens again when Back returns from the Settings it linked to @shared", async ({
+  page,
+}) => {
+  await open(page, "/videos");
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const activity = page.getByRole("dialog", { name: "Activity", exact: true });
+  await activity.getByRole("button", { name: "Open Workers", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/workers$/);
+  await expect(activity).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/videos$/);
+  await expect(activity).toBeVisible();
+  await activity.getByRole("button", { name: "Open Workers", exact: true }).click();
+  await settings(page).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page).toHaveURL(/\/videos$/);
+  await expect(activity).toBeVisible();
+});
+
+test("Back closes a dialog alone, and a sheet's Close takes its entry back @shared", async ({
+  page,
+}) => {
+  await open(page, "/images");
+  await open(page, "/library/projects");
+  const library = page.getByRole("dialog", { name: "Library", exact: true });
+  await library.getByRole("button", { name: "New Project", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New Project", exact: true });
+  await expect(form).toBeVisible();
+  await page.goBack();
+  await expect(form).toBeHidden();
+  await expect(library).toBeVisible();
+  await expect(page).toHaveURL(/\/library\/projects$/);
+  const length = await page.evaluate(() => history.length);
+  await library.getByRole("link", { name: "Coastal Light", exact: true }).click();
+  const project = page.getByRole("dialog", { name: "Project", exact: true });
+  await expect(project).toBeVisible();
+  await project.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(project).toBeHidden();
+  await expect(page).toHaveURL(/\/library\/projects$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/images$/);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+});
+
+test("A reload inside Civitai keeps its one entry, and Forward onto a closed dialog stays in it @shared", async ({
+  page,
+}) => {
+  await open(page, "/videos");
+  await openSource(page, "Civitai");
+  await browser(page).getByRole("link", { name: "Ink Wash", exact: true }).click();
+  // A model opens in the viewer.
+  const detail = page.getByRole("dialog", { name: "Viewer", exact: true });
+  await expect(detail).toBeVisible();
+  await page.goBack();
+  await expect(detail).toBeHidden();
+  await page.goForward();
+  await expect(browser(page)).toBeVisible();
+  await page.reload();
+  await expect(browser(page)).toBeVisible();
+  await browser(page).getByRole("button", { name: "Back to Studio", exact: true }).click();
+  await expect(browser(page)).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/videos$/);
+});
+
 test.describe("In iOS Safari", () => {
   test.use({
     userAgent:
@@ -147,6 +244,30 @@ test.describe("In iOS Safari", () => {
     await tab(page, "Images").click();
     await searchFor(page, prompt, 1);
     await tile(page, id!).click();
+    await viewerReady(page);
+    await closeViewer(page);
+    await expect(page).toHaveURL(/\/images$/);
+    expect(await page.evaluate(() => history.length)).toBe(length);
+  });
+
+  test("Closing the composer returns to the viewer it opened from, then to the gallery", async ({
+    page,
+    request,
+    browserName,
+  }) => {
+    test.skip(!isPhone(page) || browserName !== "webkit", "iOS Safari");
+    const prompt = unique("A trail by the mole");
+    const [id] = (await generate(request, { prompt })).results;
+    await open(page, "/images");
+    const length = await page.evaluate(() => history.length);
+    await searchFor(page, prompt, 1);
+    await tile(page, id!).click();
+    await viewerReady(page);
+    await viewerAction(page, "Recreate");
+    await pick(page, "Recreate in Composer");
+    await expect(page).toHaveURL(/\/create$/);
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(new RegExp(`/images/${id}$`));
     await viewerReady(page);
     await closeViewer(page);
     await expect(page).toHaveURL(/\/images$/);

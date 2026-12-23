@@ -6,7 +6,6 @@ import {
   Layers,
   Plus,
   Rss,
-  Search,
   TrendingUp,
   User,
   type IconNode,
@@ -25,12 +24,9 @@ import { feedPlace, HOME, memberLabel, memberOf, memberPath, placeLabel, SAVED }
 
 const HOMES: Record<string, IconNode> = { "": House, "/r/popular": TrendingUp, "/r/all": Globe };
 
-/** Opens Reddit's search to type a subreddit or user into. */
-const goTo = () => document.querySelector<HTMLInputElement>("[data-reddit-search] input")?.focus();
-
 /**
  * Where Reddit is, opening every place it can go in its groups: Reddit's own and the saved posts,
- * the account's feeds, subreddits and users A–Z, those opened lately, then going anywhere else.
+ * the account's feeds, subreddits and users A–Z, then those opened lately. The search goes anywhere else.
  * Each place is a link, so it opens in a new tab too.
  */
 export function PlacesMenu(props: { reddit: Reddit; title: string; about?: RedditSubredditInfo }) {
@@ -120,12 +116,6 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
       icon: <Icon of={Plus} />,
       onSelect: () => setAsking({ feed: { subreddits: [] } }),
     },
-    {
-      label: "Go to Subreddit or User…",
-      icon: <Icon of={Search} />,
-      divider: true,
-      onSelect: goTo,
-    },
   ];
   return (
     <>
@@ -142,7 +132,7 @@ export function PlacesMenu(props: { reddit: Reddit; title: string; about?: Reddi
             variant="ghost"
             menu
             aria-label={`Places: ${props.title}`}
-            class="-ml-2 h-auto min-h-9 min-w-0 shrink justify-start gap-1 px-2 py-0 text-left"
+            class="h-auto min-h-9 min-w-0 shrink justify-start gap-1 px-2 py-0 text-left"
           >
             <span class="min-w-0">
               <span class="block truncate text-base leading-5 font-semibold">{props.title}</span>

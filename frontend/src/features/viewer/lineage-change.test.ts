@@ -66,6 +66,10 @@ test("a version's note names its LoRA and reference changes after what else it c
   expect(change(item({ action: "upscale", model: "up", modelName: "Upscaler" }), parent)).toBe(
     "Upscaled on Upscaler",
   );
+  // A model nothing names any more goes unnamed, never by its ID.
+  expect(change(item({ action: "upscale", model: "up", modelName: "up" }), parent)).toBe(
+    "Upscaled",
+  );
 });
 
 test("a prompt reworded throughout is named without its scattered words", () => {

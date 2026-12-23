@@ -438,7 +438,7 @@ func writeAs[T any](ctx context.Context, s *service, a store.Account, id string,
 }
 
 // localModel is the Radiance model that writes while the cloud assistant model is out, preferring
-// the person's: a resident chat model, or assistant-fallback-model when it fits in free memory or
+// the person's: a resident chat model, or a Radiance away model when it fits in free memory or
 // no request is running that loading it could hold up.
 func (s *service) localModel(ctx context.Context, a store.Account, preferred string) (string, error) {
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)

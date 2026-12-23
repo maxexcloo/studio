@@ -1,7 +1,7 @@
 # Studio's configuration, generated from the settings it documents (internal/config and each
 # plugin's settings type; go test ./cmd/studio -run Example -update). Studio runs without a file:
 # every key is optional and shows its default or an example. Settings marked (app) can also be set
-# in Settings › Admin › Configuration, where a value here wins and shows locked; Studio keeps it, so
+# in Settings › Admin, where a value here wins and shows locked; Studio keeps it, so
 # taking it out of this file leaves it as it was. Secrets are named by environment variable, never
 # written here.
 #
@@ -57,12 +57,11 @@
 #   # used only while resident, or a cloud chat model. Unset, any resident Radiance chat model
 #   # writes them. (app)
 #   model: cloud/text-model
-#   # Writes suggestions, outlines and titles, and Dream's prompts where its writer can't, while
-#   # nothing but Dream is running or queued. Unset, the While You're Here model writes them. (app)
+#   # Writes suggestions, outlines and titles, and Dream's prompts unless Dream names a writer,
+#   # while nothing but Dream is running or queued; a Radiance one is also loaded for next steps a
+#   # person asks for while the cloud model is out. Unset, the While You're Here model writes them.
+#   # (app)
 #   away-model: text-chat
-#   # The Radiance chat model loaded for next steps a person asks for while the cloud model is out
-#   # and no chat model is resident.
-#   fallback-model: text-chat
 
 # # studio-agent, which manages Radiance's model and LoRA files and its fleet file for
 # # administrators: url and api-key-env reach one beside Radiance (Kubernetes, compose); model-dir
@@ -215,14 +214,6 @@
 #       url: https://cloud-gateway.example.org
 #       # Environment variable holding the management API key.
 #       management-key-env: STUDIO_CLOUD_MANAGEMENT_KEY
-#     # Optional local models that take cloud work past the daily limit, refused or failed.
-#     fallback:
-#       # Local image model for cloud work past the daily limit, and for refused or failed cloud
-#       # work after the account's own default. (app)
-#       image: image-model
-#       # Local video model for cloud work past the daily limit, and for refused or failed cloud
-#       # work after the account's own default. (app)
-#       video: video-model
 #     # Optional OpenAI-compatible gateway for cloud/ chat models.
 #     chat:
 #       # The gateway's address.
@@ -243,17 +234,14 @@
 #   dream:
 #     # Makes new images and videos while Radiance is idle, guided by Taste. (app)
 #     enabled: false
-#     # Cloud image models Dream may use. (app)
-#     cloud-image-models: [cloud-image-model]
-#     # Cloud video models Dream may use. (app)
-#     cloud-video-models: [cloud-video-model]
-#     # Radiance image models Dream may use. With none, Dream uses every image model with a Library
-#     # record once a daily image limit is set. MiniMax H3 Image stays out until Radiance confirms
-#     # it for Dream. (app)
+#     # Image models Dream may use, Radiance's and the cloud's. With no Radiance model, Dream uses
+#     # every image model with a Library record once a daily image limit is set. MiniMax H3 Image
+#     # stays out until Radiance confirms it for Dream. (app)
 #     image-models: [image-model]
-#     # Radiance video models Dream may use, best first; a liked video is remastered on the first
-#     # that improves on it. With none, Dream uses every video model with a Library record once a
-#     # daily video limit is set. FastH3 8-Step stays out until Radiance confirms its file. (app)
+#     # Video models Dream may use, Radiance's and the cloud's, best first; a liked video is
+#     # remastered on the first that improves on it. With no Radiance model, Dream uses every video
+#     # model with a Library record once a daily video limit is set. FastH3 8-Step stays out until
+#     # Radiance confirms its file. (app)
 #     video-models: [video-model]
 #     # Where Dream makes its images: on Radiance or in the cloud. (app)
 #     images: radiance
@@ -272,8 +260,9 @@
 #     # loaded for other work. (app)
 #     idle-minutes: 5
 #     # The cloud chat model that writes Dream's prompts; an uncensored one only for accounts with
-#     # uncensored models. Unset, unavailable or failing, the assistant model writes them. (app)
-#     writer-model: cloud/deepseek-flash-uncensored
+#     # uncensored models. Unset, unavailable or failing, the While You're Away model writes them.
+#     # (app)
+#     writer-model: cloud/text-model
 #   mcp:
 #     # Lets MCP clients make and manage media with a token from Settings. (app)
 #     enabled: false

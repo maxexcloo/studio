@@ -14,7 +14,7 @@ export const SORTS = {
 export type Kind = keyof typeof SORTS;
 type Sorting = { sort: string; period: string };
 /** Each kind's usual sort. */
-const USUAL: Record<Kind, Sorting> = {
+export const USUAL: Record<Kind, Sorting> = {
   models: { sort: "Highest Rated", period: "AllTime" },
   images: { sort: "Most Reactions", period: "Month" },
   videos: { sort: "Most Reactions", period: "Month" },

@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { redditQueries } from "../../data/plugins/reddit/queries";
 import { copy } from "../../lib/clipboard";
-import { count } from "../../lib/format";
+import { byName } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { ActionButton } from "../../ui/action-bar";
@@ -14,7 +14,6 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { SelectionBar, Tick } from "../../ui/selection-bar";
 import { SearchField, TextArea, TextField } from "../../ui/text-field";
-import { toast } from "../../ui/toast";
 import { asking, setAsking, type FeedAsked, type Reddit } from "./reddit-actions";
 import { open, spot } from "./reddit-state";
 import { exportFeeds, feedId, importFeeds, typed } from "./redlib";
@@ -124,7 +123,7 @@ function FeedDialog(props: { reddit: Reddit; open: boolean; feed: FeedAsked }) {
   const targets = (move: boolean): MenuItem[] =>
     others()
       .filter((f) => !f.user)
-      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .toSorted(byName)
       .map((f) => ({
         label: f.name,
         disabled: merged(held(f), chosen()).length > MOST,
@@ -288,9 +287,7 @@ export function ImportExport(props: { reddit: Reddit; open: boolean; onClose: ()
   );
   const read = () => importFeeds(text(), props.reddit.feeds());
   const store = () => {
-    const { feeds, read: lines } = read();
-    void props.reddit.saveFeeds(feeds);
-    toast.success(`Imported ${count(lines, "feed")}`);
+    void props.reddit.saveFeeds(read().feeds);
     props.onClose();
   };
   return (

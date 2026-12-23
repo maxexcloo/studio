@@ -506,7 +506,7 @@ func (s *service) step(ctx context.Context, id int64) error {
 	// of it is used; once it is used up, a kind Dream makes in the cloud runs on Radiance where it
 	// can, and cloud cards wait for tomorrow.
 	cloudLeft, cloudSpare := 0, false
-	if state.cloud && s.Cloud != nil && s.Cloud.Usage != nil && len(s.CloudImageModels)+len(s.CloudVideoModels) > 0 {
+	if state.cloud && s.Cloud != nil && s.Cloud.Usage != nil && len(s.models("image", store.ProviderCloud))+len(s.models("video", store.ProviderCloud)) > 0 {
 		used, limit, err := s.Cloud.Usage(ctx, id)
 		if err != nil {
 			return err

@@ -9,25 +9,25 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Fallback offers a local job for a cloud job. Past the daily limit, the provider's account or
-// billing limit or Grok's weekly credits it runs on the kind's local model, when the settings name
-// one the account may use; what a person starts keeps the cloud model they chose through the daily
-// limit and Grok's low credits. A job the cloud's moderation refused, and a failed one a person or
-// the queue (once its retries are spent) asks for again locally, runs on a model the queue picks,
-// whoever started it. The job keeps its references; the queue declines a model that can't take them.
-func (p provider) Fallback(ctx context.Context, a store.Account, j store.Job, reason string) (store.Job, bool) {
-	model := p.fallback[p.kind]
-	// The queue picks the model for a job the cloud refused or one asked for again locally.
-	picked := reason == queue.FallbackRefused || reason == queue.FallbackAsked
-	if !picked && (!limited(j) && reason != "quota" || model == "" || p.db.CheckModel(ctx, a, model) != nil) {
+// Fallback offers a local job for a cloud job: past the daily limit, the provider's account or
+// billing limit or Grok's weekly credits, refused by the cloud's moderation, or failed and asked
+// for again locally by a person or the queue (once its retries are spent). What a person starts
+// keeps the cloud model they chose through the daily limit and Grok's low credits. It names the
+// local model the cloud model's Library record gives, which the queue tries first, then picks one
+// itself. The job keeps its references; the queue declines a model that can't take them.
+func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, reason string) (store.Job, bool) {
+	asked := reason == queue.FallbackRefused || reason == queue.FallbackAsked
+	if !asked && !limited(j) && reason != "quota" {
 		return j, false
 	}
+	model := library.ModelFallback(ctx, p.db, j.Model)
 	request, err := localRequest(j)
 	if err != nil {
 		return j, false
@@ -73,8 +73,8 @@ func userError(err error) error {
 	return err
 }
 
-// rerun refunds a job the cloud refused and moves it onto the kind's local model, keeping its ID
-// and links. Without a fallback the job fails with the sanitised cloud error.
+// rerun refunds a job the cloud refused and moves it onto a local model, keeping its ID and
+// links. Where no local model takes it, the job fails with the sanitised cloud error.
 func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err error) error {
 	reason := refusal(err)
 	if reason == "" {
@@ -83,8 +83,8 @@ func (p provider) rerun(ctx context.Context, j store.Job, r *queue.Reporter, err
 	return p.rerunReason(ctx, j, r, reason, err)
 }
 
-// rerunReason refunds a failed cloud job and moves it onto the kind's local model when a fallback
-// is configured and allowed; without a fallback it fails with the sanitised error.
+// rerunReason refunds a failed cloud job and moves it onto a local model; where none takes it, the
+// job fails with the sanitised error.
 func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporter, reason string, err error) error {
 	clean := userError(err)
 	if refund := p.refund(ctx, j); refund != nil {

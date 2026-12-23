@@ -7,7 +7,7 @@ import { modelLabel } from "../composer/profile";
 
 /**
  * A model setting, picked as the composer picks its model. Unset, it shows `unset`, what the
- * setting falls back to; Use Default clears a chosen model.
+ * setting falls back to; Use Default clears a chosen model. In a row it is a select's size.
  */
 export function ModelSelect(props: {
   label: string;
@@ -19,31 +19,34 @@ export function ModelSelect(props: {
 }) {
   const current = () => props.models.find((m) => m.id === props.value);
   return (
-    <PickerChip
-      label={props.label}
-      tall
-      shrink
-      disabled={props.disabled}
-      useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
-      text={
-        <span class="flex min-w-0 items-center gap-1.5">
-          <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
-          <span class="truncate">
-            {current() ? modelLabel(current()!, props.models) : props.value || props.unset}
+    <div data-slot="select" class="flex min-w-0">
+      <PickerChip
+        label={props.label}
+        tall
+        fill
+        size="md"
+        disabled={props.disabled}
+        useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}
+        text={
+          <span class="flex min-w-0 items-center gap-1.5">
+            <Show when={current()}>{(m) => <Dot state={m().state} />}</Show>
+            <span class="truncate">
+              {current() ? modelLabel(current()!, props.models) : props.value || props.unset}
+            </span>
           </span>
-        </span>
-      }
-    >
-      {(close) => (
-        <ModelList
-          list={props.models}
-          current={props.value}
-          onPick={(m) => {
-            props.onChange(m.id);
-            close();
-          }}
-        />
-      )}
-    </PickerChip>
+        }
+      >
+        {(close) => (
+          <ModelList
+            list={props.models}
+            current={props.value}
+            onPick={(m) => {
+              props.onChange(m.id);
+              close();
+            }}
+          />
+        )}
+      </PickerChip>
+    </div>
   );
 }

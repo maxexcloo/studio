@@ -13,7 +13,7 @@ import {
 
 import type { LibraryTemplate, StoreMedia } from "../../api/types.gen";
 import { firstReady } from "../../data/models";
-import { keyHint } from "../../lib/shortcuts";
+import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
 import { useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
@@ -38,7 +38,7 @@ export function useEditSettings() {
   const choices = useItemChoices(),
     modelName = useModelName(),
     media = useMediaModels();
-  return (): MenuItem[] => {
+  return (m?: StoreMedia): MenuItem[] => {
     const editors = media.loaded("image").filter((x) => x.caps.edit);
     const rows =
       editors.length > 1
@@ -47,7 +47,7 @@ export function useEditSettings() {
               "Model",
               <Icon of={FileCog} />,
               [
-                { label: "Automatic", value: "" },
+                { label: choices.editUnset(m), value: "" },
                 ...byFamily(
                   editors.map((x) => ({ ...x, name: x.name || modelName(x.id) })),
                   (x) => ({ label: x.name, value: x.id }),
@@ -125,7 +125,7 @@ export function useEditMenu(ctx: {
         )
       : [];
     return [
-      ...settings(),
+      ...settings(m),
       ...ideaSections(groups, ideas, {
         label: "Custom…",
         description: "Makes a change you describe on the edit model.",
@@ -147,7 +147,7 @@ export function useEditMenu(ctx: {
         description: "Opens it in the composer as the picture to edit.",
         icon: icon(Pencil),
         disabled: !editors.length,
-        hint: ctx.options.keys === "viewer" ? keyHint("e") : undefined,
+        hint: ctx.options.keys === "viewer" ? keyHint(SHORTCUTS.Viewer.edit.keys) : undefined,
         onSelect: () => ctx.editInComposer(m),
       },
       ...(masker

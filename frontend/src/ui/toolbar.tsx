@@ -57,8 +57,6 @@ export const Controls = (props: ToolbarSlots) => (
 export function Toolbar(
   props: ToolbarSlots & {
     start?: JSX.Element;
-    /** A quick filter, directly after search. */
-    quick?: JSX.Element;
     /** After the views, such as active filters. */
     after?: JSX.Element;
     q?: string;
@@ -153,7 +151,6 @@ export function Toolbar(
                 </Show>
               )}
             </Show>
-            {props.quick}
             <Views {...props} />
           </div>
           {props.after}

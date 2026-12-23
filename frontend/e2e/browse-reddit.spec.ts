@@ -146,22 +146,11 @@ test("Reddit keeps its place while Studio's pages are open @shared", async ({ pa
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("Places ends with going to any subreddit or user @shared", async ({ page }) => {
-  await openSource(page, "Reddit");
-  await (
-    await places(page)
-  )
-    .getByRole("menuitem", { name: "Go to Subreddit or User…", exact: true })
-    .click();
-  await expect(search(page)).toBeFocused();
-});
-
 test("One sort menu picks a sort and its time range at once @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   const sort = browser(page).getByRole("button", { name: /^Sort/ });
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }).click();
-  if (!isPhone(page)) await expect(sort).toHaveText("Top · This Week");
   await sort.click();
   await expect(
     page.getByRole("menuitemradio", { name: "Top · This Week", exact: true }),
@@ -193,9 +182,8 @@ test("A post opens in the viewer, and its details show the comments @shared", as
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
   await expect(page.getByText("What a patient bird.")).toBeVisible();
   await expect(page.getByText(/^u\/robin · /)).toBeVisible();
-  const details = page.getByRole("complementary", { name: "Details" });
-  // Open on Reddit opens the configured Redlib.
-  await expect(details.getByRole("link", { name: "Open on Reddit" })).toHaveAttribute(
+  // A post's link opens the configured Redlib.
+  await expect(browser(page).locator("[data-post=heron1] a[data-card]")).toHaveAttribute(
     "href",
     /^http:\/\/[^/]+\/r\/birds\/comments\/heron1$/,
   );

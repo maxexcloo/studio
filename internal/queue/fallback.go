@@ -38,11 +38,10 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 		return job, false
 	}
 	local.RetryAttempts = job.RetryAttempts
-	models := []string{local.Model}
-	if reason == FallbackRefused || reason == FallbackAsked {
-		models = append(q.ownModels(ctx, a, local), local.Model)
-		models = append(models, q.Nearest(ctx, local.Kind, "")...)
-	}
+	// The model the cloud model's Library record names, then the account's and Studio's own
+	// defaults, then the closest working model.
+	models := append([]string{local.Model}, q.ownModels(ctx, a, local)...)
+	models = append(models, q.Nearest(ctx, local.Kind, "")...)
 	for _, model := range models {
 		if model == "" {
 			continue
@@ -55,26 +54,24 @@ func (q *Queue) fallback(ctx context.Context, a store.Account, job store.Job, re
 	return job, false
 }
 
-// ownModels are the account's own default models for a job, an edit's first.
+// ownModels are the default models for a job, the account's over Studio's, an edit's first.
 func (q *Queue) ownModels(ctx context.Context, a store.Account, job store.Job) []string {
 	prefs, err := q.db.Preferences(ctx, a.ID)
 	if err != nil {
 		return nil
 	}
-	own := []*string{prefs.ImageModel}
+	work, _, err := q.db.Work(ctx)
+	if err != nil {
+		return nil
+	}
+	work = work.For(prefs)
 	switch {
 	case job.Kind == "video":
-		own = []*string{prefs.VideoModel}
-	case len(job.References) > 0:
-		own = []*string{prefs.EditModel, prefs.ImageModel}
+		return []string{work.VideoModel}
+	case len(job.References) > 0 && prefs.EditModel != nil:
+		return []string{*prefs.EditModel, work.ImageModel}
 	}
-	var models []string
-	for _, model := range own {
-		if model != nil {
-			models = append(models, *model)
-		}
-	}
-	return models
+	return []string{work.ImageModel}
 }
 
 // fits prepares a job moved to another model as admission prepares any job, so the model's Library

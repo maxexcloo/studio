@@ -92,22 +92,23 @@ func TestLikesAndDislikesKeepWhatWritersReceived(t *testing.T) {
 }
 
 // Stored ratio shapes become their orientations, merged, a shape both liked and disliked staying liked.
-func TestShapesBecomeOrientations(t *testing.T) {
+// migrated is a profile stored before a migration, as every migration leaves it.
+func migrated(t *testing.T, before, profile string) Preferences {
 	ctx := t.Context()
 	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	before := fstest.MapFS{}
+	earlier := fstest.MapFS{}
 	names, _ := fs.Glob(schema, "migrations/*.sql")
 	for _, name := range names {
-		if name < "migrations/016" {
+		if name < "migrations/"+before {
 			body, _ := fs.ReadFile(schema, name)
-			before[filepath.Base(name)] = &fstest.MapFile{Data: body}
+			earlier[filepath.Base(name)] = &fstest.MapFile{Data: body}
 		}
 	}
-	if err := db.MigratePlugin(ctx, "taste", before); err != nil {
+	if err := db.MigratePlugin(ctx, "taste", earlier); err != nil {
 		t.Fatal(err)
 	}
 	a, err := db.Account(ctx, "person", "Person")
@@ -115,10 +116,7 @@ func TestShapesBecomeOrientations(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?, ?)`, a.ID, `{"likes":{"text":"Calm","refs":[
-			{"kind":"shapes","id":"0.67"},{"kind":"words","id":"lantern"},{"kind":"shapes","id":"0.8"},{"kind":"shapes","id":"1.05"}]},
-			"dislikes":{"text":"","refs":[{"kind":"shapes","id":"1.78"},{"kind":"shapes","id":"1.5","never":true},{"kind":"shapes","id":"0.56"},{"kind":"models","id":"beta"}]},
-			"areas":["dream"]}`)
+		_, err := tx.ExecContext(ctx, `INSERT INTO taste_profiles VALUES (?, ?)`, a.ID, profile)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -134,9 +132,32 @@ func TestShapesBecomeOrientations(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return p
+}
+
+func TestShapesBecomeOrientations(t *testing.T) {
+	p := migrated(t, "016", `{"likes":{"text":"Calm","refs":[
+		{"kind":"shapes","id":"0.67"},{"kind":"words","id":"lantern"},{"kind":"shapes","id":"0.8"},{"kind":"shapes","id":"1.05"}]},
+		"dislikes":{"text":"","refs":[{"kind":"shapes","id":"1.78"},{"kind":"shapes","id":"1.5","never":true},{"kind":"shapes","id":"0.56"},{"kind":"models","id":"beta"}]},
+		"areas":["dream"]}`)
 	if fmt.Sprint(p.Likes.Refs) != "[{shapes portrait false} {words lantern false} {shapes square false}]" ||
 		fmt.Sprint(p.Dislikes.Refs) != "[{shapes landscape true} {models beta false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
 		t.Fatalf("shapes not converted to orientations: %+v", p)
+	}
+}
+
+func TestResolutionTiersBecomeGalleryBands(t *testing.T) {
+	p := migrated(t, "017", `{"likes":{"text":"Calm","refs":[
+		{"kind":"resolutions","id":"0.5k"},{"kind":"words","id":"lantern"},{"kind":"resolutions","id":"1k"},{"kind":"resolutions","id":"2k"}]},
+		"dislikes":{"text":"","refs":[{"kind":"resolutions","id":"720p"},{"kind":"resolutions","id":"1.5k","never":true},{"kind":"resolutions","id":"1080p"},
+			{"kind":"resolutions","id":"480p"},{"kind":"models","id":"beta"}]},
+		"areas":["dream"]}`)
+	if fmt.Sprint(p.Likes.Refs) != "[{resolutions up-to-1k false} {words lantern false} {resolutions 1.5k-2k false}]" ||
+		fmt.Sprint(p.Dislikes.Refs) != "[{resolutions 1k-1.5k true} {models beta false}]" || p.Likes.Text != "Calm" || fmt.Sprint(p.Areas) != "[dream]" {
+		t.Fatalf("resolution tiers not converted to the gallery's bands: %+v", p)
+	}
+	if side, ok := cleanSide(p.Likes); !ok || len(side.Refs) != 3 {
+		t.Fatalf("a converted side should still save: %+v %v", side, ok)
 	}
 }
 
@@ -152,25 +173,38 @@ func TestOrientationSquaresWithinATenth(t *testing.T) {
 	}
 }
 
-func TestResolutionIsTheNearestTier(t *testing.T) {
+// A resolution holds what the gallery's Size filter lists under it: sizes by their long edge.
+func TestResolutionIsTheGalleryBandOfTheLongEdge(t *testing.T) {
 	for _, c := range []struct {
-		kind          string
 		width, height float64
 		want          string
-	}{{"image", 1024, 1024, "1k"}, {"image", 1344, 768, "1k"}, {"image", 1536, 1536, "1.5k"}, {"image", 2048, 2048, "2k"},
-		{"image", 4096, 4096, "2k"}, {"image", 640, 640, "0.5k"}, {"video", 1280, 720, "720p"}, {"video", 832, 480, "480p"},
-		{"video", 1920, 1080, "1080p"}, {"audio", 1024, 1024, ""}, {"image", 0, 1024, ""}} {
-		if got := Resolution(c.kind, c.width, c.height); got != c.want {
-			t.Errorf("Resolution(%s, %v, %v) = %q, want %q", c.kind, c.width, c.height, got, c.want)
+	}{{1024, 1024, "up-to-1k"}, {640, 640, "up-to-1k"}, {832, 480, "up-to-1k"}, {1344, 768, "1k-1.5k"}, {768, 1344, "1k-1.5k"},
+		{1280, 720, "1k-1.5k"}, {1536, 1536, "1k-1.5k"}, {1920, 1080, "1.5k-2k"}, {2048, 2048, "1.5k-2k"}, {4096, 2304, "over-2k"}, {0, 1024, ""}} {
+		if got := Resolution(c.width, c.height); got != c.want {
+			t.Errorf("Resolution(%v, %v) = %q, want %q", c.width, c.height, got, c.want)
 		}
+	}
+	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "resolutions", ID: "1k"}}}); ok {
+		t.Error("a resolution that is no band was kept")
+	}
+	// A liked range steers every sample whose long edge it holds, image or clip.
+	samples := []sample{{resolution: Resolution(1344, 768), weight: 1}, {resolution: Resolution(1280, 720), weight: 1}, {resolution: Resolution(1024, 1024), weight: 1}}
+	p := defaultPreferences()
+	p.Likes.Refs = []Ref{{Kind: "resolutions", ID: "1k-1.5k"}}
+	steer(samples, p, Facts{})
+	if samples[0].weight != 2 || samples[1].weight != 2 || samples[2].weight != 1 {
+		t.Errorf("a liked range didn't steer the samples within it: %+v", samples)
+	}
+	if lines := strings.Join((Steering{Likes: p.Likes}).Lines(), "\n"); !strings.Contains(lines, "Favorite resolutions: 1K–1.5K") {
+		t.Errorf("writers should read a range by the gallery's name: %s", lines)
 	}
 }
 
 func TestTraitsAreDetectedAndExclusive(t *testing.T) {
-	if got := Traits("cloud/grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud"}) {
+	if got := (Facts{}).resultTraits("grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud", "censored"}) {
 		t.Errorf("a cloud result without LoRAs read as %v", got)
 	}
-	if got := Traits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
+	if got := (Facts{}).resultTraits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
 		t.Errorf("a local result with LoRAs read as %v", got)
 	}
 	side, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "no-loras"}, {Kind: "traits", ID: "cloud"}, {Kind: "traits", ID: "loras"}}})
@@ -188,8 +222,65 @@ func TestTraitsAreDetectedAndExclusive(t *testing.T) {
 	samples := []sample{{model: "flux", loras: []string{"ink"}, weight: 1}, {model: "flux", weight: 1}}
 	p := defaultPreferences()
 	p.Likes.Refs = []Ref{{Kind: "traits", ID: "loras"}}
-	steer(samples, p)
+	steer(samples, p, Facts{})
 	if samples[0].weight != 2 || samples[1].weight != 1 {
 		t.Errorf("a liked trait didn't steer its samples: %+v", samples)
+	}
+}
+
+// Families, roles and a model's own traits match through what Radiance's cards and the Library say.
+func TestFamiliesRolesAndModelTraitsMatch(t *testing.T) {
+	facts := Facts{Families: map[string]string{"flux-dev": "flux", "qwen-image": "qwen"},
+		ModelTraits: map[string][]string{"flux-dev": {"uncensored", "slow"}, "qwen-image": {"censored", "fast"}}}
+	steered := func(likes []Ref, dislikes ...Ref) []float64 {
+		samples := []sample{{model: "flux-dev", loras: []string{"anime style"}, weight: 1}, {model: "qwen-image", loras: []string{"heron"}, weight: 1},
+			{model: "grok-imagine-image", weight: 1}}
+		p := defaultPreferences()
+		p.Likes.Refs, p.Dislikes.Refs = likes, dislikes
+		steer(samples, p, facts)
+		return []float64{samples[0].weight, samples[1].weight, samples[2].weight}
+	}
+	for _, c := range []struct {
+		name     string
+		likes    []Ref
+		dislikes []Ref
+		want     []float64
+	}{
+		{"a liked family", []Ref{{Kind: "families", ID: "flux"}}, nil, []float64{2, 1, 1}},
+		{"the cloud models' family", []Ref{{Kind: "families", ID: "grok-imagine"}}, nil, []float64{1, 1, 2}},
+		{"a family never wanted", nil, []Ref{{Kind: "families", ID: "qwen", Never: true}}, []float64{1, 0, 1}},
+		{"a liked role", []Ref{{Kind: "roles", ID: "style"}}, nil, []float64{2, 1, 1}},
+		{"a disliked role", nil, []Ref{{Kind: "roles", ID: "concept"}}, []float64{1, .25, 1}},
+		{"liked uncensored models", []Ref{{Kind: "traits", ID: "uncensored"}}, nil, []float64{2, 1, 1}},
+		{"censored models never wanted", nil, []Ref{{Kind: "traits", ID: "censored", Never: true}}, []float64{1, 0, 0}},
+		{"liked fast models", []Ref{{Kind: "traits", ID: "fast"}}, nil, []float64{1, 2, 1}},
+		{"disliked slow models", nil, []Ref{{Kind: "traits", ID: "slow"}}, []float64{.25, 1, 1}},
+	} {
+		if got := steered(c.likes, c.dislikes...); !slices.Equal(got, c.want) {
+			t.Errorf("%s weighed the samples %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	// Dream leans to a model or LoRA by the same references.
+	s := Steering{On: true, Likes: Side{Refs: []Ref{{Kind: "families", ID: "flux"}, {Kind: "traits", ID: "fast"}, {Kind: "roles", ID: "style"}}},
+		Never: Side{Refs: []Ref{{Kind: "roles", ID: "pose", Never: true}}}}
+	if flux, qwen := s.ModelLean(facts, "flux-dev"), s.ModelLean(facts, "qwen-image"); flux != 1 || qwen != 2 {
+		t.Errorf("a liked family on a slow model should lean 2 × ½ and a fast model 2: flux %v qwen %v", flux, qwen)
+	}
+	if style, pose, plain := s.LoRALean(facts, "anime style"), s.LoRALean(facts, "kneeling pose"), s.LoRALean(facts, "heron"); style != 2 || pose != 0 || plain != 1 {
+		t.Errorf("LoRAs should lean by their roles: style %v pose %v concept %v", style, pose, plain)
+	}
+	never := Steering{Never: Side{Refs: []Ref{{Kind: "traits", ID: "uncensored", Never: true}}}}
+	if never.ModelLean(facts, "flux-dev") != 0 || never.ModelLean(facts, "qwen-image") == 0 {
+		t.Error("uncensored models never wanted should rule out only them")
+	}
+	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "roles", ID: "painter"}}}); ok {
+		t.Error("a role the Library has none of was kept")
+	}
+	lines := strings.Join(s.Lines(), "\n")
+	for _, want := range []string{"Favorite model families: flux", "Favorite LoRA roles: style", "Prefer results: From fast models", "Never use these LoRA roles: pose"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("writers lost %q:\n%s", want, lines)
+		}
 	}
 }

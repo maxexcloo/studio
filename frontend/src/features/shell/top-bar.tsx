@@ -24,7 +24,7 @@ import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
 import { setHandover } from "../chat/links";
 import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
-import { listing as listingTrail, setBrowsing as setBrowsingTrails } from "../iterate/trail";
+import { listing as listingTrail, showList as showTrails } from "../iterate/trail";
 import { AccountMenu } from "./account-menu";
 import {
   indicator,
@@ -81,7 +81,7 @@ export function TopBar() {
     }
     if (p === "iterate") {
       if (!wide() && !listingTrail()) {
-        setBrowsingTrails(true);
+        showTrails();
         return;
       }
       scrollToTop(p);

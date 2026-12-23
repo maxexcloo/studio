@@ -10,6 +10,7 @@ export type RecordData = {
   cover?: number;
   defaults?: Record<string, string | number | boolean>;
   enabled?: boolean;
+  fallback?: string;
   family?: string;
   guidance?: string;
   instruction?: string;

@@ -223,11 +223,10 @@ func TestOIDCCookieSession(t *testing.T) {
 	if member.ID == 0 || member.Name != "Studio Member" || member.GroupName == nil || *member.GroupName != "User" {
 		t.Fatalf("unexpected signed-in user: %+v", member)
 	}
-	local, err := db.Account(t.Context(), "local", "Studio")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.SetRestrictedModel(t.Context(), local.ID, "blocked", true); err != nil {
+	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO restricted_models VALUES ('blocked')")
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()

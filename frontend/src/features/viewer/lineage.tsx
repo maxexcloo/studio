@@ -2,6 +2,7 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
+import { named } from "../../data/core";
 import { follow } from "../../lib/link";
 import { useDerived, useVersions } from "../../queries/media";
 import { reducedMotion } from "../../theme/motion";
@@ -12,9 +13,11 @@ import { change } from "./lineage-change";
 import { useOpenViewer } from "./link";
 import { OriginRows } from "./origin-rows";
 
-/** How an original came about: "Composer · Krea 2". */
+/** How an original came about: "Composer · Krea 2", without a model nothing names any more. */
 const made = (m: StoreMedia) =>
-  [originName(m.origin), plainModelName(m.modelName)].filter(Boolean).join(" · ");
+  [originName(m.origin), plainModelName(named(m.model, m.modelName) ?? "")]
+    .filter(Boolean)
+    .join(" · ");
 
 type Node = { m: StoreMedia; depth: number; note: string };
 

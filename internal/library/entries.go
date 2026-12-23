@@ -142,12 +142,16 @@ func save(ctx context.Context, tx *sql.Tx, e Entry, by int64) (Entry, error) {
 	return result, describeModel(ctx, tx, result)
 }
 
-// describeModel tells Studio's core that a model entry's model is restricted.
+// describeModel tells Studio's core whether a model entry's model is restricted.
 func describeModel(ctx context.Context, tx *sql.Tx, e Entry) error {
-	if e.Kind != modelKind || !e.Uncensored {
+	if e.Kind != modelKind {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO restricted_models VALUES (?)", e.ID)
+	query := "DELETE FROM restricted_models WHERE model=?"
+	if e.Uncensored {
+		query = "INSERT OR IGNORE INTO restricted_models VALUES (?)"
+	}
+	_, err := tx.ExecContext(ctx, query, e.ID)
 	return err
 }
 

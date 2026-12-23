@@ -660,14 +660,21 @@ func TestGalleryFiltersComparedItems(t *testing.T) {
 	counts := readJSON[store.GalleryCounts](t, request(t, f, "GET", "/api/gallery/counts?kind=image", "", nil, 200))
 	runs := ids(t, f, "/api/media?kind=image&folded=1")
 	chats := ids(t, f, "/api/media?kind=image&chats=1")
-	compared := readJSON[struct{ Count int }](t, request(t, f, "GET", url+"/count?kind=image", "", nil, 200))
+	// Comparisons lists each comparison by its newest item, which carries the comparison and its count.
+	tiles := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?kind=image&comparisons=1", "", nil, 200)).Items
 	if counts.Compared != len(ids(t, f, "/api/media?kind=image&comparison=compared")) || counts.Compared != 3 ||
-		counts.Runs != len(runs) || counts.Chats != len(chats) || compared.Count != 2 {
-		t.Fatalf("counts: %+v, %d run tiles, %d chat tiles, %d comparisons", counts, len(runs), len(chats), compared.Count)
+		counts.Runs != len(runs) || counts.Chats != len(chats) || counts.Comparisons != 2 || len(tiles) != 2 ||
+		tiles[0].ID != more[0] || tiles[0].Stack != 2 || *tiles[0].ComparisonID != created.ID || tiles[1].ID != items[0] || tiles[1].Stack != 1 {
+		t.Fatalf("counts: %+v, %d run tiles, %d chat tiles, comparison tiles %+v", counts, len(runs), len(chats), tiles)
+	}
+	// A compared upload stands for its comparison, though the gallery lists uploads apart.
+	exec(t, f, "UPDATE media SET origin = 'upload' WHERE id = ?", more[0])
+	if got := ids(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(got, []int64{more[0], items[0]}) {
+		t.Fatalf("comparisons of uploads: %v", got)
 	}
 	request(t, f, "DELETE", path, "", nil, 204).Body.Close()
-	if left := readJSON[struct{ Count int }](t, request(t, f, "GET", url+"/count?kind=image", "", nil, 200)); left.Count != 1 {
-		t.Fatalf("an archived comparison still counts: %d", left.Count)
+	if left := ids(t, f, "/api/media?kind=image&comparisons=1"); !slices.Equal(left, items[:1]) {
+		t.Fatalf("an archived comparison still lists: %v", left)
 	}
 }
 
@@ -769,7 +776,7 @@ func TestOutlinesWaitForAResidentModelWhileTheCloudModelIsOut(t *testing.T) {
 	}
 	hour := time.Duration(time.Now().UTC().Hour()) * time.Hour
 	d := describedStudio(t, radiance.Window{From: hour + 2*time.Hour, To: hour + 3*time.Hour, Location: time.UTC}, upstream, "vision-chat",
-		&radiance.Assistant{Model: "cloud/fixture-text", Fallback: "fixture-large", CloudChat: cloud})
+		&radiance.Assistant{Model: "cloud/fixture-text", Away: "fixture-large", CloudChat: cloud})
 	events := stream(t, d.fixture, "")
 	submit := func(prompt string) {
 		body, _ := json.Marshal(map[string]any{"kind": "image", "model": radiancefake.ImageModel, "request": map[string]any{"prompt": prompt}})

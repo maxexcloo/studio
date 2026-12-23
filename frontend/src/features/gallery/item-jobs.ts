@@ -87,11 +87,12 @@ export function useItemChoices() {
   const editors = () => models.loaded("image").filter((m) => !!m.caps.edit);
   const family = (m: StoreMedia) => local.data?.find((x) => x.id === m.model)?.familyName;
   const saved = (id: string | undefined, list: MediaModel[]) => list.find((m) => m.id === id);
-  // An unset model names Studio's default where it has one, as Settings does; without one Studio
-  // picks a model for each item.
-  const unset = (id: string | undefined, list: MediaModel[]) => {
+  // An unset model names Studio's default where it has one, as Settings does; without one it
+  // names the model Studio picks for the item.
+  const unset = (id: string | undefined, list: MediaModel[], automatic?: MediaModel) => {
     const m = saved(id, list);
-    return m ? `Default · ${m.name}` : "Automatic";
+    if (m) return `Default · ${m.name}`;
+    return automatic ? `Automatic · ${automatic.name}` : "Automatic";
   };
   const editModel = (m: StoreMedia) =>
     (saved(preferences.data?.editModel, editors()) ?? automaticEditor(editors(), family(m)))?.id;
@@ -127,7 +128,15 @@ export function useItemChoices() {
       )?.id,
     /** The account's own video model, empty on Automatic. */
     videoChoice: () => saved(preferences.data?.videoModel, models.loaded("video"))?.id ?? "",
-    videoUnset: () => unset(studio.data?.videoModel, models.loaded("video")),
+    /** What the Edit menu's unset Model comes to for an item; several items each get their own. */
+    editUnset: (m?: StoreMedia) =>
+      unset(undefined, editors(), m && automaticEditor(editors(), family(m))),
+    videoUnset: (m: StoreMedia) =>
+      unset(
+        studio.data?.videoModel,
+        models.loaded("video"),
+        automaticVideo(models.loaded("video"), m.model),
+      ),
     setEditModel: (editModel: string) => save.mutate({ editModel }),
     setEngine: (upscaleEngine: string) => save.mutate({ upscaleEngine }),
     setLength: (videoSeconds: number) => save.mutate({ videoSeconds }),

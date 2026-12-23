@@ -122,6 +122,19 @@ func (l library) seed(ctx context.Context) error {
 type modelData struct {
 	Kind     string                     `json:"kind"`
 	Defaults map[string]json.RawMessage `json:"defaults"`
+	// Fallback is the local model a cloud model's work moves to; empty leaves the choice to Studio.
+	Fallback string `json:"fallback"`
+}
+
+// ModelFallback is the local model a cloud model's Library record names for its work that can't
+// run in the cloud, or "" where it names none.
+func ModelFallback(ctx context.Context, db *store.Store, model string) string {
+	e, err := get(ctx, db, 0, modelKind, model)
+	var settings modelData
+	if err != nil || json.Unmarshal(e.Data, &settings) != nil {
+		return ""
+	}
+	return settings.Fallback
 }
 
 // prepare fills in the model's defaults beneath the supplied settings.

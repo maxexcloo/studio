@@ -7,43 +7,49 @@ import type {
 import { bytes, dateTime, elapsed } from "../../../lib/format.ts";
 import type { Stat } from "../../../ui/stat-table.tsx";
 
-const rate = (tps: number) => `${tps < 100 ? tps.toFixed(1) : Math.round(tps)} tok/s`;
-const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
+const number = (n: number) => n.toLocaleString("en-AU");
 const compact = new Intl.NumberFormat("en-AU", {
   maximumFractionDigits: 1,
   notation: "compact",
 });
+/** A figure to the digits its size needs: "0.08", "12.4", "1,240". */
+const figure = (n: number) =>
+  n < 1 ? n.toFixed(2) : n < 100 ? n.toFixed(1) : number(Math.round(n));
 
-/** A label and its value, or no value where it wasn't measured. */
+/** A column's figure, the number it sorts by and its unit, or no value where it wasn't measured. */
 const shown = (
   label: string,
   value: number | undefined,
-  format: (value: number) => string,
-): Stat => [label, value ? format(value) : undefined];
+  unit?: string,
+  format: (value: number) => string = figure,
+): Stat => [label, value ? format(value) : undefined, value || undefined, unit];
+const seconds = (label: string, ms: number | undefined) =>
+  shown(label, ms === undefined ? undefined : ms / 1000, "s");
+const failed = (share: number) => shown("Failed", share * 100, "%", tenth);
+const tenth = (n: number) => n.toFixed(1);
 
-/** What Studio measured of one model's requests, unmeasured values left out. */
+/** What Studio measured of one model's requests; Slow is the time 95% of them finished within. */
 export const averages = (m: StoreModelPerformance): Stat[] => [
-  ["Runs", m.samples.toLocaleString("en-AU")],
-  shown("Average", m.averageMs, elapsed),
-  shown("p50", m.medianMs, elapsed),
-  shown("p95", m.p95Ms, elapsed),
-  shown("First Token", m.ttftMs, elapsed),
-  shown("Decode", m.decodeTps, rate),
-  shown("Prefill", m.prefillTps, rate),
-  shown("Load", m.loadMs, elapsed),
-  shown("Errors", m.errorRate, percent),
+  shown("Runs", m.samples, undefined, number),
+  seconds("Median", m.medianMs),
+  seconds("Slow", m.p95Ms),
+  seconds("First Token", m.ttftMs),
+  shown("Decode", m.decodeTps, "tok/s"),
+  shown("Prefill", m.prefillTps, "tok/s"),
+  seconds("Load", m.loadMs),
+  failed(m.errorRate),
 ];
 
 export const traffic = (t: PluginTraffic): Stat[] => [
-  ["Requests", t.requests.toLocaleString("en-AU")],
-  shown("Average", t.latencyMs, elapsed),
-  shown("First Token", t.ttftMs, elapsed),
-  shown("Decode", t.decodeTps, rate),
-  shown("Errors", t.errorRate, percent),
-  shown("Input", t.inputTokens, (n) => compact.format(n)),
-  shown("Cached", t.cachedTokens, (n) => compact.format(n)),
-  shown("Output", t.outputTokens, (n) => compact.format(n)),
-  shown("Cost", t.costUsd, (n) => `US$${n.toFixed(2)}`),
+  shown("Requests", t.requests, undefined, number),
+  seconds("Average", t.latencyMs),
+  seconds("First Token", t.ttftMs),
+  shown("Decode", t.decodeTps, "tok/s"),
+  failed(t.errorRate),
+  shown("Input", t.inputTokens, "tokens", compact.format),
+  shown("Cached", t.cachedTokens, "tokens", compact.format),
+  shown("Output", t.outputTokens, "tokens", compact.format),
+  shown("Cost", t.costUsd, "US$", (n) => n.toFixed(2)),
 ];
 
 export const fleetTimes = (f: {
@@ -53,50 +59,45 @@ export const fleetTimes = (f: {
   decodeTps?: number;
   prefillTps?: number;
 }): Stat[] => [
-  shown("Load", f.loadSeconds, (s) => elapsed(s * 1000)),
-  shown("Park", f.parkSeconds, (s) => elapsed(s * 1000)),
-  shown("Restore", f.restoreSeconds, (s) => elapsed(s * 1000)),
-  shown("Decode", f.decodeTps, rate),
-  shown("Prefill", f.prefillTps, rate),
+  shown("Load", f.loadSeconds, "s"),
+  shown("Park", f.parkSeconds, "s"),
+  shown("Restore", f.restoreSeconds, "s"),
+  shown("Decode", f.decodeTps, "tok/s"),
+  shown("Prefill", f.prefillTps, "tok/s"),
 ];
 
-/** MediaBench scores out of 10, the rest in percent. */
-const scored = (b: StoreBenchmark, score: number) =>
-  `${score.toFixed(1)}${b.suite === "mediabench" ? "" : "%"}`;
-
-const benchmarkScore = (b: StoreBenchmark) =>
-  b.score === undefined ? "" : `${scored(b, b.score)}${b.suite === "mediabench" ? "/10" : ""}`;
-
-const seconds = (s: number) => elapsed(s * 1000);
 export const gib = (n: number) => `${n.toFixed(1)} GiB`;
 
-/** A benchmark's own figures: its score, speeds, memory, then tasks or criteria, best first, and the run. */
+/**
+ * A benchmark's own figures: its score, speeds, memory, then tasks or criteria, best first, and the
+ * run. MediaBench scores out of 10, the rest in percent.
+ */
 export const benchmarkResult = (b: StoreBenchmark): Stat[] => [
-  ["Score", benchmarkScore(b) || undefined],
-  shown("Warm", b.metrics.seconds, seconds),
-  shown("Per Second", b.metrics.perSecond, seconds),
-  shown("Load", b.metrics.loadSeconds, seconds),
-  shown("VRAM", b.metrics.vramGib, gib),
-  shown("Host", b.metrics.hostGib, gib),
-  shown("Median", b.metrics.decodeMedian, rate),
-  shown("Average", b.metrics.decodeAverage, rate),
-  shown("p01", b.metrics.decodeP01, rate),
-  shown("p99", b.metrics.decodeP99, rate),
-  shown("Prefill", b.metrics.prefill, rate),
-  shown("First Token", b.metrics.ttftMs, elapsed),
+  shown("Score", b.score, b.suite === "mediabench" ? "of 10" : "%", tenth),
+  shown("Warm", b.metrics.seconds, "s"),
+  shown("Per Second", b.metrics.perSecond, "s"),
+  shown("Load", b.metrics.loadSeconds, "s"),
+  shown("VRAM", b.metrics.vramGib, "GiB", tenth),
+  shown("Host", b.metrics.hostGib, "GiB", tenth),
+  shown("Median", b.metrics.decodeMedian, "tok/s"),
+  shown("Average", b.metrics.decodeAverage, "tok/s"),
+  shown("p01", b.metrics.decodeP01, "tok/s"),
+  shown("p99", b.metrics.decodeP99, "tok/s"),
+  shown("Prefill", b.metrics.prefill, "tok/s"),
+  seconds("First Token", b.metrics.ttftMs),
   ...Object.entries(b.tasks ?? {})
     .sort(([, a], [, z]) => z - a)
-    .map(([task, score]): Stat => [task, scored(b, score)]),
+    .map(([task, score]) => shown(task, score, undefined, tenth)),
   ["Version", b.version],
-  ["Ran", dateTime(b.ranAt)],
+  ["Ran", dateTime(b.ranAt), b.ranAt],
 ];
 
 /** What a media test measured: the load it caused, its run and the size of what it made. */
 export const benchmarkRun = (r: BenchmarkEntry) =>
   [
-    shown("Load", r.loadSeconds, seconds),
-    shown("Run", r.seconds, seconds),
-    shown("Size", r.bytes, bytes),
+    ["Load", r.loadSeconds && elapsed(r.loadSeconds * 1000)],
+    ["Run", r.seconds && elapsed(r.seconds * 1000)],
+    ["Size", r.bytes && bytes(r.bytes)],
   ]
     .filter(([, value]) => value)
     .map(([label, value]) => `${label} ${value}`)

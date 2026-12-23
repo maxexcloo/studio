@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import type { StoreMedia } from "../../api/types.gen";
 import { columnsOn, withColumns, type Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
+import { ios } from "../../lib/viewport";
 import type { SortChoice } from "../../ui/sort-menu";
 import type { Page } from "../shell/pages";
 import { hasView, linkTarget } from "./link";
@@ -40,8 +41,6 @@ export type Choices = Record<Facet, string[]> & {
   length: Length;
   /** Columns across the grid, each device's own. */
   columns: Columns;
-  /** How the Comparisons view orders its rows. */
-  runSort: keyof typeof RUN_SORTS;
   /** How alike Similar's items are. */
   similar: keyof typeof SIMILAR;
   /** The saved view these filters came from, until they change. */
@@ -63,7 +62,6 @@ const fresh = (): Choices => ({
   upscales: false,
   length: "any",
   columns: [2],
-  runSort: "newest",
   similar: "similar",
   model: [],
   lora: [],
@@ -95,7 +93,6 @@ export const choose = (kind: Kind, patch: Partial<Choices>) =>
     "sort" in patch ||
     "columns" in patch ||
     "upscales" in patch ||
-    "runSort" in patch ||
     "similar" in patch
       ? {}
       : { saved: undefined, edited: choices(kind).saved ?? choices(kind).edited }),
@@ -144,6 +141,30 @@ export const transient = (kind: Kind) => transients[kind][0]();
 /** Sets the narrowing; a key set to undefined, as a removed chip leaves, drops out so none counts as narrowing. */
 export const setTransient = (kind: Kind, t: Transient) =>
   transients[kind][1](Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Transient);
+/** Whether a narrowing holds a place in history (`memory.ts`). */
+export const narrowedWithEntry = (kind: Kind) => {
+  const t = transient(kind);
+  return !!(t.set || t.ids || t.thread || t.jump || t.similar);
+};
+/** The depth in history of the entry each gallery's narrowing lives on. */
+export const floors: Partial<Record<Kind, number>> = {};
+/** The galleries whose narrowing comes with a navigation, and so shares its entry. */
+export const riding = new Set<Kind>();
+/** The narrowing about to be set shares the entry of a navigation `steps` entries on. */
+const ride = (kind: Kind, steps: 0 | 1) => {
+  if (ios || narrowedWithEntry(kind)) return;
+  riding.add(kind);
+  floors[kind] = (history.state?._depth ?? 0) + steps;
+};
+/**
+ * Narrows `kind`'s gallery with `narrowing` and opens it from another place: the narrowing shares
+ * the navigation's entry, so Back returns straight to that place.
+ */
+export function openNarrowed(navigate: (to: string) => void, kind: Kind, narrowing: () => void) {
+  if (location.pathname !== GALLERIES[kind]) ride(kind, 1);
+  narrowing();
+  navigate(GALLERIES[kind]);
+}
 /** Shows the items that look most like `m`, closest first, until the chip is removed. */
 export function showSimilar(m: StoreMedia) {
   const kind = m.kind as Kind;
@@ -161,6 +182,8 @@ export function narrow(kind: Kind, t: Transient) {
 export function narrowFromLink(kind: Kind, search: string, plugin: (id: string) => boolean) {
   const to = linkTarget(search, (view) => hasView(view, kind, plugin));
   if (!to) return false;
+  // The link's navigation has landed, and its entry is the narrowing's.
+  if (Object.keys(to.narrowing).length) ride(kind, 0);
   setTransient(kind, to.narrowing);
   choose(kind, { view: to.view });
   if (to.view === "all") clearFilters(kind);
@@ -181,15 +204,6 @@ export const SORTS: SortChoice<Sort>[][] = [
 
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
-/** How the Comparisons view sorts, by label. */
-export const RUN_SORTS = {
-  newest: "Newest First",
-  oldest: "Oldest First",
-  most: "Most Variants",
-  fewest: "Fewest Variants",
-  name: "Name A–Z",
-  nameReverse: "Name Z–A",
-} as const;
 /** The grid's columns on this device. */
 export const columnsOf = (c: Choices) => columnsOn(c.columns);
 /** Whether the grid heads each day, as it does sorted by date. */

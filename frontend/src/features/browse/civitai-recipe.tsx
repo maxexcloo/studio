@@ -170,7 +170,10 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       <Show when={props.item.tags?.length}>
         <DetailSection title="Tags">
           <div class="flex flex-wrap gap-2">
-            <For each={props.item.tags} keyed={(t) => t.id}>
+            <For
+              each={props.item.tags?.toSorted((a, b) => a.name.localeCompare(b.name))}
+              keyed={(t) => t.id}
+            >
               {(t) => (
                 <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t() } })}>{t().name}</Chip>
               )}

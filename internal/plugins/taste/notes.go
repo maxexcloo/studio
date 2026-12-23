@@ -151,5 +151,5 @@ func (s *service) noteTool(ctx context.Context, a store.Account, n noteAction) (
 		})
 		return notes, err
 	}
-	return nil, plugin.ToolError{Message: "Choose add, list or delete"}
+	return nil, plugin.Choose([]string{"add", "list", "delete"})
 }
