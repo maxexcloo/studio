@@ -378,7 +378,7 @@ func (s *service) markImported(ctx context.Context, a store.Account, posts []pos
 // fetchMedia reads one of Redlib's media paths.
 func (s *service) fetchMedia(path string) func(context.Context) (io.ReadCloser, error) {
 	return func(ctx context.Context) (io.ReadCloser, error) {
-		return s.client.Download(ctx, s.client.Base.String()+path, nil)
+		return s.client.Download(ctx, s.client.Base.String()+s.redgifs.path(ctx, path), nil)
 	}
 }
 
@@ -409,7 +409,7 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 		plugin.Problem(w, 400, "Choose a Reddit image or video")
 		return
 	}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.client.Base.String()+path, nil)
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.client.Base.String()+s.redgifs.path(r.Context(), path), nil)
 	if err != nil {
 		plugin.Problem(w, 400, "Choose a Reddit image or video")
 		return
