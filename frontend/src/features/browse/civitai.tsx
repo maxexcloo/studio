@@ -23,6 +23,7 @@ import {
 } from "../../queries/browse";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { More } from "../../ui/load-more";
