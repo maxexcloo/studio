@@ -35,8 +35,9 @@ export function useMine() {
         ].filter(Boolean),
       ),
   );
-  const served = (model: number) =>
-    ready(models)?.find((m) => new RegExp(`/models/${model}(\\D|$)`).test(m.civitai ?? ""))?.name;
+  const serving = (model: number) =>
+    ready(models)?.find((m) => new RegExp(`/models/${model}(\\D|$)`).test(m.civitai ?? ""));
+  const served = (model: number) => serving(model)?.name;
   const settled = () => !enums.isPending && !models.isPending && !loras.isPending;
   return {
     all,
@@ -49,6 +50,8 @@ export function useMine() {
     lora: (id: string | undefined) => (id ? ready(loras)?.find((l) => l.id === id) : undefined),
     /** The name of the model Radiance serves from a Civitai model's page. */
     served,
+    /** That model's ID here. */
+    serving: (model: number) => serving(model)?.id,
     /** The installed LoRA that came from a Civitai model's page, whichever version it is. */
     installed: (model: number) =>
       ready(loras)?.find((l) => l.installed && page(l.source?.url) === model),

@@ -63,6 +63,7 @@ const image = (id: number, type: "image" | "video", prompt?: string) => ({
         prompt,
         negativePrompt: "blurry",
         steps: 20,
+        Model: "inkpunk_v3",
         civitaiResources: [{ type: "lora", modelVersionId: 70, weight: 0.8 }],
       }
     : null,
