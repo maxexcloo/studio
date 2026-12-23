@@ -1,18 +1,18 @@
 import type { JSX } from "@solidjs/web";
-import { useQuery } from "@tanstack/solid-query";
 import { Film, ListOrdered, Square } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { api } from "../../api/client";
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
-import { cachedJob, keys, upsertJob } from "../../data/core";
+import { cachedJob, keys, queries, upsertJob } from "../../data/core";
 import { duration } from "../../lib/format";
 import { follow, ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
-import { useCancel, usePreviews, useQueueJobs } from "../../queries/jobs";
-import { cachedMedia, useItem } from "../../queries/media";
+import { useCancel, usePreviews } from "../../queries/jobs";
+import { cachedMedia, useShownItem } from "../../queries/media";
+import { useObserved } from "../../queries/observed";
 import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
@@ -80,7 +80,7 @@ async function fetchMediaBatch(ids: number[]) {
  */
 export function useJobs(ids: () => number[]) {
   const unique = createMemo(() => [...new Set(ids())]);
-  const batch = useQuery(() => {
+  const batch = useObserved(() => {
     const initial = unique();
     return {
       queryKey: ["jobs-batch", ...initial] as const,
@@ -102,10 +102,14 @@ export function useJobs(ids: () => number[]) {
       return !!job && !settled(job);
     });
   });
-  const queue = useQueueJobs((list) => {
-    const wanted = new Set(unique());
-    return list.filter((x) => wanted.has(x.retryOf ?? x.id));
-  }, needsLive);
+  const queue = useObserved(() => {
+    const initial = new Set(unique());
+    return {
+      ...queries.queueJobs(),
+      enabled: needsLive(),
+      select: (list: StoreJob[]) => list.filter((x) => initial.has(x.retryOf ?? x.id)),
+    };
+  });
   const resolved = createMemo(() => {
     const live = newest(queue.isSuccess ? queue.data : []);
     const loaded = batch.isSuccess ? batch.data : undefined;
@@ -139,7 +143,7 @@ export function useJobs(ids: () => number[]) {
 /** Batch-hydrates missing media items into TanStack Query's item cache so tiles avoid N+1 reads. */
 function useBatchMedia(ids: () => number[]) {
   const missing = createMemo(() => [...new Set(ids())].filter((id) => !cachedMedia(id)));
-  const batch = useQuery(() => {
+  const batch = useObserved(() => {
     const initial = missing();
     return {
       queryKey: ["media-batch", ...initial] as const,
@@ -436,7 +440,7 @@ function Made(props: {
   /** Its viewer's address. */
   href: (m: StoreMedia) => string;
 }) {
-  const item = useItem(
+  const item = useShownItem(
     () => props.id,
     () => !!cachedMedia(props.id) || props.ready,
   );
