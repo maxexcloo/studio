@@ -187,14 +187,22 @@ const SCREENS: Screen[] = [
   [
     "dream",
     async (c) => {
-      await routeCards(c.page, c.request, c.seeded.media[0]!, "image", "A tour card", 3);
+      // The helper numbers its cards, which reads as Dream's variations of one idea.
+      const prompt = "A blue boathouse at the end of a long jetty, variation";
+      await routeCards(c.page, c.request, c.tour.card, "image", prompt, 3);
       await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
     },
   ],
   [
     "dream-video",
     async (c) => {
-      await routeCards(c.page, c.request, c.tour.video, "video", "A tour clip card");
+      await routeCards(
+        c.page,
+        c.request,
+        c.tour.video,
+        "video",
+        "Lenticular clouds drifting over a range, take",
+      );
       await at(c.page, "/dream", (p) => p.getByRole("button", { name: "Details" }));
     },
   ],
@@ -308,7 +316,7 @@ const SCREENS: Screen[] = [
   ],
 
   // The viewer and Compare
-  ["viewer-image", (c) => viewer(c.page, `/images/${c.seeded.media[0]}`)],
+  ["viewer-image", (c) => viewer(c.page, `/images/${c.tour.image}`)],
   [
     "viewer-details",
     async (c) => {

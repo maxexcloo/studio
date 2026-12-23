@@ -2,7 +2,7 @@
 // data folder, seeds it and hands its address to the tests; the returned function tears it down.
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -24,9 +24,14 @@ async function freePort() {
 
 /** The fake Radiance prints its address once it listens. */
 async function startRadiance(binary: string) {
-  const child = spawn(binary, ["--listen", "127.0.0.1:0"], {
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const samples = process.env.TOUR_SAMPLES;
+  const child = spawn(
+    binary,
+    ["--listen", "127.0.0.1:0", ...(samples ? ["--samples", samples] : [])],
+    {
+      stdio: ["ignore", "pipe", "inherit"],
+    },
+  );
   const [url] = (await once(createInterface({ input: child.stdout! }), "line")) as [string];
   return { child, url };
 }
@@ -53,7 +58,14 @@ export default async function globalSetup() {
   // run independent of it. A piped output, as the ThumbHash frame, writes nothing rather than a file
   // named for the pipe. Browsers detect the image format, whatever the thumbnail's type. A video's
   // thumbnail is a picture of its own, as a clip is no poster.
-  await writeFile(join(dir, "poster.png"), solidPng(640, 360, [52, 110, 122]));
+  // The tour's is a frame of its sample clip.
+  const samples = process.env.TOUR_SAMPLES;
+  await writeFile(
+    join(dir, "poster.png"),
+    samples
+      ? await readFile(join(samples, "clouds.poster.jpg"))
+      : solidPng(640, 360, [52, 110, 122]),
+  );
   await writeFile(
     join(dir, "ffmpeg"),
     `#!/bin/sh
