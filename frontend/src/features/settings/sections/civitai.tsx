@@ -14,7 +14,7 @@ import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
 
-/** Civitai: the account's own Civitai account, whose collections its lists sync with. */
+/** Civitai: the account's own Civitai account, whose collections Studio's sync with. */
 export default function Civitai() {
   const sync = useCivitaiSync();
   const now = useSyncCivitai();
@@ -32,10 +32,7 @@ export default function Civitai() {
   };
   return (
     <>
-      <Group
-        title="Lists"
-        hint="Your lists and your Civitai collections of the same names hold the same items."
-      >
+      <Group title="Collections" hint="Your collections here and on Civitai hold the same items.">
         <Show when={sync.data}>
           {(s) => (
             <Show
@@ -84,7 +81,7 @@ export default function Civitai() {
         danger
         onConfirm={() => disconnect.mutate()}
       >
-        Your lists and your Civitai collections stay as they are, and stop syncing.
+        Your collections here and on Civitai stay as they are, and stop syncing.
       </Confirm>
     </>
   );
