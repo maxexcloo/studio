@@ -152,6 +152,7 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
       ? [
           {
             label: "Upscales as Items",
+            description: "Each upscale gets its own tile.",
             toggle: true,
             checked: c().upscales,
             onSelect: () => choose(props.kind, { upscales: !c().upscales }),

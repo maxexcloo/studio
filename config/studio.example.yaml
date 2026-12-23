@@ -238,7 +238,7 @@
 #     image-daily-limit: 12
 #     # Dream's daily videos for each account; 0 makes none. (app)
 #     video-daily-limit: 4
-#     # on or off turns Dream on or off for every account; unset leaves each account's choice. (app)
+#     # Turns Dream on or off for every account; unset leaves each account's choice. (app)
 #     override: off
 #     # The most unseen images, and the most unseen videos, anyone can pause Dream at; 0 never
 #     # pauses. (app)

@@ -153,14 +153,11 @@ export function Activity(props: { class: string }) {
       )}
     >
       {(close) => (
-        // It holds its height while loading or empty, with its empty state centred.
-        <div class="flex min-h-(--panel-min-height) flex-col">
-          <Loading fallback={<LoadingState compact class="flex-1" label="Loading Activity" />}>
-            <Guard what="Activity">
-              <QueuePanel close={close} />
-            </Guard>
-          </Loading>
-        </div>
+        <Loading fallback={<LoadingState compact label="Loading Activity" />}>
+          <Guard what="Activity">
+            <QueuePanel close={close} />
+          </Guard>
+        </Loading>
       )}
     </Popup>
   );
