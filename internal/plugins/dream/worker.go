@@ -243,8 +243,10 @@ type snapshot struct {
 	state accountState
 	// pending are the cards waiting to run, and loved the kinds that made a love card lately, whose
 	// love cards let the rest of the mix go ahead.
-	pending    []card
-	loved      map[string]bool
+	pending []card
+	loved   map[string]bool
+	// lapsed are the cards that failed over a day ago, which leave the deck by themselves.
+	lapsed     []int64
 	deck       deckCounts
 	generating int
 	allowance  map[string]quota
@@ -277,6 +279,18 @@ func yields(ctx context.Context, tx *sql.Tx, provider store.Provider, jobs []sto
 	return err
 }
 
+// lapsedFailures are the account's failed cards from over a day ago. A card records no time of
+// failing, so it lapses a day after it was made and its jobs last changed.
+func lapsedFailures(ctx context.Context, tx *sql.Tx, account int64, now time.Time) ([]int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT c.id FROM dream_cards c WHERE c.account_id=?1 AND c.status='failed' AND c.created_at<?2
+	    AND NOT EXISTS (SELECT 1 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND j.updated_at>=?2)`,
+		account, now.Add(-24*time.Hour).UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+}
+
 func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 	account := a.ID
 	v := snapshot{allowance: map[string]quota{}, loved: map[string]bool{}}
@@ -298,6 +312,9 @@ func (s *service) read(ctx context.Context, a store.Account) (snapshot, error) {
 			return err
 		}
 		if v.deck, err = s.deck(ctx, tx, account); err != nil {
+			return err
+		}
+		if v.lapsed, err = lapsedFailures(ctx, tx, account, time.Now()); err != nil {
 			return err
 		}
 		// Each kind, provider and love cards have their own room, so many of one never hide the others.
@@ -406,6 +423,9 @@ func (s *service) step(ctx context.Context, id int64) error {
 	}
 	v, err := s.read(ctx, a)
 	if err != nil {
+		return err
+	}
+	if err := s.withdraw(ctx, id, "failed", v.lapsed); err != nil {
 		return err
 	}
 	state := v.state
