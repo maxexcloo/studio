@@ -19,6 +19,7 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
+import { captions } from "../../ui/menu-items";
 import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
@@ -143,13 +144,9 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
     ...(props.kind === "audio"
       ? []
       : [
-          {
-            label: "Captions",
-            description: "Pins each tile's title under it.",
-            toggle: true,
-            checked: ready(prefs)?.tileCaptions === true,
-            onSelect: () => savePrefs.mutate({ tileCaptions: !ready(prefs)?.tileCaptions }),
-          },
+          captions(ready(prefs)?.tileCaptions === true, (tileCaptions) =>
+            savePrefs.mutate({ tileCaptions }),
+          ),
         ]),
     ...(props.kind === "image"
       ? [
