@@ -1,21 +1,20 @@
 import { Lock } from "lucide";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
-import type { DreamPersonal } from "../../api/types.gen";
+import type { DreamPersonal } from "../../../api/types.gen";
 import {
   useDreamState,
   usePause,
   useSaveAllocation,
   useSaveDreamSettings,
-} from "../../queries/dream";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
-import { LoadingState } from "../../ui/empty";
-import { Icon } from "../../ui/icon";
-import { Segmented } from "../../ui/segmented";
-import { Sheet } from "../../ui/sheet";
-import { Slider } from "../../ui/slider";
-import { SwitchRow } from "../../ui/switch";
-import { setSettingsOpen, settingsOpen } from "./state";
+} from "../../../queries/dream";
+import { hasPlugin, isAdmin, useMe } from "../../../queries/settings";
+import { Group } from "../../../ui/group";
+import { Icon } from "../../../ui/icon";
+import { Row } from "../../../ui/row";
+import { Segmented } from "../../../ui/segmented";
+import { Slider } from "../../../ui/slider";
+import { SwitchRow } from "../../../ui/switch";
 
 type Numeric = {
   [K in keyof DreamPersonal]: DreamPersonal[K] extends number ? K : never;
@@ -39,23 +38,8 @@ const upscales: [string, string][] = [
   ["4x", "4×"],
 ];
 
-/** Dream Settings: what Dream makes and how much. Values an administrator set show locked. */
-export function DreamSettings() {
-  return (
-    <Sheet
-      open={settingsOpen()}
-      onOpenChange={setSettingsOpen}
-      title="Dream Settings"
-      placement="right"
-    >
-      <Loading fallback={<LoadingState label="Loading Dream Settings" />}>
-        <Fields />
-      </Loading>
-    </Sheet>
-  );
-}
-
-function Fields() {
+/** Dream: what Dream makes and how much. Values an administrator set show locked. */
+export default function Dream() {
   const state = useDreamState();
   const save = useSaveDreamSettings();
   const pause = usePause();
@@ -105,6 +89,7 @@ function Fields() {
       fallback={<LockedRow label={p.label} value={`${value(p.name)}${p.unit ?? ""}`} />}
     >
       <Slider
+        class="py-2.5"
         label={p.label}
         value={Math.min(p.max, Math.max(p.min, value(p.name)))}
         min={p.min}
@@ -119,7 +104,7 @@ function Fields() {
     name: "exploration" | "targetLength" | "upscaleKept";
     label: string;
     options: [string, string][];
-    hint?: string;
+    hint: string;
   }) => (
     <Show
       when={!locked(p.name)}
@@ -130,27 +115,19 @@ function Fields() {
         />
       }
     >
-      <div class="space-y-1 py-1">
-        <span class="block text-sm">{p.label}</span>
+      <Row label={p.label} hint={p.hint} stack>
         <Segmented
           label={p.label}
           value={String(value(p.name))}
-          options={p.options.map(([value, label]) => ({
-            value,
-            label,
-          }))}
+          options={p.options.map(([value, label]) => ({ value, label }))}
           onChange={(v) => save.mutate({ [p.name]: p.name === "targetLength" ? Number(v) : v })}
         />
-        <Show when={p.hint}>
-          <p class="text-xs text-muted">{p.hint}</p>
-        </Show>
-      </div>
+      </Row>
     </Show>
   );
   return (
-    // Two columns on desktop, so the dialog fits the window without a long scroll.
-    <div class="grid items-start gap-x-8 gap-y-1 px-2 md:grid-cols-[5fr_6fr]">
-      <div class="space-y-1">
+    <>
+      <Group title="Cards">
         <Show
           when={!state.data.locked?.includes("paused")}
           fallback={<LockedRow label="Dream" value={state.data.paused ? "Off" : "On"} />}
@@ -196,7 +173,13 @@ function Fields() {
             step={unseenStep(25)}
           />
         </Show>
-        <h3 class="pt-4 text-xs text-muted">Daily Limits</h3>
+      </Group>
+      <Group
+        title="Daily Limits"
+        hint={
+          admin() && value("noDailyLimit") ? undefined : "Up to the administrator's daily limits."
+        }
+      >
         <Show when={admin()}>
           <SwitchRow
             label="No Daily Limit"
@@ -209,6 +192,7 @@ function Fields() {
           <For each={[["imageLimit", "Images"] as const, ["videoLimit", "Videos"] as const]}>
             {([key, label]) => (
               <Slider
+                class="py-2.5"
                 label={label}
                 value={limit(key)}
                 min={0}
@@ -218,11 +202,9 @@ function Fields() {
               />
             )}
           </For>
-          <p class="text-xs text-muted">Up to the admin's daily limits.</p>
         </Show>
-      </div>
-      <div class="space-y-1">
-        <h3 class="pt-4 text-xs text-muted md:pt-1">Kept Results</h3>
+      </Group>
+      <Group title="Kept Results">
         <Choice
           name="targetLength"
           label="Extend Videos To"
@@ -235,24 +217,23 @@ function Fields() {
           options={upscales}
           hint="Upscales what you keep or like while Studio is idle."
         />
-        <h3 class="pt-4 text-xs text-muted">Mix</h3>
+      </Group>
+      <Group title="Mix" hint={<Today />}>
         <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
         <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
         <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
-        <p class="text-xs text-muted">The share of cards from each source, 100% at most.</p>
-        <Today />
         <Choice
           name="exploration"
           label="Exploration"
           options={explorations}
           hint="How far ideas stray from your likes."
         />
-      </div>
-    </div>
+      </Group>
+    </>
   );
 }
 
-/** Today's use of the daily limit, the number Dream Status shows, and its share in each mix group to set beside the sliders. */
+/** The mix's rule, then today's use of the daily limit (the number Dream's menu shows) and its share in each mix group. */
 function Today() {
   const state = useDreamState();
   const line = (kind: "image" | "video", label: string) => {
@@ -260,25 +241,24 @@ function Today() {
     const total = s ? s.comparison + s.existing + s.new : 0;
     if (!s || !total) return undefined;
     const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
-    return `${label}: ${state.data[kind].used}, ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
+    return `Today's ${label}: ${state.data[kind].used}, ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new.`;
   };
-  const lines = () => [line("image", "Images"), line("video", "Videos")].filter(Boolean);
+  const lines = () => [line("image", "images"), line("video", "videos")].filter(Boolean);
   return (
-    <Show when={lines().length}>
-      <div class="py-1 text-xs text-muted">
-        <span class="text-foreground">Today</span>
-        <For each={lines()} keyed={false}>
-          {(l) => <p>{l()}</p>}
-        </For>
-      </div>
-    </Show>
+    <>
+      The share of cards from each source, 100% at most.
+      <For each={lines()} keyed={false}>
+        {(l) => <span class="block">{l()}</span>}
+      </For>
+    </>
   );
 }
 
 const LockedRow = (props: { label: string; value: string }) => (
-  <div class="flex min-h-11 items-center gap-2 text-sm" title="Set by your administrator">
-    <span class="flex-1">{props.label}</span>
-    <span class="text-muted tabular-nums">{props.value}</span>
+  <Row label={props.label}>
+    <span class="text-sm text-muted tabular-nums" title="Set by your administrator">
+      {props.value}
+    </span>
     <Icon of={Lock} class="size-3.5 text-muted" />
-  </div>
+  </Row>
 );

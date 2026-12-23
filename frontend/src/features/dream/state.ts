@@ -82,6 +82,4 @@ export const revive = (id: number) => {
   return j;
 };
 
-export const [settingsOpen, setSettingsOpen] = createSignal(false);
-export const [statusOpen, setStatusOpen] = createSignal(false);
 export const [discardsOpen, setDiscardsOpen] = createSignal(false);

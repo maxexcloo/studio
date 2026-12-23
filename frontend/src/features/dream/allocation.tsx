@@ -1,4 +1,5 @@
-import { createSignal, For, Show } from "solid-js";
+import { RotateCcw, Trash2 } from "lucide";
+import { createSignal, For } from "solid-js";
 
 import type { DreamState } from "../../data/plugins/dream/queries";
 import { dateTime, timeLabel } from "../../lib/format";
@@ -9,11 +10,9 @@ import {
   useWithdrawFailed,
   type DreamKind,
 } from "../../queries/dream";
-import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
-import { Progress } from "../../ui/progress";
-import { Sheet } from "../../ui/sheet";
-import { setStatusOpen, statusOpen } from "./state";
+import { Icon } from "../../ui/icon";
+import type { MenuItem } from "../../ui/menu";
 
 const KINDS = [
   { kind: "image", label: "Images", on: "images" },
@@ -40,105 +39,75 @@ export function statusOf(state: DreamState) {
     : reason;
 }
 
-/** Lifts today's limit for one kind. */
-function ResetLimit(props: { kind: DreamKind }) {
-  const reset = useResetLimit();
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      disabled={reset.isPending}
-      onClick={() => reset.mutate(props.kind)}
-    >
-      Reset Limit
-    </Button>
-  );
-}
+/** The kinds Dream makes that have a daily limit, or none at all. */
+const kinds = (state: DreamState) =>
+  KINDS.filter(
+    (k) => state.effective[k.on] && (state[k.kind].limit > 0 || state[k.kind].unlimited),
+  ).map((k) => ({ ...k, q: state[k.kind] }));
 
-/** What Dream is doing and how much of each kind's daily limit is used, with Reset Limit unless the administrator's ceiling is reached; the kind switch counts the cards ready. */
+/** Dream's status atop its menu: what it is doing with how many cards are on the way, then today's use of each kind's daily limit. */
 export function DreamStatus() {
   const state = useDreamState();
-  const kinds = () =>
-    KINDS.filter(
-      (k) =>
-        state.data.effective[k.on] &&
-        (state.data[k.kind].limit > 0 || state.data[k.kind].unlimited),
-    ).map((k) => {
-      const q = state.data[k.kind];
-      return {
-        ...k,
-        q,
-        hard: !q.unlimited && q.admitted >= q.ceiling,
-        capped: !q.unlimited && q.used >= q.limit,
-      };
-    });
+  const today = () =>
+    kinds(state.data).map(
+      (k) => `${k.label} ${k.q.unlimited ? k.q.used : `${k.q.used} of ${k.q.limit}`}`,
+    );
   return (
-    <Sheet open={statusOpen()} onOpenChange={setStatusOpen} title="Dream Status" placement="right">
-      <div class="space-y-5">
-        <p class="text-sm text-muted">{statusOf(state.data)}</p>
-        <For each={kinds()}>
-          {(k) => (
-            <div class="space-y-2">
-              <div class="flex items-baseline gap-2 text-sm">
-                <span class="flex-1 font-medium">{k.label}</span>
-                <span class="text-muted tabular-nums">
-                  {k.q.unlimited ? `${k.q.used} today` : `${k.q.used} of ${k.q.limit} today`}
-                </span>
-              </div>
-              <Show when={!k.q.unlimited}>
-                <Progress
-                  label={`${k.label} Allocation`}
-                  value={k.hard ? 100 : Math.min(100, (k.q.used / k.q.limit) * 100)}
-                />
-              </Show>
-              <Show when={k.hard}>
-                <p class="text-xs text-muted">Admin's daily limit reached.</p>
-              </Show>
-              <Show when={k.capped && !k.hard}>
-                <div class="flex justify-end">
-                  <ResetLimit kind={k.kind} />
-                </div>
-              </Show>
-            </div>
-          )}
-        </For>
-        <WithdrawFailed />
-      </div>
-    </Sheet>
+    <div class="text-xs text-muted">
+      <p class="text-sm text-foreground">{statusOf(state.data)}</p>
+      <For
+        each={[state.data.pending ? `${state.data.pending} on the way` : "", today().join(" · ")]}
+      >
+        {(line) => <p class="tabular-nums">{line}</p>}
+      </For>
+    </div>
   );
 }
 
-/** How many cards failed, with Withdraw Failed to take them all out of the deck; hidden while none has. */
-function WithdrawFailed() {
+/**
+ * The menu's rows for what Dream's status calls for: Reset Limit for a kind at its daily limit,
+ * unless the administrator's ceiling is reached, and Withdraw Failed while cards have failed, with
+ * the dialog that confirms it.
+ */
+export function useStatusActions() {
   const state = useDreamState();
+  const reset = useResetLimit();
   const withdraw = useWithdrawFailed();
   const [confirming, setConfirming] = createSignal(false);
   const failed = () => state.data.counts.image.failed + state.data.counts.video.failed;
-  return (
-    <Show when={failed()}>
-      <div class="flex items-center gap-2 text-sm">
-        <span class="flex-1 text-muted">{count(failed(), "failed card")}</span>
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={withdraw.isPending}
-          onClick={() => setConfirming(true)}
-        >
-          Withdraw Failed
-        </Button>
-      </div>
-      <Confirm
-        open={confirming()}
-        onOpenChange={setConfirming}
-        title="Withdraw Failed Cards"
-        action="Withdraw"
-        danger
-        onConfirm={() => withdraw.mutate()}
-      >
-        <p>
-          Takes {count(failed(), "failed card")} out of Dream for good, rather than retrying them.
-        </p>
-      </Confirm>
-    </Show>
+  const rows = (): MenuItem[] => [
+    ...kinds(state.data)
+      .filter((k) => !k.q.unlimited && k.q.used >= k.q.limit && k.q.admitted < k.q.ceiling)
+      .map((k) => ({
+        label: `Reset ${k.kind === "image" ? "Image" : "Video"} Limit`,
+        description: "Lifts today's limit.",
+        icon: <Icon of={RotateCcw} />,
+        onSelect: () => reset.mutate(k.kind as DreamKind),
+      })),
+    ...(failed()
+      ? [
+          {
+            label: "Withdraw Failed…",
+            description: count(failed(), "failed card"),
+            icon: <Icon of={Trash2} />,
+            onSelect: () => setConfirming(true),
+          },
+        ]
+      : []),
+  ];
+  const confirm = () => (
+    <Confirm
+      open={confirming()}
+      onOpenChange={setConfirming}
+      title="Withdraw Failed Cards"
+      action="Withdraw"
+      danger
+      onConfirm={() => withdraw.mutate()}
+    >
+      <p>
+        Takes {count(failed(), "failed card")} out of Dream for good, rather than retrying them.
+      </p>
+    </Confirm>
   );
+  return { rows, confirm };
 }
