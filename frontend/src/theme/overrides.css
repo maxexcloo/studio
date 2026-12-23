@@ -107,12 +107,15 @@ html[data-scroll="layer"] {
   --layer-header: calc(3.5rem + env(safe-area-inset-top));
   scroll-padding-top: var(--layer-header);
 }
+/* A bar stuck at the window's top sits a pixel above it and is a pixel taller: at an iPhone's
+   scale the window scrolls by thirds of a pixel, and a bar stuck at 0 shows a sliver of the page above itself. */
 html[data-scroll="layer"] .layer-header {
   position: sticky;
-  top: 0;
+  top: -1px;
   z-index: var(--layer-raised);
-  height: var(--layer-header);
-  padding-top: env(safe-area-inset-top);
+  height: calc(var(--layer-header) + 1px);
+  margin-bottom: -1px;
+  padding-top: calc(env(safe-area-inset-top) + 1px);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 }
@@ -142,10 +145,11 @@ html[data-scroll="page"] {
 }
 html[data-scroll="page"] .shell-top {
   position: sticky;
-  top: 0;
+  top: -1px;
   z-index: var(--layer-raised);
-  height: var(--shell-top);
-  padding-top: env(safe-area-inset-top);
+  height: calc(var(--shell-top) + 1px);
+  margin-bottom: -1px;
+  padding-top: calc(env(safe-area-inset-top) + 1px);
   background: var(--surface-translucent);
   backdrop-filter: blur(var(--blur-surface)) saturate(1.5);
 }

@@ -152,7 +152,9 @@ test("The gallery scrolls with the window on a phone, keeps its place and goes t
       () => (window as never as { scrolled: Element }).scrolled === document.scrollingElement,
     ),
   ).toBe(true);
-  expect((await page.getByRole("banner").boundingBox())!.y).toBe(0);
+  // Stuck, the bar overlaps the window's top edge by a pixel, so no sliver of the page shows above it.
+  const bar = (await page.getByRole("banner").boundingBox())!;
+  expect([bar.y, bar.y + bar.height]).toEqual([-1, 60]);
   // Its place is a tile's, not an offset: the gallery holds its tiles still as other results arrive above.
   const held = page.locator("a[data-id]:not([inert] *)").first();
   const id = await held.getAttribute("data-id");
