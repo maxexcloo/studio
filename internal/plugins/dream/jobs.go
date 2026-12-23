@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/motion"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -296,11 +297,35 @@ var clipLengths = []float64{5, 8, 10}
 
 const longerShare = 0.7
 
+// longLengths are the lengths in seconds a long clip draws from, on a model whose card continues a
+// clip past its usual longest; longShare of Dream's own clips on such a model are long, each a
+// scene of several beats.
+var longLengths = []float64{20, 30}
+
+const longShare = 0.1
+
+// longClip makes a clip long for longShare of the draws, where the model's card makes one.
+func longClip(params map[string]any, card queue.Capabilities) {
+	l := card.Length
+	if l == nil || l.FPS <= 0 || rand.Float64() >= longShare {
+		return
+	}
+	lengths := slices.DeleteFunc(slices.Clone(longLengths), func(s float64) bool { return s*l.FPS > float64(l.MaxLongFrames) })
+	if len(lengths) > 0 {
+		params["seconds"] = strconv.Itoa(int(lengths[rand.IntN(len(lengths))]))
+	}
+}
+
 // clipSettings sets a clip's length: Settings › Models' length, else one the model's card makes
-// drawn from clipLengths, unless the card carries its source's.
+// drawn from clipLengths, unless the card carries its source's. A clip drawn long stays long on a
+// model that makes it.
 func clipSettings(params map[string]any, card queue.Capabilities, seconds int) {
 	_, carried := params["seconds"]
-	switch l := card.Length; {
+	l := card.Length
+	if had, _ := number(params["seconds"]); had >= motion.LongSeconds && l != nil && had*l.FPS <= float64(l.MaxLongFrames) {
+		return
+	}
+	switch {
 	case seconds > 0:
 		params["seconds"] = strconv.Itoa(seconds)
 	case !carried && l != nil && l.FPS > 0:

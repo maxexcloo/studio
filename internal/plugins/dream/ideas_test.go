@@ -284,6 +284,36 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	if params["seconds"] != "10" {
 		t.Fatalf("Settings › Models' length wins: %v", params)
 	}
+	// A model whose card continues a clip makes some of Dream's own clips long, and they stay long.
+	long := map[string]any{}
+	longClip(long, card)
+	if long["seconds"] != nil {
+		t.Fatalf("a model that makes no long clip should draw none: %v", long)
+	}
+	card.Length.MaxLongFrames = 600
+	drawn := 0
+	for range 2000 {
+		params := map[string]any{}
+		longClip(params, card)
+		if params["seconds"] != nil {
+			if drawn++; params["seconds"] != "20" {
+				t.Fatalf("a long clip should take a length its card makes: %v", params)
+			}
+			clipSettings(params, card, 8)
+			if params["seconds"] != "20" {
+				t.Fatalf("a clip drawn long should stay long: %v", params)
+			}
+		}
+	}
+	if drawn < 120 || drawn > 290 {
+		t.Fatalf("about a tenth of the clips should be long: %d of 2000", drawn)
+	}
+	card.Length.MaxLongFrames = 0
+	params = map[string]any{"seconds": "20"}
+	clipSettings(params, card, 8)
+	if params["seconds"] != "8" {
+		t.Fatalf("a model that makes no long clip should fall back to the usual length: %v", params)
+	}
 }
 
 func TestKeptEditsAnimateFromTheirSourceOnKeyframeModels(t *testing.T) {

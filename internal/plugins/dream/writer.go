@@ -254,6 +254,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	)
 	if w.kind == "video" {
 		system = append(system, "Describe the clip's opening scene in one consistent setting and light, in the medium and look their taste favors, with one clear thing being done and everything it needs in view; Studio writes what happens from it afterwards.",
+			"Choose a moment with a story in it: someone or something that wants something, with whatever could help or get in the way already in view, so the clip has somewhere to go.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
 	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"}`
@@ -800,6 +801,11 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 	if in.Params == nil {
 		in.Params = map[string]any{}
 	}
+	// One of Dream's own clips is sometimes a long scene; a theme, a continuation or a closing
+	// picture decides its clip's length itself.
+	if w.theme == "" && w.closing == 0 && c.Source != "extend" {
+		longClip(in.Params, cards[in.Model])
+	}
 	// The writer paces the clip to the length its jobs then keep.
 	clipSettings(in.Params, cards[in.Model], seconds)
 	c.Inputs, _ = json.Marshal(in)
@@ -818,7 +824,7 @@ func (s *service) writeClip(ctx context.Context, a store.Account, c *card, cards
 		if err != nil {
 			slog.Warn("Dream's motion writer could not read its recent clips", "error", err)
 		}
-		plan := nextPlan(plans, cmp.Or(brief.Seconds, 5), w.opening != 0, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+		plan := nextPlan(plans, cmp.Or(brief.Seconds, 5), w.opening != 0, cards[in.Model].Audio, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 		brief.Plan, brief.Recent = &plan, prompts
 	}
 	ctx, cancel := context.WithTimeout(ctx, writerWait)

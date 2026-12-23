@@ -19,8 +19,23 @@ var (
 		{"moderate: one purposeful, vivid action at real-time speed with real weight and follow-through", 45},
 		{"high: energetic, full-body movement or dramatic momentum where the picture supports it", 30},
 	}
-	clipShots = []option[int]{{1, 70}, {2, 30}}
+	clipShots   = []option[int]{{1, 70}, {2, 30}}
+	clipStories = even(motion.Stories)
+	clipCameras = even(motion.Cameras)
+	clipLenses  = even(motion.Lenses)
+	clipTones   = even(motion.Tones)
+	// Half the clips of a model that speaks carry a line, each use of one equally often.
+	clipSpeeches = append(even(motion.Speeches), option[string]{"", float64(len(motion.Speeches))})
 )
+
+// even are values as options of equal share.
+func even(values []string) []option[string] {
+	out := make([]option[string], len(values))
+	for i, v := range values {
+		out[i] = option[string]{v, 1}
+	}
+	return out
+}
 
 // A clip cuts only from twoShotSeconds long.
 const twoShotSeconds = 8
@@ -33,9 +48,10 @@ const (
 )
 
 // nextPlan is a clip's plan: in each part, the choice furthest below its target share among the
-// recent plans, ties drawn at random, cutting only where the clip's seconds allow. A clip that
-// opens on a picture is always one take, its Shots left 0 so it doesn't count towards the shares.
-func nextPlan(recent []motion.Plan, seconds float64, opens bool, rng *rand.Rand) motion.Plan {
+// recent plans, ties drawn at random, cutting only where the clip's seconds allow, with a spoken
+// line only for a model that speaks. A clip that opens on a picture is always one take, its Shots
+// left 0 so it doesn't count towards the shares; a long clip is a scene of as many shots as it holds.
+func nextPlan(recent []motion.Plan, seconds float64, opens, speaks bool, rng *rand.Rand) motion.Plan {
 	recent = recent[:min(len(recent), planHistory)]
 	shots := clipShots[:1]
 	if seconds >= twoShotSeconds {
@@ -48,7 +64,20 @@ func nextPlan(recent []motion.Plan, seconds float64, opens bool, rng *rand.Rand)
 		}
 		return out
 	}
-	plan := motion.Plan{Energy: balanced(clipEnergies, parts(func(p motion.Plan) string { return p.Energy }), nil, rng)}
+	plan := motion.Plan{
+		Energy: balanced(clipEnergies, parts(func(p motion.Plan) string { return p.Energy }), nil, rng),
+		Story:  balanced(clipStories, parts(func(p motion.Plan) string { return p.Story }), nil, rng),
+		Camera: balanced(clipCameras, parts(func(p motion.Plan) string { return p.Camera }), nil, rng),
+		Lens:   balanced(clipLenses, parts(func(p motion.Plan) string { return p.Lens }), nil, rng),
+		Tone:   balanced(clipTones, parts(func(p motion.Plan) string { return p.Tone }), nil, rng),
+	}
+	if speaks {
+		plan.Speech = balanced(clipSpeeches, parts(func(p motion.Plan) string { return p.Speech }), nil, rng)
+	}
+	if seconds >= motion.LongSeconds {
+		plan.Shots = motion.Shots(seconds)
+		return plan
+	}
 	if opens {
 		return plan
 	}
