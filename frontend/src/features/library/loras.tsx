@@ -32,7 +32,7 @@ import { useLoraRatingItems } from "./lora-rating";
 import { LoraTest } from "./lora-test";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, loraLine, savedLine } from "./parts";
-import { reviewFacet, reviewMatches, unreviewed } from "./review";
+import { reviewFacet, reviewMark, reviewMatches } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const STATUSES = { installed: "Installed", available: "Available", outdated: "Outdated" } as const;
@@ -201,7 +201,7 @@ export function Loras() {
   const meta = (l: LibraryEntry) => {
     const d = dataOf(l);
     return [
-      isAdmin(me) && unreviewed(l) && "Not Reviewed",
+      isAdmin(me) && reviewMark(l),
       familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
       savedLine(l),

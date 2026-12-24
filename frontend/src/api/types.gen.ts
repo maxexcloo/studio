@@ -3210,9 +3210,9 @@ export type LibraryNormalisation = { "applied": boolean; "mapped": Array<Library
 
 export type LibraryRemap = { "from": string; "kind": string; "rows": number; "to"?: string; };
 
-export type LibraryReview = { "at": number; "by": string; };
+export type LibraryReview = { "at": number; "by": string; "changed"?: boolean; };
 
-export type LibraryReviewInput = { "at": number; "by": string; };
+export type LibraryReviewInput = { "at": number; "by": string; "changed"?: boolean; };
 
 export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
 

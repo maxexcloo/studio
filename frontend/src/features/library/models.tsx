@@ -60,7 +60,7 @@ import {
   type ModelSort,
 } from "./model-view";
 import { savedLine } from "./parts";
-import { unreviewed } from "./review";
+import { reviewMark } from "./review";
 import { selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const [sorting, setSorting] = persisted("library-models-sort", {
@@ -241,7 +241,7 @@ export function Models() {
   const metaFor = (m: Card) => {
     const name = nameOf(m.id);
     return [
-      admin() && unreviewed(savedOf(m.id)) && "Not Reviewed",
+      admin() && reviewMark(savedOf(m.id)),
       recordLine(
         savedOf(m.id)?.description,
         modelLine({ family: named(m.id)?.familyName, kind: kindOf(m) }),

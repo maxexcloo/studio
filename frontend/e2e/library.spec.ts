@@ -375,17 +375,14 @@ test("Fill In Details opens a LoRA's editor with what it found and suggested @sh
   ).toBeVisible();
 });
 
-test("A template made elsewhere waits as Not Reviewed until an administrator marks it @shared", async ({
+test("A template made elsewhere waits as Not Reviewed until an administrator marks it, and as Changed after a change made elsewhere @shared", async ({
   page,
 }) => {
   const name = unique("Harbour review");
+  const path = `/api/library/items/styles/${name.toLowerCase().replace(/\W+/g, "-")}`;
+  const data = { kind: "change", instruction: "Add harbor fog.", group: "Lighting & Weather" };
   await open(page, "/administration/templates");
-  await page.request.put(`/api/library/items/styles/${name.toLowerCase().replace(/\W+/g, "-")}`, {
-    data: {
-      name,
-      data: { kind: "change", instruction: "Add harbor fog.", group: "Lighting & Weather" },
-    },
-  });
+  await page.request.put(path, { data: { name, data } });
   await search(page, "Templates", name);
   const row = page.getByRole("button", { name: `More for ${name}`, exact: true });
   await expect(page.getByText(/^Not Reviewed/).first()).toBeVisible();
@@ -393,6 +390,13 @@ test("A template made elsewhere waits as Not Reviewed until an administrator mar
   await pick(page, "Mark Reviewed");
   await expect(row).toBeVisible();
   await expect(page.getByText(/^Not Reviewed/)).toHaveCount(0);
+  await page.request.put(path, {
+    data: { name, version: 1, data: { ...data, instruction: "Add thick harbor fog." } },
+  });
+  await expect(page.getByText(/^Changed/).first()).toBeVisible();
+  await row.click();
+  await pick(page, "Mark Reviewed");
+  await expect(page.getByText(/^Changed/)).toHaveCount(0);
 });
 
 test("The model picker leaves out a model no one has reviewed and names it for administrators @shared", async ({

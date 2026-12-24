@@ -33,7 +33,7 @@ import { blank, openEditor } from "./editor";
 import { typesFor } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, savedLine } from "./parts";
-import { MarkReviewed, reviewFacet, reviewMatches, unreviewed } from "./review";
+import { MarkReviewed, reviewFacet, reviewMark, reviewMatches } from "./review";
 import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const MENUS = [
@@ -122,7 +122,7 @@ export function Templates() {
       .map((m) => m.label)
       .join(" & ");
     return [
-      isAdmin(me) && unreviewed(e) && "Not Reviewed",
+      isAdmin(me) && reviewMark(e),
       recordLine(e.description, firstLine(dataOf(e).instruction)),
       used !== heading && used,
       dataOf(e).modifier && "Modifier",

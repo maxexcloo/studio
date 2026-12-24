@@ -13,15 +13,26 @@ import { BulkButton } from "./selection";
 export const unreviewed = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
   !!e?.version && !e.reviewed;
 
+/** A reviewed record a version was saved to since without review: a new file, or Chat's change. */
+export const changed = (e?: Pick<LibraryEntry, "reviewed">) => !!e?.reviewed?.changed;
+
+/** A record waiting for an administrator to read it: never reviewed, or changed since. */
+export const waiting = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
+  unreviewed(e) || changed(e);
+
+/** The mark on a waiting record's row. */
+export const reviewMark = (e?: Pick<LibraryEntry, "version" | "reviewed">) =>
+  unreviewed(e) ? "Not Reviewed" : changed(e) ? "Changed" : "";
+
 /** Who reviewed a record and when, for its editor. */
 export const reviewedLine = (e: Pick<LibraryEntry, "reviewed">) =>
   e.reviewed
-    ? `Reviewed${e.reviewed.by ? ` by ${e.reviewed.by}` : ""} ${shortDate(new Date(e.reviewed.at))}.`
+    ? `Reviewed${e.reviewed.by ? ` by ${e.reviewed.by}` : ""} ${shortDate(new Date(e.reviewed.at))}${e.reviewed.changed ? ", changed since" : ""}.`
     : "Not reviewed yet.";
 
 /** Whether a record passes the Reviewed filter's choice. */
 export const reviewMatches = (e: LibraryEntry | undefined, value: string) =>
-  !value || unreviewed(e) === (value === "no");
+  !value || (value === "changed" ? changed(e) : value === "no" ? unreviewed(e) : !waiting(e));
 
 /** The Reviewed filter, for administrators, naming how many records wait. */
 export const reviewFacet = (
@@ -33,6 +44,7 @@ export const reviewFacet = (
   value,
   options: [
     { value: "yes", label: "Reviewed" },
+    { value: "changed", label: `${records.filter(changed).length} Changed` },
     { value: "no", label: `${records.filter(unreviewed).length} Not Reviewed` },
   ],
   onChange,
@@ -44,12 +56,12 @@ export function MarkReviewed(props: {
   onDone?: () => void;
 }) {
   const mark = useMarkReviewed();
-  const waiting = () => props.records.filter(unreviewed) as LibraryEntry[];
+  const waits = () => props.records.filter(waiting) as LibraryEntry[];
   return (
-    <Show when={waiting().length}>
+    <Show when={waits().length}>
       <BulkButton
         onClick={() => {
-          for (const r of waiting()) void mark.mutate(r).catch(() => {});
+          for (const r of waits()) void mark.mutate(r).catch(() => {});
           props.onDone?.();
         }}
       >

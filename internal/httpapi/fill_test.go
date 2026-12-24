@@ -67,6 +67,11 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 	if marked := readJSON[library.Entry](t, request(t, f, "POST", "/api/library/reviewed/loras/harbour", "", nil, 200)); marked.Reviewed == nil || marked.Reviewed.By == "" {
 		t.Fatalf("marked: %+v", marked.Reviewed)
 	}
+	// A save without review after that, as Chat's or a new file's, leaves it reviewed but Changed.
+	if saved := readJSON[library.Entry](t, request(t, f, "PUT", "/api/library/items/loras/harbour",
+		`{"name":"Harbour Ink","version":2,"data":{"base":"SDXL","strength":0.6}}`, nil, 200)); saved.Reviewed == nil || !saved.Reviewed.Changed {
+		t.Fatalf("changed: %+v", saved.Reviewed)
+	}
 	sidecarFile, err := os.ReadFile(filepath.Join(loras, "harbour.metadata.json"))
 	if err != nil || !strings.Contains(string(sidecarFile), `"base_model": "SDXL"`) {
 		t.Fatalf("metadata: %s %v", sidecarFile, err)

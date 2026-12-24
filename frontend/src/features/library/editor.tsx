@@ -21,7 +21,7 @@ import { TextArea, TextField } from "../../ui/text-field";
 import { useCloudKind } from "./cloud-fields";
 import { Fields } from "./fields";
 import type { RecordData } from "./parts";
-import { reviewedLine } from "./review";
+import { reviewedLine, waiting } from "./review";
 import { Versions } from "./versions";
 
 type Request = {
@@ -100,9 +100,10 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
   const existing = useLibraryItems(() => entry.kind as LibraryKind);
   const taken = () => !!props.request.isNew && !!existing.data?.some((e) => e.id === id());
   const ready = () => !!entry.name.trim() && !taken() && !save.isPending;
-  // What an administrator writes by hand is reviewed; a save otherwise keeps the record's review.
-  const reviewing = () => !isNew() && editable() && !props.request.entry.reviewed;
-  const submit = (review = isNew() && !props.request.imported) => {
+  // What an administrator writes by hand is reviewed, so saving a reviewed record keeps it so;
+  // one waiting (never reviewed, or changed since) stays waiting until Save & Mark Reviewed.
+  const reviewing = () => !isNew() && editable() && waiting(props.request.entry);
+  const submit = (review = isNew() ? !props.request.imported : !waiting(props.request.entry)) => {
     if (ready())
       void save.mutate({ ...snapshot(entry), id: id(), review }).then(props.onClose, () => {});
   };

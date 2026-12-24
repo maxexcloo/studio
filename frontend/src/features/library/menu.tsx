@@ -31,7 +31,7 @@ import type { MenuItem } from "../../ui/menu";
 import { save as saveFile } from "../gallery/share";
 import { usable, useInComposer } from "./compose";
 import { blank, openEditor } from "./editor";
-import { unreviewed } from "./review";
+import { waiting } from "./review";
 
 /** Downloads a record as the JSON the Library stores. */
 function exportEntry(e: LibraryEntry) {
@@ -118,7 +118,7 @@ export function useRecordMenu() {
           openEditor({ entry: { ...blank(e.kind, e), id }, isNew: true });
         },
       });
-    if (edit && unreviewed(e))
+    if (edit && waiting(e))
       own.push({
         label: "Mark Reviewed",
         icon: <Icon of={BadgeCheck} />,
