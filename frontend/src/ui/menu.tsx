@@ -400,7 +400,7 @@ export const ItemButtons = (props: { items: MenuItem[] }) => (
           label={item().icon ? label() : undefined}
           title={item().hint ? `${label()} · ${item().hint}` : label()}
           disabled={item().disabled}
-          class={item().danger ? "text-danger" : undefined}
+          tone={item().danger ? "danger" : undefined}
           onClick={() => item().onSelect?.()}
         >
           {item().icon ?? label()}

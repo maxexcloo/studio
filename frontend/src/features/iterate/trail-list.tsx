@@ -260,7 +260,8 @@ export function TrailList(props: { trails: Trail[]; loading: boolean }) {
                   variant="ghost"
                   size="sm"
                   label="Delete"
-                  class="shrink-0 text-danger"
+                  class="shrink-0"
+                  tone="danger"
                   disabled={chosen().some((t) => writing(t.ref))}
                   onClick={() =>
                     discard.trails(chosen(), (failed) =>

@@ -63,7 +63,7 @@ export function Act(props: {
       label={desktop() ? undefined : props.label}
       menu={props.menu && desktop()}
       disabled={props.disabled}
-      class="text-muted"
+      tone="muted"
       {...(props.trigger ?? { onClick: props.onClick })}
     >
       <Show when={desktop()} fallback={props.icon}>
@@ -261,7 +261,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
                 }),
           ),
         ]}
-        trigger={(t) => <MoreButton {...t} size="sm" class="text-muted" />}
+        trigger={(t) => <MoreButton {...t} size="sm" tone="muted" />}
       />
       {props.end}
     </div>

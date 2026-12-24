@@ -93,7 +93,7 @@ export function Discards() {
         primary={
           <Button
             variant="secondary"
-            class="text-danger"
+            tone="danger"
             disabled={!ids().length}
             onClick={() => setConfirming(true)}
           >

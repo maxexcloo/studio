@@ -138,7 +138,8 @@ function Entry(props: {
           variant="ghost"
           label={`Move ${props.title}`}
           ref={(el: HTMLElement) => props.grip(el)}
-          class="-ml-2.5 cursor-grab touch-none text-muted"
+          class="-ml-2.5 cursor-grab touch-none"
+          tone="muted"
         >
           <Icon of={GripVertical} />
         </Button>
@@ -163,7 +164,7 @@ function Entry(props: {
               size="sm"
               variant="ghost"
               label={`View Source for ${props.title}`}
-              class="text-muted"
+              tone="muted"
             >
               <Icon of={ExternalLink} />
             </Button>
@@ -180,7 +181,8 @@ function Entry(props: {
           variant="ghost"
           label={`Remove ${props.title}`}
           onClick={() => updateDraft({ loras: loras().filter((l) => l.name !== props.lora.name) })}
-          class="-mr-2 text-muted"
+          class="-mr-2"
+          tone="muted"
         >
           <Icon of={X} />
         </Button>

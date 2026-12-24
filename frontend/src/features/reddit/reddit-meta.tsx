@@ -109,7 +109,8 @@ export const Counts = (props: { post: RedditPost; onComments?: () => void }) => 
         size="sm"
         aria-label="Comments"
         title="Comments"
-        class="-mx-2 px-2 font-normal text-muted"
+        class="-mx-2 px-2 font-normal"
+        tone="muted"
         onClick={() => props.onComments!()}
       >
         <Icon of={MessageSquare} />

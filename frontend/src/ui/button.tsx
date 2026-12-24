@@ -10,6 +10,8 @@ export type ButtonProps = ComponentProps<typeof KButton> & {
   /** `primary` is the one brand-coloured button of a view; `accent` is a selected chip, in the preset's accent; the rest stay monochrome. */
   variant?: "primary" | "accent" | "secondary" | "tertiary" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
+  /** Recolours the text and icon: faded beside the content, in danger for what deletes, or the colour around it, as over media. */
+  tone?: "muted" | "danger" | "current";
   /** Makes the button icon-only, with this as its accessible name and tooltip. */
   label?: string;
   /** The shortcut that presses it, as registered, which its tooltip adds. */
@@ -26,6 +28,7 @@ export function Button(props: ButtonProps) {
     props,
     "variant",
     "size",
+    "tone",
     "label",
     "keys",
     "menu",
@@ -46,6 +49,11 @@ export function Button(props: ButtonProps) {
         { "button--brand": variant() === "primary" },
         `button--${props.size ?? "md"}`,
         { "button--icon-only": !!props.label },
+        {
+          "text-muted": props.tone === "muted",
+          "text-danger": props.tone === "danger",
+          "text-current": props.tone === "current",
+        },
         props.class,
       ]}
     >

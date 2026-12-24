@@ -24,7 +24,8 @@ export function SelectAll(props: {
     <Button
       size="sm"
       variant="ghost"
-      class="-my-1 text-muted"
+      class="-my-1"
+      tone="muted"
       aria-label={props.of ? `${all() ? "Select None" : "Select All"} in ${props.of}` : undefined}
       onClick={() => props.onChange(toggleAll(props.value, props.ids))}
     >
