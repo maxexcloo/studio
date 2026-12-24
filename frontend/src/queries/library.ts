@@ -110,10 +110,8 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
     select: (r) => new Map((r.items ?? []).map((i) => [i.name, i])),
   }));
   const rates = useLikeRates(() => hasPlugin(me, "dream"));
-  const likedOf = (name: string) => {
-    const r = ready(rates)?.loras?.find((l) => l.name === name);
-    return r && r.decided >= likeRateMinimum ? Math.round((100 * r.liked) / r.decided) : null;
-  };
+  const likedOf = (r?: { liked: number; decided: number }) =>
+    r && r.decided >= likeRateMinimum ? Math.round((100 * r.liked) / r.decided) : null;
   return useQuery(() => {
     const chosen = model();
     // Read once they arrive: reading one still loading in `select` would hold every other change.
@@ -130,10 +128,12 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             return [String(row.id), typeof row.rank === "number" ? row.rank : undefined];
           }),
         );
+        const byName = new Map(records.map((e) => [e.id, e]));
+        const liked = new Map((ready(rates)?.loras ?? []).map((l) => [l.name, l]));
         return (
           chosen ? [...ranks.keys()] : records.filter((e) => e.installed).map((e) => e.id)
         ).map((name) => {
-          const record = records.find((e) => e.id === name),
+          const record = byName.get(name),
             data = (record?.data ?? {}) as LoraRecord;
           const [min, max] = data.strengthRange ?? [];
           return {
@@ -142,7 +142,7 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             strength: data.strength ?? 0.8,
             triggers: wordsOf(data),
             slider: data.slider,
-            liked: likedOf(name),
+            liked: likedOf(liked.get(name)),
             description: record?.description ?? "",
             source: data.source,
             range: min !== undefined && max !== undefined && min < max ? [min, max] : undefined,

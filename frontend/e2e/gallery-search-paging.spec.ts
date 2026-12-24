@@ -1,5 +1,5 @@
 import { expect, generate, open, test, unique } from "./fixtures";
-import { searchMedia } from "./helpers";
+import { searchMedia, shown } from "./helpers";
 
 test("A searched gallery keeps its place when it refreshes while the next page loads @shared", async ({
   page,
@@ -25,7 +25,7 @@ test("A searched gallery keeps its place when it refreshes while the next page l
   });
   await open(page, "/images");
   await searchMedia(page, prompt);
-  const tiles = page.locator("a[data-id]:not([inert] *)");
+  const tiles = page.locator(`a[data-id]${shown}`);
   await expect(tiles.first()).toBeVisible();
   const scroll = (to?: "end") =>
     tiles.first().evaluate((element, to) => {

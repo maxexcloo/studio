@@ -11,6 +11,7 @@ import {
   pluginsOff,
   queuedJob,
   searchGallery,
+  shown,
   tile,
   viewButton,
   withLoras,
@@ -43,7 +44,7 @@ const at = async (
   await expect(landmark(page).first()).toBeVisible();
 };
 const gallery = (page: Page, path = "/images") =>
-  at(page, path, (p) => p.locator("a[data-id]:not([inert] *)"));
+  at(page, path, (p) => p.locator(`a[data-id]${shown}`));
 const viewer = async (page: Page, path: string) => {
   await open(page, path);
   await expect(action(page, "Details")).toBeVisible();
@@ -98,7 +99,7 @@ const SCREENS: Screen[] = [
     async (c) => {
       await gallery(c.page);
       await searchGallery(c.page, "Nothing matches this lighthouse");
-      await expect(c.page.locator("a[data-id]:not([inert] *)")).toHaveCount(0);
+      await expect(c.page.locator(`a[data-id]${shown}`)).toHaveCount(0);
     },
   ],
   [

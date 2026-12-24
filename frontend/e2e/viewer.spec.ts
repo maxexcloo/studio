@@ -1,17 +1,18 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
 import {
   action,
-  drag,
   closeViewer,
+  drag,
+  matching,
   pick,
   searchFor,
   searchGallery,
-  matching,
+  shown,
   swipe,
   tile,
+  viewNew,
   viewerAction,
   viewerReady,
-  viewNew,
 } from "./helpers";
 
 test("Report records its reasons and fixes the image as a new version @shared", async ({
@@ -167,7 +168,7 @@ test("The viewer counts every matching item, not only those loaded @shared", asy
   });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(2);
   await tile(page, first!).click();
   await expect(page.getByRole("status", { name: "Current Result", exact: true })).toHaveText(
     "1 / 3",
@@ -189,7 +190,7 @@ test("Arrow keys carry the viewer past the loaded pages @shared", async ({ page,
   });
   await open(page, "/images");
   await searchGallery(page, prompt);
-  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(2);
   paging = true;
   await tile(page, ids[0]!).click();
   await viewerReady(page);

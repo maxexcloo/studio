@@ -43,12 +43,23 @@ let lastInput = 0;
 for (const type of ["keydown", "pointerdown", "scroll", "wheel"])
   addEventListener(type, () => (lastInput = performance.now()), { capture: true, passive: true });
 
-/** Mounts the pages one per idle moment, each once the reader has been still for a second, so none lands in a scroll. */
+/**
+ * Runs `work` in an idle moment once the reader has been still for a second, so it lands in no
+ * scroll, nor the motion a tap starts; returns its cancel.
+ */
+export function whenStill(work: () => void) {
+  let cancel = () => {};
+  const wait = () =>
+    (cancel = whenIdle(() => (performance.now() - lastInput < 1000 ? wait() : work())));
+  wait();
+  return () => cancel();
+}
+
+/** Mounts the pages one per still moment. */
 function mountAhead(pages: Page[]) {
   const [next, ...rest] = pages;
   if (!next) return;
-  whenIdle(() => {
-    if (performance.now() - lastInput < 1000) return mountAhead(pages);
+  whenStill(() => {
     setAhead((a) => [...a, next]);
     mountAhead(rest);
   });

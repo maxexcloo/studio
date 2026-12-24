@@ -333,15 +333,24 @@ export const zoomShortcuts = (pswp: () => PhotoSwipe | undefined) => [
 
 const shell = () => document.querySelector("[data-shell]");
 /**
- * Makes the open viewer modal: the app behind it is inert and the viewer itself takes focus. The app
- * turns inert once the viewer has opened and back once it has closed, never as either starts:
- * the change restyles every tile behind it, which held the first frame of the zoom back.
+ * Makes the open viewer modal, as Kobalte's dialogs are: the app behind it is hidden from assistive
+ * technology, focus that reaches it goes back to the viewer, and the viewer itself takes focus. Not
+ * `inert`, which inherits, so setting it restyled the whole app, and each page shown after it again.
  */
 export function modal(viewer: PhotoSwipe) {
-  viewer.on("openingAnimationEnd", () => shell()?.setAttribute("inert", ""));
-  viewer.on("destroy", () => shell()?.removeAttribute("inert"));
+  const keepFocus = (e: FocusEvent) => {
+    if (shell()?.contains(e.target as Node)) viewer.element?.focus({ preventScroll: true });
+  };
+  viewer.on("openingAnimationEnd", () => {
+    shell()?.setAttribute("aria-hidden", "true");
+    document.addEventListener("focusin", keepFocus);
+  });
+  viewer.on("destroy", () => {
+    shell()?.removeAttribute("aria-hidden");
+    document.removeEventListener("focusin", keepFocus);
+  });
   viewer.element?.setAttribute("role", "dialog");
-  // Leave aria-modal unset: [data-shell] is already inert, and the viewer HUD/Details sit in a sibling portal.
+  // Leave aria-modal unset: [data-shell] is already hidden, and the viewer HUD/Details sit in a sibling portal.
   viewer.element?.setAttribute("aria-label", "Viewer");
   viewer.element?.setAttribute("tabindex", "-1");
   requestAnimationFrame(() => viewer.element?.focus({ preventScroll: true }));

@@ -159,7 +159,7 @@ html[data-scroll="page"] .page-stack {
   flex-direction: column;
 }
 /* Each selector ends in a class: flipping data-scroll then restyles only these, not the whole page. */
-html[data-scroll="page"] .page-view:is(:not([inert]), [data-peek]) {
+html[data-scroll="page"] .page-view:is(:not([data-hidden]), [data-peek]) {
   position: relative;
   display: flex;
   flex: 1 0 auto;
@@ -528,7 +528,7 @@ body {
 /* With a mouse the date scrubber is the gallery's scroll bar; touch screens keep their own
    indicator, which iOS shows whatever scrollbar-width says, and the scrubber drops its thumb. */
 @media (pointer: fine) {
-  :has([role="slider"][aria-label="Date"]) {
+  .scrubbed {
     scrollbar-width: none;
   }
 }

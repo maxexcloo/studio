@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeViewer, tab, tile, touchDrag, viewerReady } from "./helpers";
+import { closeViewer, shown, tab, tile, touchDrag, viewerReady } from "./helpers";
 import { createChat, log, openChat, say } from "./helpers-chat";
 import { showCard } from "./helpers-dream";
 
@@ -29,7 +29,7 @@ const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 const clean = (page: Page) =>
   expect(
     page.locator(
-      '.page-view:not([inert]):is([data-peek], [data-slide]), .page-view[style*="translate"]',
+      '.page-view:not([data-hidden]):is([data-peek], [data-slide]), .page-view[style*="translate"]',
     ),
   ).toHaveCount(0);
 
@@ -39,7 +39,7 @@ test.beforeEach(({ page }) => {
 
 test("Swiping sideways moves between the pages and stops at each end", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   // Dream's toolbar swipes as its card doesn't.
   for (const [name, path, y] of [
     ["Videos", "videos", 400],
@@ -85,7 +85,7 @@ test("Swiping crosses Chat and Iterate cleanly without opening their lists", asy
 
 test("Slanted, short and edge swipes leave the page where it is", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   await touchDrag(page, [300, 300], [180, 480]);
   await touchDrag(page, [385, 400], [60, 400]);
   await touchDrag(page, [5, 400], [330, 400]);
@@ -125,7 +125,7 @@ test("An open viewer or sheet keeps swipes from the pages beneath", async ({ pag
   await open(page, `/images/${media}`);
   await viewerReady(page);
   await left(page);
-  await expect(page.locator('.page-view[aria-label="Images"]:not([inert])')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Images"]:not([data-hidden])')).toHaveCount(1);
   await closeViewer(page);
   await open(page, "/create");
   await expect(page.getByRole("dialog", { name: "Composer" })).toBeVisible();
@@ -139,7 +139,7 @@ test("A tap after a swipe away and back opens a tile", async ({ page, request })
   await open(page, "/images");
   await expect(tile(page, media!)).toBeVisible();
   await left(page);
-  await expect(page.locator('.page-view[aria-label="Videos"]:not([inert])')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([data-hidden])')).toHaveCount(1);
   await clean(page);
   await carried(page, 60, 330, 400);
   await expect(page).toHaveURL(/\/images$/);
@@ -149,15 +149,15 @@ test("A tap after a swipe away and back opens a tile", async ({ page, request })
 
 test("The pages and the tab indicator follow the finger, then settle", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const indicator = () =>
     page.locator("header .tabs__indicator").evaluate((e) => e.getBoundingClientRect().x);
   const rest = await indicator();
   const lift = await touchDrag(page, [330, 400], [200, 400], true);
   await expect.poll(() => across(page, "Images")).toBeLessThan(-90);
-  const shown = await across(page, "Images");
-  expect(await across(page, "Videos")).toBe(shown + 390 + 16);
+  const at = await across(page, "Images");
+  expect(await across(page, "Videos")).toBe(at + 390 + 16);
   expect(await indicator()).toBeGreaterThan(rest + 5);
   // Held still, a drag this short springs back.
   await page.waitForTimeout(150);
@@ -228,7 +228,7 @@ test("A gallery a swipe lands on keeps the tiles it slid in with", async ({ page
 
 test("A finger catches a page on its way and can send it back", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   // Slowed, so the touch lands mid-slide however slow the machine.
   await page.evaluate(() => {
@@ -250,14 +250,14 @@ test("A finger catches a page on its way and can send it back", async ({ page })
   expect(caught).toBeGreaterThan(before + 100);
   expect(caught).toBeLessThan(before + 201);
   await lift();
-  await expect(page.locator('.page-view[aria-label="Images"]')).not.toHaveAttribute("inert");
+  await expect(page.locator('.page-view[aria-label="Images"]')).not.toHaveAttribute("data-hidden");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page).toHaveURL(/\/images$/);
 });
 
 test("A tap on a tab slides its page in and the old one out", async ({ page }) => {
   await open(page, "/images");
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await record(page, "Chat");
   await tab(page, "Chat").tap();
@@ -339,7 +339,7 @@ test.describe("On iOS", () => {
       const places = new Set<number>();
       Object.assign(window, { places });
       const look = () => {
-        if (document.querySelector('.page-view[aria-label="Audio"]:not([inert])'))
+        if (document.querySelector('.page-view[aria-label="Audio"]:not([data-hidden])'))
           places.add(window.scrollY);
         requestAnimationFrame(look);
       };

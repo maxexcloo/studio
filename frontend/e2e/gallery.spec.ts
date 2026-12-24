@@ -2,20 +2,21 @@ import { expect, generate, isPhone, open, solidPng, test, unique, upload } from 
 import {
   action,
   chooseView,
+  closeFilters,
   closeViewer,
   onePage,
-  closeFilters,
   openFilters,
   openResults,
-  pickFilter,
   pick,
+  pickFilter,
+  queuedJob,
   searchFor,
   searchGallery,
   searchMedia,
   selectionBar,
+  shown,
   tile,
   viewButton,
-  queuedJob,
 } from "./helpers";
 
 test("Search narrows the gallery to matching prompts", async ({ page, request }) => {
@@ -224,7 +225,7 @@ test("Select All covers matches not loaded yet @shared", async ({ page, request 
   await open(page, "/images");
   // One page shows two tiles searched or not, so Select All waits for the media search response itself.
   await searchMedia(page, prompt);
-  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();
@@ -277,7 +278,7 @@ test("Select All downloads every matching item as one ZIP, loaded or not @shared
   await onePage(page);
   await open(page, "/images");
   await searchMedia(page, prompt);
-  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(2);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(2);
   await page.getByRole("button", { name: "Select", exact: true }).click();
   const bar = selectionBar(page);
   await bar.getByRole("button", { name: "All", exact: true }).click();

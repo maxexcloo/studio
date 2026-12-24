@@ -22,6 +22,15 @@ export function Scrubber(props: {
   place: (top: number) => { day: string; f: number } | undefined;
   jump: (period: string) => void;
 }) {
+  // Its scroller drops its own scroll bar for it, by a class rather than `:has()`, which would
+  // test every change anywhere in the page.
+  createEffect(
+    () => props.scroller(),
+    (s) => {
+      s?.classList.add("scrubbed");
+      return () => s?.classList.remove("scrubbed");
+    },
+  );
   const total = createMemo(() => props.days.reduce((n, d) => n + d.items, 0));
   const max = createMemo(() => Math.max(1, ...props.days.map((d) => d.items)));
   const starts = createMemo(() => {

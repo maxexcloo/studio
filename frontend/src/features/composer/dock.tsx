@@ -239,16 +239,20 @@ export function Dock() {
     if (!popupOpen) close();
   };
 
+  const wanted = () =>
+    open() ||
+    (iterating()
+      ? !listing()
+      : !!gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review");
+  // On desktop kept once built, hidden where it isn't wanted, so coming back to a gallery doesn't
+  // build it again. A phone's page scrolls with the window and takes its place back as it shows,
+  // which a dock still in the page beneath would move.
+  const built = createMemo<boolean>((was) => (!!was && desktop()) || wanted());
+
   return (
-    <Show
-      when={
-        open() ||
-        (iterating()
-          ? !listing()
-          : gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review")
-      }
-    >
+    <Show when={built()}>
       <div
+        hidden={!wanted()}
         class={[
           "composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-(--layer-dock) flex max-h-[75%] flex-col px-(--dock-inset) pb-(--dock-bottom)",
           // Clear of Iterate's list of trails (iterate.tsx).

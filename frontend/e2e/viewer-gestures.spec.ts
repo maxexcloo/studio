@@ -76,19 +76,19 @@ test("Leaving the viewer while it opens leaves the app usable @shared", async ({
   await expect(page).toHaveURL(new RegExp(`/images/${media}$`));
   await page.goBack();
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.locator("[data-shell]")).not.toHaveAttribute("inert");
+  await expect(page.locator("[data-shell]")).not.toHaveAttribute("aria-hidden");
   await expect(page.locator(".pswp")).toHaveCount(0);
 });
 
-test("The app behind the viewer is inert once it has opened, until it has closed @shared", async ({
+test("The app behind the viewer is hidden once it has opened, until it has closed @shared", async ({
   page,
   seeded,
 }) => {
   await open(page, `/images/${seeded.media[0]}`);
   const shell = page.locator("[data-shell]");
-  await expect(shell).toHaveAttribute("inert");
+  await expect(shell).toHaveAttribute("aria-hidden", "true");
   await closeViewer(page);
-  await expect(shell).not.toHaveAttribute("inert");
+  await expect(shell).not.toHaveAttribute("aria-hidden");
 });
 
 test("A video's bar scrubs with the time over its thumb, and lands where it is let go", async ({

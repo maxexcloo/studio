@@ -1,5 +1,5 @@
 import { chatRuns, expect, isPhone, open, test, unique, upload } from "./fixtures";
-import { chooseView, pick, searchGallery, viewerReady } from "./helpers";
+import { chooseView, pick, searchGallery, shown, viewerReady } from "./helpers";
 import {
   chatWithReply,
   createChat,
@@ -108,14 +108,14 @@ test("Chat looks at gallery images through Review Images @shared", async ({ page
   const call = log(page).getByText("Review Images", { exact: true });
   await expect(call).toBeVisible();
   await expect(log(page).getByText("1 Item", { exact: true })).toBeVisible();
-  await expect(log(page).locator("a[data-id]:not([inert] *)")).toHaveCount(0);
+  await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(0);
   await call.click();
   // In its own card: an ID is a small number, which a count or a time elsewhere can show too.
   const fold = log(page).locator("details", {
     has: page.getByText("Review Images", { exact: true }),
   });
   await expect(fold.getByText(String(id), { exact: true })).toBeVisible();
-  await expect(log(page).locator("a[data-id]:not([inert] *)")).toHaveCount(1);
+  await expect(log(page).locator(`a[data-id]${shown}`)).toHaveCount(1);
   // The fake model says how many images reached it.
   await expect(log(page).getByText(/^I see 1 image\./)).toBeVisible();
 });
@@ -130,7 +130,7 @@ test("A chat's Show in Gallery leads to what it made", async ({ page, request })
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   // Chat stays mounted beside the gallery with its own tiles.
-  const tiles = page.locator('a[data-id]:not([role="log"] *, [inert] *)');
+  const tiles = page.locator(`a[data-id]:not([role="log"] *)${shown}`);
   await expect(tiles).toHaveCount(2);
 });
 
@@ -148,7 +148,7 @@ test("A reply's Show in Gallery narrows to its turn, its chip widens to the chat
   await expect(page.getByRole("menuitem", { name: "Show in Gallery" })).toContainText("1");
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
-  const tiles = page.locator('a[data-id]:not([role="log"] *, [inert] *)');
+  const tiles = page.locator(`a[data-id]:not([role="log"] *)${shown}`);
   await expect(tiles).toHaveCount(1);
   // The run's chip lists the chat's runs, and widens to the whole chat.
   await page.getByRole("button", { name: `Run: ${second}`, exact: true }).click();
@@ -219,7 +219,7 @@ test("A chat result's card shows its actions, and its tile opens the gallery's i
   await actions.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menu").getByText("Undo Like", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  const result = log(page).locator("a[data-id]:not([inert] *)");
+  const result = log(page).locator(`a[data-id]${shown}`);
   await result.click({ button: "right" });
   await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Recreate", exact: true })).toBeVisible();
@@ -264,7 +264,7 @@ test("A chat result's tile shows its rating only once it has one, and takes F an
   const title = unique("Kite Marks");
   const id = await chatRuns(request, title, [unique("A yellow kite")]);
   await openChat(page, { id, title });
-  const result = log(page).locator("a[data-id]:not([inert] *)");
+  const result = log(page).locator(`a[data-id]${shown}`);
   await result.hover();
   await expect(result.getByRole("button", { name: "Like", exact: true })).toBeHidden();
   await result.focus();
@@ -282,7 +282,7 @@ test("The viewer steps from a chat result on through the chat's other results", 
   const title = unique("Kite Steps");
   const id = await chatRuns(request, title, [unique("A grey kite"), unique("A white kite")]);
   await openChat(page, { id, title });
-  const tiles = log(page).locator("a[data-id]:not([inert] *)");
+  const tiles = log(page).locator(`a[data-id]${shown}`);
   await expect(tiles).toHaveCount(2);
   const [first, second] = await tiles.evaluateAll((all) =>
     all.map((t) => t.getAttribute("data-id")),
@@ -303,7 +303,7 @@ test("A generation's Open leads to what it made @shared", async ({ page, request
   await expect(links).toHaveCount(2);
   await links.first().click();
   await expect(page).toHaveURL(/\/images$/);
-  await expect(page.locator('a[data-id]:not([role="log"] *, [inert] *)')).toHaveCount(1);
+  await expect(page.locator(`a[data-id]:not([role="log"] *)${shown}`)).toHaveCount(1);
 });
 
 test("Selecting chats deletes them together, and chats with no messages aren't listed @shared", async ({

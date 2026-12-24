@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, isPhone, open, test, unique } from "./fixtures";
-import { closeFilters, onePage, pickFilter, tab } from "./helpers";
+import { closeFilters, onePage, pickFilter, shown, tab } from "./helpers";
 
 /** Opens the composer and returns its prompt: on phones the drawer's, which a lazy chunk delivers after the page loads. */
 async function openComposer(page: Page) {
@@ -212,7 +212,7 @@ test("A press outside the composer collapses it without opening the tile beneath
   await open(page, "/images");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   await expect(page).toHaveURL(/\/create/);
-  await page.locator("a[data-id]:not([inert] *)").first().click();
+  await page.locator(`a[data-id]${shown}`).first().click();
   await expect(page).toHaveURL(/\/images$/);
 });
 
@@ -438,7 +438,7 @@ test("The output switch links to each gallery page and switches behind the open 
   );
   await output.getByRole("link", { name: "Video", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.locator('.page-view[aria-label="Videos"]:not([inert])')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([data-hidden])')).toHaveCount(1);
   await expect(
     page
       .getByRole("group", { name: "Generation Actions", exact: true })
@@ -446,7 +446,7 @@ test("The output switch links to each gallery page and switches behind the open 
   ).toBeVisible();
   await output.getByRole("link", { name: "Audio", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.locator('.page-view[aria-label="Audio"]:not([inert])')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Audio"]:not([data-hidden])')).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/audio$/);
 });

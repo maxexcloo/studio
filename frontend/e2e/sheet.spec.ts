@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique } from "./fixtures";
-import { closeFilters, openFilters, searchGallery } from "./helpers";
+import { closeFilters, openFilters, searchGallery, shown } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   test.skip(!isPhone(page), "Bottom sheets are a phone layout");
@@ -25,7 +25,7 @@ test("A sheet opens and closes over the gallery where it was scrolled", async ({
   const searched = page.waitForResponse((r) => new URL(r.url()).searchParams.get("q") === prompt);
   const search = await searchGallery(page, prompt);
   await searched;
-  await expect(page.locator("a[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(page.locator(`a[data-id]${shown}`).first()).toBeVisible();
   // The Search key gives the toolbar back with the query kept.
   await search.press("Enter");
   // Short enough that the gallery scrolls; selecting keeps the toolbar, and so Filters, in view.

@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test";
 
 import { chatRuns, expect, isPhone, open, test, unique } from "./fixtures";
-import { pick, tab } from "./helpers";
+import { pick, shown, tab } from "./helpers";
 import { log, openChat, withActions } from "./helpers-chat";
 import {
   animate,
@@ -29,7 +29,7 @@ test("A first step shows at once and fills in with its results", async ({ page }
   // The field clears for the next step, as Chat's does.
   await expect(prompt(page)).toHaveValue("");
   // Another spec's slow job may hold the one image lane first.
-  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible({ timeout: 15_000 });
+  await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible({ timeout: 15_000 });
   await expect(step.getByLabel("Generating")).toHaveCount(0);
 });
 
@@ -49,10 +49,7 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   const first = unique("A blue apple");
   await send(page, first);
   await expect(
-    page
-      .getByRole("region", { name: first, exact: true })
-      .locator("[data-id]:not([inert] *)")
-      .first(),
+    page.getByRole("region", { name: first, exact: true }).locator(`[data-id]${shown}`).first(),
   ).toBeVisible();
   // The fake writer replies with the prompt this change asks for.
   const rewritten = `${first} with wings`;
@@ -61,7 +58,7 @@ test("A short change makes a second step headed by the rewritten prompt", async 
   const second = page.getByRole("region", { name: rewritten, exact: true });
   await expect(second).toBeVisible();
   await expect(second.getByText(change, { exact: true })).toBeVisible();
-  await expect(second.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(second.locator(`[data-id]${shown}`).first()).toBeVisible();
   // The trail reads down to its newest step.
   const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
   await expect(regions.nth(0)).toHaveAccessibleName(first);
@@ -73,7 +70,7 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
   const first = unique("A blue apple");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
-  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   let rewrites = 0;
   await page.route(/\/api\/plugins\/chat\/assist/, (route) => {
     rewrites++;
@@ -104,7 +101,7 @@ test("An edited prompt runs as written as the newest step", async ({ page }) => 
     .last()
     .click();
   const second = page.getByRole("region", { name: edited, exact: true });
-  await expect(second.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(second.locator(`[data-id]${shown}`).first()).toBeVisible();
   await expect(page.getByText("Editing prompt", { exact: true })).toHaveCount(0);
   const regions = page.getByRole("region", { name: "Iterate", exact: true }).getByRole("region");
   await expect(regions).toHaveCount(2);
@@ -221,7 +218,7 @@ test("A trail's changes are written by the chat model picked in its composer", a
   const first = unique("A long name for a trail about a wooden boat");
   await send(page, first);
   const picture = (name: string) =>
-    page.getByRole("region", { name, exact: true }).locator("[data-id]:not([inert] *)").first();
+    page.getByRole("region", { name, exact: true }).locator(`[data-id]${shown}`).first();
   await expect(picture(first)).toBeVisible();
   const chip = page.getByRole("button", { name: "Writing Model", exact: true });
   const picker = page.getByRole("dialog", { name: "Writing Model", exact: true });
@@ -281,7 +278,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   const first = unique("A copper bell");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
-  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   await newTrail(page);
   await expect(step).toBeHidden();
   const composer = page.getByRole("form", { name: "Composer" });
@@ -299,7 +296,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   await expect(listed).toContainText("1 Step");
   await expect(listed.locator("img")).toHaveCount(1);
   await openFromList(page, first);
-  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   await expect(composer).toBeVisible();
   if (isPhone(page)) await expect(trailList(page)).toBeHidden();
   else await expect(listed).toHaveAttribute("aria-current", "page");
@@ -310,7 +307,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   const first = unique("A glass heron");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
-  await expect(step.locator("[data-id]:not([inert] *)").first()).toBeVisible();
+  await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
   if (isPhone(page)) await backToTrails(page);
   const search = page.getByRole("textbox", { name: "Search Iterate", exact: true });
   await search.fill("no such trail");
@@ -331,7 +328,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await pick(page, "Show in Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByText(`Iterate: ${name}`, { exact: true })).toBeVisible();
-  await expect(page.locator("a[data-id]:not([inert] *)")).toHaveCount(1);
+  await expect(page.locator(`a[data-id]${shown}`)).toHaveCount(1);
 });
 
 test("On a phone the list and the open trail scroll with the window, each to its own place", async ({
@@ -409,10 +406,7 @@ test("Another browser follows the trail a step was just added to @shared", async
   const first = unique("A brass key");
   await send(page, first);
   await expect(
-    page
-      .getByRole("region", { name: first, exact: true })
-      .locator("[data-id]:not([inert] *)")
-      .first(),
+    page.getByRole("region", { name: first, exact: true }).locator(`[data-id]${shown}`).first(),
   ).toBeVisible();
   const other = await browser.newContext({ baseURL: process.env.STUDIO_URL });
   const second = await other.newPage();
@@ -426,7 +420,7 @@ test("Another browser follows the trail a step was just added to @shared", async
         shown(second.getByRole("region", { name: text, exact: true })).first(),
       ).toBeVisible({ timeout: 5_000 });
     }).toPass();
-  await follows(`${first} on a chain`, (step) => step.locator("[data-id]:not([inert] *)"));
+  await follows(`${first} on a chain`, (step) => step.locator(`[data-id]${shown}`));
   // A step shows on the other page as soon as it's queued, with its tiles generating.
   await follows(`fixture:slow ${first} in the rain`, (step) => step.getByLabel("Generating"));
   await other.close();
@@ -493,7 +487,7 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
   await pick(page, "Continue in Iterate");
   await expect(page).toHaveURL(/\/iterate$/);
   const start = page.getByRole("region", { name: first, exact: true });
-  await expect(start.locator("[data-id]:not([inert] *)")).toHaveCount(1);
+  await expect(start.locator(`[data-id]${shown}`)).toHaveCount(1);
   // The fake writer replies with the prompt this change asks for.
   const rewritten = `${first} with a long tail`;
   await send(page, `fixture:reply {"prompt":"${rewritten}"}`);
@@ -510,7 +504,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
   await newTrail(page);
   const first = unique("A tin robot");
   const region = (name: string) => page.getByRole("region", { name, exact: true });
-  const picture = (name: string) => region(name).locator("[data-id]:not([inert] *)").last();
+  const picture = (name: string) => region(name).locator(`[data-id]${shown}`).last();
   const composer = page.getByRole("form", { name: "Composer" });
   /** The step's last picture ends just above the composer, in view. */
   const atEnd = (name: string) =>
@@ -571,7 +565,7 @@ test("Older steps load above without moving the step being read", async ({ page 
   const names = [first, ...["one", "two", "three", "four"].map((n) => `${first} ${n}`)];
   for (const [i, name] of names.entries()) {
     await send(page, i ? `fixture:reply {"prompt":"${name}"}` : name);
-    await expect(region(name).locator("[data-id]:not([inert] *)").first()).toBeVisible();
+    await expect(region(name).locator(`[data-id]${shown}`).first()).toBeVisible();
   }
   // The trail opens on its three newest steps, and the rest wait until let through.
   let release = () => {};
