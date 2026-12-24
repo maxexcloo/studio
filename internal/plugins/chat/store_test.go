@@ -78,10 +78,11 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 		t.Errorf("replied lists as %+v", list[1])
 	} // Each sort pages one at a time through its cursor in its own order.
 	for sort, want := range map[string][]string{
-		"":            {"tool", "replied", "asked", "title"},
-		"oldest":      {"title", "asked", "replied", "tool"},
-		"name":        {"title", "replied", "asked", "tool"},
-		"nameReverse": {"tool", "asked", "replied", "title"},
+		"":              {"tool", "replied", "asked", "title"},
+		"activeReverse": {"title", "asked", "replied", "tool"},
+		"oldest":        {"title", "asked", "replied", "tool"},
+		"name":          {"title", "replied", "asked", "tool"},
+		"nameReverse":   {"tool", "asked", "replied", "title"},
 	} {
 		var got []string
 		for after := "start"; after != ""; {

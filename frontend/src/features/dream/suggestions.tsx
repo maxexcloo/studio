@@ -37,7 +37,7 @@ type Editing = { draft: DreamProjectInput; accept: (draft: DreamProjectInputInpu
 type Sort = "suggested" | "title";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "suggested", label: "Suggested", order: ["Newest First", "Oldest First"] }],
-  [{ value: "title", label: "Title", order: ["A–Z", "Z–A"] }],
+  [{ value: "title", label: "Title" }],
 ];
 const [sorting, setSorting] = persisted("library-suggestions-sort", {
   by: "suggested" as Sort,

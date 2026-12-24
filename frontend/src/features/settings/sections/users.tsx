@@ -48,8 +48,8 @@ type Sort = "group" | "name" | "recent" | "storage";
 const SORTS: SortChoice<Sort>[][] = [
   [{ value: "name", label: "Name" }],
   [{ value: "group", label: "Group" }],
-  [{ value: "recent", label: "Last 30 Days", order: ["Most First", "Fewest First"] }],
-  [{ value: "storage", label: "Storage", order: ["Largest First", "Smallest First"] }],
+  [{ value: "recent", label: "Last 30 Days", order: ["Most Active", "Least Active"] }],
+  [{ value: "storage", label: "Storage", order: ["Most Storage", "Least Storage"] }],
 ];
 const [sorting, setSorting] = persisted("settings-users-sort", {
   by: "name" as Sort,

@@ -44,20 +44,35 @@ import {
 const SAVED_SORTS: SortChoice<SavedSort>[][] = [
   [
     { value: "saved", label: "Newest Saved" },
-    { value: "new", label: "Newest" },
+    { value: "savedReverse", label: "Oldest Saved" },
+  ],
+  [
+    { value: "new", label: "Newest Posted" },
+    { value: "newReverse", label: "Oldest Posted" },
+  ],
+  [
+    { value: "top", label: "Highest Score" },
+    { value: "topReverse", label: "Lowest Score" },
   ],
   [
     { value: "title", label: "Title A–Z" },
     { value: "titleReverse", label: "Title Z–A" },
   ],
-  [{ value: "top", label: "Top" }],
 ];
-export type SavedSort = "saved" | "new" | "title" | "titleReverse" | "top";
+export type SavedSort =
+  | "saved"
+  | "savedReverse"
+  | "new"
+  | "newReverse"
+  | "top"
+  | "topReverse"
+  | "title"
+  | "titleReverse";
 
 type Sorting = { savedSort: SavedSort; onSavedSort: (sort: SavedSort) => void };
 /**
- * Sort, short: the plain sorts, then each ranked sort, whose time ranges open beside it. The button
- * names the whole choice (`Top · Week`).
+ * Sort, short: pairs of the most alike, the usual pair first, a ranked sort's time ranges opening
+ * beside it. The button names the whole choice (`Top · Week`).
  */
 export function SortControls(props: Sorting) {
   const searching = () => !!spot().q && spot().place !== SAVED;
@@ -72,24 +87,28 @@ export function SortControls(props: Sorting) {
   };
   const groups = (): SortChoice<string>[][] => {
     const names: Record<string, string> = searching() ? SEARCH_SORTS : SORTS;
-    const plain = searching()
-      ? ["comments", "hot", "new", "relevance"]
-      : ["hot", "new", "rising"].filter((s) => !user() || s !== "rising");
-    return [
-      [
-        ...plain.map((s) => ({ value: s, label: names[s]! })),
-        ...(searching() ? ["top"] : ["top", "controversial"]).map((s) => ({
-          value: s,
-          label: names[s]!,
+    const pairs = searching()
+      ? [["relevance", "hot"], ["top", "comments"], ["new"]]
+      : user()
+        ? [
+            ["new", "hot"],
+            ["top", "controversial"],
+          ]
+        : [["hot", "rising"], ["new"], ["top", "controversial"]];
+    return pairs.map((pair) =>
+      pair.map((s) => ({
+        value: s,
+        label: names[s]!,
+        ...(ranged(s) && {
           ranges: Object.entries(PERIODS).map(([p, name]) => ({
             value: `${s}:${p}`,
             label: name,
             // Week, Month, All: the period's own name.
             short: p[0]!.toUpperCase() + p.slice(1),
           })),
-        })),
-      ],
-    ];
+        }),
+      })),
+    );
   };
   const pick = (chosen: string) => {
     // A search's other sorts look over all time.

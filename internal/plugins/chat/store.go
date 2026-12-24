@@ -140,7 +140,7 @@ func (s *service) lookup(ctx context.Context, account int64, id string) (Convers
 // the person's messages and replies ignoring case, and the filters, in Sort's order.
 type listing struct {
 	Query string
-	// Sort is "" (latest change first), newest or oldest (by first message), name or nameReverse.
+	// Sort is "" (latest change first) or activeReverse, newest or oldest (by first message), name or nameReverse.
 	Sort string
 	// Media keeps chats that made an item, Pinned only pinned ones and Model those on that model.
 	Media, Pinned bool
@@ -152,11 +152,12 @@ var listOrders = map[string]struct {
 	key  string
 	desc bool
 }{
-	"":            {"updated_at", true},
-	"newest":      {"(SELECT min(m.id) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)", true},
-	"oldest":      {"(SELECT min(m.id) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)", false},
-	"name":        {"lower(title)", false},
-	"nameReverse": {"lower(title)", true},
+	"":              {"updated_at", true},
+	"activeReverse": {"updated_at", false},
+	"newest":        {"(SELECT min(m.id) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)", true},
+	"oldest":        {"(SELECT min(m.id) FROM chat_messages m WHERE m.conversation_id=chat_conversations.id)", false},
+	"name":          {"lower(title)", false},
+	"nameReverse":   {"lower(title)", true},
 }
 
 // list reads up to limit of the account's pinned or unpinned conversations that have messages

@@ -23,7 +23,10 @@ let searchField: HTMLInputElement | undefined;
 export const focusChatSearch = () => searchField?.focus();
 
 const SORTS = [
-  [{ value: "", label: "Recently Active" }],
+  [
+    { value: "", label: "Recently Active" },
+    { value: "activeReverse", label: "Least Recently Active" },
+  ],
   [
     { value: "newest", label: "Newest First" },
     { value: "oldest", label: "Oldest First" },

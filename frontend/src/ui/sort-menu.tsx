@@ -6,7 +6,8 @@ import { Icon } from "./icon";
 import { Menu, type MenuItem } from "./menu";
 
 /**
- * A sort; `order` names its two directions, ascending first, where the menu offers both, and
+ * A sort; `order` labels its two directions, the usual first, where the menu offers both (`Name A–Z`
+ * and `Name Z–A` unless given), and
  * `ranges` its time ranges, which open beside it so the menu stays short; the button names a range
  * by its `short` name.
  */
@@ -70,9 +71,9 @@ export function SortMenu<T extends string>(props: {
               onSelect: () => props.onChange(c.value),
             },
           ];
-        return (c.order ?? ["A–Z", "Z–A"]).map((direction, d) => ({
+        return (c.order ?? [`${c.label} A–Z`, `${c.label} Z–A`]).map((label, d) => ({
           ...(d === 0 ? first : {}),
-          label: `${c.label} ${direction}`,
+          label,
           checked: c.value === props.value && !!props.descending === (d === 1),
           onSelect: () => {
             props.onChange(c.value);

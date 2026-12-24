@@ -22,9 +22,9 @@ import {
   LENGTHS,
   kind,
   LAYOUTS,
-  NEWEST,
   period,
   PERIODS,
+  ranked,
   RATINGS,
   timed,
   scoped,
@@ -282,28 +282,29 @@ export function ListingStrip() {
 }
 
 /**
- * Sort, short: each ranked sort, whose time ranges open beside it, then Newest, which ranks none. The
- * button names the whole choice (`Most Reactions · Week`). One creator's or model's listing
- * shows from all time, so its sorts have no ranges.
+ * Sort, short: pairs of the most alike, a ranked sort's time ranges opening beside it, then Newest
+ * and Oldest, which rank none. The button names the whole choice (`Most Reactions · Week`). One
+ * creator's or model's listing shows from all time, so its sorts have no ranges.
  */
 export function ListingSort() {
-  const ranged = (s: string) => s !== NEWEST && !scoped();
+  const ranged = (s: string) => ranked(s) && !scoped();
   const named = (s: { sort: string; period: string }) =>
     ranged(s.sort) ? `${s.sort}:${s.period}` : s.sort;
-  const groups = (): SortChoice<string>[][] => [
-    SORTS[kind()].map((s) => ({
-      value: s,
-      label: s,
-      ...(ranged(s) && {
-        ranges: Object.entries(PERIODS).map(([p, name]) => ({
-          value: `${s}:${p}`,
-          label: name,
-          // Week, Month, All: the period's own name.
-          short: p.replace("Time", ""),
-        })),
-      }),
-    })),
-  ];
+  const groups = (): SortChoice<string>[][] =>
+    SORTS[kind()].map((pair) =>
+      pair.map((s) => ({
+        value: s,
+        label: s,
+        ...(ranged(s) && {
+          ranges: Object.entries(PERIODS).map(([p, name]) => ({
+            value: `${s}:${p}`,
+            label: name,
+            // Week, Month, All: the period's own name.
+            short: p.replace("Time", ""),
+          })),
+        }),
+      })),
+    );
   return (
     <SortMenu
       groups={groups()}

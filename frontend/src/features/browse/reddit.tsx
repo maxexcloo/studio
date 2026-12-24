@@ -100,8 +100,11 @@ export default function Reddit() {
       collate(a.post.title, b.post.title);
     const order: Record<SavedSort, (a: (typeof found)[0], b: (typeof found)[0]) => number> = {
       saved: (a, b) => b.savedAt - a.savedAt || byTitle(a, b),
+      savedReverse: (a, b) => a.savedAt - b.savedAt || byTitle(a, b),
       new: (a, b) => b.post.created - a.post.created || byTitle(a, b),
+      newReverse: (a, b) => a.post.created - b.post.created || byTitle(a, b),
       top: (a, b) => (b.post.score ?? 0) - (a.post.score ?? 0) || byTitle(a, b),
+      topReverse: (a, b) => (a.post.score ?? 0) - (b.post.score ?? 0) || byTitle(a, b),
       title: byTitle,
       titleReverse: (a, b) => byTitle(b, a),
     };

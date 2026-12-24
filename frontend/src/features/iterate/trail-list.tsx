@@ -38,12 +38,18 @@ import { newTrail, openTrail, pending, trail } from "./trail";
 const SCREENFUL = 50;
 
 const SORTS = [
-  [{ value: "", label: "Recently Active" }],
+  [
+    { value: "", label: "Recently Active" },
+    { value: "activeReverse", label: "Least Recently Active" },
+  ],
   [
     { value: "newest", label: "Newest First" },
     { value: "oldest", label: "Oldest First" },
   ],
-  [{ value: "steps", label: "Most Steps" }],
+  [
+    { value: "steps", label: "Most Steps" },
+    { value: "stepsReverse", label: "Fewest Steps" },
+  ],
   [
     { value: "name", label: "Name A–Z" },
     { value: "nameReverse", label: "Name Z–A" },
@@ -55,7 +61,9 @@ const started = (t: Trail) => t.first ?? Number.MAX_SAFE_INTEGER;
 const ORDERS: Record<string, (a: Trail, b: Trail) => number> = {
   newest: (a, b) => started(b) - started(a),
   oldest: (a, b) => started(a) - started(b),
+  activeReverse: (a, b) => a.latest - b.latest,
   steps: (a, b) => b.steps - a.steps,
+  stepsReverse: (a, b) => a.steps - b.steps,
   name: (a, b) => collate(a.name, b.name),
   nameReverse: (a, b) => collate(b.name, a.name),
 };

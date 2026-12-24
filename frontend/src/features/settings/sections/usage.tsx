@@ -19,22 +19,10 @@ import { originName } from "../../gallery/origins";
 
 type Sort = "failed" | "name" | "results" | "time";
 const SORTS: SortChoice<Sort>[][] = [
-  [{ value: "failed", label: "Failed", order: ["Most First", "Fewest First"] }],
-  [
-    {
-      value: "time",
-      label: "GPU Time",
-      order: ["Longest First", "Shortest First"],
-    },
-  ],
-  [{ value: "name", label: "Name", order: ["A–Z", "Z–A"] }],
-  [
-    {
-      value: "results",
-      label: "Results",
-      order: ["Most First", "Fewest First"],
-    },
-  ],
+  [{ value: "failed", label: "Failed", order: ["Most Failures", "Fewest Failures"] }],
+  [{ value: "time", label: "GPU Time", order: ["Most GPU Time", "Least GPU Time"] }],
+  [{ value: "name", label: "Name" }],
+  [{ value: "results", label: "Results", order: ["Most Results", "Fewest Results"] }],
 ];
 
 /** A count, or nothing for none. */
