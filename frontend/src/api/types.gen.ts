@@ -3256,9 +3256,9 @@ export type DreamModelQuality = { "adherence": number; "anatomy": number; "artef
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 
-export type DreamPersonal = { "browsing": boolean; "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonal = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
-export type DreamPersonalInput = { "browsing": boolean; "exploration": string; "images": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
+export type DreamPersonalInput = { "exploration": string; "images": boolean; "learnCivitai": boolean; "learnReddit": boolean; "mixComparisons": number; "mixExisting": number; "mixNew": number; "neverPause": boolean; "noDailyLimit": boolean; "pauseAfterUnseenImages": number; "pauseAfterUnseenVideos": number; "targetLength": number; "upscaleKept": string; "videos": boolean; };
 
 export type DreamProject = { "animationTheme"?: string; "archived": boolean; "brief": DreamBrief; "cards": number; "close"?: DreamCloseProject; "constraints": DreamConstraints; "coverIds": Array<number> | null; "enabled": boolean; "favoured": boolean; "id": number; "localTaste": boolean; "name": string; "stats": DreamProjectStats; "tryOff": boolean; "unseen": number; "version": number; };
 
@@ -3358,7 +3358,7 @@ export type LibraryLatestVersion = { "checkedAt": number; "name": string; "versi
 
 export type LibraryLatestVersionInput = { "checkedAt": number; "name": string; "versionId": number; };
 
-export type LibraryListedFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
+export type LibraryListedFile = { "directory": string; "family"?: string; "item"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "orphaned"?: boolean; "path": string; "size": number; "type"?: string; };
 
 export type LibraryLoraUse = { "latest": number; "name": string; "uses": number; };
 

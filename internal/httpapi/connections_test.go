@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -61,8 +60,8 @@ func TestConnections(t *testing.T) {
 	var plugins []string
 	for _, c := range listed.Data {
 		plugins = append(plugins, c.Plugin)
-		if c.Name != strings.TrimPrefix(upstream.URL, "http://") {
-			t.Fatalf("a service should be named by its host, not %+v", c)
+		if !slices.Contains([]string{"Cloud", "Radiance", "Reddit"}, c.Name) {
+			t.Fatalf("a service should go by its own name, not %+v", c)
 		}
 	}
 	if slices.Sort(plugins); !slices.Equal(plugins, []string{"", "cloud", "reddit"}) {

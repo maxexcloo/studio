@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
+import { play } from "../../lib/play";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
@@ -14,7 +15,7 @@ import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
-import { play, SKIP, skip, VideoControls } from "../../ui/video-controls";
+import { SKIP, skip, VideoControls } from "../../ui/video-controls";
 import { PANEL } from "../viewer/chrome";
 import { bars, togglePanel, trackBar, wide } from "../viewer/layout";
 import { MediaBox } from "../viewer/media-box";

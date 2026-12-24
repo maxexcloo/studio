@@ -2,9 +2,10 @@ import { useLocation } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { play } from "../../lib/play";
 import { saveSound, sound } from "../../lib/sound";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { play, VideoControls } from "../../ui/video-controls";
+import { VideoControls } from "../../ui/video-controls";
 import { clipUrl } from "./clip-ahead";
 
 /** Controls over media, which show as `on` says or while the media holds focus. */

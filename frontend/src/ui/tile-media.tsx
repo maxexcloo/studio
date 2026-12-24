@@ -1,10 +1,10 @@
 import { ImageOff } from "lucide";
 import { createSignal, onCleanup, Show, untrack } from "solid-js";
 
+import { playWhileSeen } from "../lib/play";
 import { scrolling } from "../lib/scrolling";
 import { reducedMotion } from "../theme/motion";
 import { Icon } from "./icon";
-import { playWhileSeen } from "./video-controls";
 
 const RETRIES = 3;
 

@@ -5,7 +5,6 @@ import (
 	"context"
 	"maps"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// connection is an outside service Studio reaches, named by its configured host.
+// connection is an outside service Studio reaches.
 type connection struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -77,15 +76,11 @@ func (a API) connectionList() []connection {
 		if c.URL == "" {
 			return
 		}
-		name := c.URL
-		if u, err := url.Parse(c.URL); err == nil && u.Host != "" {
-			name = u.Host
-		}
 		settings := c.Settings
 		if settings == nil {
 			settings = []string{}
 		}
-		list = append(list, connection{ID: cmp.Or(id, "studio") + "-" + strconv.Itoa(i), Name: name, URL: c.URL, Uses: c.Uses, Plugin: id, Settings: settings, Key: c.Key, health: c.Health})
+		list = append(list, connection{ID: cmp.Or(id, "studio") + "-" + strconv.Itoa(i), Name: c.Name, URL: c.URL, Uses: c.Uses, Plugin: id, Settings: settings, Key: c.Key, health: c.Health})
 	}
 	// The variable a core setting names, as Studio started; none where it runs without studio.yaml.
 	env := func(key string) string {
@@ -96,11 +91,11 @@ func (a API) connectionList() []connection {
 		return name
 	}
 	if a.Radiance != nil {
-		add("", 0, plugin.Connection{URL: a.Radiance.URL(), Uses: "Local models", Settings: []string{"radiance.url"},
+		add("", 0, plugin.Connection{Name: "Radiance", URL: a.Radiance.URL(), Uses: "Local Models", Settings: []string{"radiance.url"},
 			Key: env("radiance.api-key-env"), Health: a.Radiance.Health})
 	}
 	if a.Agent != nil {
-		add("", 1, plugin.Connection{URL: a.Agent.URL(), Uses: "Radiance's model and LoRA files", Settings: []string{"agent.url"},
+		add("", 1, plugin.Connection{Name: "studio-agent", URL: a.Agent.URL(), Uses: "Model & LoRA Files", Settings: []string{"agent.url"},
 			Key:    env("agent.api-key-env"),
 			Health: func(ctx context.Context) error { _, err := a.Agent.Folders(ctx); return err }})
 	}
@@ -109,6 +104,8 @@ func (a API) connectionList() []connection {
 			add(id, i, c)
 		}
 	}
-	slices.SortStableFunc(list, func(x, y connection) int { return strings.Compare(x.Name, y.Name) })
+	slices.SortStableFunc(list, func(x, y connection) int {
+		return cmp.Or(strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)), strings.Compare(x.Uses, y.Uses))
+	})
 	return list
 }

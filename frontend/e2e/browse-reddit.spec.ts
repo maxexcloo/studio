@@ -204,7 +204,7 @@ test("Recreate's choices import a picture only once one is chosen, and write a p
             size: "1024x1024",
           },
         })
-      : route.fulfill({ status: 400, json: { error: "No chat model can read this image" } });
+      : route.fulfill({ status: 400, json: { error: "No text model can read this image" } });
   });
   await openOwn(page);
   // Recreate opens the gallery's own choices; one with no prompt offers Recreate With AI.
@@ -232,7 +232,7 @@ test("Recreate's choices import a picture only once one is chosen, and write a p
   await post(page, "A heron at dawn").click({ button: "right" });
   imports = 0;
   await recreateWithAI();
-  await expect(page.getByText("No chat model can read this image")).toBeVisible();
+  await expect(page.getByText("No text model can read this image")).toBeVisible();
 });
 
 test("Reddit keeps its place while Studio's pages are open @shared", async ({ page }) => {

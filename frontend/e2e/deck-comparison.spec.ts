@@ -79,8 +79,7 @@ test("A comparison is judged result by result and sent once all are judged @shar
   expect(sent).toEqual([]);
   await button("Pass").click();
   await expect(page.getByText("A compared card")).toHaveCount(0);
-  await button("More").click();
-  await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
+  await button("Undo").click();
   await expect(top).toContainText(side(2));
   await button("Accept").click();
   const members = (last: string) => ({

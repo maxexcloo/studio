@@ -105,13 +105,13 @@ func TestSavedBrowsingSuggestsAProject(t *testing.T) {
 	for i := range saved {
 		saved[i] = taste.Browsed{Site: "civitai", Phrases: []string{"mountain hut", "snow"}}
 	}
-	s.Taste = &plugin.Taste{Browsed: func(context.Context, *sql.Tx, int64, int) ([]taste.Browsed, error) { return saved, nil }}
+	s.Taste = &plugin.Taste{Browsed: func(context.Context, *sql.Tx, int64, []string, int) ([]taste.Browsed, error) { return saved, nil }}
 	got, err := s.fromBrowsing(ctx, a, nil, nil)
 	if err != nil || len(got) != 1 || got[0].Title != "Alpine Huts" || len(got[0].Examples) != 5 || got[0].key != "browse:alpine huts" {
 		t.Fatalf("suggested = %+v, %v", got, err)
 	}
 	if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"browsing":false}')`, a.ID)
+		_, err := tx.ExecContext(ctx, `INSERT INTO dream_accounts(account_id,settings) VALUES (?,'{"learnCivitai":false,"learnReddit":false}')`, a.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)

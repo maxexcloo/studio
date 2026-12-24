@@ -24,26 +24,32 @@ const (
 var siteNames = map[string]string{"civitai": "Civitai", "reddit": "Reddit"}
 
 // fromBrowsing suggests at most one new project from what the account saved while browsing Civitai
-// and Reddit, unless its Dream settings turn that off. Only the phrases Taste learnt from those
+// and Reddit, from the sites its Dream settings learn from. Only the phrases Taste learnt from those
 // saves reach the text model.
 func (s *service) fromBrowsing(ctx context.Context, a store.Account, names, taken []string) ([]proposal, error) {
 	if !s.Enabled("taste") || s.Taste.Browsed == nil {
 		return nil, nil
 	}
 	var browsed []taste.Browsed
-	var on bool
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
 		state, err := s.readState(ctx, tx, a)
 		if err != nil {
 			return err
 		}
-		if on = state.Settings.Browsing; !on {
+		var learn []string
+		if state.Settings.LearnCivitai {
+			learn = append(learn, "civitai")
+		}
+		if state.Settings.LearnReddit {
+			learn = append(learn, "reddit")
+		}
+		if len(learn) == 0 {
 			return nil
 		}
-		browsed, err = s.Taste.Browsed(ctx, tx, a.ID, browsedRead)
+		browsed, err = s.Taste.Browsed(ctx, tx, a.ID, learn, browsedRead)
 		return err
 	})
-	if err != nil || !on || len(browsed) < browsedLeast {
+	if err != nil || len(browsed) < browsedLeast {
 		return nil, err
 	}
 	var list strings.Builder

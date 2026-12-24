@@ -1033,7 +1033,7 @@ const writerTokens = 1500
 
 // errNoWriter is a writer without a chat model to write with now, since loading one would hold up
 // generation.
-var errNoWriter = errors.New("no chat model can write now")
+var errNoWriter = errors.New("no text model can write now")
 
 // write has Dream's writer answer messages in a JSON object, read into T and checked by check
 // (radiance.Write).

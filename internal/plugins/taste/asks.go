@@ -211,9 +211,13 @@ func ForgetJudged(ctx context.Context, tx *sql.Tx, account int64, source string)
 
 // Browsed lists the latest outside items account saved that taught Taste, newest first: each
 // item's site and the phrases its prompt describes.
-func Browsed(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.Browsed, error) {
+func Browsed(ctx context.Context, tx *sql.Tx, account int64, sites []string, limit int) ([]taste.Browsed, error) {
+	from, err := json.Marshal(sites)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT source,json_group_array(phrase),max(created_at) FROM taste_asks
-		WHERE account_id=? AND kind='want' AND source LIKE 'browse:%' GROUP BY source ORDER BY max(created_at) DESC LIMIT ?`, account, limit)
+		WHERE account_id=? AND kind='want' AND EXISTS (SELECT 1 FROM json_each(?) WHERE source LIKE 'browse:'||value||':%') GROUP BY source ORDER BY max(created_at) DESC LIMIT ?`, account, string(from), limit)
 	if err != nil {
 		return nil, err
 	}

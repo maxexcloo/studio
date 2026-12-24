@@ -5,14 +5,14 @@ import type { HttpapiConnection } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Row, RowValue } from "../../../ui/row";
+import { Row } from "../../../ui/row";
 import { CloudCredit } from "./cloud-credit";
 import { Placed } from "./plugins";
 
 /**
- * Administration › Connections: each outside service Studio and its running plugins reach, named
- * by its host, with what uses it, whether it answers, its key's variable and the settings that say
- * how to reach it, and the cloud's credit while Cloud runs.
+ * Administration › Connections: each outside service Studio and its running plugins reach, by
+ * name, with what uses it, whether it answers, its key's variable and the settings that say how to
+ * reach it, and the cloud's credit while Cloud runs.
  */
 export default function Connections() {
   const me = useMe();
@@ -24,32 +24,31 @@ export default function Connections() {
     if (!h || health.isFetching) return "Checking…";
     return h.healthy ? "Answers" : `Not answering: ${h.detail}`;
   };
-  // Each host's rows: what uses it and whether it answers, with Test, and its address where no
-  // setting holds it.
+  // Each service's rows: what uses it, with whether it answers, its key and its address where no
+  // setting holds it, and Test.
   const rows = (name: string) => () => (
     <For each={named(name)} keyed={(c) => c.id}>
       {(c) => (
-        <>
-          <Row label={c().uses} hint={status(c())}>
-            <Button
-              size="sm"
-              variant="secondary"
-              aria-label={`Test ${c().uses}`}
-              disabled={health.isFetching}
-              onClick={() => void health.refetch()}
-            >
-              Test
-            </Button>
-          </Row>
-          <Row label="Key">
-            <RowValue text={c().key ? `From ${c().key}` : "None"} />
-          </Row>
-          {!c().settings?.length && (
-            <Row label="Address">
-              <RowValue text={c().url} />
-            </Row>
-          )}
-        </>
+        <Row
+          label={c().uses}
+          hint={[
+            status(c()),
+            c().key ? `Key from ${c().key}` : "No key",
+            !c().settings?.length && c().url,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label={`Test ${c().name} ${c().uses}`}
+            disabled={health.isFetching}
+            onClick={() => void health.refetch()}
+          >
+            Test
+          </Button>
+        </Row>
       )}
     </For>
   );

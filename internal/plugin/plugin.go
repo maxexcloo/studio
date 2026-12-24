@@ -213,8 +213,8 @@ type Taste struct {
 	// which source names; Unjudged takes it back.
 	Judged   func(ctx context.Context, tx *sql.Tx, account int64, source, prompt string, liked bool) error
 	Unjudged func(ctx context.Context, tx *sql.Tx, account int64, source string) error
-	// Browsed are the latest outside items the account saved that taught Taste, newest first, at most limit.
-	Browsed func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.Browsed, error)
+	// Browsed are the latest outside items the account saved from sites that taught Taste, newest first, at most limit.
+	Browsed func(ctx context.Context, tx *sql.Tx, account int64, sites []string, limit int) ([]taste.Browsed, error)
 	// Rate records weighed media as one rating, returning its ID; Unrate takes ratings back.
 	Rate   func(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error)
 	Unrate func(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error
@@ -308,9 +308,10 @@ type Contribution struct {
 	Compare  *Compare
 }
 
-// Connection is an outside service Studio reaches: where it is, what uses it, the settings that
+// Connection is an outside service Studio reaches: its name, where it is, what uses it (a row's label), the settings that
 // say how to reach it, and whether it answers (its error is shown to administrators only).
 type Connection struct {
+	Name     string
 	URL      string
 	Uses     string
 	Settings []string
