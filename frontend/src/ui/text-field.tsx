@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { Search, X } from "lucide";
 import { createSignal, Show } from "solid-js";
 
+import { RemoveButton } from "./chips";
 import { Icon } from "./icon";
 
 type TextFieldProps = {
@@ -69,16 +70,11 @@ export function TextField(props: TextFieldProps) {
               ]}
             >
               <span class="truncate pl-2">{token().label}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${token().label}`}
-                title={`Remove ${token().label}`}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => token().onRemove()}
-                class="grid h-full w-6 shrink-0 touch-target cursor-pointer place-items-center rounded-sm text-muted outline-none hover:text-foreground focus-visible:status-focused"
-              >
-                <Icon of={X} class="size-3.5" />
-              </button>
+              <RemoveButton
+                label={`Remove ${token().label}`}
+                onRemove={token().onRemove}
+                class="h-full w-6"
+              />
             </span>
           )}
         </Show>
