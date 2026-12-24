@@ -42,6 +42,8 @@ type Entry struct {
 	// Latest is the newest Civitai version of a LoRA's model, and Outdated says the record's is older.
 	Latest   *LatestVersion `json:"latest,omitempty"`
 	Outdated bool           `json:"outdated,omitempty"`
+	// Unloadable says Radiance has refused a LoRA on every model it was asked about.
+	Unloadable bool `json:"unloadable,omitempty"`
 	// Customised is set on a built-in template's record: whether it differs from the built-in.
 	Customised *bool `json:"customised,omitempty"`
 	// SavedAt is when this version was saved, in Unix milliseconds, where a read includes it.

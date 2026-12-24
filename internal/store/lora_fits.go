@@ -41,3 +41,22 @@ func (s *Store) FittingLoRAs(ctx context.Context, model, stamp string) ([]string
 		return name, err
 	})
 }
+
+// KeptLoRAFit is one answer Radiance gave of adapters (joined by NUL) on a model under stamp.
+type KeptLoRAFit struct {
+	Model, LoRAs, Stamp string
+	Fits                bool
+}
+
+// KeptLoRAFits are every answer Radiance gave of adapters on models, under any stamp.
+func (s *Store) KeptLoRAFits(ctx context.Context) ([]KeptLoRAFit, error) {
+	rows, err := s.read.QueryContext(ctx, "SELECT model,loras,stamp,fits FROM lora_fits")
+	if err != nil {
+		return nil, err
+	}
+	return Collect(rows, func(rows *sql.Rows) (KeptLoRAFit, error) {
+		var f KeptLoRAFit
+		err := rows.Scan(&f.Model, &f.LoRAs, &f.Stamp, &f.Fits)
+		return f, err
+	})
+}

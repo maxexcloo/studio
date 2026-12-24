@@ -225,6 +225,7 @@ export function Loras() {
       isAdmin(me) && reviewMark(l),
       familyOf(l),
       l.outdated && l.latest && `${l.latest.name} available`,
+      l.unloadable && "No model can load it",
       savedLine(l),
       loraLine({ description: l.description, triggers: wordsOf(d) }),
     ]
