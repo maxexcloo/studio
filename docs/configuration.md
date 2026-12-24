@@ -57,7 +57,6 @@ An OpenAI-compatible gateway for cloud images and videos. Plugin: `cloud`.
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
 | `plugins.cloud.url`                                        | The gateway's address                                                                               | Yes      |
 | `plugins.cloud.api-key-env`                                | The variable holding its API key                                                                    | Yes      |
-| `plugins.cloud.daily-limit`                                | Each account's daily cloud runs from Chat, MCP and Dream                                            | Yes      |
 | `plugins.cloud.media-hosts`                                | Other hosts its results may download from                                                           | Optional |
 | `plugins.cloud.chat.url`, `.api-key-env`                   | A second gateway, for cloud text models                                                             | Optional |
 | `plugins.cloud.chat.metrics-url`                           | A [Bifrost](https://github.com/maximhq/bifrost) gateway's metrics, for Administration › Performance | Optional |

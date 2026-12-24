@@ -78,10 +78,6 @@ Studio needs `ffmpeg` for thumbnails and video, and a writable data folder with 
 
 ## Cloud Models
 
-### Your Daily Cloud Generation Limit Has Been Reached
-
-Chat, MCP and Dream share a daily limit on cloud runs, which resets at midnight UTC. Runs from the composer or an item's own actions are not counted. An administrator sets the limit in Administration › Plugins.
-
 ### The Cloud Provider Could Not Complete This Request Due to an Account or Billing Limit
 
 The provider refused the request for credit, quota or account reasons. Administration › Usage shows each provider's remaining credit and links its dashboard.
