@@ -4,3 +4,5 @@ export const SPEEDS = [
   { value: "full-speed", label: "Full Speed", description: "This work first, alone." },
   { value: "side-by-side", label: "Side by Side", description: "Slower, and text stays local." },
 ];
+/** GPU Use, everyone's default for Speed (`radiance.gpu-use`). */
+export const GPU_USES = SPEEDS.map((s) => ({ ...s, value: s.value || "automatic" }));
