@@ -14,18 +14,11 @@ export type SortChoice<T extends string> = {
   order?: [string, string];
 };
 
-/** The stretch of time a ranked sort looks over; the button names it by its `short` name. */
-export type SortTime = {
-  options: { value: string; label: string }[];
-  value: string;
-  onChange: (value: string) => void;
-};
-
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
- * Use Default. Given `time`, a Time section follows in the same menu, never a submenu.
+ * Use Default. Browse's sorts, which rank over a time, are its own (`features/browse/sort.tsx`).
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -35,7 +28,6 @@ export function SortMenu<T extends string>(props: {
   onDescending?: (descending: boolean) => void;
   /** The usual sort, whose group leads the menu. */
   fallback?: T;
-  time?: SortTime;
   disabled?: boolean;
 }) {
   const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
@@ -63,19 +55,10 @@ export function SortMenu<T extends string>(props: {
         }));
       }),
     );
-  const items = (): MenuItem[] => [
-    ...sorts(),
-    ...(props.time?.options ?? []).map((o, i) => ({
-      ...(i === 0 && { section: "Time" }),
-      label: o.label,
-      checked: o.value === props.time!.value,
-      onSelect: () => props.time!.onChange(o.value),
-    })),
-  ];
   return (
     <Menu
       label="Sort"
-      items={items()}
+      items={sorts()}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="Sort" disabled={props.disabled}>
           <Icon of={ArrowDownUp} />

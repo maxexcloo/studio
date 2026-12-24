@@ -441,7 +441,7 @@ export default function Civitai() {
   return (
     <Frame
       back={<BackButton steps={trail().length} onBack={back} />}
-      show={{ value: view.tab, options: TABS, onChange: (t) => show(t as Tab) }}
+      pages={{ label: "Civitai", value: view.tab, options: TABS, onChange: (t) => show(t as Tab) }}
       start={
         <PlaceMenu
           title={here.title()}

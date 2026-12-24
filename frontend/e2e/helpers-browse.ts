@@ -97,14 +97,23 @@ export async function civitaiPictures(page: Page) {
   );
 }
 
-/** The Show menu after Back, named by the kind listed; a phone keeps it in the header's More. */
+/** Reddit's Show menu after Back, named by the kind listed; a phone keeps it atop View. */
 export const showMenu = (page: Page) =>
   browser(page)
     .locator("header")
-    .getByRole("button", { name: /^(All|Posts|Images|Videos|Models)$/ });
+    .getByRole("button", { name: /^(All|Posts|Images|Videos)$/ });
 
-/** Shows one of the kinds of item a browser lists, from Show. */
+/** Civitai's pages, in the top bar as Studio's, once the browser shows; Reddit has none. */
+async function civitaiPages(page: Page) {
+  await browser(page).getByRole("button", { name: "Refresh", exact: true }).waitFor();
+  const pages = browser(page).getByRole("navigation", { name: "Civitai", exact: true });
+  return (await pages.count()) ? pages : undefined;
+}
+
+/** Shows one of the kinds of item a browser lists: Civitai's page, or from Reddit's Show. */
 export async function showTab(page: Page, name: string) {
+  const pages = await civitaiPages(page);
+  if (pages) return pages.getByRole("button", { name, exact: true }).click();
   await openFromHeader(page, "Show");
   await page.getByRole("menuitemradio", { name, exact: true }).click();
   await closeMenus(page);
@@ -112,10 +121,35 @@ export async function showTab(page: Page, name: string) {
 
 /** The kind of item shown. */
 export async function expectTab(page: Page, name: string) {
+  const pages = await civitaiPages(page);
+  if (pages)
+    return expect(pages.getByRole("button", { name, exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   if (!isPhone(page)) return expect(showMenu(page)).toHaveText(name);
   await openFromHeader(page, "Show");
   await expect(page.getByRole("menuitemradio", { name, exact: true })).toBeChecked();
   await closeMenus(page);
+}
+
+/** The Sort button, named by the sort chosen. */
+export const sortButton = (page: Page) =>
+  browser(page)
+    .locator("header")
+    .getByRole("button", { name: /^Sort: / });
+
+/**
+ * Picks a sort, with its time where it ranks one: a row of its own on desktop (`Top This Week`); a
+ * phone opens the sort's times from its row.
+ */
+export async function pickSort(page: Page, sort: string, time?: string) {
+  await sortButton(page).click();
+  if (!time) return page.getByRole("menuitemradio", { name: sort, exact: true }).click();
+  if (!isPhone(page))
+    return page.getByRole("menuitemradio", { name: `${sort} ${time}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: sort, exact: true }).click();
+  await page.getByRole("menuitemradio", { name: time, exact: true }).click();
 }
 
 /** The dropdown of where a browser is looking, named by the place shown. */

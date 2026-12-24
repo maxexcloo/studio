@@ -29,7 +29,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "tag":{"type":"string","description":"models: a tag."},
 "model":{"type":"integer","description":"media: made with this model."},
 "version":{"type":"integer","description":"media: made with this model version."},
-"sort":{"type":"string","description":"models: Highest Rated, Most Downloaded or Newest; media: Most Reactions, Most Comments or Newest."},
+"sort":{"type":"string","description":"models: Highest Rated, Most Liked, Most Downloaded, Most Collected, Newest or Oldest; media: Most Reactions, Most Comments, Most Collected, Newest or Oldest."},
 "period":{"enum":["AllTime","Year","Month","Week","Day"],"description":"models and media: the time the sort covers."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page."},
 "page":{"type":"integer","description":"models and media: the page, where no cursor is given."}`, `"action"`),

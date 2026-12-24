@@ -329,7 +329,7 @@ test("A saved Civitai search says so, reopens with its filters and is renamed an
   const name = unique("Mossy");
   await field.fill(name);
   await field.press("Enter");
-  await showPlace(page, "Everything");
+  await showPlace(page, "All");
   await expect(page).not.toHaveURL(new RegExp(`q=${term.replace(" ", "\\+")}`));
   await showPlace(page, name);
   await expect(places(page)).toHaveAccessibleName(`Places: ${name}`);
@@ -473,7 +473,7 @@ test("A creator's listing names them in the places with their models' count, kee
   if (!isPhone(page)) await expect(places(page)).toContainText("12 models");
   await expect(await placeAction(page, "Open on Civitai")).toBeVisible();
   await page.keyboard.press("Escape");
-  await showPlace(page, "Everything");
+  await showPlace(page, "All");
   await expect(page).not.toHaveURL(/creator=painter/);
 });
 

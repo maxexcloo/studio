@@ -1,3 +1,4 @@
+import { Box, Film, Image } from "lucide";
 import { createSignal } from "solid-js";
 
 import type { CivitaiMediaStats } from "../../api/types.gen";
@@ -81,11 +82,11 @@ export const reactions = (stats?: CivitaiMediaStats) =>
 export const installable = (type: string) => type === "LORA" || type === "LoCon";
 
 export type Tab = Kind;
-export const TABS: { value: Tab; label: string }[] = [
-  { value: "models", label: "Models" },
-  { value: "images", label: "Images" },
-  { value: "videos", label: "Videos" },
-];
+export const TABS = [
+  { value: "models", label: "Models", icon: Box },
+  { value: "images", label: "Images", icon: Image },
+  { value: "videos", label: "Videos", icon: Film },
+] satisfies { value: Tab; label: string; icon: typeof Box }[];
 
 /** A filter by something of Civitai's own, shown by its name. */
 type Named = { id: number; name: string };

@@ -5,8 +5,8 @@ import { collate } from "../../lib/sort";
 import { useCivitaiSavedMedia, useCivitaiSavedModels } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Empty, LoadingState } from "../../ui/empty";
-import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Pending } from "../browse/pending";
+import { BrowseSort } from "../browse/sort";
 import type { Saved } from "./civitai-lists";
 import { reactions, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
@@ -20,7 +20,7 @@ const name = (e: SavedEntry) => (e.kind === "model" ? e.model.name : mediaName(e
 const likes = (e: SavedEntry) =>
   e.kind === "model" ? (e.model.stats?.thumbsUpCount ?? 0) : reactions(e.item.stats);
 type SavedSorting = typeof view.savedSort;
-const SORTS: SortChoice<SavedSorting>[][] = [
+const SORTS: { value: SavedSorting; label: string }[][] = [
   [
     { value: "newest", label: "Newest Saved" },
     { value: "oldest", label: "Oldest Saved" },
@@ -136,11 +136,10 @@ export type SavedEntries = ReturnType<typeof useSavedEntries>;
 
 /** The sort of what is saved, as a listing's is. */
 export const SavedSort = () => (
-  <SortMenu
+  <BrowseSort
     groups={SORTS}
     value={view.savedSort}
     onChange={(savedSort) => setView({ savedSort })}
-    fallback="newest"
   />
 );
 
