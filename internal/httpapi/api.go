@@ -50,6 +50,23 @@ type API struct {
 
 type handler func(http.ResponseWriter, *http.Request, auth.Session)
 
+// Admin is the Administration routes core tools run in process, as their screens' routes.
+func (a API) Admin() plugin.Admin {
+	run := func(h handler) func(http.ResponseWriter, *http.Request, store.Account) {
+		return func(w http.ResponseWriter, r *http.Request, account store.Account) {
+			h(w, r, auth.Session{Account: account})
+		}
+	}
+	var admin plugin.Admin
+	if a.Settings != nil {
+		admin.Settings, admin.SetSetting, admin.Restart = run(a.appSettings), run(a.appSettings), run(a.restart)
+	}
+	if a.Benchmarks != nil {
+		admin.Benchmarks, admin.RunBenchmark, admin.StopBenchmark, admin.DeleteBenchmark = run(a.listBenchmarks), run(a.runBenchmark), run(a.stopBenchmark), run(a.deleteBenchmark)
+	}
+	return admin
+}
+
 func (a API) Handler() http.Handler {
 	for id, part := range a.Plugins {
 		if !part.Core {

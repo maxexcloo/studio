@@ -14,7 +14,10 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/plugin"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type appSetting struct {
@@ -64,7 +67,8 @@ models: { vision: from-file }
 		},
 		Restart: func() { close(restarted) }}
 	// Nothing answers at Radiance's address, so the unset assistant models name none.
-	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}.Handler())
+	api := httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}
+	server := httptest.NewServer(api.Handler())
 	defer server.Close()
 	f := fixture{url: server.URL, client: newClient(server), db: db}
 	find := func(list []appSetting, key string) appSetting {
@@ -109,6 +113,21 @@ models: { vision: from-file }
 	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/assistant.model", `{"value":"writer"}`, nil, 200))
 	if s := find(got, "assistant.away-model"); s.Effective != "writer" {
 		t.Errorf("While You're Away reads %q, want While You're Here's model", s.Effective)
+	}
+
+	// Chat and MCP change them through the screen's own routes.
+	admin := api.Admin()
+	studio := tools.Studio(plugin.Services{Store: db, Admin: &admin, Enabled: func(string) bool { return true }})
+	owner := store.Account{ID: 1, Role: store.Administrator}
+	if _, err := studio["set_settings"].Call(t.Context(), owner, []byte(`{"app":{"models.vision":"other"}}`)); !errors.As(err, new(plugin.ToolError)) {
+		t.Errorf("set_settings changed a studio.yaml value: %v", err)
+	}
+	changed, err := studio["set_settings"].Call(t.Context(), owner, []byte(`{"app":{"gallery.archive-unrated-days":30}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := changed.(map[string]any)["app"].([]map[string]any); len(rows) != 1 || rows[0]["source"] != "app" {
+		t.Errorf("set_settings answered %v", rows)
 	}
 
 	request(t, f, "POST", "/api/admin/restart", "", nil, 202).Body.Close()
