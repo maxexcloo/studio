@@ -280,9 +280,13 @@ func TestClipsTakeLengthsTheirCardMakes(t *testing.T) {
 	if params["seconds"] != "3" || params["num_inference_steps"] != nil {
 		t.Fatalf("a remaster keeps its length and its model's steps: %v", params)
 	}
-	clipSettings(params, card, 10)
-	if params["seconds"] != "10" {
+	clipSettings(params, card, 5)
+	if params["seconds"] != "5" {
 		t.Fatalf("Settings › Models' length wins: %v", params)
+	}
+	clipSettings(params, card, 10)
+	if params["seconds"] != "8" {
+		t.Fatalf("Settings › Models' length should be cut to the longest the model makes: %v", params)
 	}
 	// A model whose card continues a clip makes some of Dream's own clips long, and they stay long.
 	long := map[string]any{}
