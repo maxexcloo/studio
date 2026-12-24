@@ -27,17 +27,14 @@ import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "
 import { hasView, VIEWS } from "./link";
 import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } from "./state";
 
-/** What the gallery's tiles show: captions on hover until chosen. */
+/** What the gallery's tiles show. */
 export const galleryShow = (p?: StorePreferences) =>
-  tileShown(
-    {
-      actions: p?.tileActions,
-      badges: p?.tileBadges,
-      captions: p?.tileCaptions,
-      differences: p?.tileDifferences,
-    },
-    { captions: "hover" },
-  );
+  tileShown({
+    actions: p?.tileActions,
+    badges: p?.tileBadges,
+    captions: p?.tileCaptions,
+    differences: p?.tileDifferences,
+  });
 
 /** The views that fold the list into one tile each, under Group By. */
 const FOLDS = ["chats", "comparisons", "runs"];

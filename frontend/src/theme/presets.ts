@@ -80,9 +80,9 @@ export const DEFAULT_THEME: Theme = {
   accent: "studio",
   density: "theme",
   mode: "auto",
-  motion: "standard",
+  motion: "fast",
   preset: "studio",
-  size: "standard",
+  size: "small",
   width: "full",
 };
 /**

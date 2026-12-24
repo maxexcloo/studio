@@ -10,6 +10,7 @@ import {
   openSource,
   pickFromMark,
   places,
+  showMenu,
   showTab,
 } from "./helpers-browse";
 
@@ -89,11 +90,12 @@ test("Back keeps its place before Civitai's places, so they never move as it com
   await openSource(page, "Civitai");
   const back = browser(page).getByRole("button", { name: "Back", exact: true });
   await expect(back).toBeDisabled();
-  const place = places(page);
-  const before = (await place.boundingBox())!.x;
+  // Show, right after Back, as the places after it move with Show's label.
+  const next = showMenu(page);
+  const before = (await next.boundingBox())!.x;
   await showTab(page, "Images");
   await expect(back).toBeEnabled();
-  expect((await place.boundingBox())!.x).toBe(before);
+  expect((await next.boundingBox())!.x).toBe(before);
 });
 
 test("Back steps through Civitai's tabs and items before it leaves Browse", async ({ page }) => {

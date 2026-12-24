@@ -14,9 +14,9 @@ export function useThemeSync() {
         accent: a?.accent ?? "studio",
         density: a?.density ?? "theme",
         mode: a?.colourScheme ?? "auto",
-        motion: a?.motion ?? "standard",
+        motion: a?.motion ?? "fast",
         preset: a?.preset ?? "studio",
-        size: a?.size ?? "standard",
+        size: a?.size ?? "small",
         width: a?.width ?? "full",
       };
     },

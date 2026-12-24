@@ -58,9 +58,9 @@ const autoLength = -1
 
 func (s *service) defaults(state accountState) personal {
 	return personal{
-		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: autoLength,
+		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30,
 		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
-		UpscaleKept: "auto", Exploration: "balanced", Browsing: true,
+		UpscaleKept: "off", Exploration: "balanced", Browsing: true,
 	}
 }
 
