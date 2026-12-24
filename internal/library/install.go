@@ -35,7 +35,7 @@ func (l library) install(w http.ResponseWriter, r *http.Request, a store.Account
 		plugin.Problem(w, 400, "Give an HTTPS link to a model or LoRA")
 		return
 	}
-	if host := strings.TrimPrefix(link.Host, "www."); host == "civitai.com" {
+	if host := strings.TrimPrefix(link.Host, "www."); host == "civitai.com" || host == "civitai.green" || host == "civitai.red" {
 		if l.Installs == nil || l.Installs.Civitai == nil {
 			plugin.Problem(w, 422, "Turn on the Civitai plugin to install from Civitai")
 			return

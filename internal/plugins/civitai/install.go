@@ -59,8 +59,8 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 }
 
 // installLink installs what a Civitai link names, for Library's one way in: a version by its
-// download link (/api/download/models/{version}) or a model page's ?modelVersionId=, else a model
-// page's newest version.
+// download or version link (/api/download/models/{version}, /model-versions/{version}) or a model
+// page's ?modelVersionId=, else a model page's newest version.
 func (s *service) installLink(w http.ResponseWriter, r *http.Request, a store.Account) {
 	var form struct {
 		Link string `json:"link"`
@@ -74,8 +74,10 @@ func (s *service) installLink(w http.ResponseWriter, r *http.Request, a store.Ac
 		return
 	}
 	version := link.Query().Get("modelVersionId")
-	if id, ok := strings.CutPrefix(link.Path, "/api/download/models/"); ok {
-		version = id
+	for _, prefix := range []string{"/api/download/models/", "/model-versions/"} {
+		if id, ok := strings.CutPrefix(link.Path, prefix); ok {
+			version, _, _ = strings.Cut(id, "/")
+		}
 	}
 	if model, ok := strings.CutPrefix(link.Path, "/models/"); ok && version == "" {
 		var detail struct {
