@@ -169,7 +169,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 	case "restore":
 		return plugin.Invoke(ctx, s.restore, a, http.MethodPost, "/", values, nil)
 	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
 // namedModels refuses a model the assistant named unless Radiance serves it, and puts each

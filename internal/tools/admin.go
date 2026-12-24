@@ -36,12 +36,10 @@ func (s services) adminTools() map[string]plugin.Tool {
 		"delete_benchmark": {Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, Call: s.deleteBenchmark,
 			InputSchema: plugin.Schema(`"id":{"type":"integer","description":"The result's ID, from maintenance benchmarks."}`, `"id"`),
 			Description: "Delete a benchmark result for good. Only when the user asks."},
-		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
-			InputSchema: plugin.Schema(`"account":{"type":"integer","description":"Only this account; omit for every account."}`, ""),
-			Description: "Clear failed and stopped work from the queue for one account or everyone. Only when the user asks."},
 		"unfinished_items": {Title: "Unfinished Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.unfinishedItems,
-			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and stopped jobs; stop ends unfinished ones; retry runs failed or stopped ones again; clear takes those out of the queue. Defaults to list."},
-"ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."}`, ""),
+			InputSchema: plugin.Schema(`"action":{"enum":["list","stop","retry","clear"],"description":"list every account's unfinished, failed and stopped jobs; stop ends unfinished ones; retry runs failed or stopped ones again; clear takes those out of the queue, every one when ids are left out. Defaults to list."},
+"ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."},
+"account":{"type":"integer","description":"clear without ids: only this account's."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
 			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration › Settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset and whether it waits on a restart."},
@@ -106,33 +104,24 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}, err
 }
 
-func (s services) clearFailedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-	var args struct {
-		Account *int64 `json:"account"`
-	}
-	if err := plugin.Arguments(raw, &args); err != nil {
-		return nil, err
-	}
-	cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
-	if err != nil {
-		return nil, err
-	}
-	for account, n := range cleared {
-		s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
-	}
-	return map[string]any{"clearedByAccount": cleared}, nil
-}
-
 func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
-		Action string  `json:"action"`
-		IDs    []int64 `json:"ids"`
+		Action  string  `json:"action"`
+		IDs     []int64 `json:"ids"`
+		Account *int64  `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Action == "" || args.Action == "list" {
+	switch {
+	case args.Action == "" || args.Action == "list":
 		return s.Store.OpenJobs(ctx, a.ID)
+	case args.Action == "clear" && len(args.IDs) == 0:
+		cleared, err := s.Store.ClearFailed(ctx, a.ID, args.Account)
+		for account, n := range cleared {
+			s.PublishCore(account, "queue.cleared", map[string]int64{"cleared": n})
+		}
+		return map[string]any{"clearedByAccount": cleared}, err
 	}
 	jobs, err := s.Queue.Maintain(ctx, a.ID, args.Action, args.IDs)
 	if errors.Is(err, queue.ErrMaintainAction) {

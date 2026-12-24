@@ -91,7 +91,7 @@ const enhanceSchema = `"enhance":{"type":"string","description":"How Studio rewr
 
 const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description":"A finished prompt, complete on its own: the model sees nothing else, so spell out the subject, setting, style and details and never refer to another prompt or an earlier turn (the same woman, as before)."},
 "prompts":{"type":"array","items":{"type":"string"},"maxItems":100,"description":"Several finished prompts. Each is new, unlike the others and any earlier prompt, unless the user asks for the same again, and each is complete on its own: a series repeats its subject's full description in every prompt."},
-"kind":{"enum":["image","video"],"description":"What to make; defaults to image."},
+"kind":{"enum":["image","video","audio"],"description":"What to make; defaults to image. audio is speech or music, as the model's models entry says."},
 "models":{"type":"array","items":{"type":"string"},"maxItems":10,"description":"An array of model IDs or names from models, even for one model, such as [\"id\"]; there is no singular model argument. Each runs every prompt. Omit for the account's default model, which models marks in defaultFor, to pick by tier, or for a model that takes the named LoRAs; name a model only when the user asks for it."},
 "tier":{"enum":["turbo","fast","standard","quality"],"description":"Pick a model by speed; ignored when models names one."},
 "count":{"type":"integer","minimum":1,"maximum":500,"description":"Results per prompt and model; one call makes at most 500. Pass the number this request asks for, such as 1 for one image; omit it when this request gives none, for the account's default count, whatever earlier calls passed."},
@@ -111,20 +111,20 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "resolution":{"enum":["480p","720p","1080p","1K","2K","4K"],"description":"A video's scale, or an image larger than the default, only where the model makes it natively."},
 "dry_run":{"type":"boolean","description":"Check the call and return what it would queue, without queueing."},
 "size":{"type":"string","description":"Exact WIDTHxHEIGHT; overrides aspect and resolution. An image stays within its model's maxPixels and sizeMultiple from models."},
-"seconds":{"type":"number","minimum":0,"description":"Video length in seconds, within the clip lengths models lists for the model."},
+"seconds":{"type":"number","minimum":0,"description":"Video or audio length in seconds, within what models lists for the model."},
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
 "steps":{"type":"integer","minimum":1,"description":"Sampling steps; leave at the model's default unless asked. A model with fixedSteps in models takes only that many."},
 "guidance":{"type":"number","description":"Guidance scale; leave at the model's default unless asked."},
 "strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"How far an edit moves from its first reference, below 1 starting from it, on a model whose models entry has strength; only when asked."},
 "sampler":{"type":"string","description":"A sampler the model lists."},
 "scheduler":{"type":"string","description":"A scheduler the model lists."},
-"settings":{"type":"object","description":"Other settings by Studio's names, such as quality, background or feather (a mask's soft edge in pixels); the named arguments above replace their own."}`
+"settings":{"type":"object","description":"Other settings by Studio's names, such as quality, background, feather (a mask's soft edge in pixels), or for audio instructions (a voice's manner or music's style) and voice; the named arguments above replace their own."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
-			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results for a week, which arrive in the background."},
+			Description: "Queue images, videos or audio from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results for a week, which arrive in the background."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save"],"description":"list, or save one by name: a new name adds it; fields left out keep their value. Defaults to list."},
 "name":{"type":"string","maxLength":80,"description":"save: the character's name."},
@@ -138,7 +138,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "set":{"type":"integer","description":"Instead of ids: a result set's ID, to run each of its items again, one result each."},
-"only":{"enum":["hidden"],"description":"set: only its hidden items."},
+"only":{"enum":["disliked"],"description":"set: only its disliked items."},
 "add":{"type":"string","description":"Text to add to the end of each item's prompt."},
 "swap":{"type":"object","additionalProperties":false,"description":"Replace from with to in each item's prompt.","properties":{"from":{"type":"string"},"to":{"type":"string"}},"required":["from","to"]},
 "mode":{"enum":["again","same_seed","reference"],"description":"again: new seed; same_seed: keep the seed; reference: use the item as a reference image."},
@@ -151,7 +151,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 		"upscale": {Title: "Upscale", Mutates: true, Call: s.upscale, InputSchema: plugin.Schema(`"id":{"type":"integer","description":"Gallery image or video ID."},
 "scale":{"enum":[2,4],"description":"How many times larger; omit for 2. The upscaler's card limits what it reaches."}`, `"id"`),
 			Description: "Queue an upscale of a gallery image or video with the account's default upscaler. Returns the queued job; the larger result arrives in the background."},
-		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","chat"],"description":"Only models of this kind."}`, ""),
+		"models": {Title: "Models", Call: s.models, InputSchema: plugin.Schema(`"kind":{"enum":["image","video","audio","chat"],"description":"Only models of this kind."}`, ""),
 			Description: "List the Radiance and cloud models this account may use, with what each accepts, its speed tier, the kinds it is the account's default for and the prompting guides to follow when writing its prompts."},
 	}
 }
@@ -205,8 +205,8 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			args.References = args.References[:min(len(args.References), 4)]
 		}
 	}
-	if args.Kind != "image" && args.Kind != "video" || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
-		return nil, invalid(fmt.Sprintf("choose image or video, up to ten models and a count up to %d", maxToolResults))
+	if !slices.Contains([]string{"image", "video", "audio"}, args.Kind) || args.Count < 0 || args.Count > maxToolResults || len(args.Models) > 10 {
+		return nil, invalid(fmt.Sprintf("choose image, video or audio, up to ten models and a count up to %d", maxToolResults))
 	}
 	if len(args.Notes) > 2000 {
 		return nil, invalid("keep notes within 2,000 characters")
@@ -1402,11 +1402,11 @@ func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessag
 		return nil, err
 	}
 	if args.Set != 0 {
-		if len(args.IDs) > 0 || args.Only != "" && args.Only != "hidden" {
-			return nil, invalid("give ids or a set, and only hidden or nothing")
+		if len(args.IDs) > 0 || args.Only != "" && args.Only != "disliked" {
+			return nil, invalid("give ids or a set, and only disliked or nothing")
 		}
 		filter := store.GalleryFilter{Set: args.Set}
-		if args.Only == "hidden" {
+		if args.Only == "disliked" {
 			filter.Verdict = "hide"
 		}
 		items, err := s.Store.Gallery(ctx, a.ID, filter, nil, queue.MaxReuse+1)
@@ -1580,7 +1580,7 @@ func (s services) character(ctx context.Context, a store.Account, name string) (
 			return c, nil
 		}
 	}
-	return store.Character{}, invalid("no character is named " + name)
+	return store.Character{}, invalid("no character is named " + name + "; characters lists them")
 }
 
 func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

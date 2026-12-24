@@ -94,8 +94,8 @@ func (s *service) tools() map[string]plugin.Tool {
 "picture":{"type":"string","description":"lora or model: an HTTPS link to its picture on its site."}},"required":["kind","site"]},
 "sourceId":{"type":"integer","description":"remove_source: the source, from sources."}`, `"action"`),
 			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; undo its last change; or add a picture, post, LoRA or model to it as a source, or remove one (what it brought stays). Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
-		"delete_project": {Title: "Delete Dream Project", Mutates: true, Destructive: true, MCPOnly: true, Call: s.projectTool("delete"),
-			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project. Only when the user asks."},
+		"delete_project": {Title: "Delete Dream Project", Mutates: true, Call: s.projectTool("delete"),
+			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project; its results stay in the gallery, and edit_project undo brings it back. Only when the user asks."},
 	}
 }
 
@@ -186,7 +186,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "accept", "dismiss":
 		return call(s.decideProposal, http.MethodPut, "/", proposal, map[string]any{"action": args.Action, "reason": args.Reason, "draft": args.Draft})
 	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
 func (s *service) projectTool(actions ...string) func(context.Context, store.Account, json.RawMessage) (any, error) {
@@ -248,6 +248,11 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 		if errors.Is(err, plugin.ErrToolArguments) {
 			return nil, plugin.ToolError{Message: "Give a project name, brief, valid limits and, for an update, the version you read"}
 		}
+		if err == nil && args.ID == 0 {
+			if close, err := s.closest(ctx, a.ID, saved.ID, saved.Name, saved.Brief.Description); err == nil && close != nil {
+				saved.Close = &closeProject{close.ID, close.Name, close.Archived}
+			}
+		}
 		return saved, err
 	case "undo":
 		return call(s.undoProject, http.MethodPost, "/", id, nil)
@@ -260,5 +265,5 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 	case "delete":
 		return call(s.archiveProject, http.MethodDelete, "/", id, nil)
 	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
