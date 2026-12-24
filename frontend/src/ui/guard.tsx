@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Errored } from "solid-js";
+import { Errored, onCleanup } from "solid-js";
 
 import { StudioError } from "../api/client";
 import { chunkFailed, reloadForChunk, update } from "../pwa/register";
@@ -67,15 +67,19 @@ export function Guard(props: {
           return props.gone;
         const stale = newBuild(error(), props);
         if (stale !== undefined) return stale;
+        const again = () => {
+          refetchFailed();
+          reset();
+        };
+        // Back online, it tries again by itself.
+        window.addEventListener("online", again, { once: true });
+        onCleanup(() => window.removeEventListener("online", again));
         const retry = (
           <Button
             size={props.compact || props.bare ? "sm" : undefined}
             variant="secondary"
             class={["shrink-0 whitespace-nowrap", props.bare && props.class]}
-            onClick={() => {
-              refetchFailed();
-              reset();
-            }}
+            onClick={again}
           >
             Try Again
           </Button>
