@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -48,20 +49,28 @@ func chain(hooks []Prepare) Prepare {
 }
 
 func (q *Queue) expanded(ctx context.Context, job store.Job) (store.Job, error) {
-	if q.expandHook == nil {
-		return job, nil
-	}
-	a, err := q.db.EnabledAccount(ctx, job.AccountID)
-	if err != nil {
-		return job, err
-	}
 	params := map[string]json.RawMessage{}
 	if err := json.Unmarshal(job.Request, &params); err != nil {
 		return job, err
 	}
-	if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
+	if q.expandHook != nil {
+		a, err := q.db.EnabledAccount(ctx, job.AccountID)
+		if err != nil {
+			return job, err
+		}
+		if err := q.expandHook(forWork(ctx), a, &job, params); err != nil {
+			return job, err
+		}
+	}
+	// Again as it runs, as a rewrite may have added to the prompt, and work admitted before the
+	// check runs again.
+	if err := q.checkAdult(ctx, job.AccountID, job, params); err != nil {
 		return job, err
 	}
+	if q.expandHook == nil {
+		return job, nil
+	}
+	var err error
 	job.Request, err = json.Marshal(params)
 	return job, err
 }
@@ -308,6 +317,17 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 			return job, FieldError{"request.prompt", fmt.Errorf("%w: describe what you want to create", ErrInvalidJob)}
 		}
 	}
+	if run := Run(ctx); run != "" {
+		if _, refused := q.refusedRuns.Load(run); refused {
+			return job, FieldError{"request.prompt", safety.ErrRefused}
+		}
+		if err := q.checkAdult(ctx, a.ID, job, params); err != nil {
+			q.refusedRuns.Store(run, true)
+			return job, err
+		}
+	} else if err := q.checkAdult(ctx, a.ID, job, params); err != nil {
+		return job, err
+	}
 	body, err := json.Marshal(params)
 	if err != nil {
 		return job, err
@@ -317,6 +337,35 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 		job.Action = "upscale"
 	}
 	return job, nil
+}
+
+// checkAdult refuses a job whose prompt, LoRA trigger words and sources' own prompts together
+// sexualise anyone not clearly an adult. Nothing turns it off, and its refusal never runs again.
+func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
+	var prompt string
+	_ = json.Unmarshal(params["prompt"], &prompt)
+	texts := []string{prompt}
+	for _, words := range job.LoRATriggers {
+		texts = append(texts, words...)
+	}
+	sources := make([]int64, 0, len(job.References)+1)
+	if job.ParentID != nil && *job.ParentID > 0 {
+		sources = append(sources, *job.ParentID)
+	}
+	for _, ref := range job.References {
+		if ref.ID > 0 {
+			sources = append(sources, ref.ID)
+		}
+	}
+	for _, id := range sources {
+		if item, err := q.db.Media(ctx, account, id); err == nil {
+			texts = append(texts, item.Prompt)
+		}
+	}
+	if safety.Refused(texts...) {
+		return FieldError{"request.prompt", safety.ErrRefused}
+	}
+	return nil
 }
 
 func hasAdapter(raw json.RawMessage) bool {

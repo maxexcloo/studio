@@ -99,7 +99,7 @@ func (s *service) rated(ctx context.Context, account int64, read reading) ([]sam
 			  SELECT id,at,weight,?5*row_number() OVER (ORDER BY at DESC,id DESC)+0.5 FROM older)
 			SELECT m.id,m.prompt,m.title,m.model,p.at,p.weight,m.kind,m.path,m.width,m.height,
 			       (SELECT json_group_array(name) FROM media_loras WHERE media_id=m.id),m.caption,m.tags,m.origin
-			  FROM picked p JOIN media m ON m.id=p.id ORDER BY p.turn`,
+			  FROM picked p JOIN media m ON m.id=p.id WHERE NOT refused(m.prompt) ORDER BY p.turn`,
 			account, read.recent, time.Now().Add(-ratedWithin).UnixMilli(), read.older, olderAfter)
 		if err != nil {
 			return err

@@ -352,7 +352,7 @@ func (b Brief) Source() string {
 
 // Messages are the writer's instruction and what it is given.
 func (b Brief) Messages() []radiance.ChatMessage {
-	return []radiance.ChatMessage{{Role: "system", Content: b.Instruction()}, {Role: "user", Content: b.Source()}}
+	return []radiance.ChatMessage{{Role: "system", Content: b.Instruction() + "\n" + prompts.Adults}, {Role: "user", Content: b.Source()}}
 }
 
 // Written is the motion writer's reply.

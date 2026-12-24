@@ -157,7 +157,7 @@ func (s *service) brief(ctx context.Context, account int64, chat string) (string
 // chatLikes are the latest results liked in a project's attached chats, for its ideas to build on.
 func chatLikes(ctx context.Context, tx *sql.Tx, account, project int64) ([]taste.Liked, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,prompt,caption FROM media WHERE account_id=?1 AND origin='chat' AND verdict='star'
-		AND deleted_at IS NULL AND prompt<>'' AND origin_ref IN (SELECT chat_id FROM dream_chats WHERE account_id=?1 AND project_id=?2)
+		AND deleted_at IS NULL AND prompt<>'' AND NOT refused(prompt) AND origin_ref IN (SELECT chat_id FROM dream_chats WHERE account_id=?1 AND project_id=?2)
 		ORDER BY id DESC LIMIT 4`, account, project)
 	if err != nil {
 		return nil, err

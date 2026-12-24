@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -171,6 +172,8 @@ func replyError(w http.ResponseWriter, err error) bool {
 		return true
 	case errors.Is(err, errConflict), errors.Is(err, errNameTaken):
 		plugin.Problem(w, 409, err.Error())
+	case errors.Is(err, safety.ErrRefused):
+		plugin.Problem(w, 422, err.Error())
 	case errors.Is(err, errQuota):
 		plugin.Problem(w, 429, err.Error())
 	default:

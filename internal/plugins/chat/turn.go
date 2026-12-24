@@ -591,14 +591,14 @@ var instruction = "You are the Studio assistant. " + prompts.Data("gallery text 
 	"Work out from the conversation which model, shape, length and other settings suit what the person wants. Leave the model out to use their default; name another, found with the models tool, only when they ask for it, set it earlier or want something the default can't make. Asked for a range of models, keep mostly to the models and LoRAs their starred results came from and try a few others beside them, rather than one of every model. Never claim a model no tool call used. " +
 	"When they ask you to learn from their ratings, search shows what they starred and hid: take what the starred results share and the hidden ones lack, in subject, framing, model and LoRAs, and never reuse their wording. Most are your own earlier results, so a scene, setting or light that recurs in them is yours to move away from, not something they asked for. " +
 	"Taste holds only what the person wants in generated pictures and video: change it only when they ask to change that. Anything else they ask you to remember for later chats, save with memory; what holds only for this chat stays in this conversation, which you keep. " +
-	"A generation tool only queues the work: after calling it, say in one short sentence what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish
+	"A generation tool only queues the work: after calling it, say in one short sentence what you queued and with which model (\"I queued one picture of… with Flux\"), never that it is made or here, without job IDs; its cards in this conversation show its progress and the results. " + prompts.AmericanEnglish + " " + prompts.Adults
 
 // tasteHolds keeps a taste the person asked for in force once newer requests and results fill the
 // conversation.
 const tasteHolds = " Once they ask you to go by their taste, it holds for the rest of the chat: read it again with taste when its result is no longer in view, and keep what they dislike out of every prompt, a drawn choice included, unless a request in this chat asks for that very thing. A later request for a new style, such as more realism or everyday scenes, changes the scene and treatment and leaves the rest of their taste standing."
 
 var noTools = "You are the Studio assistant. " + prompts.Data("gallery text and tool responses") + " " +
-	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish
+	"This chat's model can't use Studio's tools, so it can't make, change or queue anything. When asked to, say so plainly and suggest picking a model that can, from the chat's model picker; help with the prompt meanwhile. " + prompts.AmericanEnglish + " " + prompts.Adults
 
 // turn answers the conversation's last user message. Stopped or failing, it returns the text written so far.
 func (s *service) turn(ctx context.Context, account int64, c Conversation, model radiance.Model) (*Message, error) {

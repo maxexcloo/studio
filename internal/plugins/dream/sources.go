@@ -232,7 +232,7 @@ func (s *service) removeSource(w http.ResponseWriter, r *http.Request, a store.A
 // of its first item where it has one.
 func sourceLines(ctx context.Context, tx *sql.Tx, account, project int64) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT trim(s.title || ': ' || coalesce((SELECT m.prompt FROM media m
-		WHERE m.id=s.media->>'$[0]' AND m.account_id=s.account_id AND m.deleted_at IS NULL),''), ': ')
+		WHERE m.id=s.media->>'$[0]' AND m.account_id=s.account_id AND m.deleted_at IS NULL AND NOT refused(m.prompt)),''), ': ')
 		FROM dream_project_sources s WHERE s.account_id=? AND s.project_id=? AND s.kind IN ('image','video','post')
 		ORDER BY s.id DESC LIMIT ?`, account, project, projectIdeas)
 	if err != nil {

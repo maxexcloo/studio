@@ -511,7 +511,7 @@ func (s *service) localModel(ctx context.Context, a store.Account, preferred str
 }
 
 func written(instruction, text string) []radiance.ChatMessage {
-	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + prompts.AmericanEnglish}, {Role: "user", Content: text}}
+	return []radiance.ChatMessage{{Role: "system", Content: instruction + "\n" + prompts.AmericanEnglish + " " + prompts.Adults}, {Role: "user", Content: text}}
 }
 
 // generation returns what Studio can send to a Radiance generation model the account may use.

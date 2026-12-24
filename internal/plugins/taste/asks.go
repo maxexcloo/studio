@@ -251,6 +251,7 @@ func (s *service) hear(ctx context.Context) (bool, error) {
 			coalesce((SELECT i.data->>'$.defaults.negative_prompt' FROM library_items i WHERE i.owner_id=0 AND i.kind='models' AND i.id=j.model),''),
 			j.origin_ref LIKE 'trail:%' AND EXISTS (SELECT 1 FROM sets s WHERE s.id=j.set_id AND (s.origin_ref LIKE 'step:%' OR s.origin_ref LIKE 'vary:%'))
 			FROM jobs j WHERE j.id>(SELECT job_id FROM taste_jobs_read) AND j.origin IN ('composer','chat') AND j.kind IN ('image','video')
+			AND NOT refused(j.prompt)
 			ORDER BY j.id LIMIT ?`, readJobs)
 		if err != nil {
 			return err

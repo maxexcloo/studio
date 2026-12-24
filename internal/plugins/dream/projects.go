@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/safety"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -419,6 +420,9 @@ func (s *service) storeProject(ctx context.Context, account, id int64, input pro
 func writeProject(ctx context.Context, tx *sql.Tx, account, id int64, input projectInput, by change) (project, error) {
 	if !input.valid() {
 		return project{}, plugin.ErrToolArguments
+	}
+	if safety.Refused(input.Name, input.Brief.Description, input.Brief.Styles) {
+		return project{}, safety.ErrRefused
 	}
 	// A name is refused only when it is new to the project, so projects that already share one still save.
 	nameTaken := func() error {
