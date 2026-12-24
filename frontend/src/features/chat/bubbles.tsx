@@ -95,6 +95,8 @@ export function Reply(props: {
   made?: { count: number; href: string };
   /** The call, as message:call, that shows the chat's media for runs whose results weren't kept. */
   lost?: string;
+  /** The turn's newest plan call, as message:call. */
+  plan?: string;
   itemActions?: ReturnType<typeof useItemActions>;
   followUps?: () => StoreJob[];
 }) {
@@ -126,6 +128,11 @@ export function Reply(props: {
           props.results.get(`${props.message.id}:${call}`) ??
           // A call a stop or restart cut short has no result, and waits for none once its reply ends.
           (props.busy && props.last ? undefined : STOPPED)
+        }
+        plan={
+          props.plan?.startsWith(`${props.message.id}:`)
+            ? props.plan.slice(`${props.message.id}:`.length)
+            : undefined
         }
         lost={
           props.lost?.startsWith(`${props.message.id}:`)

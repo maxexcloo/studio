@@ -19,7 +19,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
-import { Ask } from "./ask";
+import { Own, thread } from "./ask";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
 import { Fold } from "./call-fold";
@@ -184,6 +184,7 @@ export function Tools(props: {
   result: (call: string) => string | undefined;
   /** The call that shows the chat's media for runs whose results weren't kept. */
   lost?: string;
+  plan?: string;
   conversation: string;
   busy: boolean;
   /** The newest reply, finished: a question in it still waits for its answer. */
@@ -210,13 +211,14 @@ export function Tools(props: {
   });
   const one = (call: () => RadianceChatCall) => (
     <Show
-      when={call().function.name === "ask" && !toolOutcome(props.result(call().id)).error}
+      when={thread.has(call().function.name) && !toolOutcome(props.result(call().id)).error}
       fallback={tool(call)}
     >
-      <Ask
-        arguments={call().function.arguments}
+      <Own
+        call={call()}
         conversation={props.conversation}
         answerable={props.answerable}
+        plan={props.plan}
       />
     </Show>
   );
