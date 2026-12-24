@@ -616,13 +616,14 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			ProjectID: &id, Draft: draft, Evidence: m.ids[:min(len(m.ids), 6)]})
 	}
 	if len(chat.ids) >= chatLeast {
-		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. If the prompts share no clear theme, or the theme is that of an existing project ("+strings.Join(names, ", ")+"), reply {\"skip\":true}.",
-			prompts.JSON(`{"name": "<two or three words>", "description": "<a clear brief for new images>", "styles": "<how they look>", "why": "<one short line>"}`),
+		instruction := prompts.Lines("These are prompts of results a person liked in one chat. Write a Dream project that carries the chat on: a brief for new images of what they liked there. "+broadly+" If the prompts share no clear theme, or the theme is that of an existing project ("+strings.Join(names, ", ")+"), reply {\"skip\":true}.",
+			prompts.JSON(`{`+newProject+`}`),
 			whySpelling, prompts.Data("the chat's title, instructions and prompts below")) +
 			"\nChat: " + chat.title + "\nIts standing instructions: " + chat.instructions + "\nPrompts of results they liked:\n- " + strings.Join(chat.prompts, "\n- ")
 		reply, err := askDraft(ctx, s, a, instruction, func(*struct {
-			Skip                           bool
-			Name, Description, Styles, Why string
+			Skip                                  bool
+			Name, Description, Styles, Scope, Why string
+			Examples                              []string
 		}) string {
 			return ""
 		})
@@ -630,13 +631,15 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			return out, err
 		}
 		draft := projectInput{Name: reply.Name, Brief: brief{Description: reply.Description, Styles: reply.Styles}, Enabled: true}
-		if err == nil && !reply.Skip && draft.valid() && !slices.Contains(names, strings.ToLower(draft.Name)) {
+		// A brief that can't hold five different pictures is too narrow to suggest.
+		if pictures := examples(reply.Examples); err == nil && !reply.Skip && pictures != nil && draft.valid() && !slices.Contains(names, strings.ToLower(draft.Name)) {
 			out = append(out, proposal{by: "dream", Kind: "project", key: "chat:" + chat.id, Title: draft.Name,
-				Why: truncateWhy(reply.Why, fmt.Sprintf("From %d results you liked in the chat %s", len(chat.ids), chat.title)), Draft: draft, Evidence: chat.ids[:min(len(chat.ids), 6)]})
+				Why: truncateWhy(reply.Why, fmt.Sprintf("From %d results you liked in the chat %s", len(chat.ids), chat.title)), Draft: draft, Evidence: chat.ids[:min(len(chat.ids), 6)],
+				Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(reply.Scope), 200)})
 		}
 	}
 	if len(liked) < likesLeast {
-		return out, nil
+		return s.overlaps(ctx, a, out)
 	}
 	var list strings.Builder
 	for i, item := range liked {
@@ -647,19 +650,20 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		unlike = " and unlike these suggestions they declined or still have waiting (" + strings.Join(taken, "; ") + ")"
 	}
 	instruction := "These are prompts of images a person liked, numbered. Only if there is a strong, genuinely recurring theme across at least four of them that is clearly distinct from existing projects (" +
-		strings.Join(names, ", ") + ")" + unlike + ", propose at most one new project; otherwise return {\"projects\":[]}. " +
-		prompts.JSON(`{"projects": [{"name": "<two or three words>", "description": "<a clear brief for new images>", "styles": "<how they look>", "why": "<one short line>", "results": [<numbers>]}]}`) +
+		strings.Join(names, ", ") + ")" + unlike + ", propose at most one new project; otherwise return {\"projects\":[]}. " + broadly + " " +
+		prompts.JSON(`{"projects": [{`+newProject+`, "results": [<numbers>]}]}`) +
 		"\n" + whySpelling + " " + prompts.Data("the prompts") + "\n" + list.String()
 	reply, err := askDraft(ctx, s, a, instruction, func(*struct {
 		Projects []struct {
-			Name, Description, Styles, Why string
-			Results                        []int
+			Name, Description, Styles, Scope, Why string
+			Examples                              []string
+			Results                               []int
 		}
 	}) string {
 		return ""
 	})
 	if errors.Is(err, radiance.ErrUnusable) {
-		return out, nil
+		return s.overlaps(ctx, a, out)
 	}
 	if err != nil {
 		return out, err
@@ -672,13 +676,15 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 			}
 		}
 		draft := projectInput{Name: idea.Name, Brief: brief{Description: idea.Description, Styles: idea.Styles}, Enabled: true}
-		if len(evidence) < 4 || !draft.valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
+		pictures := examples(idea.Examples)
+		if len(evidence) < 4 || pictures == nil || !draft.valid() || slices.Contains(names, strings.ToLower(draft.Name)) {
 			continue
 		}
 		out = append(out, proposal{by: "dream", Kind: "project", key: "project:" + strings.ToLower(draft.Name), Title: draft.Name,
-			Why: truncateWhy(idea.Why, fmt.Sprintf("A theme in %d images you liked", len(evidence))), Draft: draft, Evidence: evidence})
+			Why: truncateWhy(idea.Why, fmt.Sprintf("A theme in %d images you liked", len(evidence))), Draft: draft, Evidence: evidence,
+			Examples: pictures, Scope: radiance.Truncate(strings.TrimSpace(idea.Scope), 200)})
 	}
-	return out, nil
+	return s.overlaps(ctx, a, out)
 }
 
 func truncateWhy(text, fallback string) string {

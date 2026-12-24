@@ -83,7 +83,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "action":{"enum":["create","update","undo"],"description":"Create a project, update one at the version you read, or undo its last change."},
 `+project+`,
 `+fields, `"action"`),
-			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; or undo its last change."},
+			Description: "Create or edit a Dream project: its brief, limits, Animate template, favoured and taste switches; or undo its last change. Creating answers with close, the project already most like it, to offer opening or adding to that one instead."},
 		"delete_project": {Title: "Delete Dream Project", Mutates: true, Destructive: true, MCPOnly: true, Call: s.projectTool("delete"),
 			InputSchema: plugin.Schema(project, `"id"`), Description: "Delete a Dream project. Only when the user asks."},
 	}

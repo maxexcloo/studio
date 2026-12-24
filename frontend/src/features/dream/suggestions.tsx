@@ -199,6 +199,8 @@ function Proposal(props: {
   const template = useAnimateName();
   const changes = () => fieldChanges(project(), props.proposal.draft, names, template);
   const project = () => projects.data.find((x) => x.id === props.proposal.projectId);
+  // The project a merge folds into this one and archives.
+  const folded = () => projects.data.find((x) => x.id === props.proposal.mergeId);
   const decline = (reason?: string) =>
     decide.mutate({ id: props.proposal.id, action: "dismiss", reason });
   return (
@@ -210,10 +212,26 @@ function Proposal(props: {
         </p>
       </div>
       <p class="text-sm text-muted">{props.proposal.why}</p>
+      <Show when={props.proposal.scope}>
+        <p class="text-sm">{props.proposal.scope}</p>
+      </Show>
+      <Show when={props.proposal.examples?.length}>
+        <ul class="list-disc space-y-0.5 pl-5 text-sm">
+          <For each={props.proposal.examples}>{(e) => <li>{e}</li>}</For>
+        </ul>
+      </Show>
       <Show when={props.proposal.evidence?.length}>
         <ThumbStrip ids={props.proposal.evidence ?? []} />
       </Show>
       <div class="space-y-2 rounded-md bg-default p-3 text-sm leading-relaxed">
+        <Show when={folded()}>
+          {(f) => (
+            <div>
+              <p class="text-xs text-muted">Folds In {f().name}</p>
+              <p class="text-muted line-through">{f().brief.description}</p>
+            </div>
+          )}
+        </Show>
         <For each={changes()}>
           {(c) => (
             <div>

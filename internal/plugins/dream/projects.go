@@ -117,6 +117,14 @@ type project struct {
 	CoverIDs []int64      `json:"coverIds"`
 	Unseen   int          `json:"unseen"`
 	Stats    projectStats `json:"stats"`
+	// Close is, on making a project, the one already most like it, archived ones too.
+	Close *closeProject `json:"close,omitempty"`
+}
+
+type closeProject struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Archived bool   `json:"archived"`
 }
 
 type projectInput struct {
@@ -379,6 +387,10 @@ func (s *service) saveProject(w http.ResponseWriter, r *http.Request, a store.Ac
 		status := http.StatusOK
 		if id == 0 {
 			status = http.StatusCreated
+			// Says which project is already close, never blocking the new one.
+			if close, err := s.closest(r.Context(), a.ID, p.ID, p.Name, p.Brief.Description); err == nil && close != nil {
+				p.Close = &closeProject{close.ID, close.Name, close.Archived}
+			}
 		}
 		plugin.JSON(w, status, p)
 	}
