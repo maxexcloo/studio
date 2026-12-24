@@ -351,17 +351,21 @@ var variety = []string{"adventurous", "different", "diverse", "eclectic", "exper
 
 // broken is the first word or tag the account never wants that text names, and the first it always
 // wants that text lacks, each "" when none.
-func (s *service) broken(ctx context.Context, account int64, text string) (never, missing string, err error) {
+func (s *service) broken(ctx context.Context, account int64, text string) (never, missing []string, err error) {
 	var p Preferences
 	err = s.Store.Read(ctx, func(tx *sql.Tx) (err error) {
 		p, _, err = effective(ctx, tx, account)
 		return err
 	})
-	if i := slices.IndexFunc(p.Dislikes.Phrases(), func(phrase string) bool { return taste.Mentions(text, phrase) }); i >= 0 {
-		never = p.Dislikes.Phrases()[i]
+	for _, phrase := range p.Dislikes.Phrases() {
+		if taste.Mentions(text, phrase) {
+			never = append(never, phrase)
+		}
 	}
-	if i := slices.IndexFunc(p.Likes.Phrases(), func(phrase string) bool { return !taste.Mentions(text, phrase) }); i >= 0 {
-		missing = p.Likes.Phrases()[i]
+	for _, phrase := range p.Likes.Phrases() {
+		if !taste.Mentions(text, phrase) {
+			missing = append(missing, phrase)
+		}
 	}
 	return never, missing, err
 }

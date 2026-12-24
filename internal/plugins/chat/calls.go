@@ -28,7 +28,7 @@ var rerunnable = map[string]bool{"animate": true, "edit_image": true, "generate"
 func (s *service) callTool(ctx context.Context, a store.Account, c Conversation, name string, tool plugin.Tool, args json.RawMessage) (any, error) {
 	started := time.Now()
 	result, err := tool.Call(queue.WithOrigin(ctx, store.Origin{Kind: "chat", Ref: c.ID, Detail: c.Title}, c.ID+":"+c.Turn), a, args)
-	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil)
+	slog.Info("Chat tool call", "tool", name, "account", a.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 	switch {
 	case err == nil:
 		return result, nil
