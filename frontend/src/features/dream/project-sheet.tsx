@@ -46,7 +46,7 @@ export const projectStats = (p: DreamProject, discarded?: boolean): Stat[] => [
   ["Turns", p.enabled && p.stats.share < 1 ? `${Math.round(p.stats.share * 100)}%` : ""],
 ];
 
-/** A project's sheet at /settings/projects?project=:id: its switches, brief, limits, results and changes. */
+/** A project's sheet at /dream-settings/projects?project=:id: its switches, brief, limits, results and changes. */
 export function ProjectSheet(props: {
   id?: number;
   /** The listed project the sheet is of, which names it and takes Edit. */
@@ -54,7 +54,7 @@ export function ProjectSheet(props: {
   onEdit: (p: DreamProject) => void;
 }) {
   const navigate = useNavigate();
-  const close = () => leave(() => navigate("/settings/projects", { replace: true }));
+  const close = () => leave(() => navigate("/dream-settings/projects", { replace: true }));
   return (
     <Sheet
       open={props.id !== undefined}
@@ -191,7 +191,10 @@ function Body(props: { project: DreamProject }) {
         </section>
       </Show>
       <Show when={waiting()}>
-        <Button variant="secondary" onClick={() => navigate(`/settings/suggestions?for=${p().id}`)}>
+        <Button
+          variant="secondary"
+          onClick={() => navigate(`/dream-settings/suggestions?for=${p().id}`)}
+        >
           {count(waiting(), "Suggestion")} Waiting
         </Button>
       </Show>

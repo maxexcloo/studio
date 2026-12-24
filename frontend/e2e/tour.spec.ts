@@ -404,13 +404,15 @@ const SCREENS: Screen[] = [
           },
         }),
       );
-      await at(c.page, "/settings/discards", (p) => p.getByRole("dialog").locator("a[data-id]"));
+      await at(c.page, "/dream-settings/discards", (p) =>
+        p.getByRole("dialog").locator("a[data-id]"),
+      );
     },
   ],
   [
     "settings-project",
     (c) =>
-      at(c.page, `/settings/projects?project=${c.seeded.project}`, (p) =>
+      at(c.page, `/dream-settings/projects?project=${c.seeded.project}`, (p) =>
         // Found by its Edit button, whatever the sheet is titled.
         p.getByRole("dialog").getByRole("button", { name: "Edit", exact: true }),
       ),

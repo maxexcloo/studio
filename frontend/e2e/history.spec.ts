@@ -172,7 +172,7 @@ test("Back closes a dialog alone, and a sheet's Close takes its entry back @shar
   page,
 }) => {
   await open(page, "/images");
-  await open(page, "/settings/projects");
+  await open(page, "/dream-settings/projects");
   const library = settings(page);
   await library.getByRole("button", { name: "New Project", exact: true }).click();
   const form = page.getByRole("dialog", { name: "New Project", exact: true });

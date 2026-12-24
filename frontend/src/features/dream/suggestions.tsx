@@ -81,7 +81,7 @@ export function Suggestions() {
       .map((x) => ({ value: String(x.id), label: x.name }))
       .sort((a, b) => collate(a.label, b.label));
   const narrow = (id: string) =>
-    navigate(`/settings/suggestions${id ? `?for=${id}` : ""}`, { replace: true });
+    navigate(`/dream-settings/suggestions${id ? `?for=${id}` : ""}`, { replace: true });
   return (
     <div class="flex w-full flex-1 flex-col space-y-3 pb-8">
       <Toolbar
@@ -148,7 +148,7 @@ export function Suggestions() {
           <ActiveFilters active={only()} inline>
             <FilterChip
               label={only()?.name ?? ""}
-              onRemove={() => navigate("/settings/suggestions", { replace: true })}
+              onRemove={() => navigate("/dream-settings/suggestions", { replace: true })}
             />
           </ActiveFilters>
         }
