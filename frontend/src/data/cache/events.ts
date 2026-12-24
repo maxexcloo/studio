@@ -11,7 +11,7 @@ import type {
   StudioResponse,
 } from "../../api/types.gen.ts";
 import { addPreview, cachedJob, queueDrifted, upsertJob } from "./jobs.ts";
-import { invalidate, type Pages, patch, refreshSoon } from "./lists.ts";
+import { invalidate, type Pages, patch, queriesUnder, refreshSoon } from "./lists.ts";
 import { cachedMedia, purgeMedia, upsertMedia, upsertOwnMedia } from "./media.ts";
 import { keys, type MediaFilter } from "./queries.ts";
 import { settingsKeys } from "./settings.ts";
@@ -108,7 +108,7 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "media.embedded":
       refreshSoon(client, settingsKeys.descriptions);
       // One arrives per new item: each list reads again once per burst, never restarting a read.
-      for (const { queryKey } of client.getQueryCache().findAll({ queryKey: keys.mediaLists })) {
+      for (const { queryKey } of queriesUnder(client, keys.mediaLists)) {
         const filter = queryKey[1] as MediaFilter | undefined;
         if (filter?.similar || filter?.q) refreshSoon(client, queryKey, true);
       }
