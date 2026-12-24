@@ -1,7 +1,7 @@
 import { Download, ExternalLink, Film, Image as ImageIcon, Images, Library, User } from "lucide";
 
 import type { CivitaiItem, CivitaiModel as Model, CivitaiModelVersion } from "../../api/types.gen";
-import { civitaiQueries } from "../../data/plugins/civitai/queries";
+import { civitaiKeys, civitaiQueries } from "../../data/plugins/civitai/queries";
 import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -33,8 +33,12 @@ export const pageOf = (e: Entry) =>
     ? civitaiPage(e.model.source ?? `https://civitai.com/models/${e.model.id}`, e.model.nsfw)
     : civitaiPage(e.item.source, mature(e.item.nsfwLevel));
 
-/** An image's or video's first part: importing it, then making from it, as each kind can. */
-export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[] {
+/** An image's or video's first part: importing it or the post of several it is in, then making from it, as each kind can. */
+export function mediaFirst(
+  item: CivitaiItem,
+  handoff: Handoff,
+  post: CivitaiItem[] = [],
+): ExternalAction[] {
   const use = (wanted: Use): ExternalAction => {
     const u = USES.find((x) => x.use === wanted)!;
     return {
@@ -53,6 +57,18 @@ export function mediaFirst(item: CivitaiItem, handoff: Handoff): ExternalAction[
           run: () => handoff.inGallery(item),
         }
       : use("import"),
+    ...(post.length > 1
+      ? [
+          post.every((m) => m.mediaId)
+            ? { label: "Show Run", icon: <Icon of={Images} />, run: () => handoff.showRun(post) }
+            : {
+                label: "Import All",
+                icon: <Icon of={Images} />,
+                busy: handoff.busy(),
+                run: () => handoff.importAll(post),
+              },
+        ]
+      : []),
     use("recreate"),
     ...(image ? [use("reference"), use("animate")] : []),
   ];
@@ -83,14 +99,23 @@ const follows = (creator?: string) =>
     ? [{ name: creator, following: followed(creator), toggle: () => toggleFollow(creator) }]
     : [];
 
-/** What an image or video offers, for its viewer's bar, its tile and its menu alike. */
-export function mediaOffer(item: CivitaiItem, keep: Keep): Offer {
+/**
+ * What an image or video offers, for its viewer's bar, its tile and its menu alike. Import All needs
+ * its `post`, which the viewer reads and a tile has where it was read before.
+ */
+export function mediaOffer(
+  item: CivitaiItem,
+  keep: Keep,
+  post = item.postId
+    ? queryClient.getQueryData<CivitaiItem[]>(civitaiKeys.post(item.postId))
+    : undefined,
+): Offer {
   const prompt = item.generation?.prompt;
   const ref: Ref = { kind: "media", id: item.id, name: mediaName(item), prompt };
   const creator = item.username || undefined;
   return {
     source: "civitai",
-    first: mediaFirst(item, keep.handoff),
+    first: mediaFirst(item, keep.handoff, post),
     saved: !!keep.saved.of(ref),
     toggleSave: () => keep.saved.toggle(ref),
     collections: collectionItems(keep.saved, [ref]),

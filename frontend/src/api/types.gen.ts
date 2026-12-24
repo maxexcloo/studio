@@ -934,7 +934,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/media": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "limit"?: string; "modelId"?: string; "page"?: string; "period"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "username"?: string; "versionId"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "limit"?: string; "modelId"?: string; "page"?: string; "period"?: string; "postId"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "username"?: string; "versionId"?: string; };
     headers: Record<string, never>;
     request: void;
     response: CivitaiMediaPage;
@@ -3012,7 +3012,7 @@ export type CivitaiCreator = { "image"?: string; "username": string; };
 
 export type CivitaiGeneration = { "guidance"?: string; "model"?: string; "negative"?: string; "prompt"?: string; "resources"?: Array<CivitaiResource>; "sampler"?: string; "scheduler"?: string; "seed"?: string; "steps"?: string; "tool"?: string; };
 
-export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
+export type CivitaiItem = { "baseModel"?: string; "createdAt"?: string; "duration"?: number; "generation"?: CivitaiGeneration; "height": number; "id": number; "kind": string; "mediaId"?: number; "nsfwLevel": string; "postId"?: number; "source": string; "stats"?: CivitaiMediaStats; "tags"?: Array<CivitaiMediaTag>; "thumbnail": string; "url": string; "username": string; "width": number; };
 
 export type CivitaiMediaPage = { "hasNext": boolean; "items": Array<CivitaiItem> | null; "nextCursor": string; };
 

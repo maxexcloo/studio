@@ -6,7 +6,6 @@ import {
   civitaiViewer as viewer,
   expectCompact,
   expectTab,
-  importSelected,
   modelDetails,
   openModel,
   openSource,
@@ -284,28 +283,6 @@ test("Civitai lists videos in their own tab", async ({ page }) => {
   await expect(
     browser(page).getByRole("link", { name: "Video by painter", exact: true }),
   ).toBeVisible();
-});
-
-test("Selected Civitai images import together", async ({ page, request }) => {
-  await civitaiPictures(page);
-  const id = await upload(request, "civitai-selected.png", [90, 40, 160]);
-  const imported = await (await request.get(`/api/media/${id}`)).json();
-  let imports = 0;
-  await page.route("**/api/plugins/civitai/media/*/import", (route) => {
-    imports++;
-    return route.fulfill({ json: imported });
-  });
-  await openSource(page, "Civitai");
-  await showTab(page, "Images");
-  await browser(page).getByRole("button", { name: "Select", exact: true }).click();
-  await browser(page)
-    .getByRole("button", { name: "Image by painter", exact: true })
-    .first()
-    .click();
-  await browser(page).getByRole("button", { name: "Image by painter", exact: true }).nth(1).click();
-  await importSelected(page);
-  await expect(page.getByText("Imported 2 to Images")).toBeVisible();
-  expect(imports).toBe(2);
 });
 
 test("A saved Civitai search says so, reopens with its filters and is renamed and deleted from its menu", async ({

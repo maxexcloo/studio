@@ -81,6 +81,9 @@ export const useCivitaiComments = (kind: "model" | "media", id: () => number) =>
 /** The metadata in an image's own file, read only when its listing names no prompt. */
 export const useCivitaiMetadata = (id: () => number, enabled: () => boolean = () => true) =>
   useQuery(() => ({ ...civitaiQueries.metadata(id()), enabled: enabled() }));
+/** The images and videos of the post `id` names, where it names one. */
+export const useCivitaiPost = (id: () => number | undefined) =>
+  useQuery(() => ({ ...civitaiQueries.post(id() ?? 0), enabled: !!id() }));
 export const useCivitaiEnums = () =>
   useQuery(() => ({ ...civitaiQueries.enums(), select: (r) => r.baseModels ?? [] }));
 export const useCivitaiPages = () =>
