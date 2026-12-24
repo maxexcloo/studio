@@ -269,3 +269,33 @@ test("A gallery that failed to load tries again by itself once the browser is ba
   await context.setOffline(false);
   await expect(failed).toHaveCount(0);
 });
+
+test("On a slow link, the gallery's own pictures load before anything for later, and a tap opens the viewer at once @shared", async ({
+  page,
+  request,
+}) => {
+  const [media] = (await generate(request, { prompt: unique("A slow lagoon") })).results;
+  // Every picture and file takes 3 s, as on a slow phone link.
+  await page.route(/\/api\/media\/\d+\/(thumb|file)/, async (route) => {
+    await new Promise((done) => setTimeout(done, 3000));
+    await route.fallback().catch(() => {});
+  });
+  let pictured = 0;
+  const later: number[] = [];
+  page.on("requestfinished", (r) => {
+    if (!pictured && /\/api\/media\/\d+\/thumb/.test(r.url())) pictured = Date.now();
+  });
+  page.on("request", (r) => {
+    if (/\/api\/media\?(.*&)?kind=(video|audio)/.test(r.url())) later.push(Date.now());
+  });
+  await open(page, `/images`);
+  await expect(tile(page, media!).locator("img")).toBeVisible();
+  await expect.poll(() => pictured, { timeout: 10_000 }).toBeGreaterThan(0);
+  // Other kinds' lists, read ahead for later, wait until the pictures in view have come.
+  await expect.poll(() => later.length, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(later.every((at) => at >= pictured)).toBe(true);
+  await tile(page, media!).click();
+  // The viewer shows while its file is still on its way.
+  await expect(page).toHaveURL(new RegExp(`/images/${media}$`), { timeout: 2000 });
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2000 });
+});
