@@ -288,8 +288,9 @@ func shown(content string) string {
 	if m, ok := value.(map[string]any); ok {
 		delete(m, "note")
 	}
+	// A result with nothing to trim keeps its text, which the thread reads parts of as written.
 	data, err := json.Marshal(trimJobs(value, false))
-	if err != nil {
+	if err != nil || len(data) >= len(content) {
 		return content
 	}
 	return string(data)
