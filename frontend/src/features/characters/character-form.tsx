@@ -97,16 +97,14 @@ export function CharacterForm(props: { character?: StoreCharacter | "new"; onClo
           onChange={(name) => set({ name })}
           placeholder="Mara"
         />
-        <Labelled label="Appearance">
-          <TextArea
-            label="Appearance"
-            value={form().appearance}
-            onChange={(appearance) => set({ appearance })}
-            rows={3}
-            maxLength={2000}
-            placeholder="a tall woman in her thirties with short silver hair and green eyes"
-          />
-        </Labelled>
+        <TextArea
+          label="Appearance"
+          value={form().appearance}
+          onChange={(appearance) => set({ appearance })}
+          rows={3}
+          maxLength={2000}
+          placeholder="a tall woman in her thirties with short silver hair and green eyes"
+        />
         <Labelled label="Pictures">
           <ol class="grid grid-cols-3 gap-2">
             <For each={ROLES}>

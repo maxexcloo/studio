@@ -5,7 +5,6 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { LoadingState } from "../../ui/empty";
-import { Labelled } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
 import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
@@ -30,14 +29,12 @@ function Failure(props: { title: string; error: Error | null }) {
 function Setting(props: { item: MenuItem }) {
   const rows = () => props.item.items ?? [];
   return (
-    <Labelled label={props.item.label}>
-      <Select
-        label={props.item.label}
-        value={String(rows().findIndex((r) => r.checked))}
-        onChange={(i) => rows()[Number(i)]?.onSelect?.()}
-        options={rows().map((r, i) => ({ value: String(i), label: r.label, section: r.section }))}
-      />
-    </Labelled>
+    <Select
+      label={props.item.label}
+      value={String(rows().findIndex((r) => r.checked))}
+      onChange={(i) => rows()[Number(i)]?.onSelect?.()}
+      options={rows().map((r, i) => ({ value: String(i), label: r.label, section: r.section }))}
+    />
   );
 }
 
@@ -114,6 +111,7 @@ export default function ReviewDialog(props: {
         {/* The field stays while the prompt is written, so the dialog keeps its size. */}
         <div class="relative flex flex-1">
           <TextArea
+            hideLabel
             label="Prompt"
             class="flex-1"
             value={prompt()}

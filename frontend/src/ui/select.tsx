@@ -22,6 +22,8 @@ export function Select(props: {
   onChange: (v: string) => void;
   options: (string | Choice)[];
   label: string;
+  /** Names it for screen readers only, where the row or toolbar already says what it is. */
+  hideLabel?: boolean;
   class?: string;
   disabled?: boolean;
 }) {
@@ -94,7 +96,7 @@ export function Select(props: {
         </KSelect.Item>
       )}
     >
-      <KSelect.Label class="sr-only">{props.label}</KSelect.Label>
+      <KSelect.Label class={props.hideLabel ? "sr-only" : "label"}>{props.label}</KSelect.Label>
       <KSelect.Trigger ref={setTrigger} class={TRIGGER}>
         <KSelect.Value<Choice> class="min-w-0 flex-1 truncate text-start text-base text-current md:text-sm">
           {(s) => s.selectedOption()?.label}

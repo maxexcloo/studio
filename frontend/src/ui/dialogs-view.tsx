@@ -200,6 +200,7 @@ function AskDialog(props: { ask: Ask; open: boolean }) {
           }
         >
           <TextArea
+            hideLabel
             label={props.ask.label}
             value={text()}
             onChange={setText}

@@ -51,6 +51,7 @@ export function DefaultRows(props: ModelProps) {
         onDefault={props.value.imageCount ? () => props.onChange({ imageCount: 0 }) : undefined}
       >
         <Select
+          hideLabel
           label="Image Count"
           value={String(props.value.imageCount ?? 0)}
           options={withCurrent(COUNTS, props.value.imageCount).map((n) => ({
@@ -86,6 +87,7 @@ export function DefaultRows(props: ModelProps) {
         onDefault={props.value.videoSeconds ? () => props.onChange({ videoSeconds: 0 }) : undefined}
       >
         <Select
+          hideLabel
           label="Video Length"
           value={String(props.value.videoSeconds ?? 0)}
           options={withCurrent(SECONDS, props.value.videoSeconds).map((n) => ({

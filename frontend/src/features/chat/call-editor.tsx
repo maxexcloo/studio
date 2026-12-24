@@ -93,6 +93,7 @@ export function CallEditor(props: {
           {(prompt, i) => (
             <Labelled label={inputs().prompts.length > 1 ? `Prompt ${i + 1}` : "Prompt"}>
               <TextArea
+                hideLabel
                 label={inputs().prompts.length > 1 ? `Prompt ${i + 1}` : "Prompt"}
                 value={prompt()}
                 rows={3}
@@ -116,6 +117,7 @@ export function CallEditor(props: {
           <Show when={generate()}>
             <Row label="Aspect" stack>
               <Select
+                hideLabel
                 label="Aspect"
                 value={inputs().aspect}
                 onChange={(aspect) => set({ aspect })}

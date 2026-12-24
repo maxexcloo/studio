@@ -224,14 +224,12 @@ export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lor
           )}
         </Show>
         <Show when={!as()}>
-          <Labelled label="Folder">
-            <Select
-              label="Folder"
-              value={folder()}
-              options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
-              onChange={setFolder}
-            />
-          </Labelled>
+          <Select
+            label="Folder"
+            value={folder()}
+            options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
+            onChange={setFolder}
+          />
           <TextField
             label="Name"
             placeholder={file() ? "From the file" : "From the link"}

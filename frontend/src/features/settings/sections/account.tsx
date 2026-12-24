@@ -48,6 +48,7 @@ export default function Account() {
             onDefault={enhance.fallback() !== OFF ? () => save.mutate({ enhance: OFF }) : undefined}
           >
             <Select
+              hideLabel
               label="Enhance Prompts"
               value={enhance.fallback()}
               options={enhance.levels().map((l) => ({

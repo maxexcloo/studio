@@ -4,7 +4,6 @@ import { For, Show } from "solid-js";
 import { MAX_IMAGE_COUNT } from "../../api/types.gen";
 import { SPEEDS } from "../../lib/speed";
 import { Button } from "../../ui/button";
-import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { Select } from "../../ui/select";
@@ -217,17 +216,15 @@ export function SettingsChip() {
             fallback={
               <div class="space-y-2">
                 <Show when={current()!.qualities?.length}>
-                  <Labelled label="Quality">
-                    <Select
-                      label="Quality"
-                      value={draft().quality ?? current()!.qualities![0]}
-                      options={current()!.qualities!.map((value) => ({
-                        value,
-                        label: qualityLabel(value),
-                      }))}
-                      onChange={(quality) => updateDraft({ quality })}
-                    />
-                  </Labelled>
+                  <Select
+                    label="Quality"
+                    value={draft().quality ?? current()!.qualities![0]}
+                    options={current()!.qualities!.map((value) => ({
+                      value,
+                      label: qualityLabel(value),
+                    }))}
+                    onChange={(quality) => updateDraft({ quality })}
+                  />
                 </Show>
                 <Show when={caps().kind === "video" && caps().audio}>
                   <SwitchRow
@@ -270,37 +267,31 @@ export function SettingsChip() {
                 />
               </Show>
               <Show when={(caps().samplers?.length ?? 0) > 1}>
-                <Labelled label="Sampler">
-                  <Select
-                    label="Sampler"
-                    value={draft().sampler ?? caps().samplers![0]}
-                    options={caps().samplers!.map((value) => ({
-                      value,
-                      label: samplerName(value),
-                    }))}
-                    onChange={(v) =>
-                      updateDraft({ sampler: unlessDefault(v, caps().samplers![0]) })
-                    }
-                  />
-                </Labelled>
+                <Select
+                  label="Sampler"
+                  value={draft().sampler ?? caps().samplers![0]}
+                  options={caps().samplers!.map((value) => ({
+                    value,
+                    label: samplerName(value),
+                  }))}
+                  onChange={(v) => updateDraft({ sampler: unlessDefault(v, caps().samplers![0]) })}
+                />
               </Show>
               <Show when={caps().rebalance}>
                 {(values) => (
-                  <Labelled label="Rebalance">
-                    <Select
-                      label="Rebalance"
-                      value={String(draft().rebalance ?? "")}
-                      options={[
-                        { value: "", label: "Default" },
-                        ...values().map((v) => ({ value: String(v), label: rebalanceLabel(v) })),
-                      ]}
-                      onChange={(v) =>
-                        updateDraft({
-                          rebalance: values().find((r) => String(r) === v) as Draft["rebalance"],
-                        })
-                      }
-                    />
-                  </Labelled>
+                  <Select
+                    label="Rebalance"
+                    value={String(draft().rebalance ?? "")}
+                    options={[
+                      { value: "", label: "Default" },
+                      ...values().map((v) => ({ value: String(v), label: rebalanceLabel(v) })),
+                    ]}
+                    onChange={(v) =>
+                      updateDraft({
+                        rebalance: values().find((r) => String(r) === v) as Draft["rebalance"],
+                      })
+                    }
+                  />
                 )}
               </Show>
               {/* An edit starts from its first picture, and a mask's edge softens. */}
@@ -328,14 +319,12 @@ export function SettingsChip() {
                 />
               </Show>
               <Show when={current()?.twoWays && caps().kind === "image"}>
-                <Labelled label="Speed">
-                  <Select
-                    label="Speed"
-                    value={draft().speed ?? ""}
-                    options={SPEEDS}
-                    onChange={(v) => updateDraft({ speed: v || undefined })}
-                  />
-                </Labelled>
+                <Select
+                  label="Speed"
+                  value={draft().speed ?? ""}
+                  options={SPEEDS}
+                  onChange={(v) => updateDraft({ speed: v || undefined })}
+                />
               </Show>
               <div class="flex items-end gap-2">
                 <TextField

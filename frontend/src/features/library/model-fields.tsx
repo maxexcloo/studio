@@ -2,7 +2,6 @@ import { For, Match, Show, Switch } from "solid-js";
 
 import { desktop } from "../../lib/viewport";
 import { useModels } from "../../queries/models";
-import { Labelled } from "../../ui/group";
 import { Select } from "../../ui/select";
 import { TextArea, TextField } from "../../ui/text-field";
 import { rebalanceLabel } from "../composer/profile";
@@ -122,15 +121,13 @@ export function ModelFields(props: {
               />
             </div>
             <Show when={caps()?.instructions}>
-              <Labelled label={music() ? "Style" : "Instructions"}>
-                <TextArea
-                  label={music() ? "Style" : "Instructions"}
-                  rows={2}
-                  placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
-                  value={String(defaults().instructions ?? "")}
-                  onChange={(v) => put("instructions", v)}
-                />
-              </Labelled>
+              <TextArea
+                label={music() ? "Style" : "Instructions"}
+                rows={2}
+                placeholder={music() ? "Genre, mood, instruments…" : "How it's spoken…"}
+                value={String(defaults().instructions ?? "")}
+                onChange={(v) => put("instructions", v)}
+              />
             </Show>
           </div>
         </Match>
@@ -198,49 +195,41 @@ export function ModelFields(props: {
                   </>
                 }
               >
-                <Labelled label="Format">
-                  <Select
-                    label="Format"
-                    value={String(defaults().output_format ?? "")}
-                    options={FORMATS}
-                    onChange={(v) => put("output_format", v)}
-                  />
-                </Labelled>
+                <Select
+                  label="Format"
+                  value={String(defaults().output_format ?? "")}
+                  options={FORMATS}
+                  onChange={(v) => put("output_format", v)}
+                />
                 <Show when={caps()?.transparent || defaults().background !== undefined}>
-                  <Labelled label="Background">
-                    <Select
-                      label="Background"
-                      value={String(defaults().background ?? "")}
-                      options={BACKGROUNDS}
-                      onChange={(v) => put("background", v)}
-                    />
-                  </Labelled>
+                  <Select
+                    label="Background"
+                    value={String(defaults().background ?? "")}
+                    options={BACKGROUNDS}
+                    onChange={(v) => put("background", v)}
+                  />
                 </Show>
                 <Show when={caps()?.rebalance}>
-                  <Labelled label="Rebalance">
-                    <Select
-                      label="Rebalance"
-                      value={String(defaults().rebalance ?? "")}
-                      options={rebalances()}
-                      onChange={(v) =>
-                        put(
-                          "rebalance",
-                          caps()?.rebalance?.find((r) => String(r) === v) as Defaults[string],
-                        )
-                      }
-                    />
-                  </Labelled>
+                  <Select
+                    label="Rebalance"
+                    value={String(defaults().rebalance ?? "")}
+                    options={rebalances()}
+                    onChange={(v) =>
+                      put(
+                        "rebalance",
+                        caps()?.rebalance?.find((r) => String(r) === v) as Defaults[string],
+                      )
+                    }
+                  />
                 </Show>
               </Show>
             </div>
-            <Labelled label="Negative Prompt">
-              <TextArea
-                label="Negative Prompt"
-                rows={2}
-                value={String(defaults().negative_prompt ?? "")}
-                onChange={(v) => put("negative_prompt", v)}
-              />
-            </Labelled>
+            <TextArea
+              label="Negative Prompt"
+              rows={2}
+              value={String(defaults().negative_prompt ?? "")}
+              onChange={(v) => put("negative_prompt", v)}
+            />
           </div>
         </Match>
       </Switch>

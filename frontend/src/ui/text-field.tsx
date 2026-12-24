@@ -166,6 +166,8 @@ const sized = CSS.supports("field-sizing", "content");
 /** A text area that grows with its text, from `rows` lines. */
 export function TextArea(props: {
   label: string;
+  /** Names it for screen readers only, as a composer's prompt. */
+  hideLabel?: boolean;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
@@ -188,7 +190,9 @@ export function TextArea(props: {
       readOnly={props.readOnly}
       class="flex w-full min-w-0 flex-1 flex-col gap-1"
     >
-      <KTextField.Label class="sr-only">{props.label}</KTextField.Label>
+      <KTextField.Label class={props.hideLabel ? "sr-only" : "label"}>
+        {props.label}
+      </KTextField.Label>
       <KTextField.TextArea
         ref={props.ref}
         autoResize={!sized}

@@ -327,6 +327,7 @@ function Json(props: { value: JSONValue; onChange: (v: JSONValue) => void }) {
   return (
     <div class="space-y-1 pb-2">
       <TextArea
+        hideLabel
         label="Advanced JSON"
         value={text()}
         onChange={type}
