@@ -4,7 +4,6 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { collate } from "../lib/sort";
 import { desktop } from "../lib/viewport";
-import { Chip } from "./chips";
 import { Icon } from "./icon";
 
 /**
@@ -142,14 +141,8 @@ export function StatTable(props: {
                     desktop() ? "min-w-44" : "min-w-36",
                   ]}
                 >
-                  <div
-                    class={
-                      desktop() ? "flex items-center gap-2" : "flex flex-col items-start gap-0.5"
-                    }
-                  >
-                    <span class="max-w-full min-w-0 truncate">{r().name}</span>
-                    <Show when={r().flag}>{(flag) => <Chip size="sm">{flag()}</Chip>}</Show>
-                  </div>
+                  <div class="truncate">{r().name}</div>
+                  <div class="truncate text-xs text-muted empty:hidden">{r().flag}</div>
                 </td>
                 <For each={columns()}>
                   {(label) => (
