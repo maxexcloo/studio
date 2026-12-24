@@ -41,10 +41,11 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
         .locator("[role=menuitem], [role=separator], hr")
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
-    .toContain("— Add to Collection Chat About This More Like This Similar —");
+    .toContain("— Add to Collection Add to Project Chat About This More Like This Similar —");
   if (isPhone(page)) return;
-  // Revoke Links always shows, greyed until the item has a link, so the menu needs a little more height.
-  await page.setViewportSize({ width: 1280, height: 860 });
+  // Revoke Links always shows, greyed until the item has a link, and Add to Project joins while Dream
+  // is on, so the menu needs a little more height.
+  await page.setViewportSize({ width: 1280, height: 900 });
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
