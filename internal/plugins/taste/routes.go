@@ -143,7 +143,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		respond(w, store.FeatureError("promptAssistant"))
 		return
 	}
-	ctx := r.Context()
+	ctx := radiance.WithJob(r.Context(), "taste-ideas")
 	cloud := radiance.CloudModel(input.Model)
 	reads := false
 	if cloud {

@@ -175,6 +175,7 @@ func problemOf(err error) string {
 }
 
 func (s *service) writeTrailStep(ctx context.Context, a store.Account, input trailStepInput) (trailStepWritten, error) {
+	ctx = radiance.WithJob(ctx, "vary")
 	ask := assistantInput{Action: "vary", Model: input.Model, GenerationModel: input.Job.Model, Prompt: input.BasePrompt,
 		Change: input.Change, Variants: input.Variants}
 	if !input.Vary {

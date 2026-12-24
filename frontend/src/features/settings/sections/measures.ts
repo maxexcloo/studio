@@ -28,6 +28,37 @@ const seconds = (label: string, ms: number | undefined) =>
 const failed = (share: number) => shown("Failed", share * 100, "%", tenth);
 const tenth = (n: number) => n.toFixed(1);
 
+/** The text jobs Studio records a model's requests under, beside the queue's kinds. */
+export const JOBS: Record<string, string> = {
+  "ask-change": "Edit",
+  avoid: "Avoid",
+  brief: "Brief",
+  caption: "Caption",
+  "chat-prompts": "Chat Prompts",
+  "dream-proposal": "Dream Proposal",
+  "dream-review": "Dream Review",
+  dream: "Dream",
+  fix: "Fix",
+  "gallery-title": "Gallery Title",
+  guide: "Guide",
+  inspect: "Inspect",
+  loras: "LoRAs",
+  more: "More Like This",
+  motion: "Motion",
+  negative: "Negative",
+  "next-steps": "Next Steps",
+  quality: "Quality",
+  recreate: "Recreate",
+  rewrite: "Enhance",
+  "run-name": "Run Name",
+  style: "Style",
+  suggest: "Suggest",
+  summary: "Summary",
+  "taste-ideas": "Taste Ideas",
+  title: "Chat Title",
+  vary: "Vary",
+};
+
 /** What Studio measured of one model's requests; Slow is the time 95% of them finished within. */
 export const averages = (m: StoreModelPerformance): Stat[] => [
   shown("Runs", m.samples, undefined, number),
@@ -38,6 +69,8 @@ export const averages = (m: StoreModelPerformance): Stat[] => [
   shown("Prefill", m.prefillTps, "tok/s"),
   seconds("Load", m.loadMs),
   failed(m.errorRate),
+  shown("Input", m.promptTokens, "tokens", compact.format),
+  shown("Cached", m.cachedTokens, "tokens", compact.format),
 ];
 
 export const traffic = (t: PluginTraffic): Stat[] => [

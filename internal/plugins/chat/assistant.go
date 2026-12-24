@@ -222,6 +222,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if len(input.Context) > 2000 {
 		return assistantDraft{}, plugin.ErrToolArguments
 	}
+	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
 	if input.TemplateID != "" {
 		kind := map[string]string{"rewrite": "improve", "ask-change": "change"}[input.Action]

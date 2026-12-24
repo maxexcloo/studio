@@ -11,10 +11,10 @@ import (
 type timing struct {
 	start time.Time
 	// first is when the first token arrived, and loaded whether the request waited for a load.
-	first          time.Time
-	loaded         bool
-	prompt, output int
-	server         serverTimings
+	first                  time.Time
+	loaded                 bool
+	prompt, output, cached int
+	server                 serverTimings
 }
 
 // serverTimings are the timings Radiance ends a streamed reply with. Its rates count neither the
@@ -45,7 +45,7 @@ func (c *Client) sample(ctx context.Context, model, kind string, t timing, err e
 		return
 	}
 	s := store.ModelSample{Model: model, Provider: store.ProviderRadiance, Kind: kind, Duration: time.Since(t.start),
-		PromptTokens: t.prompt, OutputTokens: t.output, PrefillTPS: t.server.PrefillTPS, DecodeTPS: t.server.DecodeTPS, Succeeded: err == nil}
+		PromptTokens: t.prompt, OutputTokens: t.output, CachedTokens: t.cached, PrefillTPS: t.server.PrefillTPS, DecodeTPS: t.server.DecodeTPS, Succeeded: err == nil}
 	if c.upstream != "" {
 		s.Model, s.Provider = CloudID(model), store.ProviderCloud
 	}

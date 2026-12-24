@@ -268,6 +268,7 @@ func (s *service) combineContext(ctx context.Context, account int64, item store.
 }
 
 func (s *service) writeMotion(ctx context.Context, a store.Account, b animateBrief, item store.Media) (string, error) {
+	ctx = radiance.WithJob(ctx, "motion")
 	b.Opening = &item
 	b.Context = s.combineContext(ctx, a.ID, item, b.Context)
 	var images []string

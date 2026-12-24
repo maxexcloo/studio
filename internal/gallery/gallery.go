@@ -273,6 +273,7 @@ func (s *Service) embedNext(ctx context.Context) (bool, error) {
 }
 
 func (s *Service) describe(ctx context.Context, item store.Media) error {
+	ctx = radiance.WithJob(ctx, "caption")
 	image, err := s.files.ThumbnailURL(item, 1<<20)
 	if err != nil {
 		return s.db.RetryLater(ctx, item.ID, "describe")
@@ -310,6 +311,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 // the assistant model or a chat model already open on Radiance, never the vision model. Without
 // one they wait for the vision pass.
 func (s *Service) outline(ctx context.Context, job store.Job) error {
+	ctx = radiance.WithJob(ctx, "gallery-title")
 	if !s.titles || s.assistant == nil {
 		return nil
 	}

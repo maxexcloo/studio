@@ -22,6 +22,7 @@ test("unmeasured values are left out", () => {
   const sample = {
     kind: "chat",
     model: "a",
+    cachedTokens: 0,
     modelName: "",
     outputTokens: 0,
     promptTokens: 0,

@@ -23,7 +23,7 @@ import { Row } from "../../../ui/row";
 import { Segmented } from "../../../ui/segmented";
 import { StatTable } from "../../../ui/stat-table";
 import { SwitchRow } from "../../../ui/switch";
-import { averages, benchmarkResult, benchmarkRun, fleetTimes, traffic } from "./measures";
+import { averages, benchmarkResult, benchmarkRun, fleetTimes, JOBS, traffic } from "./measures";
 
 const SUITES: Record<StoreSuite, string> = {
   betterbench: "BetterBench",
@@ -71,7 +71,7 @@ export default function Performance() {
           rows={sortedBy(performance.data?.models, (m) => m.modelName).map((m) => ({
             key: `${m.kind} ${m.model}`,
             name: m.modelName,
-            flag: KINDS[m.kind] ?? m.kind,
+            flag: JOBS[m.kind] ?? KINDS[m.kind] ?? m.kind,
             stats: averages(m),
           }))}
         />

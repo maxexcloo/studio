@@ -15,6 +15,7 @@ import (
 // draftGuideTool drafts a prompting guide for a generation model that has none, as a Library
 // guides record. It saves nothing: a guide shapes everyone's prompts, so a person approves it first.
 func (s *service) draftGuideTool(ctx context.Context, a store.Account, body json.RawMessage) (any, error) {
+	ctx = radiance.WithJob(ctx, "guide")
 	var args struct {
 		Model           string `json:"model"`
 		GenerationModel string `json:"generation_model"`

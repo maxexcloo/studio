@@ -14,13 +14,16 @@ import (
 type ModelSample struct {
 	Model    string
 	Provider Provider
-	// Kind is a job's kind, or chat, embed or mask for a request outside the queue.
+	// Kind is a job's kind; for a request outside the queue, the text job it does (title, enhance…),
+	// else chat, embed or mask.
 	Kind string
 	// Duration leaves out Load, the wait for the model to load, where that is known.
 	Duration, Load time.Duration
 	// TTFT is the time to a streamed reply's first token.
 	TTFT                       time.Duration
 	PromptTokens, OutputTokens int
+	// CachedTokens are the prompt tokens a provider's prefix cache held.
+	CachedTokens int
 	// PrefillTPS and DecodeTPS are the tokens read and written a second.
 	PrefillTPS, DecodeTPS float64
 	Succeeded             bool
@@ -76,9 +79,9 @@ func (s *Store) writeSamples(ctx context.Context, batch []ModelSample) {
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		for _, m := range batch {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO model_samples
-				(model,provider,kind,duration_ms,ttft_ms,prompt_tokens,output_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at)
-				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
-				m.Model, m.Provider, m.Kind, m.Duration.Milliseconds(), ms(m.TTFT), m.PromptTokens, m.OutputTokens,
+				(model,provider,kind,duration_ms,ttft_ms,prompt_tokens,output_tokens,cached_tokens,prefill_tps,decode_tps,load_ms,succeeded,created_at)
+				VALUES (?,?,?,?,nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),nullif(?,0),?,?)`,
+				m.Model, m.Provider, m.Kind, m.Duration.Milliseconds(), ms(m.TTFT), m.PromptTokens, m.OutputTokens, m.CachedTokens,
 				m.PrefillTPS, m.DecodeTPS, ms(m.Load), m.Succeeded, m.At.UnixMilli()); err != nil {
 				return err
 			}
@@ -121,12 +124,13 @@ type ModelPerformance struct {
 	DecodeTPS    *float64 `json:"decodeTps,omitempty"`
 	PromptTokens int64    `json:"promptTokens"`
 	OutputTokens int64    `json:"outputTokens"`
+	CachedTokens int64    `json:"cachedTokens"`
 }
 
 // Performance averages the last days' samples by model and kind.
 func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT model,provider,kind,succeeded,duration_ms,ttft_ms,load_ms,prefill_tps,decode_tps,
-		coalesce(prompt_tokens,0),coalesce(output_tokens,0) FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
+		coalesce(prompt_tokens,0),coalesce(output_tokens,0),coalesce(cached_tokens,0) FROM model_samples WHERE created_at>=?`, time.Now().AddDate(0, 0, -days).UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -145,8 +149,8 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		var succeeded bool
 		var duration float64
 		var ttft, load, prefill, decode sql.NullFloat64
-		var prompt, output int64
-		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &load, &prefill, &decode, &prompt, &output); err != nil {
+		var prompt, output, cached int64
+		if err := rows.Scan(&k.model, &provider, &k.kind, &succeeded, &duration, &ttft, &load, &prefill, &decode, &prompt, &output, &cached); err != nil {
 			return nil, err
 		}
 		g := groups[k]
@@ -161,6 +165,7 @@ func (s *Store) Performance(ctx context.Context, days int) ([]ModelPerformance, 
 		}
 		g.PromptTokens += prompt
 		g.OutputTokens += output
+		g.CachedTokens += cached
 		g.durations = append(g.durations, duration)
 		for _, m := range []struct {
 			value sql.NullFloat64

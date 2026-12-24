@@ -194,6 +194,7 @@ func (s *service) writeRecreation(ctx context.Context, a store.Account, item sto
 // describe has a chat model that reads images describe the item: a cloud one (AskVision), else a
 // Radiance one.
 func (s *service) describe(ctx context.Context, a store.Account, item store.Media) (string, error) {
+	ctx = radiance.WithJob(ctx, "recreate")
 	image, err := s.Media.ThumbnailURL(item, 1<<20)
 	if err != nil {
 		return "", err
@@ -229,6 +230,7 @@ func (s *service) describe(ctx context.Context, a store.Account, item store.Medi
 // writePrompt has the assistant model write the prompt, negative prompt and LoRAs that recreate a
 // described image on a model, in the style its prompting guides ask for.
 func (s *service) writePrompt(ctx context.Context, a store.Account, models []radiance.Model, item store.Media, description, model string, c queue.Capabilities) (recreation, error) {
+	ctx = radiance.WithJob(ctx, "recreate")
 	guides, err := s.guides(ctx, a, models, model)
 	if err != nil {
 		return recreation{}, err

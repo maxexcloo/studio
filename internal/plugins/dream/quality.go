@@ -101,6 +101,7 @@ func (s *service) qualityStartup(ctx context.Context) error {
 // request with a thumbnail of at most 1 MiB and a short JSON reply. Images older than a day are
 // caught up at most reviewBackfill a day.
 func (s *service) qualityStep(ctx context.Context, account int64) error {
+	ctx = radiance.WithJob(ctx, "quality")
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
 	var mediaID int64

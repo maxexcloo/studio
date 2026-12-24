@@ -961,6 +961,7 @@ func (s *service) recentClips(ctx context.Context, account int64) (plans []motio
 // the cloud vision model, else a resident Radiance one; ok is false without either, or for a clip
 // that opens on another clip.
 func (s *service) seeingReply(ctx context.Context, models []radiance.Model, brief motion.Brief, messages []radiance.ChatMessage) (string, bool, error) {
+	ctx = radiance.WithJob(ctx, "dream")
 	ctx = writerSampling(ctx)
 	if brief.Opening == nil || brief.Opening.Kind != "image" || s.Media == nil {
 		return "", false, nil
@@ -1016,6 +1017,7 @@ func write[T any](ctx context.Context, s *service, a store.Account, models []rad
 // here, else the assistant model for now (the away one while nobody is here), else a resident
 // Radiance chat model; errNoWriter without any.
 func (s *service) writerReply(ctx context.Context, a store.Account, models []radiance.Model, messages []radiance.ChatMessage) (string, error) {
+	ctx = radiance.WithJob(ctx, "dream")
 	ctx = writerSampling(radiance.WithBackground(ctx))
 	if model := s.WriterModel; model != "" && s.Cloud != nil && s.Cloud.Converse != nil &&
 		(!strings.HasSuffix(model, "-uncensored") || a.Access.Features["uncensoredModels"]) {

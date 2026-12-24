@@ -696,6 +696,7 @@ const whySpelling = "Write the brief's fields in American English and \"why\" in
 // askDraft has the assistant model answer a proposal's instruction in a JSON object, read into T and
 // checked by check (radiance.Write).
 func askDraft[T any](ctx context.Context, s *service, a store.Account, instruction string, check func(*T) string) (T, error) {
+	ctx = radiance.WithJob(ctx, "dream-proposal")
 	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
 	if err != nil {
 		return *new(T), err
@@ -744,6 +745,7 @@ func (s *service) reviewStartup(ctx context.Context) error {
 // the next. Each review is one vision request with a thumbnail of at
 // most 1 MiB and a short JSON reply.
 func (s *service) reviewStep(ctx context.Context, account int64) error {
+	ctx = radiance.WithJob(ctx, "dream-review")
 	var item store.Media
 	var cardID int64
 	var b brief
