@@ -485,15 +485,23 @@ func (s *service) file(w http.ResponseWriter, r *http.Request, _ store.Account) 
 	_, _ = io.Copy(w, res.Body)
 }
 
+// commentSorts are the orders Redlib's post page sorts comments in; best ("confidence") is its own.
+var commentSorts = map[string]bool{"": true, "confidence": true, "top": true, "new": true, "controversial": true, "old": true, "qa": true}
+
 // post answers one post, as a pasted link names it, with its comments: its own feed on Redlib
-// (`/r/<subreddit>/comments/<id>.rss`) and the page beside it, whose comments are threaded, best first.
+// (`/r/<subreddit>/comments/<id>.rss`) and the page beside it, whose comments are threaded, best
+// first unless `sort` names another order.
 func (s *service) post(w http.ResponseWriter, r *http.Request, a store.Account) {
-	id, subreddit := r.PathValue("id"), r.URL.Query().Get("subreddit")
+	id, subreddit, sort := r.PathValue("id"), r.URL.Query().Get("subreddit"), r.URL.Query().Get("sort")
 	if !postID.MatchString(id) || (subreddit != "" && !community.MatchString(subreddit)) {
 		plugin.Problem(w, 400, "Choose a Reddit post")
 		return
 	}
-	shown, comments, err := s.fetchPost(r.Context(), id, subreddit)
+	if !commentSorts[sort] {
+		plugin.Problem(w, 400, "Choose how to sort the comments")
+		return
+	}
+	shown, comments, err := s.fetchPost(r.Context(), id, subreddit, sort)
 	if err != nil {
 		plugin.Problem(w, 502, err.Error())
 		return
@@ -511,12 +519,16 @@ func (s *service) post(w http.ResponseWriter, r *http.Request, a store.Account) 
 }
 
 // fetchPost reads a post and its comments; the post is nil when its feed leaves it out.
-func (s *service) fetchPost(ctx context.Context, id, subreddit string) (*post, []comment, error) {
+func (s *service) fetchPost(ctx context.Context, id, subreddit, sort string) (*post, []comment, error) {
 	path := "/comments/" + id
 	if subreddit != "" {
 		path = "/r/" + subreddit + path
 	}
-	details := s.details(ctx, path)
+	sorted := path
+	if sort != "" {
+		sorted += "?sort=" + sort
+	}
+	details := s.details(ctx, sorted)
 	body, err := s.client.Download(ctx, s.client.Base.String()+path+".rss", nil)
 	if err != nil {
 		slog.Warn("Redlib request failed", "error", err)

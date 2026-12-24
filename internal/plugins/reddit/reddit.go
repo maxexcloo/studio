@@ -173,7 +173,7 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Problem(w, 400, "Choose one of the post's images or videos")
 		return
 	}
-	shown, _, err := s.fetchPost(r.Context(), id, input.Subreddit)
+	shown, _, err := s.fetchPost(r.Context(), id, input.Subreddit, "")
 	if err == nil && shown == nil {
 		err = media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
 	}
@@ -278,7 +278,7 @@ func (s *service) importPost(ctx context.Context, a store.Account, link string) 
 	if !postID.MatchString(id) {
 		return nil, false, nil
 	}
-	shown, _, err := s.fetchPost(ctx, id, subreddit)
+	shown, _, err := s.fetchPost(ctx, id, subreddit, "")
 	if err != nil {
 		return nil, true, err
 	}

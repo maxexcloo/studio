@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/solid-query";
 
 import { api } from "../api/client";
 import {
+  type CommentSort,
   redditKeys,
   redditQueries,
   type RedditBookmark,
@@ -17,9 +18,10 @@ export const useRedditListing = (path: () => string, enabled: () => boolean = ()
 export const useRedditPost = (
   post: () => { id: string; subreddit?: string } | undefined,
   enabled: () => boolean = () => true,
+  sort: () => CommentSort | undefined = () => undefined,
 ) =>
   useObserved(() => ({
-    ...redditQueries.post(post()?.id ?? "", post()?.subreddit),
+    ...redditQueries.post(post()?.id ?? "", post()?.subreddit, sort()),
     enabled: !!post() && enabled(),
   }));
 /** A user's comments, page by page, while `name` is set. */

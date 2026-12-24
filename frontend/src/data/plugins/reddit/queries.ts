@@ -19,6 +19,9 @@ export type {
 };
 
 /** Every Reddit query sits under one root, which the plugin's events refresh. */
+/** The orders Redlib sorts a post's comments in, besides best. */
+export type CommentSort = "top" | "new" | "controversial" | "old" | "qa";
+
 export const redditKeys = {
   all: ["plugin", "reddit"],
   bookmarks: ["plugin", "reddit", "bookmarks"],
@@ -100,15 +103,15 @@ export const redditQueries = {
       queryKey: redditKeys.status(name),
       staleTime: 15 * 60_000,
     }),
-  /** One post, as a pasted link names it, with its comments, threaded best first. */
-  post: (id: string, subreddit?: string) =>
+  /** One post, as a pasted link names it, with its comments, threaded best first unless `sort` says. */
+  post: (id: string, subreddit?: string, sort?: CommentSort) =>
     queryOptions({
       queryFn: () =>
         api.request("GET /api/plugins/reddit/posts/{id}", {
           params: { id },
-          query: subreddit ? { subreddit } : {},
+          query: { ...(subreddit && { subreddit }), ...(sort && { sort }) },
         }),
-      queryKey: redditKeys.post(id),
+      queryKey: sort ? [...redditKeys.post(id), sort] : redditKeys.post(id),
       staleTime: 5 * 60_000,
     }),
 };

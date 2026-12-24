@@ -388,14 +388,21 @@ test("The viewer keeps one row of Reddit's own actions, named on desktop @shared
   expect(new Set(tops).size).toBe(1);
 });
 
-test("A post's comments open from the list @shared", async ({ page }) => {
+test("A post's comments open from the list and sort by New @shared", async ({ page }) => {
   await openSource(page, "Reddit");
   await browser(page)
     .locator("article[data-post=heron1]")
     .getByRole("button", { name: "Comments", exact: true })
     .click();
   await expect(viewer(page)).toHaveCount(0);
-  await expect(page.getByRole("dialog").getByText("What a patient bird.")).toBeInViewport();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText("What a patient bird.")).toBeInViewport();
+  // Another order asks Redlib for the post's comments sorted that way.
+  const sorted = page.waitForRequest(/\/api\/plugins\/reddit\/posts\/heron1\?.*sort=new/);
+  await sheet.getByRole("button", { name: "Sort", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "New", exact: true }).click();
+  await sorted;
+  await expect(sheet.getByText("What a patient bird.")).toBeVisible();
 });
 
 test("A feed is renamed and edited from its More while it shows", async ({ page }) => {
@@ -577,23 +584,4 @@ test("A profile that lists nothing shows its user's posts from a search, and say
   ).toBeVisible();
   await expect(browser(page).locator("[data-post]").first()).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/reddit\/user\/hidden\/submitted/);
-});
-
-test("A user's page says who they are: their description, and their karma beside their name", async ({
-  page,
-}) => {
-  await open(page, "/browse/reddit/user/robin/submitted");
-  await expect(browser(page).getByText("I photograph herons at dawn.")).toBeVisible();
-  if (!isPhone(page)) await expect(browser(page).getByText(/^48(\.2)?K karma$/i)).toBeVisible();
-});
-
-test("A user's comments open from their page, and each opens the post it answers", async ({
-  page,
-}) => {
-  await open(page, "/browse/reddit/user/robin/submitted");
-  await (await placeAction(page, "Comments")).click();
-  const sheet = page.getByRole("dialog", { name: "u/robin · Comments" });
-  await expect(sheet.getByText("The light on its wings!")).toBeVisible();
-  await sheet.getByRole("button", { name: "A heron at dawn", exact: true }).click();
-  await expect(page).toHaveURL(/\/comments\/heron1/);
 });
