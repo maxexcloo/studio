@@ -10,10 +10,16 @@ import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
 import { optimistic } from "../../queries/client";
-import { useLibraryItems, useRestoreStyle, useSaveItem } from "../../queries/library";
+import {
+  useDeleteItem,
+  useLibraryItems,
+  useRestoreStyle,
+  useSaveItem,
+} from "../../queries/library";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
+import { confirmAction } from "../../ui/dialogs";
 import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
@@ -27,6 +33,7 @@ import { blank, openEditor } from "./editor";
 import { typesFor } from "./fields";
 import { useImportRecord, useRecordMenu } from "./menu";
 import { dataOf, savedLine } from "./parts";
+import { BulkButton, selectable, SelectButton, Selected, useSelection } from "./selection";
 
 const MENUS = [
   { value: "animate", label: "Animate" },
@@ -130,6 +137,25 @@ export function Templates() {
       data: { ...(e.data as object), enabled: on ? undefined : false } as JSONValue,
     }).catch(() => {});
   const importRecord = useImportRecord("styles");
+  const remove = useDeleteItem();
+  const selection = useSelection(() => shown().map((e) => e.id));
+  const picked = () => shown().filter((e) => selection.has(e.id));
+  const deleteSelected = () => {
+    const entries = picked();
+    confirmAction({
+      title: "Delete Templates",
+      action: "Delete",
+      danger: true,
+      body:
+        entries.length === 1
+          ? `${entries[0]!.name} is deleted.`
+          : `${count(entries.length, "Template")} are deleted.`,
+      run: () => {
+        for (const e of entries) void remove.mutate(e).catch(() => {});
+        selection.exit();
+      },
+    });
+  };
   const facets = (): FilterFacet[] => [
     ...(anyUncensored()
       ? [
@@ -174,6 +200,11 @@ export function Templates() {
         }
         count={count(shown().length, "Template")}
         imports={<ItemButtons items={importRecord()} />}
+        select={
+          <Show when={isAdmin(me)}>
+            <SelectButton selection={selection} disabled={!shown().length} />
+          </Show>
+        }
         primary={
           <Show when={isAdmin(me)}>
             <Button
@@ -241,7 +272,6 @@ export function Templates() {
                   ]}
                   meta={meta(e(), g().title)}
                   wrapMeta
-                  onOpen={() => openEditor({ entry: e() })}
                   trailing={
                     <Show when={isAdmin(me)}>
                       <Switch
@@ -264,12 +294,24 @@ export function Templates() {
                         ]
                       : [],
                   )}
+                  {...selectable(selection, e().id, () => openEditor({ entry: e() }))}
                 />
               )}
             </For>
           </Group>
         )}
       </For>
+      <Selected selection={selection} total={shown().length}>
+        <Show when={picked().some((e) => !enabled(e))}>
+          <BulkButton onClick={() => picked().forEach((e) => toggle(e, true))}>Enable</BulkButton>
+        </Show>
+        <Show when={picked().some(enabled)}>
+          <BulkButton onClick={() => picked().forEach((e) => toggle(e, false))}>Disable</BulkButton>
+        </Show>
+        <BulkButton danger onClick={deleteSelected}>
+          Delete
+        </BulkButton>
+      </Selected>
     </>
   );
 }
