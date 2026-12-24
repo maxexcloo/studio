@@ -55,6 +55,9 @@ type Entry struct {
 type Review struct {
 	By string `json:"by"`
 	At int64  `json:"at"`
+	// Changed says a version was saved since without review: a new file, or a change Chat, MCP or
+	// Studio itself made. It stays reviewed, so nothing using it disappears.
+	Changed bool `json:"changed,omitempty"`
 }
 
 const fields = "owner_id,kind,id,name,description,data,uncensored,version"
@@ -62,7 +65,7 @@ const fields = "owner_id,kind,id,name,description,data,uncensored,version"
 // saved adds when a library_items row's current version was saved, and who reviewed it when, for scanSaved.
 const saved = fields + `,(SELECT saved_at FROM library_item_versions v WHERE v.owner_id=library_items.owner_id
 	AND v.kind=library_items.kind AND v.id=library_items.id AND v.version=library_items.version),
-	reviewed_at,coalesce((SELECT name FROM accounts WHERE id=library_items.reviewed_by),'')`
+	reviewed_at,coalesce((SELECT name FROM accounts WHERE id=library_items.reviewed_by),''),version>coalesce(reviewed_version,version)`
 
 const createItem = `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version) VALUES (?1,?2,?3,?4,?5,?6,?7,
 	coalesce((SELECT max(version)+1 FROM library_item_versions WHERE owner_id=?1 AND kind=?2 AND id=?3),1))`
@@ -91,10 +94,11 @@ func scanSaved(row interface{ Scan(...any) error }) (Entry, error) {
 	var e Entry
 	var raw, by string
 	var at sql.NullInt64
-	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version, &e.SavedAt, &at, &by)
+	var changed bool
+	err := row.Scan(&e.Owner, &e.Kind, &e.ID, &e.Name, &e.Description, &raw, &e.Uncensored, &e.Version, &e.SavedAt, &at, &by, &changed)
 	e.Data = json.RawMessage(raw)
 	if at.Valid {
-		e.Reviewed = &Review{By: by, At: at.Int64}
+		e.Reviewed = &Review{By: by, At: at.Int64, Changed: changed}
 	}
 	return e, err
 }
@@ -173,7 +177,7 @@ func reread(ctx context.Context, tx *sql.Tx, e Entry) (Entry, error) {
 // review marks a record reviewed now by account `by`, or by Studio itself when it is 0.
 func review(ctx context.Context, tx *sql.Tx, e Entry, by int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE library_items SET reviewed_at=CAST(unixepoch('subsec') * 1000 AS INTEGER),
-		reviewed_by=NULLIF(?,0) WHERE owner_id=? AND kind=? AND id=?`, by, e.Owner, e.Kind, e.ID)
+		reviewed_by=NULLIF(?,0),reviewed_version=version WHERE owner_id=? AND kind=? AND id=?`, by, e.Owner, e.Kind, e.ID)
 	return err
 }
 
