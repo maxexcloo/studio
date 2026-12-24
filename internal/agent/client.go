@@ -104,6 +104,16 @@ type Client struct {
 	base string
 	key  string
 	http *http.Client
+	// local is studio-agent run inside Studio, which is no outside service.
+	local bool
+}
+
+// URL is the address of studio-agent beside Radiance, or nothing where Studio runs it itself.
+func (c *Client) URL() string {
+	if c.local {
+		return ""
+	}
+	return c.base
 }
 
 func NewClient(base, key string) *Client {

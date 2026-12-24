@@ -8,10 +8,11 @@ const SECTIONS = [
   ["settings/account", "Account"],
   ["settings/appearance", "Appearance"],
   ["settings/chat", "Chat"],
-  ["settings/civitai", "Civitai"],
+  ["settings/connections", "Connections"],
   ["settings/dream", "Dream"],
   ["settings/models", "Models"],
   ["settings/notifications", "Notifications"],
+  ["administration/connections", "Connections"],
   ["administration/plugins", "Plugins"],
   ["administration/quality", "Quality"],
   ["administration/studio-models", "Models"],
@@ -271,21 +272,29 @@ test("A plugin that is off shows what it can't start without, and its switch wai
   await expect(page.getByText("Set Redlib URL first.")).toHaveCount(0);
 });
 
-test("A running plugin whose service doesn't answer says so beside its switch @shared", async ({
+test("Connections names each outside service by its host, says which don't answer and holds their addresses @shared", async ({
   page,
 }) => {
-  await page.route("**/api/admin/plugins/health", (route) =>
-    route.fulfill({
+  await page.route("**/api/admin/connections/health", async (route) => {
+    const list = (await (await page.request.get("/api/admin/connections")).json()).data;
+    await route.fulfill({
       json: {
-        data: [
-          { plugin: "civitai", healthy: true },
-          { plugin: "reddit", healthy: false, detail: "upstream returned HTTP 503" },
-        ],
+        data: list.map((c: { id: string; plugin?: string }) =>
+          c.plugin === "reddit"
+            ? { id: c.id, healthy: false, detail: "upstream returned HTTP 503" }
+            : { id: c.id, healthy: true },
+        ),
       },
-    }),
-  );
+    });
+  });
+  await open(page, "/administration/connections");
+  await expect(page.getByText("Not answering: upstream returned HTTP 503")).toHaveCount(1);
+  await expect(page.getByText("Redlib URL", { exact: true })).toBeVisible();
+  await expect(page.getByText("Local models", { exact: true })).toBeVisible();
+  // Where a service is reached shows here, not again on Plugins.
   await open(page, "/administration/plugins");
-  await expect(page.getByText("Not answering: upstream returned HTTP 503.")).toHaveCount(1);
+  await expect(page.getByRole("switch", { name: "Reddit", exact: true })).toBeVisible();
+  await expect(page.getByText("Redlib URL", { exact: true })).toHaveCount(0);
 });
 
 test("A typed number setting saves once, when Enter is pressed @shared", async ({ page }) => {
@@ -417,7 +426,6 @@ test("Workers shows its services, queue hold, unfinished work and a way to Radia
     page.getByRole("link", { name: "Administration › Models", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/Card 0 · [\d.]+ GiB Free/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Radiance", exact: true })).toBeVisible();
 });
 
 test("Performance runs a smoke test on each model chosen and lists the runs", async ({ page }) => {
@@ -525,7 +533,7 @@ test("Account's Sessions shows the three latest, this device first, until Show M
 });
 
 test("Settings connects a Civitai account by its key, and lets it go @shared", async ({ page }) => {
-  await open(page, "/settings/civitai");
+  await open(page, "/settings/connections");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   const form = page.getByRole("dialog", { name: "Connect Civitai", exact: true });
   await form.getByLabel("API Key", { exact: true }).fill("fixture-key");

@@ -71,11 +71,13 @@ const filled = (s: HttpapiAppSetting) => (Array.isArray(s.value) ? s.value.lengt
  */
 function usePlace() {
   const me = useMe();
+  const connections = useQuery(() => settingsQueries.connections());
   return (s: HttpapiAppSetting) => {
     const [block, plugin, field] = s.key.split(".");
     if (block === "plugins" && field === "enabled") return "plugins";
     if (block === "plugins" && !hasPlugin(me, plugin)) return s.required ? "plugins" : undefined;
     if (s.needs && !hasPlugin(me, s.needs)) return undefined;
+    if (connections.data?.some((c) => c.settings?.includes(s.key))) return "connections";
     if (s.options?.startsWith("models:")) return "models";
     return HOMES[block] ?? "plugins";
   };
@@ -94,6 +96,8 @@ export function Placed(props: {
   groupOf?: (key: string) => string;
   /** The section's own groups by title, A–Z among the settings' groups. */
   own?: Record<string, () => JSX.Element>;
+  /** Rows atop a group by its title, which shows even without settings. */
+  lead?: Record<string, () => JSX.Element>;
 }) {
   const place = usePlace();
   return (
@@ -102,6 +106,7 @@ export function Placed(props: {
       hint={props.hint}
       groupOf={props.groupOf}
       own={props.own}
+      lead={props.lead}
       match={(s) => place(s) === props.section}
     />
   );
@@ -115,6 +120,7 @@ function Settings(props: {
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
   own?: Record<string, () => JSX.Element>;
+  lead?: Record<string, () => JSX.Element>;
 }) {
   const settings = useAppSettings();
   const choices = useSettingChoices(() => settings.data ?? []);
@@ -124,7 +130,13 @@ function Settings(props: {
     const groupOf = (s: HttpapiAppSetting) => props.groupOf?.(s.key) ?? names(s.key).group;
     // Which plugins run leads, then the rest A–Z.
     const rank = (g: string) => (g === "Enabled" ? 0 : 1);
-    return [...new Set([...shown.map(groupOf), ...Object.keys(props.own ?? {})])]
+    return [
+      ...new Set([
+        ...shown.map(groupOf),
+        ...Object.keys(props.own ?? {}),
+        ...Object.keys(props.lead ?? {}),
+      ]),
+    ]
       .sort((a, b) => rank(a) - rank(b) || collate(a, b))
       .map((group) => ({
         group,
@@ -134,14 +146,6 @@ function Settings(props: {
       }));
   });
   const shown = useRevealed(groups, (g) => g.list);
-  const health = useQuery(() => settingsQueries.pluginHealth());
-  // What a running plugin's service answered when it isn't answering.
-  const down = (s: HttpapiAppSetting) => {
-    const [block, plugin, field] = s.key.split(".");
-    if (block !== "plugins" || field !== "enabled" || s.value !== true) return undefined;
-    const found = health.data?.data?.find((h) => h.plugin === plugin);
-    return found && !found.healthy ? found.detail : undefined;
-  };
   const on = (s: HttpapiAppSetting) => (s.value ?? s.default) === true;
   // What a plugin's switch waits for: the plugins that need it while it is on; while it is off, the
   // plugins it needs, then the settings it can't start without, while none is set.
@@ -174,6 +178,7 @@ function Settings(props: {
               title={props.titled || groups().length > 1 ? g().group : undefined}
               hint={props.hint}
             >
+              {untrack(() => props.lead?.[g().group]?.())}
               <For each={shown.rows(g())} keyed={(s) => s.key}>
                 {(s) => (
                   <Setting
@@ -183,7 +188,6 @@ function Settings(props: {
                     unavailable={choices().unavailable.has(s().key)}
                     agent={agent()}
                     waits={waits(s())}
-                    down={down(s())}
                   />
                 )}
               </For>
@@ -207,8 +211,6 @@ function Setting(props: {
   agent?: boolean;
   /** What a plugin's switch waits for before it can change. */
   waits?: string;
-  /** What a running plugin's service answered, when it isn't answering. */
-  down?: string;
 }) {
   const save = useSaveSetting();
   const [editing, setEditing] = createSignal(false);
@@ -235,7 +237,6 @@ function Setting(props: {
       {s().restart && !locked() ? " Applies once Studio restarts." : ""}
       {props.unavailable ? " Cloud models are unavailable." : ""}
       {props.waits ? ` ${props.waits}` : ""}
-      {props.down ? ` Not answering: ${props.down}.` : ""}
       <Show when={locked()}>
         {" "}
         <Locked />

@@ -81,6 +81,15 @@ func NewGateway(origin, key string) *Client {
 	return c
 }
 
+// URL is the address this client reaches.
+func (c *Client) URL() string { return c.url }
+
+// Health asks Radiance for its models, past the cache, so it says whether Radiance answers now.
+func (c *Client) Health(ctx context.Context) error {
+	var models json.RawMessage
+	return c.json(ctx, http.MethodGet, "/v1/models", nil, &models)
+}
+
 func (c *Client) label() string { return cmp.Or(c.upstream, "Radiance") }
 
 // At is a client for another Radiance address with the same key.

@@ -15,7 +15,8 @@ export const settingsKeys = {
   owners: ["settings", "owners"],
   pausedModels: ["settings", "pausedModels"],
   performance: ["settings", "performance"],
-  pluginHealth: ["settings", "pluginHealth"],
+  connections: ["settings", "connections"],
+  connectionHealth: ["settings", "connectionHealth"],
   sessions: ["settings", "sessions"],
   usage: ["settings", "usage"],
 } as const;
@@ -27,11 +28,19 @@ export const settingsQueries = {
       queryFn: () => api.request("GET /api/admin/assistant"),
       queryKey: settingsKeys.assistant,
     }),
-  /** Whether each running plugin's outside service answers, asked afresh at each visit. */
-  pluginHealth: () =>
+  /** The outside services Studio and its running plugins reach. */
+  connections: () =>
     queryOptions({
-      queryFn: () => api.request("GET /api/admin/plugins/health"),
-      queryKey: settingsKeys.pluginHealth,
+      queryFn: () => api.request("GET /api/admin/connections"),
+      queryKey: settingsKeys.connections,
+      select: (r) => r.data ?? [],
+    }),
+  /** Whether each connection answers, asked afresh at each visit and by Test. */
+  connectionHealth: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/admin/connections/health"),
+      queryKey: settingsKeys.connectionHealth,
+      select: (r) => r.data ?? [],
       staleTime: 0,
     }),
   /** Stored benchmark results, and what Studio can run and is running. */

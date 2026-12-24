@@ -14,7 +14,7 @@ import { DialogFooter, Modal } from "../../../ui/modal";
 import { Row } from "../../../ui/row";
 import { TextField } from "../../../ui/text-field";
 
-/** Civitai: the account's own Civitai account, whose collections Studio's sync with. */
+/** Settings › Connections: the account's own outside accounts, Civitai's, whose collections Studio's sync with. */
 export default function Civitai() {
   const sync = useCivitaiSync();
   const now = useSyncCivitai();
@@ -32,7 +32,7 @@ export default function Civitai() {
   };
   return (
     <>
-      <Group title="Collections" hint="Your collections here and on Civitai hold the same items.">
+      <Group title="Civitai" hint="Your collections here and on Civitai hold the same items.">
         <Show when={sync.data}>
           {(s) => (
             <Show

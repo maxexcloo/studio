@@ -16,6 +16,7 @@ export const MOVED: Record<string, string> = {
   "/settings/accounts": "/administration/users",
   "/settings/admin": "/administration",
   "/settings/browse": "/administration/plugins",
+  "/settings/civitai": "/settings/connections",
   "/settings/configuration": "/administration/plugins",
   "/settings/defaults": "/settings/models",
   "/settings/metadata": "/administration/upkeep",

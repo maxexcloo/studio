@@ -27,5 +27,7 @@ func Start(ctx context.Context, cfg Config) (*Client, error) {
 		server.Wait()
 		_ = httpServer.Close()
 	}()
-	return NewClient("http://"+listener.Addr().String(), cfg.Key), nil
+	c := NewClient("http://"+listener.Addr().String(), cfg.Key)
+	c.local = true
+	return c, nil
 }

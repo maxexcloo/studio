@@ -118,7 +118,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
 	s.hiding = plugin.Hides{Services: deps, Source: "reddit", Table: "reddit_hides", Kinds: []string{"post", "user", "subreddit"}}
 	migrations, _ := fs.Sub(contents, "migrations")
-	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed", "hides.changed"}, Health: s.health,
+	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed", "hides.changed"}, Connections: []plugin.Connection{{URL: cfg.Redlib, Uses: "Reddit's posts and imports",
+		Settings: []string{"plugins.reddit.redlib-url", "plugins.reddit.redlib-link-url"}, Health: s.health}},
 		Posts: &plugin.Posts{Import: s.importPost}, Tools: s.tools(), Routes: []plugin.Route{
 			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
