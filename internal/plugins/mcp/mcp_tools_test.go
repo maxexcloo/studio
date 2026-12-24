@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -444,6 +445,16 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if !strings.HasPrefix(archive.Archive, f.URL+"/mcp/export?") {
 		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
 	}
+	// Its signature holds only the items it names, not the whole gallery.
+	widened, _ := url.Parse(archive.Archive)
+	query := widened.Query()
+	query.Set("object", "upscaled=false")
+	widened.RawQuery = query.Encode()
+	if res, err := http.Get(widened.String()); err != nil || res.StatusCode != 404 {
+		t.Fatalf("a widened export link answered %v, %v", res, err)
+	} else {
+		res.Body.Close()
+	}
 	ok("result", `{"action":"export","everything":true}`, &archive)
 	res, err := http.Get(archive.Archive)
 	if err != nil {
@@ -527,6 +538,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	for name, want := range map[string]string{"search": "true false", "result": "true false", "delete_media": "false true", "gallery": "false false", "reset_taste": "false true"} {
 		if hints[name] != want {
 			t.Fatalf("%s hints are %q, want %q", name, hints[name], want)
+		}
+	}
+	// Nor can it reach another account's taste or Dream by naming it.
+	for name, arguments := range map[string]string{"taste": `{"account":%d}`, "edit_taste": `{"account":%d,"likes":{"text":"x","refs":[]}}`,
+		"reset_taste": `{"account":%d}`, "judge_dream": `{"action":"pause","account":%d}`} {
+		if reply := call(name, fmt.Sprintf(arguments, other.ID)); !reply.IsError {
+			t.Fatalf("an ordinary account's %s reached another account: %+v", name, reply)
 		}
 	}
 }
