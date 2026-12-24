@@ -120,7 +120,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
-			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
+			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name each subject with title, or titles for several, and notes. Returns the queued jobs, the wait and a link to their results for a week, which arrive in the background."},
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save"],"description":"list, or save one by name: a new name adds it; fields left out keep their value. Defaults to list."},
 "name":{"type":"string","maxLength":80,"description":"save: the character's name."},

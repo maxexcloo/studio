@@ -1,12 +1,14 @@
 package httpapi_test
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -69,6 +71,15 @@ func TestMCPGenerateReplyLinksAPageWithoutSignIn(t *testing.T) {
 		t.Fatalf("a finished run's page should show its result and stop reloading: %s", page)
 	}
 	request(t, f.guest(), "GET", file, "", nil, 200).Body.Close()
+	// A week on, the link opens nothing.
+	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE shares_runs SET created_at=created_at-?`, (7 * 24 * time.Hour).Milliseconds())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, f.guest(), "GET", path, "", nil, 404).Body.Close()
+	request(t, f.guest(), "GET", file, "", nil, 404).Body.Close()
 	// Another run's link doesn't open this run's result.
 	second := generate(fmt.Sprintf(`{"prompt":"a creek","models":[%q],"negative_prompt":"fog"}`, radiancefake.ImageModel))
 	if len(second.Guides) != 0 {
