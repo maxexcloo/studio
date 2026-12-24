@@ -35,13 +35,13 @@ func (Plugin) Needs() []string { return []string{"taste"} }
 
 type settings struct {
 	DreamModels []string `yaml:"models" options:"models:image+video+cloud" unset:"Every Local Model in Library" doc:"Image and video models Dream may use." example:"[image-model, video-model]" app:"true"`
-	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent at which Dream goes local only." default:"50" app:"true"`
-	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Each account's daily images; 0 makes none." default:"200" app:"true"`
-	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Each account's daily videos; 0 makes none." default:"100" app:"true"`
+	StopsCloud  int      `yaml:"stops-cloud-at" min:"0" max:"100" needs:"cloud" doc:"Quota percent; then local only." default:"50" app:"true"`
+	ImageLimit  int      `yaml:"daily-limit-images" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"200" app:"true"`
+	VideoLimit  int      `yaml:"daily-limit-videos" min:"0" max:"10000" doc:"Per account; 0 makes none." default:"100" app:"true"`
 	// Override forces Dream on or off for every account; empty leaves each account's choice.
 	Override        string `yaml:"override" options:"values:on,off" doc:"On or off for everyone; unset, each chooses." example:"off" app:"true"`
-	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"The most unseen anyone can pause at; 0 never." default:"1000" app:"true"`
-	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Before Dream starts or swaps the loaded model." default:"10" app:"true"`
+	UnseenLimit     int    `yaml:"unseen-limit" min:"0" max:"2000" doc:"Highest anyone can choose; 0 never." default:"1000" app:"true"`
+	IdleMinutes     int    `yaml:"idle-minutes" min:"0" max:"120" doc:"Idle time before Dream starts." default:"10" app:"true"`
 	QualitySteering bool   `yaml:"quality-steering" doc:"Uses Dream's checks to draw poor models less." default:"true" app:"true"`
 	WriterModel     string `yaml:"writer-model" options:"models:cloud:chat" needs:"cloud" unset:"assistant.away-model,assistant.model,Any Ready Text Model" doc:"Writes Dream's prompts." example:"cloud/text-model" app:"true"`
 }

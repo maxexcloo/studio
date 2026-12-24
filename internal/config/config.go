@@ -92,24 +92,24 @@ type Models struct {
 }
 
 type Generation struct {
-	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"Retries before switching to the closest model." default:"1" app:"true"`
-	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"Doubles with each retry on a model." default:"30" app:"true"`
+	RetryAttempts int `yaml:"retry-attempts" min:"0" max:"10" doc:"Before switching model." default:"1" app:"true"`
+	RetryDelay    int `yaml:"retry-delay-seconds" min:"1" max:"3600" doc:"Doubles with each retry." default:"30" app:"true"`
 	UpscaleRuns   int `yaml:"upscale-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
 	AudioRuns     int `yaml:"audio-runs" min:"1" max:"16" doc:"How many run at once." default:"1" app:"true"`
-	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"How many images, and videos, run at once." default:"4" app:"true"`
-	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"Failures in a row that pause a model; 0 never." default:"5" app:"true"`
-	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"Until Studio tries a paused model again." default:"30" app:"true"`
+	CloudRuns     int `yaml:"cloud-runs" min:"1" max:"32" doc:"Images and videos each." default:"4" app:"true"`
+	PauseAfter    int `yaml:"pause-after-failures" min:"0" max:"100" doc:"In a row; 0 never pauses." default:"5" app:"true"`
+	PauseMinutes  int `yaml:"pause-minutes" min:"1" max:"1440" doc:"Before a paused model runs." default:"30" app:"true"`
 }
 
 type Gallery struct {
-	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Archives unused, unrated results; 0 keeps them." default:"0" app:"true"`
+	ArchiveUnratedDays int `yaml:"archive-unrated-days" min:"0" max:"3650" doc:"Unused results; 0 never." default:"0" app:"true"`
 }
 
 type Background struct {
 	Window       string `yaml:"window" doc:"When background work runs; 00:00-00:00, always." default:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" hint:"-" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
-	IdleMinutes  int    `yaml:"idle-minutes" doc:"Also runs after this long unused; 0 never." default:"15" app:"true"`
-	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests a minute." default:"12" app:"true"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Also runs when idle; 0 never." default:"15" app:"true"`
+	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"Background requests." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
 	Captions       bool `yaml:"captions" doc:"Titles and tags media with the vision model." default:"true" app:"true"`
 	Titles         bool `yaml:"titles" doc:"Titles new results from prompts until captioned." default:"true" app:"true"`

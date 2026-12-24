@@ -22,10 +22,7 @@ export default function Metadata() {
   const running = (apply: boolean) => normalise.isPending && normalise.variables === apply;
   return (
     <Group title="Orphaned Metadata">
-      <Row
-        label="Preview"
-        hint={found(false) ?? "Lists what would change, without changing anything."}
-      >
+      <Row label="Preview" hint={found(false) ?? "Lists what would change."}>
         <Button
           size="sm"
           variant="secondary"
@@ -37,10 +34,7 @@ export default function Metadata() {
           Run
         </Button>
       </Row>
-      <Row
-        label="Normalise"
-        hint={found(true) ?? "Maps what no longer exists to its one current match."}
-      >
+      <Row label="Normalise" hint={found(true) ?? "Maps lost metadata to its current match."}>
         <Button
           size="sm"
           variant="secondary"

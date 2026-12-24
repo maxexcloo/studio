@@ -89,24 +89,24 @@
 
 # # How Studio treats generations that fail.
 # generation:
-#   # Retries before switching to the closest model. (app)
+#   # Before switching model. (app)
 #   retry-attempts: 1
-#   # Doubles with each retry on a model. (app)
+#   # Doubles with each retry. (app)
 #   retry-delay-seconds: 30
 #   # How many run at once. (app)
 #   upscale-runs: 1
 #   # How many run at once. (app)
 #   audio-runs: 1
-#   # How many images, and videos, run at once. (app)
+#   # Images and videos each. (app)
 #   cloud-runs: 4
-#   # Failures in a row that pause a model; 0 never. (app)
+#   # In a row; 0 never pauses. (app)
 #   pause-after-failures: 5
-#   # Until Studio tries a paused model again. (app)
+#   # Before a paused model runs. (app)
 #   pause-minutes: 30
 
 # # How the gallery keeps results nobody rates.
 # gallery:
-#   # Archives unused, unrated results; 0 keeps them. (app)
+#   # Unused results; 0 never. (app)
 #   archive-unrated-days: 0
 
 # # Paces and switches background AI work (gallery captions, titles and embeddings, Taste vectors,
@@ -118,9 +118,9 @@
 #   window: 01:00-07:00
 #   # The window's time zone; unset, the server's. (app)
 #   timezone: UTC
-#   # Also runs after this long unused; 0 never. (app)
+#   # Also runs when idle; 0 never. (app)
 #   idle-minutes: 15
-#   # Background requests a minute. (app)
+#   # Background requests. (app)
 #   max-per-minute: 12
 #   # Titles and tags media with the vision model. (app)
 #   captions: true
@@ -217,17 +217,17 @@
 #     enabled: false
 #     # Image and video models Dream may use. (app)
 #     models: [image-model, video-model]
-#     # Quota percent at which Dream goes local only. (app)
+#     # Quota percent; then local only. (app)
 #     stops-cloud-at: 50
-#     # Each account's daily images; 0 makes none. (app)
+#     # Per account; 0 makes none. (app)
 #     daily-limit-images: 200
-#     # Each account's daily videos; 0 makes none. (app)
+#     # Per account; 0 makes none. (app)
 #     daily-limit-videos: 100
 #     # On or off for everyone; unset, each chooses. (app)
 #     override: off
-#     # The most unseen anyone can pause at; 0 never. (app)
+#     # Highest anyone can choose; 0 never. (app)
 #     unseen-limit: 1000
-#     # Before Dream starts or swaps the loaded model. (app)
+#     # Idle time before Dream starts. (app)
 #     idle-minutes: 10
 #     # Uses Dream's checks to draw poor models less. (app)
 #     quality-steering: true

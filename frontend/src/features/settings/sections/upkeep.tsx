@@ -51,8 +51,8 @@ export default function Upkeep() {
             </Show>
             <Row
               label="Catch Up"
-              hint={`Processes what's left and retries failures now${
-                u().nextRun ? `, ahead of the run at ${timeLabel(Date.parse(u().nextRun!))}` : ""
+              hint={`Runs what's left now${
+                u().nextRun ? `, before ${timeLabel(Date.parse(u().nextRun!))}` : ""
               }.`}
             >
               <Button
