@@ -13,7 +13,7 @@ import { useTemplates } from "../../queries/composer";
 import { saveProject } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
-import { Labelled } from "../../ui/group";
+import { Labelled, Section } from "../../ui/group";
 import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
@@ -230,12 +230,14 @@ export function ProjectForm(props: {
             options={animate.options()}
           />
         </Labelled>
-        <ProjectLimits
-          value={form().constraints}
-          favourites={form().loras}
-          onChange={(constraints) => set({ constraints })}
-          onFavourites={(loras) => set({ loras })}
-        />
+        <Section title="Generation Limits">
+          <ProjectLimits
+            value={form().constraints}
+            favourites={form().loras}
+            onChange={(constraints) => set({ constraints })}
+            onFavourites={(loras) => set({ loras })}
+          />
+        </Section>
         <SwitchRow
           label="Higher Priority"
           hint="Gives the project twice its share of Dream's turns."
