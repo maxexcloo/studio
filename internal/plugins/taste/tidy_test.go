@@ -173,3 +173,10 @@ func (f fakeEmbedder) Embed(_ context.Context, _ string, inputs []string) ([][]f
 	}
 	return out, nil
 }
+
+func TestTidyRunsForAnAccountWithNoEntries(t *testing.T) {
+	s, a := tasteStore(t)
+	if err := s.tidy(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+}
