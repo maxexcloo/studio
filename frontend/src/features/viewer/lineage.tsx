@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { placeholderOf, thumbUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
@@ -7,8 +7,9 @@ import { follow } from "../../lib/link";
 import { useDerived, useVersions } from "../../queries/media";
 import { reducedMotion } from "../../theme/motion";
 import { DetailSection as Section } from "../../ui/detail-section";
+import { Row } from "../../ui/row";
 import { originName } from "../gallery/origins";
-import { plainModelName } from "./facts";
+import { plainModelName, referencesOf } from "./facts";
 import { change } from "./lineage-change";
 import { useOpenViewer } from "./link";
 import { OriginRows } from "./origin-rows";
@@ -20,6 +21,12 @@ const made = (m: StoreMedia) =>
     .join(" · ");
 
 type Node = { m: StoreMedia; depth: number; note: string };
+/** A thumbnail's item: a reference is known only by its ID. */
+type Thumb = {
+  m: Pick<StoreMedia, "id" | "kind"> & Partial<StoreMedia>;
+  depth: number;
+  note: string;
+};
 
 /** The family in tree order from the original: each item, then what was made from it, oldest first. */
 function tree(family: StoreMedia[]) {
@@ -48,7 +55,12 @@ function tree(family: StoreMedia[]) {
  * Thumbnails that scroll sideways within themselves, in a fixed order; the current one is ringed
  * and brought into view, without moving anything else, only when it is out of sight.
  */
-function Thumbs(props: { nodes: Node[]; current?: number; label: (i: number) => string }) {
+function Thumbs(props: {
+  nodes: Thumb[];
+  current?: number;
+  label: (i: number) => string;
+  onBroken?: (id: number) => void;
+}) {
   const openViewer = useOpenViewer();
   let el!: HTMLDivElement,
     smooth = false;
@@ -102,6 +114,7 @@ function Thumbs(props: { nodes: Node[]; current?: number; label: (i: number) => 
               alt=""
               loading="lazy"
               decoding="async"
+              onError={() => props.onBroken?.(n().m.id)}
               class="size-full object-cover"
             />
           </a>
@@ -189,24 +202,45 @@ export function Lineage(props: { item: StoreMedia }) {
         </div>
       </Show>
       <OriginRows item={props.item} />
+      <MadeFrom item={props.item} />
+      <UsedIn item={props.item} />
     </Section>
   );
 }
 
-/** What took the item as a reference without being made from it. */
-export function MadeWith(props: { item: StoreMedia }) {
-  const derived = useDerived(() => props.item.id);
+/** The pictures, frames and sounds the item took, each named by how it was used. */
+function MadeFrom(props: { item: StoreMedia }) {
+  // A deleted reference drops rather than showing a broken picture.
+  const [broken, setBroken] = createSignal<number[]>([]);
   const nodes = () =>
-    (derived.isSuccess ? derived.data : []).map((m) => ({
-      m,
-      depth: 0,
-      note: made(m),
-    }));
+    referencesOf(props.item).flatMap((g) =>
+      g.ids
+        .filter((id) => !broken().includes(id))
+        .map((id) => ({ m: { id, kind: "image" as const }, depth: 0, note: g.role })),
+    );
   return (
     <Show when={nodes().length}>
-      <Section title="Made With This">
+      <Row dense label="Made From">
+        <Thumbs
+          nodes={nodes()}
+          label={(i) => `Show ${nodes()[i]!.note}`}
+          onBroken={(id) => setBroken((ids) => [...ids, id])}
+        />
+      </Row>
+    </Show>
+  );
+}
+
+/** What took the item as a reference without being made from it, which its versions don't hold. */
+function UsedIn(props: { item: StoreMedia }) {
+  const derived = useDerived(() => props.item.id);
+  const nodes = () =>
+    (derived.isSuccess ? derived.data : []).map((m) => ({ m, depth: 0, note: made(m) }));
+  return (
+    <Show when={nodes().length}>
+      <Row dense label="Used In">
         <Thumbs nodes={nodes()} label={(i) => `Show Result ${i + 1}`} />
-      </Section>
+      </Row>
     </Show>
   );
 }
