@@ -471,7 +471,7 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 			delete(args, "loras")
 		}
 	}
-	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit_image", "generate", "reuse"}, name) {
+	if _, ok := args["count"]; !ok && slices.Contains([]string{"edit", "generate", "reuse"}, name) {
 		args["count"] = json.RawMessage("1")
 	}
 	out, err := json.Marshal(args)

@@ -128,20 +128,25 @@ export function useUpscaleMenu(jobs: ReturnType<typeof useItemJobs>, keys = fals
     }));
     return [...rows, chooseModels("Upscale", runs)];
   };
+  // A clip already as large as every upscaler makes it says so in its models' place.
   const menu = (m: StoreMedia): MenuItem[] => [
-    ...models(m),
+    ...(m.kind === "video" && !engines(m).length
+      ? [{ label: "Already at the Largest Size", disabled: true }]
+      : models(m)),
     ...(m.kind === "video" ? videoSizes(m) : sizesOf(m)),
     ...versions.rows(m, { section: "Show", hint }),
     ...results(m),
   ];
   /**
-   * Whether the item can grow: a clip only while an upscaler makes a larger copy of it, and an
-   * image while there is an upscaler, or an upscale of it to show.
+   * Whether the item has an Upscale menu: while an upscaler takes its kind, or it has an upscale to
+   * show. A clip no upscaler makes larger keeps it, to say so.
    */
   const available = (m: StoreMedia) =>
     !upscalers.isSuccess ||
-    (m.kind === "video"
-      ? choices.videoEngines(m).length > 0
-      : upscalers.data.length > 0 || !!m.upscaleId);
-  return Object.assign(menu, { available });
+    !!m.upscaleId ||
+    upscalers.data.some((e) => m.kind !== "video" || e.videos);
+  /** Whether an upscaler makes the item larger, so U and Dream's Upscale can run at once. */
+  const grows = (m: StoreMedia) =>
+    m.kind === "video" ? choices.videoEngines(m).length > 0 : available(m);
+  return Object.assign(menu, { available, grows });
 }

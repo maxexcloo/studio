@@ -33,7 +33,7 @@ func (s *service) tools() map[string]plugin.Tool {
 			`"id":{"type":"integer","description":"The gallery image."}`, `"id"`),
 			Description: "Have the assistant's vision model check a gallery image for a clear defect or a mismatch with its prompt. Returns the issue, if any."},
 		"suggest_prompt": {Title: "Suggest Prompt", Description: "Suggest four changes the person could make to a draft generation prompt, each with a label and the change in words. Applies and queues nothing.", InputSchema: promptSchema, Call: s.assistantTool("suggest")},
-		"animate": {Title: "Animate", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
+		"animate": {Title: "Animate & Extend", Mutates: true, Call: s.animateTool, InputSchema: plugin.Schema(writerProperty+`,
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Images to animate or videos to extend from their last frame."},
 "generation_model":{"type":"string","description":"The video model; omit for the default video model, or to extend videos on the model that made them."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Videos per item for this request; omit for one."},
@@ -43,14 +43,14 @@ func (s *service) tools() map[string]plugin.Tool {
 "seconds":{"type":"number","description":"Video length in seconds."},
 "prompt":{"type":"string","description":"A finished motion prompt for one item, which skips the writer."}`, `"ids"`),
 			Description: "Turn gallery images into videos, or extend videos, with a motion prompt Studio writes from a template or instruction."},
-		"edit_image": {Title: "Edit Image", Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
-"id":{"type":"integer","description":"The gallery image."},
+		"edit": {Title: "Edit", Mutates: true, Call: s.editTool, InputSchema: plugin.Schema(writerProperty+`,
+"id":{"type":"integer","description":"The gallery image or video."},
 "template":{"type":"string","description":"A change template id from library (styles of kind change)."},
 "change":{"type":"string","description":"The change in the user's words, instead of a template."},
-"mode":{"enum":["edit","recreate"],"description":"edit keeps the image as a reference; recreate reruns its prompt with the same seed."},
-"generation_model":{"type":"string","description":"The image model to run the change on; defaults to the Edit menu's model for edit, else the item's model."},
+"mode":{"enum":["edit","recreate"],"description":"edit keeps the item as a reference; recreate reruns its prompt with the same seed."},
+"generation_model":{"type":"string","description":"The model to run the change on; defaults to the Edit menu's model for an image's edit, else the item's model. A video's edit needs a video model that takes a clip (models' videoClips)."},
 "count":{"type":"integer","minimum":1,"maximum":`+strconv.Itoa(store.MaxImageCount)+`,"description":"Results to make for this request; omit to keep the image's own count."}`, `"id"`),
-			Description: "Change a gallery image with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the image or a recreation with its seed."},
+			Description: "Change a gallery image or video with a change template or the user's words: Studio rewrites its prompt in place and queues an edit of the item or a recreation with its seed."},
 		"more_like_this": {Title: "More Like This", Mutates: true, Call: s.moreTool, InputSchema: plugin.Schema(writerProperty+`,
 "id":{"type":"integer","description":"The gallery item."},
 "scope":{"enum":["image","set"],"description":"Like this item, or like its whole set."},
@@ -189,7 +189,7 @@ func (s *service) editTool(ctx context.Context, a store.Account, raw json.RawMes
 		return nil, err
 	}
 	var err error
-	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "image", args.GenerationModel); err != nil {
+	if args.GenerationModel, err = tools.Model(ctx, s.Services, a, "", args.GenerationModel); err != nil {
 		return nil, err
 	}
 	return refused(s.Edit(ctx, a, EditInput{ID: args.ID, Model: args.Model, GenerationModel: args.GenerationModel,

@@ -329,7 +329,10 @@ function Generation(props: {
   });
   const name = useModelName();
   const label = () => {
-    const [doing, done] = callVerbs(props.name);
+    const [doing, done] = callVerbs(
+      props.name,
+      known().length > 0 && known().every((j) => j.action === "extend"),
+    );
     const what = madeLabel(known());
     if (!known().length) return running() ? doing : props.title;
     if (running()) return `${doing} ${what}`;

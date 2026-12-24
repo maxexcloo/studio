@@ -105,7 +105,15 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
           ? [{ ...createAction("recreate"), items: recreateItems(sel(), each) }]
           : []
         : [
-            { ...createAction("animate"), items: animateItems(sel()) },
+            // A selection of clips extends them; one with pictures in it animates.
+            {
+              ...createAction(
+                "animate",
+                undefined,
+                picked().every((m) => m.kind === "video"),
+              ),
+              items: animateItems(sel()),
+            },
             ...(compareSelected(sel())
               ? [{ ...compareSelected(sel())!, icon: icon(Columns2) }]
               : []),

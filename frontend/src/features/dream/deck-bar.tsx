@@ -92,7 +92,9 @@ export function DeckBar(props: {
             {(m) => (
               <>
                 <For each={NAMED}>
-                  {([label, key, icon]) => {
+                  {([named, key, icon]) => {
+                    // Animate continues a clip, so a clip's is Extend.
+                    const label = () => (key === "animate" && m().video ? "Extend" : named);
                     // A menu's suggestions are asked for as it is about to open.
                     const want = () => {
                       const mode = MODES[key];
@@ -101,14 +103,14 @@ export function DeckBar(props: {
                     return (
                       <span class="flex" onPointerOver={want} onFocusIn={want} onClick={want}>
                         <Menu
-                          label={label}
+                          label={label()}
                           placement="top-start"
                           items={() => m()[key]?.() ?? []}
                           trigger={(p) => (
                             <NamedAction
                               {...p}
                               data-menu={key}
-                              label={label}
+                              label={label()}
                               icon={<Icon of={icon} />}
                               menu
                               disabled={!m()[key]}

@@ -12,6 +12,8 @@ import type { Mode } from "../gallery/suggestions";
 
 export type DeckMenus = {
   animate?: () => MenuItem[];
+  /** The result is a clip, which Animate continues, so it is named Extend. */
+  video: boolean;
   edit: () => MenuItem[];
   recreate: () => MenuItem[];
   /** None for a clip already as large as it gets. */
@@ -101,8 +103,9 @@ export function useCardAsks() {
           },
         ]
       : []),
+    // Dream's own, which steers its next ideas rather than making anything now.
     {
-      label: "More Like This",
+      label: "Steer Dream Toward This",
       icon: Sparkles,
       divider: media.kind !== "image",
       run: () => more.mutate({ card, mediaId: media.id }),
@@ -115,11 +118,12 @@ export function useDeckMenus(options: { onCompose?: () => void } = {}) {
   const { menus, prepare, upscale, want } = useItemActions(options);
   const choices = useItemChoices();
   return (media: StoreMedia): DeckMenus => ({
-    animate: media.kind === "image" ? () => menus.animate(media) : undefined,
+    animate: media.kind === "audio" ? undefined : () => menus.animate(media),
+    video: media.kind === "video",
     edit: () => menus.edit(media),
     recreate: () => menus.recreate(media),
     upscale: menus.upscale.available(media) ? () => menus.upscale(media) : undefined,
-    upscaleNow: menus.upscale.available(media)
+    upscaleNow: menus.upscale.grows(media)
       ? () => void upscale(media, choices.sizeRequest())
       : undefined,
     want: (mode) => want(mode, media),

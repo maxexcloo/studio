@@ -92,8 +92,8 @@ function ActMenu(props: {
 
 /**
  * A result card's visible actions for one of its results: More Like This and Run Again (the run as
- * it was with a new seed: its prompt, settings, model and count), then the gallery's Edit, Animate
- * and Upscale menus, Versions for an edit, then everything else under More.
+ * it was with a new seed: its prompt, settings, model and count), then the gallery's Animate (a
+ * clip's Extend), Edit and Upscale menus, Versions for an edit, then everything else under More.
  */
 export function CardActions(props: {
   id: number;
@@ -153,7 +153,7 @@ function Rerun(props: { row: MenuItem }) {
 function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?: JSX.Element }) {
   const menus = () => props.actions.menus;
   const pick = (items: MenuItem[], label: string) => items.find((i) => i.label === label);
-  const more = () => pick(menus().discover(props.m), "More Like This");
+  const more = () => pick(menus().recreate(props.m, false), "More Like This");
   const want = (mode: Mode) => () => props.actions.want(mode, props.m);
   // With several images on the card, Animate also runs on all of them, or on those liked.
   const animate = (): MenuItem[] => {
@@ -198,9 +198,10 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
           (model) => props.actions.again(props.m, { count: props.m.settings.count ?? 1 }, model),
         )}
       />
-      <Show when={props.m.kind === "image"}>
+      {/* Animate continues a clip, so a clip's is Extend. */}
+      <Show when={props.m.kind !== "audio"}>
         <ActMenu
-          label="Animate"
+          label={props.m.kind === "video" ? "Extend" : "Animate"}
           icon={<Icon of={Clapperboard} />}
           items={animate}
           want={want("motion")}

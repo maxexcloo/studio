@@ -44,11 +44,13 @@ const CREATE = {
 } as const;
 /**
  * A create menu's name and icon, wherever it is listed. With an item it names what Studio writes
- * for it meanwhile, which takes a while before its job shows.
+ * for it meanwhile, which takes a while before its job shows. Animate continues a clip, so on
+ * `video` alone it is Extend.
  */
-export const createAction = (id: keyof typeof CREATE, item?: number) => {
+export const createAction = (id: keyof typeof CREATE, item?: number, video = false) => {
   const writing = item === undefined ? undefined : writingLabel(id, item);
-  return { label: writing ?? CREATE[id][0], icon: writing ? <Spinner /> : icon(CREATE[id][1]) };
+  const label = id === "animate" && video ? "Extend" : CREATE[id][0];
+  return { label: writing ?? label, icon: writing ? <Spinner /> : icon(CREATE[id][1]) };
 };
 
 /** An item action with a stable id; its group sets where menus draw dividers. */
@@ -92,7 +94,7 @@ export function useItemActions(options: Options = {}) {
       {
         id: "animate",
         group: "create",
-        ...createAction("animate", m.id),
+        ...createAction("animate", m.id, m.kind === "video"),
         get items() {
           return menus.animate(m);
         },
@@ -243,7 +245,7 @@ export function useItemActions(options: Options = {}) {
   };
 
   /** Every action for one item, as the context menu and the viewer's bar and More menu show them. */
-  // Audio keeps Recreate; a clip already at the largest size every upscaler makes has no Upscale.
+  // Audio keeps Recreate; an item no upscaler takes has no Upscale.
   const all = (m: StoreMedia) =>
     divide(
       every(m).flatMap((a): ItemAction[] =>

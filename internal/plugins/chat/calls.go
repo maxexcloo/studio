@@ -21,7 +21,7 @@ import (
 )
 
 // rerunnable are the tools that queue work, whose calls a person may run again from their card.
-var rerunnable = map[string]bool{"animate": true, "edit_image": true, "generate": true, "more_like_this": true, "reuse": true}
+var rerunnable = map[string]bool{"animate": true, "edit": true, "generate": true, "more_like_this": true, "reuse": true}
 
 // callTool runs one of a turn's tool calls, returning what the model hears: the result, or why the
 // tool refused. It fails only when a stop ends the turn.

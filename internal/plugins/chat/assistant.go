@@ -620,7 +620,10 @@ From the candidates only, pick at most three that clearly help the prompt, best 
 // actionGuides say what each change action does, for the writer choosing one, by the kind of the
 // generation model the change runs on.
 var actionGuides = map[changeAction]func(kind string) string{
-	actionEdit: func(string) string {
+	actionEdit: func(kind string) string {
+		if kind == "video" {
+			return "edit: the video model remakes the clip it is given with the change and keeps its motion and everything else as it is; the best choice for changes to how it looks (clothing, light, colors, weather, style)."
+		}
 		return "edit: an editing model changes the image itself and keeps everything else as it is; the best choice for local changes (face, expression, hair, clothing, light, colors, weather, small additions or removals)."
 	},
 	actionRecreate: func(kind string) string {
@@ -660,7 +663,8 @@ func (s *service) vary(ctx context.Context, a store.Account, input assistantInpu
 
 func (s *service) askChange(ctx context.Context, a store.Account, input assistantInput, capabilities queue.Capabilities) (assistantDraft, error) {
 	offered := []changeAction{actionEdit, actionRecreate, actionAnimate}
-	if capabilities.Kind == "video" {
+	// A video model edits only where it takes a clip to change.
+	if capabilities.Kind == "video" && capabilities.VideoClips == 0 {
 		offered = offered[1:]
 	}
 	if input.Mode != "" {

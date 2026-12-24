@@ -14,3 +14,11 @@ func TestReuseNamesItsAction(t *testing.T) {
 		}
 	}
 }
+
+func TestReuseEditsAClipAsItsReference(t *testing.T) {
+	clip := store.Media{ID: 2, Kind: "video", Model: "v", Prompt: "a gum tree in wind"}
+	job, err := ReuseJob(clip, Reuse{Reference: true})
+	if err != nil || job.Action != "edit" || len(job.References) != 1 || job.References[0].Role != "video" {
+		t.Fatalf("a clip's edit: %+v %v", job, err)
+	}
+}

@@ -45,8 +45,9 @@ export function useRecreateSettings() {
 
 /**
  * An item's Recreate menu: Count and Review Prompt; the change templates A–Z and Custom…;
- * the assistant's suggestions and Refresh; then the runs (Run Again on any model, and Same
- * Seed) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs in Composer).
+ * the assistant's suggestions and Refresh; then the runs (Run Again on any model, Same Seed and
+ * More Like This) and the composer's (Compare, Recreate in Composer, Recreate With AI, Use LoRAs
+ * in Composer).
  */
 export function useRecreateMenu(ctx: {
   jobs: ReturnType<typeof useItemJobs>;
@@ -57,6 +58,8 @@ export function useRecreateMenu(ctx: {
   compare: (m: StoreMedia) => void;
   recreateInComposer: (m: StoreMedia) => void;
   lorasInComposer: (m: StoreMedia) => void;
+  /** More Like This's row, where the assistant writes it. */
+  moreLikeThis?: (m: StoreMedia) => MenuItem;
   /** Whether R and P are bound where the menu shows, as in the viewer. */
   keys?: boolean;
 }) {
@@ -134,6 +137,7 @@ export function useRecreateMenu(ctx: {
               },
               (model) => again(m, { seed: m.settings.seed }, model),
             ),
+            ...(ctx.moreLikeThis ? [ctx.moreLikeThis(m)] : []),
           ]),
     ];
     const composer: MenuItem[] = [

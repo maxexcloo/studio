@@ -29,7 +29,7 @@ test("Related tiles show what sets them apart, in full in a phone's Details", as
   await expect(details.getByText("8", { exact: true })).toBeVisible();
 });
 
-test("A tile's menu keeps Chat About This with More Like This, and a desktop shows it all", async ({
+test("A tile's menu keeps Chat About This with Similar, and a desktop shows it all", async ({
   page,
   request,
 }) => {
@@ -46,7 +46,7 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
         .locator("[role=menuitem], [role=separator], hr")
         .evaluateAll((rows) => rows.map((r) => r.textContent?.trim() || "—").join(" ")),
     )
-    .toContain("— Add to Collection Add to Project Chat About This More Like This Similar —");
+    .toContain("— Add to Collection Add to Project Chat About This Similar —");
   if (isPhone(page)) return;
   // Revoke Links always shows, greyed until the item has a link, and Add to Project joins while Dream
   // is on, so the menu needs a little more height.

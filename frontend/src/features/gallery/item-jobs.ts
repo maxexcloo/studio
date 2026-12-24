@@ -239,6 +239,16 @@ export function useItemJobs(options: Options) {
         loras: choices.editLoras(m),
       }),
     });
+  /** A clip remade with a change on a video model that takes it as its reference clip. */
+  const editClip = (m: StoreMedia, prompt: string, model: string) =>
+    run({
+      kind: "video",
+      model,
+      provider: provider(model),
+      parentId: m.id,
+      action: "edit",
+      request: plain({ prompt, references: [{ id: m.id, role: "video" }] }),
+    });
   const local = (m: StoreMedia, prompt: string) =>
     run({
       kind: "video",
@@ -338,6 +348,7 @@ export function useItemJobs(options: Options) {
     animatePrompt,
     animateWith,
     edit,
+    editClip,
     motion,
     motionPrompt,
     upscale,
