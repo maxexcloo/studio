@@ -4,16 +4,16 @@ import { createSignal, Show } from "solid-js";
 import type { CivitaiItem } from "../../api/types.gen";
 import { count } from "../../lib/format";
 import { undoable } from "../../lib/undo";
-import { importCivitaiMedia } from "../../queries/browse";
+import { importCivitaiMedia } from "../../queries/civitai";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
-import { importEach } from "./bulk-import";
+import { importEach } from "../browse/bulk-import";
+import { SelectingBar } from "../browse/frame";
 import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import { view } from "./civitai-options";
-import { SelectingBar } from "./frame";
 
 /** The selection bar: imports the images and videos chosen, saves them to lists, or in Saved moves or removes them. */
 export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } | object)>(props: {

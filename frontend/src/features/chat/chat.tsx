@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, Errored, Loading, Show } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
+import { handover } from "../../lib/handover";
 import { desktop, wide } from "../../lib/viewport";
 import { chatItems, useChats, useDeleteChats } from "../../queries/chat";
 import { Button } from "../../ui/button";
@@ -18,7 +19,6 @@ import {
   shown,
 } from "./current";
 import { ChatKeys } from "./keys";
-import { handover } from "./links";
 import { ChatList } from "./list";
 import { selecting, setSelected, setSelecting } from "./selection";
 import { Thread } from "./thread";

@@ -11,8 +11,8 @@ import { browsing, openLink, places, setBrowsing, viewing } from "./open";
 
 import "./browse.css";
 
-const Reddit = lazy(() => import("./reddit"));
-const Civitai = lazy(() => import("./civitai"));
+const Reddit = lazy(() => import("../reddit/reddit"));
+const Civitai = lazy(() => import("../civitai/civitai"));
 const TITLES = { reddit: "Reddit", civitai: "Civitai" };
 
 /**

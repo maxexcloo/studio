@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import { ChevronDown } from "lucide";
 import { Errored, For, Loading, Match, onSettled, Show, Switch } from "solid-js";
 
+import { setHandover } from "../../lib/handover";
 import { follow } from "../../lib/link";
 import { withKeys } from "../../lib/shortcuts";
 import { scrollsOnStatusTap } from "../../lib/status-tap";
@@ -22,7 +23,6 @@ import { Activity } from "../activity/activity";
 import { useBrowseItems } from "../browse/entries";
 import { browsing, setBrowsing } from "../browse/open";
 import { chatAtList, shown as shownChat } from "../chat/current";
-import { setHandover } from "../chat/links";
 import { choices, choose, kindAt, setTransient, transient } from "../gallery/state";
 import { listing as listingTrail, showList as showTrails } from "../iterate/trail";
 import { AccountMenu } from "./account-menu";

@@ -3,15 +3,15 @@ import { createSignal } from "solid-js";
 
 import type { CivitaiItem, CivitaiUsedResource } from "../../api/types.gen";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
-import { importCivitaiMedia } from "../../queries/browse";
+import { importCivitaiMedia } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { useDeployment, isAdmin, useMe } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import { setBrowsing } from "../browse/open";
+import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { openEditor } from "../library/editor";
 import type { Mine } from "./civitai-mine";
-import { setBrowsing } from "./open";
-import { useImported, type Use } from "./use";
 
 /** What the models an item used are asked for by. */
 export const refsOf = (item: CivitaiItem) => {

@@ -3,12 +3,12 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { ChatMessage } from "../../api/types.gen";
 import { chatKeys, type Thread } from "../../data/plugins/chat/queries";
 import { copy } from "../../lib/clipboard";
+import { setHandover } from "../../lib/handover";
 import { SHORTCUTS, useShortcuts } from "../../lib/shortcuts";
 import { wide } from "../../lib/viewport";
 import { queryClient } from "../../queries/client";
 import { cachedMedia, useRating } from "../../queries/media";
 import { shown } from "./current";
-import { setHandover } from "./links";
 import { focusChatSearch } from "./list";
 import { useOpenChat } from "./rows";
 

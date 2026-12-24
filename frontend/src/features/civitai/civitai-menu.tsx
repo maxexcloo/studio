@@ -21,7 +21,8 @@ import { queryClient } from "../../queries/client";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { menuOf, type Act } from "./actions";
+import { menuOf, type Act } from "../browse/actions";
+import { USES, type Use } from "../browse/use";
 import type { Handoff } from "./civitai-actions";
 import { followed, toggleFollow } from "./civitai-following";
 import { civitaiPage } from "./civitai-link";
@@ -29,7 +30,6 @@ import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
 import { installable, mature, showOnly } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
-import { USES, type Use } from "./use";
 
 /** What a tile shows: a model, or an image or video. */
 export type Entry = { key: string } & ({ model: Model } | { item: CivitaiItem });

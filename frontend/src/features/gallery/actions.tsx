@@ -15,6 +15,7 @@ import {
 } from "lucide";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { chatAbout } from "../../lib/handover";
 // Item actions in one order with one label everywhere: tile context menus, the viewer and the
 // selection bar all build their menus here, A–Z within each group. Unavailable actions show
 // greyed rather than hidden.
@@ -25,7 +26,6 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
-import { chatAbout } from "../chat/links";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
 import { confirmDelete, openRename } from "./dialogs";

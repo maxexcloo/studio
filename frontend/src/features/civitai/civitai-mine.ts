@@ -1,6 +1,6 @@
 import { createMemo } from "solid-js";
 
-import { useCivitaiEnums } from "../../queries/browse";
+import { useCivitaiEnums } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useModels } from "../../queries/models";

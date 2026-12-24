@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { api } from "../../api/client";
 import { civitaiKeys } from "../../data/plugins/civitai/queries";
-import { useCivitaiFollows } from "../../queries/browse";
+import { useCivitaiFollows } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { ToggleChip } from "../../ui/chips";

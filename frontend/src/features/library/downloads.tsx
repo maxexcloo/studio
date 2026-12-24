@@ -4,7 +4,7 @@ import { createSignal, createUniqueId, Show } from "solid-js";
 import { MAX_LINK } from "../../api/types.gen";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes } from "../../lib/format";
-import { useCivitaiInstall } from "../../queries/browse";
+import { useCivitaiInstall } from "../../queries/civitai";
 import { queryClient, reportError } from "../../queries/client";
 import { useDownload, useUploadFile } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -15,9 +15,9 @@ import { DialogFooter, Modal } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { TextField } from "../../ui/text-field";
 import { FOLDERS } from "../activity/transfers";
-import { civitaiLink, civitaiVersion } from "../browse/civitai-link";
-import { useMine } from "../browse/civitai-mine";
-import { installable } from "../browse/civitai-options";
+import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
+import { useMine } from "../civitai/civitai-mine";
+import { installable } from "../civitai/civitai-options";
 
 /** New File's dialog, which downloads a link or uploads a file onto Radiance's disks. */
 export function AddFile(props: { open: boolean; onClose: () => void }) {

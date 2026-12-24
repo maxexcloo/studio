@@ -12,10 +12,10 @@ import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
-import { CardLink } from "./card-link";
+import { CardLink } from "../browse/card-link";
+import { InlineGallery } from "../browse/inline-gallery";
+import { ImportedMark, PromptMark, TileSave } from "../browse/tile-save";
 import { flush, reactions, shown, typeName } from "./civitai-options";
-import { InlineGallery } from "./inline-gallery";
-import { ImportedMark, PromptMark, TileSave } from "./tile-save";
 
 type TileProps = {
   selecting: boolean;

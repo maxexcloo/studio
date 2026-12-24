@@ -2,10 +2,10 @@ import { Dynamic } from "@solidjs/web";
 import type { Token, Tokens } from "marked";
 import { For, Match, Show, Switch } from "solid-js";
 
-import { Checkbox } from "../../ui/checkbox";
-import { Code } from "./code";
-import { tailLexer } from "./lex";
-import { Maths } from "./maths";
+import { Checkbox } from "./checkbox";
+import { Code } from "./markdown-code";
+import { tailLexer } from "./markdown-lex";
+import { Maths } from "./markdown-maths";
 
 const style = [
   "space-y-3 text-base leading-relaxed md:text-sm [overflow-wrap:anywhere]",

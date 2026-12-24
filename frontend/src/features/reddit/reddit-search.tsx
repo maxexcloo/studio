@@ -3,7 +3,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { compact } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { useRedditSubreddits } from "../../queries/browse";
+import { useRedditSubreddits } from "../../queries/reddit";
 import { Icon } from "../../ui/icon";
 import { LIST_ITEM } from "../../ui/menu";
 import { pickerKeys } from "../../ui/picker-keys";

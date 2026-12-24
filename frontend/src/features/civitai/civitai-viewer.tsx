@@ -3,15 +3,15 @@ import { createSignal, untrack } from "solid-js";
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { useCivitaiMetadata } from "../../queries/browse";
+import { useCivitaiMetadata } from "../../queries/civitai";
 import { ready } from "../../queries/client";
+import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
 import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
 import { mediaActs } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { Recipe, silent, withFile } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
-import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 
 /**
  * The copy the viewer shows. Originals run to many megabytes: Civitai's own viewer shows a picture at

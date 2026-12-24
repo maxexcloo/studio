@@ -12,7 +12,7 @@ import {
   useDeleteCivitaiPage,
   useSaveCivitaiList,
   useSaveCivitaiPage,
-} from "../../queries/browse";
+} from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
@@ -23,10 +23,10 @@ import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
+import { Pending } from "../browse/pending";
 import type { Saved } from "./civitai-lists";
 import { openPath, reactions, setView, view } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
-import { Pending } from "./pending";
 
 /**
  * Saved searches behind one button on every tab: the listing on screen saved under a name of its

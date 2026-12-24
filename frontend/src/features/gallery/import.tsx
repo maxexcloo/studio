@@ -8,9 +8,9 @@ import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
-import { civitaiLink } from "../browse/civitai-link";
 import { useBrowseItems } from "../browse/entries";
 import { openLink } from "../browse/open";
+import { civitaiLink } from "../civitai/civitai-link";
 import { choose, setTransient, type Kind } from "./state";
 
 const isMedia = (f: File) => /^(image|video|audio)\//.test(f.type);

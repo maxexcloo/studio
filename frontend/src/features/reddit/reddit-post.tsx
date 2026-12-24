@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
-import { useRedditMetadata, useRedditPost } from "../../queries/browse";
+import { useRedditMetadata, useRedditPost } from "../../queries/reddit";
 import { Button } from "../../ui/button";
 import { Chip, ToggleChip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
@@ -12,10 +12,11 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
-import { lengthOf } from "./clip-length";
-import { Embedded } from "./embedded";
+import { lengthOf } from "../browse/clip-length";
+import { Embedded } from "../browse/embedded";
+import { Posted } from "../browse/posted";
 import { followable, type Reddit } from "./reddit-actions";
-import { Byline, Counts, Flags, Posted } from "./reddit-meta";
+import { Byline, Counts, Flags } from "./reddit-meta";
 import { allImported, openText } from "./reddit-state";
 import { memberLabel } from "./redlib";
 

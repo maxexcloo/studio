@@ -15,7 +15,7 @@ import { createMemo, createSignal, Show } from "solid-js";
 
 import type { RedditPost, RedditPostMedia } from "../../data/plugins/reddit/queries";
 import { compact, duration } from "../../lib/format";
-import { useRedditMetadata } from "../../queries/browse";
+import { useRedditMetadata } from "../../queries/reddit";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -23,11 +23,13 @@ import { Menu, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
-import { CardLink } from "./card-link";
-import { lengthOf } from "./clip-length";
-import { InlineGallery } from "./inline-gallery";
+import { CardLink } from "../browse/card-link";
+import { lengthOf } from "../browse/clip-length";
+import { InlineGallery } from "../browse/inline-gallery";
+import { Posted } from "../browse/posted";
+import { ComfyMark, ImportedMark, PromptMark, TileSave } from "../browse/tile-save";
 import type { Reddit } from "./reddit-actions";
-import { Byline, Counts, Flags, Posted } from "./reddit-meta";
+import { Byline, Counts, Flags } from "./reddit-meta";
 import {
   allImported,
   flush,
@@ -38,7 +40,6 @@ import {
   veil,
 } from "./reddit-state";
 import { memberOf } from "./redlib";
-import { ComfyMark, ImportedMark, PromptMark, TileSave } from "./tile-save";
 
 /** A picture's shape once seen, so a masonry keeps its places when tiles come back. */
 const shapes = new Map<string, number>();

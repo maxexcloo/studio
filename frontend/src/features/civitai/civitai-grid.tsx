@@ -13,8 +13,8 @@ import { columnsOn } from "../../lib/columns";
 import { onScrollFrame } from "../../lib/scroll-frame";
 import { createVirtualizer } from "../../lib/virtual";
 import { fadeIn } from "../../theme/motion";
+import { scrollerOf } from "../browse/frame";
 import { flush, view } from "./civitai-options";
-import { scrollerOf } from "./frame";
 
 const GAP = 8;
 /** The height of a band, the unit the grid virtualises. */

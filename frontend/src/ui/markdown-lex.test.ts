@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { tailLexer } from "./lex";
+import { tailLexer } from "./markdown-lex";
 
 const reply = [
   "# Plan\n\nSome **bold** text costs $5 and $10, while $e^{i\\pi} + 1 = 0$ holds.\n\n",

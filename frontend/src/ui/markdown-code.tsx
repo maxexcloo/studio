@@ -2,7 +2,7 @@ import type { Element, RootContent, Text } from "hast";
 import type { createLowlight } from "lowlight";
 import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { CopyButton } from "../../ui/copy-button";
+import { CopyButton } from "./copy-button";
 
 type Lowlight = ReturnType<typeof createLowlight>;
 // Loaded once, on the first code block; every block highlights once it has.

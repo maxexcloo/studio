@@ -20,7 +20,7 @@ import {
   useCivitaiMedia,
   useCivitaiModels,
   useCivitaiOwnedModels,
-} from "../../queries/browse";
+} from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -29,7 +29,10 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { More } from "../../ui/load-more";
 import { Segmented } from "../../ui/segmented";
 import { toast } from "../../ui/toast";
-import { BackButton } from "./back-button";
+import { BackButton } from "../browse/back-button";
+import { Frame } from "../browse/frame";
+import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "../browse/open";
+import { Pending } from "../browse/pending";
 import { useHandoff, useInstalls } from "./civitai-actions";
 import { Choice, Filters, ListingSort, ListingStrip, ViewOptions } from "./civitai-bar";
 import { CivitaiModel, type Opened } from "./civitai-detail";
@@ -82,9 +85,6 @@ import { SearchField } from "./civitai-search";
 import { SelectedBar } from "./civitai-selection";
 import { FeedCard, feedHeight, MediaTile, ModelTile } from "./civitai-tiles";
 import { CivitaiViewer } from "./civitai-viewer";
-import { Frame } from "./frame";
-import { asked, civitaiKind, setAsked, setCivitaiKind, setPlace } from "./open";
-import { Pending } from "./pending";
 
 const unique = <T extends { id: number }>(items: T[]) => [
   ...new Map(items.map((i) => [i.id, i])).values(),

@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, compact, count, dayLabel } from "../../lib/format";
 import { collate } from "../../lib/sort";
-import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/browse";
+import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
@@ -13,13 +13,14 @@ import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
+import { Markdown } from "../../ui/markdown";
 import { Progress } from "../../ui/progress";
 import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TagList } from "../../ui/tag-list";
 import { toast } from "../../ui/toast";
-import { Markdown } from "../chat/markdown";
+import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
 import { FollowChip } from "./civitai-following";
@@ -30,7 +31,6 @@ import { mediaActs, moreActs, openAct, saveAct } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
 import { shownUrl } from "./civitai-viewer";
-import { ExternalViewer, type ExternalAction, type ExternalItem } from "./external-viewer";
 
 const scan = (f: CivitaiModelFile) =>
   f.pickleScanResult === "Danger" || f.virusScanResult === "Danger"
