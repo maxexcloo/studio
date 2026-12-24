@@ -19,6 +19,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
@@ -478,6 +479,7 @@ function Made(props: {
   );
   const m = () => (item.isSuccess ? item.data : undefined);
   const clip = useHoverPlay(() => props.kind === "video");
+  const load = useLoading();
   return (
     <Slot ratio={props.ratio} small={props.small}>
       <a
@@ -500,9 +502,13 @@ function Made(props: {
           loading="lazy"
           decoding="async"
           draggable="false"
+          {...load.image}
           class={["size-full object-cover select-none", { "opacity-40": m()?.verdict === "hide" }]}
         />
         <HoverClip src={displayUrl(props)} playing={clip.playing()} />
+        <Show when={load.loading()}>
+          <LoadingSign class="top-2 right-2" />
+        </Show>
         <Show when={m()}>
           {(m) => (
             <>

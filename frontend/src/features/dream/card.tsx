@@ -6,6 +6,7 @@ import { displayUrl, posterUrl } from "../../api/media";
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
 import { mediaOf } from "../../queries/dream";
 import { Icon } from "../../ui/icon";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { plainPrompt, sideLabel, titleOf } from "./caption";
 import { Clip } from "./clip";
 
@@ -199,7 +200,7 @@ export function CardFace(props: FaceProps) {
           {(m) => (
             <div class="absolute inset-0" onClick={(e) => props.onImageTap?.(e)}>
               {/* A video plays over its still, which stays mounted: a new image can paint blank for a frame on WebKit. */}
-              <Still media={m()} fill={fills(m(), box())} />
+              <Still media={m()} fill={fills(m(), box())} sign />
               <Show when={m().kind !== "image" && props.loaded}>
                 <Clip
                   media={m()}
@@ -218,15 +219,30 @@ export function CardFace(props: FaceProps) {
   );
 }
 
-// Decoded once loaded, even behind the top card, so it shows at once when its turn comes.
-export const Still = (props: { media: StoreMedia; fill?: boolean }) => (
-  <img
-    onLoad={(e) => void e.currentTarget.decode().catch(() => {})}
-    onError={(e) => (e.currentTarget.hidden = true)}
-    src={props.media.kind === "image" ? displayUrl(props.media) : posterUrl(props.media)}
-    alt={props.media.title}
-    draggable="false"
-    decoding="async"
-    class={["size-full select-none", props.fill ? "object-cover" : "object-contain"]}
-  />
-);
+// Decoded once loaded, even behind the top card, so it shows at once when its turn comes. The top
+// card's says quietly while it is still loading (`sign`).
+export const Still = (props: { media: StoreMedia; fill?: boolean; sign?: boolean }) => {
+  const load = useLoading();
+  return (
+    <>
+      <img
+        onLoad={(e) => {
+          load.image.onLoad();
+          void e.currentTarget.decode().catch(() => {});
+        }}
+        onError={(e) => {
+          load.image.onError();
+          e.currentTarget.hidden = true;
+        }}
+        src={props.media.kind === "image" ? displayUrl(props.media) : posterUrl(props.media)}
+        alt={props.media.title}
+        draggable="false"
+        decoding="async"
+        class={["size-full select-none", props.fill ? "object-cover" : "object-contain"]}
+      />
+      <Show when={props.sign && load.loading()}>
+        <LoadingSign class="top-3 right-3" />
+      </Show>
+    </>
+  );
+};

@@ -10,6 +10,7 @@ import { Button } from "../../ui/button";
 import { Spinner } from "../../ui/empty";
 import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { Page } from "../../ui/page";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
@@ -223,6 +224,7 @@ export function StepView(props: {
 function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href: string }) {
   const [loaded, setLoaded] = createSignal(false);
   const clip = useHoverPlay(() => props.item.kind === "video");
+  const load = useLoading();
   return (
     <div
       onPointerEnter={clip.enter}
@@ -250,7 +252,11 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href:
           alt=""
           decoding="async"
           draggable="false"
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            setLoaded(true);
+            load.image.onLoad();
+          }}
+          onError={load.image.onError}
           class={[
             "size-full object-cover transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) select-none",
             loaded()
@@ -264,6 +270,9 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href:
           <span class={CORNER}>{duration(props.item.duration)}</span>
         </Show>
       </a>
+      <Show when={load.loading()}>
+        <LoadingSign class="top-2 right-2" />
+      </Show>
       <Show when={props.item.kind === "image"}>
         {/* Its suggestions are asked for only as it is approached or opens, as a trail shows many pictures at once. */}
         <span

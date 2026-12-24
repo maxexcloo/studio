@@ -1,3 +1,5 @@
+import { createSignal } from "solid-js";
+
 /**
  * A small sign in a corner that a picture is still sharpening or a clip still loading: an arc that
  * turns, or fills to `value` (0–100) where progress is known. It fades in after half a second, so a
@@ -32,3 +34,22 @@ export const LoadingSign = (props: { value?: number; class?: string }) => (
     </svg>
   </span>
 );
+
+/**
+ * Whether media is still loading, for `LoadingSign`: a picture until it loads or fails (`image`'s
+ * handlers), a video while it loads or stalls mid-play (`video`, given the element).
+ */
+export function useLoading() {
+  const [loading, setLoading] = createSignal(true, { ownedWrite: true });
+  const done = () => setLoading(false);
+  return {
+    loading,
+    image: { onLoad: done, onError: done },
+    video: (v: HTMLVideoElement) => {
+      for (const name of ["loadstart", "waiting", "seeking"])
+        v.addEventListener(name, () => setLoading(true));
+      for (const name of ["canplay", "playing", "seeked", "error"]) v.addEventListener(name, done);
+      if (v.readyState >= v.HAVE_FUTURE_DATA) done();
+    },
+  };
+}

@@ -116,7 +116,7 @@ export function ViewerChrome(props: {
               right: props.wide ? `${PANEL}px` : 0,
             }}
           >
-            <Show when={state().retry} fallback={<LoadingSign class="right-3 bottom-3" />}>
+            <Show when={state().retry} fallback={<LoadingSign class="top-3 right-3" />}>
               <Empty
                 compact
                 class="pointer-events-auto flex-none rounded-xl bg-scrim"

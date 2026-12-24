@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from
 
 import type { StoreMedia } from "../../api/types.gen";
 import { saveSound, sound } from "../../lib/sound";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { play, VideoControls } from "../../ui/video-controls";
 import { clipUrl } from "./clip-ahead";
 
@@ -43,6 +44,7 @@ export function Clip(props: {
       shown() &&
       !/^\/((images|videos|audio)\/.|library|settings)/.test(location.pathname),
   );
+  const load = useLoading();
   createEffect(
     () => clipUrl(props.media),
     (src, was) => {
@@ -71,6 +73,7 @@ export function Clip(props: {
         ref={(v) => {
           video = v;
           setMounted(v);
+          load.video(v);
         }}
         preload="auto"
         muted={sound.muted}
@@ -84,6 +87,10 @@ export function Clip(props: {
           { "opacity-0": !framed() },
         ]}
       />
+      {/* Loading, or stalled mid-play, it says so quietly in the corner. */}
+      <Show when={on() && load.loading()}>
+        <LoadingSign class="top-3 right-3" />
+      </Show>
       <Show when={mounted()}>
         {(v) => (
           <VideoControls
