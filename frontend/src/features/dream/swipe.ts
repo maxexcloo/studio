@@ -99,7 +99,8 @@ export function swipe(
       if (el) el.style.transition = "none";
   };
   drag(stage, {
-    start: (e) => !(e.target as Element).closest("[data-no-swipe]") && !!h.parts(),
+    start: (e) =>
+      !(e.target as Element).closest("[data-no-swipe], [data-page-swipe]") && !!h.parts(),
     move: ({ x, y }) => {
       if (!parts) grab();
       show(x, y);

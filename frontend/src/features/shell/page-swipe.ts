@@ -24,6 +24,8 @@ const freeQuick = (target: Element) =>
 /** Checks ancestor touch-action and horizontal scrollers once a horizontal drag actually commits. */
 function freeScroll(target: Element, stack: HTMLElement) {
   for (let el: Element | null = target; el && el !== stack; el = el.parentElement) {
+    // Dream's title and bar, around the card that takes swipes itself.
+    if (el.hasAttribute("data-page-swipe")) return true;
     const { overflowX, touchAction } = getComputedStyle(el);
     if (touchAction === "none" || touchAction === "pan-x") return false;
     if (/auto|scroll/.test(overflowX) && el.scrollWidth > el.clientWidth + 1) return false;

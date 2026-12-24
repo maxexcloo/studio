@@ -353,3 +353,27 @@ test.describe("On iOS", () => {
     ).toEqual([300]);
   });
 });
+
+test("Dream's title and bar swipe between pages, and its card is judged", async ({
+  page,
+  request,
+}) => {
+  const card = await showCard(page, request, "image", 2);
+  // The deck deals its cards in any order.
+  const first = (await card.textContent())!;
+  const bar = page.locator("[data-page-swipe]:not(button)");
+  for (const part of [card.getByRole("button", { name: "Details" }), bar]) {
+    const { y, height } = (await part.boundingBox())!;
+    await right(page, y + height / 2);
+    await expect(page).toHaveURL(/\/videos$/);
+    await clean(page);
+    await left(page);
+    await expect(page).toHaveURL(/\/dream$/);
+    await clean(page);
+    await expect(card).toHaveText(first);
+  }
+  const { y, height } = (await card.boundingBox())!;
+  await left(page, y + height / 2);
+  await expect(card).not.toHaveText(first);
+  await expect(page).toHaveURL(/\/dream$/);
+});

@@ -173,6 +173,7 @@ export function CardFace(props: FaceProps) {
       <button
         type="button"
         aria-label="Details"
+        data-page-swipe
         onClick={() => props.onWhy?.()}
         class={[
           "flex h-10 w-full shrink-0 items-center gap-2 rounded-sm pointer-coarse:min-h-11 px-(--media-text-inset) text-left text-sm transition-opacity duration-(--duration-base) focus-visible:status-focused",
