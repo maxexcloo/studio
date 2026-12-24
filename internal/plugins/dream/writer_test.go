@@ -34,7 +34,7 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 	}
 	messages := w.messages(strings.Repeat("g", 10))
 	system, user := messages[0].Content, messages[1].Content
-	for _, want := range []string{"image model image-model", visualDirections[1], "American English", "the brief comes first", "gggggggggg"} {
+	for _, want := range []string{"image model image-model", "American English", "gggggggggg"} {
 		if !strings.Contains(system, want) {
 			t.Errorf("the instruction should include %q:\n%s", want, system)
 		}
@@ -44,19 +44,30 @@ func TestWriterPromptIsBoundedAndTakesTurns(t *testing.T) {
 		t.Errorf("the instruction should set no scene of its own:\n%s", system)
 	}
 	for _, want := range []string{"What they like: boats", "This idea explores a new concept.", "Project brief (Harbours):", "- Avoid: cars", "Liked prompts:",
-		"motifs to leave out this time: fog", "Disliked subjects to avoid: Clowns", "- A pier in fog", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
+		"motifs to leave out this time: fog", visualDirections[1], "the brief comes first", "Disliked subjects to avoid: Clowns", "- A pier in fog", "Make it a 3D render", "Compose it as a close-up.", "twist, still one coherent scene: nature behaving impossibly.", "these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ink"} {
 		if !strings.Contains(user, want) {
 			t.Errorf("the writer should be given %q:\n%s", want, user)
 		}
 	}
-	if w.project = nil; !strings.Contains(w.messages("")[0].Content, "Choose a subject unlike any recent idea's") {
+	if w.project = nil; !strings.Contains(w.messages("")[1].Content, "Choose a subject unlike any recent idea's") {
 		t.Error("an idea outside a project should choose a new subject")
 	}
 	w.basis = long
 	built := w.messages("")
-	if !strings.Contains(built[0].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[0].Content, "Choose a subject unlike") ||
+	if !strings.Contains(built[1].Content, "Build on the liked prompt marked as the basis") || strings.Contains(built[1].Content, "Choose a subject unlike") ||
 		!strings.Contains(built[1].Content, "- Basis: a quiet harbour") || !strings.Contains(built[1].Content, "Rendered: A harbour in mist") {
 		t.Errorf("a taste idea should build on its liked prompt, shown with its caption:\n%s\n%s", built[0].Content, built[1].Content)
+	}
+	// Ideas for one model share their whole instruction, and other models all but its end, so the
+	// providers' prefix caches hold it.
+	other := w
+	other.basis, other.direction, other.casting, other.look = "", 3, true, look{Medium: "ink"}
+	if built[0].Content != other.messages("")[0].Content {
+		t.Error("ideas for one model should share the instruction")
+	}
+	other.model = "other-model"
+	if shared, _, _ := strings.Cut(built[0].Content, "image-model"); !strings.HasPrefix(other.messages("")[0].Content, shared) || len(shared) < 1000 {
+		t.Error("ideas for different models should share the instruction up to the model")
 	}
 	w.basis, w.kind = "", "video"
 	if video := w.messages("guide")[0].Content; !strings.Contains(video, "the medium and look their taste favors") || !strings.Contains(video, "never a photograph") ||
