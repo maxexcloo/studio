@@ -6,7 +6,7 @@ import { expect, open, test } from "./fixtures";
 test("A failed single sign-on keeps Studio behind Sign In @shared", async ({ page }) => {
   await open(page, "/sign-in?sign-in=failed");
   await expect(page.getByRole("heading", { name: "Welcome Back", exact: true })).toBeVisible();
-  await expect(page.getByRole("status")).toHaveText("Single sign-on didn't finish. Try again.");
+  await expect(page.getByRole("alert")).toHaveText("Single sign-on didn't finish. Try again.");
   await expect(page.getByRole("link", { name: "Sign In", exact: true })).toHaveAttribute(
     "href",
     "/api/auth/login",
