@@ -141,3 +141,25 @@ func TestMCPGenerateGroupsBySubject(t *testing.T) {
 		t.Fatalf("each subject should be its own group: %d %d %d %d", cat.GroupID, black.GroupID, dog.GroupID, ginger.GroupID)
 	}
 }
+
+// An edit on a model that edits no pictures is refused before anything is queued.
+func TestMCPGenerateRefusesAnEditOnAModelThatDoesNotEdit(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	picture := addItems(t, f, []fixtureItem{{kind: "image", prompt: "a harbour", width: 64, height: 64}})[0]
+	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"the harbour at night","references":[%d],"models":[%q]}}}`,
+		picture, radiancefake.ColdModel)
+	reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+	if !reply.IsError || !strings.Contains(reply.Content[0].Text, "edits no pictures") {
+		t.Fatalf("an edit on a model that doesn't edit should be refused: %+v", reply)
+	}
+	if jobs, err := f.db.ListJobs(t.Context(), 1, 0, 1<<62, 5); err != nil || len(jobs) != 0 {
+		t.Fatalf("nothing should be queued: %v %v", jobs, err)
+	}
+}
