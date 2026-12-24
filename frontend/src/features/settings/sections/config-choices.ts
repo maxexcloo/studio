@@ -30,6 +30,7 @@ export function useChatModelLists() {
         id: string;
         name?: string;
         cloud?: boolean;
+        unreviewed?: boolean;
         capabilities?: { image?: boolean };
       }[],
   }));
@@ -43,7 +44,15 @@ export function useChatModelLists() {
       (cards.data ?? [])
         .flatMap((m) =>
           m.cloud && (!vision || m.capabilities?.image)
-            ? [cloudModel(m.id, m.name ?? "", { kind: "chat", vision: m.capabilities?.image })]
+            ? [
+                {
+                  ...cloudModel(m.id, m.name ?? "", {
+                    kind: "chat",
+                    vision: m.capabilities?.image,
+                  }),
+                  unreviewed: m.unreviewed,
+                },
+              ]
             : [],
         )
         .toSorted(byName),

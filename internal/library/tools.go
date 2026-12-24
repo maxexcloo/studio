@@ -376,8 +376,8 @@ func (l library) lorasTool(ctx context.Context, a store.Account, raw json.RawMes
 	return nil, plugin.Choose([]string{"list", "info"})
 }
 
-// loraList is a model's LoRAs as the assistant chooses from them: each one's name and the start of
-// its description; info reads the rest.
+// loraList is a model's LoRAs as the assistant chooses from them, without those no administrator
+// has reviewed: each one's name and the start of its description; info reads the rest.
 func (l library) loraList(ctx context.Context, a store.Account, model string) (any, error) {
 	result, err := plugin.Invoke(ctx, l.loras, a, http.MethodGet, "/?model="+url.QueryEscape(model), nil, nil)
 	if err != nil {
@@ -400,6 +400,10 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	if err != nil {
 		return nil, err
 	}
+	unreviewed, err := l.Store.Unreviewed(ctx, "loras")
+	if err != nil {
+		return nil, err
+	}
 	type lora struct {
 		Name        string `json:"name"`
 		Description string `json:"description,omitempty"`
@@ -408,6 +412,9 @@ func (l library) loraList(ctx context.Context, a store.Account, model string) (a
 	}
 	out := make([]lora, 0, len(list.Data))
 	for _, d := range list.Data {
+		if unreviewed[d.ID] {
+			continue
+		}
 		description := []rune(d.Metadata.Studio.Description)
 		if len(description) > 160 {
 			description = append(description[:160], '…')

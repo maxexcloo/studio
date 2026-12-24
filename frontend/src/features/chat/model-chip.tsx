@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 
 import { byName } from "../../lib/sort";
 import { type ChatModel, useChatFamily, useChatModels } from "../../queries/chat";
+import { offered } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice, PickerChip } from "../../ui/picker-chip";
@@ -14,7 +15,8 @@ export function ChatModelList(props: { model: string; onPick: (id: string) => vo
   const models = useChatModels(),
     family = useChatFamily();
   const groups = (q: string) => {
-    const all = models.data ?? [];
+    // A model no administrator has reviewed lists only while it is the one chosen.
+    const all = offered(models.data ?? [], props.model);
     const find = q.trim().toLowerCase();
     const byId = new Map(all.map((m) => [m.id, m]));
     const recent = new Set(find ? [] : [props.model, ...chatPrefs.recent]);

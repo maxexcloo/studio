@@ -175,8 +175,8 @@ func mediaRow(t *testing.T, tx *sql.Tx, account int64, vector []float32) int64 {
 	return id
 }
 
-// Without the list of uncensored LoRAs (here the Library's table is missing), Dream offers none;
-// a pause stops the read between Radiance's answers.
+// Without the lists of uncensored and unreviewed LoRAs (here the Library's table is missing), Dream
+// offers none; a pause stops the read between Radiance's answers.
 func TestLoRACatalogueFailsClosed(t *testing.T) {
 	t.Parallel()
 	db, a := dreamStore(t)
@@ -194,6 +194,12 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 		t.Fatalf("offered LoRAs without knowing which are uncensored: %v, %v", got, err)
 	}
 	a.Access.Features["uncensoredModels"] = true
+	if got, err := s.loraCatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got) != 0 {
+		t.Fatalf("offered LoRAs without knowing which are unreviewed: %v, %v", got, err)
+	}
+	if err := library.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
 	if got, err := s.loraCatalogue(t.Context(), a, 1, []string{radiancefake.ImageModel}); err != nil || len(got[radiancefake.ImageModel]) == 0 {
 		t.Fatalf("an account with uncensored access lost its LoRAs: %v, %v", got, err)
 	}
