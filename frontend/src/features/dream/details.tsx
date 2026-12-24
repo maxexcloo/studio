@@ -10,7 +10,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
-import { Facts } from "../../ui/row";
+import { DetailLink, Facts } from "../../ui/row";
 import { Sheet } from "../../ui/sheet";
 import { TextArea } from "../../ui/text-field";
 import { Details as ItemDetails } from "../viewer/details";
@@ -44,13 +44,9 @@ export function Details(props: {
   const inputs = () => props.card.inputs as { likes?: string[]; styles?: string } | null;
   /** A page the card came from, which the sheet closes for. */
   const link = (href: string, label: string) => (
-    <a
-      href={href}
-      onClick={() => props.onOpenChange(false)}
-      class="rounded-sm underline outline-none focus-visible:status-focused"
-    >
+    <DetailLink href={href} onClick={() => props.onOpenChange(false)}>
       {label}
-    </a>
+    </DetailLink>
   );
   const taste = () => ["explore", "taste"].includes(props.card.source) && hasPlugin(me, "taste");
   const review = () => {

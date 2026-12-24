@@ -32,13 +32,13 @@ export function useUpscaleVersions() {
   const rows = (m: StoreMedia, original?: Partial<MenuItem>): MenuItem[] => {
     const list = all(m);
     if (!list.length) return [];
-    // The upscales A–Z, then the original after a divider; a section heading heads the first row.
+    // The upscales A–Z, then the original; a section heading heads the first row.
     const [first, ...rest] = names.rows(list, (id) => pick(m, id), m.upscaleId ?? 0);
     const { hint, ...head } = original ?? {};
     return [
       { ...head, ...first! },
       ...rest,
-      { hint, label: "Original", divider: true, checked: !m.upscaleId, onSelect: () => pick(m) },
+      { hint, label: "Original", checked: !m.upscaleId, onSelect: () => pick(m) },
     ];
   };
   const compare = (m: StoreMedia): MenuItem => {

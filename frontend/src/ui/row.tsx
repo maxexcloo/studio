@@ -1,5 +1,8 @@
-import type { JSX } from "@solidjs/web";
+import type { ComponentProps, JSX } from "@solidjs/web";
+import { ArrowUpRight } from "lucide";
 import { For, Show } from "solid-js";
+
+import { Icon } from "./icon";
 
 /** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
 // A row stacks below the width that holds its label, a select and the gap on one line: wider with
@@ -67,6 +70,17 @@ export const Facts = (props: { rows: readonly (readonly [string, JSX.Element])[]
       </Show>
     )}
   </For>
+);
+
+/** A detail's value that leads somewhere: its text, then an arrow. */
+export const DetailLink = (props: ComponentProps<"a">) => (
+  <a
+    {...props}
+    class="inline-flex max-w-full items-center gap-1 rounded-sm outline-none hover:underline focus-visible:status-focused pointer-coarse:min-h-11"
+  >
+    <span class="truncate">{props.children}</span>
+    <Icon of={ArrowUpRight} class="size-3.5 shrink-0 text-muted" />
+  </a>
 );
 
 /** Long text cut in the middle, so both ends stay readable. */

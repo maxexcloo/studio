@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, untrack } from "solid-js";
 
 import type { TasteRef, TasteSide } from "../../api/types.gen";
+import { sortedBy } from "../../lib/sort";
 import { Chip } from "../../ui/chips";
 import { Group } from "../../ui/group";
 import { TagList } from "../../ui/tag-list";
@@ -16,7 +17,7 @@ function RefChips(props: { refs: TasteRef[]; onRemove: (ref: TasteRef) => void }
   const refName = useRefName();
   return (
     <Show when={props.refs.length}>
-      <TagList items={props.refs}>
+      <TagList items={sortedBy(props.refs, (r) => `${KIND[r.kind]} ${refName(r.kind, r.id)}`)}>
         {(r) => (
           <Chip removeLabel={`Remove ${refName(r.kind, r.id)}`} onRemove={() => props.onRemove(r)}>
             <span class="text-muted">{KIND[r.kind]}</span>

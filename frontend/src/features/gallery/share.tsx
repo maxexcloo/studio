@@ -6,6 +6,7 @@ import { api } from "../../api/client";
 import { cleanFileUrl, fileUrl, shown } from "../../api/media";
 import type { HttpapiMediaSelectionInput, StoreMedia } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
+import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { fetchDetail, hasLinks, revokeShares, shareLink } from "../../queries/media";
 import { useModelName } from "../../queries/models";
@@ -76,7 +77,7 @@ function details(m: StoreMedia, modelName: (id: string) => string, admin: boolea
     ["Prompt", m.prompt],
     ["Negative", p.negative],
     ["Caption", m.caption],
-    ["Tags", m.tags?.join(", ")],
+    ["Tags", m.tags?.toSorted(collate).join(", ")],
     ["Notes", m.notes],
     ["Model", admin ? m.modelName : plainModelName(m.modelName)],
     [

@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { StoreFacetValue } from "../../api/types.gen";
 import { createSearch } from "../../lib/search";
-import { collate } from "../../lib/sort";
+import { collate, sortedBy } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useLibraryItems } from "../../queries/library";
 import { useFacets, useTags } from "../../queries/media";
@@ -71,9 +71,9 @@ const az = (l: Map<string, string>, a: StoreFacetValue, b: StoreFacetValue) =>
   collate(l.get(a.value)!, l.get(b.value)!);
 
 /**
- * A facet's values. Short ones run A–Z (Size small to large), Models and LoRAs grouped by family. Long ones run most used first,
- * then A–Z, with a search field, showing the top ones and the chosen until Show All. One with `more`
- * values than it was given searches them in Studio.
+ * A facet's values, A–Z (Size small to large), short lists of Models and LoRAs grouped by family. Long
+ * ones have a search field and show the most used and the chosen until Show All. One with `more` values
+ * than it was given searches them in Studio.
  */
 export function FacetValues(props: {
   kind: Kind;
@@ -97,14 +97,17 @@ export function FacetValues(props: {
   const name = (v: StoreFacetValue) =>
     (v.label !== v.value && v.label) || (props.facet === "origin" ? originName(v.value) : v.value);
   const labels = createMemo(() => new Map(props.values.map((v) => [v.value, name(v)])));
+  /** Values in the order they read; sizes already come small to large. */
+  const ordered = (values: StoreFacetValue[]) =>
+    props.facet === "size" ? values : sortedBy(values, name);
   const shown = createMemo(() => {
     const needle = q().toLowerCase(),
       l = labels();
     const used = (a: StoreFacetValue, b: StoreFacetValue) => b.count - a.count || az(l, a, b);
-    if (needle && props.more) return ready(found) ?? [];
+    if (needle && props.more) return ordered(ready(found) ?? []);
     if (needle)
-      return props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle)).sort(used);
-    if (all() || props.values.length <= TOP) return props.values.toSorted(used);
+      return ordered(props.values.filter((v) => l.get(v.value)!.toLowerCase().includes(needle)));
+    if (all() || props.values.length <= TOP) return ordered(props.values);
     // The chosen, then the most used, picked in one pass rather than sorting every value.
     const chosen = c()[props.facet];
     const top: StoreFacetValue[] = [];
@@ -115,7 +118,7 @@ export function FacetValues(props: {
       top.splice(at < 0 ? top.length : at, 0, v);
       top.length = Math.min(top.length, TOP);
     }
-    return [...props.values.filter((v) => chosen.includes(v.value)).sort(used), ...top];
+    return ordered(props.values.filter((v) => chosen.includes(v.value) || top.includes(v)));
   });
   // A LoRA's family is its base model's.
   const loras = useLibraryItems(() => "loras");

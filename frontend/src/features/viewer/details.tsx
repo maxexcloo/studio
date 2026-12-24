@@ -171,7 +171,7 @@ function Body(props: { item: StoreMedia }) {
         <Show when={props.item.tags?.length}>
           <div class="mt-2">
             <TagList
-              items={props.item.tags!}
+              items={props.item.tags!.toSorted(collate)}
               of={props.item.id}
               class="gap-1.5 pointer-coarse:gap-y-3"
             >
