@@ -7,6 +7,7 @@ import { pluginsOff } from "./helpers";
 const SECTIONS = [
   ["settings/account", "Account"],
   ["settings/appearance", "Appearance"],
+  ["settings/chat", "Chat"],
   ["settings/civitai", "Civitai"],
   ["settings/dream", "Dream"],
   ["settings/models", "Models"],

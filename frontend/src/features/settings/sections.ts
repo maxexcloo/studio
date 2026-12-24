@@ -16,6 +16,7 @@ import {
   Layers,
   LayoutTemplate,
   Lightbulb,
+  MessageSquare,
   Palette,
   Plug,
   Puzzle,
@@ -83,6 +84,14 @@ export const SETTINGS: Section[] = [
       () => import("../characters/characters"),
       (m) => m.Characters,
     ),
+  },
+  {
+    id: "chat",
+    title: "Chat",
+    group: "",
+    icon: MessageSquare,
+    plugins: ["chat"],
+    view: lazy(() => import("./sections/chat")),
   },
   {
     id: "civitai",
