@@ -7,6 +7,7 @@ import {
   Rss,
   SquareCheck,
   User,
+  UserCheck,
   UserPlus,
   WandSparkles,
 } from "lucide";
@@ -68,7 +69,7 @@ export const likeRows = (o: Offer): MenuItem[] => [
       : []),
     ...o.follows.map((f) => ({
       label: `${f.following ? "Unfollow" : "Follow"} ${f.name}`,
-      icon: <Icon of={UserPlus} />,
+      icon: <Icon of={f.following ? UserCheck : UserPlus} />,
       onSelect: f.toggle,
     })),
     ...(o.feeds

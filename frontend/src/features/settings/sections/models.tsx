@@ -41,7 +41,7 @@ export function Generation() {
     <Placed
       section="generation"
       titled
-      groupOf={() => "Queue"}
+      groupOf={() => "Activity"}
       own={{
         "New Work": () => (
           <Show when={work.data}>
