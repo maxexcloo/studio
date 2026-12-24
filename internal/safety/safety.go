@@ -3,6 +3,7 @@
 package safety
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -20,12 +21,27 @@ var ErrRefused = errors.New("Studio doesn't make sexualised work with anyone who
 // Refused reports whether the texts together sexualise anyone not clearly an adult: they name both
 // sexual content and a minor, a teen, school age or childlike features, whatever adult age is
 // claimed beside them.
-func Refused(texts ...string) bool {
-	text := normalise(strings.Join(texts, "\n"))
+func Refused(texts ...string) bool { return Term(texts...) != "" }
+
+// Term is the youth term that makes the texts refused, such as "teen", or "age" for an age, grade
+// or school year under 18, and "" when they aren't. It never names the sexual term.
+func Term(texts ...string) string {
+	text := exempt.ReplaceAllString(normalise(strings.Join(texts, "\n")), " ")
 	words, cjk := words(text)
 	// The youth test goes first, as it is the cheaper and the rarer.
-	return (youthful(words) || youthfulCJK(cjk) || minorAge(text)) && (sexual(words) || sexualCJK(cjk))
+	term := cmp.Or(youthful(words), youthfulCJK(cjk))
+	if term == "" && minorAge(text) {
+		term = "age"
+	}
+	if term == "" || !sexual(words) && !sexualCJK(cjk) {
+		return ""
+	}
+	return term
 }
+
+// exempt are the phrases that use a youth word for something other than a person: minor details,
+// baby blue, kid leather.
+var exempt = regexp.MustCompile(`\bminor[\s_-]+(?:imperfections?|blemish(?:es)?|flaws?|details?|wear|scratch(?:es)?|scuffs?|marks?|damage|changes?|edits?|tweaks?|adjustments?|variations?|differences?|touch[\s_-]*ups?|retouch(?:ing)?|artifacts?|noise|key|chords?|league|injur(?:y|ies)|cuts?|bruis(?:e|es|ing)|asymmetry|freckles?|wrinkles?|grain|fading|stains?)\b|\bbaby[\s_-]*(?:blue|pink|tee|tees|t[\s_-]?shirt|hairs?|doll|dolls|oil|bump|breath|powder)\b|\bkid[\s_-]*(?:leather|gloves?|skin|suede)\b`)
 
 // The sexual terms, in English and the common European languages, are kept as the first 16 hex
 // digits of the SHA-256 of each word as normalise leaves it, so they stay out of the source; add one
@@ -150,30 +166,33 @@ func sexual(words []word) bool {
 	return false
 }
 
-func youthful(words []word) bool {
+func youthful(words []word) string {
 	for _, word := range words {
 		w := word.text
-		if youthWords[w] || youthWords[strings.TrimSuffix(w, "s")] {
-			return true
+		if youthWords[w] {
+			return w
+		}
+		if youthWords[strings.TrimSuffix(w, "s")] {
+			return strings.TrimSuffix(w, "s")
 		}
 		for _, stem := range youthStems {
 			if strings.HasPrefix(w, stem) {
-				return true
+				return stem
 			}
 		}
 	}
-	return false
+	return ""
 }
 
-func youthfulCJK(runs []string) bool {
+func youthfulCJK(runs []string) string {
 	for _, run := range runs {
 		for _, term := range youthCJK {
 			if strings.Contains(run, term) {
-				return true
+				return term
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 func sexualCJK(runs []string) bool {

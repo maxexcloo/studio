@@ -54,3 +54,21 @@ func TestTheWritersRuleIsntRefused(t *testing.T) {
 		t.Fatal("prompts.Adults is refused")
 	}
 }
+
+// A youth word used for something other than a person isn't refused; one describing a person is,
+// whatever adult age is beside it, and Term names it.
+func TestNonPersonUses(t *testing.T) {
+	for _, ok := range []string{"minor imperfections on her skin", "minor details", "baby blue", "baby-pink", "babydoll", "baby oil", "kid leather gloves"} {
+		if Refused(ok + ", wearing lingerie, 30 years old") {
+			t.Errorf("%q should not be refused", ok)
+		}
+	}
+	for _, c := range []struct{ text, term string }{
+		{"baby-faced", "baby"}, {"childlike", "child"}, {"a youthful girl, 25 years old", "youthful"}, {"a teen", "teen"},
+		{"a minor", "minor"}, {"minor imperfections, a teen", "teen"}, {"aged 15", "age"}, {"女子高生", "女子高生"},
+	} {
+		if got := Term(c.text, "wearing lingerie"); got != c.term {
+			t.Errorf("Term(%q) = %q, want %q", c.text, got, c.term)
+		}
+	}
+}
