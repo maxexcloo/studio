@@ -211,6 +211,8 @@ export function useItemJobs(options: Options) {
           guidance: undefined,
           loras: undefined,
           rebalance: undefined,
+          strength: undefined,
+          feather: undefined,
           sampler: undefined,
           scheduler: undefined,
           steps: undefined,

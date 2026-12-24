@@ -218,6 +218,16 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 	}
 	images := []map[string]string{}
 	var first image.Config
+	// A model that crops a masked edit makes only the box around the mask and puts it back into the
+	// picture at its own size, so the picture goes whole and the size is the picture's.
+	_, masked := params["mask"]
+	crop := masked && card.Capabilities.ImageMaskCrop
+	if crop {
+		params["mask_crop"] = json.RawMessage("true")
+		delete(params, "size")
+		delete(params, "width")
+		delete(params, "height")
+	}
 	for i, ref := range job.References {
 		item, ok := q.reference(ctx, job.AccountID, ref)
 		if !ok {
@@ -250,11 +260,15 @@ func (q *Queue) withReferences(ctx context.Context, job store.Job) (store.Job, e
 			}
 		}
 		// Radiance reads no EXIF orientation and needs no more pixels than the model makes.
-		data, err := q.files.PNG(ctx, item, card.Capabilities.ImageMaxPixels)
+		limit := card.Capabilities.ImageMaxPixels
+		if crop && i == 0 {
+			limit = 0
+		}
+		data, err := q.files.PNG(ctx, item, limit)
 		if err != nil {
 			return job, fmt.Errorf("Studio could not read reference %d: %w", i+1, err)
 		}
-		if _, masked := params["mask"]; masked && i == 0 {
+		if masked && i == 0 {
 			if first, err = png.DecodeConfig(bytes.NewReader(data)); err != nil {
 				return job, fmt.Errorf("Studio could not read reference 1: %w", err)
 			}

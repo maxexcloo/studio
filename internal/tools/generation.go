@@ -71,6 +71,7 @@ type generateArgs struct {
 	Seed           *int64         `json:"seed,omitempty"`
 	Steps          int            `json:"steps,omitempty"`
 	Guidance       *float64       `json:"guidance,omitempty"`
+	Strength       *float64       `json:"strength,omitempty"`
 	Sampler        string         `json:"sampler,omitempty"`
 	Scheduler      string         `json:"scheduler,omitempty"`
 	Settings       store.Settings `json:"settings,omitzero"`
@@ -114,9 +115,10 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "seed":{"type":"integer","minimum":-1,"description":"Fixed seed, or -1 for random."},
 "steps":{"type":"integer","minimum":1,"description":"Sampling steps; leave at the model's default unless asked. A model with fixedSteps in models takes only that many."},
 "guidance":{"type":"number","description":"Guidance scale; leave at the model's default unless asked."},
+"strength":{"type":"number","exclusiveMinimum":0,"maximum":1,"description":"How far an edit moves from its first reference, below 1 starting from it, on a model whose models entry has strength; only when asked."},
 "sampler":{"type":"string","description":"A sampler the model lists."},
 "scheduler":{"type":"string","description":"A scheduler the model lists."},
-"settings":{"type":"object","description":"Other settings by Studio's names, such as quality or background; the named arguments above replace their own."}`
+"settings":{"type":"object","description":"Other settings by Studio's names, such as quality, background or feather (a mask's soft edge in pixels); the named arguments above replace their own."}`
 
 func (s services) generationTools() map[string]plugin.Tool {
 	ids := `"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs."}`
@@ -795,6 +797,9 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 	}
 	if args.Guidance != nil {
 		settings.Guidance = args.Guidance
+	}
+	if args.Strength != nil {
+		settings.Strength = args.Strength
 	}
 	if args.Sampler != "" {
 		settings.Sampler = args.Sampler

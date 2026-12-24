@@ -57,6 +57,12 @@ type Model struct {
 		// ImageMask says whether an edit model's edits take a mask, which instruction edits don't;
 		// nil while Radiance's card does not say, when the image limits below are 0.
 		ImageMask *bool `json:"image_edit_mask"`
+		// ImageEditStrength says whether an edit may start from its first picture at a strength below
+		// 1; ImageMaskFeather and ImageMaskCrop whether a masked edit softens the mask's edge and
+		// makes only the box around the mask, putting it back at the picture's own size.
+		ImageEditStrength bool `json:"image_edit_strength"`
+		ImageMaskFeather  bool `json:"image_edit_mask_feather"`
+		ImageMaskCrop     bool `json:"image_edit_mask_crop"`
 		// ImageMaxRefs is how many pictures an edit takes, a float because a pool's card writes it
 		// as one (8.0); ImageMaxPixels and ImageSizeMultiple bound the size an image model makes.
 		ImageMaxRefs      float64 `json:"image_max_ref_images"`
