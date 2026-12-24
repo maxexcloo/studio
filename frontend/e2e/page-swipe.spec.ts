@@ -359,6 +359,8 @@ test("Dream's title and bar swipe between pages, and its card is judged", async 
   request,
 }) => {
   const card = await showCard(page, request, "image", 2);
+  // The deck deals its cards in any order.
+  const first = (await card.textContent())!;
   const bar = page.locator("[data-page-swipe]:not(button)");
   for (const part of [card.getByRole("button", { name: "Details" }), bar]) {
     const { y, height } = (await part.boundingBox())!;
@@ -368,10 +370,10 @@ test("Dream's title and bar swipe between pages, and its card is judged", async 
     await left(page);
     await expect(page).toHaveURL(/\/dream$/);
     await clean(page);
-    await expect(card).toContainText("A swiped card 1");
+    await expect(card).toHaveText(first);
   }
   const { y, height } = (await card.boundingBox())!;
   await left(page, y + height / 2);
-  await expect(card).toContainText("A swiped card 2");
+  await expect(card).not.toHaveText(first);
   await expect(page).toHaveURL(/\/dream$/);
 });
