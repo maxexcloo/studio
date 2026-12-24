@@ -126,8 +126,8 @@ export function useHandoff(mine: Mine) {
       updateDraft(made);
       go("/create");
     },
-    /** Animate's or Recreate's choices for an item, the gallery's own, which import it once one is chosen. */
-    menu(item: CivitaiItem, use: "animate" | "recreate") {
+    /** Animate's, Edit's or Recreate's choices for an item, the gallery's own, which import it once one is chosen. */
+    menu(item: CivitaiItem, use: "animate" | "edit" | "recreate") {
       const known = recipes()[item.id];
       if (!known) {
         void recipe(item).then((r) => setRecipes((all) => ({ ...all, [item.id]: r })));

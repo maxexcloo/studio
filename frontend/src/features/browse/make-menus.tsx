@@ -1,4 +1,4 @@
-// Animate's and Recreate's choices for a browsed picture or clip: the gallery's own menus, built for
+// Animate's, Edit's and Recreate's choices for a browsed picture or clip: the gallery's own menus, built for
 // the item as Studio would import it, which import it only once a row is chosen.
 import type { StoreLoRA, StoreMedia } from "../../api/types.gen";
 import type { MenuItem } from "../../ui/menu";
@@ -65,14 +65,14 @@ function chosen(rows: MenuItem[], real: () => Promise<MenuItem[]>, path: string[
 }
 
 /**
- * Animate's and Recreate's rows for a browsed item, the gallery's own. `take` imports it (or finds
+ * Animate's, Edit's and Recreate's rows for a browsed item, the gallery's own. `take` imports it (or finds
  * the copy already imported); the imported item runs on the model and LoRAs `item` names.
  */
 export function useMakeMenus() {
   // Taking the item to the composer leaves the browser.
   const options = { onCompose: () => setBrowsing(undefined) };
   const { menus } = useItemMenus(options, useItemJobs(options));
-  return (use: "animate" | "recreate", item: Browsed, take: () => Promise<StoreMedia>) => {
+  return (use: "animate" | "edit" | "recreate", item: Browsed, take: () => Promise<StoreMedia>) => {
     const real = () =>
       take().then((m) => {
         const own: StoreMedia = {

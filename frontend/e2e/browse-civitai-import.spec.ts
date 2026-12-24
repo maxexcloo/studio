@@ -75,7 +75,6 @@ test("A Civitai image's Whole Post lists its post's images together, kept in the
   const bar = page.locator("[data-chrome]").getByRole("toolbar");
   await expect(bar.getByRole("button", { name: "Import All", exact: true })).toBeVisible();
   await bar.getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Go To", exact: true }).click();
   await page.getByRole("menuitem", { name: "Whole Post", exact: true }).click();
   await expect(page).toHaveURL(/post=5/);
   await page.keyboard.press("Escape");
