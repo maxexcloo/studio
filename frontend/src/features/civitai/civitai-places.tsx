@@ -42,7 +42,7 @@ export function useCivitaiPlace(props: {
   const search = () => searches().find((p) => p.path === props.listing()?.path);
   const list = () => (view.saved ? props.saved.lists().find((l) => l.id === view.list) : undefined);
   // A model's images or videos, as More Images lists them.
-  const model = () => (isMedia() ? (view.version ?? view.model)?.name : undefined);
+  const model = () => (isMedia() ? (view.post ?? view.version ?? view.model)?.name : undefined);
   const everything = () => !view.following && !view.saved && !view.creator && !model() && !search();
   const title = () =>
     view.saved

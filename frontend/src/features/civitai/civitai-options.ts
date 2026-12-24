@@ -123,6 +123,8 @@ export type View = {
   /** The model, or one version of it, whose images show. */
   model?: Named;
   version?: Named;
+  /** The post whose images and videos show together. */
+  post?: Named;
   list?: number;
 };
 
@@ -137,6 +139,7 @@ const FILTERS = {
   mediaTag: undefined,
   model: undefined,
   version: undefined,
+  post: undefined,
 };
 /** The browser's tab, sorts, filters and display, kept per account; searches and links only until a reload. */
 export const [view, setView] = persisted<View>(
@@ -157,7 +160,7 @@ export const [view, setView] = persisted<View>(
     ...FILTERS,
   },
   false,
-  ["q", "creator", "following", "saved", "tag", "mediaTag", "model", "version", "list"],
+  ["q", "creator", "following", "saved", "tag", "mediaTag", "model", "version", "post", "list"],
 );
 // Saved was a tab once.
 if (!(view.tab in SORTS)) setView({ tab: "models" });
@@ -174,7 +177,8 @@ export const flush = () => !desktop() && view.display === "grid" && isMedia();
 export const clearFilters = () => setView({ ...FILTERS, hideOwned: false, installed: false });
 /** Whether the listing is one creator's or model's, or those followed, which shows whole rather than narrowed by base model. */
 export const scoped = () =>
-  view.following || (isMedia() ? !!(view.creator || view.model || view.version) : !!view.creator);
+  view.following ||
+  (isMedia() ? !!(view.creator || view.model || view.version || view.post) : !!view.creator);
 /** The kind of listing on screen. */
 export const kind = (): Kind => view.tab;
 /** The listing's sort; those followed list newest first. */
@@ -206,6 +210,7 @@ const only = (patch: Partial<View>) =>
     mediaTag: undefined,
     model: undefined,
     version: undefined,
+    post: undefined,
     ...patch,
   });
 
@@ -221,6 +226,7 @@ export function listingPath(bases: string[]) {
     if (view.q) p.set("prompt", view.q);
     if (view.model) p.set("modelId", String(view.model.id));
     if (view.version) p.set("modelVersionId", String(view.version.id));
+    if (view.post) p.set("postId", String(view.post.id));
     if (view.mediaTag) {
       p.set("tag", view.mediaTag.name);
       p.set("tagId", String(view.mediaTag.id));
@@ -242,7 +248,9 @@ export function listingName() {
   return [
     view.creator ? `${view.creator}'s ${tab}` : tab,
     view.q && `"${view.q}"`,
-    ...(media ? [view.model?.name, view.version?.name, view.mediaTag?.name] : [view.tag]),
+    ...(media
+      ? [view.model?.name, view.version?.name, view.post?.name, view.mediaTag?.name]
+      : [view.tag]),
     ...view.ratings.map((r) => RATINGS[r]),
     ...(media ? [] : view.types.map((t) => TYPES[t])),
     ...view.bases,
@@ -287,6 +295,7 @@ export function openPath(path: string) {
           mediaTag: tagId ? { id: tagId, name: p.get("tag") ?? "Tag" } : undefined,
           model: named("modelId", "Model"),
           version: named("modelVersionId", "Version"),
+          post: named("postId", "Post"),
         }
       : { tag: p.get("tag") ?? "" }),
   });
@@ -294,7 +303,7 @@ export function openPath(path: string) {
 
 /** What the address carries beside the tab and its sort: what would otherwise go with a reload. */
 const HELD = ["q", "creator", "tag"] as const;
-const NAMED = ["mediaTag", "model", "version"] as const;
+const NAMED = ["mediaTag", "model", "version", "post"] as const;
 /** A version the listing is of goes by `modelVersion`, as `version` is the open model's. */
 const param = (key: (typeof NAMED)[number]) => (key === "version" ? "modelVersion" : key);
 
@@ -356,6 +365,7 @@ export function openPlace(place: string) {
     mediaTag: named("mediaTag"),
     model: named("model"),
     version: named("modelVersion"),
+    post: named("post"),
     // A sort it gives becomes that kind of listing's; one it leaves out stays.
     ...(asked && {
       sorts: {

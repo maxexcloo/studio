@@ -241,6 +241,7 @@ export default function Civitai() {
     kind: view.tab === "videos" ? "video" : "image",
     ...(view.version ? { versionId: String(view.version.id) } : {}),
     ...(view.model ? { modelId: String(view.model.id) } : {}),
+    ...(view.post ? { postId: String(view.post.id) } : {}),
     ...(view.mediaTag ? { tagId: String(view.mediaTag.id) } : {}),
   }));
   const following = useFollowing();
