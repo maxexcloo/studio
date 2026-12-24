@@ -136,8 +136,11 @@
   --focus: var(--foreground);
   /* Lifts the selected segment off its light track; dark steps it by fill alone. */
   --surface-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  /* The Like mark, dark enough on a light page for 3:1 against any preset's (WCAG AA). */
+  --star: oklch(from var(--brand) min(l, 0.56) c h);
 }
 [data-theme="dark"] {
+  --star: var(--brand);
   --step: 9%;
   --hairline: 10%;
   --overlay: color-mix(in srgb, var(--ink) calc(var(--step) * 1.2), var(--ground));
