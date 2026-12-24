@@ -81,3 +81,22 @@ test("No clip loads or starts while a card moves", async ({ page, request }) => 
   await page.mouse.up();
   await expect.poll(counts).toEqual({ made: 3, plays: 2 });
 });
+
+test("The clips coming up load ahead and play from their copy", async ({ page, request }) => {
+  const clip = { kind: "video", model: "fixture-video" };
+  const { results } = await generate(request, { prompt: unique("An early kite") }, "done", clip);
+  await routeCards(page, request, results[0]!, "video", "An early clip", 4);
+  await page.route("**/api/plugins/dream/cards/*/verdict", (route) => route.fulfill({ json: {} }));
+  const fetched = page.waitForRequest(
+    (r) => r.resourceType() === "fetch" && r.url().endsWith(`/api/media/${results[0]}/file`),
+  );
+  await open(page, "/dream");
+  await (await fetched).response();
+  const top = page.locator("[class*='touch-none'] > :not([inert]) video").first();
+  await expect.poll(() => top.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  // A later card's clip is made only as it nears the top, from the copy.
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator("video[src^='blob:']")).not.toHaveCount(0, { timeout: 2_000 });
+  }).toPass();
+});

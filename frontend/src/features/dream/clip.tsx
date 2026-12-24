@@ -1,10 +1,10 @@
 import { useLocation } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 
-import { fileUrl } from "../../api/media";
 import type { StoreMedia } from "../../api/types.gen";
 import { saveSound, sound } from "../../lib/sound";
 import { play, VideoControls } from "../../ui/video-controls";
+import { clipUrl } from "./clip-ahead";
 
 /** Controls over media, which show as `on` says or while the media holds focus. */
 export const revealed = (on: boolean) =>
@@ -44,7 +44,7 @@ export function Clip(props: {
       !/^\/((images|videos|audio)\/.|library|settings)/.test(location.pathname),
   );
   createEffect(
-    () => fileUrl(props.media),
+    () => clipUrl(props.media),
     (src, was) => {
       const at = video.currentTime;
       video.src = src;

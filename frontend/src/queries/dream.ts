@@ -33,11 +33,14 @@ export const useDeckFacets = (view: () => DeckView) =>
 
 /** The gallery items behind a card's takes, in take order. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);
-/** Loads the stills of the cards behind this one, so the next card is instant; the next card loads its own clip. */
+/** Loads the stills of the cards behind this one, and what an edit was made from, so each shows at once. */
 export function prefetchCards(next: DreamCard[]) {
   for (const card of next)
-    for (const m of mediaOf(card))
-      new Image().src = m.kind === "video" ? posterUrl(m) : displayUrl(m);
+    for (const m of [...mediaOf(card), ...(card.parent ? [card.parent] : [])]) {
+      const still = new Image();
+      still.fetchPriority = "low";
+      still.src = m.kind === "video" ? posterUrl(m) : displayUrl(m);
+    }
 }
 
 /** Already decided or gone elsewhere: the deck moves on quietly. */
