@@ -118,18 +118,12 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	}
 	shared.Quota = grok.quota
 	migrations, _ := fs.Sub(migration, "migrations")
-	health := func(ctx context.Context) error {
-		if err := c.listed.health(ctx); err != nil {
-			return fmt.Errorf("image and video gateway: %w", err)
-		}
-		if text != nil {
-			if err := text(ctx); err != nil {
-				return fmt.Errorf("text gateway: %w", err)
-			}
-		}
-		return nil
+	connections := []plugin.Connection{{URL: cfg.URL, Uses: "Cloud images and videos",
+		Settings: []string{"plugins.cloud.url"}, Health: c.listed.health}}
+	if text != nil {
+		connections = append(connections, plugin.Connection{URL: cfg.Chat.URL, Uses: "Cloud text models", Health: text})
 	}
-	return plugin.Contribution{Migrations: migrations, Cloud: shared, Health: health,
+	return plugin.Contribution{Migrations: migrations, Cloud: shared, Connections: connections,
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},

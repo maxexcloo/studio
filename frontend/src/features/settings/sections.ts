@@ -2,8 +2,8 @@ import type { IconNode } from "lucide";
 import {
   ArchiveRestore,
   Bell,
-  Bookmark,
   Box,
+  Cable,
   ChartColumn,
   ChartLine,
   Contact,
@@ -94,10 +94,10 @@ export const SETTINGS: Section[] = [
     view: lazy(() => import("./sections/chat")),
   },
   {
-    id: "civitai",
-    title: "Civitai",
+    id: "connections",
+    title: "Connections",
     group: "",
-    icon: Bookmark,
+    icon: Cable,
     plugins: ["civitai"],
     view: lazy(() => import("./sections/civitai")),
   },
@@ -198,6 +198,13 @@ export const ADMINISTRATION: Section[] = [
       () => import("../library/templates"),
       (m) => m.Templates,
     ),
+  },
+  {
+    id: "connections",
+    title: "Connections",
+    group: "Studio",
+    icon: Cable,
+    view: lazy(() => import("./sections/connections")),
   },
   {
     id: "groups",

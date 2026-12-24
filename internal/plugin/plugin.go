@@ -273,9 +273,8 @@ type Contribution struct {
 	Tools      map[string]Tool
 	Jobs       map[string]queue.Provider
 	Tasks      []func(context.Context)
-	// Health asks the outside service the plugin depends on whether it answers, nil for a plugin
-	// with none. Its error is shown to administrators only.
-	Health func(context.Context) error
+	// Connections are the outside services the plugin reaches, for Administration › Connections.
+	Connections []Connection
 	// Core marks a part of every Studio (Library): it can't be turned off, isn't listed as a plugin
 	// and serves below /api/<id>. Load sets it.
 	Core     bool
@@ -289,6 +288,15 @@ type Contribution struct {
 	Dream    *Dream
 	Chats    *Chats
 	Compare  *Compare
+}
+
+// Connection is an outside service Studio reaches: where it is, what uses it, the settings that
+// say how to reach it, and whether it answers (its error is shown to administrators only).
+type Connection struct {
+	URL      string
+	Uses     string
+	Settings []string
+	Health   func(context.Context) error
 }
 
 // Mount supplies a protocol handler with its own authentication.

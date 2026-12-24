@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -17,9 +19,9 @@ import (
 	"github.com/maxexcloo/studio/internal/plugins/shares"
 )
 
-// Each service plugin reports whether its service answers; a plugin without one, or one that is
-// off, isn't listed.
-func TestPluginsHealth(t *testing.T) {
+// Each outside service Studio and its running plugins reach reports whether it answers; a plugin
+// that is off isn't asked.
+func TestConnections(t *testing.T) {
 	t.Parallel()
 	var down atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,23 +47,41 @@ func TestPluginsHealth(t *testing.T) {
 			"push":    {Enabled: true},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}},
 		}, func(s *plugin.Services) { s.DataDir = t.TempDir() })
+	type list struct {
+		Data []struct{ ID, Name, Plugin string }
+	}
 	type health struct {
 		Data []struct {
-			Plugin, Detail string
-			Healthy        bool
+			ID, Detail string
+			Healthy    bool
 		}
 	}
-	read := func() health {
-		return readJSON[health](t, request(t, f, "GET", "/api/admin/plugins/health", "", nil, 200))
+	listed := readJSON[list](t, request(t, f, "GET", "/api/admin/connections", "", nil, 200))
+	var plugins []string
+	for _, c := range listed.Data {
+		plugins = append(plugins, c.Plugin)
+		if c.Name != strings.TrimPrefix(upstream.URL, "http://") {
+			t.Fatalf("a service should be named by its host, not %+v", c)
+		}
 	}
-	up := read()
-	if len(up.Data) != 2 || up.Data[0].Plugin != "cloud" || up.Data[1].Plugin != "reddit" || !up.Data[0].Healthy || !up.Data[1].Healthy {
+	if slices.Sort(plugins); !slices.Equal(plugins, []string{"", "cloud", "reddit"}) {
+		t.Fatalf("Radiance, Cloud and Reddit should be listed, not %v", plugins)
+	}
+	read := func() health {
+		return readJSON[health](t, request(t, f, "GET", "/api/admin/connections/health", "", nil, 200))
+	}
+	if up := read(); len(up.Data) != 3 || slices.ContainsFunc(up.Data, func(c struct {
+		ID, Detail string
+		Healthy    bool
+	}) bool {
+		return !c.Healthy
+	}) {
 		t.Fatalf("answering services read %+v", up.Data)
 	}
 	down.Store(true)
-	for _, p := range read().Data {
-		if p.Healthy || p.Detail == "" {
-			t.Fatalf("%s reads %+v with its service out", p.Plugin, p)
+	for _, c := range read().Data {
+		if c.Healthy || c.Detail == "" {
+			t.Fatalf("%s reads %+v with its service out", c.ID, c)
 		}
 	}
 }
@@ -92,8 +112,9 @@ func TestServicePluginsOffAddNothing(t *testing.T) {
 	if len(me.EnabledPlugins) != 0 {
 		t.Fatalf("the web app is told %v run", me.EnabledPlugins)
 	}
-	health := readJSON[struct{ Data []any }](t, request(t, f, "GET", "/api/admin/plugins/health", "", nil, 200))
-	if len(health.Data) != 0 || asked.Load() != 0 {
-		t.Fatalf("plugins that are off were asked: %v, %d requests", health.Data, asked.Load())
+	request(t, f, "GET", "/api/admin/connections/health", "", nil, 200).Body.Close()
+	listed := readJSON[struct{ Data []struct{ Plugin string } }](t, request(t, f, "GET", "/api/admin/connections", "", nil, 200))
+	if len(listed.Data) != 1 || listed.Data[0].Plugin != "" || asked.Load() != 0 {
+		t.Fatalf("plugins that are off were asked: %v, %d requests", listed.Data, asked.Load())
 	}
 }

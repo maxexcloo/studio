@@ -176,8 +176,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Events:     []string{"bookmark.changed", "follows.changed", "hides.changed", "pages.changed", "sync.changed", "updates.checked"},
 		Tasks:      tasks,
 		Tools:      s.tools(),
-		Health:     func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) },
 		Installs:   &plugin.Installs{Civitai: s.installLink},
+		Connections: []plugin.Connection{{URL: cfg.URL, Uses: "Civitai's models, pictures and imports",
+			Health: func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) }}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: s.models}, {Method: "GET", Path: "/models/{id}", Handler: s.detail},
 			{Method: "GET", Path: "/media", Handler: s.browse},
