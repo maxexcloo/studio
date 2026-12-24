@@ -1,8 +1,10 @@
+import { useNavigate } from "@solidjs/router";
 import {
   Columns2,
   Download,
   Ellipsis,
   FolderPlus,
+  MessageSquare,
   type IconNode,
   SquareCheckBig,
   Trash2,
@@ -11,8 +13,10 @@ import {
 import { For, onCleanup, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { chatAbout } from "../../lib/handover";
 import { desktop, wide } from "../../lib/viewport";
 import { useItems } from "../../queries/media";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { ActionButton, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
@@ -43,6 +47,8 @@ const icon = (of: IconNode) => <Icon of={of} />;
  */
 export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const actions = useItemActions();
+  const me = useMe();
+  const navigate = useNavigate();
   const { media, run, remove, busy } = useBulkRun(() => props.kind);
   // What runs on each item, rather than on Studio, needs them all loaded. Select All may reach
   // past the loaded pages: up to a hundred items beyond them are read here, and more hide those actions.
@@ -69,6 +75,20 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const compareSelected = useCompareSelected();
   const referenceSelected = useReferenceSelected();
   const sel = () => ({ picked: picked(), actions, keep });
+  // Chat gets the items themselves, so "all of these" means them.
+  const chatItems = (): MenuItem[] =>
+    hasPlugin(me, "chat") && picked().length <= 100
+      ? [
+          {
+            label: "Chat About These",
+            icon: icon(MessageSquare),
+            onSelect: () => {
+              chatAbout(picked());
+              navigate("/chat");
+            },
+          },
+        ]
+      : [];
   const like = () => (all("star") ? "Undo Like" : "Like"),
     dislike = () => (all("hide") ? "Undo Dislike" : "Dislike");
   const rate = (verdict: "star" | "hide") => () => run(all(verdict) ? "neutral" : verdict);
@@ -114,6 +134,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         icon: icon(FolderPlus),
         items: collectionItems(chosen(props.kind), props.kind),
       },
+      ...(loaded() ? chatItems() : []),
     ],
     delete: [
       {

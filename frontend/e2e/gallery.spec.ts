@@ -450,3 +450,20 @@ test("An empty gallery names Radiance's gap, with no button @shared", async ({ p
   await expect(images.getByText(/Radiance has no models/)).toBeVisible();
   await expect(images.getByRole("link", { name: "Open Files", exact: true })).toHaveCount(0);
 });
+
+test("Chat About These hands Chat every selected item @shared", async ({ page, request }) => {
+  const prompt = unique("A selected heron");
+  const ids = (await generate(request, { prompt, count: 2 })).results;
+  await openResults(page, prompt, 2);
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  for (const id of ids) await tile(page, id!).click();
+  await expect(selectionBar(page)).toContainText("2 Selected");
+  await tile(page, ids[0]!).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Chat About These", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/new$/);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveAttribute(
+    "placeholder",
+    "What should change in these?",
+  );
+  await expect(page.getByText("2 gallery items")).toBeVisible();
+});
