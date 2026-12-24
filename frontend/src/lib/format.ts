@@ -39,9 +39,6 @@ export function ago(t: number) {
   if (s < 31_536_000) return `${Math.floor(s / 86_400)}d`;
   return `${Math.floor(s / 31_536_000)}y`;
 }
-/** "Resets in 5 h", to the nearest hour and never under one. */
-export const resets = (iso: string) =>
-  `Resets in ${Math.max(1, Math.round((Date.parse(iso) - Date.now()) / 3_600_000))} h`;
 export const duration = (s: number) =>
   `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Seconds as a rounded estimate: "About 40 s", "About 12 min" or "About 3 h". */
