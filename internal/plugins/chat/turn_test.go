@@ -411,3 +411,13 @@ func TestChatAskEndsTheReply(t *testing.T) {
 		t.Fatalf("the reply should end on the question: %+v", last)
 	}
 }
+
+// A plan needs two to twelve short steps.
+func TestChatPlanSteps(t *testing.T) {
+	if got := planned(`{"steps":[{"step":"Write","done":true},{"step":"Queue","done":false}]}`); got["error"] != "" {
+		t.Fatal(got)
+	}
+	if got := planned(`{"steps":[{"step":"Write","done":true}]}`); got["error"] == "" {
+		t.Fatal("one step should go back to the model")
+	}
+}

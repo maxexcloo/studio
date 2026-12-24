@@ -82,6 +82,7 @@ export function Messages(props: {
     const turnParts = new Map<string, string[]>();
     const turnEnd = new Map<string, number>();
     const versionsOf = new Map<number, ChatVersions>();
+    const plans = new Map<string, string>();
     let asker = 0;
     let firstAfterUser: ChatVersions | undefined;
     for (const m of list) {
@@ -91,6 +92,9 @@ export function Messages(props: {
         asker = m.id;
         if (!firstAfterUser) firstAfterUser = m.versions;
         if (firstAfterUser) versionsOf.set(m.id, firstAfterUser);
+        // A turn shows only its newest plan, ticked as far as the reply got.
+        for (const call of m.tool_calls ?? [])
+          if (call.function.name === "plan") plans.set(m.turn, `${m.id}:${call.id}`);
         if (m.content) {
           const parts = turnParts.get(m.turn);
           if (parts) parts.push(m.content);
@@ -119,7 +123,7 @@ export function Messages(props: {
         }
       }
     }
-    return { results, turnText, turnEnd, versionsOf, lost };
+    return { results, turnText, turnEnd, versionsOf, lost, plans };
   });
   // Each turn's run in the gallery, for its reply's Show in Gallery.
   const runs = useThreadRuns(() => ({ origin: "chat", "origin-ref": props.id }));
@@ -335,6 +339,7 @@ export function Messages(props: {
                       versions={derived().versionsOf.get(m().id)}
                       made={made(m().turn)}
                       lost={derived().lost}
+                      plan={derived().plans.get(m().turn)}
                       itemActions={itemActions}
                       followUps={followUps}
                     />

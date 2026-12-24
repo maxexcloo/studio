@@ -210,3 +210,15 @@ test("A question's choices answer it with a press, and go once answered @shared"
   await expect(log(page).getByText("Portrait", { exact: true })).toBeVisible();
   await expect(log(page).getByRole("button", { name: "Square", exact: true })).toBeHidden();
 });
+
+test("A reply's plan shows as its steps, ticked as done @shared", async ({ page, request }) => {
+  const { id, title } = await createChat(request, "Plan");
+  await openChat(page, { id, title });
+  const steps = [
+    { step: "Write the prompts", done: true },
+    { step: "Queue the pictures", done: false },
+  ];
+  await say(page, `fixture:tool plan ${JSON.stringify({ steps })}`);
+  const list = log(page).getByRole("listitem");
+  await expect(list).toHaveText(["Write the prompts", "Queue the pictures"]);
+});

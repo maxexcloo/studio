@@ -716,7 +716,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 					Name: name, Description: tool.Description, Parameters: schema,
 				}})
 			}
-			offered = append(offered, standingDefinition, memoryDefinition, askDefinition)
+			offered = append(offered, standingDefinition, memoryDefinition, askDefinition, planDefinition)
 			for _, name := range slices.Sorted(maps.Keys(outside)) {
 				usable[name] = outside[name]
 				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
@@ -895,7 +895,9 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 			}
 			name := call.Function.Name
 			result := any(map[string]string{"error": "This tool is unavailable"})
-			if name == askTool {
+			if name == planTool {
+				result = planned(call.Function.Arguments)
+			} else if name == askTool {
 				var ok bool
 				result, ok = question(call.Function.Arguments)
 				asking = asking || ok
