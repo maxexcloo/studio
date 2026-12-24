@@ -12,6 +12,8 @@ export type RecordData = {
   enabled?: boolean;
   fallback?: string;
   family?: string;
+  /** The fields Fill In Details filled, each with who gave it (found or suggested) and its value. */
+  filled?: Record<string, { by: "found" | "suggested"; value: unknown }>;
   guidance?: string;
   instruction?: string;
   kind?: string;

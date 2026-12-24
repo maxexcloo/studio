@@ -94,6 +94,30 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
     setEntry((e) => {
       e.data = { ...(e.data as object), ...patch } as JSONValue;
     });
+  /**
+   * Where a saved record's filled fields stand: found or suggested by Fill In Details while they keep
+   * the value it gave, set by a person once changed since.
+   */
+  const provenance = () => {
+    const marks = data().filled;
+    if (!marks || props.request.filled) return [];
+    const now = (key: string) =>
+      key === "name"
+        ? entry.name
+        : key === "description"
+          ? entry.description
+          : data()[key as keyof RecordData];
+    const keys = Object.keys(marks);
+    const kept = (k: string) => JSON.stringify(now(k)) === JSON.stringify(marks[k]!.value);
+    const found = keys.filter((k) => kept(k) && marks[k]!.by === "found"),
+      suggested = keys.filter((k) => kept(k) && marks[k]!.by === "suggested"),
+      person = keys.filter((k) => !kept(k));
+    return [
+      found.length && `Found ${listed(found)}.`,
+      suggested.length && `Suggested ${listed(suggested)}.`,
+      person.length && `Set by a person: ${listed(person)}.`,
+    ].filter(Boolean);
+  };
   const isNew = () => !!props.request.isNew;
   const editable = () => isAdmin(me);
   const id = () => entry.id || slug(entry.name);
@@ -179,6 +203,9 @@ function Form(props: { open: boolean; request: Request; onClose: () => void }) {
                 .join(" ")}
             </p>
           )}
+        </Show>
+        <Show when={provenance().length}>
+          <p class="rounded-md bg-default px-3 py-2 text-sm">{provenance().join(" ")}</p>
         </Show>
         <Show when={restored()}>
           {(v) => (

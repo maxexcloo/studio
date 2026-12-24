@@ -379,6 +379,37 @@ test("Fill In Details opens a LoRA's editor with what it found and suggested @sh
   ).toBeVisible();
 });
 
+test("A LoRA's editor names the fields Fill In Details gave and those a person changed since @shared", async ({
+  page,
+}) => {
+  const lora = {
+    id: "harbour-wash",
+    kind: "loras",
+    name: "Harbour Wash",
+    description: "",
+    installed: true,
+    uncensored: false,
+    version: 2,
+    data: {
+      triggers: ["harbour wash"],
+      base: "Pony",
+      filled: {
+        triggers: { by: "found", value: ["harbour wash"] },
+        base: { by: "suggested", value: "SDXL 1.0" },
+      },
+    },
+  };
+  await page.route(/\/api\/library\/items\/loras/, (route) =>
+    route.fulfill({ json: { items: [lora] } }),
+  );
+  await open(page, "/administration/loras");
+  await page.getByRole("button", { name: /^Harbour Wash/ }).click();
+  const editor = page.getByRole("dialog", { name: "Edit LoRA", exact: true });
+  await expect(
+    editor.getByText("Found Trigger Words. Set by a person: Base Model.", { exact: true }),
+  ).toBeVisible();
+});
+
 test("A template made elsewhere waits as Not Reviewed until an administrator marks it, and as Changed after a change made elsewhere @shared", async ({
   page,
 }) => {
