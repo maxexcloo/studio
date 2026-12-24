@@ -58,13 +58,22 @@ const AXES: Record<string, string> = {
   wording: "Wording",
 };
 export const axisOf = (card: DreamCard) => card.axis && (AXES[card.axis] ?? card.axis);
-/** A card's title: the side a comparison shows, else its prompt's. */
+/**
+ * What a card shows, in a few words: its result's title (as Dream's writer or its source titled it,
+ * else as the gallery described it), the writer's title while nothing is made, else its prompt's first words.
+ */
+export const titleOfCard = (card: DreamCard, media?: StoreMedia) =>
+  media?.title ||
+  mediaOf(card).find((m) => m.title)?.title ||
+  (card.inputs as { title?: string } | null)?.title ||
+  titleOf(card.prompt);
+/** A card's heading: the side a comparison shows, else its title. */
 export const headingOf = (
   card: DreamCard,
   modelName: Named,
   loraTitle: Titled,
   media?: StoreMedia,
-) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOf(card.prompt);
+) => (card.axis && media && sideOf(card, media, modelName, loraTitle)) || titleOfCard(card, media);
 /**
  * The line under a card's title: what a comparison varies, the result's place and the prompt; a set's
  * place and what sets the result apart; or the card's model.
@@ -80,7 +89,7 @@ export const captionOf = (
   const place = `${all.findIndex((m) => m.id === media.id) + 1} of ${all.length}`;
   return (
     card.axis
-      ? [axisOf(card), place, titleOf(card.prompt)]
+      ? [axisOf(card), place, titleOfCard(card, media)]
       : [place, sideOf(card, media, modelName, loraTitle)]
   )
     .filter(Boolean)

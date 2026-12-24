@@ -14,7 +14,10 @@ test("A comparison is judged result by result and sent once all are judged @shar
       [60, 90, 200],
     ].map(async (colour) => {
       const id = await upload(request, `${unique("Side")}.png`, colour);
-      return (await request.get(`/api/media/${id}`)).json();
+      return {
+        ...(await (await request.get(`/api/media/${id}`)).json()),
+        title: "A compared card",
+      };
     }),
   );
   const labels = ["PAWGK2.2 0.4", "PAWGK2.2 0.6", "PAWGK2.2 0.8"];

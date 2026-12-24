@@ -14,7 +14,11 @@ for (const kind of ["image", "video"]) {
       LABELS.map((_, i) => upload(request, `${unique("Side")}.png`, [40 + i * 60, 90, 200])),
     );
     const media = await Promise.all(
-      ids.map(async (id) => ({ ...(await (await request.get(`/api/media/${id}`)).json()), kind })),
+      ids.map(async (id) => ({
+        ...(await (await request.get(`/api/media/${id}`)).json()),
+        kind,
+        title: "A compared lighthouse",
+      })),
     );
     await page.route("**/api/plugins/dream/cards?*", (route) =>
       route.fulfill({

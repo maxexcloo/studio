@@ -28,10 +28,12 @@ export async function routeCards(
   await page.route("**/api/plugins/dream/cards?*", (route) =>
     route.fulfill({
       json: {
+        // Each card's result is titled as Dream titles what it makes.
         cards: Array.from({ length: count }, (_, i) => ({
           ...card,
           id: 9001 + i,
           prompt: `${prompt} ${i + 1}`,
+          jobs: [{ ...card.jobs[0], media: [{ ...media, title: `${prompt} ${i + 1}` }] }],
         })),
       },
     }),
