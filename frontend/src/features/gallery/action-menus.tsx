@@ -8,6 +8,7 @@ import type { Mode } from "./suggestions";
 
 type Loaded = ReturnType<typeof import("./item-menus").useItemMenus>;
 type Actions = ReturnType<typeof import("./actions").useItemActions>;
+type ScreenRows = import("./actions").ScreenRows;
 type Key = keyof Loaded["menus"];
 
 const PENDING: MenuItem[] = [{ label: "Loading…", disabled: true }];
@@ -108,5 +109,6 @@ export function useItemContext(options: Options) {
   };
   if ("requestIdleCallback" in window) requestIdleCallback(start);
   else setTimeout(start);
-  return (m: StoreMedia): MenuItem[] => loaded()?.context(m) ?? (start(), PENDING);
+  return (m: StoreMedia, screen?: ScreenRows): MenuItem[] =>
+    loaded()?.context(m, screen) ?? (start(), PENDING);
 }

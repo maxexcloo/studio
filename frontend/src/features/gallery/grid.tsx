@@ -1,4 +1,4 @@
-import { PenLine, SquareCheck } from "lucide";
+import { PenLine } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
@@ -10,8 +10,6 @@ import { type Model } from "../../queries/models";
 import { scaled, tileGap } from "../../theme/presets";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
-import { newTab } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
 import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
@@ -328,14 +326,11 @@ export function Grid(props: GridProps) {
         selecting(props.kind)
           ? (selectionMenu()?.() ?? [])
           : target()
-            ? [
-                ...(desktop() ? [] : [details.row(target()!)]),
-                {
-                  label: "Select",
-                  icon: icon(SquareCheck),
-                  onSelect: () => input.select(target()!),
-                },
-                ...(inRuns(target()!)
+            ? context(target()!, {
+                select: () => input.select(target()!),
+                href: comparisonOf(target()!) ?? viewerPath(target()!),
+                open: desktop() ? [] : [details.row(target()!)],
+                record: inRuns(target()!)
                   ? [
                       {
                         label: "Run Title & Notes…",
@@ -343,10 +338,8 @@ export function Grid(props: GridProps) {
                         onSelect: () => openRename(target()!, true),
                       },
                     ]
-                  : []),
-                ...newTab(comparisonOf(target()!) ?? viewerPath(target()!)),
-                ...group(context(target()!)),
-              ]
+                  : [],
+              })
             : []
       }
     >

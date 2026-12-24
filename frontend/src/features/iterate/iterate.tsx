@@ -18,8 +18,7 @@ import { Button } from "../../ui/button";
 import { ContextMenu } from "../../ui/context-menu";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem, newTab, MoreButton } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
+import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { NewPill } from "../../ui/new-pill";
 import { DetailHeader } from "../../ui/sidebar";
 import { useItemActions } from "../gallery/actions";
@@ -279,35 +278,38 @@ export default function Iterate() {
     compose();
   };
   /** A tile's menu: its own prompt's actions, then those it has everywhere. */
-  const tileMenu = (m: StoreMedia): MenuItem[] => {
-    const shared = [...newTab(openViewer.href(m, ids())), ...group(actions.context(m))];
-    if (m.kind !== "image" || !m.prompt) return shared;
-    return [
-      {
-        label: "Continue From Here",
-        description: ABOUT.fork,
-        icon: <Icon of={GitBranch} />,
-        onSelect: () => branch(m),
-      },
-      {
-        label: "Edit Prompt",
-        description: ABOUT.rewrite,
-        icon: <Icon of={Pencil} />,
-        onSelect: () => edit(m.prompt),
-      },
-      ...(writer()
-        ? [
-            {
-              label: "Vary",
-              description: ABOUT.vary,
-              icon: <Icon of={Shuffle} />,
-              onSelect: () => vary(m.prompt),
-            },
-          ]
-        : []),
-      ...group(shared),
-    ];
-  };
+  // Its own ways to make from a picture sit after the create menus, as every item menu has them.
+  const tileMenu = (m: StoreMedia): MenuItem[] =>
+    actions.context(m, {
+      href: openViewer.href(m, ids()),
+      make:
+        m.kind !== "image" || !m.prompt
+          ? []
+          : [
+              {
+                label: "Continue From Here",
+                description: ABOUT.fork,
+                icon: <Icon of={GitBranch} />,
+                onSelect: () => branch(m),
+              },
+              {
+                label: "Edit Prompt",
+                description: ABOUT.rewrite,
+                icon: <Icon of={Pencil} />,
+                onSelect: () => edit(m.prompt),
+              },
+              ...(writer()
+                ? [
+                    {
+                      label: "Vary",
+                      description: ABOUT.vary,
+                      icon: <Icon of={Shuffle} />,
+                      onSelect: () => vary(m.prompt),
+                    },
+                  ]
+                : []),
+            ],
+    });
   const source = (ref?: string) => {
     const t = ref && trails().find((t) => t.ref === ref);
     return t ? { name: t.name, open: () => openTrail(t.ref) } : undefined;

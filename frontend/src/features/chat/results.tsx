@@ -18,8 +18,6 @@ import { useObserved } from "../../queries/observed";
 import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { newTab } from "../../ui/menu";
-import { group } from "../../ui/menu-items";
 import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
@@ -299,12 +297,10 @@ export function Results(props: {
       <ContextMenu
         items={() =>
           menuFor()
-            ? [
-                ...newTab(href(menuFor()!)),
-                ...group(
-                  without(actions.context(menuFor()!), (i) => i.label === "Chat About This"),
-                ),
-              ]
+            ? without(
+                actions.context(menuFor()!, { href: href(menuFor()!) }),
+                (i) => i.label === "Chat About This",
+              )
             : jobFor()
               ? [
                   { ...stop, onSelect: () => cancel.mutate(jobFor()!) },

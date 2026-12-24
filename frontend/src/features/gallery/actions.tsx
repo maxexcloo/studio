@@ -11,6 +11,7 @@ import {
   PenLine,
   RefreshCw,
   Share,
+  SquareCheck,
   Trash2,
 } from "lucide";
 
@@ -25,7 +26,7 @@ import { useDelete, useRating } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Spinner } from "../../ui/empty";
 import { DISLIKE, LIKE, Icon } from "../../ui/icon";
-import type { MenuItem } from "../../ui/menu";
+import { newTab, type MenuItem } from "../../ui/menu";
 import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { openReport } from "../viewer/report";
 import { useItemMenus } from "./action-menus";
@@ -53,10 +54,33 @@ export const createAction = (id: keyof typeof CREATE, item?: number, video = fal
   return { label: writing ?? label, icon: writing ? <Spinner /> : icon(CREATE[id][1]) };
 };
 
-/** An item action with a stable id; its group sets where menus draw dividers. */
-type ItemAction = MenuItem & {
-  id: string;
-  group: "create" | "rate" | "discover" | "share" | "record" | "delete";
+/**
+ * The groups of an item's menu in their one order, on every screen: Select, then opening it, the
+ * create menus, the screen's own ways to make from it (Iterate's Continue From Here), rating,
+ * finding and organising, sharing, its record, and Delete.
+ */
+export const ITEM_GROUPS = [
+  "select",
+  "open",
+  "create",
+  "make",
+  "rate",
+  "discover",
+  "share",
+  "record",
+  "delete",
+] as const;
+/** An item action with a stable id; its group sets its place and where menus draw dividers. */
+type ItemAction = MenuItem & { id: string; group: (typeof ITEM_GROUPS)[number] };
+/** A screen's own rows for an item's menu, each put in its group's place. */
+export type ScreenRows = {
+  /** Selects the item, where the screen selects. */
+  select?: () => void;
+  /** Where the item opens, for Open in New Tab. */
+  href?: string;
+  open?: MenuItem[];
+  make?: MenuItem[];
+  record?: MenuItem[];
 };
 /** The actions with a divider where their group changes. */
 // Copies keep each action's `items` getter, so a menu's rows are built only when it opens.
@@ -256,8 +280,28 @@ export function useItemActions(options: Options = {}) {
       ),
     );
 
-  /** The context menu's rows: every action. */
-  const context = (m: StoreMedia): MenuItem[] => all(m);
+  /**
+   * An item's menu on any screen: every action, with the screen's own rows in their groups' places,
+   * so the gallery, Chat, Iterate and the rest list them in one order.
+   */
+  const context = (m: StoreMedia, screen: ScreenRows = {}): MenuItem[] => {
+    const rows = (group: ItemAction["group"], items: MenuItem[] = []) =>
+      items.map((item, i) => ({ ...item, id: `${group}-${i}`, group }));
+    const extra = [
+      ...rows(
+        "select",
+        screen.select
+          ? [{ label: "Select", icon: icon(SquareCheck), onSelect: screen.select }]
+          : [],
+      ),
+      ...rows("open", [...(screen.open ?? []), ...(screen.href ? newTab(screen.href) : [])]),
+      ...rows("make", screen.make),
+      ...rows("record", screen.record),
+    ];
+    const at = (a: ItemAction) => ITEM_GROUPS.indexOf(a.group);
+    // Sorted by group alone, so each keeps its order within it, a screen's rows after the shared ones.
+    return divide([...all(m), ...extra].sort((a, b) => at(a) - at(b)));
+  };
 
   return {
     menus,
