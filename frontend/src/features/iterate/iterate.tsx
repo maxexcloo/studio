@@ -240,7 +240,7 @@ export default function Iterate() {
   // Older steps load as the start of the trail comes near; watched anew after each page, as a short
   // one can leave it in view.
   createEffect(
-    () => [desktop(), list.data?.pages.length] as const,
+    () => [desktop(), list.isSuccess ? list.data.pages.length : 0] as const,
     ([own]) => {
       const near = new IntersectionObserver(
         ([e]) =>

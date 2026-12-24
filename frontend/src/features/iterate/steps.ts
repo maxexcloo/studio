@@ -77,7 +77,8 @@ export function useSteps() {
   const sets = useQuery(() => queries.allSets(trails));
   const known = createMemo(() => {
     const found = new Map<string, Trail>();
-    for (const set of sets.data ?? []) {
+    // Read only once loaded, as reading a query still loading suspends the whole page.
+    for (const set of (sets.isSuccess && sets.data) || []) {
       const { id, originRef: ref = "", name, latest, cover, pinned, model } = set;
       const t = found.get(ref);
       const covers = t?.covers ?? [];
@@ -112,7 +113,7 @@ export function useSteps() {
   }));
   const steps = createMemo(() => {
     const groups = new Map<string, Step>();
-    const listed = list.data?.pages.flatMap((p) => p.items ?? []) ?? [];
+    const listed = list.isSuccess ? list.data.pages.flatMap((p) => p.items ?? []) : [];
     // A clip animated from a step's picture shows in that step, after the step's own results.
     const sets = new Map(listed.map((m) => [m.id, m.setId ?? m.id]));
     const parentSet = (m: StoreMedia) =>
