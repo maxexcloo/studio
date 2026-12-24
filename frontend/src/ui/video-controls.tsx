@@ -19,7 +19,7 @@ const CONTROL =
   "flex size-11 items-center justify-center rounded-full hover:bg-on-media/15 focus-visible:status-focused";
 
 /** How far Back and Forward skip, in seconds. */
-export const SKIP = 15;
+export const SKIP = 5;
 
 /** Skips a video back or forward, stopping at its start or its end. */
 export const skip = (v: HTMLVideoElement, by: number) => {
@@ -131,10 +131,10 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
 /**
  * A video's controls over its media, in every screen: one progress bar along the foot to seek by
  * (thin at rest; what has played in the brand colour over what has loaded), as far from the foot as
- * from the sides, and Mute, Back, Play and Forward in one pill above its right end. Its parent is the
+ * from the sides, and Back, Play, Forward and Mute in one pill above its right end. Its parent is the
  * media's box. A press on the
  * bar jumps there and a drag scrubs: the video waits, showing the nearest frame it can find fast,
- * with the time over the thumb, and lands exactly on release. Back and Forward skip 15 seconds from
+ * with the time over the thumb, and lands exactly on release. Back and Forward skip five seconds from
  * either side of Play, as a phone's double tap on the picture's left or right third does.
  */
 export function VideoControls(props: {
@@ -361,6 +361,17 @@ export function VideoControls(props: {
           props.lift,
         ]}
       >
+        {skipButton(-SKIP)}
+        <button
+          type="button"
+          aria-label={playing() ? "Pause" : "Play"}
+          title={withKeys(playing() ? "Pause" : "Play", props.keys)}
+          class={CONTROL}
+          onClick={toggle}
+        >
+          <Icon of={playing() ? Pause : Play} class="size-5" />
+        </button>
+        {skipButton(SKIP)}
         <button
           type="button"
           aria-label={props.muted ? "Unmute" : "Mute"}
@@ -374,17 +385,6 @@ export function VideoControls(props: {
         >
           <Icon of={props.muted ? VolumeX : Volume2} class="size-5" />
         </button>
-        {skipButton(-SKIP)}
-        <button
-          type="button"
-          aria-label={playing() ? "Pause" : "Play"}
-          title={withKeys(playing() ? "Pause" : "Play", props.keys)}
-          class={CONTROL}
-          onClick={toggle}
-        >
-          <Icon of={playing() ? Pause : Play} class="size-5" />
-        </button>
-        {skipButton(SKIP)}
       </div>
     </>
   );
