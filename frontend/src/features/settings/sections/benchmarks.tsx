@@ -184,7 +184,8 @@ export function RunBenchmark() {
       {/* A phone's toolbar has room for its icon alone. */}
       <Button
         variant={desktop() ? "secondary" : "ghost"}
-        label="Run Benchmark"
+        label={desktop() ? undefined : "Run Benchmark"}
+        aria-label="Run Benchmark"
         onClick={() => setOpen(true)}
       >
         <Show when={desktop()} fallback={<Icon of={Gauge} />}>
