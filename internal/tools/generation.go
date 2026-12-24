@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -117,8 +118,17 @@ func (s services) generationTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"generate": {Title: "Generate", Mutates: true, InputSchema: plugin.Schema(generateSchema, ""), Call: s.generate,
 			Description: "Queue images or videos from finished prompts on one or more models, with references, LoRAs and a speed tier. Name every run with title and notes. Returns the queued jobs, the wait and a link to their results, which arrive in the background."},
-		"characters": {Title: "Characters", Call: s.characters, InputSchema: plugin.Schema("", ""),
-			Description: "List the user's saved characters: each one's name, appearance and the gallery IDs of its face, full-body and scene pictures. Pass a name to generate's character to make that person."},
+		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
+"action":{"enum":["list","save"],"description":"list, or save one by name: a new name adds it; fields left out keep their value. Defaults to list."},
+"name":{"type":"string","maxLength":80,"description":"save: the character's name."},
+"appearance":{"type":"string","maxLength":2000,"description":"save: how they look."},
+"face":{"type":"integer","description":"save: the gallery ID of their face picture; 0 clears it."},
+"body":{"type":"integer","description":"save: the gallery ID of their full-body picture; 0 clears it."},
+"scene":{"type":"integer","description":"save: the gallery ID of their scene picture; 0 clears it."}`, ""),
+			Description: "List the user's saved characters (name, appearance and the gallery IDs of their face, full-body and scene pictures) or save one when asked. Pass a name to generate's character to make that person."},
+		"delete_character": {Title: "Delete Character", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteCharacter,
+			InputSchema: plugin.Schema(`"name":{"type":"string","description":"The character."}`, `"name"`),
+			Description: "Delete a saved character; their pictures stay in the gallery. Only when the user asks."},
 		"reuse": {Title: "Reuse Result", Mutates: true, Call: s.reuse, InputSchema: plugin.Schema(ids+`,
 "set":{"type":"integer","description":"Instead of ids: a result set's ID, to run each of its items again, one result each."},
 "only":{"enum":["hidden"],"description":"set: only its hidden items."},
@@ -1457,6 +1467,80 @@ func (s services) upscale(ctx context.Context, a store.Account, raw json.RawMess
 	return s.queued(ctx, a, []store.Job{job})
 }
 
-func (s services) characters(ctx context.Context, a store.Account, _ json.RawMessage) (any, error) {
-	return s.Store.Characters(ctx, a.ID)
+func (s services) characters(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action     string `json:"action"`
+		Name       string `json:"name"`
+		Appearance string `json:"appearance"`
+		Face       *int64 `json:"face"`
+		Body       *int64 `json:"body"`
+		Scene      *int64 `json:"scene"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	switch args.Action {
+	case "", "list":
+		return s.Store.Characters(ctx, a.ID)
+	case "save":
+	default:
+		return nil, plugin.Choose([]string{"list", "save"})
+	}
+	character, err := s.character(ctx, a, args.Name)
+	if err != nil && !errors.Is(err, plugin.ErrToolArguments) {
+		return nil, err
+	}
+	character.Name = strings.TrimSpace(args.Name)
+	if appearance := strings.TrimSpace(args.Appearance); appearance != "" {
+		character.Appearance = appearance
+	}
+	for _, picture := range []struct{ from, to *int64 }{{args.Face, &character.Face}, {args.Body, &character.Body}, {args.Scene, &character.Scene}} {
+		if picture.from != nil {
+			*picture.to = *picture.from
+		}
+	}
+	if character.Name == "" || utf8.RuneCountInString(character.Name) > 80 || character.Appearance == "" || len(character.Appearance) > 2000 {
+		return nil, invalid("give a name and an appearance within 2,000 characters")
+	}
+	saved, err := s.Store.SaveCharacter(ctx, a.ID, character)
+	if errors.Is(err, store.ErrCharacterName) || errors.Is(err, store.ErrCharacterPicture) {
+		return nil, plugin.ToolError{Message: err.Error()}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.PublishCore(a.ID, "character.saved", saved)
+	return saved, nil
+}
+
+// character is the account's character of a name.
+func (s services) character(ctx context.Context, a store.Account, name string) (store.Character, error) {
+	characters, err := s.Store.Characters(ctx, a.ID)
+	if err != nil {
+		return store.Character{}, err
+	}
+	for _, c := range characters {
+		if strings.EqualFold(c.Name, strings.TrimSpace(name)) {
+			return c, nil
+		}
+	}
+	return store.Character{}, invalid("no character is named " + name)
+}
+
+func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Name string `json:"name"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	character, err := s.character(ctx, a, args.Name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Store.DeleteCharacter(ctx, a.ID, character.ID); err != nil {
+		return nil, err
+	}
+	s.PublishCore(a.ID, "character.deleted", map[string]int64{"id": character.ID})
+	return map[string]any{"deleted": character.Name}, nil
 }
