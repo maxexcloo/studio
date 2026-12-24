@@ -131,6 +131,12 @@ export const usePauseGroup = write(({ group, paused }: { group: number; paused: 
 export const useMove = write((body: { ids: number[]; position: number }) =>
   api.request("PATCH /api/queue/position", { body }),
 );
+export const useSetSpeed = write(({ group, speed }: { group: number; speed: string }) =>
+  api.request("PUT /api/queue/groups/{group}/speed", {
+    params: { group: String(group) },
+    body: { speed },
+  }),
+);
 const group = (
   route:
     | "POST /api/queue/groups/{group}/cancel"

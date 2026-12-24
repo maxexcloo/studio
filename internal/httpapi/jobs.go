@@ -41,6 +41,8 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Civitai string `json:"civitai,omitempty"`
 		// LoRABases are the base models whose LoRAs it takes, from its card.
 		LoRABases []string `json:"loraBases,omitempty"`
+		// TwoWays says it runs both alone on both cards and beside text, so its Speed can be chosen.
+		TwoWays bool `json:"twoWays,omitempty"`
 	}
 	names, err := library.ModelNames(r.Context(), a.DB)
 	if err != nil {
@@ -63,7 +65,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if model.Metadata.FamilyName != "" {
 			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
 		}
-		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, model.Metadata.LoRABaseModels})
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, model.Metadata.LoRABaseModels, a.Queue.TwoWays(model.ID)})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

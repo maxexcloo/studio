@@ -1,0 +1,6 @@
+/** A run's Speed: how it shares Radiance's cards, where its model runs both ways. "" is Automatic, which follows GPU Use. */
+export const SPEEDS = [
+  { value: "", label: "Automatic", description: "Chosen by the work waiting." },
+  { value: "full-speed", label: "Full Speed", description: "This work first, alone." },
+  { value: "side-by-side", label: "Side by Side", description: "Slower, and text stays local." },
+];

@@ -17,6 +17,7 @@ import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
 import { runTitle, type Entry } from "./model";
 import { JobRow, type RowContext } from "./rows";
+import { useSpeedItem } from "./speed";
 
 /** A run of several jobs: a heading saying what it is, its model and "N of M Done" with its actions, then its jobs. */
 export function RunGroup(props: {
@@ -26,6 +27,7 @@ export function RunGroup(props: {
   ctx: RowContext;
   drag?: Drag;
 }) {
+  const speed = useSpeedItem();
   const pause = usePauseGroup(),
     stop = useGroupStop(),
     cancelWaiting = useGroupCancelWaiting(),
@@ -83,6 +85,7 @@ export function RunGroup(props: {
                     icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
                     onSelect: () => pause.mutate({ group: id(), paused: !held() }),
                   },
+                  ...speed(props.entry.jobs),
                   {
                     label: "Clear Failed",
                     icon: <Icon of={X} />,

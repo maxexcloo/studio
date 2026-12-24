@@ -2,6 +2,7 @@ import { Dices, SlidersHorizontal, X } from "lucide";
 import { For, Show } from "solid-js";
 
 import { MAX_IMAGE_COUNT } from "../../api/types.gen";
+import { SPEEDS } from "../../lib/speed";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
 import { Icon } from "../../ui/icon";
@@ -162,6 +163,7 @@ export function SettingsChip() {
     value === standard ? undefined : value;
   const steps = () => caps().defaultSteps ?? 20;
   const tuned = () =>
+    !!draft().speed ||
     draft().steps !== undefined ||
     draft().guidance !== undefined ||
     !!draft().sampler ||
@@ -192,6 +194,7 @@ export function SettingsChip() {
                   guidance: undefined,
                   sampler: undefined,
                   rebalance: undefined,
+                  speed: undefined,
                   transparent: false,
                   seed: "",
                   upscale: false,
@@ -295,6 +298,16 @@ export function SettingsChip() {
                     />
                   </Labelled>
                 )}
+              </Show>
+              <Show when={current()?.twoWays && caps().kind === "image"}>
+                <Labelled label="Speed">
+                  <Select
+                    label="Speed"
+                    value={draft().speed ?? ""}
+                    options={SPEEDS}
+                    onChange={(v) => updateDraft({ speed: v || undefined })}
+                  />
+                </Labelled>
               </Show>
               <div class="flex items-end gap-2">
                 <TextField

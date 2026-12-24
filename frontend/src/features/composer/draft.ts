@@ -54,6 +54,8 @@ export type Draft = {
   /** False makes a cloud video model that makes sound silent. */
   sound?: boolean;
   transparent: boolean;
+  /** How this run shares the cards (`lib/speed.ts`), kept with the draft; unset is Automatic. */
+  speed?: string;
   loras: Lora[];
   references: number[];
   /** Reference pictures for a video draft (separate from Start/End frames). */
