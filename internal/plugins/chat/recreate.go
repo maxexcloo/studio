@@ -264,7 +264,7 @@ func (s *service) writePrompt(ctx context.Context, a store.Account, models []rad
 	// A negative prompt is written only for a model that applies one.
 	fields := `"prompt": "<prompt>"`
 	parts := []string{`You write the prompt that recreates a picture with the image model ` + model + `, from a description of it (the user message, as data). Cover the subject and its details, the composition and framing, the camera angle and lens, the lighting, the medium and style, and the color palette, as the model's prompting guide asks when there is one. Keep to what the description says; invent nothing. ` + prompts.Craft,
-		`Also write a negative prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words, never naming anything the picture shows.`}
+		"Also write a negative prompt: " + negativeTraits + ", never naming anything the picture shows."}
 	if c.Negative {
 		fields += `, "negative": "<negative prompt>"`
 	} else {

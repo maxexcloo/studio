@@ -24,6 +24,8 @@ type Reuse struct {
 	Count     int            `json:"count,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
+	// EnhanceAddOns are the Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
+	EnhanceAddOns *[]string `json:"enhanceAddOns,omitempty"`
 	// Change, when set, turns each item's prompt into the one that runs.
 	Change func(prompt string) string `json:"-"`
 }
@@ -59,7 +61,7 @@ func ReuseJob(item store.Media, r Reuse) (store.Job, error) {
 	if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 || model == "" {
 		return store.Job{}, ErrInvalidJob
 	}
-	in := store.JobInput{Prompt: prompt, Enhance: r.Enhance}
+	in := store.JobInput{Prompt: prompt, Enhance: r.Enhance, EnhanceAddOns: r.EnhanceAddOns}
 	if kind == item.Kind && model == item.Model {
 		in.Settings = item.Settings
 		in.LoRAs, in.References = slices.Clone(item.Settings.LoRAs), nil

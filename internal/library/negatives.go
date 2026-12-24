@@ -12,9 +12,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// negatives adds the negative prompts of the model's guide and of each LoRA the job names, in
-// stack order, to the job's own, for a Radiance model that applies one. Each comma-separated entry is added
-// once, skipping any the negative already says.
+// negatives adds the negative prompts of the model's guide, unless the job doesn't follow guides,
+// and of each LoRA the job names, in stack order, to the job's own, for a Radiance model that
+// applies one. Each comma-separated entry is added once, skipping any the negative already says.
 func (l library) negatives(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	if route := job.Route(); route != "image" && route != "video" {
 		return nil
@@ -27,11 +27,14 @@ func (l library) negatives(ctx context.Context, a store.Account, job *store.Job,
 	if err != nil || !capabilities[job.Model].Negative {
 		return err
 	}
-	g, err := guideFor(ctx, l.Store, a, radiance.Kin(models, job.Model))
-	if err != nil {
-		return err
+	var added []string
+	if job.FollowsGuides() {
+		g, err := guideFor(ctx, l.Store, a, radiance.Kin(models, job.Model))
+		if err != nil {
+			return err
+		}
+		added = append(added, g.Negative)
 	}
-	added := []string{g.Negative}
 	for _, lora := range store.LoRAsOf(params) {
 		e, err := get(ctx, l.Store, 0, "loras", lora.Name)
 		if errors.Is(err, sql.ErrNoRows) {

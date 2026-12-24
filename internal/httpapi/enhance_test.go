@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
@@ -130,5 +131,51 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
 	if _, _, prompt := sent("fixture:system", ""); !strings.Contains(prompt, "Keep the requested subject, action, and any named style") {
 		t.Fatalf("a run without its own choice should follow the account's default: %q", prompt)
+	}
+}
+
+func TestEnhanceAddOnsJoinTheLevelInOneRewrite(t *testing.T) {
+	t.Parallel()
+	rec, url := recordingRadiance(t)
+	f := actionStudioAt(t, url)
+	err := library.Import(t.Context(), f.db, []library.Entry{
+		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4}}`)},
+		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"watermark"}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := stream(t, f, "")
+	sent := func(prompt, enhance string) (string, string) {
+		t.Helper()
+		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202).Body.Close()
+		if ev := until(t, events, func(ev event) bool { return ev.kind == "job.done" || ev.kind == "job.failed" }); ev.kind != "job.done" {
+			t.Fatalf("job failed: %s", ev.data)
+		}
+		received, _ := rec.sent("/v1/images/generations")
+		var ran, negative string
+		_ = json.Unmarshal(received["prompt"], &ran)
+		_ = json.Unmarshal(received["negative_prompt"], &negative)
+		return ran, negative
+	}
+
+	prompt, negative := sent("fixture:system", `,"enhance":"improve:tidy","enhanceAddOns":["guides","improve:fix"]`)
+	if !strings.Contains(prompt, "Then apply each style below") || !strings.Contains(prompt, "Clean up spelling") ||
+		!strings.Contains(prompt, "Resolve ambiguities") || !strings.Contains(prompt, "Write tags.") || negative != "watermark" {
+		t.Fatalf("a level and its add-ons should be one rewrite following the guide: %q %q", prompt, negative)
+	}
+	if prompt, negative = sent("fixture:system", `,"enhance":"improve:tidy","enhanceAddOns":[]`); strings.Contains(prompt, "Write tags.") || negative != "" {
+		t.Fatalf("without Follow Guides the writer and the negative should leave the guide out: %q %q", prompt, negative)
+	}
+	if prompt, negative = sent("fixture:system", `,"enhance":"off","enhanceAddOns":["improve:fix"]`); !strings.Contains(prompt, "Change only what the styles below ask for") || strings.Contains(prompt, "Clean up spelling") {
+		t.Fatalf("an add-on should write by itself with the level off: %q", prompt)
+	}
+	const typed = `fixture:reply {"text":"lowres"}`
+	if prompt, negative = sent(typed, `,"enhance":"off","enhanceAddOns":["negative"]`); prompt != typed || negative != "lowres" {
+		t.Fatalf("Negative Prompt alone should write a negative and keep the prompt as typed: %q %q", prompt, negative)
+	}
+	request(t, f, "PATCH", "/api/preferences", `{"enhance":"off","enhanceAddOns":[]}`, nil, 200).Body.Close()
+	if prompt, negative = sent("a gum tree", ""); prompt != "a gum tree" || negative != "" {
+		t.Fatalf("a run should follow the account's add-ons: %q %q", prompt, negative)
 	}
 }

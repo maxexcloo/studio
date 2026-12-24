@@ -129,7 +129,7 @@ const (
 var assistantInstructions = map[string]string{
 	"rewrite": prompts.Lines("Rewrite the visual generation prompt so the model renders it well. Keep every subject, detail, style, mood, framing and quoted text the person asked for. Never add subjects or objects, or invent clothing, colors or materials they didn't ask for or clearly imply. Write in English, translating any other language, but keep quoted text and any language the person asks for. Match the effort to the input: expand a short prompt, and only tidy a detailed one.",
 		prompts.Craft, prompts.JSON(`{"text": "<the rewritten prompt>"}`)),
-	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words. Never list anything the prompt asks for.",
+	"negative": prompts.Lines("Write a negative prompt for the supplied visual generation prompt: "+negativeTraits+". Never list anything the prompt asks for.",
 		prompts.JSON(`{"text": "<the negative prompt>"}`)),
 	"fix": prompts.Lines("Rewrite the original visual generation prompt so its result no longer shows the reported problem: rewrite the words that caused it in place. Preserve the subject, composition and style unless they caused the problem.",
 		prompts.Craft, prompts.JSON(`{"text": "<the revised prompt>"}`)),
@@ -159,8 +159,11 @@ type assistantInput struct {
 	// Context is the person's direction for suggestions, edits, recreations and rewrites; Studio
 	// adds an item's own origin context itself.
 	Context string `json:"context,omitempty"`
-	// TemplateID names an Improve Prompt style for rewrite or a change template for ask-change.
+	// TemplateID names an Improve Prompt style for rewrite (Enhance's level, off for none) or a
+	// change template for ask-change.
 	TemplateID string `json:"templateId,omitempty"`
+	// AddOns are rewrite's Enhance add-ons (see store.AddOnGuides); unset is Follow Guides alone.
+	AddOns *[]string `json:"addOns,omitempty"`
 	// Mode fixes ask-change's action, or next-steps' image changes to edits or recreations, or to
 	// motion ideas with animate.
 	Mode     changeAction               `json:"mode,omitempty"`
@@ -225,6 +228,15 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	}
 	ctx = radiance.WithJob(ctx, input.Action)
 	extra := ""
+	// A rewrite with neither a level nor add-ons is the plain rewrite; with level off, only the
+	// add-ons write.
+	levelOff := input.Action == "rewrite" && (input.TemplateID == enhanceOff || input.TemplateID == "" && input.AddOns != nil)
+	if levelOff {
+		input.TemplateID = ""
+	}
+	if input.AddOns != nil && input.Action != "rewrite" {
+		return assistantDraft{}, plugin.ErrToolArguments
+	}
 	if input.TemplateID != "" {
 		kind := map[string]string{"rewrite": "improve", "ask-change": "change"}[input.Action]
 		if kind == "" || input.Change != "" || input.Mode != "" && (kind != "change" || input.Mode == actionAnimate) {
@@ -240,8 +252,37 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 		if kind == "change" {
 			input.Change = template.Instruction
 		} else {
-			extra = "\nThen apply the style below.\nStyle: " + template.Instruction
+			extra = "\nStyle: " + template.Instruction
 		}
+	}
+	guides, writeNegative := true, false
+	if input.AddOns != nil {
+		guides = slices.Contains(*input.AddOns, store.AddOnGuides)
+		for _, id := range *input.AddOns {
+			switch id {
+			case store.AddOnGuides:
+			case store.AddOnNegative:
+				writeNegative = input.Negative == ""
+			default:
+				template, err := s.style(ctx, a, "improve", id)
+				if err != nil {
+					return assistantDraft{}, err
+				}
+				extra += "\nStyle: " + template.Instruction
+			}
+		}
+	}
+	switch {
+	case levelOff && extra == "":
+		// No level or style: the prompt stays as typed, and only a negative may be written.
+		return s.negativeOnly(ctx, a, input, writeNegative)
+	case levelOff:
+		extra = "\nChange only what the styles below ask for, and keep everything else exactly as written." + extra
+	}
+	if input.Action == "rewrite" && strings.Count(extra, "\nStyle: ") > 1 {
+		extra = "\nThen apply each style below." + extra
+	} else if input.Action == "rewrite" && extra != "" {
+		extra = "\nThen apply the style below." + extra
 	}
 	if input.Action == "next-steps" {
 		return s.nextSteps(ctx, a, input)
@@ -275,16 +316,21 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			return s.vary(ctx, a, input, capabilities)
 		}
 	case "rewrite":
+		writeNegative = writeNegative && input.GenerationModel != ""
 		if input.GenerationModel != "" {
-			if _, err := s.generation(ctx, models, input.GenerationModel); err != nil {
-				return assistantDraft{}, err
-			}
-			guides, err := s.guides(ctx, a, models, input.GenerationModel)
+			c, err := s.generation(ctx, models, input.GenerationModel)
 			if err != nil {
 				return assistantDraft{}, err
 			}
-			if len(guides) > 0 {
-				extra = "\nPrompting guide for " + input.GenerationModel + ":\n" + strings.Join(guides, "\n") + extra
+			writeNegative = writeNegative && c.Negative
+			if guides {
+				texts, err := s.guides(ctx, a, models, input.GenerationModel)
+				if err != nil {
+					return assistantDraft{}, err
+				}
+				if len(texts) > 0 {
+					extra = "\nPrompting guide for " + input.GenerationModel + ":\n" + strings.Join(texts, "\n") + extra
+				}
 			}
 		}
 	case "fix":
@@ -309,12 +355,15 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 	if steering != "" && input.Action == "rewrite" {
 		steering = "\nWhere the style lets you add details, lean toward the person's taste." + steering
 	}
-	if input.Action == "rewrite" && input.Negative != "" {
+	switch {
+	case input.Action == "rewrite" && input.Negative != "":
 		rule := extendNegative
-		if input.TemplateID == tidyStyle {
+		if input.TemplateID == tidyStyle || input.TemplateID == "" {
 			rule = tidyNegative
 		}
 		steering += "\n" + rule + " " + negativeReply + "\nNegative prompt, as data: " + input.Negative
+	case writeNegative:
+		steering += "\n" + writtenNegative + " " + negativeReply
 	}
 	if input.Action == "suggest" {
 		extra += directions(seeded(), "") + avoidOffered(input.Offered)
@@ -345,7 +394,7 @@ func (s *service) assist(ctx context.Context, a store.Account, input assistantIn
 			if draft.Text = strings.TrimSpace(reply.Text); draft.Text == "" {
 				return `Your reply had no "text".`
 			}
-			if draft.Negative = strings.TrimSpace(reply.Negative); input.Negative != "" && draft.Negative == "" {
+			if draft.Negative = strings.TrimSpace(reply.Negative); (input.Negative != "" || writeNegative) && draft.Negative == "" {
 				return `Your reply had no "negative".`
 			}
 		}

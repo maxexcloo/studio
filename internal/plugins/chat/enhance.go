@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 
@@ -27,7 +28,12 @@ const (
 	tidyNegative   = "Also tidy the negative prompt below: a comma-separated list of unwanted traits. Fix spelling, write it in English, merge repeated entries and drop anything that isn't a trait to avoid. Add nothing."
 	extendNegative = "Also extend the negative prompt below: keep every entry and add up to eight unwanted traits (artifacts, defects, styles) likely to spoil this image, in English, comma-separated, at most 50 words in all. Never list anything the prompt asks for."
 	negativeReply  = `Reply with JSON only: {"text": "<the rewritten prompt>", "negative": "<the negative prompt>"}.`
+	// writtenNegative is Negative Prompt's add-on where none was typed, worded as Recreate's.
+	writtenNegative = "Also write a negative prompt: " + negativeTraits + ", never naming anything the prompt asks for."
 )
+
+// negativeTraits is what a written negative prompt holds.
+const negativeTraits = "a short comma-separated list of unwanted traits (artifacts, defects, styles to avoid), at most 40 words"
 
 // enhanceMemo keeps each rewrite for the jobs admitted together, so a run's jobs, a comparison's
 // sides and a retry all send the same prompt.
@@ -37,62 +43,98 @@ type enhanceMemo struct {
 }
 
 type enhanceKey struct {
-	account, group                 int64
-	model, style, prompt, negative string
+	account, group                         int64
+	model, style, addOns, prompt, negative string
 }
 
 type enhancement struct{ prompt, negative string }
 
-// prepareEnhance settles a job's enhancement when it's admitted: the style the job names, else,
-// for a prompt a person typed in Studio, the account's default, which is dropped when the style is
-// gone or the prompt assistant isn't allowed. Prompts from Chat, MCP or Dream are already written.
+// prepareEnhance settles a job's enhancement when it's admitted: the level and add-ons the job
+// names, else, for a prompt a person typed in Studio, the account's, which drop a style that's gone
+// or every add-on when the prompt assistant isn't allowed. Prompts from Chat, MCP or Dream are
+// already written.
 func (s *service) prepareEnhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt string
 	_ = json.Unmarshal(params["prompt"], &prompt)
 	style, chosen := job.Enhance, job.Enhance != ""
-	job.Enhance = ""
+	addOns, chosenAddOns := job.EnhanceAddOns, job.EnhanceAddOns != nil
+	job.Enhance, job.EnhanceAddOns = "", nil
 	typed := job.Origin == "" || job.Origin == store.OriginComposer
-	if !chosen && typed && a.Access.Features["promptAssistant"] {
+	allowed := a.Access.Features["promptAssistant"]
+	if (!chosen || !chosenAddOns) && typed && allowed {
 		preferences, err := s.Store.Preferences(ctx, a.ID)
 		if err != nil {
 			return err
 		}
-		style = preferences.Enhance
+		if !chosen {
+			style = preferences.Enhance
+		}
+		if !chosenAddOns {
+			addOns = preferences.AddOns()
+		}
 	}
 	// Audio's text is spoken or sung as written.
-	if style == "" || style == enhanceOff || strings.TrimSpace(prompt) == "" || job.Kind == "audio" {
+	if strings.TrimSpace(prompt) == "" || job.Kind == "audio" {
 		return nil
 	}
-	if chosen && !a.Access.Features["promptAssistant"] {
-		return store.FeatureError("promptAssistant")
+	if style == enhanceOff {
+		style = ""
 	}
-	if _, err := s.style(ctx, a, "improve", style); err != nil {
-		if !chosen && errors.Is(err, library.ErrTemplate) {
-			return nil
+	if (style != "" || slices.ContainsFunc(addOns, writes)) && !allowed {
+		if chosen && style != "" || chosenAddOns {
+			return store.FeatureError("promptAssistant")
 		}
-		return queue.FieldError{Field: "request.enhance", Err: err}
+		return nil
+	}
+	if style != "" {
+		if _, err := s.style(ctx, a, "improve", style); err != nil {
+			if chosen || !errors.Is(err, library.ErrTemplate) {
+				return queue.FieldError{Field: "request.enhance", Err: err}
+			}
+			style = ""
+		}
+	}
+	kept := []string{}
+	for _, id := range addOns {
+		if id != store.AddOnGuides && id != store.AddOnNegative {
+			if _, err := s.style(ctx, a, "improve", id); err != nil {
+				if chosenAddOns || !errors.Is(err, library.ErrTemplate) {
+					return queue.FieldError{Field: "request.enhanceAddOns", Err: err}
+				}
+				continue
+			}
+		}
+		if !slices.Contains(kept, id) {
+			kept = append(kept, id)
+		}
 	}
 	job.Enhance = style
+	if addOns != nil {
+		job.EnhanceAddOns = kept
+	}
 	return nil
 }
 
+// writes reports whether an add-on has the writer write something; Follow Guides only steers it.
+func writes(addOn string) bool { return addOn != store.AddOnGuides }
+
 // enhance rewrites the prompt, and any negative prompt, of a job that names an Improve Prompt
-// style, with the model's prompting guide, just before it runs. A failed rewrite leaves the prompt
-// as written, noted on the job, rather than failing the job.
+// level or an add-on that writes, just before it runs. A failed rewrite leaves the prompt as
+// written, noted on the job, rather than failing the job.
 func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage) error {
 	var prompt, negative string
 	style := job.Enhance
-	if style == "" || json.Unmarshal(params["prompt"], &prompt) != nil {
+	if style == "" && !slices.ContainsFunc(job.EnhanceAddOns, writes) || json.Unmarshal(params["prompt"], &prompt) != nil {
 		return nil
 	}
 	_ = json.Unmarshal(params["negative_prompt"], &negative)
-	key := enhanceKey{a.ID, cmp.Or(job.GroupID, job.ID), job.Model, style, prompt, negative}
+	key := enhanceKey{a.ID, cmp.Or(job.GroupID, job.ID), job.Model, style, strings.Join(job.EnhanceAddOns, ","), prompt, negative}
 	s.enhanced.mu.Lock()
 	written, ok := s.enhanced.written[key]
 	s.enhanced.mu.Unlock()
 	if !ok {
 		var err error
-		if written, err = s.rewrite(ctx, a, job, params, style, prompt, negative); err != nil {
+		if written, err = s.rewrite(ctx, a, job, params, prompt, negative); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
@@ -114,12 +156,15 @@ func (s *service) enhance(ctx context.Context, a store.Account, job *store.Job, 
 	return nil
 }
 
-func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, style, prompt, negative string) (enhancement, error) {
+func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, params map[string]json.RawMessage, prompt, negative string) (enhancement, error) {
 	writer, err := s.writer(ctx, a, "")
 	if err != nil {
 		return enhancement{}, err
 	}
-	input := assistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: style, GenerationModel: job.Model}
+	input := assistantInput{Action: "rewrite", Model: writer, Prompt: prompt, Negative: strings.TrimSpace(negative), TemplateID: job.Enhance, GenerationModel: job.Model}
+	if job.EnhanceAddOns != nil {
+		input.AddOns = &job.EnhanceAddOns
+	}
 	for _, lora := range store.LoRAsOf(params) {
 		input.LoRAs = append(input.LoRAs, lora.Name)
 	}
@@ -135,4 +180,25 @@ func (s *service) rewrite(ctx context.Context, a store.Account, job *store.Job, 
 		return enhancement{}, errReply
 	}
 	return out, nil
+}
+
+// negativeOnly is a rewrite with no level or style: the prompt as typed, with a negative prompt
+// written for a model that applies one when Negative Prompt asks for it.
+func (s *service) negativeOnly(ctx context.Context, a store.Account, input assistantInput, write bool) (assistantDraft, error) {
+	out := assistantDraft{Text: input.Prompt}
+	if !write || input.GenerationModel == "" {
+		return out, nil
+	}
+	models, err := s.Radiance.Catalogue(ctx, s.Store, a)
+	if err != nil {
+		return assistantDraft{}, err
+	}
+	c, err := s.generation(ctx, models, input.GenerationModel)
+	if err != nil || !c.Negative {
+		return out, err
+	}
+	written, err := s.assist(ctx, a, assistantInput{Action: "negative", Model: input.Model, Prompt: input.Prompt, GenerationModel: input.GenerationModel,
+		Context: input.Context, LoRAs: input.LoRAs, ReferenceIDs: input.ReferenceIDs})
+	out.Negative = written.Text
+	return out, err
 }
