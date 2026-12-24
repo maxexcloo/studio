@@ -22,7 +22,7 @@ What the owner asks for again and again. Each section starts with the rules in o
 
 ### Menus & Pickers
 
-- Groups, sections and options go A–Z unless an order is natural (sizes small to large, `Images`, `Videos`, `Text`); the default group comes first.
+- Groups, sections and options go A–Z unless an order is natural (sizes small to large, `Images`, `Videos`, `Text`); the default group comes first. Tags and other long lists that show their most used first pick those by use, then list them A–Z, as they do the rest once expanded.
 - Special choices end a list after a divider: `Original Model`, then `Choose…`; `Custom…` last. A list without `Original Model` (Upscale) ends with `Choose…` undivided.
 - No menu, submenu, group or extra level for a single item: the lone action is its own button (a lone choice or place keeps its menu).
 - A few actions are action-bar buttons, not a menu; a desktop menu that fits shows flat, without scrolling.
