@@ -57,7 +57,7 @@ const STATE: Record<string, string> = {
   queued: "Waiting",
 };
 
-export function DownloadRow(props: { download: AgentDownload }) {
+function DownloadRow(props: { download: AgentDownload }) {
   const stop = useStopDownload();
   const retry = useDownload();
   const d = () => props.download;
