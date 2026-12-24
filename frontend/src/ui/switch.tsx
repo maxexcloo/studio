@@ -27,7 +27,9 @@ export function SwitchRow(props: {
             {props.label}
           </KSwitch.Label>
           <Show when={props.hint}>
-            <KSwitch.Description class="text-xs text-muted">{props.hint}</KSwitch.Description>
+            <KSwitch.Description class="text-xs font-normal text-muted">
+              {props.hint}
+            </KSwitch.Description>
           </Show>
         </div>
         <div class="flex shrink-0 items-center gap-2">
