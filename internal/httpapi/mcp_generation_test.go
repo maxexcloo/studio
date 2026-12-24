@@ -93,3 +93,51 @@ func TestMCPToolsDryRunRerunASetAndInheritVariants(t *testing.T) {
 		t.Fatalf("a variant should inherit its source's model and settings: %+v %s %v", job, sent, err)
 	}
 }
+
+// Each subject a call names is its own set and group, in the queue together, and a later call in
+// the conversation on the same subject joins it.
+func TestMCPGenerateGroupsBySubject(t *testing.T) {
+	t.Parallel()
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	generate := func(turn, arguments string) []int64 {
+		t.Helper()
+		headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+			"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
+			"X-Studio-Conversation-Id": "talk", "X-Studio-Turn-Id": turn}
+		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate","arguments":%s}}`, arguments)
+		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		var out struct{ Jobs []struct{ ID int64 } }
+		if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &out) != nil {
+			t.Fatalf("generate failed: %+v", reply)
+		}
+		ids := make([]int64, len(out.Jobs))
+		for i, job := range out.Jobs {
+			ids[i] = job.ID
+		}
+		return ids
+	}
+	job := func(id int64) store.Job {
+		t.Helper()
+		j, err := f.db.Job(t.Context(), 1, id)
+		if err != nil || j.SetID == nil {
+			t.Fatalf("job %d: %+v %v", id, j, err)
+		}
+		return j
+	}
+	first := generate("one", fmt.Sprintf(`{"prompts":["a tabby cat","a beagle","a black cat"],"titles":["Cats","Dogs","Cats"],"models":[%q],"count":1,"notes":"Pets."}`, radiancefake.ImageModel))
+	later := generate("two", fmt.Sprintf(`{"prompt":"a ginger cat","title":"cats","models":[%q],"count":1}`, radiancefake.ImageModel))
+	cat, black, dog, ginger := job(first[0]), job(first[1]), job(first[2]), job(later[0])
+	if cat.Prompt != "a tabby cat" || black.Prompt != "a black cat" || dog.Prompt != "a beagle" {
+		t.Fatalf("a subject's prompts should queue together: %q %q %q", cat.Prompt, black.Prompt, dog.Prompt)
+	}
+	if *cat.SetID != *black.SetID || *cat.SetID != *ginger.SetID || *cat.SetID == *dog.SetID || cat.SetTitle != "Cats" || dog.SetTitle != "Dogs" || dog.SetNotes != "Pets." {
+		t.Fatalf("each subject should be its own titled set: %+v %+v %+v %+v", cat, black, dog, ginger)
+	}
+	if cat.GroupID != black.GroupID || cat.GroupID != ginger.GroupID || cat.GroupID == dog.GroupID {
+		t.Fatalf("each subject should be its own group: %d %d %d %d", cat.GroupID, black.GroupID, dog.GroupID, ginger.GroupID)
+	}
+}

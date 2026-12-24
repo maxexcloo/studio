@@ -28,8 +28,8 @@ type Job struct {
 	// Run names the set the job joins within its origin, such as a chat turn; admission finds or
 	// makes it.
 	Run string `json:"-"`
-	// SetTitle is the title of the set the job joins, which a new job gives a set that has none,
-	// and SetNotes the set's notes.
+	// SetTitle and SetNotes are the title and notes of the set the job joins, which a new job gives
+	// a set that has none.
 	SetTitle      string `json:"setTitle,omitempty"`
 	SetNotes      string `json:"setNotes,omitempty"`
 	QueuePosition int    `json:"queuePosition"`
@@ -279,7 +279,8 @@ func (s *Store) CreateJobBatch(ctx context.Context, jobs []Job, admit func(conte
 				}
 				job.CreatedAt = now
 			}
-			if i > 0 && job.GroupID == 0 {
+			// A job naming its run joins that run's group instead.
+			if i > 0 && job.GroupID == 0 && job.Run == "" {
 				job.GroupID = saved[0].GroupID
 			}
 			result, err := insertJob(ctx, tx, job, link != nil)
@@ -318,8 +319,9 @@ func insertJob(ctx context.Context, tx *sql.Tx, j Job, linked bool) (Job, error)
 			}
 		}
 	}
-	if j.SetID != nil && j.SetTitle != "" {
-		if _, err := tx.ExecContext(ctx, "UPDATE sets SET title = ? WHERE account_id = ? AND id = ? AND title = ''", j.SetTitle, j.AccountID, *j.SetID); err != nil {
+	if j.SetID != nil && (j.SetTitle != "" || j.SetNotes != "") {
+		if _, err := tx.ExecContext(ctx, "UPDATE sets SET title = iif(title = '', ?, title), notes = iif(notes = '', ?, notes) WHERE account_id = ? AND id = ?",
+			j.SetTitle, j.SetNotes, j.AccountID, *j.SetID); err != nil {
 			return Job{}, err
 		}
 	}
