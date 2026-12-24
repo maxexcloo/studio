@@ -15,6 +15,7 @@ import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
 import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
+import { Highlighted } from "../../ui/markdown-code";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { composeDraft, recreate, updateDraft } from "../composer/draft";
 import { ABOUT } from "../gallery/about";
@@ -479,8 +480,10 @@ function Generation(props: {
         <Unfolded
           text={pretty(raw()!)}
           onClose={() => setDetails(false)}
-          class="expand font-mono text-xs text-muted"
-        />
+          class="expand font-mono text-xs"
+        >
+          <Highlighted text={pretty(raw()!)} lang="json" />
+        </Unfolded>
       </Show>
       <Show when={editing() && inputs()}>
         {(i) => (

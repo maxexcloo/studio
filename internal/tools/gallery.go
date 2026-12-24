@@ -37,6 +37,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "sizes":{"type":"array","items":{"enum":["up-to-1k","1k-1.5k","1.5k-2k","over-2k"]},"description":"Only items whose long edge is in these bands."},
 "aspects":{"type":"array","items":{"enum":["landscape","portrait","square"]},"description":"Only items of these shapes."},
 "origins":{"type":"array","items":{"enum":["composer","chat","mcp","dream","compare","upload","share","import","civitai","reddit"]},"description":"Only items from these origins: Studio's composer, its chat, an MCP client, Dream, Compare, or files uploaded, shared, imported from a URL, Civitai or Reddit. Uploads and shares list only when asked for."},
+"uploads":{"type":"boolean","description":"Only what the Uploads view lists (files brought in, and Civitai or Reddit imports without a prompt), narrowed by origins when given."},
 "comparison":{"enum":["compared","standalone"],"description":"Only items in a comparison, or only those outside one."},
 "originals":{"type":"boolean","description":"Only originals, not their edits and variations."},
 "review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
@@ -104,6 +105,7 @@ type searchArgs struct {
 	Sizes      []string `json:"sizes"`
 	Aspects    []string `json:"aspects"`
 	Origins    []string `json:"origins"`
+	Uploads    bool     `json:"uploads"`
 	Comparison string   `json:"comparison"`
 	Originals  bool     `json:"originals"`
 	View       string   `json:"view"`
@@ -261,6 +263,7 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	text(&filter.Seed, args.Seed)
 	text(&filter.Comparison, args.Comparison)
 	filter.Originals = filter.Originals || args.Originals
+	filter.Uploads = filter.Uploads || args.Uploads
 	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.LoRAs, &filter.LoRAs},
 		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
 		if len(*list.from) > 0 {

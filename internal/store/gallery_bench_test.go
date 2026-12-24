@@ -131,7 +131,7 @@ func TestPageCountsMatchTheirPages(t *testing.T) {
 		&got.Liked:       {Verdict: "star"},
 		&got.Review:      {Review: "pending", Viewed: &unviewed},
 		&got.Runs:        {Folded: true},
-		&got.Uploads:     {Origins: []string{"upload", "share"}},
+		&got.Uploads:     {Uploads: true},
 	} {
 		filter.Kind = "image"
 		if want, err := db.CountGallery(t.Context(), account, filter); err != nil || *page != want {

@@ -2,7 +2,9 @@ import { modelState } from "../../data/models";
 import { KINDS } from "../../queries/models";
 import { FacetChips } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
+import { CopyButton } from "../../ui/copy-button";
 import { FilterFacets, FilterPopup } from "../../ui/filter-popup";
+import { Highlighted } from "../../ui/markdown-code";
 import { DialogFooter, Modal } from "../../ui/modal";
 import type { SortChoice } from "../../ui/sort-menu";
 
@@ -84,12 +86,13 @@ export const RadianceCard = (props: {
     size="lg"
     footer={
       <DialogFooter>
+        <CopyButton variant="secondary" text={JSON.stringify(props.card, null, 2)} />
         <Button onClick={() => props.onClose()}>Done</Button>
       </DialogFooter>
     }
   >
-    <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs">
-      {JSON.stringify(props.card, null, 2)}
+    <pre class="max-h-72 overflow-auto rounded-md bg-default p-3 text-xs whitespace-pre-wrap select-text [overflow-wrap:anywhere]">
+      <Highlighted text={JSON.stringify(props.card, null, 2)} lang="json" />
     </pre>
   </Modal>
 );

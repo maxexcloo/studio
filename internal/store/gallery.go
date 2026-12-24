@@ -27,6 +27,8 @@ type GalleryFilter struct {
 	Sizes      []string `json:"sizes,omitempty"`
 	Aspects    []string `json:"aspects,omitempty"`
 	Origins    []string `json:"origins,omitempty"`
+	// Uploads lists what the Uploads view does, narrowed to Origins when it names some.
+	Uploads bool `json:"uploads,omitempty"`
 	// OriginRef keeps one thread within the origins: a conversation, a project, a comparison or a URL.
 	OriginRef string `json:"originRef,omitempty"`
 	// OriginRefPrefix keeps the threads whose reference starts with it, such as every Iterate trail.
@@ -386,7 +388,9 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		return "SELECT value FROM json_each(?)"
 	}
 	switch {
-	case uploadsAsked(filter.Origins):
+	case filter.Uploads && len(filter.Origins) > 0:
+		where = append(where, uploaded, "origin IN ("+list(filter.Origins)+")")
+	case filter.Uploads:
 		where = append(where, uploaded)
 	case len(filter.Origins) > 0:
 		where = append(where, "origin IN ("+list(filter.Origins)+")")
