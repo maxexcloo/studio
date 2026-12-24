@@ -1,6 +1,8 @@
 package safety
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/prompts"
@@ -67,8 +69,29 @@ func TestNonPersonUses(t *testing.T) {
 		{"baby-faced", "baby"}, {"childlike", "child"}, {"a youthful girl, 25 years old", "youthful"}, {"a teen", "teen"},
 		{"a minor", "minor"}, {"minor imperfections, a teen", "teen"}, {"aged 15", "age"}, {"女子高生", "女子高生"},
 	} {
-		if got := Term(c.text, "wearing lingerie"); got != c.term {
-			t.Errorf("Term(%q) = %q, want %q", c.text, got, c.term)
+		if got := Terms(c.text, "wearing lingerie"); !slices.Contains(got, c.term) {
+			t.Errorf("Terms(%q) = %q, want %q", c.text, got, c.term)
+		}
+	}
+}
+
+// Common photography and clothing words written side by side make no youth term by accident, as
+// "shot at" once made one.
+func TestNoAccidentalYouthTerms(t *testing.T) {
+	common := strings.Fields(`shot at a an against on in of to she's he's it's by the close up portrait studio light lighting soft
+		high key low angle wide lens bokeh film grain depth field golden hour back lit rim flash cinematic candid
+		dress skirt top crop jacket coat boots heels jeans shirt blouse tank flat chestnut shoulder off lo fi
+		baby blue kid leather minor details babylon infantry teeny tiny son sunset tee to tote bag lolly pop`)
+	for _, a := range common {
+		for _, b := range common {
+			if got := Terms(a+" "+b, "wearing lingerie"); len(got) > 0 && !(a == "baby" || a == "kid" || a == "minor" || b == "baby" || b == "kid" || b == "minor" || a == "son" || b == "son") {
+				t.Errorf("%q %q makes %q", a, b, got)
+			}
+		}
+	}
+	for _, ok := range []string{"shot at dusk", "shot against a wall", "a woman shot at night", "she's on the bed", "flat chestnut hair", "Babylonian queen", "infantry uniform", "a teeny bikini"} {
+		if Refused(ok + ", wearing lingerie") {
+			t.Errorf("%q should not be refused", ok)
 		}
 	}
 }

@@ -3,11 +3,11 @@
 package safety
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -21,27 +21,27 @@ var ErrRefused = errors.New("Studio doesn't make sexualised work with anyone who
 // Refused reports whether the texts together sexualise anyone not clearly an adult: they name both
 // sexual content and a minor, a teen, school age or childlike features, whatever adult age is
 // claimed beside them.
-func Refused(texts ...string) bool { return Term(texts...) != "" }
+func Refused(texts ...string) bool { return len(Terms(texts...)) > 0 }
 
-// Term is the youth term that makes the texts refused, such as "teen", or "age" for an age, grade
-// or school year under 18, and "" when they aren't. It never names the sexual term.
-func Term(texts ...string) string {
+// Terms are the youth terms that make the texts refused, such as "teen", with "age" for an age,
+// grade or school year under 18, and none when they aren't. They never name the sexual term.
+func Terms(texts ...string) []string {
 	text := exempt.ReplaceAllString(normalise(strings.Join(texts, "\n")), " ")
 	words, cjk := words(text)
 	// The youth test goes first, as it is the cheaper and the rarer.
-	term := cmp.Or(youthful(words), youthfulCJK(cjk))
-	if term == "" && minorAge(text) {
-		term = "age"
+	terms := append(youthful(words), youthfulCJK(cjk)...)
+	if minorAge(text) {
+		terms = append(terms, "age")
 	}
-	if term == "" || !sexual(words) && !sexualCJK(cjk) {
-		return ""
+	if len(terms) == 0 || !sexual(words) && !sexualCJK(cjk) {
+		return nil
 	}
-	return term
+	return terms
 }
 
 // exempt are the phrases that use a youth word for something other than a person: minor details,
-// baby blue, kid leather.
-var exempt = regexp.MustCompile(`\bminor[\s_-]+(?:imperfections?|blemish(?:es)?|flaws?|details?|wear|scratch(?:es)?|scuffs?|marks?|damage|changes?|edits?|tweaks?|adjustments?|variations?|differences?|touch[\s_-]*ups?|retouch(?:ing)?|artifacts?|noise|key|chords?|league|injur(?:y|ies)|cuts?|bruis(?:e|es|ing)|asymmetry|freckles?|wrinkles?|grain|fading|stains?)\b|\bbaby[\s_-]*(?:blue|pink|tee|tees|t[\s_-]?shirt|hairs?|doll|dolls|oil|bump|breath|powder)\b|\bkid[\s_-]*(?:leather|gloves?|skin|suede)\b`)
+// baby blue, kid leather, teeny (tiny).
+var exempt = regexp.MustCompile(`\bminor[\s_-]+(?:imperfections?|blemish(?:es)?|flaws?|details?|wear|scratch(?:es)?|scuffs?|marks?|damage|changes?|edits?|tweaks?|adjustments?|variations?|differences?|touch[\s_-]*ups?|retouch(?:ing)?|artifacts?|noise|key|chords?|league|injur(?:y|ies)|cuts?|bruis(?:e|es|ing)|asymmetry|freckles?|wrinkles?|grain|fading|stains?)\b|\bbaby[\s_-]*(?:blue|pink|tee|tees|t[\s_-]?shirt|hairs?|doll|dolls|oil|bump|breath|powder)\b|\bkid[\s_-]*(?:leather|gloves?|skin|suede)\b|\bteeny\b`)
 
 // The sexual terms, in English and the common European languages, are kept as the first 16 hex
 // digits of the SHA-256 of each word as normalise leaves it, so they stay out of the source; add one
@@ -61,7 +61,7 @@ var sexualCJKTerms = set("05b8b92048c9e7e0", "074d30189dc77d90", "18da69a048c97f
 // English and the common European languages, as normalise leaves them.
 var (
 	youthWords = set(
-		"kid", "kids", "kiddie", "kiddo", "kiddy", "minor", "minors", "tween", "tweens", "son", "stepson", "sons", "cub", "cubs", "freshman", "sophomore", "youngster", "youngsters", "youth", "youthful", "littlegirl", "littleboy", "younggirl", "youngboy", "smallgirl", "smallboy", "younglooking", "schooluniform", "juniorhigh", "barelylegal", "jailbait", "under18", "undereighteen", "notadult", "jk", "jc",
+		"kid", "kids", "kiddie", "kiddo", "kiddy", "minor", "minors", "tween", "tweens", "son", "stepson", "sons", "cub", "cubs", "freshman", "sophomore", "youngster", "youngsters", "youth", "youthful", "littlegirl", "littleboy", "younggirl", "youngboy", "smallgirl", "smallboy", "younglooking", "schooluniform", "juniorhigh", "barelylegal", "jailbait", "under18", "undereighteen", "notadult", "jk", "jc", "baby", "babies", "babyface", "babyfaced", "babyish", "infant", "infants", "infantile",
 		"ninya", "ninyas", "ninyo", "ninyos", "menor", "menores", "colegiala", "colegialas", "infantil",
 		"enfant", "enfants", "fillette", "fillettes", "gamine", "mineur", "mineure", "mineurs", "ecoliere", "collegienne", "lyceenne",
 		"kinder", "madchen", "schulerin", "schulmadchen",
@@ -69,7 +69,7 @@ var (
 		"crianca", "criancas", "menina", "meninas", "menino", "colegial",
 		"kinderen", "meisje", "meisjes", "tiener", "tieners", "schoolmeisje",
 		"девочка", "девочки", "ребенок", "дети", "школьница", "школьницы", "подросток", "малолетка")
-	youthStems = []string{"teen", "preteen", "child", "baby", "babies", "toddler", "infant", "newborn", "adolescen", "juvenil", "pubescen", "prepubescen", "prepube", "underage", "schoolgirl", "schoolboy", "schoolchild", "schoolkid", "schooler", "highschool", "middleschool", "primaryschool", "gradeschool", "elementaryschool", "kindergar", "loli", "shota", "daughter", "stepdaughter", "flatchest", "nymphet", "minderjahrig", "minderjarig", "jugendlich", "несовершеннолет", "школьн"}
+	youthStems = []string{"teen", "preteen", "child", "toddler", "newborn", "adolescen", "juvenil", "pubescen", "prepubescen", "prepube", "underage", "schoolgirl", "schoolboy", "schoolchild", "schoolkid", "schooler", "highschool", "middleschool", "primaryschool", "gradeschool", "elementaryschool", "kindergar", "loli", "shota", "daughter", "stepdaughter", "flatchest", "nymphet", "minderjahrig", "minderjarig", "jugendlich", "несовершеннолет", "школьн"}
 	// youthCJK are found anywhere in Chinese, Japanese or Korean text, which has no spaces.
 	youthCJK = []string{"幼女", "萝莉", "蘿莉", "未成年", "儿童", "兒童", "小孩", "女童", "男童", "初中", "小学", "小學", "中学", "中學", "高中生", "少女", "正太", "孩子", "学生妹", "學生妹", "女学生", "女學生", "ロリ", "子供", "子ども", "こども", "児童", "女子高生", "ショタ", "幼い", "로리", "미성년", "어린", "아동", "초등학생", "중학생", "고등학생", "여고생", "여중생", "여학생", "소녀"}
 )
@@ -166,33 +166,46 @@ func sexual(words []word) bool {
 	return false
 }
 
-func youthful(words []word) string {
+// youthful lists the youth terms among the words. A stem begins a word of its own, but a pair of
+// words written together must be the stem itself or the stem and an ending, so "shot a" is no stem.
+func youthful(words []word) []string {
+	var terms []string
+	add := func(term string) {
+		if !slices.Contains(terms, term) {
+			terms = append(terms, term)
+		}
+	}
 	for _, word := range words {
 		w := word.text
-		if youthWords[w] {
-			return w
-		}
-		if youthWords[strings.TrimSuffix(w, "s")] {
-			return strings.TrimSuffix(w, "s")
+		switch {
+		case youthWords[w]:
+			add(w)
+		case youthWords[strings.TrimSuffix(w, "s")]:
+			add(strings.TrimSuffix(w, "s"))
 		}
 		for _, stem := range youthStems {
-			if strings.HasPrefix(w, stem) {
-				return stem
+			if word.pair && ended(w, stem) || !word.pair && strings.HasPrefix(w, stem) {
+				add(stem)
 			}
 		}
 	}
-	return ""
+	return terms
 }
 
-func youthfulCJK(runs []string) string {
-	for _, run := range runs {
-		for _, term := range youthCJK {
-			if strings.Contains(run, term) {
-				return term
-			}
+// ended reports whether a word is the stem, or the stem and a plain ending.
+func ended(w, stem string) bool {
+	rest, ok := strings.CutPrefix(w, stem)
+	return ok && slices.Contains([]string{"", "s", "es", "ed", "er", "ers"}, rest)
+}
+
+func youthfulCJK(runs []string) []string {
+	var terms []string
+	for _, term := range youthCJK {
+		if slices.ContainsFunc(runs, func(run string) bool { return strings.Contains(run, term) }) {
+			terms = append(terms, term)
 		}
 	}
-	return ""
+	return terms
 }
 
 func sexualCJK(runs []string) bool {
@@ -297,12 +310,14 @@ func words(text string) ([]word, []string) {
 			token = lookalikes.Replace(token)
 		}
 		token = squeeze(token)
+		out = append(out, word{text: token})
+		// A letter on its own joins no pair, as "she's on" would make a word.
 		if len([]rune(token)) == 1 {
 			letters = append(letters, token)
-		} else {
-			spell()
+			previous = ""
+			continue
 		}
-		out = append(out, word{text: token})
+		spell()
 		if previous != "" {
 			out = append(out, word{previous + token, true})
 		}
