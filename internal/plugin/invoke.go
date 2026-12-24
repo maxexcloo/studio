@@ -48,3 +48,18 @@ func Invoke(ctx context.Context, handler func(http.ResponseWriter, *http.Request
 	decoder.UseNumber()
 	return value, decoder.Decode(&value)
 }
+
+// InvokeAs calls one of a plugin's handlers as the screens do and reads its answer as T.
+func InvokeAs[T any](ctx context.Context, handler func(http.ResponseWriter, *http.Request, store.Account), a store.Account,
+	method, path string, values map[string]string, body any) (T, error) {
+	var out T
+	answer, err := Invoke(ctx, handler, a, method, path, values, body)
+	if err != nil {
+		return out, err
+	}
+	raw, err := json.Marshal(answer)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(raw, &out)
+}

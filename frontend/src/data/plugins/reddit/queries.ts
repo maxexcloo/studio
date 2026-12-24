@@ -18,12 +18,10 @@ export type {
   RedditSubredditInfo,
 };
 
-/** Every Reddit query sits under one root, which the plugin's events refresh. */
 /** The orders Redlib sorts a post's comments in, besides best. */
 export type CommentSort = "top" | "new" | "controversial" | "old" | "qa";
 
 export const redditKeys = {
-  all: ["plugin", "reddit"],
   bookmarks: ["plugin", "reddit", "bookmarks"],
   feeds: ["plugin", "reddit", "feeds"],
   listing: (path: string) => ["plugin", "reddit", "listing", path],

@@ -56,21 +56,6 @@ func (s *service) tools() map[string]plugin.Tool {
 	}
 }
 
-// invoke calls one of the plugin's handlers as the screens do and reads its answer as T.
-func invoke[T any](ctx context.Context, handler func(http.ResponseWriter, *http.Request, store.Account), a store.Account,
-	method, path string, values map[string]string, body any) (T, error) {
-	var out T
-	answer, err := plugin.Invoke(ctx, handler, a, method, path, values, body)
-	if err != nil {
-		return out, err
-	}
-	raw, err := json.Marshal(answer)
-	if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out)
-}
-
 // toolModel is a model as a tool lists it.
 type toolModel struct {
 	ID          int64         `json:"id"`
@@ -171,7 +156,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 				query.Set(name, value)
 			}
 		}
-		page, err := invoke[struct {
+		page, err := plugin.InvokeAs[struct {
 			Items      []model
 			HasNext    bool
 			NextCursor string
@@ -185,7 +170,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items, "hasNext": page.HasNext, "nextCursor": page.NextCursor}, nil
 	case "model":
-		m, err := invoke[model](ctx, s.detail, a, http.MethodGet, "/", values, nil)
+		m, err := plugin.InvokeAs[model](ctx, s.detail, a, http.MethodGet, "/", values, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +185,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		if args.Version > 0 {
 			query.Set("versionId", strconv.FormatInt(args.Version, 10))
 		}
-		page, err := invoke[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
+		page, err := plugin.InvokeAs[mediaPage](ctx, s.browse, a, http.MethodGet, "/?"+query.Encode(), nil, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -219,7 +204,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 	case "metadata":
 		return plugin.Invoke(ctx, s.metadata, a, http.MethodGet, "/", values, nil)
 	case "comments":
-		page, err := invoke[commentPage](ctx, s.comments, a, http.MethodGet,
+		page, err := plugin.InvokeAs[commentPage](ctx, s.comments, a, http.MethodGet,
 			"/?"+url.Values{"kind": {args.Kind}, "id": {values["id"]}, "cursor": {args.Cursor}}.Encode(), nil, nil)
 		if err != nil {
 			return nil, err
