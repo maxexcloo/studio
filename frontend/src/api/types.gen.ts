@@ -684,6 +684,14 @@ export interface StudioRoutes {
     response: LibraryFleetFile;
     transport: "json";
   };
+  "GET /api/library/fleet/suggest": {
+    params: Record<string, never>;
+    query: { "path"?: string; };
+    headers: Record<string, never>;
+    request: void;
+    response: LibrarySuggestedEntry;
+    transport: "json";
+  };
   "GET /api/library/items/{kind}": {
     params: { "kind": string; };
     query: { "after"?: string; "limit"?: string; "q"?: string; };
@@ -3062,6 +3070,8 @@ export type AgentDownload = { "directory": string; "error"?: string; "finished"?
 
 export type AgentFile = { "directory": string; "family"?: string; "metadata"?: JSONValue; "modified": number; "name": string; "path": string; "size": number; "type"?: string; };
 
+export type AgentFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
+
 export type BenchmarkEntry = { "at": number; "bytes"?: number; "error"?: string; "id": number; "loadSeconds"?: number; "model": string; "modelName"?: string; "quick": boolean; "requester": string; "seconds"?: number; "status": string; "suite": StoreSuite; };
 
 export type BenchmarkRunInput = { "model": string; "quick": boolean; "suite": StoreSuite; };
@@ -3341,6 +3351,8 @@ export type LibraryReviewInput = { "at": number; "by": string; "changed"?: boole
 export type LibrarySource = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string>; "triggerWords"?: Array<string>; "url": string; "version"?: string; };
 
 export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "creator"?: string; "description"?: string; "licence"?: string; "name"?: string; "previews"?: Array<string> | null; "triggerWords"?: Array<string> | null; "url": string; "version"?: string; };
+
+export type LibrarySuggestedEntry = { "entry": AgentFleetModel; "text": string; "why": Array<string> | null; };
 
 export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "unreviewed"?: boolean; "video"?: string; };
 
