@@ -203,8 +203,7 @@ export default function Iterate() {
         glide = false;
         setAway(false);
       }
-      // Only as the list comes back: the latest trail changing beneath it, as another device starts
-      // one, mustn't pull the window back.
+      // Only as the list comes back.
       if (atList && !was?.[0] && ownsWindow("iterate:list")) scrollTo(0, listTop);
       if (!on) return;
       const place = () => (atEnd ? settle() : live() && view().scrollTo(0, lastTop));

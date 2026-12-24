@@ -1,5 +1,5 @@
 import { expect, open, test, unique } from "./fixtures";
-import { closeFilters, pick, pickFilter } from "./helpers";
+import { closeFilters, pick, pickFilter, tab } from "./helpers";
 import { chatWithReply, createChat, log, openChat, say } from "./helpers-chat";
 
 test("A pinned chat heads the list under Pinned until it's unpinned @shared", async ({
@@ -109,4 +109,24 @@ test("Chats sort by name, filter to pinned or made media, and Use Default restor
   await closeFilters(panel);
   await expect(rows).toHaveCount(2);
   await expect(filters).not.toContainText("1");
+});
+
+test("A new session opens on the list, and the chat opened then stays open", async ({
+  page,
+  request,
+}) => {
+  const { id, title } = await chatWithReply(request, unique("Latest"), "Listed.");
+  await open(page, "/chat");
+  const search = page.getByRole("textbox", { name: "Search Chats", exact: true });
+  await expect(search).toBeVisible();
+  await expect(page.getByRole("heading", { name: title, level: 2 })).toHaveCount(0);
+  await search.fill(title);
+  await page
+    .getByRole("navigation", { name: "Chats", exact: true })
+    .getByRole("link", { name: new RegExp(`^${title} `) })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
+  await tab(page, "Images").click();
+  await tab(page, "Chat").click();
+  await expect(page).toHaveURL(new RegExp(`/chat/${id}$`));
 });

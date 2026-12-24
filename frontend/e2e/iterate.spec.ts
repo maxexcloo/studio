@@ -17,7 +17,7 @@ import {
   trailList,
 } from "./helpers-iterate";
 
-// Iterate opens on the account's latest trail, which every spec here moves, so they run one at a time.
+// Every spec here adds to the account's list of trails, so they run one at a time.
 test.describe.configure({ mode: "serial" });
 
 test("A first step shows at once and fills in with its results", async ({ page }) => {
@@ -400,7 +400,7 @@ test("Another browser follows the trail a step was just added to @shared", async
   browser,
   page,
 }) => {
-  // Two browsers, and steps added again while specs alongside take the latest trail.
+  // Two browsers.
   test.slow();
   await freshTrail(page);
   const first = unique("A brass key");
@@ -411,8 +411,7 @@ test("Another browser follows the trail a step was just added to @shared", async
   const other = await browser.newContext({ baseURL: process.env.STUDIO_URL });
   const second = await other.newPage();
   await open(second, "/iterate");
-  // It follows the account's latest trail, which a spec running alongside may take over; a step
-  // added again makes this one the latest again.
+  await openFromList(second, first);
   const follows = (text: string, shown: (step: Locator) => Locator) =>
     expect(async () => {
       await send(page, `fixture:reply {"prompt":"${text}"}`);
@@ -444,6 +443,7 @@ test("Iterate's composer makes pictures whatever another page made last", async 
   await open(page, "/videos");
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");
   await tab(page, "Iterate").click();
+  await newTrail(page);
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe an image…");
   await tab(page, "Videos").click();
   await expect(prompt(page)).toHaveAttribute("placeholder", "Describe a video…");

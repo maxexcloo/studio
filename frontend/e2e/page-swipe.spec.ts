@@ -277,8 +277,7 @@ test.describe("On iOS", () => {
   test("Every page swiped to scrolls with the window and goes to the top by the status bar, the top bar and its tab", async ({
     page,
   }) => {
-    // Held back, the event stream can't open other specs' newest trail on Iterate, which scrolls to
-    // its end.
+    // Held back, the event stream can't add other specs' trails to Iterate's list as it scrolls.
     await page.route(/\/api\/events/, () => {});
     await open(page, "/audio");
     await tall(page);

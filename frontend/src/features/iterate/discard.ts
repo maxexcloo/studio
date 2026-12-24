@@ -7,7 +7,7 @@ import { useCancel } from "../../queries/jobs";
 import { useBulk, useDelete } from "../../queries/media";
 import { confirmAction } from "../../ui/dialogs";
 import type { Step, Trail } from "./steps";
-import { dropStep, keepTrail, leaveTrail } from "./trail";
+import { dropStep, leaveTrail } from "./trail";
 
 /** The most items one bulk request takes. */
 const BULK = 100;
@@ -48,7 +48,6 @@ export function useDiscard(steps: () => Step[] = () => []) {
   };
 
   const removeStep = async (step: Step) => {
-    keepTrail();
     // Clips animated from the step's pictures go with it.
     const pictures = new Set(step.items.map((m) => m.id));
     const queued = await queryClient.fetchQuery(queries.queueJobs()).catch(() => []);

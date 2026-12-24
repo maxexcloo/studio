@@ -2,7 +2,7 @@ import { expect, isPhone, test, unique } from "./fixtures";
 import { pick } from "./helpers";
 import { backToTrails, freshTrail, pictures, row, send } from "./helpers-iterate";
 
-// Both move the account's latest trail, which Iterate opens on, so they run one at a time.
+// Both add to the account's list of trails, so they run one at a time.
 test.describe.configure({ mode: "serial" });
 
 test("Delete Step deletes its pictures and keeps the rest of the trail", async ({

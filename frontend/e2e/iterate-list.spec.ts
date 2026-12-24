@@ -1,6 +1,13 @@
-import { expect, isPhone, test, unique } from "./fixtures";
-import { closeFilters, pick, pickFilter } from "./helpers";
-import { backToTrails, freshTrail, pictures, send, trailList } from "./helpers-iterate";
+import { expect, isPhone, open, test, unique } from "./fixtures";
+import { closeFilters, pick, pickFilter, tab } from "./helpers";
+import {
+  backToTrails,
+  freshTrail,
+  openFromList,
+  pictures,
+  send,
+  trailList,
+} from "./helpers-iterate";
 
 test("The Iterate list sorts by name and filters, and Use Default restores them @shared", async ({
   page,
@@ -34,4 +41,30 @@ test("The Iterate list sorts by name and filters, and Use Default restores them 
   await list.getByRole("button", { name: "Sort", exact: true }).click();
   await pick(page, "Recently Active");
   await expect(rows.first()).toContainText(`${tag} banana`);
+});
+
+test("A new session opens on the list, and the trail opened then stays open", async ({
+  browser,
+  page,
+}) => {
+  await freshTrail(page);
+  const name = unique("A paper lantern");
+  await send(page, name);
+  const other = await browser.newContext({
+    baseURL: process.env.STUDIO_URL,
+    viewport: page.viewportSize(),
+  });
+  const second = await other.newPage();
+  await open(second, "/iterate");
+  await expect(trailList(second)).toBeVisible();
+  const step = second.getByRole("region", { name, exact: true });
+  await expect(step).toBeHidden();
+  await openFromList(second, name);
+  await expect(step).toBeVisible();
+  await tab(second, "Images").click();
+  await tab(second, "Iterate").click();
+  await expect(step).toBeVisible();
+  await second.reload();
+  await expect(step).toBeVisible();
+  await other.close();
 });

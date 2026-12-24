@@ -39,7 +39,7 @@ export type Pending = {
 const fresh = (from?: number) => `trail:${crypto.randomUUID()}${from ? `:${from}` : ""}`;
 /** The picture a trail started from, which heads it as its first step. */
 export const seedOf = (ref: string) => Number(ref.split(":")[2]) || undefined;
-/** Every trail's steps: sets of pictures, newest first, so the newest names the account's latest trail. */
+/** Every trail's steps: sets of pictures, newest first. */
 export const trails = { "origin-ref-prefix": "trail:", kind: "image" };
 /** A trail's results a page at a time, a few steps more than a screen shows, so it opens quickly. */
 export const trailSteps = (ref: string) => ({
@@ -48,15 +48,15 @@ export const trailSteps = (ref: string) => ({
   review: "any",
   limit: "12",
 });
-// The latest trail as Studio lists it; one picked or started in this page; one for an account with none.
-export const [latestTrail, setLatestTrail] = createSignal<string>();
-const [chosen, setChosen] = createSignal<string>();
-const first = fresh();
-
-/** The trail the page shows and adds to given the latest: that, until another is picked or started. */
-export const trailAfter = (latest: string | undefined) => chosen() ?? latest ?? first;
-/** The trail the page shows and adds to. */
-export const trail = () => trailAfter(latestTrail());
+// The trail open in this tab, which a reload opens again as Chat's address does its chat.
+const kept = sessionStorage.getItem("iterate");
+/** The trail the page shows and adds to: an empty one until one is picked. */
+const [trail, setTrail] = createSignal(kept ?? fresh());
+export { trail };
+const show = (ref: string) => {
+  setTrail(ref);
+  sessionStorage.setItem("iterate", ref);
+};
 export const [pending, setPending] = createSignal<Pending[]>([]);
 /** Whether the open trail's newest change is still being written, so there is no prompt to change yet. */
 export const writingStep = () => pending().some((p) => p.writing && p.trail === trail());
@@ -124,12 +124,12 @@ export const cancelVary = () => {
 /** Whether the composer sends to Iterate: while its page shows. */
 export const iterating = () => page() === "iterate";
 
-/** Whether the list of trails takes the open one's place, where there is no room to show it beside. */
-const [browsing, setBrowsing] = createSignal(false);
+/** Whether the list of trails takes the open one's place, where there is no room to show it beside; a new session opens on it. */
+const [browsing, setBrowsing] = createSignal(!kept);
 export { setBrowsing };
 export const listing = () => browsing() && !wide();
-/** Whether the open trail was picked from the list, which Back then returns to. */
-const [listed, setListed] = createSignal(false);
+/** Whether Back goes to the list from a trail picked there, or leaves the list a session opened on. */
+const [listed, setListed] = createSignal(!kept);
 export { listed };
 /** Shows the list over the open trail, which Back then returns to. */
 export const showList = () => {
@@ -154,8 +154,9 @@ export function openTrail(ref: string) {
     cancelEdit();
     cancelVary();
   }
-  if (listing()) setListed(true);
-  setChosen(ref);
+  if (page() !== "iterate") setListed(false);
+  else if (listing()) setListed(true);
+  show(ref);
   setBrowsing(false);
 }
 
@@ -164,9 +165,6 @@ export function openTrail(ref: string) {
  * prompt; a step's picture branches its trail this way, leaving the trail it came from as it was.
  */
 export const newTrail = (from?: number) => openTrail(fresh(from));
-
-/** Keeps the open trail open, as deleting its newest step can make another the account's latest. */
-export const keepTrail = () => setChosen(trail());
 
 /** Forgets a step sent from this page, by its key in the trail. */
 export const dropStep = (key: string) =>
@@ -178,7 +176,7 @@ export function leaveTrail(ref: string) {
   if (ref !== trail()) return;
   cancelEdit();
   cancelVary();
-  setChosen(fresh());
+  show(fresh());
 }
 
 const MAX_VARIATIONS = 8;
@@ -203,8 +201,7 @@ export async function sendStep(
   const key = Date.now();
   // The step stays on this trail even when another is opened while it's being written.
   const ref = trail();
-  // Nor does the page follow the account's latest trail once a step is sent on this one.
-  setChosen(ref);
+  sessionStorage.setItem("iterate", ref);
   const typed = body.request.prompt ?? "";
   const base = mode.varying || latest();
   const writing = !!(mode.varying || (!mode.verbatim && base && writer() && typed.trim()));
