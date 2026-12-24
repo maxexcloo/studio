@@ -39,6 +39,7 @@ import {
   type Kind,
   galleryPage,
 } from "./state";
+import { galleryShow } from "./view-menu";
 
 const SelectionBar = lazy(() => import("./selection").then((m) => ({ default: m.SelectionBar })));
 const Review = lazy(() => import("../dream/review").then((m) => ({ default: m.Review })));
@@ -98,11 +99,12 @@ export function Results(props: {
     return untrack(() => differences(all));
   });
   // Desktop writes them under the tiles, less what a pinned caption says (a sound's names no
-  // model); a phone tile shows a badge instead.
+  // model), unless captions are off; a phone tile shows a badge instead.
   const lines = createMemo(() => {
-    const captioned = prefs.data?.tileCaptions === true && props.kind !== "audio";
+    const captions = galleryShow(prefs.data).captions;
+    const captioned = captions === "always" && props.kind !== "audio";
     return new Map(
-      desktop()
+      desktop() && captions !== "never"
         ? [...differs()]
             .map(([id, d]) => [id, lineOf(d.parts, captioned)] as const)
             .filter(([, line]) => line)
@@ -222,7 +224,7 @@ export function Results(props: {
               cells={cells()}
               days={byDay(c())}
               columns={columnsOf(c())}
-              captions={prefs.data?.tileCaptions === true}
+              show={galleryShow(prefs.data)}
               compactDays={prefs.data?.compactDays === true}
               models={models.isSuccess ? models.data : undefined}
               lines={lines()}

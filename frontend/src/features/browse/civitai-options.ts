@@ -4,6 +4,7 @@ import type { CivitaiMediaStats } from "../../api/types.gen";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
+import { tileShown, type TileShow } from "../../ui/tile-show";
 import { places } from "./open";
 
 export const NEWEST = "Newest";
@@ -111,9 +112,8 @@ export type View = {
   lengths: string[];
   /** Hides models in Library and media already imported, a filter. */
   hideOwned: boolean;
-  badges: boolean;
-  /** Pins each tile's caption; otherwise it shows on hover. */
-  captions: boolean;
+  /** What tiles show, as the View menu's Show chooses. */
+  show: Partial<TileShow>;
   display: Layout;
   columns: Columns;
   savedKind: "" | "models" | "images" | "videos";
@@ -153,8 +153,7 @@ export const [view, setView] = persisted<View>(
     installed: false,
     sorts: USUAL,
     hideOwned: false,
-    badges: true,
-    captions: true,
+    show: {},
     display: "feed",
     columns: [2, 5],
     savedKind: "",
@@ -168,6 +167,9 @@ export const [view, setView] = persisted<View>(
   false,
   ["q", "savedQ", "creator", "following", "tag", "mediaTag", "model", "version", "list"],
 );
+
+/** What tiles show: everything, until chosen. */
+export const shown = () => tileShown(view.show);
 
 /** Whether the models listed are only those this Studio has. */
 export const installedOnly = () => view.tab === "models" && view.installed;

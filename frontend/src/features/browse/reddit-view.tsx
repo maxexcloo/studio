@@ -8,9 +8,10 @@ import { CountBadge } from "../../ui/count-badge";
 import { FilterPopup } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
-import { captions, choice } from "../../ui/menu-items";
+import { choice } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
-import { hiding, prefs, savePrefs, type Layout, type Veil } from "./reddit-state";
+import { showRows } from "../../ui/tile-show";
+import { hiding, prefs, savePrefs, shown, type Layout, type Veil } from "./reddit-state";
 
 const LAYOUTS: { value: Layout; label: string }[] = [
   { value: "feed", label: "Feed" },
@@ -36,10 +37,11 @@ export function ViewMenu() {
           checked: prefs.display === l.value,
           onSelect: () => savePrefs({ display: l.value }),
         })),
+        // A feed's cards hold their actions, badges and captions themselves.
         ...[
           ...(prefs.display === "feed"
             ? []
-            : [captions(prefs.captions, (on) => savePrefs({ captions: on }))]),
+            : showRows(shown(), (patch) => savePrefs({ show: { ...prefs.show, ...patch } }))),
           choice("NSFW", undefined, VEILS, prefs.nsfw, (nsfw) => savePrefs({ nsfw })),
           choice("Spoilers", undefined, VEILS, prefs.spoilers, (spoilers) =>
             savePrefs({ spoilers }),

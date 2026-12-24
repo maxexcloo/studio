@@ -1,0 +1,59 @@
+import { desktop } from "../lib/viewport";
+import type { MenuItem } from "./menu";
+import { choice } from "./menu-items";
+
+/** How a part of a tile shows: always, while the tile is hovered or focused, or never. */
+export type Shown = "always" | "hover" | "never";
+/** What a View menu's Show section chooses for every tile; unset parts take the view's default. */
+export type TileShow = { actions: Shown; badges: Shown; captions: Shown };
+
+const hovers = matchMedia("(hover: hover)").matches;
+
+/**
+ * What tiles show, from an account's choices and the view's defaults: Actions show on desktop and
+ * stay off on phones until chosen, and On Hover is Never without a pointer that hovers.
+ */
+export function tileShown(chosen: Partial<TileShow>, defaults: Partial<TileShow> = {}): TileShow {
+  const as = (v: Shown): Shown => (v === "hover" && !hovers ? "never" : v);
+  return {
+    actions: as(chosen.actions ?? defaults.actions ?? (desktop() ? "always" : "never")),
+    badges: as(chosen.badges ?? defaults.badges ?? "always"),
+    captions: as(chosen.captions ?? defaults.captions ?? "always"),
+  };
+}
+
+/** Classes for a part shown as `v`: On Hover fades it in while its tile (`group`) is hovered or focused. */
+export const reveal = (v: Shown) =>
+  v === "never"
+    ? "hidden"
+    : v === "hover"
+      ? "opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100 group-has-focus-visible:opacity-100"
+      : "";
+
+const PARTS = {
+  actions: { label: "Actions", description: "Each tile's menu and buttons." },
+  badges: { label: "Badges", description: "Marks in each tile's corner." },
+  captions: { label: "Captions", description: "Each tile's title and details." },
+};
+
+/** A View menu's Show section, the same in every view of tiles: Actions, Badges and Captions. */
+export const showRows = (
+  shown: TileShow,
+  set: (patch: Partial<TileShow>) => void,
+  parts: (keyof TileShow)[] = ["actions", "badges", "captions"],
+): MenuItem[] =>
+  parts.map((part, i) => ({
+    ...choice(
+      PARTS[part].label,
+      undefined,
+      [
+        { label: "Always", value: "always" as Shown },
+        ...(hovers ? [{ label: "On Hover", value: "hover" as Shown }] : []),
+        { label: "Never", value: "never" as Shown },
+      ],
+      shown[part],
+      (v) => set({ [part]: v }),
+    ),
+    description: PARTS[part].description,
+    section: i ? undefined : "Show",
+  }));

@@ -9,7 +9,7 @@ import { count } from "../../lib/format";
 import { queryClient } from "../../queries/client";
 import { runTitle } from "../../queries/runs";
 import { Icon } from "../../ui/icon";
-import { PILL } from "../../ui/pill";
+import { PILL } from "../../ui/tile-corners";
 import { choices, choose, setTransient, type Kind } from "./state";
 
 /** Whether a folded list's tile stands for a run, a chat or a comparison of several items. */

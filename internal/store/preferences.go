@@ -58,8 +58,11 @@ type Preferences struct {
 	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
 	// review before it runs; unset means yes.
 	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes for review before it runs."`
-	// TileCaptions shows captions on gallery tiles; unset means off.
-	TileCaptions *bool `json:"tileCaptions,omitempty" tool:"Show captions on gallery tiles."`
+	// TileActions, TileBadges and TileCaptions are how gallery tiles show their menu and buttons,
+	// their badges and their captions; unset takes the gallery's default.
+	TileActions  *TileShow `json:"tileActions,omitempty" tool:"Show gallery tiles' menu and buttons: always, hover or never."`
+	TileBadges   *TileShow `json:"tileBadges,omitempty" tool:"Show gallery tiles' badges: always, hover or never."`
+	TileCaptions *TileShow `json:"tileCaptions,omitempty" tool:"Show gallery tiles' captions: always, hover or never."`
 }
 
 // ChatPreset is a saved chat setup: its model, thinking, standing instructions, Variety and
@@ -72,6 +75,15 @@ type ChatPreset struct {
 	Variety      string   `json:"variety,omitempty"`
 	Servers      []string `json:"servers,omitempty"`
 }
+
+// TileShow is when a part of a tile shows: always, while the tile is hovered, or never.
+type TileShow string
+
+const (
+	TileShowAlways TileShow = "always"
+	TileShowHover  TileShow = "hover"
+	TileShowNever  TileShow = "never"
+)
 
 // ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.
 type ChatRead struct {
@@ -167,7 +179,9 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 
 // Valid reports whether every set preference holds one of its choices.
 func (p Preferences) Valid() bool {
-	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid()
+	shows := func(v *TileShow) bool { return choice(v, TileShowAlways, TileShowHover, TileShowNever) }
+	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid() &&
+		shows(p.TileActions) && shows(p.TileBadges) && shows(p.TileCaptions)
 }
 
 // MaxChatInstructions bounds a chat's own instructions and MaxChatDraft an unsent message, in bytes.

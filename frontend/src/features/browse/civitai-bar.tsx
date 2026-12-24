@@ -10,10 +10,10 @@ import { Chips } from "../../ui/chips";
 import { FilterPopup, FilterSection } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { captions } from "../../ui/menu-items";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
+import { showRows } from "../../ui/tile-show";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
@@ -30,6 +30,7 @@ import {
   scoped,
   setSort,
   setView,
+  shown,
   sort,
   SORTS,
   TYPES,
@@ -251,17 +252,10 @@ export function ViewOptions() {
           checked: view.display === l.value,
           onSelect: () => setView({ display: l.value }),
         })),
-        {
-          section: "Show",
-          label: "Badges",
-          description: "Type, prompt and what you have.",
-          checked: view.badges,
-          toggle: true,
-          onSelect: () => setView({ badges: !view.badges }),
-        },
+        // A feed's cards hold their actions, badges and captions themselves.
         ...(view.display === "feed"
           ? []
-          : [captions(view.captions, (on) => setView({ captions: on }))]),
+          : showRows(shown(), (patch) => setView({ show: { ...view.show, ...patch } }))),
       ]}
       trigger={(p) => (
         <Button {...p} variant="ghost" label="View">

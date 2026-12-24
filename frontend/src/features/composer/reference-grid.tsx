@@ -9,8 +9,8 @@ import { useMediaList } from "../../queries/media";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
-import { PILL } from "../../ui/pill";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL } from "../../ui/tile-corners";
 import { SCROLLS } from "./picker";
 
 /** Items mounted with the picker, about a screenful; the rest follow its first frame. */
@@ -187,7 +187,7 @@ export function Grid(props: {
                   onClick={() => props.onPreview!(m())}
                   class="absolute right-0 bottom-0 z-1 grid cursor-pointer place-items-end p-(--tile-inset) text-on-media outline-none pointer-coarse:size-11 [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-focus"
                 >
-                  <span class="grid size-7 place-items-center rounded-full bg-scrim">
+                  <span class="grid size-6 place-items-center rounded-full bg-scrim [&_svg]:size-3.5">
                     <Icon of={Eye} />
                   </span>
                 </button>

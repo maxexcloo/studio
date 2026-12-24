@@ -25,10 +25,10 @@ import { Empty, LoadingState } from "../../ui/empty";
 import { Group, Preview } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
-import { PILL } from "../../ui/pill";
 import { Sheet } from "../../ui/sheet";
 import { Stats, type Stat } from "../../ui/stat-table";
 import { SwitchRow } from "../../ui/switch";
+import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { TileThumbs } from "../gallery/tile-actions";
 import { useOpenViewer } from "../viewer/link";
 import { limitBadges } from "./limits";
@@ -209,7 +209,7 @@ function Body(props: { project: DreamProject }) {
               }
             >
               {(m) => (
-                <div class="relative aspect-square overflow-hidden rounded-sm bg-default">
+                <div class="relative aspect-square overflow-hidden rounded-tile bg-default">
                   <a
                     href={openViewer.href(
                       m(),
@@ -229,14 +229,19 @@ function Body(props: { project: DreamProject }) {
                   >
                     <img src={thumbUrl(m())} alt="" loading="lazy" class="size-full object-cover" />
                   </a>
-                  <Show when={scores().get(m().id) !== undefined}>
-                    <span
-                      class={`pointer-events-none absolute bottom-(--tile-inset) left-(--tile-inset) ${PILL}`}
-                    >
-                      {scores().get(m().id)}/10
-                    </span>
-                  </Show>
-                  <TileThumbs item={m()} onStar={noop} onHide={noop} quiet />
+                  <TileHead
+                    shown="always"
+                    actions="never"
+                    badges={
+                      <Show when={scores().get(m().id) !== undefined}>
+                        <span class={PILL}>{scores().get(m().id)}/10</span>
+                      </Show>
+                    }
+                  />
+                  <TileFoot
+                    caption="never"
+                    buttons={<TileThumbs item={m()} onStar={noop} onHide={noop} quiet />}
+                  />
                 </div>
               )}
             </For>

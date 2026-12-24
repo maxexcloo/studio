@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { useQuery } from "@tanstack/solid-query";
-import { Film, ListOrdered, Square } from "lucide";
+import { ListOrdered, Square } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { api } from "../../api/client";
@@ -21,6 +21,7 @@ import { GeneratingPreview } from "../../ui/generating-preview";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
+import { PILL, TileFoot, TileHead } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { openActivity } from "../activity/activity";
 import { failure } from "../activity/model";
@@ -495,14 +496,20 @@ function Made(props: {
               ]}
             />
             <HoverClip src={displayUrl(m())} playing={clip.playing()} />
-            <Show when={m().kind === "video"}>
-              <span class="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-full bg-background/70 px-1.5 py-0.5 text-xs tabular-nums [&_svg]:size-3">
-                <Icon of={Film} />
-                {duration(m().duration)}
-              </span>
-            </Show>
+            <TileHead
+              shown="always"
+              actions="never"
+              badges={
+                <Show when={m().kind === "video"}>
+                  <span class={PILL}>{duration(m().duration)}</span>
+                </Show>
+              }
+            />
             <Show when={!props.small}>
-              <TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />
+              <TileFoot
+                caption="never"
+                buttons={<TileThumbs item={m()} onStar={props.star} onHide={props.hide} quiet />}
+              />
             </Show>
           </a>
         )}
@@ -549,8 +556,8 @@ function Pending(props: { job: StoreJob; index: number }) {
           {/* The status holds the spinner. */}
           <GeneratingPreview src={preview()} progress={props.job.progress} showSpinner={false} />
         </Show>
-        <div class="absolute inset-x-1.5 top-1.5 flex">
-          <span class="flex min-w-0 items-center gap-1.5 rounded-full bg-background/70 px-2 py-0.5 font-medium tabular-nums">
+        <div class="absolute inset-x-(--tile-inset) top-(--tile-inset) flex">
+          <span class={`${PILL} min-w-0`}>
             <Show when={active()}>
               <Spinner />
             </Show>
@@ -559,7 +566,7 @@ function Pending(props: { job: StoreJob; index: number }) {
         </div>
         <p
           class={[
-            "absolute inset-x-1.5 bottom-1.5 break-words",
+            "absolute inset-x-(--tile-inset) bottom-(--tile-inset) break-words",
             failed() ? "line-clamp-3 text-foreground" : "line-clamp-2 text-muted",
           ]}
         >

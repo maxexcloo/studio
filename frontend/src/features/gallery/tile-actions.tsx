@@ -1,11 +1,12 @@
-import { Check, Ellipsis, Pause, Play } from "lucide";
-import { createSignal, onCleanup } from "solid-js";
+import { Check, Pause, Play } from "lucide";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 import { fileUrl } from "../../api/media";
 import type { StoreJob, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useModelTimes } from "../../queries/models";
-import { DISLIKE, LIKE, Icon } from "../../ui/icon";
+import { DISLIKE, LIKE } from "../../ui/icon";
+import { PILL, TileButton } from "../../ui/tile-corners";
 import { timeLeft, useNow } from "../activity/model";
 
 // One clip plays from the gallery at a time, with sound, as its Play was pressed for it.
@@ -18,7 +19,7 @@ const stop = () => {
 };
 document.addEventListener("visibilitychange", () => document.hidden && stop());
 
-/** Play over an audio tile, above Like and Dislike and their size: plays the clip in place, and Pause stops it. */
+/** Play on an audio tile, above Like and Dislike: plays the clip in place, and Pause stops it. */
 export function TilePlay(props: { item: StoreMedia }) {
   const on = () => playing() === props.item.id;
   onCleanup(() => on() && stop());
@@ -34,102 +35,46 @@ export function TilePlay(props: { item: StoreMedia }) {
     );
   };
   return (
-    <button
-      type="button"
-      tabindex="-1"
-      title={on() ? "Pause" : "Play"}
-      aria-label={on() ? "Pause" : "Play"}
-      class="absolute right-0.5 bottom-9.5 grid h-9 w-8 place-items-center rounded-full text-on-media focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:right-0 pointer-coarse:bottom-11 pointer-coarse:size-11 [&>span]:bg-scrim hover:[&>span]:bg-shade/75"
-      onClick={(e) => {
-        e.stopPropagation();
-        toggle();
-      }}
-    >
-      <span class="grid size-7 place-items-center rounded-full">
-        <Icon of={on() ? Pause : Play} class="size-3.5 fill-current" />
-      </span>
-    </button>
+    <TileButton
+      label={on() ? "Pause" : "Play"}
+      icon={on() ? Pause : Play}
+      on="text-on-media"
+      onClick={toggle}
+    />
   );
 }
 
-/** ⋯ in a desktop tile's top-right corner; it opens the grid's context menu at the button. */
-export function TileActions() {
-  return (
-    <div class="absolute top-(--tile-inset) right-(--tile-inset) flex">
-      <button
-        type="button"
-        tabindex="-1"
-        title="More"
-        aria-label="More"
-        class="grid size-7 place-items-center rounded-full bg-scrim text-on-media hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus"
-        onClick={(e) => {
-          e.stopPropagation();
-          const r = e.currentTarget.getBoundingClientRect();
-          e.currentTarget.dispatchEvent(
-            new MouseEvent("contextmenu", {
-              bubbles: true,
-              clientX: r.left,
-              clientY: r.bottom,
-            }),
-          );
-        }}
-      >
-        <Icon of={Ellipsis} class="size-3.5" />
-      </button>
-    </div>
-  );
-}
-
-/** Like and Dislike in the bottom-right corner; quiet, only the given one. */
+/** Like and Dislike, as a tile's buttons; quiet, only the given one, as a mark. */
 export function TileThumbs(props: {
   item: StoreMedia;
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
   /** Accept takes Dislike's place on an item held back from the gallery. */
   onAccept?: (m: StoreMedia) => void;
-  /** Only the given one, as a mark a tap passes through to the tile. */
   quiet?: boolean;
 }) {
-  // One string, set at once, rather than a list the renderer adds token by token.
-  const thumb = (on: boolean, color: string) =>
-    `${props.quiet ? (on ? "pointer-events-none" : "hidden") : "pointer-events-auto"} grid h-9 w-8 pointer-coarse:size-11 place-items-center rounded-full transition-opacity duration-(--duration-fast) starting:opacity-0 focus-visible:ring-2 focus-visible:ring-focus ${
-      on ? `${color} [&_svg]:fill-current` : "text-on-media"
-    } [&>span]:bg-scrim hover:[&>span]:bg-shade/75`;
   const liked = () => props.item.verdict === "star",
-    disliked = () => props.item.verdict === "hide";
-  const second = () => (props.onAccept ? "Accept" : disliked() ? "Undo Dislike" : "Dislike");
+    disliked = () => !props.onAccept && props.item.verdict === "hide";
   return (
-    <span class="absolute right-0.5 bottom-0.5 flex pointer-coarse:-mr-0.5 pointer-coarse:-mb-0.5">
-      <button
-        type="button"
-        tabindex="-1"
-        title={liked() ? "Undo Like" : "Like"}
-        aria-label={liked() ? "Undo Like" : "Like"}
-        class={thumb(liked(), "text-star")}
-        onClick={(e) => {
-          e.stopPropagation();
-          props.onStar(props.item);
-        }}
-      >
-        <span class="grid size-7 place-items-center rounded-full">
-          <Icon of={LIKE} class="size-3.5" />
-        </span>
-      </button>
-      <button
-        type="button"
-        tabindex="-1"
-        title={second()}
-        aria-label={second()}
-        class={thumb(!props.onAccept && disliked(), "text-danger")}
-        onClick={(e) => {
-          e.stopPropagation();
-          (props.onAccept ?? props.onHide)(props.item);
-        }}
-      >
-        <span class="grid size-7 place-items-center rounded-full">
-          <Icon of={props.onAccept ? Check : DISLIKE} class="size-3.5" />
-        </span>
-      </button>
+    <span class="flex gap-1">
+      <Show when={!props.quiet || liked()}>
+        <TileButton
+          label={liked() ? "Undo Like" : "Like"}
+          icon={LIKE}
+          on={liked() ? "text-star" : undefined}
+          quiet={props.quiet}
+          onClick={() => props.onStar(props.item)}
+        />
+      </Show>
+      <Show when={!props.quiet || disliked()}>
+        <TileButton
+          label={props.onAccept ? "Accept" : disliked() ? "Undo Dislike" : "Dislike"}
+          icon={props.onAccept ? Check : DISLIKE}
+          on={disliked() ? "text-danger" : undefined}
+          quiet={props.quiet}
+          onClick={() => (props.onAccept ?? props.onHide)(props.item)}
+        />
+      </Show>
     </span>
   );
 }
@@ -156,7 +101,7 @@ export function TileUpscale(props: { job: StoreJob }) {
   return (
     <>
       <div class="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-veil text-xs text-on-media">
-        <span class="rounded-full bg-scrim px-2 py-0.5 font-medium tabular-nums">
+        <span class={PILL}>
           {props.job.waiting || (PHASE[props.job.status] ?? "Upscaling") + percent()}
         </span>
       </div>
