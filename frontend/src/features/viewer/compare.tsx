@@ -8,6 +8,7 @@ import { useComparison } from "../../queries/compare";
 import { useLoraTitles } from "../../queries/library";
 import { useModelName } from "../../queries/models";
 import { LoadingState, Spinner } from "../../ui/empty";
+import { SideFacts } from "../compare/side-facts";
 import { sidesOf } from "../compare/sides";
 import { Fitted } from "../compare/split";
 import { bars } from "./layout";
@@ -87,6 +88,7 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                     · {i() + 1} / {sides().length}
                   </span>
                 </span>
+                <SideFacts side={s} class="self-center text-xs text-on-media/60" />
                 <span class="grid min-h-0 flex-1 place-items-center">
                   <Show when={s.media} fallback={<Spinner />}>
                     {(m) => (

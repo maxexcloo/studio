@@ -30,6 +30,7 @@ import { ABOUT } from "../gallery/about";
 import { newTrail } from "../iterate/trail";
 import { Details } from "../viewer/details";
 import { useOpenViewer } from "../viewer/link";
+import { SideFacts } from "./side-facts";
 import type { Side as SideOf } from "./sides";
 import { Fitted, LABEL } from "./split";
 
@@ -69,6 +70,7 @@ export function Side(props: {
           <Icon of={Trophy} class="shrink-0 text-star" />
           <span class="sr-only">Winner</span>
         </Show>
+        <SideFacts side={props.side} class="ml-auto font-normal text-muted" />
       </div>
       <div
         class={[

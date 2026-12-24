@@ -29,6 +29,8 @@ type Facts = {
   /** The model as its Library record names it. */
   model: string;
   steps?: number;
+  /** The prompt's comma-separated phrases, so a run of edited prompts shows the words each adds. */
+  words: [string, Part][];
   loras: [string, Part][];
   rest: [string, Part | undefined][];
   /** What the run this tile starts differs in, and what it was worked out for. */
@@ -41,13 +43,18 @@ function factsOf(item: StoreMedia): Facts {
   if (facts) return facts;
   const p = item.settings;
   const loras = p.loras ?? [];
+  const prompt = promptOf(item);
   facts = {
     id: item.id,
     kind: item.kind,
-    prompt: promptOf(item),
+    prompt,
     parentId: item.parentId,
     model: item.modelName,
     steps: p.steps,
+    words: prompt
+      .split(", ")
+      .filter(Boolean)
+      .map((w): [string, Part] => [`word:${w}`, part("Prompt", w, w)]),
     loras: loras.length
       ? loras.map((l): [string, Part] => {
           const name = item.loraNames?.[l.name] ?? l.name.replace(/\.safetensors$/i, "");
@@ -83,6 +90,7 @@ function settings(f: Facts) {
   const name = f.model,
     steps = stepsLabel(f.steps, name);
   const entries: [string, Part | undefined][] = [
+    ...f.words,
     ["model", part("Model", name, `Model ${name}`, name)],
     ...f.loras,
     ["steps", steps ? part("Steps", `${f.steps}`, steps) : undefined],
@@ -181,34 +189,32 @@ function badgeOf(parts: Part[], shared: number[]) {
   return kept.map((n) => parts[n].short).join(" · ");
 }
 
-/** A prompt's first clause, short enough to name a side. */
-const clause = (prompt: string) => {
-  const first = prompt.split(",")[0].trim();
-  return first.length > 32 ? `${first.slice(0, 31)}…` : first;
-};
+/** Where a fact sits among the others, by its key's kind, so labels read in a fixed order. */
+const ORDER = ["word", "model", "lora", "steps", "cfg", "size", "seed"];
+const rank = (key: string) => ORDER.indexOf(key.split(":")[0]);
+
+/** Text cut short enough to name a side. */
+const cut = (text: string) => (text.length > 32 ? `${text.slice(0, 31)}…` : text);
 
 /**
- * What items set side by side differ in: the settings' labels ("Prompt", "Model", … "Seed") and each
- * item's name by its own values, its title or prompt first where prompts differ and its seed only
- * where nothing else does; a name is "" where nothing sets the item apart.
+ * What items set side by side differ in: the settings' labels ("Prompt", "Model", … "Seed"), each
+ * item's name by its own values (its title or the words only its prompt has first, its seed only
+ * where nothing else differs; "" where nothing sets it apart) and each item's differences in full.
  */
 export function contrast(items: StoreMedia[]) {
-  const facts = items.map(factsOf),
-    all = facts.map(settings);
+  const all = items.map((m) => settings(factsOf(m)));
   const keys = [...new Set(all.flatMap((s) => [...s.keys()]))];
-  const varied = keys.filter((k) => new Set(all.map((s) => s.get(k)?.text)).size > 1);
-  const prompts = new Set(facts.map((f) => f.prompt)).size > 1;
-  const named =
-    prompts || varied.some((k) => k !== "seed") ? varied.filter((k) => k !== "seed") : varied;
-  const labels = [
-    ...(prompts ? ["Prompt"] : []),
-    ...varied.map((k) => all.find((s) => s.has(k))!.get(k)!.label),
-  ];
-  const names = items.map((m, i) =>
-    [
-      ...(prompts ? [m.title || clause(facts[i].prompt)] : []),
-      ...named.flatMap((k) => all[i].get(k)?.short ?? []),
-    ].join(" · "),
-  );
-  return { labels: [...new Set(labels)], names };
+  const varied = keys
+    .filter((k) => new Set(all.map((s) => s.get(k)?.text)).size > 1)
+    .sort((a, b) => rank(a) - rank(b));
+  const named = varied.some((k) => k !== "seed") ? varied.filter((k) => k !== "seed") : varied;
+  const labels = varied.map((k) => all.find((s) => s.has(k))!.get(k)!.label);
+  const parts = all.map((s) => varied.flatMap((k) => s.get(k) ?? []));
+  const names = items.map((m, i) => {
+    const own = named.flatMap((k) => all[i].get(k) ?? []);
+    const words = own.filter((p) => p.label === "Prompt").map((p) => p.short);
+    const prompt = !words.length ? [] : [m.title || cut(words.join(", "))];
+    return [...prompt, ...own.filter((p) => p.label !== "Prompt").map((p) => p.short)].join(" · ");
+  });
+  return { labels: [...new Set(labels)], names, parts };
 }
