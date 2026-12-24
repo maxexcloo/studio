@@ -130,7 +130,7 @@ function HubRepo(props: {
 }) {
   const [open, setOpen] = createSignal(false);
   const listing = useQuery(() => ({
-    ...libraryQueries.hubFiles(props.repo.repo),
+    ...libraryQueries.hubFiles(props.repo.repo, props.folder === "models" ? "model" : ""),
     enabled: open(),
   }));
   const installed = (name: string) =>
@@ -173,7 +173,10 @@ function HubRepo(props: {
                     wrapMeta
                     meta={line(
                       bytes(f().size),
-                      f().refused ?? (!fits(f().size) && "Too big for the disk"),
+                      f().refused ??
+                        (!fits(f().size)
+                          ? "Too big for the disk"
+                          : (f().cards ?? 0) > 1 && `Takes ${f().cards} cards`),
                     )}
                     onOpen={
                       !f().refused && fits(f().size) ? () => props.onPick(f().link) : undefined

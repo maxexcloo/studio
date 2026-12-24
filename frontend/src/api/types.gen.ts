@@ -702,7 +702,7 @@ export interface StudioRoutes {
   };
   "GET /api/library/huggingface/files": {
     params: Record<string, never>;
-    query: { "repo"?: string; };
+    query: { "kind"?: string; "repo"?: string; };
     headers: Record<string, never>;
     request: void;
     response: LibraryHubFiles;
@@ -3344,7 +3344,7 @@ export type LibraryFleetFile = { "models": Array<LibraryFleetModel> | null; "ver
 
 export type LibraryFleetModel = { "aliases"?: Array<string>; "loraDir"?: string; "maxLoras"?: number; "metadata"?: Record<string, JSONValue>; "model"?: string; "name": string; "pin"?: boolean; "pool"?: Array<string>; "priority"?: number; "problem"?: string; "state"?: string; "tp"?: number; "variants"?: Record<string, Record<string, JSONValue> | null>; };
 
-export type LibraryHubFile = { "link": string; "name": string; "refused"?: string; "size": number; };
+export type LibraryHubFile = { "cards"?: number; "link": string; "name": string; "refused"?: string; "size": number; };
 
 export type LibraryHubFiles = { "files": Array<LibraryHubFile> | null; };
 

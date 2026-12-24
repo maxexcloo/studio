@@ -31,6 +31,9 @@ type hubFile struct {
 	Size    int64  `json:"size"`
 	Link    string `json:"link"`
 	Refused string `json:"refused,omitempty"`
+	// Cards is how many of Radiance's cards a model file needs loaded, where Radiance reports them;
+	// more than it has means it can't load.
+	Cards int `json:"cards,omitempty"`
 }
 
 type hubSibling struct {
@@ -126,6 +129,14 @@ func (l library) hubRepoFiles(w http.ResponseWriter, r *http.Request, a store.Ac
 		plugin.Problem(w, 502, "Hugging Face didn't list that repository's files. Try again shortly")
 		return
 	}
+	// A model file's cards follow from what each holds, as Add to Radiance works them out.
+	var card int64
+	var cards int
+	if r.URL.Query().Get("kind") == "model" && l.Radiance != nil {
+		if live, err := l.Radiance.FleetLoad(r.Context()); err == nil {
+			card, cards = cardMemory(live), len(live.Cards)
+		}
+	}
 	files := []hubFile{}
 	for _, f := range tree {
 		ext := strings.ToLower(path.Ext(f.Path))
@@ -135,6 +146,11 @@ func (l library) hubRepoFiles(w http.ResponseWriter, r *http.Request, a store.Ac
 		file := hubFile{Name: f.Path, Size: f.Size, Link: hubLink(repo, f.Path)}
 		if !slices.Contains(loadable, ext) {
 			file.Refused = "Radiance loads .safetensors, .gguf and .rad files, not " + ext
+		} else if card > 0 {
+			file.Cards = int((int64(float64(f.Size)*headroom) + card - 1) / card)
+			if file.Cards > cards {
+				file.Refused = "Too big for Radiance's " + plural(cards, "card")
+			}
 		}
 		files = append(files, file)
 	}

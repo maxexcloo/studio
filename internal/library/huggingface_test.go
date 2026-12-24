@@ -9,6 +9,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/remote"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -23,15 +24,17 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 			w.Write([]byte(`[
 {"id":"ink/wash","downloads":9,"gated":false,"tags":["lora","license:apache-2.0","base_model:flux/dev","base_model:adapter:flux/dev"],"siblings":[{"rfilename":"README.md"},{"rfilename":"wash.safetensors"},{"rfilename":"images/a b.webp"}]},
 {"id":"ink/notes","downloads":3,"tags":[],"siblings":[{"rfilename":"README.md"}]}]`))
+		case "/admin/fleet":
+			w.Write([]byte(`{"cards":[{"card":0,"free_bytes":10000},{"card":1,"free_bytes":10000}],"models":[]}`))
 		case "/api/models/ink/wash/tree/main":
-			w.Write([]byte(`[{"type":"file","path":"wash.safetensors","size":2048},{"type":"file","path":"README.md","size":10},{"type":"file","path":"wash.ckpt","size":9},{"type":"directory","path":"q"}]`))
+			w.Write([]byte(`[{"type":"file","path":"wash.safetensors","size":2048},{"type":"file","path":"q/big.gguf","size":20000},{"type":"file","path":"README.md","size":10},{"type":"file","path":"wash.ckpt","size":9},{"type":"directory","path":"q"}]`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer upstream.Close()
 	hub, _ := remote.New(upstream.URL, "", time.Second)
-	l := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", "")}, hub: hub}
+	l := library{Services: plugin.Services{Agent: agent.NewClient("http://agent.invalid", ""), Radiance: radiance.New(upstream.URL, "")}, hub: hub}
 	admin := store.Account{Role: store.Administrator}
 
 	w := httptest.NewRecorder()
@@ -43,10 +46,11 @@ func TestHubSearchKeepsWhatRadianceLoads(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	l.hubRepoFiles(w, httptest.NewRequest("GET", "/?repo=ink/wash", nil), admin)
+	l.hubRepoFiles(w, httptest.NewRequest("GET", "/?repo=ink/wash&kind=model", nil), admin)
 	var files hubFiles
 	json.Unmarshal(w.Body.Bytes(), &files)
-	if len(files.Files) != 2 || files.Files[0].Refused != "" || files.Files[1].Refused == "" || files.Files[0].Size != 2048 || files.Files[0].Link != "https://huggingface.co/ink/wash/resolve/main/wash.safetensors" {
+	// The big file needs 24,000 bytes loaded, more than the two cards' 20,000.
+	if len(files.Files) != 3 || files.Files[0].Refused != "" || files.Files[0].Cards != 1 || files.Files[1].Refused != "Too big for Radiance's 2 cards" || files.Files[2].Refused == "" || files.Files[0].Size != 2048 || files.Files[0].Link != "https://huggingface.co/ink/wash/resolve/main/wash.safetensors" {
 		t.Fatalf("files listed %s", w.Body)
 	}
 }

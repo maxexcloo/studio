@@ -68,7 +68,7 @@ func (l library) tools() map[string]plugin.Tool {
 		tools["hugging_face"] = plugin.Tool{Title: "Hugging Face", Admin: true, Call: l.hubTool, InputSchema: plugin.Schema(`
 "action":{"enum":["search","files"],"description":"search finds repositories, most downloaded first; files lists a repository's files Radiance can load, with their sizes and links."},
 "query":{"type":"string","description":"search: what to look for."},
-"kind":{"enum":["lora","model"],"description":"search: LoRAs only, or anything."},
+"kind":{"enum":["lora","model"],"description":"search: LoRAs only, or anything; files: model gives each file the cards it needs."},
 "repo":{"type":"string","description":"files: the repository, as owner/name."}`, `"action"`),
 			Description: "Search Hugging Face for a model or LoRA, then list a repository's files, as Library's New does; install one by its link with install."}
 		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
@@ -481,7 +481,7 @@ func (l library) hubTool(ctx context.Context, a store.Account, raw json.RawMessa
 		return nil, err
 	}
 	if args.Action == "files" {
-		return plugin.Invoke(ctx, l.hubRepoFiles, a, http.MethodGet, "/?"+url.Values{"repo": {args.Repo}}.Encode(), nil, nil)
+		return plugin.Invoke(ctx, l.hubRepoFiles, a, http.MethodGet, "/?"+url.Values{"repo": {args.Repo}, "kind": {args.Kind}}.Encode(), nil, nil)
 	}
 	return plugin.Invoke(ctx, l.searchHub, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}, "kind": {args.Kind}}.Encode(), nil, nil)
 }

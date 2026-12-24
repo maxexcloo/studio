@@ -72,7 +72,7 @@ test("New Model searches Hugging Face and installs the file picked from a reposi
     route.fulfill({
       json: {
         files: [
-          { name: "harbour-q8.gguf", size: 8e9, link },
+          { name: "harbour-q8.gguf", size: 8e9, link, cards: 2 },
           { name: "harbour-f32.gguf", size: 9e15, link: `${link}-f32` },
           {
             name: "harbour.ckpt",
@@ -100,6 +100,7 @@ test("New Model searches Hugging Face and installs the file picked from a reposi
   // What can't be installed says why, before anything downloads.
   await expect(dialog.getByRole("button", { name: /harbour\.ckpt/ })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: /harbour-f32\.gguf.*Too big/ })).toBeDisabled();
+  await expect(dialog.getByText("8.0 GB · Takes 2 cards", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: /harbour-q8\.gguf/ }).click();
   await expect(dialog.getByRole("textbox", { name: "Link or Search", exact: true })).toHaveValue(
     link,
