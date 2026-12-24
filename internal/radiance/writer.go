@@ -49,12 +49,8 @@ func Write[T any](ctx context.Context, messages []ChatMessage, ask func(context.
 			return answer, nil
 		}
 		if attempt == 1 {
-			snippet := cleaned
-			if snippet == "" {
-				snippet = reply
-			}
 			slog.Warn("Chat writer returned an unusable reply", "model", trace.model, "problem", problem,
-				"reply", Line(snippet, 200))
+				"length", len(reply))
 			return answer, ErrUnusable
 		}
 		messages = append(messages, ChatMessage{Role: "assistant", Content: cleaned},
