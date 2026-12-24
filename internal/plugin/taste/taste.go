@@ -293,6 +293,14 @@ type Liked struct {
 	Tags            []string
 }
 
+// Browsed is something the person saved while browsing a site (Civitai or Reddit): what its
+// prompt describes, and when.
+type Browsed struct {
+	Site    string
+	Phrases []string
+	At      int64
+}
+
 // A Note is something the person told Chat about their taste, which Dream's writer reads.
 type Note struct {
 	ID        int64  `json:"id"`
