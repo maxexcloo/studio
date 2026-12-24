@@ -462,7 +462,7 @@ const SCREENS: Screen[] = [
               file("loras", "tour-ink.safetensors", "lora", "SDXL"),
             ],
             downloads: [],
-            disks: [{ directory: "/models", free: 1 << 30, total: 1 << 31 }],
+            disks: [{ directories: ["loras", "models"], free: 1 << 30, total: 2 ** 31 }],
           },
         }),
       );

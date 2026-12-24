@@ -77,11 +77,11 @@ type File struct {
 	Family string `json:"family,omitempty"`
 }
 
-// Disk is the space on the disk a directory is on.
+// Disk is the space on one disk and the directories on it.
 type Disk struct {
-	Directory string `json:"directory"`
-	Free      int64  `json:"free"`
-	Total     int64  `json:"total"`
+	Directories []string `json:"directories"`
+	Free        int64    `json:"free"`
+	Total       int64    `json:"total"`
 }
 
 type Listing struct {

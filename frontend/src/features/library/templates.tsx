@@ -18,6 +18,7 @@ import { type FilterFacet, FilterFacets, FilterPopup } from "../../ui/filter-pop
 import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { ItemButtons } from "../../ui/menu";
+import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Switch } from "../../ui/switch";
 import { Toolbar } from "../../ui/toolbar";
@@ -81,7 +82,7 @@ export function Templates() {
       .filter(
         (e) =>
           matches(`${e.name} ${e.id} ${e.description} ${dataOf(e).instruction ?? ""}`, q()) &&
-          (!menuOf() || usedIn(e).includes(menuOf())) &&
+          (!shownMenu() || usedIn(e).includes(shownMenu())) &&
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&
           (!uncensored() || e.uncensored),
@@ -92,6 +93,9 @@ export function Templates() {
   const has = (kind: string) => types().some((t) => t.value === kind);
   const menus = () =>
     MENUS.filter((m) => has(m.value === "edit" || m.value === "recreate" ? "change" : m.value));
+  // A menu no longer offered narrows nothing.
+  const shownMenu = () =>
+    menus().length > 1 && menus().some((m) => m.value === menuOf()) ? menuOf() : "";
   const groups = createMemo(() =>
     types()
       .map((k) => ({
@@ -147,10 +151,6 @@ export function Templates() {
         ]
       : []),
     { title: "Status", value: status(), options: STATUSES, onChange: setStatus },
-    // One menu leaves nothing to narrow to.
-    ...(menus().length > 1
-      ? [{ title: "Used In", value: menuOf(), options: menus(), onChange: setMenuOf }]
-      : []),
   ];
   return (
     <>
@@ -158,6 +158,16 @@ export function Templates() {
         q={q()}
         onQ={setQ}
         noun="Templates"
+        start={
+          // One menu leaves nothing to narrow to.
+          <Show when={menus().length > 1}>
+            <ShowMenu
+              value={shownMenu()}
+              options={[{ value: "", label: "All" }, ...menus()]}
+              onChange={setMenuOf}
+            />
+          </Show>
+        }
         imports={<ItemButtons items={importRecord()} />}
         primary={
           <Show when={isAdmin(me)}>
@@ -190,9 +200,8 @@ export function Templates() {
         }
         filters={
           <FilterPopup
-            active={+!!menuOf() + +!!status() + +!!modifier() + +!!uncensored()}
+            active={+!!status() + +!!modifier() + +!!uncensored()}
             onReset={() => {
-              setMenuOf("");
               setStatus("");
               setFilter({ modifier: "", uncensored: "" });
             }}
@@ -207,7 +216,7 @@ export function Templates() {
         keyed={(g) => g.title}
         fallback={
           <Empty>
-            {q().trim() || menuOf() || status() || modifier() || uncensored()
+            {q().trim() || shownMenu() || status() || modifier() || uncensored()
               ? "No Matches"
               : "No Templates"}
           </Empty>

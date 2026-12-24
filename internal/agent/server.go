@@ -243,8 +243,8 @@ func (s *Server) folders(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	listing := Listing{Files: []File{}, Downloads: []Download{}, Disks: []Disk{}}
-	// Directories on one disk report it once.
-	disks := map[uint64]bool{}
+	// Directories on one disk report it once, naming each of them.
+	disks := map[uint64]int{}
 	for _, directory := range slices.Sorted(func(yield func(string) bool) {
 		for name := range directories {
 			if !yield(name) {
@@ -253,9 +253,13 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 		}
 	}) {
 		root := s.roots[directory]
-		if free, total, disk, ok := usage(s.cfg.Directories[directory]); ok && !disks[disk] {
-			disks[disk] = true
-			listing.Disks = append(listing.Disks, Disk{Directory: directory, Free: free, Total: total})
+		if free, total, disk, ok := usage(s.cfg.Directories[directory]); ok {
+			if i, seen := disks[disk]; seen {
+				listing.Disks[i].Directories = append(listing.Disks[i].Directories, directory)
+			} else {
+				disks[disk] = len(listing.Disks)
+				listing.Disks = append(listing.Disks, Disk{Directories: []string{directory}, Free: free, Total: total})
+			}
 		}
 		err := fs.WalkDir(root.FS(), ".", func(p string, entry fs.DirEntry, err error) error {
 			switch {

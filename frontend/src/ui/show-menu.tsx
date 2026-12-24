@@ -1,0 +1,36 @@
+import { Button } from "./button";
+import { Menu } from "./menu";
+
+/**
+ * What a list shows, as the gallery's View: a menu at the toolbar's start naming the choice, All
+ * (`""`) first. Filters keep the metadata.
+ */
+export const ShowMenu = (props: {
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) => (
+  <Menu
+    label="Show"
+    placement="bottom-start"
+    items={() =>
+      props.options.map((o) => ({
+        label: o.label,
+        checked: o.value === props.value,
+        onSelect: () => props.onChange(o.value),
+      }))
+    }
+    trigger={(p) => (
+      <Button
+        {...p}
+        variant="ghost"
+        menu
+        class="-ml-1 min-w-0 shrink-0 gap-1.5 px-2! text-base font-medium md:text-sm"
+      >
+        <span class="truncate">
+          {props.options.find((o) => o.value === props.value)?.label ?? "All"}
+        </span>
+      </Button>
+    )}
+  />
+);

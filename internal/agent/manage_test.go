@@ -50,7 +50,7 @@ func TestRenameChecksumAndMetadata(t *testing.T) {
 		t.Fatalf("checksum %q %v", sum, err)
 	}
 	listing, err := f.client.List(t.Context())
-	if err != nil || len(listing.Files) != 1 || len(listing.Disks) != 1 || listing.Disks[0].Total == 0 {
+	if err != nil || len(listing.Files) != 1 || len(listing.Disks) != 1 || len(listing.Disks[0].Directories) != 2 || listing.Disks[0].Total == 0 {
 		t.Fatalf("listing: %+v %v", listing, err)
 	}
 	if err := f.client.Remove(t.Context(), "loras", "flux/ink.safetensors"); err != nil {

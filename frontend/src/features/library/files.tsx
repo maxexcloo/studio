@@ -20,6 +20,7 @@ import { Group, RecordRow } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Meter } from "../../ui/progress";
+import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { TextField } from "../../ui/text-field";
 import { toast } from "../../ui/toast";
@@ -45,6 +46,7 @@ const [sorting, setSorting] = persisted("library-files-sort", {
 /** Files: what studio-agent keeps on Radiance's disks, its downloads and the space left. */
 export function Files() {
   const [q, setQ] = kept("files:q", "");
+  const [folder, setFolder] = kept("files:folder", "");
   const [filters, setFilters] = kept<FileFilters>("files:filters", NO_FILTERS);
   const [deleting, setDeleting] = createSignal<LibraryListedFile>();
   const files = useFiles();
@@ -95,7 +97,7 @@ export function Files() {
     for (const f of rows) (folders[f.directory] ??= []).push(f);
     return folders;
   });
-  const shown = (dir: string) => listed()[dir] ?? [];
+  const shown = (dir: string) => (!folder() || folder() === dir ? (listed()[dir] ?? []) : []);
   // Each filter's choices among the files, A–Z, offered once there are two to tell apart.
   const choices = (value: (f: LibraryListedFile) => string | undefined, label = (v: string) => v) =>
     [...new Set((files.data?.files ?? []).map(value).filter((v) => !!v))]
@@ -136,6 +138,16 @@ export function Files() {
         q={q()}
         onQ={setQ}
         noun="Files"
+        start={
+          <ShowMenu
+            value={folder()}
+            options={[
+              { value: "", label: "All" },
+              ...DIRS.map((value) => ({ value, label: FOLDERS[value]! })),
+            ]}
+            onChange={setFolder}
+          />
+        }
         sort={
           <SortMenu
             groups={SORTS}
@@ -165,12 +177,17 @@ export function Files() {
         }
       />
       <FacetChips facets={facets()} />
-      <Group title="Disks">
+      {/* One disk needs no name; several are named by the folders each holds. */}
+      <Group title={files.data?.disks?.length === 1 ? "Disk" : "Disks"}>
         <For each={files.data?.disks}>
           {(d) => (
             <div class="space-y-1.5 py-3">
               <div class="flex justify-between gap-3 text-sm">
-                <span class="min-w-0 truncate">{FOLDERS[d.directory] ?? d.directory}</span>
+                <span class="min-w-0 truncate">
+                  {files.data!.disks!.length > 1
+                    ? (d.directories ?? []).map((dir) => FOLDERS[dir] ?? dir).join(" & ")
+                    : ""}
+                </span>
                 <span class="text-muted tabular-nums">
                   {bytes(d.free)} free of {bytes(d.total)}
                 </span>
@@ -186,7 +203,7 @@ export function Files() {
         </Group>
       </Show>
       <Show when={files.data && !DIRS.some((dir) => shown(dir).length)}>
-        <Empty>{q().trim() || active() ? "No Matches" : "No Files"}</Empty>
+        <Empty>{q().trim() || folder() || active() ? "No Matches" : "No Files"}</Empty>
       </Show>
       <For each={revealed.groups()}>
         {(dir) => (

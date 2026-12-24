@@ -13,8 +13,8 @@ import { Icon } from "../../ui/icon";
 import { blank, openEditor } from "./editor";
 import { openGuide } from "./guide";
 
-/** The cloud models, which take a guide like Radiance's; Models' search applies, its filters hide them. */
-export function CloudModels(props: { q: string; filtered: boolean }) {
+/** The cloud models, which take a guide like Radiance's; Models' search and Show apply, its filters hide them. */
+export function CloudModels(props: { q: string; type: string; filtered: boolean }) {
   const cloud = useCloudModels(),
     familyName = useFamilyName();
   const guides = useLibraryItems(() => "guides");
@@ -46,7 +46,9 @@ export function CloudModels(props: { q: string; filtered: boolean }) {
       row.kinds.push(KINDS[m.kind]);
       byId.set(m.id, row);
     }
-    return [...byId.values()].sort(byName);
+    return [...byId.values()]
+      .filter((m) => !props.type || m.kinds.includes(props.type))
+      .sort(byName);
   };
   return (
     <Show when={!props.filtered && rows().length}>
