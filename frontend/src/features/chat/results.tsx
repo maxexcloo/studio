@@ -460,7 +460,7 @@ function Made(props: {
         draggable="false"
         aria-label={mediaLabel(m() ?? { kind: props.kind, prompt: "", title: "" })}
         class={[
-          "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:ring-2 focus-visible:ring-focus",
+          "group absolute inset-0 cursor-pointer overflow-hidden rounded-tile bg-default outline-none focus-visible:status-focused-field",
           { "ring-2 ring-foreground/40": props.marked },
         ]}
         style={{ background: m() && warmedPlaceholderOf(m()!) }}

@@ -36,7 +36,7 @@ export function TileButton(props: {
       aria-label={props.label}
       aria-pressed={props.pressed === undefined ? undefined : props.pressed ? "true" : "false"}
       class={[
-        "grid size-6 shrink-0 cursor-pointer touch-target place-items-center rounded-full bg-scrim outline-none transition-colors duration-(--duration-fast) hover:bg-shade/75 focus-visible:ring-2 focus-visible:ring-focus",
+        "grid size-6 shrink-0 cursor-pointer touch-target place-items-center rounded-full bg-scrim outline-none transition-colors duration-(--duration-fast) hover:bg-shade/75 focus-visible:status-focused-field",
         props.quiet ? "pointer-events-none" : "pointer-events-auto",
         props.on ? `${props.on} [&_svg]:fill-current` : "text-on-media",
       ]}

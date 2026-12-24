@@ -101,7 +101,7 @@ function Thumbs(props: {
             aria-current={n().m.id === props.current ? "true" : undefined}
             title={n().note}
             class={[
-              "size-12 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              "size-12 shrink-0 overflow-hidden rounded-sm outline-none focus-visible:status-focused-field",
               n().m.id === props.current ? "ring-2 ring-focus" : "ring-1 ring-border ring-inset",
             ]}
             style={{

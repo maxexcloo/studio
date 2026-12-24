@@ -139,7 +139,7 @@ export function Grid(props: {
           return (
             <div
               style={{ background: placeholderOf(m()) }}
-              class="group relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-[[data-index]:focus-visible]:ring-2 has-[[data-index]:focus-visible]:ring-focus has-[[data-index][aria-disabled]]:opacity-40"
+              class="group relative aspect-square overflow-hidden rounded-tile bg-media transition-opacity duration-(--duration-fast) after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-1 after:ring-on-media/10 after:ring-inset has-[[data-index]:focus-visible]:status-focused-field has-[[data-index][aria-disabled]]:opacity-40"
             >
               <button
                 type="button"
@@ -185,7 +185,7 @@ export function Grid(props: {
                   aria-label={`Preview ${m().title || `Picture ${m().id}`}`}
                   title={`Preview ${m().title || `Picture ${m().id}`}`}
                   onClick={() => props.onPreview!(m())}
-                  class="absolute right-0 bottom-0 z-1 grid cursor-pointer place-items-end p-(--tile-inset) text-on-media outline-none pointer-coarse:size-11 [&:focus-visible>span]:ring-2 [&:focus-visible>span]:ring-focus"
+                  class="absolute right-0 bottom-0 z-1 grid cursor-pointer place-items-end p-(--tile-inset) text-on-media outline-none pointer-coarse:size-11 [&:focus-visible>span]:status-focused-field"
                 >
                   <span class="grid size-6 place-items-center rounded-full bg-scrim [&_svg]:size-3.5">
                     <Icon of={Eye} />

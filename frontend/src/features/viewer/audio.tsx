@@ -195,7 +195,7 @@ function Waveform(props: {
       aria-valuemax={Math.round(props.playback.length() * 100) / 100}
       aria-valuenow={Math.round(props.playback.time() * 100) / 100}
       aria-valuetext={`${duration(props.playback.time())} of ${duration(props.playback.length())}`}
-      class="h-16 w-full cursor-pointer touch-none rounded-md text-on-media outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      class="h-16 w-full cursor-pointer touch-none rounded-md text-on-media outline-none focus-visible:status-focused-field"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         dragging = true;

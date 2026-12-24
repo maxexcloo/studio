@@ -245,7 +245,7 @@ function Made(props: { item: StoreMedia; aspect: string; actions: Actions; href:
             ? `${props.item.title} (Video)`
             : mediaLabel(props.item)
         }
-        class="block size-full cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset"
+        class="block size-full cursor-pointer outline-none focus-visible:status-focused-inset"
       >
         <img
           src={thumbUrl(props.item)}
