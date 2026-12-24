@@ -91,7 +91,9 @@ type Queue struct {
 	view       *fleetView
 	fleetDirty bool
 	lastModel  string
-	turn       turn
+	// passed are the models in flight whose waiting jobs the last release pass went by.
+	passed map[string]bool
+	turn   turn
 	// turns is when a model of each account's last took a turn.
 	turns    map[int64]time.Time
 	deferred map[int64]deferral
@@ -160,7 +162,7 @@ var deadlines = map[string]time.Duration{
 
 func New(ctx context.Context, db *store.Store, files *media.Files, hub *events.Hub, providers map[string]Provider) *Queue {
 	return &Queue{ctx: ctx, db: db, files: files, hub: hub, providers: providers, active: make(map[int64]*run),
-		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
+		expansions: map[int64]*expansion{}, expandTail: map[int64]chan struct{}{}, passed: map[string]bool{}, deferred: map[int64]deferral{}, turns: map[int64]time.Time{},
 		streaks: map[string]int{}, paused: map[string]time.Time{}, stopped: map[int64]int{}}
 }
 
@@ -405,7 +407,20 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 				}
 			}
 		}
-		if q.modelBusy(job) || imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits || q.textHolds > 0) {
+		if q.modelBusy(job) {
+			q.passed[job.Model] = true
+			q.mu.Unlock()
+			return nil
+		}
+		// A passed model whose run has since ended has a pass of its own coming for its next job;
+		// starting another model's now would come between them.
+		for model := range q.passed {
+			if !q.inFlight(model) {
+				q.mu.Unlock()
+				return nil
+			}
+		}
+		if imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits || q.textHolds > 0) {
 			q.mu.Unlock()
 			return nil
 		}
@@ -733,8 +748,13 @@ func (q *Queue) modelBusy(job store.Job) bool {
 	if !paced(job) {
 		return false
 	}
+	return q.inFlight(job.Model)
+}
+
+// inFlight reports whether a Radiance request on model is in flight; q.mu is held.
+func (q *Queue) inFlight(model string) bool {
 	for _, other := range q.active {
-		if other.paced && other.model == job.Model {
+		if other.paced && other.model == model {
 			return true
 		}
 	}

@@ -43,6 +43,9 @@ func (q *Queue) dispatch(ctx context.Context, job store.Job) {
 func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(context.Context) ([]store.Job, error)) error {
 	q.releasing.Lock()
 	defer q.releasing.Unlock()
+	q.mu.Lock()
+	q.passed = map[string]bool{}
+	q.mu.Unlock()
 	busy := q.busyModels()
 	jobs, err := list(ctx)
 	if err != nil {
@@ -64,7 +67,13 @@ func (q *Queue) releaseJobs(ctx context.Context, account int64, list func(contex
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if paced(job) && (busy[job.Model] || waiting[lane{job.Model, job.Background()}]) {
+		if paced(job) && busy[job.Model] {
+			q.mu.Lock()
+			q.passed[job.Model] = true
+			q.mu.Unlock()
+			continue
+		}
+		if paced(job) && waiting[lane{job.Model, job.Background()}] {
 			continue
 		}
 		q.creating.Lock()
