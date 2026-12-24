@@ -275,9 +275,10 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 	return out, err
 }
 
-// shown is a tool result as the thread reads it: each job it queued as its ID and status, without
-// Studio's note to the model, which still reads the whole result. A long chat's job prompts and
-// notes otherwise make most of what opening it downloads.
+// shown is a tool result as the thread reads it: each job it queued as its ID and status and, when
+// it queued none, each item it found as its ID and kind, which the thread reads in full only once
+// the call is opened; without Studio's note to the model, which still reads the whole result. A
+// long chat's job prompts and found items otherwise make most of what opening it downloads.
 func shown(content string) string {
 	decoder := json.NewDecoder(strings.NewReader(content))
 	decoder.UseNumber()
@@ -288,17 +289,25 @@ func shown(content string) string {
 	if m, ok := value.(map[string]any); ok {
 		delete(m, "note")
 	}
+	var t trim
+	value = t.jobs(value, false)
+	if !t.queued {
+		value = t.media(value)
+	}
 	// A result with nothing to trim keeps its text, which the thread reads parts of as written.
-	data, err := json.Marshal(trimJobs(value, false))
+	data, err := json.Marshal(value)
 	if err != nil || len(data) >= len(content) {
 		return content
 	}
 	return string(data)
 }
 
-// trimJobs cuts to their ID and status the jobs listed under "jobs" and any list of only jobs,
-// which the thread knows by a numeric ID and a status.
-func trimJobs(value any, jobs bool) any {
+// trim cuts a tool result down; queued says it listed jobs.
+type trim struct{ queued bool }
+
+// jobs cuts to their ID and status the jobs listed under "jobs" and any list of only jobs, which the
+// thread knows by a numeric ID and a status.
+func (t *trim) jobs(value any, jobs bool) any {
 	switch v := value.(type) {
 	case []any:
 		all := len(v) > 0
@@ -314,14 +323,36 @@ func trimJobs(value any, jobs bool) any {
 				if m["status"] != nil {
 					job["status"] = m["status"]
 				}
-				v[i] = job
+				v[i], t.queued = job, true
 			} else {
-				v[i] = trimJobs(x, false)
+				v[i] = t.jobs(x, false)
 			}
 		}
 	case map[string]any:
 		for k, x := range v {
-			v[k] = trimJobs(x, k == "jobs")
+			v[k] = t.jobs(x, k == "jobs")
+		}
+	}
+	return value
+}
+
+// media cuts each item linked as `{media, file, thumbnail}` to its ID and kind.
+func (t *trim) media(value any) any {
+	switch v := value.(type) {
+	case []any:
+		for i, x := range v {
+			v[i] = t.media(x)
+		}
+	case map[string]any:
+		for k, x := range v {
+			m, ok := x.(map[string]any)
+			_, id := m["id"].(json.Number)
+			_, kind := m["kind"].(string)
+			if k == "media" && ok && id && kind {
+				v[k] = map[string]any{"id": m["id"], "kind": m["kind"]}
+			} else {
+				v[k] = t.media(x)
+			}
 		}
 	}
 	return value
