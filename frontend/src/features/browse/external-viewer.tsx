@@ -10,6 +10,7 @@ import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { Menu } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
@@ -114,6 +115,10 @@ export function ExternalViewer(props: {
   const [video, setVideo] = createSignal<HTMLVideoElement | undefined>(undefined, {
     ownedWrite: true,
   });
+  /** The shown picture's key while it still loads, or sharpens to its original once zoomed. */
+  const [sharpening, setSharpening] = createSignal<string | undefined>(undefined, {
+    ownedWrite: true,
+  });
   /** Each loaded clip's own size, by its item's key. */
   const [sizes, setSizes] = createSignal<Record<string, { width: number; height: number }>>(
     {},
@@ -211,11 +216,23 @@ export function ExternalViewer(props: {
       const img = slide.content.element;
       const original = itemAt(slide.index)?.original;
       if (!original || !(img instanceof HTMLImageElement)) return;
-      if (slide.currZoomLevel > slide.zoomLevels.initial && !img.src.endsWith(original))
+      if (slide.currZoomLevel > slide.zoomLevels.initial && !img.src.endsWith(original)) {
         img.src = original;
+        const key = itemAt(slide.index)?.key;
+        setSharpening(key);
+        const done = () => untrack(sharpening) === key && setSharpening(undefined);
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+      }
     });
+    // oxlint-disable-next-line solid/reactivity
     viewer.on("contentActivate", ({ content }) => {
       setZoom(content.slide?.currZoomLevel ?? 0);
+      setSharpening(
+        content.isImageContent() && content.state !== "loaded"
+          ? itemAt(content.index)?.key
+          : undefined,
+      );
       const v = content.element?.querySelector("video") ?? undefined;
       if (v) play(v);
       setVideo(v);
@@ -224,6 +241,9 @@ export function ExternalViewer(props: {
       content.element?.querySelector("video")?.pause(),
     );
     viewer.on("contentDestroy", ({ content }) => releaseVideo(content.element));
+    viewer.on("loadComplete", ({ content }) => {
+      if (content.index === viewer.currIndex && content.isImageContent()) setSharpening(undefined);
+    });
     // oxlint-disable-next-line solid/reactivity
     viewer.on("change", () => {
       setIndex(viewer.currIndex);
@@ -232,6 +252,7 @@ export function ExternalViewer(props: {
     // oxlint-disable-next-line solid/reactivity
     viewer.on("close", () => {
       pauseAll(viewer);
+      setSharpening(undefined);
       // Taken away by its caller rather than closed.
       if (pswp !== viewer) return;
       pswp = undefined;
@@ -348,6 +369,23 @@ export function ExternalViewer(props: {
       const next = pswp?.element?.querySelector<HTMLElement>(".pswp__button--arrow--next");
       if (next) next.style.right = on ? `${PANEL}px` : "";
     },
+  );
+
+  const Sign = (sign: { when: boolean }) => (
+    <Show when={sign.when}>
+      <div
+        data-theme="dark"
+        class="pointer-events-none fixed left-0"
+        style={{
+          top: `${bars().top}px`,
+          bottom: `${bars().bottom}px`,
+          right: `${panel() ? PANEL : 0}px`,
+          "z-index": layer(),
+        }}
+      >
+        <LoadingSign class="top-3 right-3" />
+      </div>
+    </Show>
   );
 
   return (
@@ -531,6 +569,14 @@ export function ExternalViewer(props: {
             </aside>
           </Show>
         </div>
+        {/* Media still loading says so quietly in its place's corner, with the bars hidden too. */}
+        <Show when={video()} keyed fallback={<Sign when={!!sharpening()} />}>
+          {(v) => {
+            const clip = useLoading();
+            clip.video(v);
+            return <Sign when={clip.loading()} />;
+          }}
+        </Show>
       </Portal>
       {/* Beside the chrome's portal, as a portal within it gets no delegated clicks. */}
       <Show when={!roomy() && props.details}>

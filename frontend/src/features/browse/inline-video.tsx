@@ -3,6 +3,7 @@ import { createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { saveSound, sound } from "../../lib/sound";
 import { Icon } from "../../ui/icon";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { VideoControls } from "../../ui/video-controls";
 import { noteLength } from "./clip-length";
 import { viewing } from "./open";
@@ -77,6 +78,8 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
   });
   v.className = "absolute inset-0 size-full object-contain";
   v.addEventListener("loadedmetadata", () => noteLength(props.key, v));
+  const clip = useLoading();
+  clip.video(v);
   // A tap on the picture pauses or plays it.
   v.addEventListener("click", () => (v.paused ? void v.play().catch(() => {}) : v.pause()));
   onSettled(() => {
@@ -92,6 +95,10 @@ function Player(props: { key: string; file: string; stream?: string; poster?: st
     <>
       {v}
       <VideoControls video={v} muted={sound.muted} onMute={(muted) => saveSound({ muted })} />
+      {/* Beside Open in Viewer, level with its icon. */}
+      <Show when={clip.loading()}>
+        <LoadingSign class="top-3.5 right-12" />
+      </Show>
     </>
   );
 }

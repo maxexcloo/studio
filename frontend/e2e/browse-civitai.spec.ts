@@ -185,6 +185,26 @@ test("Civitai's images narrow to those with a prompt, and search reads it", asyn
   await expect(tile).toHaveCount(2);
 });
 
+test("A Civitai image still loading in the viewer shows the small loading sign until it arrives", async ({
+  page,
+}) => {
+  await civitaiPictures(page);
+  // Civitai's pictures are held back from the start, as a phone's card fetches them ahead.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.context().route(`${civitaiMedia}/**`, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await openSource(page, "Civitai");
+  await showTab(page, "Images");
+  await browser(page).getByRole("link", { name: "Image by painter", exact: true }).first().click();
+  const sign = page.getByRole("status", { name: "Loading", exact: true });
+  await expect(sign).toBeVisible();
+  release();
+  await expect(sign).toHaveCount(0);
+});
+
 test("A Civitai image names what made it: its model on the tile, and each model and LoRA with its version and strength in Details", async ({
   page,
 }) => {
