@@ -265,9 +265,66 @@ func (s *service) records(ctx context.Context, account int64, id string, after i
 		if out, err = store.Collect(rows, func(rows *sql.Rows) (Message, error) { return scanMessage(rows) }); err != nil || history {
 			return err
 		}
+		for i, m := range out {
+			if m.Role == "tool" {
+				out[i].Content = shown(m.Content)
+			}
+		}
 		return versions(ctx, tx, id, out)
 	})
 	return out, err
+}
+
+// shown is a tool result as the thread reads it: each job it queued as its ID and status, without
+// Studio's note to the model, which still reads the whole result. A long chat's job prompts and
+// notes otherwise make most of what opening it downloads.
+func shown(content string) string {
+	decoder := json.NewDecoder(strings.NewReader(content))
+	decoder.UseNumber()
+	var value any
+	if decoder.Decode(&value) != nil {
+		return content
+	}
+	if m, ok := value.(map[string]any); ok {
+		delete(m, "note")
+	}
+	// A result with nothing to trim keeps its text, which the thread reads parts of as written.
+	data, err := json.Marshal(trimJobs(value, false))
+	if err != nil || len(data) >= len(content) {
+		return content
+	}
+	return string(data)
+}
+
+// trimJobs cuts to their ID and status the jobs listed under "jobs" and any list of only jobs,
+// which the thread knows by a numeric ID and a status.
+func trimJobs(value any, jobs bool) any {
+	switch v := value.(type) {
+	case []any:
+		all := len(v) > 0
+		for _, x := range v {
+			m, ok := x.(map[string]any)
+			_, id := m["id"].(json.Number)
+			_, status := m["status"].(string)
+			all = all && ok && id && status
+		}
+		for i, x := range v {
+			if m, ok := x.(map[string]any); ok && (jobs || all) && m["id"] != nil {
+				job := map[string]any{"id": m["id"]}
+				if m["status"] != nil {
+					job["status"] = m["status"]
+				}
+				v[i] = job
+			} else {
+				v[i] = trimJobs(x, false)
+			}
+		}
+	case map[string]any:
+		for k, x := range v {
+			v[k] = trimJobs(x, k == "jobs")
+		}
+	}
+	return value
 }
 
 // versions places each sent message or reply among its siblings: the sent messages with its

@@ -100,3 +100,20 @@ func TestListSearchesTitlesAndMessages(t *testing.T) {
 		}
 	}
 }
+
+// The thread gets a tool result's jobs as their IDs and statuses, without the note to the model,
+// and its media whole.
+func TestShownKeepsWhatTheThreadReads(t *testing.T) {
+	got := shown(`{"jobs":[{"id":12345678,"kind":"image","model":"m","status":"queued","prompt":"a long prompt"}],"note":"Queued, not made yet.","gallery":"/images"}`)
+	if got != `{"gallery":"/images","jobs":[{"id":12345678,"status":"queued"}]}` {
+		t.Fatal(got)
+	}
+	got = shown(`[{"id":1,"status":"done","prompt":"p"},{"id":2,"status":"queued"}]`)
+	if got != `[{"id":1,"status":"done"},{"id":2,"status":"queued"}]` {
+		t.Fatal(got)
+	}
+	media := `{"results":[{"file":"/f","media":{"id":3,"kind":"image","prompt":"p"}}]}`
+	if got = shown(media); got != media {
+		t.Fatal(got)
+	}
+}
