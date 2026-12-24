@@ -88,11 +88,12 @@ test("A video model whose card takes a song sends one from the Audio gallery as 
     .getByRole("radio", { name: /^Song/ })
     .click({ force: true });
   await page.getByRole("textbox", { name: "Search References", exact: true }).fill(lyrics);
-  await page
+  // The search settles on this song alone, as other specs make songs alongside.
+  const songs = page
     .getByRole("group", { name: "Songs", exact: true })
-    .locator("button[aria-pressed=false]")
-    .first()
-    .click();
+    .locator("button[aria-pressed=false]");
+  await expect(songs).toHaveCount(1);
+  await songs.click();
   // The strip's thumb and the slot both preview it.
   await expect(
     page.getByRole("button", { name: "Preview Song", exact: true }).first(),
