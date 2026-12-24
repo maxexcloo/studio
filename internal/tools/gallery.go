@@ -58,9 +58,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
 			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, and the saved view and collection names."},
-		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: plugin.Schema(
-			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
-			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
+		"import": importTool(s),
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
 "action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link, of ids or the whole gallery."},
 "show":{"enum":["original","upscale"],"description":"get and export: each item's original, or its upscale, in its place."},
@@ -90,6 +88,17 @@ func (s services) galleryTools() map[string]plugin.Tool {
 		"delete_media": {Title: "Delete Media", Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteMedia, InputSchema: plugin.Schema(galleryIDs, `"ids"`),
 			Description: "Delete gallery items and their files for good. Only when the user asks."},
 	}
+}
+
+// importTool offers a Reddit post's link only while Reddit runs, which reads the post.
+func importTool(s services) plugin.Tool {
+	link, saves := "A public link to an image or video.", "Save an image or video from a public link into the user's gallery as an import."
+	if s.Enabled("reddit") {
+		link = "A public link to an image or video, or to a Reddit post, whose images and videos all import."
+		saves = "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."
+	}
+	return plugin.Tool{Title: "Import", Mutates: true, Call: s.importURL, Description: saves,
+		InputSchema: plugin.Schema(`"url":{"type":"string","description":"`+link+`"}`, `"url"`)}
 }
 
 type searchArgs struct {

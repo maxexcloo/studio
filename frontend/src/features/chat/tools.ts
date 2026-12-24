@@ -134,8 +134,8 @@ type Link = { label: string; href: string };
 const MOST = 6;
 
 /**
- * What a call's result opens in Studio: a comparison it ran or read, or a Dream project, each by
- * its name, as Studio's own screens show them.
+ * What a call's result opens in Studio: a comparison it ran or read, a Dream project, a character it
+ * saved or a collection it filled or renamed, each by its name, as Studio's own screens show them.
  */
 export function toolLinks(name: string, content: string | undefined): Link[] {
   let value: unknown;
@@ -162,5 +162,14 @@ export function toolLinks(name: string, content: string | undefined): Link[] {
       .filter((p) => p.name)
       .slice(0, MOST)
       .map((p) => ({ label: p.name!, href: `/dream-settings/projects?project=${p.id}` }));
+  if (name === "characters" && typeof value.id === "number" && typeof value.name === "string")
+    return [{ label: value.name, href: "/settings/characters" }];
+  if (
+    name === "gallery" &&
+    typeof value.id === "string" &&
+    typeof value.name === "string" &&
+    typeof value.count === "number"
+  )
+    return [{ label: value.name, href: `/images?view=collection:${value.id}` }];
   return [];
 }
