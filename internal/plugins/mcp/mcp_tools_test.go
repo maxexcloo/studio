@@ -170,16 +170,18 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("generate without a model did not pick a video model: %+v", picked)
 	}
 	var speech []struct {
-		ID     string
-		Voices []string
+		ID           string
+		Voices       []string
+		Capabilities struct{ BuiltInVoices []string }
 	}
 	ok("models", `{"kind":"audio"}`, &speech)
 	if i := slices.IndexFunc(speech, func(m struct {
-		ID     string
-		Voices []string
+		ID           string
+		Voices       []string
+		Capabilities struct{ BuiltInVoices []string }
 	}) bool {
 		return m.ID == radiancefake.SpeechModel
-	}); i < 0 || !slices.Equal(speech[i].Voices, radiancefake.Voices) {
+	}); i < 0 || !slices.Equal(speech[i].Voices, radiancefake.Voices) || !slices.Equal(speech[i].Capabilities.BuiltInVoices, radiancefake.BuiltInVoices) {
 		t.Fatalf("models left out the speech model's voices: %+v", speech)
 	}
 	var sung struct{ Jobs []struct{ ID int64 } }

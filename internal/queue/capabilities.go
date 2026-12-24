@@ -85,13 +85,16 @@ type Capabilities struct {
 	Vision bool `json:"vision,omitempty"`
 	// AudioKind is an audio model's speech or music; MaxSeconds its longest clip, 0 where it ends
 	// the clip itself. Instructions and InstructionsRequired say whether it takes or needs them,
-	// Voice whether a voice may name one of its own and VoiceLibrary whether it lists the library's.
-	AudioKind            string  `json:"audioKind,omitempty"`
-	MaxSeconds           float64 `json:"maxSeconds,omitempty"`
-	Instructions         bool    `json:"instructions,omitempty"`
-	InstructionsRequired bool    `json:"instructionsRequired,omitempty"`
-	Voice                bool    `json:"voice,omitempty"`
-	VoiceLibrary         bool    `json:"voiceLibrary,omitempty"`
+	// Voice whether a voice may name one of its own, BuiltInVoices those it lists, VoiceFree whether
+	// it takes any name and VoiceLibrary whether it lists the library's.
+	AudioKind            string   `json:"audioKind,omitempty"`
+	MaxSeconds           float64  `json:"maxSeconds,omitempty"`
+	Instructions         bool     `json:"instructions,omitempty"`
+	InstructionsRequired bool     `json:"instructionsRequired,omitempty"`
+	Voice                bool     `json:"voice,omitempty"`
+	BuiltInVoices        []string `json:"builtInVoices,omitempty"`
+	VoiceFree            bool     `json:"voiceFree,omitempty"`
+	VoiceLibrary         bool     `json:"voiceLibrary,omitempty"`
 }
 
 // VideoLength is a video model's clips: MinFrames to MaxFrames frames in one window (and up to
@@ -204,7 +207,8 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Audio && m.Capabilities.AudioKind != "":
 		a := m.Capabilities.AudioCapabilities
 		return Capabilities{Kind: "audio", AudioKind: a.AudioKind, MaxSeconds: a.AudioMaxSeconds, Instructions: a.AudioInstructions,
-			InstructionsRequired: a.AudioInstructionsRequired, Voice: a.AudioVoice, VoiceLibrary: a.AudioVoiceLibrary}
+			InstructionsRequired: a.AudioInstructionsRequired, Voice: a.AudioVoice, BuiltInVoices: a.AudioVoices,
+			VoiceFree: a.AudioVoiceFree, VoiceLibrary: a.AudioVoiceLibrary}
 	case m.Capabilities.Chat:
 		return Capabilities{Kind: "chat", Vision: m.Capabilities.ImageInput}
 	case m.Capabilities.Embedding || m.Capabilities.Rerank:

@@ -35,14 +35,18 @@ export function Instructions() {
   );
 }
 
-/** Voice: the library's voices where the card lists them, and a name of the model's own where it takes one. */
+/** Voice: the library's voices and the model's own its card lists, and any name where it takes one. */
 export function VoiceChip() {
   const { current } = useCurrent();
   const caps = () => current()?.caps;
-  const voices = useQuery(() => ({
+  const library = useQuery(() => ({
     ...gated(queries.voices(current()?.id ?? ""), !!caps()?.voiceLibrary, { voices: [] }),
-    select: (r: { voices: string[] | null }) => (r.voices ?? []).toSorted(collate),
   }));
+  // A library voice shadows a built-in one of the same name, so each name shows once.
+  const voices = () =>
+    [...new Set([...(library.data?.voices ?? []), ...(caps()?.builtInVoices ?? [])])].toSorted(
+      collate,
+    );
   return (
     <Show when={caps()?.voice || caps()?.voiceLibrary}>
       <PickerChip
@@ -61,7 +65,7 @@ export function VoiceChip() {
             >
               Default Voice
             </Choice>
-            <For each={voices.data ?? []}>
+            <For each={voices()}>
               {(v) => (
                 <Choice
                   on={draft().voice === v}
@@ -74,7 +78,7 @@ export function VoiceChip() {
                 </Choice>
               )}
             </For>
-            <Show when={caps()?.voice}>
+            <Show when={caps()?.voiceFree}>
               <div class="mt-1 border-t border-separator px-3 pt-3 in-data-popover:pb-3">
                 <TextField
                   label="Voice Name"
