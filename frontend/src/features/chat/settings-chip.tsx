@@ -3,6 +3,7 @@ import { For, Show } from "solid-js";
 
 import type { StoreChatPreset } from "../../api/types.gen";
 import { askText } from "../../ui/dialogs";
+import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 
@@ -40,7 +41,7 @@ export function ChatSettingsChip(props: {
         <div class={CHOICES}>
           <Show when={props.presets.length}>
             <div role="group" aria-label="Presets" class="mb-1 border-b border-separator pb-1">
-              <p class="px-3 pt-2 pb-1 text-xs font-medium text-muted">Presets</p>
+              <PickerHeading>Presets</PickerHeading>
               <For each={props.presets} keyed={(p) => p.name}>
                 {(p) => (
                   <Choice
@@ -74,7 +75,7 @@ export function ChatSettingsChip(props: {
             Standing Instructions…
           </Choice>
           <div role="group" aria-label="Variety" class="mt-1 border-t border-separator pt-1">
-            <p class="px-3 pt-2 pb-1 text-xs font-medium text-muted">Variety</p>
+            <PickerHeading>Variety</PickerHeading>
             <For each={VARIETY}>
               {(v) => (
                 <Choice

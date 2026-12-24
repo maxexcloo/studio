@@ -8,6 +8,7 @@ import { clearRecent, likePrompt, useForget, usePin, useRecent } from "../../que
 import { useModelName } from "../../queries/models";
 import { Button } from "../../ui/button";
 import { Empty, LoadingState } from "../../ui/empty";
+import { PickerHeading } from "../../ui/grouped-picker";
 import { Icon } from "../../ui/icon";
 import { DialogFooter } from "../../ui/modal";
 import { Choice, PickerChip } from "../../ui/picker-chip";
@@ -153,27 +154,29 @@ function Prompts(props: { field: "negative" | "prompt"; close: () => void }) {
     >
       <SearchField label="Search Recent Prompts" value={typed()} onChange={setQ} />
       <Show when={earlier().length}>
-        <h3 class="text-xs text-muted">Earlier Drafts</h3>
-        <ul class="-mx-3" aria-label="Earlier Drafts">
-          <For each={earlier()} keyed={(d) => d.prompt}>
-            {(d) => (
-              <li>
-                <Choice
-                  onClick={() => {
-                    swapDraft(d());
-                    props.close();
-                  }}
-                >
-                  <span class="line-clamp-2 break-words">{d().prompt}</span>
-                  <Show when={modelName(d().model)}>
-                    <span class="block text-xs text-muted">{modelName(d().model)}</span>
-                  </Show>
-                </Choice>
-              </li>
-            )}
-          </For>
-        </ul>
-        <h3 class="text-xs text-muted">Recent Prompts</h3>
+        <div class="-mx-3">
+          <PickerHeading>Earlier Drafts</PickerHeading>
+          <ul aria-label="Earlier Drafts">
+            <For each={earlier()} keyed={(d) => d.prompt}>
+              {(d) => (
+                <li>
+                  <Choice
+                    onClick={() => {
+                      swapDraft(d());
+                      props.close();
+                    }}
+                  >
+                    <span class="line-clamp-2 break-words">{d().prompt}</span>
+                    <Show when={modelName(d().model)}>
+                      <span class="block text-xs text-muted">{modelName(d().model)}</span>
+                    </Show>
+                  </Choice>
+                </li>
+              )}
+            </For>
+          </ul>
+          <PickerHeading>Recent Prompts</PickerHeading>
+        </div>
       </Show>
       <Loading fallback={<LoadingState label="Loading Recent Prompts" compact class="flex-1" />}>
         <ul class="-mx-3 flex flex-1 flex-col">
