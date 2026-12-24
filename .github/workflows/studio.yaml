@@ -104,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        packages: [core, plugins]
+        packages: [httpapi, plugins, queue, rest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -120,7 +120,14 @@ jobs:
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           project-tools: true
-      - run: go list ./... | grep ${{ matrix.packages == 'core' && '-v' || '' }} /internal/plugins/ | xargs go test -vet=off -race
+      # The slowest packages each run alone; rest is every other one.
+      - run: |
+          case "$PACKAGES" in
+            rest) go list ./... | grep -vE '/internal/(httpapi|plugins|queue)(/|$)' ;;
+            *) go list "./internal/$PACKAGES/..." ;;
+          esac | xargs go test -vet=off -race
+        env:
+          PACKAGES: ${{ matrix.packages }}
 
   # Builds and smoke-tests both images without pushing; Candidate pushes them from this run's build cache.
   image:
