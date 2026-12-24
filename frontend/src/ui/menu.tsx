@@ -270,10 +270,10 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     {/* The checkbox's box, as the row itself is the control. */}
                     <span
                       class={[
-                        "ml-auto flex size-4 shrink-0 items-center justify-center rounded-md border-(length:--border-width-field)",
+                        "ml-auto flex size-4 shrink-0 items-center justify-center rounded-[4px] border",
                         item().checked
                           ? "border-transparent bg-accent text-accent-foreground"
-                          : "border-field-border bg-field",
+                          : "border-muted",
                       ]}
                     >
                       <Show when={item().checked}>
