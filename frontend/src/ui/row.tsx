@@ -7,16 +7,17 @@ import { Icon } from "./icon";
 
 /** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
 // A row stacks below the width that holds its label, a select and the gap on one line: wider with
-// a hint, whose one line needs the room. Its unit follows Size, as the text and select do.
+// a hint, whose one line needs the room. Its unit follows Size, as the text and select do. Stacked,
+// the controls wrap, so Use Default beside a wide one takes a line of its own.
 const STACK = {
   row: "@max-lg:flex-col @max-lg:items-stretch @max-lg:gap-2",
   control:
-    "@max-lg:w-full @max-lg:justify-between @max-lg:[&>[data-slot=select]]:flex-1 @max-lg:[&>[role=radiogroup]]:flex-1",
+    "@max-lg:w-full @max-lg:flex-wrap @max-lg:justify-between @max-lg:[&>[data-slot=select]]:flex-1 @max-lg:[&>[role=radiogroup]]:flex-1",
 };
 const STACK_HINTED = {
   row: "@max-2xl:flex-col @max-2xl:items-stretch @max-2xl:gap-2",
   control:
-    "@max-2xl:w-full @max-2xl:justify-between @max-2xl:[&>[data-slot=select]]:flex-1 @max-2xl:[&>[role=radiogroup]]:flex-1",
+    "@max-2xl:w-full @max-2xl:flex-wrap @max-2xl:justify-between @max-2xl:[&>[data-slot=select]]:flex-1 @max-2xl:[&>[role=radiogroup]]:flex-1",
 };
 
 export const Row = (props: {
