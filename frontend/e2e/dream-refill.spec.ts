@@ -23,10 +23,10 @@ test("An empty Dream page fetches on while Studio still counts ready cards @shar
   await expect(page.getByRole("button", { name: "Details" }).first()).toContainText(
     "A refilled card",
   );
-  await expect(page.getByText("No More Images")).toHaveCount(0);
+  await expect(page.getByText("No More Results")).toHaveCount(0);
 });
 
-test("A paused, empty Dream says so in one line and resumes from the toolbar @shared", async ({
+test("A paused, empty Dream says so in one line and resumes from its menu @shared", async ({
   page,
 }) => {
   await page.route("**/api/plugins/dream/cards?*", (route) =>
@@ -36,9 +36,9 @@ test("A paused, empty Dream says so in one line and resumes from the toolbar @sh
   await page.route("**/api/plugins/dream/resume", (route) => route.fulfill({ json: {} }));
   await open(page, "/dream");
   await expect(page.getByText("Dream Is Paused")).toBeVisible();
-  const resume = page.getByRole("button", { name: "Resume", exact: true });
-  await expect(resume).toHaveCount(1);
-  await resume.click();
+  await expect(page.getByRole("button", { name: "Resume", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Resume", exact: true }).click();
   await resumed;
 });
 

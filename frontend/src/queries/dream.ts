@@ -10,17 +10,26 @@ import type {
   DreamFeedbackInput,
   DreamPersonalInput,
 } from "../api/types.gen";
-import { cardSeen, dreamKeys, dreamQueries, type DreamKind } from "../data/plugins/dream/queries";
+import {
+  cardSeen,
+  dreamKeys,
+  dreamQueries,
+  type DeckView,
+  type DreamKind,
+} from "../data/plugins/dream/queries";
 import { queryClient } from "./client";
 
-export type { DreamKind };
+export type { DeckView, DreamKind };
 
 export const useDreamState = () => useQuery(() => dreamQueries.state());
-export const useCards = (kind: () => DreamKind) =>
+export const useCards = (view: () => DeckView) =>
   useQuery(() => ({
-    ...dreamQueries.cards(kind()),
+    ...dreamQueries.cards(view()),
     select: (r) => (r.cards ?? []).filter((c) => c.status === "ready"),
   }));
+/** What the deck's ready cards differ by, for its Filters. */
+export const useDeckFacets = (view: () => DeckView) =>
+  useQuery(() => ({ ...dreamQueries.cards(view()), select: (r) => r.facets }));
 
 /** The gallery items behind a card's takes, in take order. */
 export const mediaOf = (card: DreamCard) => (card.jobs ?? []).flatMap((j) => j.media ?? []);

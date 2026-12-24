@@ -1,26 +1,29 @@
 import { useNavigate } from "@solidjs/router";
-import { Settings2, Sparkles, ArchiveRestore, Undo2 } from "lucide";
+import { Settings2, Sparkles, ArchiveRestore, Undo2, Pause, Play } from "lucide";
 import { createEffect, Loading } from "solid-js";
 
 import { documentScroller, scrollWithWindow } from "../../lib/document-scroll";
 import { desktop } from "../../lib/viewport";
-import { recordVisit } from "../../queries/dream";
+import { recordVisit, useDreamState, usePause } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
 import { Page } from "../../ui/page";
+import { Toolbar } from "../../ui/toolbar";
 import { page, scrollers } from "../shell/pages";
 import { DreamStatus, useStatusActions } from "./allocation";
 import { AvoidSuggestion } from "./avoid-suggestion";
-import { KindSwitch, PauseToggle, undoLast } from "./deck-head";
+import { DeckFilters, DeckSort, KindMenu, undoLast } from "./deck-head";
 import { DreamDeck } from "./dream-deck";
-import { lastJudged, prefs } from "./state";
+import { lastJudged } from "./state";
 
 function DreamMenu() {
   const navigate = useNavigate();
   const me = useMe();
   const status = useStatusActions();
+  const state = useDreamState();
+  const pause = usePause();
   return (
     <>
       <Menu
@@ -28,6 +31,16 @@ function DreamMenu() {
         header={<DreamStatus />}
         trigger={(p) => <MoreButton {...p} />}
         items={[
+          // Unless an administrator set whether Dream runs.
+          ...(state.data.locked?.includes("paused")
+            ? []
+            : [
+                {
+                  label: state.data.paused ? "Resume" : "Pause",
+                  icon: <Icon of={state.data.paused ? Play : Pause} class="fill-current" />,
+                  onSelect: () => pause.mutate(!state.data.paused),
+                },
+              ]),
           {
             label: "Discards",
             description: "Results you passed.",
@@ -56,7 +69,7 @@ function DreamMenu() {
           {
             label: "Undo",
             icon: <Icon of={Undo2} />,
-            disabled: !lastJudged(prefs.kind),
+            disabled: !lastJudged(),
             divider: true,
             onSelect: undoLast,
           },
@@ -86,17 +99,23 @@ export default function Dream() {
   return (
     // Clips, so a card dragged down doesn't resize the page's scroll area every frame.
     <div class="flex h-full flex-col overflow-clip">
-      <Page class="flex min-h-12 shrink-0 items-center gap-2 py-1">
-        <Loading>
-          <KindSwitch />
-        </Loading>
-        <span class="flex-1" />
-        <Loading>
-          <PauseToggle />
-        </Loading>
-        <Loading>
-          <DreamMenu />
-        </Loading>
+      <Page class="shrink-0">
+        <Toolbar
+          placed
+          noun="Dream"
+          start={<KindMenu />}
+          filters={
+            <Loading>
+              <DeckFilters />
+            </Loading>
+          }
+          sort={<DeckSort />}
+          tools={
+            <Loading>
+              <DreamMenu />
+            </Loading>
+          }
+        />
       </Page>
       <Loading>
         <AvoidSuggestion />

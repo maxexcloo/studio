@@ -7,22 +7,33 @@ import { statusOf } from "./allocation";
 import { KINDS } from "./deck-head";
 import { prefs } from "./state";
 
+/** Ready cards Studio counts among those the deck shows, of its kind or both. */
+export const readyOf = (count: ReturnType<typeof useDreamCount>["data"]) =>
+  prefs.kind ? count[prefs.kind].ready : count.image.ready + count.video.ready;
+
 /**
- * An empty deck says why in one line; Resume, the limits and why Dream waits are the toolbar's and
- * its menu's. While Studio still counts ready cards the deck is fetching them, and while more
- * are being made it says how many, with today's use of the daily limit; a deck held up says by what.
+ * An empty deck says why in one line; Resume, the limits and why Dream waits are its menu's. While
+ * Studio still counts ready cards the deck is fetching them, and while more are being made it says
+ * how many, with today's use of the daily limit of the kind shown; a deck held up says by what.
+ * Filters that leave nothing say so.
  */
 export function DeckEmpty() {
   const state = useDreamState();
   const count = useDreamCount();
-  const quota = () => state.data[prefs.kind];
-  const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
+  const filtered = () => !!(prefs.source || prefs.model || prefs.project);
   const onTheWay = () => {
-    const n = count.data[prefs.kind].pending;
+    const kind = prefs.kind;
+    if (!kind) {
+      const n = count.data.image.pending + count.data.video.pending;
+      return n ? `${n} on the Way` : undefined;
+    }
+    const n = count.data[kind].pending;
     if (!n) return;
-    const making = `${plural(n, prefs.kind === "image" ? "Image" : "Video")} on the Way`;
-    return quota().unlimited ? making : `${making} · ${quota().used} of ${quota().limit} Today`;
+    const quota = state.data[kind];
+    const making = `${plural(n, kind === "image" ? "Image" : "Video")} on the Way`;
+    return quota.unlimited ? making : `${making} · ${quota.used} of ${quota.limit} Today`;
   };
+  const label = () => KINDS.find((k) => k.value === prefs.kind)!.label;
   const held = () =>
     (state.data.error || ["offline", "quota_reached"].includes(state.data.status)) &&
     statusOf(state.data);
@@ -34,11 +45,14 @@ export function DeckEmpty() {
       <Match when={state.data.paused}>
         <Empty>Dream Is Paused</Empty>
       </Match>
-      <Match when={count.data[prefs.kind].ready}>
+      <Match when={filtered()}>
+        <Empty>No Matches</Empty>
+      </Match>
+      <Match when={readyOf(count.data)}>
         <LoadingState label="Loading Dream" />
       </Match>
       <Match when>
-        <Empty>{onTheWay() ?? (held() || `No More ${label()}`)}</Empty>
+        <Empty>{onTheWay() ?? (held() || `No More ${prefs.kind ? label() : "Results"}`)}</Empty>
       </Match>
     </Switch>
   );

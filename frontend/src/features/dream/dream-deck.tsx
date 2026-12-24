@@ -21,7 +21,7 @@ import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
-import { DeckEmpty } from "./deck-empty";
+import { DeckEmpty, readyOf } from "./deck-empty";
 import { undoLast } from "./deck-head";
 import { DEPTH } from "./deck-stack";
 import { Details } from "./details";
@@ -32,6 +32,7 @@ import {
   frontOf,
   deckId,
   dropJudged,
+  fits,
   isOff,
   lastJudged,
   letGo,
@@ -39,7 +40,7 @@ import {
   prefs,
   pushJudged,
   revive,
-  revivedOf,
+  revivedShown,
   setFront,
   setMember,
   takeOff,
@@ -57,7 +58,7 @@ type Entry = { card: DreamCard; media?: StoreMedia; several: boolean };
  * takes its card off at once and goes to Studio behind it; the card comes back if Studio refuses.
  */
 export function DreamDeck() {
-  const cards = useCards(() => prefs.kind);
+  const cards = useCards(() => prefs);
   // The cards on screen, which keep their places as others arrive. Studio sends only its newest
   // ready cards, so one on screen that newer ones push out of that list stays until it is judged.
   let showing: DreamCard[] = [];
@@ -65,9 +66,9 @@ export function DreamDeck() {
   const shown = createMemo(() => {
     const dealt = deal(
       cards.isSuccess ? cards.data : [],
-      revivedOf(prefs.kind),
-      showing.filter((c) => c.kind === prefs.kind),
-      seed,
+      revivedShown(),
+      showing.filter(fits),
+      prefs.sort === "mixed" ? { seed } : { oldestFirst: prefs.sort === "oldest" },
     ).filter((c) => !isOff(c.id));
     showing = dealt.slice(0, DEPTH);
     return dealt;
@@ -146,8 +147,7 @@ export function DreamDeck() {
   // once per count, so a count the feed can't meet never loops.
   const count = useDreamCount();
   createEffect(
-    () =>
-      cards.isSuccess && !shown().length && count.data[prefs.kind].ready ? count.data.asOf : 0,
+    () => (cards.isSuccess && !shown().length && readyOf(count.data) ? count.data.asOf : 0),
     (at) => {
       if (at) void cards.refetch();
     },
@@ -189,7 +189,7 @@ export function DreamDeck() {
         void marks.mutate({ id: m.id, marks: { viewed: true } });
       }}
       active={page() === "dream"}
-      canUndo={!!lastJudged(prefs.kind)}
+      canUndo={!!lastJudged()}
       onUndo={undoLast}
       revive={revive}
       onJudge={(card, action, { liked, reason }) => {
