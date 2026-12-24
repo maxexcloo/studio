@@ -21,6 +21,7 @@ const PICTURE = {
   Artefacts: "clean, free of artifacts and noise",
   Face: "a natural, well-formed face",
   Hands: "natural hands with five fingers",
+  Pose: "people posed and placed as a real body could be",
   "Wrong Subject": "exactly the subject described",
 };
 /** Each kind's reasons and the fix each asks for when run again (American English, for the model). */

@@ -3150,7 +3150,7 @@ export type DreamLikeRate = { "decided": number; "liked": number; "modelName"?: 
 
 export type DreamMemberState = { "aiNote"?: string; "aiScore"?: number; "choice"?: string; "mediaId": number; };
 
-export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "sharpness": number; };
+export type DreamModelQuality = { "adherence": number; "anatomy": number; "artefacts": number; "checked": number; "composition": number; "faults": Array<string> | null; "findings": Array<DreamQualityFinding> | null; "lettering": number; "model": string; "modelName": string; "overall": number; "placement": number; "sharpness": number; };
 
 export type DreamPastResult = { "choice": string; "decidedAt": number; "hidden": boolean; "key": string; "kind": string; "mediaId": number; "prompt": string; };
 

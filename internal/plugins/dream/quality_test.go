@@ -2,8 +2,11 @@ package dream
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/library"
 )
 
 func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
@@ -40,7 +43,7 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 	delete(quality.waiting, a.ID)
 	var items []checked
 	if err := db.Write(ctx, func(tx *sql.Tx) (err error) {
-		if err = saveMarks(ctx, tx, media, marks{4, 4, 10, 2, 6, 4}, " hazy face ", time.Now()); err != nil {
+		if err = saveMarks(ctx, tx, media, marks{4, 4, 3, 10, 2, 6, 4}, " hazy face ", " legs through the bench ", time.Now()); err != nil {
 			return err
 		}
 		items, err = readChecked(ctx, tx, a.ID)
@@ -54,7 +57,7 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 	if _, waiting := quality.waiting[a.ID]; waiting {
 		t.Fatal("a checked image should not wait again")
 	}
-	if len(items) != 1 || items[0].model != "soft" || items[0].overall() != 5 || items[0].words != 4 || items[0].pixels != 1024*1024 {
+	if len(items) != 1 || items[0].model != "soft" || items[0].overall() != 5 || items[0].Placement != 3 || items[0].fault != "legs through the bench" || items[0].words != 4 || items[0].pixels != 1024*1024 {
 		t.Fatalf("the marks should read back with what made the image: %+v", items)
 	}
 	// One image says nothing yet; qualityAfter of them at 5 of 10 leave the model a quarter of its weight.
@@ -75,15 +78,87 @@ func TestQualityReportNamesTheSettingsThatMarkApart(t *testing.T) {
 	var items []checked
 	for range findingAfter {
 		items = append(items,
-			checked{model: "m", marks: marks{9, 9, 9, 9, 9, 9}, pixels: 1024 * 1024, words: 150},
-			checked{model: "m", marks: marks{6, 6, 6, 6, 6, 6}, pixels: 1536 * 1536, words: 150, loras: true})
+			checked{model: "m", marks: marks{9, 9, 9, 9, 9, 9, 9}, pixels: 1024 * 1024, words: 150},
+			checked{model: "m", marks: marks{6, 6, 0, 6, 6, 6, 6}, fault: "floating on the sofa", pixels: 1536 * 1536, words: 150, loras: true})
 	}
 	report := qualityReport(items)
 	if len(report) != 1 || report[0].Checked != 2*findingAfter || report[0].Overall != 7.5 {
 		t.Fatalf("a model's marks should average: %+v", report)
 	}
+	if report[0].Placement != 9 || len(report[0].Faults) != 3 || report[0].Faults[0] != "floating on the sofa" {
+		t.Fatalf("placement should average over the images marked for it and name their faults: %+v", report[0])
+	}
 	want := []qualityFinding{{"no-loras", 3, findingAfter, findingAfter}, {"small", 3, findingAfter, findingAfter}}
 	if got := report[0].Findings; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("findings should name the better side of each split that differs: %+v", got)
+	}
+}
+
+func TestABadlyPlacedImageIsSetAsideAndMadeOnceMore(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s, _, sent := fakeChat(t, "resident", `{"prompt":"A woman sitting on the edge of a bench, both feet on the path."}`)
+	proposals := newScheduler()
+	s.scheduler, s.proposals, s.Publish = newScheduler(), &proposals, func(int64, string, any) error { return nil }
+	// A verdict reads Taste's tables.
+	db := newScreenStore(t)
+	a, err := db.SignIn(ctx, "fixture-owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := library.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	s.Store, s.Taste = db, tasted(db, s.Radiance)
+	card := func(parent any) (id int64) {
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,source,parent_card,inputs,created_at)
+				VALUES (?,'single','image','ready','A woman on a bench.','x','explore',?,'{"model":"soft"}',0) RETURNING id`, a.ID, parent).Scan(&id)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first := card(nil)
+	if err := s.remake(ctx, a.ID, first, "soft", "her legs pass through the bench"); err != nil {
+		t.Fatal(err)
+	}
+	var verdict, reason, by string
+	var again int64
+	var prompt, inputs string
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT verdict,pass_reason,decided_by FROM dream_cards WHERE id=?", first).Scan(&verdict, &reason, &by); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT id,prompt,inputs FROM dream_cards WHERE parent_card=? AND status='pending'", first).Scan(&again, &prompt, &inputs)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if verdict != "dislike" || reason != "glitch" || by != "dream" {
+		t.Fatalf("the badly placed card should go to Discards as Dream's glitch: %s %s %s", verdict, reason, by)
+	}
+	if prompt != "A woman sitting on the edge of a bench, both feet on the path." || inputs != `{"model":"soft"}` {
+		t.Fatalf("the remake should carry the fixed prompt and the card's model: %q %s", prompt, inputs)
+	}
+	if len(*sent) != 1 || !strings.Contains((*sent)[0], "her legs pass through the bench") {
+		t.Fatalf("the writer should be told the fault: %v", *sent)
+	}
+	// A remake that marks as poorly goes to Discards without another.
+	remade := card(first)
+	if err := s.remake(ctx, a.ID, remade, "soft", "floating"); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	var more int
+	if err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT status FROM dream_cards WHERE id=?", remade).Scan(&status); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM dream_cards WHERE parent_card=?", remade).Scan(&more)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status != "decided" || more != 0 || len(*sent) != 1 {
+		t.Fatalf("a failed remake should be set aside without another: %s, %d more", status, more)
 	}
 }

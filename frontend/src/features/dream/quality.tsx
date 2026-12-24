@@ -14,6 +14,8 @@ const marks = (m: DreamModelQuality): Stat[] => [
   mark("Overall", m.overall),
   mark("Artefacts", m.artefacts),
   mark("Anatomy", m.anatomy),
+  // Images checked before placement was marked leave a model without it.
+  m.placement ? mark("Placement", m.placement) : ["Placement", "", 0],
   mark("Text", m.lettering),
   mark("Sharpness", m.sharpness),
   mark("Composition", m.composition),
@@ -37,6 +39,7 @@ export function Quality() {
   const quality = useQuality();
   const models = () => sortedBy(quality.data?.models, (m) => m.modelName);
   const found = () => models().filter((m) => m.findings?.length);
+  const misplaced = () => models().filter((m) => m.faults?.length);
   return (
     <Show
       when={quality.isPending || models().length}
@@ -68,6 +71,13 @@ export function Quality() {
                 wrapMeta
               />
             )}
+          </For>
+        </Group>
+      </Show>
+      <Show when={misplaced().length}>
+        <Group title="Placement Faults" hint="The worst ways each model placed people.">
+          <For each={misplaced()} keyed={(m) => m.model}>
+            {(m) => <RecordRow name={m().modelName} meta={m().faults!.join(" · ")} wrapMeta />}
           </For>
         </Group>
       </Show>

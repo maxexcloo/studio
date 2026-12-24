@@ -61,7 +61,7 @@ const variety = "vary the setting, pose, framing and lighting from one result to
 // issues maps a report's wording to what a brief avoids for it.
 var issues = []struct{ pattern, avoid string }{
 	{"anatom", "distorted anatomy"}, {"artefact", "visual artefacts"}, {"artifact", "visual artefacts"},
-	{"face", "distorted faces"}, {"hand", "malformed hands"}, {"text", "garbled text"},
+	{"face", "distorted faces"}, {"hand", "malformed hands"}, {"pose", "people placed as no real body could be"}, {"text", "garbled text"},
 	{"wrong subject", "drifting from the subject"},
 }
 

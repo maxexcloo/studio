@@ -102,7 +102,7 @@ type writing struct {
 	recent                               []string
 	subjects, disliked, motifs, captions []string
 	projectIdeas                         []string
-	// change is a change card's template instruction, applied to its source prompt; mode is edit or
+	// change is a change card's template instruction, applied to its source prompt; mode is remake, edit or
 	// recreate.
 	change, source, mode string
 	// shots are a series' changes, one for each shot, each applied to its source prompt.
@@ -576,11 +576,16 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 // changeMessages ask the writer to apply a change card's template to its source prompt.
 func (w writing) changeMessages(guide string) []radiance.ChatMessage {
 	carried := "The model makes the image again from your prompt with the same seed and settings, so change only what the change asks for."
-	if w.mode == "edit" {
+	opening := "You apply one change to the prompt of an image a person liked, for the " + w.kind + " model " + w.model + ". "
+	switch w.mode {
+	case "edit":
 		carried = "The model edits the source image with your prompt, keeping everything your prompt leaves as it is."
+	case "remake":
+		opening = "You fix the prompt of an image the " + w.kind + " model " + w.model + " drew badly, so it draws it well this time. "
+		carried = "The model makes the image again from your prompt."
 	}
 	system := prompts.Lines(
-		"You apply one change to the prompt of an image a person liked, for the "+w.kind+" model "+w.model+". "+carried,
+		opening+carried,
 		"Return the whole prompt rewritten with the change applied, complete and standing on its own.", prompts.InPlace, prompts.Craft,
 		prompts.Data("the prompt"),
 		prompts.AmericanEnglish, prompts.JSON(`{"prompt": "<the prompt>"}`), guide,

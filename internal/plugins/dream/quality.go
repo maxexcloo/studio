@@ -32,12 +32,16 @@ const (
 	// A report's finding needs findingAfter images on each side, findingGap marks apart.
 	findingAfter = 8
 	findingGap   = 1.0
+	// A placement mark of placementPoor or less keeps its fault for Administration's report.
+	placementPoor = 5
 )
 
 // marks are one image's marks, from 1 (ruined) to 10 (faultless).
 type marks struct {
-	Artefacts   float64 `json:"artefacts"`
-	Anatomy     float64 `json:"anatomy"`
+	Artefacts float64 `json:"artefacts"`
+	Anatomy   float64 `json:"anatomy"`
+	// Placement is 0 on images checked before it was marked.
+	Placement   float64 `json:"placement"`
 	Lettering   float64 `json:"lettering"`
 	Sharpness   float64 `json:"sharpness"`
 	Composition float64 `json:"composition"`
@@ -48,7 +52,7 @@ func (m marks) list() []float64 {
 	return []float64{m.Artefacts, m.Anatomy, m.Lettering, m.Sharpness, m.Composition, m.Adherence}
 }
 
-// overall is the mean of the marks.
+// overall is the mean of the marks, leaving placement out so it doesn't move Dream's model weights.
 func (m marks) overall() float64 {
 	var sum float64
 	for _, v := range m.list() {
@@ -58,16 +62,17 @@ func (m marks) overall() float64 {
 }
 
 func (m marks) valid() bool {
-	return !slices.ContainsFunc(m.list(), func(v float64) bool { return v < 1 || v > 10 })
+	return !slices.ContainsFunc(append(m.list(), m.Placement), func(v float64) bool { return v < 1 || v > 10 })
 }
 
-const qualityReply = `{"artifacts": 1-10, "anatomy": 1-10, "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10, "note": "<the worst fault in one short line, or none>"}`
+const qualityReply = `{"artifacts": 1-10, "anatomy": 1-10, "placement": 1-10, "placement_fault": "<what is wrong with how someone is placed, or none>", "lettering": 1-10, "sharpness": 1-10, "composition": 1-10, "adherence": 1-10, "note": "<the worst fault in one short line, or none>"}`
 
 // qualityCheck asks for an image's marks against the prompt that made it.
 func qualityCheck(prompt string) string {
 	return prompts.Lines("Check this AI-generated image for faults. Mark each of these from 1 (ruined) to 10 (faultless), judging only what is visible:",
 		"- artifacts: noise, smears, banding, grid or dot patterns, melted detail, waxy or plastic-looking surfaces.",
 		"- anatomy: faces, hands, limbs and proportions are right; 10 when it shows no people or animals.",
+		"- placement: each person sits, lies, leans and stands on, in and beside things as a real body could, with their weight on something that can carry it, nothing passing through furniture, walls or another body, and a posture one could hold; 10 when it shows no people or animals.",
 		"- lettering: any text in the image is legible and spelled right; 10 when it has none.",
 		"- sharpness: the subject is in focus, without unwanted blur or haze.",
 		"- composition: the framing and cropping suit the subject.",
@@ -104,7 +109,7 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	ctx = radiance.WithJob(ctx, "quality")
 	now := time.Now()
 	day := now.UTC().Truncate(24 * time.Hour)
-	var mediaID int64
+	var mediaID, cardID int64
 	var prompt string
 	var next *int64
 	var waiting bool
@@ -119,8 +124,8 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			oldest = now.Add(-24 * time.Hour).UnixMilli()
 		}
 		// The prompt is the one Radiance ran, where trigger words or a rewrite changed what was typed.
-		err := tx.QueryRowContext(ctx, `SELECT x.id,coalesce(nullif(x.settings->>'sent',''),x.prompt)`+unchecked+
-			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).Scan(&mediaID, &prompt)
+		err := tx.QueryRowContext(ctx, `SELECT x.id,c.id,coalesce(nullif(x.settings->>'sent',''),x.prompt)`+unchecked+
+			` AND c.account_id=?2 AND x.created_at>=?3 ORDER BY x.id DESC LIMIT 1`, now.UnixMilli(), account, oldest).Scan(&mediaID, &cardID, &prompt)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -160,8 +165,9 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	}
 	var reply struct {
 		marks
-		Artifacts float64
-		Note      string
+		Artifacts      float64
+		Note           string
+		PlacementFault string `json:"placement_fault"`
 	}
 	if err == nil {
 		err = radiance.ReplyJSON(text, &reply)
@@ -177,7 +183,12 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 			return err
 		})
 	} else {
-		err = s.Store.Write(ctx, func(tx *sql.Tx) error { return saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, now) })
+		err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+			return saveMarks(ctx, tx, mediaID, reply.marks, reply.Note, reply.PlacementFault, now)
+		})
+		if err == nil && reply.Placement <= placementRemake {
+			err = s.remake(ctx, account, cardID, item.Model, reply.PlacementFault)
+		}
 	}
 	if err == nil {
 		s.quality.signal(account)
@@ -185,12 +196,16 @@ func (s *service) qualityStep(ctx context.Context, account int64) error {
 	return err
 }
 
-func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, note string, at time.Time) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,artefacts,anatomy,lettering,sharpness,composition,adherence,note,scored_at)
-		VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET artefacts=excluded.artefacts,anatomy=excluded.anatomy,
-		lettering=excluded.lettering,sharpness=excluded.sharpness,composition=excluded.composition,adherence=excluded.adherence,
-		note=excluded.note,scored_at=excluded.scored_at`, media, m.Artefacts, m.Anatomy, m.Lettering, m.Sharpness, m.Composition, m.Adherence,
-		radiance.Truncate(strings.TrimSpace(note), 300), at.UnixMilli())
+func saveMarks(ctx context.Context, tx *sql.Tx, media int64, m marks, note, fault string, at time.Time) error {
+	if m.Placement > placementPoor {
+		fault = ""
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO dream_quality(media_id,artefacts,anatomy,placement,lettering,sharpness,composition,adherence,note,placement_fault,scored_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(media_id) DO UPDATE SET artefacts=excluded.artefacts,anatomy=excluded.anatomy,
+		placement=excluded.placement,lettering=excluded.lettering,sharpness=excluded.sharpness,composition=excluded.composition,
+		adherence=excluded.adherence,note=excluded.note,placement_fault=excluded.placement_fault,scored_at=excluded.scored_at`,
+		media, m.Artefacts, m.Anatomy, m.Placement, m.Lettering, m.Sharpness, m.Composition, m.Adherence,
+		radiance.Truncate(strings.TrimSpace(note), 300), radiance.Truncate(strings.TrimSpace(fault), 300), at.UnixMilli())
 	return err
 }
 
@@ -201,11 +216,13 @@ type checked struct {
 	loras  bool
 	pixels int64
 	words  int
+	// fault is what was wrong with how someone was placed, when that marked poorly.
+	fault string
 }
 
 // readChecked reads the images checked over qualityDays, an account's or everyone's (account 0).
 func readChecked(ctx context.Context, tx *sql.Tx, account int64) ([]checked, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT x.model,q.artefacts,q.anatomy,q.lettering,q.sharpness,q.composition,q.adherence,
+	rows, err := tx.QueryContext(ctx, `SELECT x.model,q.artefacts,q.anatomy,coalesce(q.placement,0),q.placement_fault,q.lettering,q.sharpness,q.composition,q.adherence,
 		EXISTS(SELECT 1 FROM media_loras l WHERE l.media_id=x.id),x.width*x.height,x.prompt
 		FROM dream_quality q JOIN media x ON x.id=q.media_id
 		WHERE q.scored_at>=?1 AND (?2=0 OR x.account_id=?2)`, time.Now().AddDate(0, 0, -qualityDays).UnixMilli(), account)
@@ -214,7 +231,7 @@ func readChecked(ctx context.Context, tx *sql.Tx, account int64) ([]checked, err
 	}
 	return store.Collect(rows, func(rows *sql.Rows) (c checked, err error) {
 		var prompt string
-		err = rows.Scan(&c.model, &c.Artefacts, &c.Anatomy, &c.Lettering, &c.Sharpness, &c.Composition, &c.Adherence, &c.loras, &c.pixels, &prompt)
+		err = rows.Scan(&c.model, &c.Artefacts, &c.Anatomy, &c.Placement, &c.fault, &c.Lettering, &c.Sharpness, &c.Composition, &c.Adherence, &c.loras, &c.pixels, &prompt)
 		c.words = len(strings.Fields(prompt))
 		return c, err
 	})
@@ -256,6 +273,8 @@ type modelQuality struct {
 	marks
 	// Findings are the settings that marked apart on this model.
 	Findings []qualityFinding `json:"findings"`
+	// Faults are its images' worst placement faults, worst first, at most three.
+	Faults []string `json:"faults"`
 }
 
 // qualityFinding says the images of one kind marked Gap higher than the rest: those made
@@ -286,17 +305,30 @@ func qualityReport(items []checked) []modelQuality {
 	}
 	report := []modelQuality{}
 	for model, group := range byModel {
-		q := modelQuality{Model: model, Checked: len(group), Findings: []qualityFinding{}}
+		q := modelQuality{Model: model, Checked: len(group), Findings: []qualityFinding{}, Faults: []string{}}
 		n := float64(len(group))
+		var placed float64
 		for _, c := range group {
 			q.Artefacts += c.Artefacts / n
 			q.Anatomy += c.Anatomy / n
+			if c.Placement > 0 {
+				q.Placement += c.Placement
+				placed++
+			}
 			q.Lettering += c.Lettering / n
 			q.Sharpness += c.Sharpness / n
 			q.Composition += c.Composition / n
 			q.Adherence += c.Adherence / n
 		}
+		if placed > 0 {
+			q.Placement /= placed
+		}
 		q.Overall = q.overall()
+		poor := slices.DeleteFunc(slices.Clone(group), func(c checked) bool { return c.fault == "" })
+		slices.SortStableFunc(poor, func(a, b checked) int { return cmp.Compare(a.Placement, b.Placement) })
+		for _, c := range poor[:min(3, len(poor))] {
+			q.Faults = append(q.Faults, c.fault)
+		}
 		for _, split := range splits {
 			var yes, no, yesSum, noSum float64
 			for _, c := range group {
