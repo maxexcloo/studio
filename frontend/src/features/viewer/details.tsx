@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
