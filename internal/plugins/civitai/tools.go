@@ -283,9 +283,9 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		hidden := map[string]string{"kind": args.Kind, "key": key}
 		if args.Action == "unhide" {
-			return plugin.Invoke(ctx, s.hiding.ServeChange, a, http.MethodDelete, "/", hidden, nil)
+			return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", hidden, nil)
 		}
-		return plugin.Invoke(ctx, s.hiding.ServeChange, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, key)})
 	case "import":
 		return plugin.Invoke(ctx, s.importMedia, a, http.MethodPost, "/", map[string]string{"id": strconv.FormatInt(args.ID, 10)}, nil)
 	}

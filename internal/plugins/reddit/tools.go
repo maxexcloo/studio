@@ -196,9 +196,9 @@ func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, s.bookmarks, a, http.MethodDelete, collection, bookmark, nil)
 	case "hide":
 		hidden := map[string]string{"kind": args.Kind, "key": args.ID}
-		return plugin.Invoke(ctx, s.hiding.ServeChange, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, args.ID)})
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodPut, "/", hidden, plugin.Hide{Name: cmp.Or(args.Name, args.ID)})
 	case "unhide":
-		return plugin.Invoke(ctx, s.hiding.ServeChange, a, http.MethodDelete, "/", map[string]string{"kind": args.Kind, "key": args.ID}, nil)
+		return plugin.Invoke(ctx, s.changeHide, a, http.MethodDelete, "/", map[string]string{"kind": args.Kind, "key": args.ID}, nil)
 	case "rename_collection":
 		return plugin.Invoke(ctx, s.renameCollection, a, http.MethodPut, "/", map[string]string{"name": args.List}, map[string]string{"name": args.Name})
 	case "delete_collection":

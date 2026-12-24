@@ -19,7 +19,7 @@ func TestHidesKeepWhatEachAccountHid(t *testing.T) {
 		r := httptest.NewRequest(method, "/hides", bytes.NewBufferString(body))
 		r.SetPathValue("kind", kind)
 		r.SetPathValue("key", key)
-		f.s.hiding.ServeChange(w, r, f.account)
+		f.s.changeHide(w, r, f.account)
 		return w
 	}
 	if w := call("PUT", "creator", "wren", `{"name":"wren"}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"key":"wren"`) {
