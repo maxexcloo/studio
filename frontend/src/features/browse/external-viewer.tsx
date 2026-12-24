@@ -8,10 +8,10 @@ import { viewerGestures } from "../../lib/gestures";
 import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
-import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
+import { ActionButton, BarDivider } from "../../ui/action-bar";
 import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { LoadingSign, useLoading } from "../../ui/loading-sign";
-import { Menu } from "../../ui/menu";
+import { Menu, type MenuItem } from "../../ui/menu";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { play, SKIP, skip, VideoControls } from "../../ui/video-controls";
@@ -27,6 +27,7 @@ import {
   zoomShortcuts,
 } from "../viewer/slides";
 import { swipeToPage, ZoomControls } from "../viewer/zoom";
+import { BarAction } from "./bar-action";
 import { noteLength } from "./clip-length";
 import { dislikeRows, firstPart, likeRows, moreRows, type Offer } from "./offer";
 import { setViewing } from "./open";
@@ -52,6 +53,8 @@ export type ExternalAction = {
   label: string;
   icon: JSX.Element;
   run: () => unknown;
+  /** Its choices, which a press opens in place of `run`, as the main viewer's create menus. */
+  items?: () => MenuItem[];
   busy?: boolean;
   /** Shows as a toggle, shaded while on. */
   on?: boolean;
@@ -488,17 +491,8 @@ export function ExternalViewer(props: {
               <div role="toolbar" class="flex min-w-0 items-center justify-center gap-0.5">
                 <For each={actions()} keyed={(a) => a.label}>
                   {(a) => (
-                    <NamedAction
-                      label={a().label}
-                      icon={a().icon}
-                      iconed
-                      // A portrait tablet has no room for eight names.
-                      compact={!roomy()}
-                      aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
-                      data-mark
-                      disabled={a().busy}
-                      onClick={() => a().run()}
-                    />
+                    // A portrait tablet has no room for eight names.
+                    <BarAction action={a()} compact={!roomy()} />
                   )}
                 </For>
                 <Show when={offer()}>

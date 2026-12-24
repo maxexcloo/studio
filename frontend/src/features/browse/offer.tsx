@@ -103,12 +103,19 @@ export const moreRows = (o: Offer, select?: Select): MenuItem[] => [
 
 /** A tile's ⋯ and right click: the bar's first part, then Like and Dislike, then ⋯'s own rows. */
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
-  ...firstPart(o).map((a) => ({
-    label: a.label,
-    icon: a.icon,
-    disabled: a.busy,
-    onSelect: () => void a.run(),
-  })),
+  ...firstPart(o).map((a): MenuItem => {
+    const items = a.items;
+    return items
+      ? {
+          label: a.label,
+          icon: a.icon,
+          disabled: a.busy,
+          get items() {
+            return items();
+          },
+        }
+      : { label: a.label, icon: a.icon, disabled: a.busy, onSelect: () => void a.run() };
+  }),
   ...group([
     { label: "Like", icon: <Icon of={LIKE} />, items: likeRows(o) },
     { label: "Dislike", icon: <Icon of={DISLIKE} />, items: dislikeRows(o) },

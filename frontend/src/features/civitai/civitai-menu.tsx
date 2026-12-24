@@ -46,6 +46,10 @@ export function mediaFirst(
       icon: <Icon of={u.icon} />,
       busy: handoff.busy(),
       run: () => handoff.use(item, wanted),
+      // Animate and Recreate open the gallery's own choices.
+      ...((wanted === "animate" || wanted === "recreate") && {
+        items: () => handoff.menu(item, wanted),
+      }),
     };
   };
   const image = item.kind !== "video";

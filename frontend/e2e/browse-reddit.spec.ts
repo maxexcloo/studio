@@ -184,7 +184,7 @@ test("A picture's own prompt goes to the composer @shared", async ({ page }) => 
   );
 });
 
-test("Recreate writes a prompt from a picture that came without one, and offers a reference where it can't @shared", async ({
+test("Recreate's choices import a picture only once one is chosen, and write a prompt for one that came without @shared", async ({
   page,
 }) => {
   // The stand-in has no model that reads pictures, so the writing answers from here.
@@ -207,8 +207,20 @@ test("Recreate writes a prompt from a picture that came without one, and offers 
       : route.fulfill({ status: 400, json: { error: "No chat model can read this image" } });
   });
   await openOwn(page);
+  // Recreate opens the gallery's own choices; one with no prompt offers Recreate With AI.
+  let imports = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/api\/plugins\/reddit\/posts\/[^/]+\/import/.test(r.url()))
+      imports++;
+  });
+  const recreateWithAI = async () => {
+    await pick(page, "Recreate");
+    await pick(page, "Recreate With AI");
+    expect(imports).toBe(0);
+    await pick(page, "Prompt Only");
+  };
   await post(page, "A slow egret").click({ button: "right" });
-  await pick(page, "Recreate");
+  await recreateWithAI();
   await expect(page.getByText("Writing a prompt…")).toBeVisible();
   show();
   await expect(page).toHaveURL(/\/create$/);
@@ -218,11 +230,9 @@ test("Recreate writes a prompt from a picture that came without one, and offers 
   written = false;
   await page.goBack();
   await post(page, "A heron at dawn").click({ button: "right" });
-  await pick(page, "Recreate");
+  imports = 0;
+  await recreateWithAI();
   await expect(page.getByText("No chat model can read this image")).toBeVisible();
-  await page.getByRole("button", { name: "Reference", exact: true }).click();
-  await expect(page).toHaveURL(/\/create$/);
-  await expect(browser(page)).toHaveCount(0);
 });
 
 test("Reddit keeps its place while Studio's pages are open @shared", async ({ page }) => {

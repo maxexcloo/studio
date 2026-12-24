@@ -34,6 +34,7 @@ import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
 import type { ExternalAction } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
+import { useMakeMenus } from "../browse/make-menus";
 import { menuOf, type Hideable, type Offer, type Select } from "../browse/offer";
 import { setBrowsing } from "../browse/open";
 import { USES, useImported, type Use } from "../browse/use";
@@ -92,6 +93,7 @@ function byPost(items: RedditBookmark[]) {
 export function useReddit() {
   const navigate = useNavigate();
   const used = useImported();
+  const make = useMakeMenus();
   const site = useRedditSite();
   const bookmarks = useRedditBookmarks();
   const feedList = useRedditFeeds();
@@ -322,6 +324,20 @@ export function useReddit() {
           icon: icon(u.icon),
           busy: busy(),
           run: guard(() => use(p, index, wanted)),
+          // Animate and Recreate open the gallery's own choices; a post that shares its picture's prompt recreates from it.
+          ...((wanted === "animate" || wanted === "recreate") && {
+            items: () =>
+              make(
+                wanted,
+                {
+                  kind: "image",
+                  prompt: p.metadata?.prompt ?? "",
+                  width: media[index]?.width,
+                  height: media[index]?.height,
+                },
+                () => take(p, index),
+              ),
+          }),
         };
       });
     const hideable = (h: Omit<Hideable, "hidden">): Hideable => ({ ...h, hidden: hides.hides(h) });

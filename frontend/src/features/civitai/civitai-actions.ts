@@ -17,6 +17,7 @@ import { useDeployment, isAdmin, useMe } from "../../queries/settings";
 import { toast } from "../../ui/toast";
 import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
+import { useMakeMenus } from "../browse/make-menus";
 import { setBrowsing } from "../browse/open";
 import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
@@ -50,6 +51,9 @@ export const mediaToAdd = (items: CivitaiItem[]): ToAdd => ({
     ),
 });
 
+/** The model and LoRAs an item recreates with here; none where this Studio runs neither. */
+type Recipe = { model?: string; loras?: { name: string; strength: number; enabled: boolean }[] };
+
 /** Whether the account may install LoRAs: an administrator's, with studio-agent beside Radiance. */
 export function useInstalls() {
   const me = useMe(),
@@ -64,6 +68,9 @@ export function useHandoff(mine: Mine) {
   const toProject = useAddToProject();
   const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
+  const make = useMakeMenus();
+  // Each item's recipe once read, which its Animate and Recreate menus wait for.
+  const [recipes, setRecipes] = createSignal<Record<number, Recipe>>({});
   const go = (to: string) => {
     setBrowsing(undefined);
     navigate(to);
@@ -79,7 +86,7 @@ export function useHandoff(mine: Mine) {
     openNarrowed(navigate, kind, () => narrow(kind, { set: run }));
   };
   /** The model an item used where this Studio runs it, else one that runs its LoRAs installed here, and those LoRAs. */
-  const recipe = async (item: CivitaiItem): Promise<Parameters<typeof updateDraft>[0]> => {
+  const recipe = async (item: CivitaiItem): Promise<Recipe> => {
     const { versions, hashes } = refsOf(item);
     if (!versions.length && !hashes.length) return {};
     const used: CivitaiUsedResource[] = await queryClient
@@ -88,6 +95,10 @@ export function useHandoff(mine: Mine) {
         (r) => r.items ?? [],
         () => [],
       );
+    return recipeOf(item, used);
+  };
+  /** The recipe from what the item used, as Civitai names it. */
+  const recipeOf = (item: CivitaiItem, used: CivitaiUsedResource[]): Recipe => {
     const have = used.filter((u) => mine.lora(u.libraryId)?.installed);
     const own = used.map((u) => mine.serving(u.modelId)).find(Boolean);
     const model = own ?? (have.length && mine.takers(have[0]!.baseModel)[0]?.id);
@@ -114,6 +125,26 @@ export function useHandoff(mine: Mine) {
       );
       updateDraft(made);
       go("/create");
+    },
+    /** Animate's or Recreate's choices for an item, the gallery's own, which import it once one is chosen. */
+    menu(item: CivitaiItem, use: "animate" | "recreate") {
+      const known = recipes()[item.id];
+      if (!known) {
+        void recipe(item).then((r) => setRecipes((all) => ({ ...all, [item.id]: r })));
+        return [{ label: "Loading…", disabled: true }];
+      }
+      return make(
+        use,
+        {
+          kind: item.kind === "video" ? "video" : "image",
+          prompt: item.generation?.prompt ?? "",
+          width: item.width,
+          height: item.height,
+          model: known.model,
+          loras: known.loras?.map(({ name, strength }) => ({ name, strength })),
+        },
+        () => importCivitaiMedia(item.id),
+      );
     },
     /** Imports an item, or takes the copy already imported, then uses it. */
     async use(item: CivitaiItem, use: Use) {
