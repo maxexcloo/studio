@@ -1,0 +1,327 @@
+package mcp
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/remote"
+	"github.com/maxexcloo/studio/internal/store"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// MaxServerName bounds a server's name, which starts each of its tools' names.
+const MaxServerName = 30
+
+const (
+	maxAddress     = 2048
+	maxServerToken = 8192
+	// maxToolName is the longest function name the chat models take.
+	maxToolName = 64
+	// maxToolText bounds what one call adds to a chat's context, in characters.
+	maxToolText = 40_000
+	listTime    = 15 * time.Second
+	callTime    = 2 * time.Minute
+)
+
+var errServer = errors.New("Server not found")
+
+type outsideServer struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// Kept says Studio holds a token for the server.
+	Kept   bool `json:"kept"`
+	sealed []byte
+}
+
+func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideServer, error) {
+	list := []outsideServer{}
+	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, "SELECT id,name,address,sealed FROM mcp_servers WHERE account_id=? ORDER BY name COLLATE NOCASE,id", account)
+		if err != nil {
+			return err
+		}
+		list, err = store.Collect(rows, func(rows *sql.Rows) (outsideServer, error) {
+			var o outsideServer
+			err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed)
+			o.Kept = o.sealed != nil
+			return o, err
+		})
+		return err
+	})
+	return list, err
+}
+
+func (s *service) listServers(w http.ResponseWriter, r *http.Request, a store.Account) {
+	list, err := s.outsideServers(r.Context(), a.ID)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	plugin.JSON(w, 200, list)
+}
+
+// saveServer adds a server, or changes the one the path names, once it answers with its tools. A
+// change without a token keeps the one Studio holds.
+func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	var form struct {
+		Name    string `json:"name"`
+		Address string `json:"address"`
+		Token   string `json:"token,omitempty"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	saved := outsideServer{ID: r.PathValue("id"), Name: strings.TrimSpace(form.Name), Address: strings.TrimSpace(form.Address)}
+	form.Token = strings.TrimSpace(form.Token)
+	u, err := url.Parse(saved.Address)
+	if saved.Name == "" || len(saved.Name) > MaxServerName || len(saved.Address) > maxAddress || len(form.Token) > maxServerToken {
+		plugin.Problem(w, 400, "Provide a server name and address")
+		return
+	}
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil {
+		plugin.Problem(w, 400, "Provide the server's HTTP or HTTPS address")
+		return
+	}
+	list, err := s.outsideServers(ctx, a.ID)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	added := saved.ID == ""
+	if added {
+		saved.ID = rand.Text()
+	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID }); i >= 0 {
+		saved.sealed = list[i].sealed
+	} else {
+		plugin.Problem(w, 404, errServer.Error())
+		return
+	}
+	if slices.ContainsFunc(list, func(o outsideServer) bool { return o.ID != saved.ID && toolPrefix(o.Name) == toolPrefix(saved.Name) }) {
+		plugin.Problem(w, 409, "Another server has that name")
+		return
+	}
+	if form.Token != "" {
+		if saved.sealed, err = s.seal(saved.ID, form.Token); err != nil {
+			plugin.Internal(w, err)
+			return
+		}
+	}
+	saved.Kept = saved.sealed != nil
+	if _, err := s.serverTools(ctx, a, saved); err != nil {
+		slog.Info("MCP server did not answer", "account", a.ID, "server", saved.ID, "error", err)
+		plugin.Problem(w, 502, "Couldn't connect to the server. Check its address and token.")
+		return
+	}
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		if added {
+			_, err := tx.ExecContext(ctx, "INSERT INTO mcp_servers(id,account_id,name,address,sealed,created_at) VALUES(?,?,?,?,?,?)",
+				saved.ID, a.ID, saved.Name, saved.Address, saved.sealed, time.Now().UnixMilli())
+			return err
+		}
+		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET name=?,address=?,sealed=? WHERE id=? AND account_id=? RETURNING id",
+			saved.Name, saved.Address, saved.sealed, saved.ID, a.ID).Scan(&saved.ID)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, 404, errServer.Error())
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Publish(a.ID, "server.changed", map[string]string{"id": saved.ID})
+	plugin.JSON(w, 200, saved)
+}
+
+func (s *service) removeServer(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx, id := r.Context(), r.PathValue("id")
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "DELETE FROM mcp_servers WHERE id=? AND account_id=? RETURNING id", id, a.ID).Scan(&id)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, 404, errServer.Error())
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
+	w.WriteHeader(204)
+}
+
+// bearer sends a server its token.
+type bearer struct {
+	http.RoundTripper
+	token string
+}
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return b.RoundTripper.RoundTrip(r)
+}
+
+// connect opens a session with a server. Only administrators reach addresses inside Studio's own
+// network, and the token never follows a redirect to another host.
+func (s *service) connect(ctx context.Context, a store.Account, o outsideServer) (*sdk.ClientSession, error) {
+	client := remote.PublicMediaClient()
+	if a.Role == store.Administrator {
+		client = &http.Client{Transport: http.DefaultTransport}
+	}
+	client.CheckRedirect = remote.FollowSameHost
+	if o.sealed != nil {
+		aead, err := s.sealer()
+		if err != nil {
+			return nil, err
+		}
+		token, err := aead.Open(nil, nil, o.sealed, []byte(o.ID))
+		if err != nil {
+			return nil, err
+		}
+		client.Transport = bearer{client.Transport, string(token)}
+	}
+	return sdk.NewClient(&sdk.Implementation{Name: "studio", Title: "Studio", Version: s.Version}, nil).Connect(ctx,
+		&sdk.StreamableClientTransport{Endpoint: o.Address, HTTPClient: client, MaxRetries: -1, DisableStandaloneSSE: true}, nil)
+}
+
+var notToolName = regexp.MustCompile(`[^a-z0-9]+`)
+
+// toolPrefix starts the names of a server's tools, so they say whose they are and never meet
+// Studio's own: Home Assistant's are home_assistant__….
+func toolPrefix(name string) string {
+	return strings.Trim(notToolName.ReplaceAllString(strings.ToLower(name), "_"), "_") + "__"
+}
+
+var notFunctionName = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+// serverTools are a server's tools as Chat offers them.
+func (s *service) serverTools(ctx context.Context, a store.Account, o outsideServer) (map[string]plugin.Tool, error) {
+	ctx, cancel := context.WithTimeout(ctx, listTime)
+	defer cancel()
+	session, err := s.connect(ctx, a, o)
+	if err != nil {
+		return nil, err
+	}
+	defer session.Close()
+	tools := map[string]plugin.Tool{}
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			return nil, err
+		}
+		schema, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			return nil, err
+		}
+		name := toolPrefix(o.Name) + notFunctionName.ReplaceAllString(tool.Name, "_")
+		tools[name[:min(len(name), maxToolName)]] = plugin.Tool{Title: tool.Title, Description: tool.Description, InputSchema: schema, Call: s.outsideCall(o, tool.Name)}
+	}
+	return tools, nil
+}
+
+// outsideCall runs a server's tool. Its reply reaches the model as plain text, so nothing in it
+// reads as Studio's own jobs or media.
+func (s *service) outsideCall(o outsideServer, name string) func(context.Context, store.Account, json.RawMessage) (any, error) {
+	return func(ctx context.Context, a store.Account, arguments json.RawMessage) (any, error) {
+		limited, cancel := context.WithTimeout(ctx, callTime)
+		defer cancel()
+		var result *sdk.CallToolResult
+		session, err := s.connect(limited, a, o)
+		if err == nil {
+			defer session.Close()
+			if len(arguments) == 0 {
+				arguments = json.RawMessage("{}")
+			}
+			result, err = session.CallTool(limited, &sdk.CallToolParams{Name: name, Arguments: arguments})
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			slog.Warn("MCP server call failed", "account", a.ID, "server", o.ID, "tool", name, "error", err)
+			return nil, plugin.ToolError{Message: o.Name + " couldn't run this tool"}
+		}
+		text := resultText(result)
+		if result.IsError {
+			return nil, plugin.ToolError{Message: radiance.Truncate(text, 1000)}
+		}
+		return map[string]string{"result": text}, nil
+	}
+}
+
+// resultText is a result's text, or its structured value when it has none.
+func resultText(result *sdk.CallToolResult) string {
+	var parts []string
+	for _, content := range result.Content {
+		switch c := content.(type) {
+		case *sdk.TextContent:
+			parts = append(parts, c.Text)
+		case *sdk.EmbeddedResource:
+			if c.Resource != nil && c.Resource.Text != "" {
+				parts = append(parts, c.Resource.Text)
+			}
+		case *sdk.ResourceLink:
+			parts = append(parts, c.URI)
+		}
+	}
+	text := strings.Join(parts, "\n")
+	if text == "" && result.StructuredContent != nil {
+		raw, _ := json.Marshal(result.StructuredContent)
+		text = string(raw)
+	}
+	if text == "" {
+		return "The tool returned no text"
+	}
+	if short := radiance.Truncate(text, maxToolText); len(short) < len(text) {
+		return short + "\n… cut here, as the rest is too long"
+	}
+	return text
+}
+
+// chatTools are the tools of the account's servers among ids, and the names of those that didn't
+// answer.
+func (s *service) chatTools(ctx context.Context, a store.Account, ids []string) (map[string]plugin.Tool, []string, error) {
+	list, err := s.outsideServers(ctx, a.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	list = slices.DeleteFunc(list, func(o outsideServer) bool { return !slices.Contains(ids, o.ID) })
+	found := make([]map[string]plugin.Tool, len(list))
+	var wg sync.WaitGroup
+	for i, o := range list {
+		wg.Go(func() {
+			tools, err := s.serverTools(ctx, a, o)
+			if err != nil {
+				slog.Warn("MCP server did not answer", "account", a.ID, "server", o.ID, "error", err)
+				return
+			}
+			found[i] = tools
+		})
+	}
+	wg.Wait()
+	tools, away := map[string]plugin.Tool{}, []string(nil)
+	for i, o := range list {
+		if found[i] == nil {
+			away = append(away, o.Name)
+		}
+		for name, tool := range found[i] {
+			tools[name] = tool
+		}
+	}
+	return tools, away, nil
+}

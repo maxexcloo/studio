@@ -27,7 +27,7 @@ var schema embed.FS
 type Plugin struct{}
 
 func (Plugin) Description() string {
-	return "Lets MCP clients make and manage media with a token from Settings."
+	return "Lets MCP clients make and manage media with a token from Settings, and Chat call outside MCP servers."
 }
 
 type service struct {
@@ -57,8 +57,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	s := &service{Services: deps, key: []byte(key)}
 	files, _ := fs.Sub(schema, "migrations")
 	return plugin.Contribution{
-		Migrations: files, Init: s.init, Events: []string{"token.changed"},
-		Tools: s.tools(),
+		Migrations: files, Init: s.init, Events: []string{"server.changed", "token.changed"},
+		Servers: &plugin.Servers{Tools: s.chatTools},
+		Tools:   s.tools(),
 		Mounts: []plugin.Mount{
 			{Pattern: "/mcp", Methods: []string{"POST"}, Handler: s.authenticate(http.HandlerFunc(s.serve))},
 			{Pattern: "GET /mcp/media/{id}/{kind}", Handler: http.HandlerFunc(s.asset)},
@@ -68,6 +69,8 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Pattern: "POST /mcp/upload", Handler: http.HandlerFunc(s.upload)},
 		},
 		Routes: []plugin.Route{
+			{Method: "GET", Path: "/servers", Handler: s.listServers}, {Method: "POST", Path: "/servers", Handler: s.saveServer},
+			{Method: "PUT", Path: "/servers/{id}", Handler: s.saveServer}, {Method: "DELETE", Path: "/servers/{id}", Handler: s.removeServer},
 			{Method: "GET", Path: "/tokens", Handler: s.tokens}, {Method: "POST", Path: "/tokens", Handler: s.tokens},
 			{Method: "DELETE", Path: "/tokens/{id}", Handler: s.tokens}, {Method: "POST", Path: "/tokens/{id}/rotate", Handler: s.rotate},
 			{Method: "GET", Path: "/tokens/{id}/secret", Handler: s.secret},

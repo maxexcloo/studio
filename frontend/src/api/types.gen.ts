@@ -236,6 +236,14 @@ export interface StudioRoutes {
     response: RadianceAdapterAction;
     transport: "json";
   };
+  "DELETE /api/plugins/mcp/servers/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: void;
+    transport: "json";
+  };
   "DELETE /api/plugins/mcp/tokens/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1090,6 +1098,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: void;
     response: { "before": number; "versions": Array<LibraryEntryVersion> | null; };
+    transport: "json";
+  };
+  "GET /api/plugins/mcp/servers": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: Array<McpOutsideServer> | null;
     transport: "json";
   };
   "GET /api/plugins/mcp/tokens": {
@@ -2124,6 +2140,14 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
+  "POST /api/plugins/mcp/servers": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "address": string; "name": string; "token"?: string; };
+    response: McpOutsideServer;
+    transport: "json";
+  };
   "POST /api/plugins/mcp/tokens": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2432,7 +2456,7 @@ export interface StudioRoutes {
     params: { "id": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: { "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "thinking"?: string | null; "title"?: string | null; "variety"?: string | null; };
+    request: { "instructions"?: string | null; "model"?: string | null; "pinned"?: boolean | null; "servers"?: Array<string> | null | null; "thinking"?: string | null; "title"?: string | null; "variety"?: string | null; };
     response: ChatConversation;
     transport: "json";
   };
@@ -2572,6 +2596,14 @@ export interface StudioRoutes {
     response: LibraryEntry;
     transport: "json";
   };
+  "PUT /api/plugins/mcp/servers/{id}": {
+    params: { "id": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "address": string; "name": string; "token"?: string; };
+    response: McpOutsideServer;
+    transport: "json";
+  };
   "PUT /api/plugins/push/preferences": {
     params: Record<string, never>;
     query: Record<string, never>;
@@ -2671,6 +2703,7 @@ export interface StudioEventMap {
   "library.fleet.changed": Record<string, never>;
   "library.item.deleted": { "id": string; "kind": string; "version": number; };
   "library.item.saved": { "id": string; "kind": string; "version": number; };
+  "mcp.server.changed": { "id": string; };
   "mcp.token.changed": McpToken | { "id": string; };
   "media.created": StoreMedia;
   "media.deleted": { "id": number; };
@@ -2748,6 +2781,7 @@ export const STUDIO_EVENT_NAMES = [
   "library.fleet.changed",
   "library.item.deleted",
   "library.item.saved",
+  "mcp.server.changed",
   "mcp.token.changed",
   "media.created",
   "media.deleted",
@@ -2802,6 +2836,8 @@ export const MAX_ENTRY_DESCRIPTION = 16384;
 
 export const MAX_LINK = 2048;
 
+export const MAX_SERVER_NAME = 30;
+
 export const MAX_TOKEN_NAME = 100;
 
 export type AgentDisk = { "directory": string; "free": number; "total": number; };
@@ -2826,7 +2862,7 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "co
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
+export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 
@@ -3073,6 +3109,8 @@ export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "c
 export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "video"?: string; };
 
 export type LibraryTemplateGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
+
+export type McpOutsideServer = { "address": string; "id": string; "kept": boolean; "name": string; };
 
 export type McpToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; };
 

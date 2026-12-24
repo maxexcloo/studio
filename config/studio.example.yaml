@@ -249,7 +249,8 @@
 #     # The cloud text model that writes Dream's prompts. (app)
 #     writer-model: cloud/text-model
 #   mcp:
-#     # Lets MCP clients make and manage media with a token from Settings. (app)
+#     # Lets MCP clients make and manage media with a token from Settings, and Chat call outside MCP
+#     # servers. (app)
 #     enabled: false
 #     # The environment variable holding at least 32 random bytes that sign MCP's links and encrypt
 #     # its stored tokens.

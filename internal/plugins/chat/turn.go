@@ -632,7 +632,11 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	if s.Enabled("taste") {
 		holds = tasteHolds
 	}
-	system := radiance.ChatMessage{Role: "system", Content: own + instruction + holds + varied + models + steering}
+	outside, outsideNote, err := s.outside(ctx, account, c, model)
+	if err != nil {
+		return nil, err
+	}
+	system := radiance.ChatMessage{Role: "system", Content: own + instruction + outsideNote + holds + varied + models + steering}
 	// A model that can't call tools would otherwise only say no tool is offered to it.
 	if !model.Capabilities.Tools {
 		system.Content = own + noTools + steering
@@ -702,6 +706,12 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 				}})
 			}
 			offered = append(offered, standingDefinition)
+			for _, name := range slices.Sorted(maps.Keys(outside)) {
+				usable[name] = outside[name]
+				offered = append(offered, radiance.ChatTool{Type: "function", Function: radiance.ToolDefinition{
+					Name: name, Description: outside[name].Description, Parameters: outside[name].InputSchema,
+				}})
+			}
 		}
 		// Each round sends what fits the model's context, from the newest messages back.
 		prompt := func(start int) []radiance.ChatMessage {

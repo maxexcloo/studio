@@ -113,9 +113,17 @@ export function toolSummary(json: string | undefined): [string, string][] {
     .filter(([, text]) => text);
 }
 
-/** A tool's name as people read it: `edit_image` is Edit Image. */
+/**
+ * A tool's name as people read it: `edit_image` is Edit Image, and an outside server's
+ * `home_assistant__turn_on` is Home Assistant · Turn On.
+ */
 export const toolTitle = (name: string) =>
   name
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+    .split("__")
+    .map((part) =>
+      part
+        .split("_")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" "),
+    )
+    .join(" · ");

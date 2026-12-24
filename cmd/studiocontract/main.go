@@ -198,6 +198,7 @@ var limits = []struct{ pkg, name, ts string }{
 	{module + "/internal/library", "MaxEntryName", "MAX_ENTRY_NAME"},
 	{module + "/internal/library", "MaxEntryDescription", "MAX_ENTRY_DESCRIPTION"},
 	{module + "/internal/library", "MaxLink", "MAX_LINK"},
+	{module + "/internal/plugins/mcp", "MaxServerName", "MAX_SERVER_NAME"},
 	{module + "/internal/plugins/mcp", "MaxTokenName", "MAX_TOKEN_NAME"},
 }
 

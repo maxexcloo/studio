@@ -244,3 +244,44 @@ func TestChatKeepsStandingInstructions(t *testing.T) {
 		t.Fatalf("the next turn did not hear the standing instructions: %q", last)
 	}
 }
+
+// A chat with an outside server on offers that server's tools beside Studio's and runs them.
+func TestChatOffersOutsideServerTools(t *testing.T) {
+	offered := make(chan []string, 4)
+	turns := make(chan map[string]string, 8)
+	calls := 0
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, tools []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		var names []string
+		for _, tool := range tools {
+			names = append(names, tool.Function.Name)
+		}
+		offered <- names
+		if messages[len(messages)-1].Role == "user" {
+			return radiance.ChatMessage{Role: "assistant", Calls: []radiance.ChatCall{{ID: "1", Type: "function", Function: radiance.ChatFunction{Name: "home__lights", Arguments: "{}"}}}}, nil
+		}
+		return radiance.ChatMessage{Role: "assistant", Content: "Done."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	s.Servers = &plugin.Servers{Tools: func(_ context.Context, _ store.Account, ids []string) (map[string]plugin.Tool, []string, error) {
+		if !slices.Equal(ids, []string{"home"}) {
+			t.Errorf("asked for servers %v", ids)
+		}
+		return map[string]plugin.Tool{"home__lights": {InputSchema: json.RawMessage(`{"type":"object"}`), Call: func(context.Context, store.Account, json.RawMessage) (any, error) {
+			calls++
+			return map[string]string{"result": "on"}, nil
+		}}}, nil, nil
+	}}
+	if err := s.Store.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE chat_conversations SET servers='["home"]' WHERE id='c'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	say(t, s, a, turns, "Turn the lights on")
+	if names := <-offered; !slices.Contains(names, "home__lights") || calls != 1 {
+		t.Fatalf("offered %v, called %d times", names, calls)
+	}
+}
