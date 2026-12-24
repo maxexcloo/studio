@@ -111,11 +111,13 @@ func jobInput(w http.ResponseWriter, r *http.Request) (store.Job, int, bool) {
 		err = decoder.Decode(new(any))
 	}
 	input.Title = strings.TrimSpace(input.Title)
+	speed, speedOK := store.SpeedOf(input.Request.Speed)
+	input.Request.Speed = speed
 	repeat := 1
 	if count := input.Request.Count; count != nil && input.Kind == "image" && input.Provider == store.ProviderCloud {
 		repeat, input.Request.Count = int(*count), nil
 	}
-	if !errors.Is(err, io.EOF) || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(input.Model) == "" ||
+	if !errors.Is(err, io.EOF) || !speedOK || repeat < 1 || repeat > store.MaxImageCount || strings.TrimSpace(input.Model) == "" ||
 		!slices.Contains([]string{"audio", "image", "video", "upscale"}, input.Kind) || !slices.Contains([]store.Provider{"", store.ProviderRadiance, store.ProviderCloud}, input.Provider) ||
 		!slices.Contains(store.Actions, input.Action) || input.Action != "" && input.ParentID == nil || len(input.Trail) > 64 || len(input.Run) > 64 ||
 		len(input.Title) > store.MaxTitle || input.Title != "" && input.Run == "" {

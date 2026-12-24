@@ -19,8 +19,8 @@ func forWork(ctx context.Context) context.Context { return context.WithValue(ctx
 
 // TextTurn waits while a text request for model would load it over image and video work:
 // someone's own Radiance work runs or waits, or for a background request Dream's runs, and model
-// isn't resident and doesn't fit beside it. It then names the model to ask: a pool's member that
-// fits in free memory, else model. A request a job's run waits on goes at once, as does any while
+// isn't resident and doesn't fit beside it. It then names the model to ask: the one-card member
+// while images run side by side, else a pool's member that fits in free memory, else model. A request a job's run waits on goes at once, as does any while
 // Radiance's fleet can't be read. One a person waits on, such as Chat's or Enhance's, stops
 // Dream's runs it would load over; a background one holds Dream's next run from when it starts
 // waiting until done, so text gathers between Dream's runs rather than evicting one's model.
@@ -28,6 +28,7 @@ func (q *Queue) TextTurn(ctx context.Context, model string) (string, func(), err
 	if ctx.Value(forWorkKey{}) != nil {
 		return model, func() {}, nil
 	}
+	model = q.textMember(ctx, model)
 	person := !radiance.InBackground(ctx)
 	holding := false
 	done := func() {

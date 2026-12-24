@@ -274,6 +274,36 @@ func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, pos
 	return moved, err
 }
 
+// GroupImages counts the images a group's jobs ask for, finished or not, and those still waiting.
+func (s *Store) GroupImages(ctx context.Context, account, group int64) (all, waiting int, err error) {
+	err = s.read.QueryRowContext(ctx, `SELECT coalesce(sum(max(coalesce(count,1),1)),0),
+		coalesce(sum(CASE WHEN status='queued' THEN max(coalesce(count,1),1) END),0) FROM jobs
+		WHERE account_id=? AND coalesce(group_id,id)=? AND kind='image'`, account, group).Scan(&all, &waiting)
+	return all, waiting, err
+}
+
+// SetGroupSpeed sets the Speed of one group's jobs that wait unsent, returning them.
+func (s *Store) SetGroupSpeed(ctx context.Context, account, group int64, speed string) ([]Job, error) {
+	var jobs []Job
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `UPDATE jobs SET speed=?,updated_at=? WHERE account_id=? AND coalesce(group_id,id)=?
+			AND status='queued' AND radiance_id='' AND archived_at IS NULL RETURNING `+jobSummaryColumns, speed, time.Now().UnixMilli(), account, group)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			job, err := scanJob(rows)
+			if err != nil {
+				return err
+			}
+			jobs = append(jobs, job)
+		}
+		return rows.Err()
+	})
+	return jobs, err
+}
+
 // JobRequest reads an unarchived job with its request.
 func (s *Store) JobRequest(ctx context.Context, account, id int64) (Job, error) {
 	return scanJob(s.read.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM jobs WHERE account_id=? AND id=? AND archived_at IS NULL`, account, id))

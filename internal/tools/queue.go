@@ -20,12 +20,13 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_smaller","run_locally","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; retry_smaller remakes a failed job at a smaller size, run_locally a failed cloud video on a local model; pause_all and resume_all hold every account's queue and are for administrators."},
+"action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_smaller","run_locally","retry_failed","clear_failed","move","speed","pause_all","resume_all"],"description":"What to do; retry_smaller remakes a failed job at a smaller size, run_locally a failed cloud video on a local model; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
+"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller, run_locally and move: job IDs."},
-"group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue."},
+"group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue; speed needs one."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
-			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, or move a waiting job."},
+			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, move a waiting job, or set a group's speed."},
 	}
 }
 
@@ -85,6 +86,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		Group    int64   `json:"group"`
 		Position int     `json:"position"`
 		Chat     bool    `json:"chat"`
+		Speed    string  `json:"speed"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -146,6 +148,12 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 			return nil, err
 		}
 		return s.Queue.Move(ctx, a.ID, args.IDs, args.Position)
+	case "speed":
+		speed, ok := store.SpeedOf(args.Speed)
+		if args.Group == 0 || !ok {
+			return nil, invalid("give speed a group and automatic, full-speed or side-by-side")
+		}
+		return s.Queue.SetGroupSpeed(ctx, a.ID, args.Group, speed)
 	case "pause_all", "resume_all":
 		if a.Role != store.Administrator {
 			return nil, store.ErrForbidden
@@ -155,7 +163,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
 	}
-	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller", "run_locally", "retry_failed", "clear_failed", "move", "pause_all", "resume_all"})
+	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller", "run_locally", "retry_failed", "clear_failed", "move", "speed", "pause_all", "resume_all"})
 }
 
 // job reads one job, as its newest retry where it ran again, and once done its result links.

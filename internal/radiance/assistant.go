@@ -42,7 +42,9 @@ type Assistant struct {
 	// Unattended reports whether nothing but Dream is running or queued, so nobody is here.
 	Unattended func(ctx context.Context) bool
 
-	mu sync.Mutex
+	// awayMu guards Away, which SetAway changes while Studio runs.
+	awayMu sync.RWMutex
+	mu     sync.Mutex
 	// until is when each cloud model that went out may be asked again.
 	until map[string]time.Time
 	// day and done count the background tasks the away model took on today.
@@ -54,10 +56,23 @@ type Assistant struct {
 // For is the chat model a call uses: Away for background work (WithBackground) while nobody is
 // here, else Model. away says it is Away.
 func (a *Assistant) For(ctx context.Context) (model string, away bool) {
-	if a.Away != "" && ctx.Value(backgroundKey{}) != nil && a.Unattended != nil && a.Unattended(ctx) {
-		return a.Away, true
+	if awayModel := a.away(); awayModel != "" && ctx.Value(backgroundKey{}) != nil && a.Unattended != nil && a.Unattended(ctx) {
+		return awayModel, true
 	}
 	return a.Model, false
+}
+
+// SetAway sets the away model, assistant.away-model, as an administrator saves it.
+func (a *Assistant) SetAway(model string) {
+	a.awayMu.Lock()
+	a.Away = model
+	a.awayMu.Unlock()
+}
+
+func (a *Assistant) away() string {
+	a.awayMu.RLock()
+	defer a.awayMu.RUnlock()
+	return a.Away
 }
 
 // here reports whether a call is background work while someone is here, which leaves Radiance's
@@ -242,10 +257,10 @@ func (a *Assistant) Local(ctx context.Context, models []Model, preferred string,
 // cold is the Radiance model loaded for a person who waits while no chat model is resident: the
 // away model, where it is Radiance's.
 func (a *Assistant) cold() string {
-	if CloudModel(a.Away) {
-		return ""
+	if awayModel := a.away(); !CloudModel(awayModel) {
+		return awayModel
 	}
-	return a.Away
+	return ""
 }
 
 // LocalVision names the Radiance chat model that reads images, where its card says it does: a

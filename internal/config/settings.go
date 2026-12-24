@@ -12,7 +12,7 @@ import (
 )
 
 // Setting is one key of studio.yaml, defined by the field that holds it: its key from the yaml
-// tag, its kind from the type, and doc, default, example, app, options, needs, required, min and max from its tags.
+// tag, its kind from the type, and doc, default, example, app, live, options, needs, required, min and max from its tags.
 // App settings (text, number, switch or list) may also be set in the app; a value in the file wins.
 type Setting struct {
 	Key         string `json:"key"`
@@ -35,6 +35,8 @@ type Setting struct {
 	Max     *int   `json:"max,omitempty"`
 	App     bool   `json:"-"`
 	Example string `json:"-"`
+	// Live marks an app setting Studio applies as soon as it is saved, without restarting.
+	Live bool `json:"-"`
 	// Unset is what stands in while the setting has no value: the keys of the settings it takes
 	// after, the first that comes to something winning, else the words that say it.
 	Unset string `json:"-"`
@@ -112,7 +114,7 @@ func leaves(prefix string, t reflect.Type) []Setting {
 			continue
 		}
 		s := Setting{Key: prefix + f.name, Kind: kind(f.Type), Description: f.Tag.Get("doc"),
-			App: f.Tag.Get("app") == "true", Example: f.Tag.Get("example")}
+			App: f.Tag.Get("app") == "true", Live: f.Tag.Get("live") == "true", Example: f.Tag.Get("example")}
 		if s.App && !slices.Contains([]string{"text", "number", "switch", "list"}, s.Kind) {
 			panic("config: " + s.Key + " is a " + s.Kind + ", which the app can't set")
 		}

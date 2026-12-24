@@ -252,6 +252,8 @@ type JobInput struct {
 	UpscaleSize  string `json:"upscaleSize,omitempty"`
 	// Enhance names the Improve Prompt style the prompt is rewritten with, or "off".
 	Enhance string `json:"enhance,omitempty"`
+	// Speed is the job's Speed for this run, empty for radiance.gpu-use's.
+	Speed string `json:"speed,omitempty"`
 }
 
 // Job is the job the input asks of a kind on a provider (Radiance when blank), with its request
@@ -274,7 +276,7 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	}
 	body, _ := json.Marshal(request)
 	job := Job{Kind: kind, Provider: provider, Request: body, References: slices.Clone(in.References), LoRATriggers: in.Triggers(),
-		Enhance: in.Enhance}
+		Enhance: in.Enhance, Speed: in.Speed}
 	if in.UpscaleAfter {
 		job.UpscaleAfter = &UpscaleAfter{in.UpscaleModel, in.UpscaleSize}
 	}
