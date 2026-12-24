@@ -317,22 +317,23 @@ func longClip(params map[string]any, card queue.Capabilities) {
 }
 
 // clipSettings sets a clip's length: Settings › Models' length, else one the model's card makes
-// drawn from clipLengths, unless the card carries its source's, cut to the longest the model makes.
-// A clip drawn long stays long on a model that makes it.
+// drawn from clipLengths, unless the card carries its source's; either is cut to the longest the
+// model makes. A clip drawn long stays long on a model that makes it.
 func clipSettings(params map[string]any, card queue.Capabilities, seconds int) {
 	_, carried := params["seconds"]
-	l := card.Length
 	had, _ := number(params["seconds"])
-	if had >= motion.LongSeconds && l != nil && had*l.FPS <= float64(l.MaxLongFrames) {
-		return
+	l := card.Length
+	long := func(s float64) bool {
+		return s >= motion.LongSeconds && l != nil && s*l.FPS <= float64(l.MaxLongFrames)
+	}
+	if seconds > 0 && !long(had) {
+		params["seconds"], had, carried = strconv.Itoa(seconds), float64(seconds), true
 	}
 	switch {
-	case seconds > 0:
-		params["seconds"] = strconv.Itoa(seconds)
-	case carried && l != nil && l.FPS > 0 && had*l.FPS > float64(l.MaxFrames):
-		// A clip planned for another model takes the longest this one makes.
+	case l == nil || l.FPS <= 0 || long(had):
+	case carried && had*l.FPS > float64(l.MaxFrames):
 		params["seconds"] = strconv.Itoa(int(float64(l.MaxFrames) / l.FPS))
-	case !carried && l != nil && l.FPS > 0:
+	case !carried:
 		lengths := slices.DeleteFunc(slices.Clone(clipLengths), func(s float64) bool {
 			frames := s * l.FPS
 			return frames > float64(l.MaxFrames) || frames < float64(l.MinFrames)
