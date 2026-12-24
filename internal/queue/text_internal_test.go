@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -123,5 +124,48 @@ func TestWaitSaysHowLongTheRunHasLeft(t *testing.T) {
 	q.active[1] = r
 	if got := q.finishesIn("warm"); got != ", about 3 min" {
 		t.Fatalf("a run 40%% done in 2 min says %q", got)
+	}
+}
+
+// A replay of 24 Dec, 15:50 (#4564), on a Radiance holding one model at a time: a Dream run holds
+// the cards when a person sends a run of pictures and, at once, a job on another model; the 35B
+// writer asks for its turn in the background. The person's run starts at once and keeps its model
+// to the end, the other job follows it, the writer goes once people's work is done, and Dream's job
+// runs again last, so each model loads once. That hour loaded the person's model three times and
+// kept them waiting 3 min 20 s for Dream's clip first.
+func TestReplayAPersonsRunDuringADreamRun(t *testing.T) {
+	textPoll = 10 * time.Millisecond
+	t.Cleanup(func() { textPoll = 2 * time.Second })
+	l := &loads{resident: "warm"}
+	f := newLoadingFixture(t, l)
+	dream := f.admit("warm", "dream")
+	started := []int64{f.next()}
+	run := make([]int64, 10)
+	for i := range run {
+		run[i] = f.admit("cold", "").ID
+	}
+	other := f.admit("cool", "")
+	wrote := make(chan func(), 1)
+	go func() {
+		_, done, err := f.q.TextTurn(radiance.WithBackground(t.Context()), "chill")
+		if err != nil {
+			t.Error(err)
+		}
+		wrote <- done
+	}()
+	for range len(run) + 1 {
+		started = append(started, f.next())
+		f.provider.finish <- struct{}{}
+	}
+	done := <-wrote
+	l.load("chill")
+	done()
+	started = append(started, f.next())
+	want := slices.Concat([]int64{dream.ID}, run, []int64{other.ID, dream.ID})
+	if !slices.Equal(started, want) {
+		t.Fatalf("started %v, want %v", started, want)
+	}
+	if want := []string{"cold", "cool", "chill", "warm"}; !slices.Equal(l.models, want) {
+		t.Fatalf("loaded %v, want %v", l.models, want)
 	}
 }
