@@ -38,7 +38,7 @@ func TestLikeRatesListTagsByLikes(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	(&service{Store: db}).likeRates(w, httptest.NewRequest(http.MethodGet, "/", nil), a)
+	(&service{Store: db, Taste: tasted(db, nil)}).likeRates(w, httptest.NewRequest(http.MethodGet, "/", nil), a)
 	var out struct {
 		Tags  []likeRate
 		Alike sameness

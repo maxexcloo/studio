@@ -1,0 +1,412 @@
+// Package taste is what plugins share of a person's taste: the references they like and dislike,
+// the steering a writer receives, and what models and LoRAs are known by. The Taste plugin fills
+// it in; others read it through plugin.Taste.
+package taste
+
+import (
+	"math/rand/v2"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+// A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
+// "models" (an ID), "families" (a model family's key), "loras" (a name), "roles" (a LoRA role of
+// the Library's), "shapes" (an orientation: square, landscape or portrait), "resolutions" (a
+// gallery Size band's ID, such as "1k-1.5k"), "traits" (one of TraitPairs, such as "loras") or "tags".
+// A disliked one marked never is a hard rule, applied everywhere: a word or tag is never included
+// and anything else never used. A liked word or tag marked always is its opposite: every prompt
+// Studio writes includes it.
+type Ref struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Never  bool   `json:"never,omitempty"`
+	Always bool   `json:"always,omitempty"`
+}
+
+// A Side is what the person likes or dislikes: their own words and the values they pick.
+type Side struct {
+	Text string `json:"text"`
+	Refs []Ref  `json:"refs"`
+}
+
+func HasFold(list []string, v string) bool {
+	return slices.ContainsFunc(list, func(o string) bool { return strings.EqualFold(o, v) })
+}
+
+// ids lists a side's references of one kind.
+func (s Side) IDs(kind string) []string {
+	var out []string
+	for _, r := range s.Refs {
+		if r.Kind == kind {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
+// split separates the references marked always or never, a side's rules, from the rest.
+func (s Side) Split() (rules, rest Side) {
+	for _, r := range s.Refs {
+		if r.Always || r.Never {
+			rules.Refs = append(rules.Refs, r)
+		} else {
+			rest.Refs = append(rest.Refs, r)
+		}
+	}
+	rest.Text = s.Text
+	return rules, rest
+}
+
+// phrases lists the words and tags a side marks always or never.
+func (s Side) Phrases() []string {
+	var out []string
+	for _, r := range s.Refs {
+		if (r.Always || r.Never) && (r.Kind == "words" || r.Kind == "tags") {
+			out = append(out, r.ID)
+		}
+	}
+	return out
+}
+
+func (r Ref) Same(o Ref) bool { return r.Kind == o.Kind && strings.EqualFold(r.ID, o.ID) }
+
+// Steering is what an area's prompt writer receives of an account's taste: the likes marked always,
+// the dislikes marked never and the learnt avoidances whatever the area; the other likes and
+// dislikes and what Studio learnt while the area is on.
+type Steering struct {
+	On       bool   `json:"on"`
+	Likes    Side   `json:"likes"`
+	Dislikes Side   `json:"dislikes"`
+	Learnt   string `json:"learnt"`
+	Always   Side   `json:"always"`
+	Never    Side   `json:"never"`
+	// Shapes are the learnt scores of the orientations their liked results had.
+	Shapes map[string]float64 `json:"shapes,omitempty"`
+	// Explore is whether they ask for variety, in their likes or what they keep asking for.
+	Explore bool `json:"explore,omitempty"`
+}
+
+// Phrases lists the words and tags never to include.
+func (s Steering) Phrases() []string { return s.Never.Phrases() }
+
+// Complete is a prompt with each word or tag the account always includes that it doesn't name,
+// added at its end; an empty prompt stays empty.
+func (s Steering) Complete(prompt string) string {
+	if strings.TrimSpace(prompt) == "" {
+		return prompt
+	}
+	for _, phrase := range s.Always.Phrases() {
+		if !Mentions(prompt, phrase) {
+			prompt = strings.TrimRight(prompt, " .,;\n") + ", " + phrase
+		}
+	}
+	return prompt
+}
+
+// Lean is how much to favour a model, family, LoRA, role, shape or resolution (kind as a Ref's): none for one marked never,
+// double for a liked one and LessWeight for a disliked one while the area's taste is on, else 1.
+func (s Steering) Lean(kind, id string) float64 {
+	switch {
+	case HasFold(s.Never.IDs(kind), id):
+		return 0
+	case HasFold(s.Likes.IDs(kind), id):
+		return 2
+	case HasFold(s.Dislikes.IDs(kind), id):
+		return LessWeight
+	}
+	return 1
+}
+
+// TraitLean is how much to favour a trait of TraitPairs against its opposite: none for one marked
+// never, above 1 for one liked or whose opposite is disliked, below 1 for the reverse, else 1.
+func (s Steering) TraitLean(id string) float64 {
+	lean, opposite := s.Lean("traits", id), s.Lean("traits", TraitPairs[id])
+	if lean == 0 || opposite == 0 {
+		return lean * 4
+	}
+	return lean / opposite
+}
+
+// Sampled is the steering with at most n of its liked words and tags, drawn at random, so writers
+// rotate through everything they like rather than always leaning on the same few.
+func (s Steering) Sampled(rng *rand.Rand, n int) Steering {
+	var words, rest []Ref
+	for _, r := range s.Likes.Refs {
+		if r.Kind == "words" || r.Kind == "tags" {
+			words = append(words, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+	s.Likes.Refs = append(rest, prompts.Sample(rng, words, n)...)
+	return s
+}
+
+// Lines labels the steering for a text model, Always and Never last.
+func (s Steering) Lines() []string {
+	var lines []string
+	add := func(label string, values ...string) {
+		if text := strings.Join(slices.DeleteFunc(values, func(v string) bool { return v == "" }), ", "); text != "" {
+			lines = append(lines, label+text)
+		}
+	}
+	shapes := func(side Side) []string {
+		var out []string
+		for _, shape := range side.IDs("shapes") {
+			out = append(out, orientationNames[shape])
+		}
+		return out
+	}
+	traits := func(side Side) []string {
+		var out []string
+		for _, id := range side.IDs("traits") {
+			out = append(out, traitNames[id])
+		}
+		return out
+	}
+	resolutions := func(side Side) []string {
+		var out []string
+		for _, id := range side.IDs("resolutions") {
+			out = append(out, ResolutionName(id))
+		}
+		return out
+	}
+	add("What they like: ", s.Likes.Text)
+	add("More of: ", append(s.Likes.IDs("words"), s.Likes.IDs("tags")...)...)
+	add("Favorite models: ", s.Likes.IDs("models")...)
+	add("Favorite model families: ", s.Likes.IDs("families")...)
+	add("Favorite LoRAs: ", s.Likes.IDs("loras")...)
+	add("Favorite LoRA roles: ", s.Likes.IDs("roles")...)
+	add("Favorite shapes: ", shapes(s.Likes)...)
+	add("Favorite resolutions: ", resolutions(s.Likes)...)
+	add("What they dislike: ", s.Dislikes.Text)
+	add("Less of: ", append(s.Dislikes.IDs("words"), s.Dislikes.IDs("tags")...)...)
+	add("Use these models less: ", s.Dislikes.IDs("models")...)
+	add("Use these model families less: ", s.Dislikes.IDs("families")...)
+	add("Use these LoRAs less: ", s.Dislikes.IDs("loras")...)
+	add("Use these LoRA roles less: ", s.Dislikes.IDs("roles")...)
+	add("Use these shapes less: ", shapes(s.Dislikes)...)
+	add("Use these resolutions less: ", resolutions(s.Dislikes)...)
+	add("Prefer results: ", traits(s.Likes)...)
+	add("Prefer fewer results: ", traits(s.Dislikes)...)
+	add("Their taste, as Studio learned it: ", s.Learnt)
+	add(prompts.AlwaysLead, s.Always.Phrases()...)
+	add(prompts.NeverLead, s.Phrases()...)
+	add("Never use these models: ", s.Never.IDs("models")...)
+	add("Never use these model families: ", s.Never.IDs("families")...)
+	add("Never use these LoRAs: ", s.Never.IDs("loras")...)
+	add("Never use these LoRA roles: ", s.Never.IDs("roles")...)
+	add("Never use these shapes: ", shapes(s.Never)...)
+	add("Never use these resolutions: ", resolutions(s.Never)...)
+	add("Never make results: ", traits(s.Never)...)
+	return lines
+}
+
+// Facts are what Radiance's cards and the Library say of models and LoRAs, for references that
+// name them broadly: a model's family ("families") and whether it is uncensored and fast
+// ("traits"), and a LoRA's role ("roles").
+type Facts struct {
+	// Families is each model's family key, as its card names it.
+	Families map[string]string
+	// ModelTraits are each model's own traits of TraitPairs: uncensored or censored, and fast or
+	// slow for one whose card gives a speed.
+	ModelTraits map[string][]string
+	// Role is a LoRA's role (a library.Role), nil while none is known.
+	Role func(lora string) string
+}
+
+// family is a model's family: its card's, or the cloud generation models' own.
+func (f Facts) Family(model string) string {
+	if strings.HasPrefix(model, radiance.CloudFamily+"-") {
+		return radiance.CloudFamily
+	}
+	return f.Families[model]
+}
+
+// traits are a model's own traits: its card's, or censored for a cloud generation model, which
+// its provider moderates.
+func (f Facts) Traits(model string) []string {
+	if f.Family(model) == radiance.CloudFamily {
+		return []string{"censored"}
+	}
+	return f.ModelTraits[model]
+}
+
+// resultTraits are the broad traits of a result made on model with loras: whether it loaded
+// LoRAs, whether a cloud generation model made it, then the model's own.
+func (f Facts) ResultTraits(model string, loras []string) []string {
+	out := []string{"no-loras", "local"}
+	if len(loras) > 0 {
+		out[0] = "loras"
+	}
+	if f.Family(model) == radiance.CloudFamily {
+		out[1] = "cloud"
+	}
+	return append(out, f.Traits(model)...)
+}
+
+// roles are the roles of a result's LoRAs.
+func (f Facts) Roles(loras []string) []string {
+	var out []string
+	for _, name := range loras {
+		out = append(out, f.role(name))
+	}
+	return out
+}
+
+// role is a LoRA's role, "" while none is known.
+func (f Facts) role(name string) string {
+	if f.Role == nil {
+		return ""
+	}
+	return f.Role(name)
+}
+
+// ModelLean is how much to favour a model: its own Lean times its family's and each of its traits'.
+func (s Steering) ModelLean(f Facts, model string) float64 {
+	lean := s.Lean("models", model) * s.Lean("families", f.Family(model))
+	for _, t := range f.Traits(model) {
+		lean *= s.TraitLean(t)
+	}
+	return lean
+}
+
+// LoRALean is how much to favour a LoRA: its own Lean times its role's.
+func (s Steering) LoRALean(f Facts, name string) float64 {
+	return s.Lean("loras", name) * s.Lean("roles", f.role(name))
+}
+
+// Liked is one of an account's best-liked prompts, with its best result: its media ID, caption and
+// tags.
+type Liked struct {
+	ID              int64
+	Prompt, Caption string
+	Tags            []string
+}
+
+// A Note is something the person told Chat about their taste, which Dream's writer reads.
+type Note struct {
+	ID        int64  `json:"id"`
+	Text      string `json:"text"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+func IsWord(t string) bool {
+	return strings.IndexFunc(t, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) == 0
+}
+
+// stems are text's words in lower case with a plural's s dropped, so "hats" and "hat" match.
+func stems(text string) []string {
+	return stemmed(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }))
+}
+
+func stemmed(words []string) []string {
+	for i, w := range words {
+		if len(w) > 3 && strings.HasSuffix(w, "s") && !strings.HasSuffix(w, "ss") {
+			words[i] = w[:len(w)-1]
+		}
+	}
+	return words
+}
+
+func Key(phrase string) string { return strings.Join(stems(phrase), " ") }
+
+// part splits text into words, as stems does, and the punctuation between them.
+var part = regexp.MustCompile(`[\p{L}\p{N}]+|[,.!?;:()"\n]`)
+
+var negations = map[string]bool{"no": true, "not": true, "without": true, "never": true, "avoid": true, "avoiding": true}
+
+// Mentions reports whether text names phrase as whole words, ignoring case, plurals and mentions
+// that say to leave it out: "cat" matches "two black cats" but not "category" or "no cats".
+func Mentions(text, phrase string) bool {
+	want := stems(phrase)
+	if len(want) == 0 {
+		return false
+	}
+	have := stemmed(part.FindAllString(strings.ToLower(text), -1))
+	for i := 0; i+len(want) <= len(have); i++ {
+		if slices.Equal(have[i:i+len(want)], want) && !negated(have[:i]) {
+			return true
+		}
+	}
+	return false
+}
+
+// negated reports whether the few words before a mention, within its clause, leave it out, as in
+// "without shiny buttons" or "free of denim" but not "no hats, buttons" or "no hats with buttons".
+func negated(before []string) bool {
+	for i := len(before) - 1; i >= max(0, len(before)-3); i-- {
+		w := before[i]
+		if negations[w] || w == "of" && i > 0 && before[i-1] == "free" {
+			return true
+		}
+		if !IsWord(w) || w == "and" || w == "but" || w == "with" {
+			return false
+		}
+	}
+	return false
+}
+
+// A disliked value keeps a quarter of what a liked value earned.
+const LessWeight = 0.25
+
+// Orientations are the shapes Likes and Dislikes name, as their stored IDs.
+var Orientations = []string{"square", "landscape", "portrait"}
+
+// Orientation is a size's shape: square within 0.9–1.1 width over height, else landscape or
+// portrait, and "" for a size unknown.
+func Orientation(width, height float64) string {
+	if !(width > 0 && height > 0) {
+		return ""
+	}
+	switch ratio := width / height; {
+	case ratio > 1.1:
+		return "landscape"
+	case ratio < 0.9:
+		return "portrait"
+	}
+	return "square"
+}
+
+// orientationNames name each orientation as people read it.
+var orientationNames = map[string]string{"square": "Square", "landscape": "Landscape", "portrait": "Portrait"}
+
+// Resolution is the ID of the gallery's Size band holding a size's long edge, so a resolution
+// Likes and Dislikes name holds what the gallery's Size filter lists under it; "" for a size unknown.
+func Resolution(width, height float64) string {
+	if !(width > 0 && height > 0) {
+		return ""
+	}
+	edge := int(max(width, height))
+	for _, band := range store.GallerySizes {
+		if edge <= band.Max {
+			return band.ID
+		}
+	}
+	return ""
+}
+
+// ResolutionName is a band's name as the gallery's Size filter reads, "" for an ID that is none.
+func ResolutionName(id string) string {
+	for _, band := range store.GallerySizes {
+		if band.ID == id {
+			return band.Label
+		}
+	}
+	return ""
+}
+
+// TraitPairs are the broad traits Likes and Dislikes name, by stored ID, each with its opposite:
+// whether a result loaded LoRAs, whether it was made on a cloud model, and whether its model is
+// one marked uncensored and a fast one.
+var TraitPairs = map[string]string{"loras": "no-loras", "no-loras": "loras", "cloud": "local", "local": "cloud",
+	"uncensored": "censored", "censored": "uncensored", "fast": "slow", "slow": "fast"}
+
+var traitNames = map[string]string{"loras": "With LoRAs", "no-loras": "Without LoRAs", "cloud": "Cloud", "local": "Local",
+	"uncensored": "From uncensored models", "censored": "From censored models", "fast": "From fast models", "slow": "From slow models"}

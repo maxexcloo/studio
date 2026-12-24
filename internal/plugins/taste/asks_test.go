@@ -16,6 +16,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -380,14 +381,14 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 	if err != nil || learnt.Samples != 1 || learnt.Creations < 60 {
 		t.Errorf("ratings and creations should count apart: %+v %v", learnt, err)
 	}
-	inspired, err := Inspiration(ctx, s.Store, Facts{}, a.ID, "dream")
+	inspired, err := Inspiration(ctx, s.Store, taste.Facts{}, a.ID, "dream")
 	if err != nil || len(inspired) < 2 || inspired[0].Prompt != "starred cliff" || inspired[1].Prompt != "reused lagoon" {
 		t.Errorf("Dream should build on ratings first, then creations: %+v %v", inspired[:min(2, len(inspired))], err)
 	}
 	// What Dream made, however many liked results share its prompt, comes after what they made.
 	add("dreamt ridge", "rated", "dream", "star", now, nil)
 	add("dreamt ridge", "rated", "dream", "star", now, nil)
-	inspired, err = Inspiration(ctx, s.Store, Facts{}, a.ID, "dream")
+	inspired, err = Inspiration(ctx, s.Store, taste.Facts{}, a.ID, "dream")
 	if err != nil || inspired[0].Prompt != "starred cliff" || inspired[len(inspired)-1].Prompt != "dreamt ridge" {
 		t.Errorf("Dream should build on their own work before its own: %+v %v", inspired, err)
 	}
@@ -401,8 +402,8 @@ func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 	if err != nil || len(samples) < profileReading.recent+1 || !slices.ContainsFunc(samples, func(item sample) bool { return item.prompt == "starred harbour" }) {
 		t.Errorf("the profile should read an older like beside a busy day's ratings: %d %v", len(samples), err)
 	}
-	inspired, err = Inspiration(ctx, s.Store, Facts{}, a.ID, "dream")
-	if at := slices.IndexFunc(inspired, func(l Liked) bool { return l.Prompt == "starred harbour" }); err != nil || at < 0 || at > olderAfter {
+	inspired, err = Inspiration(ctx, s.Store, taste.Facts{}, a.ID, "dream")
+	if at := slices.IndexFunc(inspired, func(l taste.Liked) bool { return l.Prompt == "starred harbour" }); err != nil || at < 0 || at > olderAfter {
 		t.Errorf("Dream should deal an older like in among the new, not after them: %d %v", at, err)
 	}
 

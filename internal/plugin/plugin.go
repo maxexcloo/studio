@@ -25,6 +25,7 @@ import (
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/gallery"
 	"github.com/maxexcloo/studio/internal/media"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -72,8 +73,12 @@ type Services struct {
 	Servers *Servers
 	// Shares is filled in when the Shares plugin loads; its function stays nil otherwise.
 	Shares *Shares
-	// Taste is filled in when the Taste plugin loads; its function stays nil otherwise.
-	Taste *Taste
+	// Taste, Dream, Chats and Compare are filled in when their plugins load; their functions stay
+	// nil otherwise. A plugin reads another's data through these, never its tables.
+	Taste   *Taste
+	Dream   *Dream
+	Chats   *Chats
+	Compare *Compare
 	// Assistant chooses the chat model that writes next steps.
 	Assistant *radiance.Assistant
 	// Gallery describes and compares media; nil without gallery models.
@@ -158,11 +163,69 @@ type Shares struct {
 	Run func(ctx context.Context, account, group int64) (string, error)
 }
 
-// Taste lets core tools hold a prompt to an account's rules.
+// Taste is what the Taste plugin offers: an account's rules and steering, and what it learns from.
 type Taste struct {
 	// Broken is the first word or tag the account never wants that text names, and the first it
 	// always wants that text lacks, each "" when none.
 	Broken func(ctx context.Context, account int64, text string) (never, missing string, err error)
+	// Steering is an account's steering for an area: chats, dream, suggestions or writing.
+	Steering func(ctx context.Context, account int64, area string) (taste.Steering, error)
+	// Applies reports whether an account's taste is on for an area.
+	Applies func(ctx context.Context, tx *sql.Tx, account int64, area string) (bool, error)
+	// Facts are what Radiance's cards and the Library say of models and LoRAs.
+	Facts func(ctx context.Context) (taste.Facts, error)
+	// Inspiration lists an account's best-liked prompts for an area, none while it is off there.
+	Inspiration func(ctx context.Context, f taste.Facts, account int64, area string) ([]taste.Liked, error)
+	// Notes are an account's latest notes on its taste, newest first.
+	Notes func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]taste.Note, error)
+	// Heard learns from a request in the person's own words, which source names, reporting whether
+	// what they keep asking for changed.
+	Heard func(ctx context.Context, account int64, source, text string) (bool, error)
+	// Rate records weighed media as one rating, returning its ID; Unrate takes ratings back.
+	Rate   func(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error)
+	Unrate func(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error
+	// Pass learns from the media a Dream card passed as not their taste; Unpass takes it back.
+	Pass   func(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error
+	Unpass func(ctx context.Context, tx *sql.Tx, account, card int64) error
+}
+
+// Dream is what the Dream plugin offers chats.
+type Dream struct {
+	// Brief is what a chat attached to a project keeps to, as lines for a system prompt; "" for a
+	// chat attached to none.
+	Brief func(ctx context.Context, account int64, chat string) (string, error)
+	// Origin is what Dream knows of an item it made, or of the project an item's origin belongs
+	// to, as lines of context for a writer.
+	Origin func(ctx context.Context, account int64, item, origin store.Media) []string
+}
+
+// Chats is what the Chat plugin offers.
+type Chats struct {
+	// Conversations are those of the account's chats ids name, most recently updated first.
+	Conversations func(ctx context.Context, tx *sql.Tx, account int64, ids []string) ([]Conversation, error)
+}
+
+type Conversation struct {
+	ID, Title, Instructions string
+}
+
+// Compare is what the Compare plugin offers.
+type Compare struct {
+	// Picks are the account's comparisons with a winner still in the gallery, latest first, at most limit.
+	Picks func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]Pick, error)
+}
+
+// Pick is a comparison's picked winner, when it was picked, and each side as the job that made it.
+type Pick struct {
+	At     int64
+	Winner int64
+	Sides  []PickSide
+}
+
+type PickSide struct {
+	Model   string         `json:"model"`
+	Request map[string]any `json:"request"`
+	Media   []int64        `json:"media"`
 }
 
 // Library is what the Library plugin offers other plugins.
@@ -195,6 +258,9 @@ type Contribution struct {
 	Servers *Servers
 	Shares  *Shares
 	Taste   *Taste
+	Dream   *Dream
+	Chats   *Chats
+	Compare *Compare
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -311,6 +377,15 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if part.Taste != nil {
 			*services.Taste = *part.Taste
 		}
+		if part.Dream != nil {
+			*services.Dream = *part.Dream
+		}
+		if part.Chats != nil {
+			*services.Chats = *part.Chats
+		}
+		if part.Compare != nil {
+			*services.Compare = *part.Compare
+		}
 		if part.Migrations != nil {
 			if err := services.Store.MigratePlugin(ctx, id, part.Migrations); err != nil {
 				return nil, err
@@ -340,7 +415,8 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 // share gives every plugin the same empty slots for what plugins offer each other, which each
 // owner fills in as it loads, and says which plugins are on.
 func (s *Services) share(configs map[string]config.Plugin) {
-	s.Library, s.Cloud, s.Posts, s.Servers, s.Shares, s.Taste = &Library{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}, &Taste{}
+	s.Library, s.Cloud, s.Posts, s.Servers, s.Shares = &Library{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}
+	s.Taste, s.Dream, s.Chats, s.Compare = &Taste{}, &Dream{}, &Chats{}, &Compare{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled }
 }
 

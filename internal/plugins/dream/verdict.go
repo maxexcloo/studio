@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -184,7 +183,7 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 		return out, errConflict
 	}
 	// While Dream's taste is off, its verdicts stay out of the account's taste.
-	if c.teaches, err = teaching(ctx, tx, account, c.teaches); err != nil {
+	if c.teaches, err = s.teaching(ctx, tx, account, c.teaches); err != nil {
 		return out, err
 	}
 	// The verdict judges the results the card holds now, which are fewer than its members once
@@ -227,12 +226,12 @@ func (s *service) decide(ctx context.Context, tx *sql.Tx, account, id int64, vot
 			liked = media
 		}
 	}
-	if err := taste.RecordPass(ctx, tx, account, id, passed); err != nil {
+	if err := s.Taste.Pass(ctx, tx, account, id, passed); err != nil {
 		return out, err
 	}
 	var rating *int64
 	if len(weights) != 0 {
-		n, err := taste.RecordDream(ctx, tx, account, weights)
+		n, err := s.Taste.Rate(ctx, tx, account, weights)
 		if err != nil {
 			return out, err
 		}
@@ -354,11 +353,11 @@ func (s *service) upscaleNext(ctx context.Context, a store.Account, state accoun
 	return nil
 }
 
-func teaching(ctx context.Context, tx *sql.Tx, account int64, project bool) (bool, error) {
+func (s *service) teaching(ctx context.Context, tx *sql.Tx, account int64, project bool) (bool, error) {
 	if !project {
 		return false, nil
 	}
-	return taste.Applies(ctx, tx, account, "dream")
+	return s.Taste.Applies(ctx, tx, account, "dream")
 }
 
 func resultIDs(ctx context.Context, tx *sql.Tx, cardID, account int64) ([]int64, error) {
@@ -430,14 +429,14 @@ func (s *service) undo(w http.ResponseWriter, r *http.Request, a store.Account) 
 		}
 		rows.Close()
 		if rating != nil {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM taste_ratings WHERE id=? AND account_id=?", *rating, a.ID); err != nil {
+			if err := s.Taste.Unrate(ctx, tx, a.ID, []int64{*rating}); err != nil {
 				return err
 			}
 		}
-		if err := restoreVerdicts(ctx, tx, a.ID, id); err != nil {
+		if err := s.restoreVerdicts(ctx, tx, a.ID, id); err != nil {
 			return err
 		}
-		if err := taste.ForgetPass(ctx, tx, a.ID, id); err != nil {
+		if err := s.Taste.Unpass(ctx, tx, a.ID, id); err != nil {
 			return err
 		}
 		hidden, err := tx.QueryContext(ctx, `UPDATE media SET hidden=1 WHERE account_id=? AND hidden=0 AND id IN (
@@ -506,7 +505,7 @@ func (s *service) discardWithdrawn(ctx context.Context, account int64) {
 }
 
 // restoreVerdicts puts back the media verdicts a card's decision set and clears its member choices.
-func restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error {
+func (s *service) restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM media_verdicts WHERE id IN (SELECT (SELECT v.id FROM media_verdicts v
 		WHERE v.media_id=m.media_id ORDER BY v.id DESC LIMIT 1) FROM dream_members m WHERE m.card_id=? AND m.previous_verdict IS NOT NULL)`, card)
 	if err != nil {
@@ -517,8 +516,15 @@ func restoreVerdicts(ctx context.Context, tx *sql.Tx, account, card int64) error
 		(SELECT media_id FROM dream_members WHERE card_id=?1 AND previous_verdict IS NOT NULL)`, card, account); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM taste_ratings WHERE account_id=? AND id IN
-		(SELECT rating_id FROM dream_members WHERE card_id=?)`, account, card); err != nil {
+	rows, err := tx.QueryContext(ctx, "SELECT rating_id FROM dream_members WHERE card_id=? AND rating_id IS NOT NULL", card)
+	if err != nil {
+		return err
+	}
+	ratings, err := store.Collect(rows, func(rows *sql.Rows) (id int64, err error) { return id, rows.Scan(&id) })
+	if err != nil {
+		return err
+	}
+	if err := s.Taste.Unrate(ctx, tx, account, ratings); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE dream_members SET choice='',previous_verdict=NULL,rating_id=NULL WHERE card_id=?", card)

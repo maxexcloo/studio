@@ -520,16 +520,30 @@ func (s *service) drafts(ctx context.Context, a store.Account) ([]proposal, erro
 		}
 		if s.Enabled("chat") {
 			// The chat with the latest liked result that is attached to no project and was not suggested lately.
-			err := tx.QueryRowContext(ctx, `SELECT c.id,c.title,c.instructions FROM media x
-				JOIN chat_conversations c ON c.account_id=x.account_id AND c.id=x.origin_ref
+			rows, err := tx.QueryContext(ctx, `SELECT x.origin_ref FROM media x
 				WHERE x.account_id=?1 AND x.origin='chat' AND x.verdict='star' AND x.deleted_at IS NULL AND x.prompt<>''
-				AND NOT EXISTS(SELECT 1 FROM dream_chats d WHERE d.account_id=?1 AND d.chat_id=c.id)
-				AND NOT EXISTS(SELECT 1 FROM dream_proposals q WHERE q.account_id=?1 AND q.key='chat:'||c.id
+				AND NOT EXISTS(SELECT 1 FROM dream_chats d WHERE d.account_id=?1 AND d.chat_id=x.origin_ref)
+				AND NOT EXISTS(SELECT 1 FROM dream_proposals q WHERE q.account_id=?1 AND q.key='chat:'||x.origin_ref
 					AND (q.status<>'dismissed' OR q.decided_at>?2))
-				GROUP BY c.id HAVING count(*)>=?3 ORDER BY max(x.id) DESC LIMIT 1`,
-				a.ID, time.Now().Add(-snooze).UnixMilli(), chatLeast).Scan(&chat.id, &chat.title, &chat.instructions)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				GROUP BY x.origin_ref HAVING count(*)>=?3 ORDER BY max(x.id) DESC`,
+				a.ID, time.Now().Add(-snooze).UnixMilli(), chatLeast)
+			if err != nil {
 				return err
+			}
+			candidates, err := store.Collect(rows, func(rows *sql.Rows) (id string, err error) { return id, rows.Scan(&id) })
+			if err != nil {
+				return err
+			}
+			chats, err := s.Chats.Conversations(ctx, tx, a.ID, candidates)
+			if err != nil {
+				return err
+			}
+			// A deleted chat's results keep its ID; the first candidate still a chat is the latest.
+			for _, id := range candidates {
+				if i := slices.IndexFunc(chats, func(c plugin.Conversation) bool { return c.ID == id }); i >= 0 {
+					chat.id, chat.title, chat.instructions = id, chats[i].Title, chats[i].Instructions
+					break
+				}
 			}
 			if chat.ids, chat.prompts, err = pairs(ctx, tx, `SELECT id,prompt FROM media WHERE account_id=? AND origin='chat' AND origin_ref=?
 				AND verdict='star' AND deleted_at IS NULL AND prompt<>'' ORDER BY id DESC LIMIT 12`, a.ID, chat.id); err != nil {

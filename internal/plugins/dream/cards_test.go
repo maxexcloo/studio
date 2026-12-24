@@ -27,7 +27,7 @@ func TestFeedDealsComparisonsAndSetsCountedApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	read := func(handler func(*httptest.ResponseRecorder)) []string {
 		w := httptest.NewRecorder()
 		handler(w)
@@ -72,7 +72,7 @@ func TestDeckDealsNewestFirstAndItsBadgeRestsWhileOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Enabled: func(string) bool { return false }}
+	s := &service{Store: db, Taste: tasted(db, nil), Enabled: func(string) bool { return false }}
 	w := httptest.NewRecorder()
 	s.cards(w, httptest.NewRequestWithContext(ctx, "GET", "/cards", nil), a)
 	var page cardPage
@@ -104,7 +104,7 @@ func TestVisitsCloseTogetherAreOne(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	visit := func() *int64 {
 		w := httptest.NewRecorder()
 		s.visit(w, httptest.NewRequestWithContext(ctx, "POST", "/visit", nil), a)
@@ -143,7 +143,7 @@ func TestDeckCountsSayWhyTheNewestCardFailed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	var counts deckCounts
 	err = db.Read(ctx, func(tx *sql.Tx) error {
 		counts, err = s.deck(ctx, tx, a.ID)

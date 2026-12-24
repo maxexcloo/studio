@@ -17,6 +17,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
+	plugintaste "github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -250,7 +251,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("learnt kept picked or excluded traits, or excluded a different word: %s", n)
 	}
 
-	liked, err := taste.Inspiration(t.Context(), f.db, taste.Facts{}, 1, "dream")
+	liked, err := taste.Inspiration(t.Context(), f.db, plugintaste.Facts{}, 1, "dream")
 	var prompts []string
 	for _, l := range liked {
 		prompts = append(prompts, l.Prompt)
@@ -279,7 +280,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 		t.Fatalf("the prompt writer missed likes with its area on: %s", sent)
 	}
 	patch(`{"areas":["suggestions","writing"],"dislikes":{"text":"Busy scenes","refs":[{"kind":"words","id":"Clown","never":true}]}}`)
-	if prompts, err := taste.Inspiration(t.Context(), f.db, taste.Facts{}, 1, "dream"); err != nil || len(prompts) != 0 {
+	if prompts, err := taste.Inspiration(t.Context(), f.db, plugintaste.Facts{}, 1, "dream"); err != nil || len(prompts) != 0 {
 		t.Fatalf("Dream used taste with its area off: %+v %v", prompts, err)
 	}
 	if steering, err := taste.SteeringFor(t.Context(), f.db, 1, "dream"); err != nil || steering.Likes.Text != "" || steering.Dislikes.Text != "" || fmt.Sprint(steering.Phrases()) != "[Clown]" {
@@ -293,7 +294,7 @@ func TestTasteProfileSteersLearning(t *testing.T) {
 	like(other.ID, "foreign lighthouse")
 	request(t, f, "POST", fmt.Sprintf("%s/accounts/%d/reset", base, other.ID), "", nil, 204).Body.Close()
 	request(t, f, "POST", base+"/accounts/999/reset", "", nil, 404).Body.Close()
-	if prompts, err := taste.Inspiration(t.Context(), f.db, taste.Facts{}, other.ID, "dream"); err != nil || len(prompts) != 0 {
+	if prompts, err := taste.Inspiration(t.Context(), f.db, plugintaste.Facts{}, other.ID, "dream"); err != nil || len(prompts) != 0 {
 		t.Fatalf("administrator reset kept the account's learning: %+v %v", prompts, err)
 	}
 	if p := read(); p.Learnt.Samples != 3 {

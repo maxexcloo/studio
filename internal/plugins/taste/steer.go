@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/maxexcloo/studio/internal/h3"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 )
 
@@ -27,22 +28,22 @@ func (s *sample) setTags(raw string) {
 
 // excluded reports whether a sample names a word or tag the person never wants, or had anything
 // else they never want.
-func (s sample) excluded(p Preferences, f Facts) bool {
+func (s sample) excluded(p Preferences, f taste.Facts) bool {
 	text := s.prompt + " " + s.title + " " + s.tags + " " + s.caption
 	values := s.values(f)
-	return slices.ContainsFunc(p.Dislikes.Refs, func(r Ref) bool {
-		return r.Never && (r.Kind == "words" && Mentions(text, r.ID) || hasFold(values[r.Kind], r.ID))
+	return slices.ContainsFunc(p.Dislikes.Refs, func(r taste.Ref) bool {
+		return r.Never && (r.Kind == "words" && taste.Mentions(text, r.ID) || taste.HasFold(values[r.Kind], r.ID))
 	})
 }
 
 // values lists what a sample had of each reference kind but words: its model and that model's
 // family, its LoRAs and their roles, its shape, resolution, traits and tags.
-func (s sample) values(f Facts) map[string][]string {
-	out := map[string][]string{"loras": s.loras, "roles": f.roles(s.loras), "tags": s.tagList}
+func (s sample) values(f taste.Facts) map[string][]string {
+	out := map[string][]string{"loras": s.loras, "roles": f.Roles(s.loras), "tags": s.tagList}
 	if s.model != "" {
 		out["models"] = []string{s.model}
 	}
-	if family := f.family(s.model); family != "" {
+	if family := f.Family(s.model); family != "" {
 		out["families"] = []string{family}
 	}
 	if s.shape != "" {
@@ -52,26 +53,23 @@ func (s sample) values(f Facts) map[string][]string {
 		out["resolutions"] = []string{s.resolution}
 	}
 	if s.model != "" {
-		out["traits"] = f.resultTraits(s.model, s.loras)
+		out["traits"] = f.ResultTraits(s.model, s.loras)
 	}
 	return out
 }
-
-// A disliked value keeps a quarter of what a liked value earned.
-const lessWeight = 0.25
 
 // steer applies the person's preferences to training samples: a subject they never want teaches
 // no liking; a liked result with a liked model, LoRA, shape or tag counts at least as much as the
 // best liked result plus one more, and one only made doubles; with a disliked one it keeps a quarter. Words and text steer
 // only the text writers.
-func steer(samples []sample, p Preferences, f Facts) {
+func steer(samples []sample, p Preferences, f taste.Facts) {
 	top := 1.0
 	for _, item := range samples {
 		top = max(top, item.weight)
 	}
-	marked := func(item sample, s Side) bool {
+	marked := func(item sample, s taste.Side) bool {
 		values := item.values(f)
-		return slices.ContainsFunc(s.Refs, func(r Ref) bool { return hasFold(values[r.Kind], r.ID) })
+		return slices.ContainsFunc(s.Refs, func(r taste.Ref) bool { return taste.HasFold(values[r.Kind], r.ID) })
 	}
 	for i := range samples {
 		item := &samples[i]
@@ -88,7 +86,7 @@ func steer(samples []sample, p Preferences, f Facts) {
 				item.weight += top
 			}
 		case marked(*item, p.Dislikes):
-			item.weight *= lessWeight
+			item.weight *= taste.LessWeight
 		}
 	}
 }
@@ -112,7 +110,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 	weights := map[[2]string]float64{}
 	for _, item := range samples {
 		names := map[[2]string]bool{}
-		for kind, values := range item.values(Facts{}) {
+		for kind, values := range item.values(taste.Facts{}) {
 			// Only words, models, LoRAs, shapes and tags are learnt; the rest steer samples.
 			if traitLimits[kind] == 0 {
 				continue
@@ -139,7 +137,7 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 				top = max(top, w)
 			}
 		}
-		for _, v := range p.Likes.ids(kind) {
+		for _, v := range p.Likes.IDs(kind) {
 			found := false
 			for name, w := range weights {
 				if name[1] == kind && strings.EqualFold(name[0], v) {
@@ -150,10 +148,10 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 				weights[[2]string{v, kind}] = top
 			}
 		}
-		for _, v := range p.Dislikes.ids(kind) {
+		for _, v := range p.Dislikes.IDs(kind) {
 			for name, w := range weights {
 				if name[1] == kind && strings.EqualFold(name[0], v) && w > 0 {
-					weights[name] = w * lessWeight
+					weights[name] = w * taste.LessWeight
 				}
 			}
 		}
@@ -182,6 +180,6 @@ func traits(samples []sample, p Preferences) (liked, disliked []trait) {
 // owned reports whether the person already likes, dislikes or never wants a learnt trait, which
 // then shows as theirs rather than as learnt.
 func owned(p Preferences, t trait) bool {
-	return hasFold(p.Likes.ids(t.Kind), t.Name) || hasFold(p.Dislikes.ids(t.Kind), t.Name) ||
-		slices.ContainsFunc(p.Dislikes.phrases(), func(e string) bool { return Mentions(t.Name, e) })
+	return taste.HasFold(p.Likes.IDs(t.Kind), t.Name) || taste.HasFold(p.Dislikes.IDs(t.Kind), t.Name) ||
+		slices.ContainsFunc(p.Dislikes.Phrases(), func(e string) bool { return taste.Mentions(t.Name, e) })
 }

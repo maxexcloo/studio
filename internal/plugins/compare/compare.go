@@ -2,11 +2,15 @@
 package compare
 
 import (
+	"context"
+	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/store"
 )
 
 //go:embed migrations/*.sql
@@ -49,8 +53,28 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "POST", Path: "/comparisons/{id}/variants", Handler: s.variants},
 			{Method: "POST", Path: "/comparisons/{id}/variants/{position}/retry", Handler: s.retryVariant},
 		},
-		Tools: s.tools(),
+		Tools:   s.tools(),
+		Compare: &plugin.Compare{Picks: picks},
 	}, nil
+}
+
+// picks reads an account's picked winners for plugin.Compare. A variant comparing existing media
+// stands for the job that made it.
+func picks(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT c.picked_at,c.winner_id,(SELECT json_group_array(json_object('model',j.model,
+		'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
+		FROM comparison_variants v JOIN jobs j ON j.id=coalesce(v.job_id,(SELECT job_id FROM media WHERE id=v.media_id)) WHERE v.comparison_id=c.id)
+		FROM comparisons c JOIN media w ON w.id=c.winner_id WHERE c.account_id=? AND w.deleted_at IS NULL ORDER BY 1 DESC LIMIT ?`, account, limit)
+	if err != nil {
+		return nil, err
+	}
+	return store.Collect(rows, func(rows *sql.Rows) (p plugin.Pick, err error) {
+		var sides []byte
+		if err := rows.Scan(&p.At, &p.Winner, &sides); err != nil {
+			return p, err
+		}
+		return p, json.Unmarshal(sides, &p.Sides)
+	})
 }
 
 const notFound = "Comparison or media not found"

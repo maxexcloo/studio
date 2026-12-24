@@ -11,7 +11,7 @@ func TestQualityMarksWaitForAnImageOnceAndWeighItsModel(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
 	quality := newScheduler()
-	s := &service{Store: db, quality: &quality}
+	s := &service{Store: db, Taste: tasted(db, nil), quality: &quality}
 	var media int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		var card, job int64

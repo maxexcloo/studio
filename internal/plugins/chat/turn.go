@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -618,7 +617,7 @@ func (s *service) turn(ctx context.Context, account int64, c Conversation, model
 	}
 	// A chat attached to a project keeps to its brief.
 	if s.Enabled("dream") {
-		project, err := dream.ChatBrief(ctx, s.Store, account, c.ID)
+		project, err := s.Dream.Brief(ctx, account, c.ID)
 		if err != nil {
 			return nil, err
 		}

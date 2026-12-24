@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -592,48 +593,58 @@ func attributes(model string, params map[string]any) []string {
 // halfLife is how long a comparison answer takes to count half as much.
 const halfLife = 60 * 24 * time.Hour
 
-// axisScores learns from the account's answered comparisons, and with picks from the winners picked
-// in Compare: the things that differed between sides gain where the liked sides had them and lose
+// axisScores learns from the account's answered comparisons, and with picks (Compare's) from the
+// winners picked there: the things that differed between sides gain where the liked sides had them and lose
 // where the passed ones did, while an accepted side neither gains nor loses; passing every side
 // lowers them together, while liking or accepting every side prefers none, so what Dream shows
 // most never gains by being shown. Dream reads the scores to
 // choose models, LoRAs, strengths and guidance. A comparison Dream's screen passed teaches nothing.
-func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map[string]float64, error) {
-	sides := `json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))`
-	query := `SELECT c.decided_at,(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='like'),
-		(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep'),
-		(SELECT ` + sides + ` FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
-		FROM dream_cards c WHERE c.account_id=?1 AND c.source='comparison' AND c.status='decided' AND c.decided_by='you'`
-	if picks {
-		// A variant comparing existing media stands for the job that made it.
-		query += ` UNION ALL SELECT c.picked_at,json_array(c.winner_id),'[]',(SELECT ` + sides + ` FROM comparison_variants v
-		JOIN jobs j ON j.id=coalesce(v.job_id,(SELECT job_id FROM media WHERE id=v.media_id)) WHERE v.comparison_id=c.id)
-		FROM comparisons c JOIN media w ON w.id=c.winner_id WHERE c.account_id=?1 AND w.deleted_at IS NULL`
+func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks picker) (map[string]float64, error) {
+	const answered = 500
+	type answer struct {
+		decided          int64
+		chosen, accepted []int64
+		sides            []plugin.PickSide
 	}
-	rows, err := tx.QueryContext(ctx, query+` ORDER BY 1 DESC LIMIT 500`, account)
+	rows, err := tx.QueryContext(ctx, `SELECT c.decided_at,(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='like'),
+		(SELECT json_group_array(m.media_id) FROM dream_members m WHERE m.card_id=c.id AND m.choice='keep'),
+		(SELECT json_group_array(json_object('model',j.model,'request',json(j.request),'media',json((SELECT json_group_array(m.id ORDER BY m.id) FROM media m WHERE m.job_id=j.id))))
+		 FROM dream_jobs d JOIN jobs j ON j.id=d.job_id WHERE d.card_id=c.id AND d.active)
+		FROM dream_cards c WHERE c.account_id=? AND c.source='comparison' AND c.status='decided' AND c.decided_by='you'
+		ORDER BY 1 DESC LIMIT ?`, account, answered)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	scores := map[string]float64{}
-	now := time.Now()
-	for rows.Next() {
-		var decided int64
+	answers, err := store.Collect(rows, func(rows *sql.Rows) (a answer, err error) {
 		var members, kept, jobs []byte
-		if err := rows.Scan(&decided, &members, &kept, &jobs); err != nil {
+		if err := rows.Scan(&a.decided, &members, &kept, &jobs); err != nil {
+			return a, err
+		}
+		if json.Unmarshal(members, &a.chosen) != nil || json.Unmarshal(kept, &a.accepted) != nil || json.Unmarshal(jobs, &a.sides) != nil {
+			a.sides = nil
+		}
+		return a, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if picks != nil {
+		picked, err := picks(ctx, tx, account, answered)
+		if err != nil {
 			return nil, err
 		}
-		var chosen, accepted []int64
-		var sides []struct {
-			Model   string
-			Request map[string]any
-			Media   []int64
+		for _, p := range picked {
+			answers = append(answers, answer{decided: p.At, chosen: []int64{p.Winner}, sides: p.Sides})
 		}
-		if json.Unmarshal(members, &chosen) != nil || json.Unmarshal(kept, &accepted) != nil || json.Unmarshal(jobs, &sides) != nil {
-			continue
-		}
+		slices.SortStableFunc(answers, func(a, b answer) int { return cmp.Compare(b.decided, a.decided) })
+		answers = answers[:min(len(answers), answered)]
+	}
+	scores := map[string]float64{}
+	now := time.Now()
+	for _, answer := range answers {
+		decided, chosen, accepted := answer.decided, answer.chosen, answer.accepted
 		var likedSides, passedSides, all [][]string
-		for _, s := range sides {
+		for _, s := range answer.sides {
 			if len(s.Media) == 0 {
 				continue
 			}
@@ -675,8 +686,11 @@ func axisScores(ctx context.Context, tx *sql.Tx, account int64, picks bool) (map
 			scores[attr] += (share(likedSides) - share(passedSides)) * decay
 		}
 	}
-	return scores, rows.Err()
+	return scores, nil
 }
+
+// picker reads Compare's picked winners (plugin.Compare.Picks).
+type picker func(ctx context.Context, tx *sql.Tx, account int64, limit int) ([]plugin.Pick, error)
 
 // loraCatalogue reads the LoRAs Radiance offers each model, without the uncensored ones for an
 // account that may not use them: of an open model those Radiance applies, and of a closed one those

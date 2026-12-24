@@ -18,7 +18,7 @@ func (idle) Cancel(context.Context, store.Job) error               { return nil 
 func TestShapesFallBackToTheCardsSize(t *testing.T) {
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	s := service{Store: db, Queue: queue.New(ctx, db, nil, nil, map[string]queue.Provider{"image": idle{}})}
+	s := service{Store: db, Taste: tasted(db, nil), Queue: queue.New(ctx, db, nil, nil, map[string]queue.Provider{"image": idle{}})}
 	model := radiancefake.ImageModel
 	shapes := s.shapes(ctx, a, "image", store.ProviderRadiance, []string{model}, map[string]queue.Capabilities{model: {Kind: "image", DefaultSize: "1536x1024"}})
 	if got := shapes[model]; got.width != 1536 || got.height != 1024 {

@@ -1,12 +1,16 @@
 package dream
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 )
 
 // Dream drafts a brief edit from a project's liked results and a project from a chat with liked
@@ -20,15 +24,15 @@ func TestDraftsFromKeptResultsAndALikedChat(t *testing.T) {
 	s.Enabled = func(name string) bool { return name == "chat" }
 	s.Publish = func(int64, string, any) error { return nil }
 	s.scheduler = newScheduler()
+	s.Chats = &plugin.Chats{Conversations: func(_ context.Context, _ *sql.Tx, _ int64, ids []string) ([]plugin.Conversation, error) {
+		if slices.Contains(ids, "c1") {
+			return []plugin.Conversation{{ID: "c1", Title: "Harbour Light"}}, nil
+		}
+		return nil, nil
+	}}
 	var project project
 	err := s.Store.Write(ctx, func(tx *sql.Tx) (err error) {
 		now := time.Now().UnixMilli()
-		if _, err = tx.ExecContext(ctx, `CREATE TABLE chat_conversations(id TEXT, account_id INTEGER, title TEXT, instructions TEXT)`); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO chat_conversations VALUES ('c1',?,'Harbour Light','')`, a.ID); err != nil {
-			return err
-		}
 		if project, err = writeProject(ctx, tx, a.ID, 0, projectInput{Name: "Reef", Enabled: true, Brief: brief{Description: "a moonlit reef"}}, change{by: "you"}); err != nil {
 			return err
 		}

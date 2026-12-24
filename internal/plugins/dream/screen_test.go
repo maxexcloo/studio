@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
+	plugintaste "github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -53,7 +54,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		t.Fatal(err)
 	}
 	proposals := newScheduler()
-	s := &service{Store: db, Publish: func(int64, string, any) error { return nil },
+	s := &service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil },
 		scheduler: newScheduler(), proposals: &proposals}
 	if err := s.screen(ctx, a.ID); err != nil {
 		t.Fatal(err)
@@ -73,7 +74,7 @@ func TestScreenSkipsNearlyIdenticalComparisons(t *testing.T) {
 		t.Errorf("distinct sides and sides without vectors should be shown: %s", got)
 	}
 	scores := func() (out map[string]float64) {
-		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { out, err = axisScores(ctx, tx, a.ID, false); return err }); err != nil {
+		if err := db.Read(ctx, func(tx *sql.Tx) (err error) { out, err = axisScores(ctx, tx, a.ID, nil); return err }); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -138,7 +139,7 @@ func TestVerdictFollowsDreamTasteArea(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	hidden := func(areas string) (n int) {
 		err := db.Write(ctx, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO taste_profiles VALUES (?,?)", a.ID, `{"areas":`+areas+`}`); err != nil {
@@ -168,7 +169,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := screenStore(t)
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	err := db.Write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO taste_profiles VALUES (?,?)", a.ID, `{"areas":["dream"]}`); err != nil {
 			return err
@@ -187,7 +188,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	liked, err := taste.Inspiration(ctx, db, taste.Facts{}, a.ID, "dream")
+	liked, err := taste.Inspiration(ctx, db, plugintaste.Facts{}, a.ID, "dream")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +220,7 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 				return err
 			}
 		}
-		scores, err = axisScores(ctx, tx, a.ID, false)
+		scores, err = axisScores(ctx, tx, a.ID, nil)
 		return err
 	})
 	if err != nil {
@@ -228,4 +229,17 @@ func TestDreamAcceptsTeachNothing(t *testing.T) {
 	if scores["model:a"] != 0 || scores["model:b"] <= 0 {
 		t.Errorf("only the liked side's model should gain: %v", scores)
 	}
+}
+
+// tasted is the Taste plugin's slot over db, for a service a test builds, reading models from
+// client, or from no Radiance when nil.
+func tasted(db *store.Store, client *radiance.Client) *plugin.Taste {
+	if client == nil {
+		client = radiance.New("", "")
+	}
+	tastes, err := taste.Plugin{}.Configure(plugin.Services{Store: db, Radiance: client, Models: config.Models{Embedding: "e"}}, nil)
+	if err != nil {
+		panic(err)
+	}
+	return tastes.Taste
 }

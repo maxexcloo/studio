@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 //go:embed migrations/*.sql
@@ -109,7 +109,7 @@ func (s *service) tasteLines(ctx context.Context, a store.Account) string {
 	if !s.Enabled("taste") {
 		return ""
 	}
-	steering, err := taste.SteeringFor(ctx, s.Store, a.ID, "chats")
+	steering, err := s.Taste.Steering(ctx, a.ID, "chats")
 	if err != nil {
 		slog.Error("read taste for MCP instructions", "error", err)
 		return ""

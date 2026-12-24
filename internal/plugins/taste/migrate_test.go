@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -167,7 +169,7 @@ func TestOrientationSquaresWithinATenth(t *testing.T) {
 		want          string
 	}{{1024, 1024, "square"}, {1100, 1000, "square"}, {900, 1000, "square"}, {1120, 1000, "landscape"}, {1344, 768, "landscape"},
 		{880, 1000, "portrait"}, {832, 1248, "portrait"}, {0, 768, ""}} {
-		if got := Orientation(c.width, c.height); got != c.want {
+		if got := taste.Orientation(c.width, c.height); got != c.want {
 			t.Errorf("Orientation(%v, %v) = %q, want %q", c.width, c.height, got, c.want)
 		}
 	}
@@ -180,49 +182,49 @@ func TestResolutionIsTheGalleryBandOfTheLongEdge(t *testing.T) {
 		want          string
 	}{{1024, 1024, "up-to-1k"}, {640, 640, "up-to-1k"}, {832, 480, "up-to-1k"}, {1344, 768, "1k-1.5k"}, {768, 1344, "1k-1.5k"},
 		{1280, 720, "1k-1.5k"}, {1536, 1536, "1k-1.5k"}, {1920, 1080, "1.5k-2k"}, {2048, 2048, "1.5k-2k"}, {4096, 2304, "over-2k"}, {0, 1024, ""}} {
-		if got := Resolution(c.width, c.height); got != c.want {
+		if got := taste.Resolution(c.width, c.height); got != c.want {
 			t.Errorf("Resolution(%v, %v) = %q, want %q", c.width, c.height, got, c.want)
 		}
 	}
-	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "resolutions", ID: "1k"}}}); ok {
+	if _, ok := cleanSide(taste.Side{Refs: []taste.Ref{{Kind: "resolutions", ID: "1k"}}}); ok {
 		t.Error("a resolution that is no band was kept")
 	}
 	// A liked range steers every sample whose long edge it holds, image or clip.
-	samples := []sample{{resolution: Resolution(1344, 768), weight: 1}, {resolution: Resolution(1280, 720), weight: 1}, {resolution: Resolution(1024, 1024), weight: 1}}
+	samples := []sample{{resolution: taste.Resolution(1344, 768), weight: 1}, {resolution: taste.Resolution(1280, 720), weight: 1}, {resolution: taste.Resolution(1024, 1024), weight: 1}}
 	p := defaultPreferences()
-	p.Likes.Refs = []Ref{{Kind: "resolutions", ID: "1k-1.5k"}}
-	steer(samples, p, Facts{})
+	p.Likes.Refs = []taste.Ref{{Kind: "resolutions", ID: "1k-1.5k"}}
+	steer(samples, p, taste.Facts{})
 	if samples[0].weight != 2 || samples[1].weight != 2 || samples[2].weight != 1 {
 		t.Errorf("a liked range didn't steer the samples within it: %+v", samples)
 	}
-	if lines := strings.Join((Steering{Likes: p.Likes}).Lines(), "\n"); !strings.Contains(lines, "Favorite resolutions: 1K–1.5K") {
+	if lines := strings.Join((taste.Steering{Likes: p.Likes}).Lines(), "\n"); !strings.Contains(lines, "Favorite resolutions: 1K–1.5K") {
 		t.Errorf("writers should read a range by the gallery's name: %s", lines)
 	}
 }
 
 func TestTraitsAreDetectedAndExclusive(t *testing.T) {
-	if got := (Facts{}).resultTraits("grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud", "censored"}) {
+	if got := (taste.Facts{}).ResultTraits("grok-imagine-image", nil); !slices.Equal(got, []string{"no-loras", "cloud", "censored"}) {
 		t.Errorf("a cloud result without LoRAs read as %v", got)
 	}
-	if got := (Facts{}).resultTraits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
+	if got := (taste.Facts{}).ResultTraits("flux", []string{"ink"}); !slices.Equal(got, []string{"loras", "local"}) {
 		t.Errorf("a local result with LoRAs read as %v", got)
 	}
-	side, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "no-loras"}, {Kind: "traits", ID: "cloud"}, {Kind: "traits", ID: "loras"}}})
+	side, ok := cleanSide(taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "no-loras"}, {Kind: "traits", ID: "cloud"}, {Kind: "traits", ID: "loras"}}})
 	if !ok || fmt.Sprint(side.Refs) != "[{traits cloud false false} {traits loras false false}]" {
 		t.Errorf("liking With LoRAs should take Without LoRAs off: %v %v", side.Refs, ok)
 	}
-	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "traits", ID: "upscaled"}}}); ok {
+	if _, ok := cleanSide(taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "upscaled"}}}); ok {
 		t.Error("an unknown trait was kept")
 	}
-	s := Steering{On: true, Likes: Side{Refs: []Ref{{Kind: "traits", ID: "local"}}}, Never: Side{Refs: []Ref{{Kind: "traits", ID: "no-loras", Never: true}}}}
+	s := taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "local"}}}, Never: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "no-loras", Never: true}}}}
 	if s.TraitLean("cloud") >= 1 || s.TraitLean("local") <= 1 || s.TraitLean("no-loras") != 0 || s.TraitLean("loras") <= 1 {
 		t.Errorf("trait leanings wrong: cloud %v local %v no-loras %v loras %v", s.TraitLean("cloud"), s.TraitLean("local"), s.TraitLean("no-loras"), s.TraitLean("loras"))
 	}
 	// A liked trait steers the samples that have it.
 	samples := []sample{{model: "flux", loras: []string{"ink"}, weight: 1}, {model: "flux", weight: 1}}
 	p := defaultPreferences()
-	p.Likes.Refs = []Ref{{Kind: "traits", ID: "loras"}}
-	steer(samples, p, Facts{})
+	p.Likes.Refs = []taste.Ref{{Kind: "traits", ID: "loras"}}
+	steer(samples, p, taste.Facts{})
 	if samples[0].weight != 2 || samples[1].weight != 1 {
 		t.Errorf("a liked trait didn't steer its samples: %+v", samples)
 	}
@@ -230,9 +232,10 @@ func TestTraitsAreDetectedAndExclusive(t *testing.T) {
 
 // Families, roles and a model's own traits match through what Radiance's cards and the Library say.
 func TestFamiliesRolesAndModelTraitsMatch(t *testing.T) {
-	facts := Facts{Families: map[string]string{"flux-dev": "flux", "qwen-image": "qwen"},
-		ModelTraits: map[string][]string{"flux-dev": {"uncensored", "slow"}, "qwen-image": {"censored", "fast"}}}
-	steered := func(likes []Ref, dislikes ...Ref) []float64 {
+	facts := taste.Facts{Families: map[string]string{"flux-dev": "flux", "qwen-image": "qwen"},
+		ModelTraits: map[string][]string{"flux-dev": {"uncensored", "slow"}, "qwen-image": {"censored", "fast"}},
+		Role:        func(name string) string { return string(library.RoleOf(name)) }}
+	steered := func(likes []taste.Ref, dislikes ...taste.Ref) []float64 {
 		samples := []sample{{model: "flux-dev", loras: []string{"anime style"}, weight: 1}, {model: "qwen-image", loras: []string{"heron"}, weight: 1},
 			{model: "grok-imagine-image", weight: 1}}
 		p := defaultPreferences()
@@ -242,19 +245,19 @@ func TestFamiliesRolesAndModelTraitsMatch(t *testing.T) {
 	}
 	for _, c := range []struct {
 		name     string
-		likes    []Ref
-		dislikes []Ref
+		likes    []taste.Ref
+		dislikes []taste.Ref
 		want     []float64
 	}{
-		{"a liked family", []Ref{{Kind: "families", ID: "flux"}}, nil, []float64{2, 1, 1}},
-		{"the cloud models' family", []Ref{{Kind: "families", ID: "grok-imagine"}}, nil, []float64{1, 1, 2}},
-		{"a family never wanted", nil, []Ref{{Kind: "families", ID: "qwen", Never: true}}, []float64{1, 0, 1}},
-		{"a liked role", []Ref{{Kind: "roles", ID: "style"}}, nil, []float64{2, 1, 1}},
-		{"a disliked role", nil, []Ref{{Kind: "roles", ID: "concept"}}, []float64{1, .25, 1}},
-		{"liked uncensored models", []Ref{{Kind: "traits", ID: "uncensored"}}, nil, []float64{2, 1, 1}},
-		{"censored models never wanted", nil, []Ref{{Kind: "traits", ID: "censored", Never: true}}, []float64{1, 0, 0}},
-		{"liked fast models", []Ref{{Kind: "traits", ID: "fast"}}, nil, []float64{1, 2, 1}},
-		{"disliked slow models", nil, []Ref{{Kind: "traits", ID: "slow"}}, []float64{.25, 1, 1}},
+		{"a liked family", []taste.Ref{{Kind: "families", ID: "flux"}}, nil, []float64{2, 1, 1}},
+		{"the cloud models' family", []taste.Ref{{Kind: "families", ID: "grok-imagine"}}, nil, []float64{1, 1, 2}},
+		{"a family never wanted", nil, []taste.Ref{{Kind: "families", ID: "qwen", Never: true}}, []float64{1, 0, 1}},
+		{"a liked role", []taste.Ref{{Kind: "roles", ID: "style"}}, nil, []float64{2, 1, 1}},
+		{"a disliked role", nil, []taste.Ref{{Kind: "roles", ID: "concept"}}, []float64{1, .25, 1}},
+		{"liked uncensored models", []taste.Ref{{Kind: "traits", ID: "uncensored"}}, nil, []float64{2, 1, 1}},
+		{"censored models never wanted", nil, []taste.Ref{{Kind: "traits", ID: "censored", Never: true}}, []float64{1, 0, 0}},
+		{"liked fast models", []taste.Ref{{Kind: "traits", ID: "fast"}}, nil, []float64{1, 2, 1}},
+		{"disliked slow models", nil, []taste.Ref{{Kind: "traits", ID: "slow"}}, []float64{.25, 1, 1}},
 	} {
 		if got := steered(c.likes, c.dislikes...); !slices.Equal(got, c.want) {
 			t.Errorf("%s weighed the samples %v, want %v", c.name, got, c.want)
@@ -262,19 +265,19 @@ func TestFamiliesRolesAndModelTraitsMatch(t *testing.T) {
 	}
 
 	// Dream leans to a model or LoRA by the same references.
-	s := Steering{On: true, Likes: Side{Refs: []Ref{{Kind: "families", ID: "flux"}, {Kind: "traits", ID: "fast"}, {Kind: "roles", ID: "style"}}},
-		Never: Side{Refs: []Ref{{Kind: "roles", ID: "pose", Never: true}}}}
+	s := taste.Steering{On: true, Likes: taste.Side{Refs: []taste.Ref{{Kind: "families", ID: "flux"}, {Kind: "traits", ID: "fast"}, {Kind: "roles", ID: "style"}}},
+		Never: taste.Side{Refs: []taste.Ref{{Kind: "roles", ID: "pose", Never: true}}}}
 	if flux, qwen := s.ModelLean(facts, "flux-dev"), s.ModelLean(facts, "qwen-image"); flux != 1 || qwen != 2 {
 		t.Errorf("a liked family on a slow model should lean 2 × ½ and a fast model 2: flux %v qwen %v", flux, qwen)
 	}
 	if style, pose, plain := s.LoRALean(facts, "anime style"), s.LoRALean(facts, "kneeling pose"), s.LoRALean(facts, "heron"); style != 2 || pose != 0 || plain != 1 {
 		t.Errorf("LoRAs should lean by their roles: style %v pose %v concept %v", style, pose, plain)
 	}
-	never := Steering{Never: Side{Refs: []Ref{{Kind: "traits", ID: "uncensored", Never: true}}}}
+	never := taste.Steering{Never: taste.Side{Refs: []taste.Ref{{Kind: "traits", ID: "uncensored", Never: true}}}}
 	if never.ModelLean(facts, "flux-dev") != 0 || never.ModelLean(facts, "qwen-image") == 0 {
 		t.Error("uncensored models never wanted should rule out only them")
 	}
-	if _, ok := cleanSide(Side{Refs: []Ref{{Kind: "roles", ID: "painter"}}}); ok {
+	if _, ok := cleanSide(taste.Side{Refs: []taste.Ref{{Kind: "roles", ID: "painter"}}}); ok {
 		t.Error("a role the Library has none of was kept")
 	}
 	lines := strings.Join(s.Lines(), "\n")

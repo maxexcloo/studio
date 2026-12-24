@@ -13,7 +13,7 @@ func TestHistoryKeepsCreationAndUndoneChanges(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, a := dreamStore(t)
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	var p project
 	err := db.Write(ctx, func(tx *sql.Tx) (err error) {
 		input := projectInput{Name: "Reef", Enabled: true, Brief: brief{Description: "a moonlit reef"}}

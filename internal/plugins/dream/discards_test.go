@@ -26,7 +26,7 @@ func TestDeleteDiscardsKeepsWhatThePassTaught(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "x"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db, Media: files, Publish: func(int64, string, any) error { return nil }}
+	s := &service{Store: db, Taste: tasted(db, nil), Media: files, Publish: func(int64, string, any) error { return nil }}
 	var card int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		card = comparisonCard(t, tx, a.ID, "ready", "", 0, [][]float32{nil})

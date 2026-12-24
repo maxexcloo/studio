@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -50,7 +49,7 @@ func (s *service) heard(ctx context.Context, account int64, source, text string)
 	if source == "" {
 		source = "change:" + time.Now().UTC().Format(time.DateOnly) + ":" + text
 	}
-	changed, err := taste.Heard(ctx, s.Store, account, source, text)
+	changed, err := s.Taste.Heard(ctx, account, source, text)
 	if err != nil {
 		slog.Warn("Teach Taste from a request", "error", err)
 	} else if changed {

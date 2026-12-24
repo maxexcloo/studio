@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/library"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -39,7 +39,7 @@ func TestChangesEditOnAnEditingModelOrRecreateWithTheSeed(t *testing.T) {
 		var c card
 		var draft writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
 				models: models, cards: cards, steering: taste.Steering{On: true}, draft: &draft, rng: seeded()}
 			var err error
 			c, err = b.change()
@@ -187,7 +187,7 @@ func TestNewIdeasTakeTurnsOnCloudModels(t *testing.T) {
 		var c card
 		var draft writing
 		err := db.Read(ctx, func(tx *sql.Tx) error {
-			b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+			b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
 				models: []string{"plain", "editor"}, cloud: []string{"grok-imagine-image"}, count: count, draft: &draft, rng: seeded(), steering: steering,
 				cards: map[string]queue.Capabilities{"editor": {Edit: true, References: 2}}}
 			var err error
@@ -245,7 +245,7 @@ func TestTasteIdeasKeepTheirBasisModelSizeAndLoRAs(t *testing.T) {
 	var draft writing
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		// Count 1 is a turn that neither explores nor goes to a cloud model.
-		b := builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
+		b := builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "image", provider: store.ProviderRadiance,
 			models: []string{"other", "theirs"}, count: 1, draft: &draft, rng: seeded(), steering: taste.Steering{On: true},
 			prompts: []taste.Liked{{ID: id, Prompt: "a harbour at dusk"}}, catalogue: map[string][]string{"theirs": {"grain"}},
 			shapes: map[string]shape{"other": {width: 1024, height: 1024}, "theirs": {width: 1024, height: 1024}}}
@@ -523,7 +523,7 @@ func TestMakeJobsFiltersTextOnlyVideoModelsForStartFrameCards(t *testing.T) {
 	if err := library.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	var cardID int64
 	if err := db.Write(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `INSERT INTO dream_cards(account_id,format,kind,status,prompt,reason,created_at,source,inputs)
@@ -570,7 +570,7 @@ func TestAnimateReachesPastImagesTasteRulesOut(t *testing.T) {
 	var c card
 	if err := db.Read(ctx, func(tx *sql.Tx) error {
 		var err error
-		c, err = builder{s: &service{Store: db}, tx: tx, ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"h3"},
+		c, err = builder{s: &service{Store: db, Taste: tasted(db, nil)}, tx: tx, ctx: ctx, account: a, kind: "video", provider: store.ProviderRadiance, models: []string{"h3"},
 			cards: map[string]queue.Capabilities{"h3": {StartFrame: true}}, rng: seeded(),
 			steering: taste.Steering{On: true, Never: taste.Side{Refs: []taste.Ref{{Kind: "words", ID: "clown", Never: true}}}}}.idea()
 		return err
@@ -616,7 +616,7 @@ func TestLoveClipsStartWhereTheLikedClipDid(t *testing.T) {
 	c := card{ID: cardID, Kind: "video", Provider: store.ProviderRadiance, Format: "pair", Members: 2, Source: "love", SourceID: &clip,
 		Prompt: "the lantern sways", Inputs: json.RawMessage(`{}`)}
 	cards := map[string]queue.Capabilities{"t2v-only": {Kind: "video"}, "i2v": {Kind: "video", StartFrame: true}}
-	s := &service{Store: db}
+	s := &service{Store: db, Taste: tasted(db, nil)}
 	if err := s.writeLoveClip(ctx, a, &c, []string{"t2v-only", "i2v"}, cards, 5, nil); err != nil {
 		t.Fatal(err)
 	}

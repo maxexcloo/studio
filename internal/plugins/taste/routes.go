@@ -12,6 +12,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -235,7 +236,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return reply.Content, err
 	}
 	// An idea naming what they never include is dropped, unless their own prompt names it.
-	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return Mentions(input.Prompt, e) })
+	never := slices.DeleteFunc(steering.Phrases(), func(e string) bool { return taste.Mentions(input.Prompt, e) })
 	var kept []promptIdea
 	_, err = radiance.Write(ctx, messages, ask, func(parsed *struct{ Ideas []promptIdea }) string {
 		kept = []promptIdea{}
@@ -248,7 +249,7 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 			}
 			key := prompts.MenuKey(idea.Label)
 			if key == "" || idea.Prompt == "" || len(idea.Prompt) > 16384 || seen[key] ||
-				slices.ContainsFunc(never, func(e string) bool { return Mentions(idea.Prompt, e) }) {
+				slices.ContainsFunc(never, func(e string) bool { return taste.Mentions(idea.Prompt, e) }) {
 				continue
 			}
 			seen[key] = true

@@ -182,7 +182,7 @@ func TestLoRACatalogueFailsClosed(t *testing.T) {
 	db, a := dreamStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
+	s := &service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture")}
 	a.Access.Features = map[string]bool{"loras": true}
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO dream_accounts(account_id,paused,status,settings,version) VALUES (?,0,'learning','{}',1)", a.ID)
@@ -209,7 +209,7 @@ func TestLoRAsAreJudgedWhileTheirModelIsOpen(t *testing.T) {
 	db, _ := dreamStore(t)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
+	s := &service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture")}
 	s.Radiance.Fits = db
 	s.judgeLoRAs(t.Context(), radiancefake.ImageModel)
 	if got := s.Radiance.KnownLoRAs(t.Context(), radiancefake.ImageModel); !slices.Equal(got, []string{radiancefake.Adapter}) {
@@ -363,7 +363,7 @@ func TestComparisonSidesKeepTheLoRAsTheyName(t *testing.T) {
 	}
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	s := &service{Store: db, Radiance: radiance.New(upstream.URL, "fixture")}
+	s := &service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture")}
 	families := map[string]string{radiancefake.ImageModel: "fixture"}
 	made := func(inputs string) ([]store.Job, error) {
 		c := card{Kind: "image", Provider: store.ProviderRadiance, Members: 2, Source: "comparison", Prompt: "a gum tree", Inputs: json.RawMessage(inputs)}

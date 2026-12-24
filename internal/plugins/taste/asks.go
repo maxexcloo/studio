@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -90,13 +91,13 @@ func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []A
 		return p, nil, err
 	}
 	asks = slices.DeleteFunc(asks, func(a Ask) bool {
-		return slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r Ref) bool {
-			return (r.Kind == "words" || r.Kind == "tags") && keyOf(r.ID) == a.key
+		return slices.ContainsFunc(slices.Concat(p.Likes.Refs, p.Dislikes.Refs), func(r taste.Ref) bool {
+			return (r.Kind == "words" || r.Kind == "tags") && taste.Key(r.ID) == a.key
 		})
 	})
 	for _, a := range asks {
 		if a.Kind == avoid && !a.Suggested {
-			p.Dislikes.Refs = append(p.Dislikes.Refs, Ref{Kind: "words", ID: a.Phrase, Never: true})
+			p.Dislikes.Refs = append(p.Dislikes.Refs, taste.Ref{Kind: "words", ID: a.Phrase, Never: true})
 		}
 	}
 	return p, asks, nil
@@ -106,7 +107,7 @@ func effective(ctx context.Context, tx *sql.Tx, account int64) (Preferences, []A
 // person asking for what they avoided before, or the other way round, starts that pattern over.
 func record(ctx context.Context, tx *sql.Tx, account int64, source string, at int64, weight float64, kind string, phrases []string) error {
 	for _, phrase := range phrases {
-		key := keyOf(phrase)
+		key := taste.Key(phrase)
 		if key == "" {
 			continue
 		}

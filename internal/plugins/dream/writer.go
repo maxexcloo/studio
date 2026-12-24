@@ -18,7 +18,7 @@ import (
 	"github.com/maxexcloo/studio/internal/h3"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/motion"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/prompts"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -118,7 +118,7 @@ func (b builder) history(w *writing) error {
 	w.steering, w.excluded, w.direction = b.steering.Sampled(b.rng, sampledTaste).Lines(), b.steering.Phrases(), b.count
 	w.explicit = b.account.Access.Features["uncensoredModels"]
 	if b.steering.On {
-		notes, err := taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
+		notes, err := b.s.Taste.Notes(b.ctx, b.tx, b.account.ID, shownNotes)
 		if err != nil {
 			return err
 		}

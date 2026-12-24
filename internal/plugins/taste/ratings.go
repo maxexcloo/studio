@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugin/taste"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
@@ -46,7 +47,7 @@ func scanSample(rows *sql.Rows) (sample, error) {
 		return item, err
 	}
 	item.setTags(tags)
-	item.shape, item.resolution = Orientation(width, height), Resolution(width, height)
+	item.shape, item.resolution = taste.Orientation(width, height), taste.Resolution(width, height)
 	return item, json.Unmarshal([]byte(loras), &item.loras)
 }
 
