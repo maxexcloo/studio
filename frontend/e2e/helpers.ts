@@ -4,7 +4,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, generate, isPhone, open, type Seeded, unique } from "./fixtures";
 
 /** Leaves out what can't be reached: inert, or on a page that isn't shown. */
-export const shown = ":not([inert] *, .page-view[aria-hidden=true] *)";
+export const shown = ":not([inert] *, .page-view[data-hidden] *)";
 
 /** A gallery tile by its media ID; generated items are named by model and time, not prompt. */
 export const tile = (page: Page, id: number) => page.locator(`a[data-id="${id}"]${shown}`);

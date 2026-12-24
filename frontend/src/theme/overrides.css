@@ -159,7 +159,7 @@ html[data-scroll="page"] .page-stack {
   flex-direction: column;
 }
 /* Each selector ends in a class: flipping data-scroll then restyles only these, not the whole page. */
-html[data-scroll="page"] .page-view:is([aria-hidden="false"], [data-peek]) {
+html[data-scroll="page"] .page-view:is(:not([data-hidden]), [data-peek]) {
   position: relative;
   display: flex;
   flex: 1 0 auto;

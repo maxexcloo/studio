@@ -244,8 +244,10 @@ export function Dock() {
     (iterating()
       ? !listing()
       : !!gallery() && !selecting(gallery()!) && choices(gallery()!).view !== "review");
-  // Kept once built, hidden where it isn't wanted, so coming back to a gallery doesn't build it again.
-  const built = createMemo<boolean>((was) => !!was || wanted());
+  // On desktop kept once built, hidden where it isn't wanted, so coming back to a gallery doesn't
+  // build it again. A phone's page scrolls with the window and takes its place back as it shows,
+  // which a dock still in the page beneath would move.
+  const built = createMemo<boolean>((was) => (!!was && desktop()) || wanted());
 
   return (
     <Show when={built()}>

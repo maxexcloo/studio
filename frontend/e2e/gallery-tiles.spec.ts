@@ -161,7 +161,9 @@ test("A tapped menu row does not also tap the tile beneath it", async ({ page, r
       const m = el.getBoundingClientRect();
       if (m.top <= 0) return undefined;
       const rows = [...el.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
-      const tiles = [...document.querySelectorAll(`a[data-id]${shown}`)];
+      const tiles = [
+        ...document.querySelectorAll("a[data-id]:not([inert] *, .page-view[data-hidden] *)"),
+      ];
       for (const row of rows) {
         const r = row.getBoundingClientRect();
         for (const tile of tiles) {

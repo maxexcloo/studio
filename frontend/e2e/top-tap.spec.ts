@@ -15,7 +15,7 @@ async function scrollDown(page: Page) {
               e.scrollHeight > e.clientHeight + 100 &&
               (e === document.scrollingElement ||
                 (e.offsetParent &&
-                  !e.closest("[inert], .page-view[aria-hidden=true]") &&
+                  !e.closest("[inert], .page-view[data-hidden]") &&
                   /auto|scroll/.test(getComputedStyle(e).overflowY))),
           )
           .sort((a, b) => b.scrollHeight - a.scrollHeight)[0];

@@ -109,6 +109,8 @@ export function PageStack() {
         {(s) => (
           <section
             aria-hidden={`${s !== page()}`}
+            // What styles and finds the shown page, as Kobalte's dialogs set aria-hidden too.
+            data-hidden={s !== page() ? "" : undefined}
             aria-label={TABS[s].label}
             class={[
               "page-view absolute inset-0 flex flex-col",

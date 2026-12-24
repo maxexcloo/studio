@@ -140,7 +140,9 @@ test("A cold start loads the first screen's pictures before any animation frame"
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const img = document.querySelector<HTMLImageElement>(`a[data-id]${shown} img`);
+        const img = document.querySelector<HTMLImageElement>(
+          "a[data-id]:not([inert] *, .page-view[data-hidden] *) img",
+        );
         return img
           ? { loading: img.loading, complete: img.complete, loaded: img.naturalWidth > 0 }
           : null;

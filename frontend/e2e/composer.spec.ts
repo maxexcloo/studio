@@ -438,7 +438,7 @@ test("The output switch links to each gallery page and switches behind the open 
   );
   await output.getByRole("link", { name: "Video", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.locator('.page-view[aria-label="Videos"][aria-hidden=false]')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([data-hidden])')).toHaveCount(1);
   await expect(
     page
       .getByRole("group", { name: "Generation Actions", exact: true })
@@ -446,7 +446,7 @@ test("The output switch links to each gallery page and switches behind the open 
   ).toBeVisible();
   await output.getByRole("link", { name: "Audio", exact: true }).click();
   await expect(page).toHaveURL(/\/create$/);
-  await expect(page.locator('.page-view[aria-label="Audio"][aria-hidden=false]')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Audio"]:not([data-hidden])')).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/audio$/);
 });

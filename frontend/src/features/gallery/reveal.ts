@@ -14,7 +14,7 @@ const clearWanted = () => {
 /** Scrolls a rendered `[data-id]` tile in any view (Chat, Iterate, Runs, etc.) into view. */
 function revealElement(id: number, focus: boolean) {
   const el = document.querySelector<HTMLElement>(
-    `[data-id="${id}"]:not([inert] *, .page-view[aria-hidden="true"] *)`,
+    `[data-id="${id}"]:not([inert] *, .page-view[data-hidden] *)`,
   );
   if (!el) return false;
   const r = el.getBoundingClientRect();

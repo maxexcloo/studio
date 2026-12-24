@@ -29,7 +29,7 @@ const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 const clean = (page: Page) =>
   expect(
     page.locator(
-      '.page-view[aria-hidden=false]:is([data-peek], [data-slide]), .page-view[style*="translate"]',
+      '.page-view:not([data-hidden]):is([data-peek], [data-slide]), .page-view[style*="translate"]',
     ),
   ).toHaveCount(0);
 
@@ -125,7 +125,7 @@ test("An open viewer or sheet keeps swipes from the pages beneath", async ({ pag
   await open(page, `/images/${media}`);
   await viewerReady(page);
   await left(page);
-  await expect(page.locator('.page-view[aria-label="Images"][aria-hidden=false]')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Images"]:not([data-hidden])')).toHaveCount(1);
   await closeViewer(page);
   await open(page, "/create");
   await expect(page.getByRole("dialog", { name: "Composer" })).toBeVisible();
@@ -139,7 +139,7 @@ test("A tap after a swipe away and back opens a tile", async ({ page, request })
   await open(page, "/images");
   await expect(tile(page, media!)).toBeVisible();
   await left(page);
-  await expect(page.locator('.page-view[aria-label="Videos"][aria-hidden=false]')).toHaveCount(1);
+  await expect(page.locator('.page-view[aria-label="Videos"]:not([data-hidden])')).toHaveCount(1);
   await clean(page);
   await carried(page, 60, 330, 400);
   await expect(page).toHaveURL(/\/images$/);
@@ -250,10 +250,7 @@ test("A finger catches a page on its way and can send it back", async ({ page })
   expect(caught).toBeGreaterThan(before + 100);
   expect(caught).toBeLessThan(before + 201);
   await lift();
-  await expect(page.locator('.page-view[aria-label="Images"]')).toHaveAttribute(
-    "aria-hidden",
-    "false",
-  );
+  await expect(page.locator('.page-view[aria-label="Images"]')).not.toHaveAttribute("data-hidden");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(page).toHaveURL(/\/images$/);
 });
@@ -342,7 +339,7 @@ test.describe("On iOS", () => {
       const places = new Set<number>();
       Object.assign(window, { places });
       const look = () => {
-        if (document.querySelector('.page-view[aria-label="Audio"][aria-hidden=false]'))
+        if (document.querySelector('.page-view[aria-label="Audio"]:not([data-hidden])'))
           places.add(window.scrollY);
         requestAnimationFrame(look);
       };
