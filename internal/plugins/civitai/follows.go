@@ -100,12 +100,13 @@ func (s *service) listHides(w http.ResponseWriter, r *http.Request, a store.Acco
 
 // changeHide hides something with PUT, naming it, and unhides it with DELETE.
 func (s *service) changeHide(w http.ResponseWriter, r *http.Request, a store.Account) {
-	var hide *plugin.Hide
+	var input plugin.Hide
+	hide := (*plugin.Hide)(nil)
 	if r.Method == http.MethodPut {
-		hide = &plugin.Hide{}
-		if !plugin.Decode(w, r, hide) {
+		if !plugin.Decode(w, r, &input) {
 			return
 		}
+		hide = &input
 	}
 	change, taught, err := s.hiding.Change(r.Context(), a.ID, r.PathValue("kind"), r.PathValue("key"), hide)
 	if !plugin.Respond(w, err, "") {

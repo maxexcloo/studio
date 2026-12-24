@@ -119,8 +119,15 @@ export default function Reddit() {
           ).values(),
         ],
   );
-  // Saved posts all show, whatever the view leaves out elsewhere.
-  const posts = createMemo(() => (onSaved() ? all() : all().filter(visible)));
+  // Saved posts all show, whatever the view or the account's hides leave out elsewhere.
+  const shows = (p: RedditPost) =>
+    visible(p) &&
+    !reddit.hides.hides(
+      { kind: "post", key: p.id },
+      { kind: "user", key: p.author },
+      { kind: "subreddit", key: p.subreddit },
+    );
+  const posts = createMemo(() => (onSaved() ? all() : all().filter(shows)));
   const dry = () => {
     const list = pages();
     const last = list.findLastIndex((p) => p.items?.some(visible));

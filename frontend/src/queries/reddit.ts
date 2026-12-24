@@ -70,11 +70,17 @@ const refreshBookmarks = () => queryClient.invalidateQueries({ queryKey: redditK
 export const useRedditSave = () =>
   optimistic(
     useMutation(() => ({
-      mutationFn: (v: { kind: string; id: string; list?: string; post?: RedditPost }) =>
+      mutationFn: (v: {
+        kind: string;
+        id: string;
+        list?: string;
+        post?: RedditPost;
+        prompt?: string;
+      }) =>
         api.request("PUT /api/plugins/reddit/bookmarks/{kind}/{id}", {
           params: { kind: v.kind, id: v.id },
           query: v.list ? { list: v.list } : {},
-          body: v.post ? { post: { ...v.post, media: v.post.media ?? [] } } : {},
+          body: v.post ? { post: { ...v.post, media: v.post.media ?? [] }, prompt: v.prompt } : {},
         }),
       onSettled: refreshBookmarks,
     })),

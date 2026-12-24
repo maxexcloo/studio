@@ -9,6 +9,8 @@ export default {
       invalidate(client, { queryKey: ["plugin", "reddit", "bookmarks"] }),
     "reddit.feeds.changed": (_change, client) =>
       invalidate(client, { queryKey: ["plugin", "reddit", "feeds"] }),
+    "reddit.hides.changed": (_change, client) =>
+      invalidate(client, { queryKey: ["plugin", "reddit", "hides"] }),
   },
   id: "reddit",
 } satisfies StudioPlugin;

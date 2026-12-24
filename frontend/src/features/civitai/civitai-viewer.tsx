@@ -1,14 +1,15 @@
-import { createSignal, untrack } from "solid-js";
+import { createEffect, createSignal, untrack } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
 import { useCivitaiMetadata } from "../../queries/civitai";
 import { ready } from "../../queries/client";
-import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
+import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
+import { useHides } from "../browse/hides";
 import type { Handoff } from "./civitai-actions";
 import { useSaved } from "./civitai-lists";
-import { mediaActs } from "./civitai-menu";
+import { mediaOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { Recipe, silent, withFile } from "./civitai-recipe";
 import { mediaName } from "./civitai-tiles";
@@ -37,8 +38,18 @@ export function CivitaiViewer(props: {
   onClose: () => void;
 }) {
   const saved = useSaved();
+  // The listing loses what is hidden while it shows; the viewer only gains.
+  const [list, setList] = createSignal(untrack(() => props.items));
+  createEffect(
+    () => props.items,
+    (next) => {
+      const have = new Set(untrack(list).map((m) => m.id));
+      const more = next.filter((m) => !have.has(m.id));
+      if (more.length) setList((l) => [...l, ...more]);
+    },
+  );
   const items = (): ExternalItem[] =>
-    props.items.map((m) => ({
+    list().map((m) => ({
       key: String(m.id),
       kind: m.kind === "video" ? "video" : "image",
       url: shownUrl(m, m.kind === "video"),
@@ -52,17 +63,16 @@ export function CivitaiViewer(props: {
     }));
   // The image shown gives Use Prompt what its file says where its post says nothing.
   const [at, setAt] = createSignal(untrack(() => props.start));
-  const quiet = () =>
-    props.items[at()] && silent(props.items[at()]!) ? props.items[at()] : undefined;
+  const quiet = () => (list()[at()] && silent(list()[at()]!) ? list()[at()] : undefined);
   const file = useCivitaiMetadata(
     () => quiet()?.id ?? 0,
     () => !!quiet(),
   );
-  const actions = (i: number): ExternalAction[] => {
-    const item = props.items[i];
-    if (!item) return [];
+  const hides = useHides("civitai");
+  const offer = (i: number) => {
+    const item = list()[i]!;
     const read = i === at() && quiet() ? withFile(item, ready(file)?.metadata) : item;
-    return mediaActs(read, { handoff: props.handoff, saved });
+    return mediaOffer(read, { handoff: props.handoff, saved, hides });
   };
   return (
     <ExternalViewer
@@ -72,13 +82,13 @@ export function CivitaiViewer(props: {
       onChange={(i) => {
         setAt(i);
         props.onShow?.(i);
-        if (i > props.items.length - 4) props.onMore?.();
+        if (i > list().length - 4) props.onMore?.();
       }}
-      actions={actions}
+      offer={offer}
       details={(i) =>
-        props.items[i] && (
+        list()[i] && (
           <Recipe
-            item={props.items[i]!}
+            item={list()[i]!}
             mine={props.mine}
             handoff={props.handoff}
             onModel={props.onModel}

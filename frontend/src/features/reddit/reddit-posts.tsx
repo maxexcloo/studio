@@ -1,11 +1,9 @@
-import { SquareCheck } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { columnsOn } from "../../lib/columns";
 import { fadeIn } from "../../theme/motion";
 import { ContextMenu } from "../../ui/context-menu";
-import { Icon } from "../../ui/icon";
 import type { Reddit } from "./reddit-actions";
 import { PostCard, PostTile, shapeOf } from "./reddit-cards";
 import { cameBack, flush, path, prefs } from "./reddit-state";
@@ -87,12 +85,7 @@ export function Posts(props: {
     },
     onOpen: () => press(p()),
   });
-  const menu = (p: RedditPost) =>
-    props.reddit.menu(p, 0, {
-      label: "Select",
-      icon: <Icon of={SquareCheck} />,
-      onSelect: () => select(p),
-    });
+  const menu = (p: RedditPost) => props.reddit.menu(p, 0, { onSelect: () => select(p) });
   return (
     <ContextMenu items={() => (target() ? menu(target()!) : [])}>
       <div

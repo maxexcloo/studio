@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Bookmark, Check, Download, Play, ThumbsUp, WandSparkles } from "lucide";
+import { Check, Download, Play, ThumbsUp, WandSparkles } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem, CivitaiModel } from "../../api/types.gen";
@@ -7,14 +7,14 @@ import { compact, duration } from "../../lib/format";
 import { scaled } from "../../theme/presets";
 import { BarDivider } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Icon } from "../../ui/icon";
+import { DISLIKE, Icon, LIKE } from "../../ui/icon";
 import { Menu, type MenuItem, MoreButton } from "../../ui/menu";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay, Poster } from "../../ui/tile-media";
 import { CardLink } from "../browse/card-link";
 import { InlineGallery } from "../browse/inline-gallery";
-import { ImportedMark, PromptMark, TileSave } from "../browse/tile-save";
+import { BrowseThumbs, ImportedMark, PromptMark } from "../browse/tile-thumbs";
 import { flush, reactions, shown, typeName } from "./civitai-options";
 
 type TileProps = {
@@ -24,7 +24,9 @@ type TileProps = {
   /** Its page on Civitai, which a middle click opens. */
   href: string;
   onClick: (e: MouseEvent) => void;
-  onSave: () => void;
+  /** Like saves it; Dislike hides it. */
+  onLike: () => void;
+  onDislike: () => void;
 };
 
 /**
@@ -114,10 +116,11 @@ function Savable(
           {...props.caption}
           buttons={
             <Show when={!props.selecting}>
-              <TileSave
+              <BrowseThumbs
                 saved={props.saved}
                 actions={shown().actions}
-                onToggle={() => props.onSave()}
+                onLike={() => props.onLike()}
+                onDislike={() => props.onDislike()}
               />
             </Show>
           }
@@ -429,12 +432,15 @@ export function FeedCard(
           </Show>
           <Button
             variant="ghost"
-            label={props.saved ? "Saved" : "Save"}
+            label={props.saved ? "Undo Like" : "Like"}
             aria-pressed={props.saved ? "true" : "false"}
             data-mark
-            onClick={() => props.onSave()}
+            onClick={() => props.onLike()}
           >
-            <Icon of={Bookmark} class={{ "fill-star text-star": props.saved }} />
+            <Icon of={LIKE} class={{ "fill-star text-star": props.saved }} />
+          </Button>
+          <Button variant="ghost" label="Dislike" onClick={() => props.onDislike()}>
+            <Icon of={DISLIKE} />
           </Button>
           <Menu label={label()} items={props.menu()} trigger={(p) => <MoreButton {...p} />} />
         </Show>

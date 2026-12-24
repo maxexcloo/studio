@@ -2576,7 +2576,7 @@ export interface StudioRoutes {
     params: { "key": string; "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: void;
+    request: PluginHideInput;
     response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
@@ -2712,7 +2712,7 @@ export interface StudioRoutes {
     params: { "key": string; "kind": string; };
     query: Record<string, never>;
     headers: Record<string, never>;
-    request: void;
+    request: PluginHideInput;
     response: { "items": Array<PluginHidden> | null; };
     transport: "json";
   };
@@ -3211,6 +3211,8 @@ export type MediaWaveform = { "cover": boolean; "peaks": Array<number> | null; }
 export type PluginHidden = { "hiddenAt": number; "key": string; "kind": string; "name": string; "thumbnail"?: string; };
 
 export type PluginHideChange = { "action": string; "key": string; "kind": string; };
+
+export type PluginHideInput = { "name": string; "prompt"?: string; "thumbnail"?: string; };
 
 export type PluginTraffic = { "cachedTokens": number; "costUsd": number; "decodeTps"?: number; "errorRate": number; "inputTokens": number; "latencyMs"?: number; "model": string; "modelName"?: string; "outputTokens": number; "requests": number; "ttftMs"?: number; };
 

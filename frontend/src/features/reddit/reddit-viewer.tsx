@@ -73,9 +73,9 @@ export function PostsViewer(props: {
         props.onShow?.(shown()[i]!.post.id);
         if (i > shown().length - 6) props.onMore?.();
       }}
-      actions={(i) => {
+      offer={(i) => {
         const { post, index } = shown()[i]!;
-        return props.reddit.acts(
+        return props.reddit.offer(
           i === at() && metadata() ? { ...post, metadata: metadata() } : post,
           index,
         );
