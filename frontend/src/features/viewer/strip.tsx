@@ -66,7 +66,7 @@ function useRun(item: () => StoreMedia, on = () => true) {
   });
   createEffect(
     () => run.hasNextPage && !run.isFetchingNextPage,
-    (more) => void (more && run.fetchNextPage()),
+    (more) => void (more && run.fetchNextPage({ cancelRefetch: false })),
   );
   return () => (item().setId && on() && run.isSuccess ? run.data : [item()]);
 }
