@@ -12,6 +12,7 @@ import { Chip } from "../../ui/chips";
 import { CopyButton } from "../../ui/copy-button";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
+import { LongText } from "../../ui/long-text";
 import { Progress } from "../../ui/progress";
 import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
@@ -238,9 +239,8 @@ export function CivitaiModel(props: Props) {
 }
 
 /**
- * A model's Details, in the main viewer's order: its name, what it is and its figures, its
- * description, tags and creator, then its trigger words and one Version group: the version with
- * whether this Studio has it and that version's facts. Its files' names and hashes show only to an
+ * A model's Details: its name, what it is and its figures, its creator, description and tags, then
+ * its trigger words and the shown version's facts; the version is picked in the bar pinned under them. Its files' names and hashes show only to an
  * administrator.
  */
 function ModelDetails(props: { page: Page; heading?: boolean }) {
@@ -265,20 +265,6 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             .join(" · ")}
         </p>
       </div>
-      <Show when={m().description}>
-        <DetailSection title="Description">
-          <div class="text-muted">
-            <Markdown text={m().description!} />
-          </div>
-        </DetailSection>
-      </Show>
-      <Show when={m().tags?.length}>
-        <DetailSection title="Tags">
-          <TagList items={m().tags!.toSorted(collate)}>
-            {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
-          </TagList>
-        </DetailSection>
-      </Show>
       <Show when={m().creator}>
         {(c) => (
           <DetailSection title="Creator">
@@ -290,6 +276,18 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             </div>
           </DetailSection>
         )}
+      </Show>
+      <Show when={m().description}>
+        <DetailSection title="Description">
+          <LongText of={m().id} class="text-muted">
+            <Markdown text={m().description!} />
+          </LongText>
+        </DetailSection>
+      </Show>
+      <Show when={m().tags?.length}>
+        <TagList items={m().tags!.toSorted(collate)}>
+          {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
+        </TagList>
       </Show>
       <Show when={p().current()?.trainedWords?.length}>
         <DetailSection
@@ -316,47 +314,6 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
         </DetailSection>
       </Show>
       <DetailSection title="Version">
-        <div class="flex items-center gap-3 pb-1">
-          <Select
-            label="Version"
-            class="min-w-0 flex-1"
-            value={String(p().current()?.id ?? "")}
-            options={p()
-              .versions()
-              .map((v) => ({
-                value: String(v.id),
-                label: v.name,
-                description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
-              }))}
-            onChange={(v) => p().setVersion(Number(v))}
-          />
-          <Show when={p().inLibrary(p().current())}>
-            {(state) => (
-              <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
-                <Icon of={Check} class="size-3.5" />
-                {state()}
-              </span>
-            )}
-          </Show>
-        </div>
-        <Show when={!p().installed() && p().canInstall() && p().older()}>
-          {(old) => <p class="pb-1 text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
-        </Show>
-        <Show when={p().install.download()}>
-          {(d) => (
-            <div class="space-y-1 pb-1">
-              <Show when={d().state === "downloading"}>
-                <Progress value={p().install.percent()} label={`Downloading ${m().name}`} />
-              </Show>
-              <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
-                {d().error ??
-                  (d().state === "done"
-                    ? "Downloaded. Adding to Library…"
-                    : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
-              </p>
-            </div>
-          )}
-        </Show>
         <div class="tabular-nums">
           <Facts
             rows={[
@@ -406,42 +363,87 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
   );
 }
 
-/** Install and Save, pinned under a model's Details. */
+/** The version, how it is installing, then Install and Save on it, pinned under a model's Details. */
 function ModelActions(props: { page: Page }) {
   const p = () => props.page;
   return (
     <Show when={p().m()}>
-      <Show
-        when={p().installed()}
-        fallback={
-          <Show when={p().canInstall() && p().current()}>
-            {(v) => (
-              <InstallButton
-                version={v().id}
-                replaces={p().older()?.libraryId}
-                label={`${p().older() ? "Update to" : "Install"} ${v().name}`}
-              />
+      <div class="w-full space-y-2">
+        <div class="flex items-center gap-3">
+          <Select
+            label="Version"
+            class="min-w-0 flex-1"
+            value={String(p().current()?.id ?? "")}
+            options={p()
+              .versions()
+              .map((v) => ({
+                value: String(v.id),
+                label: v.name,
+                description: [v.baseModel, p().inLibrary(v)].filter(Boolean).join(" · "),
+              }))}
+            onChange={(v) => p().setVersion(Number(v))}
+          />
+          <Show when={p().inLibrary(p().current())}>
+            {(state) => (
+              <span class="flex shrink-0 items-center gap-1 text-xs text-muted">
+                <Icon of={Check} class="size-3.5" />
+                {state()}
+              </span>
             )}
           </Show>
-        }
-      >
-        {(id) => (
-          <Show when={p().admin()}>
-            <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
-              <Icon of={Library} />
-              Show in Library
-            </Button>
+        </div>
+        <Show when={!p().installed() && p().canInstall() && p().older()}>
+          {(old) => <p class="text-xs text-muted">{`Updating replaces ${old().name}.`}</p>}
+        </Show>
+        <Show when={p().install.download()}>
+          {(d) => (
+            <div class="space-y-1">
+              <Show when={d().state === "downloading"}>
+                <Progress value={p().install.percent()} label={`Downloading ${p().m()!.name}`} />
+              </Show>
+              <p class={["text-xs tabular-nums", d().error ? "text-danger" : "text-muted"]}>
+                {d().error ??
+                  (d().state === "done"
+                    ? "Downloaded. Adding to Library…"
+                    : `${bytes(d().received)} of ${bytes(d().total ?? 0)}`)}
+              </p>
+            </div>
+          )}
+        </Show>
+        <div class="flex gap-2 *:min-w-0 *:flex-1">
+          <Show
+            when={p().installed()}
+            fallback={
+              <Show when={p().canInstall() && p().current()}>
+                {(v) => (
+                  <InstallButton
+                    version={v().id}
+                    replaces={p().older()?.libraryId}
+                    label={`${p().older() ? "Update to" : "Install"} ${v().name}`}
+                  />
+                )}
+              </Show>
+            }
+          >
+            {(id) => (
+              <Show when={p().admin()}>
+                <Button variant="secondary" onClick={() => p().inLibraryPage(id())}>
+                  <Icon of={Library} />
+                  Show in Library
+                </Button>
+              </Show>
+            )}
           </Show>
-        )}
-      </Show>
-      <Button
-        variant="secondary"
-        aria-pressed={p().saved() ? "true" : "false"}
-        onClick={() => p().save()}
-      >
-        <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
-        {p().saved() ? "Saved" : "Save"}
-      </Button>
+          <Button
+            variant="secondary"
+            aria-pressed={p().saved() ? "true" : "false"}
+            onClick={() => p().save()}
+          >
+            <Icon of={Bookmark} class={{ "fill-current": p().saved() }} />
+            {p().saved() ? "Saved" : "Save"}
+          </Button>
+        </div>
+      </div>
     </Show>
   );
 }

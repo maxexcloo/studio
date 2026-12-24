@@ -8,6 +8,7 @@ import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { LongText } from "../../ui/long-text";
 import { DetailLink, Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
 import { originName } from "../gallery/origins";
@@ -89,7 +90,9 @@ export function OriginRows(props: { item: StoreMedia }) {
             <p class="font-medium">{props.item.setTitle}</p>
           </Show>
           <Show when={props.item.setNotes}>
-            <p class="whitespace-pre-line text-muted">{props.item.setNotes}</p>
+            <LongText of={props.item.id} class="whitespace-pre-line text-muted">
+              {props.item.setNotes}
+            </LongText>
           </Show>
         </div>
       </Show>

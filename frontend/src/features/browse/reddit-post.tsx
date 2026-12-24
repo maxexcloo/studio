@@ -10,6 +10,7 @@ import { Chip, ToggleChip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
 import { lengthOf } from "./clip-length";
 import { Embedded } from "./embedded";
@@ -204,7 +205,13 @@ export function PostDetails(props: {
         </For>
       </div>
       <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
-      <Show when={text()}>{(html) => <Rich html={html()} onOpen={follow(props.onLeave)} />}</Show>
+      <Show when={text()}>
+        {(html) => (
+          <LongText of={props.post.id}>
+            <Rich html={html()} onOpen={follow(props.onLeave)} />
+          </LongText>
+        )}
+      </Show>
       <Show when={props.post.link}>
         <a
           href={props.post.link}

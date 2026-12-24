@@ -10,9 +10,13 @@ import { Icon } from "./icon";
 /** A position in a video as minutes and seconds, "0:07". */
 const clock = (s: number) => duration(Math.floor(s));
 
-/** A quiet round control over media, as a video's own controls and a card's corners use. */
+/** A quiet round control over media, as a card's corners use. */
 export const MEDIA_CONTROL =
   "flex h-11 min-w-11 items-center justify-center rounded-full bg-scrim text-on-media focus-visible:status-focused";
+
+/** One of a video's own controls, inside the pill they share. */
+const CONTROL =
+  "flex size-11 items-center justify-center rounded-full hover:bg-on-media/15 focus-visible:status-focused";
 
 /** How far Back and Forward skip, in seconds. */
 export const SKIP = 15;
@@ -125,9 +129,10 @@ export function usePlayback(video: () => HTMLVideoElement | undefined) {
 }
 
 /**
- * A video's controls over its media, in every screen: one progress bar flush along the foot to seek
- * by (thin at rest; what has played in the brand colour over what has loaded), and
- * Mute and Play as round buttons placed by `class`. Its parent is the media's box. A press on the
+ * A video's controls over its media, in every screen: one progress bar along the foot to seek by
+ * (thin at rest; what has played in the brand colour over what has loaded), as far from the foot as
+ * from the sides, and Mute, Back, Play and Forward in one pill above its right end. Its parent is the
+ * media's box. A press on the
  * bar jumps there and a drag scrubs: the video waits, showing the nearest frame it can find fast,
  * with the time over the thumb, and lands exactly on release. Back and Forward skip 15 seconds from
  * either side of Play, as a phone's double tap on the picture's left or right third does.
@@ -142,8 +147,10 @@ export function VideoControls(props: {
   skipKeys?: { back: string; forward: string };
   /** Off where a double tap on the picture means something else. */
   skipTaps?: boolean;
-  /** Where the buttons sit, and when they show. */
+  /** When the buttons show. */
   class?: string | (string | undefined)[];
+  /** What lifts the bar and the buttons, as over a phone's home indicator. */
+  lift?: string;
 }) {
   const { playing, time, length, loaded, toggle, seek } = usePlayback(() => props.video);
   /** Where a drag is, in seconds, while it lasts. */
@@ -271,7 +278,7 @@ export function VideoControls(props: {
         by < 0 ? `Back ${SKIP} Seconds` : `Forward ${SKIP} Seconds`,
         by < 0 ? props.skipKeys?.back : props.skipKeys?.forward,
       )}
-      class={[MEDIA_CONTROL, "relative"]}
+      class={[CONTROL, "relative"]}
       onClick={() => skip(props.video, by)}
     >
       <Icon of={by < 0 ? RotateCcw : RotateCw} class="size-6" />
@@ -312,12 +319,15 @@ export function VideoControls(props: {
           e.stopPropagation();
           seek(time() + (e.key === "ArrowLeft" ? -1 : 1));
         }}
-        class="group/seek pointer-events-auto absolute inset-x-0 bottom-0 h-6 cursor-pointer touch-none select-none focus-visible:status-focused pointer-coarse:h-11"
+        class={[
+          "group/seek pointer-events-auto absolute inset-x-3 bottom-0 h-6 cursor-pointer touch-none rounded-sm select-none focus-visible:status-focused pointer-coarse:h-11",
+          props.lift,
+        ]}
       >
         {/* A soft shade under the bar, so it reads on a light frame too. */}
-        <span class="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-t from-shade/40 to-transparent" />
-        {/* Thin at rest, flush with the video's foot; it doubles under the pointer or a drag. */}
-        <span class="absolute inset-x-0 bottom-0 h-[3px] origin-bottom overflow-hidden bg-on-media/25 transition-transform duration-(--duration-fast) group-hover/seek:scale-y-200 group-focus-visible/seek:scale-y-200 group-data-scrubbing/seek:scale-y-200 motion-reduce:transition-none">
+        <span class="pointer-events-none absolute -inset-x-3 bottom-0 h-10 bg-linear-to-t from-shade/40 to-transparent" />
+        {/* Thin at rest; it doubles under the pointer or a drag. */}
+        <span class="absolute inset-x-0 bottom-[10.5px] h-[3px] overflow-hidden rounded-full bg-on-media/25 transition-transform duration-(--duration-fast) group-hover/seek:scale-y-200 group-focus-visible/seek:scale-y-200 group-data-scrubbing/seek:scale-y-200 motion-reduce:transition-none">
           <span
             class="absolute inset-0 origin-left bg-on-media/35"
             style={{ transform: `scaleX(${length() ? Math.min(loaded() / length(), 1) : 0})` }}
@@ -328,12 +338,12 @@ export function VideoControls(props: {
           />
         </span>
         <span
-          class="absolute -bottom-[3px] -ml-1.5 size-3 scale-0 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-hover/seek:scale-100 group-focus-visible/seek:scale-100 group-data-scrubbing/seek:scale-125 motion-reduce:transition-none"
-          style={{ left: `clamp(0.375rem, ${part() * 100}%, calc(100% - 0.375rem))` }}
+          class="absolute bottom-1.5 -ml-1.5 size-3 scale-0 rounded-full bg-on-media shadow-[0_0_3px_var(--color-shade)] transition-transform duration-(--duration-fast) group-hover/seek:scale-100 group-focus-visible/seek:scale-100 group-data-scrubbing/seek:scale-125 motion-reduce:transition-none"
+          style={{ left: `${part() * 100}%` }}
         />
         <Show when={drag() !== undefined}>
           <span
-            class="absolute bottom-4 -translate-x-1/2 rounded-full bg-scrim px-2 py-0.5 text-xs font-medium whitespace-nowrap text-on-media tabular-nums"
+            class="absolute bottom-7 -translate-x-1/2 rounded-full bg-scrim px-2 py-0.5 text-xs font-medium whitespace-nowrap text-on-media tabular-nums"
             style={{ left: `clamp(2.5rem, ${part() * 100}%, calc(100% - 2.5rem))` }}
           >
             {clock(at())} / {clock(length())}
@@ -343,13 +353,19 @@ export function VideoControls(props: {
       <div
         data-no-swipe
         onClick={(e) => e.stopPropagation()}
-        class={["absolute z-(--layer-raised) flex gap-2", props.class]}
+        class={[
+          "absolute right-3 bottom-7 z-(--layer-raised) flex rounded-full bg-scrim text-on-media",
+          // The time over the thumb takes their place during a drag.
+          { invisible: drag() !== undefined },
+          props.class,
+          props.lift,
+        ]}
       >
         <button
           type="button"
           aria-label={props.muted ? "Unmute" : "Mute"}
           title={props.muted ? "Unmute" : "Mute"}
-          class={MEDIA_CONTROL}
+          class={CONTROL}
           onClick={() => {
             const muted = !props.muted;
             props.video.muted = muted;
@@ -363,7 +379,7 @@ export function VideoControls(props: {
           type="button"
           aria-label={playing() ? "Pause" : "Play"}
           title={withKeys(playing() ? "Pause" : "Play", props.keys)}
-          class={MEDIA_CONTROL}
+          class={CONTROL}
           onClick={toggle}
         >
           <Icon of={playing() ? Pause : Play} class="size-5" />

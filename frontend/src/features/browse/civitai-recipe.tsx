@@ -9,6 +9,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
+import { LongText } from "../../ui/long-text";
 import { Facts } from "../../ui/row";
 import { TagList } from "../../ui/tag-list";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
@@ -106,13 +107,6 @@ function Made(props: RecipeProps & { reading?: boolean }) {
   ];
   return (
     <div class="flex flex-col pb-4 text-sm">
-      <Show when={props.item.tags?.length}>
-        <DetailSection title="Tags">
-          <TagList items={props.item.tags!.toSorted(byName)}>
-            {(t) => <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>{t.name}</Chip>}
-          </TagList>
-        </DetailSection>
-      </Show>
       <DetailSection title="Creator">
         <div class="flex flex-wrap gap-2">
           <Chip onClick={() => leave({ tab: tab(), creator: props.item.username })}>
@@ -121,6 +115,11 @@ function Made(props: RecipeProps & { reading?: boolean }) {
           <FollowChip username={props.item.username} />
         </div>
       </DetailSection>
+      <Show when={props.item.tags?.length}>
+        <TagList items={props.item.tags!.toSorted(byName)} class="gap-2 py-2">
+          {(t) => <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>{t.name}</Chip>}
+        </TagList>
+      </Show>
       <Show
         when={made()?.prompt}
         fallback={
@@ -129,7 +128,9 @@ function Made(props: RecipeProps & { reading?: boolean }) {
       >
         {(text) => (
           <DetailSection title="Prompt" copy={{ text: text(), label: "Copy Prompt" }}>
-            <p class="break-words whitespace-pre-wrap">{text()}</p>
+            <LongText of={props.item.id} class="whitespace-pre-wrap">
+              {text()}
+            </LongText>
           </DetailSection>
         )}
       </Show>
@@ -139,7 +140,9 @@ function Made(props: RecipeProps & { reading?: boolean }) {
             title="Negative Prompt"
             copy={{ text: text(), label: "Copy Negative Prompt" }}
           >
-            <p class="break-words whitespace-pre-wrap">{text()}</p>
+            <LongText of={props.item.id} class="whitespace-pre-wrap">
+              {text()}
+            </LongText>
           </DetailSection>
         )}
       </Show>

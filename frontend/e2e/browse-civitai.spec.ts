@@ -46,17 +46,21 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(browser(page)).toBeVisible();
 });
 
-test("A model's Details lead with its tags, and pin Save under what scrolls", async ({ page }) => {
+test("A model's Details lead with its creator, and pin its version and Save under what scrolls", async ({
+  page,
+}) => {
   const model = await openModel(page);
   const top = async (name: string) =>
     (await model.getByRole("heading", { name, exact: true }).boundingBox())!.y;
-  // One Version group holds the version, its facts and its file.
-  expect(await top("Tags")).toBeLessThan(await top("Version"));
+  // One Version group holds the version's facts and its file.
+  expect(await top("Creator")).toBeLessThan(await top("Version"));
   await expect(model.getByRole("heading", { name: /^(File|Stats)$/ })).toHaveCount(0);
   // Pinned at the foot, wherever the info is scrolled to.
   const save = (await model.getByRole("button", { name: /^Saved?$/ }).boundingBox())!;
   const panel = (await model.boundingBox())!;
   expect(save.y + save.height).toBeGreaterThan(panel.y + panel.height - 48);
+  const version = (await model.getByRole("button", { name: /^Version/ }).boundingBox())!;
+  expect(save.y - (version.y + version.height)).toBeLessThan(24);
 });
 
 test("A long list of tags folds to two rows behind Show All", async ({ page }) => {

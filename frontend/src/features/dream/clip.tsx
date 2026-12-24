@@ -92,11 +92,8 @@ export function Clip(props: {
             onMute={(muted) => saveSound({ muted })}
             // A double tap on a card likes it.
             skipTaps={false}
-            class={[
-              "right-3 bottom-6",
-              props.alone ? "mb-(--safe-bottom)" : undefined,
-              revealed(props.controls),
-            ]}
+            class={revealed(props.controls)}
+            lift={props.alone ? "mb-(--safe-bottom)" : undefined}
           />
         )}
       </Show>

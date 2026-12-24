@@ -167,7 +167,7 @@ export function ViewerChrome(props: {
                   back: SHORTCUTS.Viewer.back.keys,
                   forward: SHORTCUTS.Viewer.forward.keys,
                 }}
-                class="pointer-events-auto right-3 bottom-6"
+                class="pointer-events-auto"
               />
             </MediaBox>
           )}
