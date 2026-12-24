@@ -1,4 +1,4 @@
-import { Heart } from "lucide";
+import { ThumbsUp } from "lucide";
 import { For, Show } from "solid-js";
 
 import { compact } from "../../lib/format";
@@ -38,8 +38,8 @@ export function Comments(props: { kind: "model" | "media"; id: number }) {
                     <Posted created={c().created} />
                   </span>
                   <Show when={c().likes}>
-                    <span class="flex shrink-0 items-center gap-0.5" title="Reactions">
-                      <Icon of={Heart} class="size-3.5" />
+                    <span class="flex shrink-0 items-center gap-0.5" title="Likes">
+                      <Icon of={ThumbsUp} class="size-3.5" />
                       {compact(c().likes!)}
                     </span>
                   </Show>
