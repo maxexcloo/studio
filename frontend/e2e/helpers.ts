@@ -290,6 +290,7 @@ export async function withLoras(page: Page, seeded: Seeded) {
           installed: true,
           uncensored: false,
           version: 1,
+          reviewed: { by: "", at: 1 },
           data: {
             family: i % 2 ? "Flux" : "SDXL",
             triggers: i === 0 ? ["inkwash", "wet brush"] : [],
