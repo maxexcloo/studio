@@ -149,25 +149,27 @@ function Body(props: { project: DreamProject }) {
       </Group>
       <Show when={chats().length}>
         <Group title="Chats">
-          <Preview items={chats()}>
-            {(c) => (
-              <div class="flex items-center gap-2 py-2">
-                <a
-                  href={`/chat/${c.chatId}`}
-                  class="min-w-0 flex-1 truncate text-sm outline-none focus-visible:status-focused"
-                >
-                  {c.title}
-                </a>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => attach.mutate({ chat: c.chatId })}
-                >
-                  Remove
-                </Button>
-              </div>
-            )}
-          </Preview>
+          <div role="list" class="divide-y divide-separator">
+            <Preview items={chats()}>
+              {(c) => (
+                <div role="listitem" class="flex items-center gap-2 py-2">
+                  <a
+                    href={`/chat/${c.chatId}`}
+                    class="min-w-0 flex-1 truncate text-sm outline-none focus-visible:status-focused"
+                  >
+                    {c.title}
+                  </a>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => attach.mutate({ chat: c.chatId })}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              )}
+            </Preview>
+          </div>
         </Group>
       </Show>
       <Section title="Creative Brief">
