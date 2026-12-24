@@ -17,7 +17,7 @@ import { useMarks } from "../../queries/media";
 import { useModelName } from "../../queries/models";
 import { LoadingState } from "../../ui/empty";
 import { page } from "../shell/pages";
-import { axisOf, captionOf, headingOf, sideOf } from "./card";
+import { axisOf, captionOf, headingOf, sideDetail, sideOf } from "./card";
 import type { Sides } from "./corners";
 import { deal } from "./deal";
 import { Deck, type DeckCard } from "./deck";
@@ -131,6 +131,7 @@ export function DreamDeck() {
       // Two sides never read the same.
       all: all.map((m, i) => ({
         label: labels.indexOf(labels[i]!) === i ? labels[i]! : `${labels[i]} (${i + 1})`,
+        detail: sideDetail(card, m, labels[i]!, modelName, loraTitle),
         judged: !!judged[m.id],
       })),
       shown: all.findIndex((m) => m.id === shown.id),

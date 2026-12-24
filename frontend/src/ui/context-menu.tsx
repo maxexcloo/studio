@@ -4,7 +4,7 @@ import { createSignal } from "solid-js";
 
 import { useDismiss } from "../lib/back";
 import { HOLD_MS } from "../lib/drag";
-import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList } from "./menu";
+import { closing, Items, LIST, type MenuItem, opening, PANEL, scrollList, WIDTH } from "./menu";
 import { closeFocus } from "./overlay";
 
 /**
@@ -94,6 +94,7 @@ export function ContextMenu(props: {
           ref={scrollList}
           class={[
             PANEL,
+            WIDTH,
             "z-(--layer-popover) max-h-[min(32rem,70vh)] min-w-56 md:max-h-[calc(100svh-1rem)]",
           ]}
         >
