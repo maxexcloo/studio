@@ -66,6 +66,7 @@ func TestModelFileDownloads(t *testing.T) {
 
 	unavailable := pluginStudio(t, "http://127.0.0.1:1", plugins, flags)
 	request(t, unavailable, "GET", "/api/library/files", "", nil, 503).Body.Close()
+	request(t, unavailable, "GET", "/api/library/downloads", "", nil, 503).Body.Close()
 	request(t, unavailable, "POST", "/api/library/files", `{"url":"`+upstream.URL+`/x","directory":"loras"}`, nil, 503).Body.Close()
 	request(t, unavailable, "POST", "/api/plugins/civitai/model-versions/38/install", "", nil, 503).Body.Close()
 
@@ -112,6 +113,9 @@ func TestModelFileDownloads(t *testing.T) {
 	listing := readJSON[agent.Listing](t, request(t, f, "GET", "/api/library/files", "", nil, 200))
 	if len(listing.Files) != 2 || len(listing.Downloads) != 2 {
 		t.Fatalf("unexpected listing: %+v", listing)
+	}
+	if downloads := readJSON[agent.Listing](t, request(t, f, "GET", "/api/library/downloads", "", nil, 200)); len(downloads.Downloads) != 2 || downloads.Files != nil {
+		t.Fatalf("unexpected downloads: %+v", downloads)
 	}
 	// A Civitai install keeps what Civitai says of the LoRA beside it.
 	if !slices.ContainsFunc(listing.Files, func(file agent.File) bool { return bytes.Contains(file.Metadata, []byte(`"modelId":`)) }) {

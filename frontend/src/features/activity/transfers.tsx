@@ -4,7 +4,7 @@ import { createEffect, For, Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
 import { about, bytes } from "../../lib/format";
-import { useDownload, useFiles, useStopDownload } from "../../queries/library";
+import { useDownload, useDownloads, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
 import { Button } from "../../ui/button";
 import { Group } from "../../ui/group";
@@ -212,12 +212,12 @@ export function DownloadNotices(props: { downloads: AgentDownload[] }) {
 
 /** Downloads onto Radiance's disks (administrators) and this browser's uploads, each a group while it has any. */
 export function Transfers() {
-  const files = useFiles();
+  const downloads = useDownloads();
   return (
     <>
-      <Show when={files.data?.downloads?.length}>
+      <Show when={downloads.data?.downloads?.length}>
         <Group title="Downloads">
-          <For each={files.data?.downloads} keyed={(d) => d.id}>
+          <For each={downloads.data?.downloads} keyed={(d) => d.id}>
             {(d) => <DownloadRow download={d()} />}
           </For>
         </Group>

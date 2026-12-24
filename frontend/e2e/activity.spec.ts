@@ -352,10 +352,9 @@ test("A download shows its speed and time left, Reconnecting, and a refused file
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
   });
-  await page.route("**/api/library/files", (route) =>
+  await page.route("**/api/library/downloads", (route) =>
     route.fulfill({
       json: {
-        files: [],
         downloads: [
           download("harbour-ink.safetensors", { rate: 10e6 }),
           download("harbour-fog.safetensors", { reconnecting: true }),
@@ -365,7 +364,6 @@ test("A download shows its speed and time left, Reconnecting, and a refused file
             page: "https://huggingface.co/org/repo",
           }),
         ],
-        disks: [],
       },
     }),
   );

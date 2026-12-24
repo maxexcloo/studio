@@ -3,7 +3,7 @@ import { Errored, lazy, Loading, Show } from "solid-js";
 
 import { connection } from "../../queries/events";
 import { usePreviews, useQueueJobs, useQueueState } from "../../queries/jobs";
-import { useFiles } from "../../queries/library";
+import { useDownloads } from "../../queries/library";
 import { useServices } from "../../queries/models";
 import { uploads } from "../../queries/uploads";
 import { Button } from "../../ui/button";
@@ -29,9 +29,9 @@ export const preloadActivity = () =>
 function Glyph() {
   const jobs = useQueueJobs(),
     services = useServices(),
-    files = useFiles();
+    transfers = useDownloads();
   const list = () => (jobs.data ?? []).filter((j) => !stale(j));
-  const downloads = () => files.data?.downloads ?? [];
+  const downloads = () => transfers.data?.downloads ?? [];
   const failed = () =>
     list().filter((j) => j.status === "failed").length +
     downloads().filter((d) => d.state === "failed").length +

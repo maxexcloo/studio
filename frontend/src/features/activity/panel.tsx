@@ -14,7 +14,7 @@ import {
   useRetryFailed,
   useStopAll,
 } from "../../queries/jobs";
-import { useFiles } from "../../queries/library";
+import { useDownloads } from "../../queries/library";
 import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Confirm } from "../../ui/confirm";
@@ -56,7 +56,7 @@ function scrollerOf(el: HTMLElement) {
 export default function QueuePanel(props: { close: () => void }) {
   const jobs = useQueueJobs(),
     state = useQueueState(),
-    files = useFiles();
+    downloads = useDownloads();
   // Defer heavy list/block computation until after first paint, then mount rows a few per frame.
   const [shown, setShown] = createSignal(0, { ownedWrite: true });
   const ready = () => shown() > 0;
@@ -197,7 +197,7 @@ export default function QueuePanel(props: { close: () => void }) {
       <Show
         when={(jobs.data?.length ?? 0) > 0}
         fallback={
-          <Show when={!uploads().length && !files.data?.downloads?.length}>
+          <Show when={!uploads().length && !downloads.data?.downloads?.length}>
             <Empty compact>No Activity</Empty>
           </Show>
         }

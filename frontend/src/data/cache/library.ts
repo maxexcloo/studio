@@ -21,11 +21,11 @@ export type {
   LibraryFleetModel,
 };
 
-/** The files listing with `download` in place of the one it updates, or added first. */
-export const withDownload = (
-  listing: LibraryFileListing | undefined,
+/** A listing with `download` in place of the one it updates, or added first. */
+export const withDownload = <T extends { downloads: AgentDownload[] | null }>(
+  listing: T | undefined,
   download: AgentDownload,
-): LibraryFileListing | undefined =>
+): T | undefined =>
   listing && {
     ...listing,
     downloads: [download, ...(listing.downloads ?? []).filter((each) => each.id !== download.id)],
@@ -37,6 +37,8 @@ export const libraryKeys = {
   all: ["plugin", "library"],
   duplicates: (kind: string) => ["plugin", "library", "duplicates", kind],
   files: ["plugin", "library", "files"],
+  // Under files, so whatever refreshes the files listing refreshes this too.
+  downloads: ["plugin", "library", "files", "downloads"],
   fleet: ["plugin", "library", "fleet"],
   item: (kind: string, id: string) => ["plugin", "library", "item", kind, id],
   items: (kind: string) => ["plugin", "library", "items", kind],
@@ -54,6 +56,12 @@ export const libraryQueries = {
     queryOptions({
       queryFn: () => api.request("GET /api/library/duplicates/{kind}", { params: { kind } }),
       queryKey: libraryKeys.duplicates(kind),
+    }),
+  /** Only the downloads in flight, which Activity shows; administrators only. */
+  downloads: () =>
+    queryOptions({
+      queryFn: () => api.request("GET /api/library/downloads"),
+      queryKey: libraryKeys.downloads,
     }),
   /** The model and LoRA files beside Radiance and the downloads in flight; administrators only. */
   files: () =>

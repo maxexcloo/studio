@@ -628,6 +628,14 @@ export interface StudioRoutes {
     response: { "mask"?: string; "settings": StoreSettings; };
     transport: "json";
   };
+  "GET /api/library/downloads": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: void;
+    response: LibraryDownloadListing;
+    transport: "json";
+  };
   "GET /api/library/duplicates/{kind}": {
     params: { "kind": string; };
     query: Record<string, never>;
@@ -3187,6 +3195,8 @@ export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loadin
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
 
 export type HttpapiUploadResult = { "error"?: string; "media"?: StoreMedia; "name": string; };
+
+export type LibraryDownloadListing = { "downloads": Array<AgentDownload> | null; };
 
 export type LibraryEntry = { "customised"?: boolean; "data": JSONValue; "description": string; "id": string; "installed"?: boolean; "kind": string; "latest"?: LibraryLatestVersion; "name": string; "outdated"?: boolean; "review"?: boolean; "reviewed"?: LibraryReview; "savedAt"?: number; "source"?: LibrarySource; "uncensored": boolean; "version": number; };
 

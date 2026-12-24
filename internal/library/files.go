@@ -32,6 +32,24 @@ type fileListing struct {
 	Disks     []agent.Disk     `json:"disks"`
 }
 
+type downloadListing struct {
+	Downloads []agent.Download `json:"downloads"`
+}
+
+// downloads lists only the downloads in flight, for Activity, without matching each file to the
+// fleet and Library as files does.
+func (l library) downloads(w http.ResponseWriter, r *http.Request, a store.Account) {
+	if !l.Downloads(w, a) {
+		return
+	}
+	listing, err := l.Agent.List(r.Context())
+	if err != nil {
+		plugin.DownloadFailed(w, err)
+		return
+	}
+	plugin.JSON(w, 200, downloadListing{Downloads: listing.Downloads})
+}
+
 // files lists the model and LoRA files beside Radiance and the downloads in flight. A LoRA file
 // has type "lora" and its record's family, matched by the file's stem. A model file is matched to
 // the fleet model that names it, or by its stem while the fleet can't be read, and takes the type

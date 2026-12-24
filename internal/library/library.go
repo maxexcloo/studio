@@ -62,6 +62,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "POST", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "GET", Path: "/files", Handler: l.files},
+			{Method: "GET", Path: "/downloads", Handler: l.downloads},
 			{Method: "POST", Path: "/files", Handler: l.addFile},
 			{Method: "POST", Path: "/install", Handler: l.install},
 			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: l.removeFile},
