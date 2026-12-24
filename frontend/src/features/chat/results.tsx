@@ -57,7 +57,9 @@ async function fetchJobsBatch(ids: number[]) {
       query: { id: part.map(String) },
     });
     for (const job of page.items ?? []) upsertJob(queryClient, job);
-    for (const [id, job] of newest(page.items ?? [])) out[id] = job;
+    // An event heard while the read was under way is newer than what it answers.
+    for (const [id, job] of newest(page.items ?? []))
+      out[id] = cachedJob(queryClient, job.id) ?? job;
   }
   return out;
 }
