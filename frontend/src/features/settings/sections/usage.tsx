@@ -1,20 +1,16 @@
 import { ChartColumn, RefreshCw } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 
-import { cloudQueries } from "../../../data/plugins/cloud/queries";
-import { dayLabel, long } from "../../../lib/format";
+import { long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { byName, collate, sortedBy } from "../../../lib/sort";
-import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
-import { queryClient } from "../../../queries/client";
+import { useAdmin, useUsage } from "../../../queries/admin";
 import { KINDS } from "../../../queries/models";
-import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Empty } from "../../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup } from "../../../ui/filter-popup";
 import { Group } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
-import { Row } from "../../../ui/row";
 import { ShowMenu } from "../../../ui/show-menu";
 import { type SortChoice, SortMenu } from "../../../ui/sort-menu";
 import { StatTable } from "../../../ui/stat-table";
@@ -37,12 +33,11 @@ const [sorting, setSorting] = persisted("settings-usage-sort", {
   descending: false,
 });
 
-/** Usage: results by model and kind, then by origin, over a period, then cloud quota and credit while Cloud runs. */
+/** Usage: results by model and kind, then by origin, over a period. */
 export default function Usage() {
   const [days, setDays] = createSignal("30");
   const [owner, setOwner] = createSignal("");
   const [kind, setKind] = createSignal("");
-  const me = useMe();
   const admin = useAdmin();
   const usage = useUsage(() => Number(days()), owner);
   const rows = createMemo(() => {
@@ -161,14 +156,7 @@ export default function Usage() {
           />
         }
         tools={
-          <Button
-            variant="ghost"
-            label="Refresh"
-            onClick={() => {
-              void usage.refetch();
-              void queryClient.refetchQueries({ queryKey: cloudQueries.credits().queryKey });
-            }}
-          >
+          <Button variant="ghost" label="Refresh" onClick={() => void usage.refetch()}>
             <Icon of={RefreshCw} />
           </Button>
         }
@@ -216,93 +204,6 @@ export default function Usage() {
           </Group>
         </Show>
       </Show>
-      <Show when={hasPlugin(me, "cloud")}>
-        <CloudCredits />
-      </Show>
     </>
-  );
-}
-
-/** Each provider's remaining credit. */
-function CloudCredits() {
-  const credits = useTextCredits();
-  const accounts = () =>
-    sortedBy(
-      [
-        ...(credits.data?.providers ?? []).map((p) => ({
-          label: p.label,
-          reason: p.reason,
-          amounts: p.amounts,
-          used: p.used,
-          resetsAt: p.resetsAt,
-          reported: true,
-          url: p.dashboardUrl,
-        })),
-        ...(credits.data?.dashboards ?? []).map((d) => ({
-          label: d.label,
-          reason: undefined,
-          amounts: undefined,
-          used: undefined,
-          resetsAt: undefined,
-          reported: false,
-          url: d.url,
-        })),
-      ],
-      (p) => p.label,
-    );
-  return (
-    <Show when={accounts().length}>
-      <Group title="Providers">
-        {/* Providers that report credit and those that only link their dashboard, A–Z together. */}
-        <For each={accounts()} keyed={(p) => p.label}>
-          {(p) => (
-            <Row
-              stack
-              label={p().label}
-              hint={
-                p().reported
-                  ? (p().reason ??
-                    ([
-                      // Grok's weekly credits are nearly used, so Studio holds cloud work back.
-                      credits.data?.held && p().used !== undefined && "Running Locally",
-                      p().resetsAt && `Resets ${dayLabel(Date.parse(p().resetsAt!))}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") ||
-                      undefined))
-                  : "Credit isn't reported here."
-              }
-            >
-              <Show when={p().reported}>
-                <span class="text-sm tabular-nums">
-                  {p().used === undefined
-                    ? p()
-                        .amounts?.map(
-                          (a) =>
-                            `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
-                        )
-                        .join(", ")
-                    : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly credits left`}
-                </span>
-              </Show>
-              <Show when={p().url}>
-                {(url) => (
-                  <Button
-                    as="a"
-                    size="sm"
-                    variant="secondary"
-                    href={url()}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open
-                  </Button>
-                )}
-              </Show>
-            </Row>
-          )}
-        </For>
-      </Group>
-    </Show>
   );
 }
