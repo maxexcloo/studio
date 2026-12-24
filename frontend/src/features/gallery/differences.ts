@@ -161,15 +161,8 @@ function runDiffers(items: Facts[]): [number, Differs][] {
   });
 }
 
-/**
- * The line under a desktop tile, each difference as its value ("Kromoss · detail 0.8 · CFG 4");
- * `captioned` leaves out the model, which the tile's pinned caption already names.
- */
-export const lineOf = (parts: Part[], captioned = false) =>
-  parts
-    .filter((p) => !captioned || p.label !== "Model")
-    .map((p) => p.short)
-    .join(" · ");
+/** The line under a desktop tile, each difference as its value ("Kromoss · detail 0.8 · CFG 4"). */
+export const lineOf = (parts: Part[]) => parts.map((p) => p.short).join(" · ");
 
 /** Characters a phone badge holds before it truncates. */
 const BADGE = 22;

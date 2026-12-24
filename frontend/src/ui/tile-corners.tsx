@@ -109,7 +109,7 @@ export function TileFoot(props: {
   end?: JSX.Element;
   /** A sound's tile, without a picture: its caption reads on the tile's own fill. */
   plain?: boolean;
-  /** In the caption's place, such as a phone's badge. */
+  /** Above the caption, whether or not that shows, such as a phone's badge. */
   lead?: JSX.Element;
   buttons?: JSX.Element;
 }) {
@@ -119,35 +119,31 @@ export function TileFoot(props: {
         class={[
           "absolute inset-0 bg-linear-to-t to-transparent",
           props.plain ? "from-default via-default/90" : "from-shade/50",
-          reveal(props.lead ? "never" : props.caption),
+          reveal(props.caption),
         ]}
       />
-      <Show
-        when={props.lead}
-        fallback={
-          // Its last line sits on the buttons' line.
-          <span
-            class={[
-              "relative flex min-w-0 flex-1 flex-col pb-1",
-              props.plain ? "text-foreground" : "text-on-media",
-              reveal(props.caption),
-            ]}
-          >
-            <Show when={props.title}>
-              <CaptionLine class="font-medium" left={props.title} right={props.side} />
-            </Show>
-            <Show when={props.detail || props.end}>
-              <CaptionLine
-                class={props.plain ? "text-muted" : "opacity-80"}
-                left={props.detail}
-                right={props.end}
-              />
-            </Show>
-          </span>
-        }
-      >
-        <span class="relative flex min-w-0 flex-1">{props.lead}</span>
-      </Show>
+      <span class="relative flex min-w-0 flex-1 flex-col gap-1">
+        {props.lead}
+        {/* Its last line sits on the buttons' line. */}
+        <span
+          class={[
+            "flex min-w-0 flex-col pb-1",
+            props.plain ? "text-foreground" : "text-on-media",
+            reveal(props.caption),
+          ]}
+        >
+          <Show when={props.title}>
+            <CaptionLine class="font-medium" left={props.title} right={props.side} />
+          </Show>
+          <Show when={props.detail || props.end}>
+            <CaptionLine
+              class={props.plain ? "text-muted" : "opacity-80"}
+              left={props.detail}
+              right={props.end}
+            />
+          </Show>
+        </span>
+      </span>
       <span class="relative flex shrink-0 flex-col items-end gap-1">{props.buttons}</span>
     </div>
   );

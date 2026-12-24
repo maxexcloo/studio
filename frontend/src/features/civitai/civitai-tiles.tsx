@@ -169,9 +169,7 @@ export function ModelTile(
       }
       caption={{
         title: props.model.name,
-        side: shown().badges !== "never" && (
-          <span class="opacity-80">{typeName(props.model.type)}</span>
-        ),
+        side: <span class="opacity-80">{typeName(props.model.type)}</span>,
         // An upscaler's base is its type again.
         detail: version()?.baseModel !== props.model.type ? version()?.baseModel : "",
       }}
