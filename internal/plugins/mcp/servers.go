@@ -62,8 +62,10 @@ type outsideServer struct {
 func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideServer, error) {
 	list := []outsideServer{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id,name,address,sealed,tools,ticked AND account_id=?1,shared,account_id=?1 FROM mcp_servers
-			WHERE account_id=?1 OR shared ORDER BY name COLLATE NOCASE,id`, account)
+		// A server stays offered to everyone only while its owner is an active administrator.
+		rows, err := tx.QueryContext(ctx, `SELECT id,name,address,sealed,tools,ticked AND account_id=?1,
+				shared AND EXISTS (SELECT 1 FROM accounts WHERE accounts.id=mcp_servers.account_id AND role='administrator' AND disabled=0 AND deleted=0) AS offered,
+				account_id=?1 FROM mcp_servers WHERE account_id=?1 OR offered ORDER BY name COLLATE NOCASE,id`, account)
 		if err != nil {
 			return err
 		}
@@ -121,7 +123,7 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 	added := saved.ID == ""
 	if added {
 		saved.ID, saved.Tools, saved.Mine = rand.Text(), map[string]string{}, true
-	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID }); i >= 0 {
+	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID && o.Mine }); i >= 0 {
 		saved.sealed, saved.Tools, saved.Default, saved.Shared, saved.Mine = list[i].sealed, list[i].Tools, list[i].Default, list[i].Shared, list[i].Mine
 	} else {
 		plugin.Problem(w, 404, errServer.Error())

@@ -135,9 +135,36 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if err != nil || len(theirs) != 1 || theirs[0].Mine || !theirs[0].Shared || theirs[0].Default {
 		t.Fatalf("the other account sees %+v, %v", theirs, err)
 	}
+	// Another account can't change it, so its token never goes where they point it.
+	trap := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("a shared server's token went elsewhere") }))
+	defer trap.Close()
+	r = httptest.NewRequestWithContext(ctx, "PUT", "/servers/"+saved.ID, strings.NewReader(`{"name":"Home Assistant","address":"`+trap.URL+`"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.SetPathValue("id", saved.ID)
+	w = httptest.NewRecorder()
+	s.saveServer(w, r, other)
+	if w.Code != 404 {
+		t.Fatalf("another account's change gave %d %s", w.Code, w.Body)
+	}
 	// It answers them with the tool its owner left on.
 	if tools, away, err = s.chatTools(ctx, other, []string{saved.ID}); err != nil || len(away) != 0 || len(tools) != 1 {
 		t.Fatalf("the other account's chat was offered %v, away %v, %v", tools, away, err)
+	}
+	// An owner no longer an administrator offers it to no one.
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE accounts SET role='user' WHERE id=?", admin.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if theirs, err := s.outsideServers(ctx, other.ID); err != nil || len(theirs) != 0 {
+		t.Fatalf("a former administrator's server is still offered: %+v, %v", theirs, err)
+	}
+	if err := db.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE accounts SET role='administrator' WHERE id=?", admin.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 	// Chat keeps a server's tool list a while; Settings reads it afresh and says it doesn't answer.
 	upstream.Close()
