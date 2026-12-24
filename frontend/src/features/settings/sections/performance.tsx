@@ -39,7 +39,7 @@ const TESTS: Record<StoreSuite, string> = {
   qualitybench: "Scores the answers of the text models picked.",
 };
 
-/** Performance: how fast each model runs here, Radiance's own timings, the cloud gateway's and benchmarks. */
+/** Performance: how fast each model runs here, benchmarks, the cloud gateway's and Radiance's own timings, A–Z, then running a benchmark. */
 export default function Performance() {
   const [days, setDays] = createSignal("30");
   const performance = usePerformance(() => Number(days()));
@@ -76,18 +76,7 @@ export default function Performance() {
           }))}
         />
       </Group>
-      <Show when={fleet().length}>
-        <Group title="Radiance Now" hint="Each model's last load, park and restore.">
-          <StatTable
-            sorted="Name"
-            rows={sortedBy(fleet(), (f) => f.modelName).map((f) => ({
-              key: f.model,
-              name: f.modelName,
-              stats: fleetTimes(f),
-            }))}
-          />
-        </Group>
-      </Show>
+      <Suite suite="betterbench" />
       <Show when={performance.data?.gateway}>
         {(gateway) => (
           <Group
@@ -109,50 +98,55 @@ export default function Performance() {
           </Group>
         )}
       </Show>
-      <Benchmarks />
+      <Suite suite="mediabench" />
+      <Suite suite="qualitybench" />
+      <Show when={fleet().length}>
+        <Group title="Radiance Now" hint="Each model's last load, park and restore.">
+          <StatTable
+            sorted="Name"
+            rows={sortedBy(fleet(), (f) => f.modelName).map((f) => ({
+              key: f.model,
+              name: f.modelName,
+              stats: fleetTimes(f),
+            }))}
+          />
+        </Group>
+      </Show>
+      <RunBenchmark />
     </>
   );
 }
 
-function Benchmarks() {
+/** A benchmark's results, while it has some or is installed. */
+function Suite(props: { suite: "betterbench" | "mediabench" | "qualitybench" }) {
   const benchmarks = useBenchmarks();
   const remove = useDeleteBenchmark();
   const [deleting, setDeleting] = createSignal<StoreBenchmark>();
-  const of = (suite: StoreSuite) =>
-    (benchmarks.data?.results ?? []).filter((b) => b.suite === suite);
-  const shown = () =>
-    (["betterbench", "mediabench", "qualitybench"] as const).filter(
-      (suite) => of(suite).length || benchmarks.data?.runner.installed?.includes(suite),
-    );
+  const results = () => (benchmarks.data?.results ?? []).filter((b) => b.suite === props.suite);
   return (
-    <>
-      <RunBenchmark />
-      <For each={shown()}>
-        {(suite) => (
-          <Group title={SUITES[suite]} empty={!of(suite).length && "No Results"}>
-            <StatTable
-              sorted="Ran"
-              rows={of(suite).map((b) => ({
-                key: String(b.id),
-                name: b.modelName,
-                flag: b.reasoning ? `Reasoning ${b.reasoning === "on" ? "On" : "Off"}` : b.setup,
-                stats: benchmarkResult(b),
-                trailing: (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    label="Delete Result"
-                    disabled={remove.isPending}
-                    onClick={() => setDeleting(b)}
-                  >
-                    <Icon of={X} />
-                  </Button>
-                ),
-              }))}
-            />
-          </Group>
-        )}
-      </For>
+    <Show when={results().length || benchmarks.data?.runner.installed?.includes(props.suite)}>
+      <Group title={SUITES[props.suite]} empty={!results().length && "No Results"}>
+        <StatTable
+          sorted="Ran"
+          rows={results().map((b) => ({
+            key: String(b.id),
+            name: b.modelName,
+            flag: b.reasoning ? `Reasoning ${b.reasoning === "on" ? "On" : "Off"}` : b.setup,
+            stats: benchmarkResult(b),
+            trailing: (
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Delete Result"
+                disabled={remove.isPending}
+                onClick={() => setDeleting(b)}
+              >
+                <Icon of={X} />
+              </Button>
+            ),
+          }))}
+        />
+      </Group>
       <Confirm
         open={!!deleting()}
         onOpenChange={(open) => !open && setDeleting(undefined)}
@@ -163,7 +157,7 @@ function Benchmarks() {
       >
         <p>The result and its details are removed.</p>
       </Confirm>
-    </>
+    </Show>
   );
 }
 

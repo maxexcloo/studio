@@ -25,7 +25,7 @@ import { TextField } from "../../../ui/text-field";
 import { LEVELS, useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 
-/** Account: what Studio offers this person, their gallery's export, and who is signed in and where. */
+/** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
 export default function Account() {
   const me = useMe();
   const preferences = usePreferences();
@@ -88,19 +88,7 @@ export default function Account() {
           onChange={(on) => uncensored.mutate(on)}
         />
       </Group>
-      <Group title="Gallery">
-        <Row label="Export Gallery" hint="Downloads a ZIP of everything you haven't disliked.">
-          <Button
-            as="a"
-            size="sm"
-            variant="secondary"
-            href={api.url("GET /api/gallery/export")}
-            download
-          >
-            Export
-          </Button>
-        </Row>
-      </Group>
+      <Sessions />
       <Group title="Sign-In">
         <Row
           label="Access"
@@ -112,6 +100,20 @@ export default function Account() {
         >
           <span class="text-sm text-muted">{admin() ? "Administrator" : me.data?.groupName}</span>
         </Row>
+        <Show when={me.data?.password}>
+          <Row label="Password" hint="Changing it signs your other devices out.">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setOpened((n) => n + 1);
+                setChanging(true);
+              }}
+            >
+              Change
+            </Button>
+          </Row>
+        </Show>
         <Row
           label={me.data?.password ? "Username" : "Name"}
           hint={
@@ -132,22 +134,20 @@ export default function Account() {
             </Button>
           </Show>
         </Row>
-        <Show when={me.data?.password}>
-          <Row label="Password" hint="Changing it signs your other devices out.">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setOpened((n) => n + 1);
-                setChanging(true);
-              }}
-            >
-              Change
-            </Button>
-          </Row>
-        </Show>
       </Group>
-      <Sessions />
+      <Group title="Gallery">
+        <Row label="Export Gallery" hint="Downloads a ZIP of everything you haven't disliked.">
+          <Button
+            as="a"
+            size="sm"
+            variant="secondary"
+            href={api.url("GET /api/gallery/export")}
+            download
+          >
+            Export
+          </Button>
+        </Row>
+      </Group>
       <Group title="Danger Zone">
         <Row
           label="Reset All Settings"

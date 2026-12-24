@@ -121,6 +121,8 @@ export default function About() {
             {(r) => <Link href={releaseNotes(r().tag)}>{r().tag}</Link>}
           </Show>
         </Row>
+      </Group>
+      <Group>
         <Row label="Copy Diagnostics" hint="For a bug report: no prompts, images or names.">
           <CopyButton text={diagnostics.data ? text() : ""} variant="secondary">
             Copy
