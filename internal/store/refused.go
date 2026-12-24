@@ -18,6 +18,14 @@ func init() {
 		prompt, _ := args[0].(string)
 		return safety.Refused(prompt), nil
 	})
+	// `refused_term(text)` is the youth term that makes it refused, or NULL.
+	sqlite.MustRegisterDeterministicScalarFunction("refused_term", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		text, _ := args[0].(string)
+		if term := safety.Term(text); term != "" {
+			return term, nil
+		}
+		return nil, nil
+	})
 }
 
 // LineageText is what an account's items and everything they came from say of themselves: the
