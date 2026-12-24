@@ -473,7 +473,7 @@ test("An event changed from its default offers Use Default, which puts it back a
   const useDefault = page.getByRole("button", { name: "Use Default", exact: true });
   await expect(finished).toBeChecked();
   await expect(useDefault).toHaveCount(0);
-  await finished.click();
+  await page.getByText("Finished", { exact: true }).click();
   await expect(finished).not.toBeChecked();
   await useDefault.click();
   await expect(finished).toBeChecked();
