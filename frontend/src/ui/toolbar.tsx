@@ -195,7 +195,9 @@ export function Toolbar(
           </div>
           <Show when={desktop() && props.count}>
             {(count) => (
-              <span class="min-w-0 truncate text-sm text-muted tabular-nums">{count()}</span>
+              <span class="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums">
+                {count()}
+              </span>
             )}
           </Show>
           {props.after}

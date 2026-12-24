@@ -239,6 +239,13 @@ export const useDownload = () =>
       api.request("POST /api/library/files", { body }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
   }));
+/** Installs a model or LoRA from its link, a Civitai one with its details; Activity follows it. */
+export const useInstall = () =>
+  useMutation(() => ({
+    mutationFn: (body: { link: string; kind: "lora" | "model" }) =>
+      api.request("POST /api/library/install", { body }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: libraryKeys.files }),
+  }));
 const uploadRoute = "PUT /api/library/files/{directory}/{name...}";
 /** Sends a file from this device into a folder beside Radiance; Activity shows its progress and any failure. */
 export const useUploadFile = () =>

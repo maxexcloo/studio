@@ -1,5 +1,5 @@
 import { useSearchParams } from "@solidjs/router";
-import { Copy, Download, ExternalLink, FlaskConical, RefreshCw, WandSparkles } from "lucide";
+import { Copy, Download, ExternalLink, FlaskConical, Plus, RefreshCw, WandSparkles } from "lucide";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
@@ -16,6 +16,7 @@ import { useFamilyName } from "../../queries/models";
 import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
 import { useLoraRatings } from "../../queries/taste";
 import { FacetChips } from "../../ui/active-filters";
+import { Button } from "../../ui/button";
 import { Empty } from "../../ui/empty";
 import { type FilterFacet, FilterFacets, FilterPopup, RATING_OPTIONS } from "../../ui/filter-popup";
 import { Group, RecordRow } from "../../ui/group";
@@ -25,6 +26,7 @@ import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
+import { AddFile } from "./downloads";
 import { openEditor } from "./editor";
 import { ROLES } from "./fields";
 import { LoraBulk } from "./lora-bulk";
@@ -63,6 +65,8 @@ export function Loras() {
   const loras = useLibraryItems(() => "loras");
   const ratings = useLoraRatings();
   const me = useMe();
+  const [adding, setAdding] = createSignal(false);
+  const [added, setAdded] = createSignal(0);
   const check = useCheckUpdates();
   const install = useCivitaiInstall();
   const installs = useInstalls();
@@ -274,6 +278,20 @@ export function Loras() {
             <SelectButton selection={selection} disabled={!shown().length} />
           </Show>
         }
+        primary={
+          <Show when={installs()}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setAdded((n) => n + 1);
+                setAdding(true);
+              }}
+            >
+              <Icon of={Plus} />
+              New LoRA
+            </Button>
+          </Show>
+        }
         imports={
           <ItemButtons
             items={[
@@ -357,6 +375,10 @@ export function Loras() {
       </Selected>
       <Show when={tested()} keyed>
         {(l) => <LoraTest open={!!testing()} lora={l} onClose={() => setTesting(undefined)} />}
+      </Show>
+      {/* Each opening starts afresh; it stays mounted while closing. */}
+      <Show when={added()} keyed>
+        {(_run) => <AddFile kind="lora" open={adding()} onClose={() => setAdding(false)} />}
       </Show>
     </>
   );

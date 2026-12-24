@@ -1,12 +1,12 @@
+import { useQuery } from "@tanstack/solid-query";
 import { Upload } from "lucide";
 import { createSignal, createUniqueId, Show } from "solid-js";
 
 import { MAX_LINK } from "../../api/types.gen";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { bytes } from "../../lib/format";
-import { useCivitaiInstall } from "../../queries/civitai";
-import { queryClient, reportError } from "../../queries/client";
-import { useDownload, useUploadFile } from "../../queries/library";
+import { ready } from "../../queries/client";
+import { useDownload, useInstall, useUploadFile } from "../../queries/library";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Labelled } from "../../ui/group";
@@ -19,58 +19,100 @@ import { civitaiLink, civitaiVersion } from "../civitai/civitai-link";
 import { useMine } from "../civitai/civitai-mine";
 import { installable } from "../civitai/civitai-options";
 
-/** New File's dialog, which downloads a link or uploads a file onto Radiance's disks. */
-export function AddFile(props: { open: boolean; onClose: () => void }) {
+const KINDS = { loras: "lora", models: "model" } as const;
+
+/**
+ * New File's dialog, which downloads a link or uploads a file onto Radiance's disks; with a kind,
+ * New LoRA's or New Model's, which installs into that kind's folder. A link into the LoRAs or
+ * Models folder installs through Library, a Civitai one with its details, shown before it starts.
+ */
+export function AddFile(props: { open: boolean; onClose: () => void; kind?: "lora" | "model" }) {
   const download = useDownload();
+  const install = useInstall();
   const upload = useUploadFile();
-  const install = useCivitaiInstall();
   const me = useMe();
   const mine = useMine();
   const [url, setUrl] = createSignal("");
   const [file, setFile] = createSignal<File | null>(null);
-  const [folder, setFolder] = createSignal("loras");
+  const [picked, setFolder] = createSignal("loras");
+  const folder = () => (props.kind ? `${props.kind}s` : picked());
   const [name, setName] = createSignal("");
   const form = createUniqueId();
-  const valid = () => file() !== null || /^https?:\/\/\S+$/.test(url());
-  // The version a Civitai link installs: the one Civitai's own sheet opens on, where it offers Install.
-  const civitaiInstall = async () => {
-    const link = hasPlugin(me, "civitai") && folder() === "loras" && !name() && civitaiLink(url());
-    if (!link) return;
-    const of =
-      "model" in link
-        ? { modelId: link.model, versionId: link.version }
-        : "version" in link
-          ? (await queryClient.fetchQuery(civitaiQueries.resources([String(link.version)], [])))
-              .items?.[0]
-          : undefined;
-    if (!of) return;
-    const model = await queryClient.fetchQuery(civitaiQueries.model(of.modelId));
-    const version = civitaiVersion(model.modelVersions ?? [], mine.takers, of.versionId);
-    return installable(model.type) && version && !version.earlyAccess ? version.id : undefined;
+  const kind = () => (name() ? undefined : KINDS[folder() as keyof typeof KINDS]);
+  const link = () => (hasPlugin(me, "civitai") && kind() ? civitaiLink(url()) : undefined);
+  const asked = () => {
+    const l = link();
+    return l && "version" in l ? l.version : undefined;
   };
-  // Each carries on in Activity, which shows its progress and any failure. A Civitai LoRA installs
-  // as from Civitai's own page, with its checksum and details.
+  const page = () => {
+    const l = link();
+    return l && "model" in l ? l.model : undefined;
+  };
+  // A version link names its model only through Civitai.
+  const resource = useQuery(() => ({
+    ...civitaiQueries.resources([String(asked())], []),
+    enabled: !!asked() && !page(),
+  }));
+  const modelId = () => page() ?? ready(resource)?.items?.[0]?.modelId;
+  const model = useQuery(() => ({
+    ...civitaiQueries.model(modelId() ?? 0),
+    enabled: !!modelId(),
+  }));
+  // The version Civitai's own sheet opens on, which is the one installed.
+  const version = () => {
+    const m = ready(model);
+    return m && civitaiVersion(m.modelVersions ?? [], mine.takers, asked());
+  };
+  // Civitai installs LoRAs only; Files downloads anything else as it is.
+  const problem = () => {
+    const m = ready(model),
+      v = version();
+    if (!link() || !m || !v) return;
+    if (!installable(m.type)) return props.kind ? "Studio installs LoRAs from Civitai" : undefined;
+    if (v.earlyAccess) return "This version is in early access on Civitai";
+  };
+  const preview = () => {
+    const m = ready(model),
+      v = version();
+    if (!link() || !m || !v) return;
+    const f = v.files?.find((f) => f.install);
+    return [m.name, v.name, v.baseModel, f && bytes(f.sizeKB * 1024)].filter(Boolean).join(" · ");
+  };
+  const installing = () => {
+    const m = ready(model);
+    return !!kind() && !(link() && m && !installable(m.type));
+  };
+  const valid = () => file() !== null || (/^https?:\/\/\S+$/.test(url()) && !problem());
+  // Each carries on in Activity, which shows its progress and any failure.
   const submit = () => {
-    const chosen = file();
+    const chosen = file(),
+      v = version(),
+      to = kind();
     if (chosen)
       upload
         .mutate({ directory: folder(), name: name() || chosen.name, file: chosen })
         .catch(() => {});
+    else if (installing() && to)
+      install
+        .mutate({
+          link:
+            v && modelId()
+              ? `https://civitai.com/models/${modelId()}?modelVersionId=${v.id}`
+              : url(),
+          kind: to,
+        })
+        .catch(() => {});
     else
-      void civitaiInstall().then(
-        (version) =>
-          version
-            ? install.mutate(version).catch(() => {})
-            : download.mutate({ url: url(), directory: folder(), name: name() || undefined }),
-        reportError,
-      );
+      download
+        .mutate({ url: url(), directory: folder(), name: name() || undefined })
+        .catch(() => {});
     props.onClose();
   };
   return (
     <Modal
       open={props.open}
       onOpenChange={props.onClose}
-      title="New File"
+      title={props.kind === "model" ? "New Model" : props.kind === "lora" ? "New LoRA" : "New File"}
       size="md"
       footer={
         <DialogFooter>
@@ -78,7 +120,7 @@ export function AddFile(props: { open: boolean; onClose: () => void }) {
             Cancel
           </Button>
           <Button type="submit" form={form} disabled={!valid()}>
-            {file() ? "Upload" : "Download"}
+            {file() ? "Upload" : installing() ? "Install" : "Download"}
           </Button>
         </DialogFooter>
       }
@@ -97,11 +139,25 @@ export function AddFile(props: { open: boolean; onClose: () => void }) {
             <>
               <TextField
                 label="Link"
-                placeholder="https://civitai.com/api/download/…"
+                placeholder={
+                  props.kind === "model"
+                    ? "https://huggingface.co/…"
+                    : "https://civitai.com/models/…"
+                }
                 maxLength={MAX_LINK}
                 value={url()}
                 onChange={setUrl}
               />
+              <Show when={preview()}>
+                {(p) => (
+                  <Labelled label="From Civitai">
+                    <p class="text-sm">{p()}</p>
+                    <Show when={problem()}>
+                      {(why) => <p class="text-sm text-danger">{why()}</p>}
+                    </Show>
+                  </Labelled>
+                )}
+              </Show>
               <label class="flex min-h-row cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border text-sm text-muted hover:bg-default">
                 <Icon of={Upload} class="size-4" />
                 Or Upload From This Device
@@ -129,20 +185,22 @@ export function AddFile(props: { open: boolean; onClose: () => void }) {
             </Labelled>
           )}
         </Show>
-        <Labelled label="Folder">
-          <Select
-            label="Folder"
-            value={folder()}
-            options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
-            onChange={setFolder}
+        <Show when={!props.kind}>
+          <Labelled label="Folder">
+            <Select
+              label="Folder"
+              value={folder()}
+              options={Object.entries(FOLDERS).map(([value, label]) => ({ value, label }))}
+              onChange={setFolder}
+            />
+          </Labelled>
+          <TextField
+            label="Name"
+            placeholder={file() ? "From the file" : "From the link"}
+            value={name()}
+            onChange={setName}
           />
-        </Labelled>
-        <TextField
-          label="Name"
-          placeholder={file() ? "From the file" : "From the link"}
-          value={name()}
-          onChange={setName}
-        />
+        </Show>
       </form>
     </Modal>
   );
