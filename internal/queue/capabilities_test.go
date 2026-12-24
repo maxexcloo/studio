@@ -130,10 +130,10 @@ func TestALibrarySizeWinsOverTheCards(t *testing.T) {
 
 func TestAVoiceTakesAnyNameUnlessTheCardListsThem(t *testing.T) {
 	for card, want := range map[string]bool{
-		`{"audio":true,"audio_kind":"speech","audio_voice":true}`:                                                  true,
-		`{"audio":true,"audio_kind":"speech","audio_voice":true,"audio_voices":[],"audio_voice_free":true}`:        true,
-		`{"audio":true,"audio_kind":"speech","audio_voice":true,"audio_voices":["Wren"],"audio_voice_free":false}`: false,
-		`{"audio":true,"audio_kind":"music","audio_voice":false}`:                                                  false,
+		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true}`:                                                  true,
+		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true,"audio_voices":[],"audio_voice_free":true}`:        true,
+		`{"audio_generation":true,"audio_kind":"speech","audio_voice":true,"audio_voices":["Wren"],"audio_voice_free":false}`: false,
+		`{"audio_generation":true,"audio_kind":"music","audio_voice":false}`:                                                  false,
 	} {
 		var m radiance.Model
 		if err := json.Unmarshal([]byte(`{"id":"voice","capabilities":`+card+`}`), &m); err != nil {
