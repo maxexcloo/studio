@@ -18,12 +18,13 @@ import { Sent } from "./attachments";
 import { askEdit, editAsked, setRegeneratingMessage } from "./current";
 import { useTapToShow } from "./tap-to-show";
 import { Tools } from "./tool";
+import { fold, Unfolded } from "./unfolded";
 import { VersionSteps } from "./versions";
 
-/** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
 /** What a call that was cut short shows in place of a result. */
 const STOPPED = JSON.stringify({ error: "Stopped" });
 
+/** Text folded under a muted label: a reply's reasoning or a failure's reported reason. */
 const Fold = (props: { label: string; text: string; busy?: boolean }) => {
   let details!: HTMLDetailsElement;
   return (
@@ -32,20 +33,12 @@ const Fold = (props: { label: string; text: string; busy?: boolean }) => {
         <span class={{ "animate-pulse": props.busy }}>{props.label}</span>
         <Icon of={ChevronDown} class="size-4 shrink-0 transition-transform group-open:rotate-180" />
       </summary>
-      <p
-        class="mt-1 cursor-pointer border-l-2 select-text border-border pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]"
-        onClick={(e) => {
-          if (window.getSelection()?.toString()) return;
-          e.stopPropagation();
-          details.open = false;
-          const scroller = details.closest(".pane");
-          const visibleTop = scroller ? scroller.getBoundingClientRect().top + 16 : 112;
-          if (details.getBoundingClientRect().top < visibleTop)
-            details.scrollIntoView({ block: "start" });
-        }}
-      >
-        {props.text}
-      </p>
+      <Unfolded
+        text={props.text}
+        follow={props.busy}
+        onClose={() => fold(details)}
+        class="mt-1 border-l-2 border-border pl-3"
+      />
     </details>
   );
 };
