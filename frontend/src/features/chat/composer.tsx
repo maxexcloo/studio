@@ -1,9 +1,10 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
-import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, flush, For, Loading, Show, untrack } from "solid-js";
 
 import { StudioError } from "../../api/client";
-import type { ChatConversation } from "../../api/types.gen";
+import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
+import { sortedBy } from "../../lib/sort";
 import { desktop, touchOnly } from "../../lib/viewport";
 import {
   type ChatChange,
@@ -101,6 +102,39 @@ export function Composer(props: {
       recent: [id, ...chatPrefs.recent.filter((r) => r !== id)].slice(0, 5),
     });
     if (props.conversation) update.mutate({ id: props.conversation.id, change: { model: id } });
+  };
+
+  // A preset sets the chat's model and settings, a new chat's until it is made.
+  const applyPreset = (p: StoreChatPreset) => {
+    if (p.model && p.model !== model()) pickModel(p.model);
+    const own = {
+      thinking: p.thinking ?? "",
+      instructions: p.instructions ?? "",
+      variety: p.variety ?? "",
+      servers: p.servers ?? [],
+    };
+    if (props.conversation) return change(own);
+    setFreshThinking(own.thinking);
+    setFreshInstructions(own.instructions);
+    setFreshVariety(own.variety);
+    setFreshServers(own.servers);
+  };
+  const savePreset = (name: string) => {
+    const c = props.conversation;
+    const preset: StoreChatPreset = {
+      name,
+      model: model(),
+      thinking: c ? (c.thinking ?? "") : freshThinking(),
+      instructions: c
+        ? (c.instructions ?? "")
+        : (freshInstructions() ?? prefs.data?.chatInstructions ?? ""),
+      variety: c ? (c.variety ?? "") : freshVariety(),
+      servers: c ? (c.servers ?? []) : freshServers(),
+    };
+    const others = (prefs.data?.chatPresets ?? []).filter(
+      (p) => p.name.toLowerCase() !== name.toLowerCase(),
+    );
+    savePrefs.mutate({ chatPresets: [...others, preset] });
   };
 
   const send = async (steer = false) => {
@@ -215,6 +249,27 @@ export function Composer(props: {
         if (e.dataTransfer?.files.length) attach(e.dataTransfer.files);
       }}
     >
+      {/* Short next messages under the newest reply, while the box is empty; a tap sends one. */}
+      <Show when={!replying() && !text() && props.conversation?.next?.length}>
+        <div class="flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none]">
+          <For each={props.conversation?.next ?? []} keyed={false}>
+            {(line) => (
+              <Button
+                size="sm"
+                variant="secondary"
+                class="shrink-0 rounded-full!"
+                onClick={() => {
+                  setText(line());
+                  flush();
+                  void send();
+                }}
+              >
+                {line()}
+              </Button>
+            )}
+          </For>
+        </div>
+      </Show>
       <div
         ref={fluid}
         data-popup-anchor
@@ -276,6 +331,9 @@ export function Composer(props: {
             onVariety={(variety) =>
               props.conversation ? change({ variety }) : setFreshVariety(variety)
             }
+            presets={sortedBy(prefs.data?.chatPresets, (p) => p.name)}
+            onPreset={applyPreset}
+            onSavePreset={savePreset}
           />
           <Show when={replying()}>
             <Button

@@ -21,6 +21,11 @@ type Preferences struct {
 	ChatModel *string `json:"chatModel,omitempty"`
 	// ChatInstructions are Settings › Models' Chat Instructions, which each new chat starts with.
 	ChatInstructions *string `json:"chatInstructions,omitempty"`
+	// ChatPresets are saved chat setups a new chat can start from, by name.
+	ChatPresets *[]ChatPreset `json:"chatPresets,omitempty"`
+	// ChatMemory is what the person asked Chat to remember across chats, one line each, which every
+	// chat reads.
+	ChatMemory *string `json:"chatMemory,omitempty"`
 	// ChatRead is where each conversation was last viewed, by its ID, so unread chats follow the
 	// account across devices; a patch changes only the conversations it names.
 	ChatRead map[string]ChatRead `json:"chatRead,omitempty"`
@@ -55,6 +60,17 @@ type Preferences struct {
 	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes for review before it runs."`
 	// TileCaptions shows captions on gallery tiles; unset means off.
 	TileCaptions *bool `json:"tileCaptions,omitempty" tool:"Show captions on gallery tiles."`
+}
+
+// ChatPreset is a saved chat setup: its model, thinking, standing instructions, Variety and
+// outside servers.
+type ChatPreset struct {
+	Name         string   `json:"name"`
+	Model        string   `json:"model"`
+	Thinking     string   `json:"thinking,omitempty"`
+	Instructions string   `json:"instructions,omitempty"`
+	Variety      string   `json:"variety,omitempty"`
+	Servers      []string `json:"servers,omitempty"`
 }
 
 // ChatRead is a conversation as last viewed: its update time in milliseconds and its last message.
@@ -162,9 +178,25 @@ const (
 
 func (p Preferences) menusValid() bool {
 	short := func(v string) bool { return len(v) <= 256 && strings.TrimSpace(v) == v }
-	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+	return (p.ChatInstructions == nil || len(*p.ChatInstructions) <= MaxChatInstructions) && (p.ChatMemory == nil || len(*p.ChatMemory) <= MaxChatInstructions) && (p.ChatDraft == nil || len(*p.ChatDraft) <= MaxChatDraft) && (p.ChatModel == nil || short(*p.ChatModel)) &&
+		(p.ChatPresets == nil || presetsValid(*p.ChatPresets)) &&
 		(p.UpscaleEngine == nil || short(*p.UpscaleEngine)) && (p.UpscaleSize == nil || short(*p.UpscaleSize)) &&
 		(p.Modifiers == nil || len(*p.Modifiers) <= 100 && !slices.ContainsFunc(*p.Modifiers, func(m string) bool { return !short(m) }))
+}
+
+// presetsValid reports whether chat presets are few, named once each and within a chat's limits.
+func presetsValid(presets []ChatPreset) bool {
+	names := map[string]bool{}
+	for _, p := range presets {
+		name := strings.ToLower(p.Name)
+		if p.Name == "" || len(p.Name) > 60 || strings.TrimSpace(p.Name) != p.Name || names[name] || len(p.Model) > 256 ||
+			len(p.Instructions) > MaxChatInstructions || len(p.Servers) > 50 ||
+			!slices.Contains([]string{"", "off", "low", "medium", "high"}, p.Thinking) || !slices.Contains([]string{"", "low", "high"}, p.Variety) {
+			return false
+		}
+		names[name] = true
+	}
+	return len(presets) <= 50
 }
 
 // Valid reports whether every set Appearance setting holds one of its choices.
