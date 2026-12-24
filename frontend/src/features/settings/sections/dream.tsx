@@ -265,14 +265,14 @@ export default function Dream() {
       </Group>
       <Group title="Mix">
         <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
+        <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
+        <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
         <Choice
           name="exploration"
           label="Exploration"
           options={explorations}
           hint="How far ideas stray from your likes."
         />
-        <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
-        <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
       </Group>
     </>
   );

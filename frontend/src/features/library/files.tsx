@@ -245,9 +245,7 @@ export function Files() {
         {(dir) => (
           <Show when={shown(dir).length}>
             <div class="pt-5">
-              <Group
-                title={`${FOLDERS[dir]} · ${bytes(shown(dir).reduce((n, f) => n + f.size, 0))}`}
-              >
+              <Group title={FOLDERS[dir]} note={bytes(shown(dir).reduce((n, f) => n + f.size, 0))}>
                 <For each={revealed.rows(dir)}>
                   {(f) => (
                     <RecordRow

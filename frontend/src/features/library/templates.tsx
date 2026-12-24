@@ -203,7 +203,7 @@ export function Templates() {
             />
           </Show>
         }
-        count={count(shown().length, "Template")}
+        count={shown().length ? count(shown().length, "Template") : undefined}
         imports={<ItemButtons items={importRecord()} />}
         select={
           <Show when={isAdmin(me)}>

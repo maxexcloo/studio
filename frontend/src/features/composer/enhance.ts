@@ -19,7 +19,7 @@ const LEVELS = [
 ];
 /** The add-ons that aren't Library templates. */
 const BUILT_IN_ADD_ONS = [
-  { id: GUIDES, name: "Follow Guides", hint: "Follows the model's prompting guide." },
+  { id: GUIDES, name: "Follow Guides", hint: "Follows the model's guide." },
   { id: NEGATIVE, name: "Negative Prompt", hint: "Writes what to keep out." },
 ];
 /** Unset, the add-ons are Follow Guides alone. */
