@@ -138,6 +138,7 @@ func (a API) Handler() http.Handler {
 	mux.HandleFunc("POST /api/queue/groups/{group}/cancel-waiting", a.authenticated(a.cancelWaitingGroup))
 	mux.HandleFunc("POST /api/queue/groups/{group}/retry-failed", a.authenticated(a.retryFailedGroup))
 	mux.HandleFunc("DELETE /api/queue/groups/{group}/failed", a.authenticated(a.clearFailedGroup))
+	mux.HandleFunc("PUT /api/queue/groups/{group}/speed", a.authenticated(a.setGroupSpeed))
 	mux.HandleFunc("PUT /api/admin/queue", a.authenticated(a.holdQueue))
 	mux.HandleFunc("GET /api/admin/paused-models", a.authenticated(a.pausedModels))
 	mux.HandleFunc("DELETE /api/admin/paused-models", a.authenticated(a.pausedModels))

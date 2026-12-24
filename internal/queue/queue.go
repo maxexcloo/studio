@@ -61,6 +61,11 @@ type Queue struct {
 	// runLimits caps the upscale, audio and each kind of cloud runs in flight; 0 doesn't. q.mu
 	// guards it.
 	runLimits RunLimits
+	// gpuUse is radiance.gpu-use, side whether the image work released last runs side by side with
+	// text and placed when; q.mu guards them.
+	gpuUse string
+	side   bool
+	placed time.Time
 
 	// breaker pauses a model after repeated failures: streaks are each model's failures in a row
 	// and paused when each paused model resumes. q.mu guards them.
@@ -99,12 +104,14 @@ type Queue struct {
 }
 
 type run struct {
-	// paced, dream, own and model are the job's as it launched, readable under q.mu alone; paced
-	// clears once Radiance has finished the request, while Studio still saves its results.
+	// paced, dream, own, model and member (the pool member it runs on, place) are the job's as it
+	// launched, readable under q.mu alone; paced clears once Radiance has finished the request,
+	// while Studio still saves its results.
 	paced      bool
 	dream      bool
 	own        bool
 	model      string
+	member     string
 	route      string
 	cancel     context.CancelFunc
 	done       chan struct{}
@@ -349,8 +356,9 @@ func (q *Queue) Running() []int64 {
 // it starts after waits, as every model shares the GPUs. ahead are the jobs before it in this pass
 // that were still being rewritten: one that is ready by now goes first.
 func (q *Queue) launch(job store.Job, ahead ...int64) *run {
-	var ownWaits, imagesWait, turnWaits bool
+	var ownWaits, imagesWait, turnWaits, side bool
 	if job.Status == "queued" && job.RadianceID == "" && paced(job) {
+		job, side = q.place(job)
 		// Another model holding its turn keeps it while its own waiting work remains, even between its jobs.
 		q.mu.Lock()
 		holder := q.turn.model
@@ -423,11 +431,12 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(q.ctx)
-	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, route: job.Route(), job: job, expansion: expanded,
+	active := &run{paced: paced(job), dream: job.Background(), own: ownWork(job), model: job.Model, member: job.Member, route: job.Route(), job: job, expansion: expanded,
 		cancel: cancel, done: make(chan struct{}), submitted: make(chan struct{})}
 	if active.paced {
 		q.lastModel = active.model
 		q.fleetDirty = true
+		q.side, q.placed = side, time.Now()
 	}
 	q.active[job.ID] = active
 	q.mu.Unlock()
@@ -883,6 +892,7 @@ func (q *Queue) process(ctx context.Context, active *run) error {
 			}
 			if err == nil {
 				reporter = &Reporter{queue: q, run: active, batch: batch}
+				job.Member = active.member
 				err = q.runWithin(ctx, active, provider, job, reporter)
 			}
 		}

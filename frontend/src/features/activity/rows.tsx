@@ -48,6 +48,7 @@ import {
   type Entry,
 } from "./model";
 import { Sent } from "./sent";
+import { useSpeedItem } from "./speed";
 
 /** Shared context for rows: which runs are paused and places in line. */
 export type RowContext = {
@@ -118,6 +119,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
   const cancel = useCancel(),
     retry = useRetry(),
     pause = usePauseGroup(),
+    speed = useSpeedItem(),
     runLocally = useRunLocally(),
     smaller = useRetrySmaller();
   const times = useModelTimes();
@@ -190,6 +192,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
             icon: <Icon of={held() ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate({ group: job().groupId, paused: !held() }),
           },
+          // A run's Speed is in its heading's menu.
+          ...(props.run ? [] : speed([job()])),
           {
             label: "Stop",
             icon: <Icon of={Square} class="fill-current" />,

@@ -613,7 +613,7 @@ func parameters(job store.Job) (map[string]json.RawMessage, error) {
 	if request == nil {
 		request = make(map[string]json.RawMessage)
 	}
-	model, err := json.Marshal(job.Model)
+	model, err := json.Marshal(cmp.Or(job.Member, job.Model))
 	request["model"] = model
 	if job.Background() {
 		// Radiance admits Dream's requests after what people wait for.

@@ -817,7 +817,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "data": Array<{ "capabilities": QueueCapabilities; "civitai"?: string; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; }> | null; "object": string; };
+    response: { "data": Array<{ "capabilities": QueueCapabilities; "civitai"?: string; "family"?: string; "familyName"?: string; "id": string; "loraBases"?: Array<string>; "name": string; "state": string; "twoWays"?: boolean; }> | null; "object": string; };
     transport: "json";
   };
   "GET /api/models/times": {
@@ -2732,6 +2732,14 @@ export interface StudioRoutes {
     response: StoreQueueState;
     transport: "json";
   };
+  "PUT /api/queue/groups/{group}/speed": {
+    params: { "group": string; };
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "speed": string; };
+    response: Array<StoreJob> | null;
+    transport: "json";
+  };
   "PUT /api/sets/{set}": {
     params: { "set": string; };
     query: Record<string, never>;
@@ -3300,7 +3308,7 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
@@ -3354,11 +3362,11 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "speed"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
-export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
+export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "speed"?: string; "steps"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
 
-export type StoreJobInputInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "enhance"?: string; "guidance"?: number | null; "guideFrame"?: number | null; "instructions"?: string; "loras"?: Array<StoreLoRAInput> | null; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "steps"?: number | null; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
+export type StoreJobInputInput = { "aspect"?: string; "background"?: string; "count"?: number | null; "enhance"?: string; "guidance"?: number | null; "guideFrame"?: number | null; "instructions"?: string; "loras"?: Array<StoreLoRAInput> | null; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReferenceInput> | null; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number | null; "seed"?: number | null; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean | null; "speed"?: string; "steps"?: number | null; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
 
 export type StoreJobRequestSummary = { "aspectRatio"?: string; "count"?: number; "loras"?: Array<string>; "negativePrompt"?: string; "references"?: Array<number>; "seconds"?: string; "seed"?: string; "size"?: string; "steps"?: number; };
 

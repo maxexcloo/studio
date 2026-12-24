@@ -1,6 +1,10 @@
-import { Pause, Play, RotateCw, Square, X } from "lucide";
+import { useQuery } from "@tanstack/solid-query";
+import { Cpu, Pause, Play, RotateCw, Square, X } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import type { HttpapiAppSetting } from "../../api/types.gen";
+import { settingsQueries } from "../../data/core";
+import { GPU_USES } from "../../lib/speed";
 import {
   useClearFailed,
   useMove,
@@ -11,7 +15,7 @@ import {
   useStopAll,
 } from "../../queries/jobs";
 import { useFiles } from "../../queries/library";
-import { hasPlugin, isAdmin, useMe } from "../../queries/settings";
+import { hasPlugin, isAdmin, useMe, useSaveSetting } from "../../queries/settings";
 import { uploads } from "../../queries/uploads";
 import { Confirm } from "../../ui/confirm";
 import { confirmAction } from "../../ui/dialogs";
@@ -19,6 +23,7 @@ import { Empty } from "../../ui/empty";
 import { Group } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Menu, MoreButton } from "../../ui/menu";
+import { choice } from "../../ui/menu-items";
 import { pauseAll } from "./about";
 import { createReorder } from "./drag";
 import { RunGroup } from "./group";
@@ -229,11 +234,26 @@ export default function QueuePanel(props: { close: () => void }) {
   );
 }
 
-/** The whole queue's actions in one menu: Pause or Resume, Retry Failed, Clear Failed and Stop All. */
+/** The whole queue's actions in one menu: Pause or Resume, GPU Use for an administrator, Retry Failed, Clear Failed and Stop All. */
 export function Actions() {
   const state = useQueueState(),
     jobs = useQueueJobs(),
     me = useMe();
+  const gpuUse = useQuery(() => ({
+    ...settingsQueries.configuration(),
+    enabled: isAdmin(me),
+    select: (list) => list?.find((s) => s.key === "radiance.gpu-use"),
+  }));
+  const save = useSaveSetting();
+  // Set in studio.yaml, it shows but can't change here.
+  const gpuItem = (s: HttpapiAppSetting) =>
+    choice(
+      "GPU Use",
+      <Icon of={Cpu} />,
+      GPU_USES.map((o) => ({ ...o, disabled: s.source === "file" })),
+      String(s.value || s.default),
+      (value) => save.mutate({ key: s.key, value }),
+    );
   const pause = usePauseQueue(),
     retry = useRetryFailed(),
     clear = useClearFailed(),
@@ -255,6 +275,7 @@ export function Actions() {
             icon: <Icon of={state.data?.paused ? Play : Pause} class="fill-current" />,
             onSelect: () => pause.mutate(!state.data?.paused),
           },
+          ...(gpuUse.data ? [gpuItem(gpuUse.data)] : []),
           {
             label: "Clear Failed",
             icon: <Icon of={X} />,

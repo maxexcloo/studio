@@ -59,11 +59,20 @@ type Radiance struct {
 	URL       string `yaml:"url" doc:"Radiance's address. A new Studio asks for it on first run." default:"http://localhost:8000" app:"true"`
 	APIKeyEnv string `yaml:"api-key-env" doc:"The environment variable holding Radiance's API key. Unset, Studio sends no key." example:"RADIANCE_API_KEY"`
 	APIKey    string `yaml:"-"`
+	// GPUUse is how Studio shares Radiance's cards: GPUAutomatic, GPUSideBySide or GPUFullSpeed.
+	GPUUse string `yaml:"gpu-use" options:"values:automatic,side-by-side,full-speed" doc:"How Studio shares Radiance's cards: side-by-side keeps text and embeddings on one and images on the other, full-speed gives each model both, and automatic chooses by the work waiting." default:"automatic" app:"true" live:"true"`
 }
+
+// The ways Studio shares Radiance's cards, radiance.gpu-use's values.
+const (
+	GPUAutomatic  = "automatic"
+	GPUSideBySide = "side-by-side"
+	GPUFullSpeed  = "full-speed"
+)
 
 type Assistant struct {
 	Model     string `yaml:"model" options:"models:chat+cloud" unset:"Any Ready Text Model" doc:"Writes next steps and outlines, and reads images where it can." example:"cloud/text-model" app:"true"`
-	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true"`
+	AwayModel string `yaml:"away-model" options:"models:chat+cloud" unset:"assistant.model,Any Ready Text Model" doc:"Writes suggestions, titles and Dream's prompts." example:"text-chat" app:"true" live:"true"`
 }
 
 type Agent struct {
@@ -269,6 +278,9 @@ func (c *Config) validate() error {
 	}
 	if err := c.Background.parse(); err != nil {
 		return err
+	}
+	if !slices.Contains([]string{GPUAutomatic, GPUSideBySide, GPUFullSpeed}, c.Radiance.GPUUse) {
+		return fmt.Errorf("radiance.gpu-use: expected automatic, side-by-side or full-speed")
 	}
 	if a := c.Agent; a != nil {
 		switch {

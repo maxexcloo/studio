@@ -50,6 +50,10 @@
 #   url: http://localhost:8000
 #   # The environment variable holding Radiance's API key. Unset, Studio sends no key.
 #   api-key-env: RADIANCE_API_KEY
+#   # How Studio shares Radiance's cards: side-by-side keeps text and embeddings on one and images
+#   # on the other, full-speed gives each model both, and automatic chooses by the work waiting.
+#   # (app)
+#   gpu-use: automatic
 
 # # The text models that write for Studio itself; each is optional.
 # assistant:

@@ -272,3 +272,26 @@ func (a API) moveJobs(w http.ResponseWriter, r *http.Request, session auth.Sessi
 		plugin.JSON(w, 200, waiting)
 	}
 }
+
+// setGroupSpeed sets how one group's waiting jobs share Radiance's cards.
+func (a API) setGroupSpeed(w http.ResponseWriter, r *http.Request, session auth.Session) {
+	group, ok := plugin.PathID(w, r, "group", "job group")
+	if !ok {
+		return
+	}
+	var form struct {
+		Speed string `json:"speed"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	speed, ok := store.SpeedOf(form.Speed)
+	if !ok {
+		plugin.Problem(w, http.StatusBadRequest, "Choose automatic, full-speed or side-by-side")
+		return
+	}
+	jobs, err := a.Queue.SetGroupSpeed(r.Context(), session.Account.ID, group, speed)
+	if lookup(w, err) {
+		plugin.JSON(w, 200, jobs)
+	}
+}

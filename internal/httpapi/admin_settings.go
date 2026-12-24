@@ -29,7 +29,10 @@ type Settings struct {
 	Check func(config.Config) error
 	// Restart restarts Studio, which applies changed settings.
 	Restart func()
-	probe   radianceProbe
+	// Apply hands the live settings (config.Setting.Live) a saved change resolves to the parts
+	// that use them; nil applies nothing until Studio restarts.
+	Apply func(config.Config)
+	probe radianceProbe
 }
 
 // appSetting is a setting with its value and source (file, app or default; empty while unset).
@@ -107,6 +110,9 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 		if !adminResult(w, err) {
 			return
 		}
+		if app[i].Live && s.Apply != nil {
+			s.Apply(cfg)
+		}
 		stored = candidate
 	}
 	values := s.File.Values(s.List, stored)
@@ -137,7 +143,7 @@ func (a API) appSettings(w http.ResponseWriter, r *http.Request, session auth.Se
 	out := make([]appSetting, len(app))
 	for i, setting := range app {
 		v := values[setting.Key]
-		out[i] = appSetting{Setting: setting, Value: v, Restart: !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
+		out[i] = appSetting{Setting: setting, Value: v, Restart: !setting.Live && !reflect.DeepEqual(v.Value, s.Running[setting.Key].Value)}
 		if v.Source != "" {
 			continue
 		}

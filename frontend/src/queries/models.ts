@@ -98,6 +98,8 @@ export type MediaModel = {
   caps: QueueCapabilities;
   qualities?: string[];
   resolutions?: string[];
+  /** Whether it runs both alone and beside text, so its Speed can be chosen. */
+  twoWays?: boolean;
 };
 
 /** A Radiance model as model pickers list it. */
@@ -108,6 +110,7 @@ export const localModel = (m: Model): MediaModel => ({
   cloud: false,
   family: m.familyName ?? "Other",
   caps: m.capabilities,
+  twoWays: m.twoWays,
 });
 
 function mediaModels(

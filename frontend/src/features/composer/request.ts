@@ -54,6 +54,7 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
         ? d.rebalance
         : undefined,
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
+    speed: p.twoWays && !video ? d.speed || undefined : undefined,
     seconds: video && seconds ? seconds : undefined,
     // A song starts within the video, whose last frame is its length at the card's frame rate.
     guideFrame:

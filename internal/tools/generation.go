@@ -79,6 +79,7 @@ type generateArgs struct {
 	Titles         []string       `json:"titles,omitempty"`
 	Enhance        string         `json:"enhance,omitempty"`
 	Upscale        int            `json:"upscale,omitempty"`
+	Speed          string         `json:"speed,omitempty"`
 	DryRun         bool           `json:"dry_run,omitempty"`
 }
 
@@ -100,6 +101,7 @@ const generateSchema = enhanceSchema + `,"prompt":{"type":"string","description"
 "roles":{"type":"array","items":{"enum":["start","end","reference","video","audio"]},"description":"video: each reference's role, in order, as far as the model's models entry takes them; omit for a start frame."},
 "mask":{"enum":["subject","background"],"description":"Change only the first reference's subject or background, on an edit model that takes a mask."},
 "upscale":{"enum":[2,4],"description":"Upscale each image when it finishes."},
+"speed":{"enum":["automatic","full-speed","side-by-side"],"description":"full-speed when the user wants it fast: it runs first and alone; side-by-side when they want it in the background: slower, beside local text. Omit to let Studio choose."},
 "song":{"type":"integer","description":"A gallery audio or video ID to use as a video's soundtrack, only on a video model whose models entry has song."},
 "loras":{"type":"array","maxItems":8,"description":"LoRAs from loras, only when the user asks.","items":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","description":"The LoRA's name as loras lists it."},"strength":{"type":"number","minimum":-2,"maximum":2,"description":"Only when the user gives a number; omit for the LoRA's own strength. 0 leaves it out."}},"required":["name"]}},
 "aspect":{"type":"string","description":"Width to height, such as 16:9."},
@@ -154,6 +156,10 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	var args generateArgs
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
+	}
+	speed, ok := store.SpeedOf(args.Speed)
+	if !ok {
+		return nil, invalid("choose a speed of automatic, full-speed or side-by-side")
 	}
 	prompts := args.Prompts
 	if args.Prompt != "" {
@@ -314,7 +320,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			if strings.TrimSpace(prompt) == "" || len(prompt) > 16384 {
 				return nil, invalid("each prompt must be non-empty text under 16 KiB")
 			}
-			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, Mask: mask}
+			in := store.JobInput{Settings: settings, Prompt: prompt, Enhance: args.Enhance, Mask: mask, Speed: speed}
 			switch args.Upscale {
 			case 0:
 			case 2, 4:

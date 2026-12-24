@@ -5,6 +5,8 @@ import { Icon } from "../../ui/icon";
 /** Words a key spells differently from its label. */
 const WORDS: Record<string, string> = {
   api: "API",
+  by: "by",
+  gpu: "GPU",
   dir: "Directory",
   id: "ID",
   lora: "LoRA",

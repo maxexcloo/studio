@@ -241,7 +241,7 @@ func (q *Queue) waitsForLoad(job store.Job) (why, after string) {
 			due = &d
 		}
 	}
-	known, warm := q.warm(job.Model)
+	known, warm := q.warm(cmp.Or(job.Member, job.Model))
 	if due != nil && due.model != job.Model && !q.hasTurn(job.Model) {
 		return "Waiting for " + q.modelName(due.model) + " to load", ""
 	}

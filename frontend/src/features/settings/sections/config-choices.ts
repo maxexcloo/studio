@@ -8,6 +8,7 @@ import { gated } from "../../../queries/gate";
 import { localModel, type MediaModel, useCloudModels, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { type Choice } from "../../../ui/select";
+import { keyTitle } from "../form";
 
 /** A cloud model as model pickers list it. */
 const cloudModel = (id: string, name: string, caps: MediaModel["caps"]): MediaModel => ({
@@ -150,7 +151,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
             ? s.options
                 .slice("values:".length)
                 .split(",")
-                .map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))
+                .map((v) => ({ value: v, label: keyTitle([v]) }))
             : [];
       for (const v of current)
         if (!offered.some((c) => c.value === v)) offered.push({ value: v, label: v });

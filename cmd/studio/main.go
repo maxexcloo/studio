@@ -177,6 +177,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	jobs.AutoRetry(time.Duration(cfg.Generation.RetryDelay)*time.Second, cfg.Generation.RetryAttempts)
 	jobs.LimitRuns(queue.RunLimits{Upscale: cfg.Generation.UpscaleRuns, Audio: cfg.Generation.AudioRuns, Cloud: cfg.Generation.CloudRuns})
 	jobs.SetBreaker(queue.Breaker{After: cfg.Generation.PauseAfter, For: time.Duration(cfg.Generation.PauseMinutes) * time.Minute})
+	jobs.SetGPUUse(cfg.Radiance.GPUUse)
 	client.Turn = jobs.TextTurn
 	tasks := &taskGroup{running: map[string]int{}}
 	var server *http.Server
@@ -239,6 +240,10 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	if settings != nil {
 		settings.Check = func(c config.Config) error { return checkPlugins(c, services) }
+		settings.Apply = func(c config.Config) {
+			jobs.SetGPUUse(c.Radiance.GPUUse)
+			services.Assistant.SetAway(c.Assistant.AwayModel)
+		}
 	}
 	jobs.SetPrepare(enabled["library"].Prepare, enabled["chat"].Prepare)
 	jobs.SetExpand(enabled["chat"].Expand, enabled["library"].Expand)

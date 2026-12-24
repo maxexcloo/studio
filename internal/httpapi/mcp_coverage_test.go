@@ -58,6 +58,7 @@ var reach = map[string]string{
 	"POST /api/queue/groups/{group}/cancel-waiting": "control_queue",
 	"POST /api/queue/groups/{group}/retry-failed":   "control_queue",
 	"DELETE /api/queue/groups/{group}/failed":       "control_queue",
+	"PUT /api/queue/groups/{group}/speed":           "control_queue",
 
 	"DELETE /api/media/{id}":                             "delete_media",
 	"PATCH /api/media/{id}":                              "gallery",
