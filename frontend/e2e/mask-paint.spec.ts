@@ -18,7 +18,11 @@ async function mask(page: Page) {
   await expect(picker).toBeHidden();
   await page.getByRole("button", { name: "References", exact: true }).click();
   const pictures = page.getByRole("group", { name: "Pictures", exact: true });
-  await pictures.locator("button[aria-pressed=false]").first().click();
+  // At its tick, as a phone's Preview button reaches a small tile's middle.
+  await pictures
+    .locator("button[aria-pressed=false]")
+    .first()
+    .click({ position: { x: 16, y: 16 } });
   await expect(pictures.getByRole("button", { pressed: true })).toHaveCount(1);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Paint Mask", exact: true }).click();
