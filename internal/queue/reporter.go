@@ -149,7 +149,7 @@ func (r *Reporter) Yield(ctx context.Context) (bool, error) {
 	r.run.mu.Lock()
 	defer r.run.mu.Unlock()
 	if !yields && r.run.job.Untaken() {
-		yields = q.imagesWaitDB(dream)
+		yields = q.imagesWaitDB(r.run.job)
 	}
 	if yields {
 		r.run.requeue = true

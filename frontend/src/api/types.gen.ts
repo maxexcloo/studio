@@ -1500,14 +1500,6 @@ export interface StudioRoutes {
     response: StoreWorkOverrides;
     transport: "json";
   };
-  "PATCH /api/jobs/{id}/position": {
-    params: { "id": string; };
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: { "position": number; };
-    response: StoreJob;
-    transport: "json";
-  };
   "PATCH /api/library/files/{directory}/{name...}": {
     params: { "directory": string; "name": string; };
     query: Record<string, never>;
@@ -1578,6 +1570,14 @@ export interface StudioRoutes {
     headers: Record<string, never>;
     request: { "pinned": boolean; };
     response: StorePromptRecord;
+    transport: "json";
+  };
+  "PATCH /api/queue/position": {
+    params: Record<string, never>;
+    query: Record<string, never>;
+    headers: Record<string, never>;
+    request: { "ids": Array<number> | null; "position": number; };
+    response: Array<StoreJob> | null;
     transport: "json";
   };
   "POST /api/admin/accounts": {
@@ -2783,7 +2783,6 @@ export interface StudioEventMap {
   "job.done": StoreJob;
   "job.failed": StoreJob;
   "job.fallback": StoreJob;
-  "job.moved": StoreJob;
   "job.partial": { "index": number; "step": number; "url": string; };
   "job.progress": StoreJob;
   "job.queued": StoreJob;
@@ -2808,6 +2807,7 @@ export interface StudioEventMap {
   "prompt.changed": StorePromptRecord;
   "prompt.removed": { "id"?: string; };
   "queue.cleared": { "cleared": number; };
+  "queue.moved": Array<StoreJob> | null;
   "queue.state": StoreQueueState;
   "reddit.bookmark.changed": { "action": string; "id": string; "kind": string; "list": string; } | { "action": string; "list": string; };
   "reddit.feeds.changed": { "action": string; };
@@ -2865,7 +2865,6 @@ export const STUDIO_EVENT_NAMES = [
   "job.done",
   "job.failed",
   "job.fallback",
-  "job.moved",
   "job.partial",
   "job.progress",
   "job.queued",
@@ -2890,6 +2889,7 @@ export const STUDIO_EVENT_NAMES = [
   "prompt.changed",
   "prompt.removed",
   "queue.cleared",
+  "queue.moved",
   "queue.state",
   "reddit.bookmark.changed",
   "reddit.feeds.changed",
@@ -3300,7 +3300,7 @@ export type StoreAccess = { "allModels": boolean; "features": Record<string, boo
 
 export type StoreAccount = { "access": StoreAccess; "groupId": string | null; "groupName": string | null; "id": number; "name": string; "role": string; };
 
-export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreAccountJob = { "account": string; "accountId": number; "action"?: string; "createdAt": number; "detail"?: string; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreAccountStats = { "activeDays": number; "audio": number; "busiestDay"?: string; "busiestOutputs": number; "firstDay"?: string; "images": number; "longestStreak": number; "megapixels": number; "milliseconds": number; "model"?: string; "modelName"?: string; "streak": number; "upscales": number; "videos": number; };
 
@@ -3354,7 +3354,7 @@ export type StoreGroup = { "allModels": boolean; "features": Record<string, bool
 
 export type StoreGroupInput = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
-export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "queuePosition": number; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
+export type StoreJob = { "action"?: string; "createdAt": number; "enhanceSkipped"?: boolean; "error"?: string; "fallback"?: string; "groupId": number; "id": number; "kind": string; "line"?: number; "model": string; "origin": string; "originDetail"?: string; "originRef"?: string; "parentId"?: number; "progress": number; "prompt"?: string; "provider": StoreProvider; "requestSummary"?: StoreJobRequestSummary; "results": Array<StoreJobResult> | null; "retryAt"?: number; "retryOf"?: number; "retryable": boolean; "setId"?: number; "setNotes"?: string; "setTitle"?: string; "startedAt"?: number; "status": string; "title"?: string; "updatedAt": number; "waiting"?: string; };
 
 export type StoreJobInput = { "aspect"?: string; "background"?: string; "count"?: number; "enhance"?: string; "guidance"?: number; "guideFrame"?: number; "instructions"?: string; "loras"?: Array<StoreLoRA>; "mask"?: string; "negative"?: string; "prompt"?: string; "quality"?: string; "rebalance"?: JSONValue; "references"?: Array<StoreReference>; "resolution"?: string; "sampler"?: string; "scale"?: number; "scheduler"?: string; "seconds"?: number; "seed"?: number; "sent"?: string; "sentNegative"?: string; "served"?: string; "size"?: string; "sound"?: boolean; "steps"?: number; "target"?: number; "upscaleAfter"?: boolean; "upscaleModel"?: string; "upscaleSize"?: string; "voice"?: string; };
 

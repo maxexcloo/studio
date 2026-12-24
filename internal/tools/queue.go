@@ -23,7 +23,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 "action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_smaller","run_locally","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; retry_smaller remakes a failed job at a smaller size, run_locally a failed cloud video on a local model; pause_all and resume_all hold every account's queue and are for administrators."},
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller, run_locally and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue."},
-"position":{"type":"integer","minimum":0,"maximum":999,"description":"move: the job's new place among waiting jobs."},
+"position":{"type":"integer","minimum":0,"maximum":999,"description":"move: where the jobs go, together and in their order, among the other waiting jobs, counting from 0."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
 			Description: "Pause or resume the user's queue or one group, stop jobs or waiting work, retry jobs or every failed one, clear failed jobs, or move a waiting job."},
 	}
@@ -142,10 +142,10 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return map[string]int64{"cleared": n}, err
 	case "move":
-		if len(args.IDs) != 1 {
-			return nil, invalid("give move one job ID")
+		if err := needIDs(); err != nil {
+			return nil, err
 		}
-		return s.Queue.Move(ctx, a.ID, args.IDs[0], args.Position)
+		return s.Queue.Move(ctx, a.ID, args.IDs, args.Position)
 	case "pause_all", "resume_all":
 		if a.Role != store.Administrator {
 			return nil, store.ErrForbidden

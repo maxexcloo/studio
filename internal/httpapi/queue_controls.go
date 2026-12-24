@@ -255,19 +255,20 @@ func (a API) retrySmaller(w http.ResponseWriter, r *http.Request, session auth.S
 	}
 }
 
-func (a API) moveJob(w http.ResponseWriter, r *http.Request, session auth.Session) {
-	n, ok := plugin.PathID(w, r, "id", "job")
-	if !ok {
-		return
-	}
+func (a API) moveJobs(w http.ResponseWriter, r *http.Request, session auth.Session) {
 	var form struct {
-		Position int `json:"position"`
+		IDs      []int64 `json:"ids"`
+		Position int     `json:"position"`
 	}
 	if !plugin.Decode(w, r, &form) {
 		return
 	}
-	job, err := a.Queue.Move(r.Context(), session.Account.ID, n, form.Position)
+	if len(form.IDs) == 0 || len(form.IDs) > 100 {
+		plugin.Problem(w, 400, "Choose up to 100 waiting jobs to move")
+		return
+	}
+	waiting, err := a.Queue.Move(r.Context(), session.Account.ID, form.IDs, form.Position)
 	if lookup(w, err) {
-		plugin.JSON(w, 200, job)
+		plugin.JSON(w, 200, waiting)
 	}
 }

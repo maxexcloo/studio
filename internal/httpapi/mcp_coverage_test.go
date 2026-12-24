@@ -44,7 +44,7 @@ var reach = map[string]string{
 	"POST /api/jobs/check":                          "no: the composer's check before it runs; generate refuses what can't run",
 	"POST /api/estimate":                            "no: the composer's wait estimate; generate answers with the wait",
 	"DELETE /api/jobs/{id}":                         "control_queue",
-	"PATCH /api/jobs/{id}/position":                 "control_queue",
+	"PATCH /api/queue/position":                     "control_queue",
 	"POST /api/jobs/{id}/retry":                     "control_queue",
 	"POST /api/jobs/{id}/local":                     "control_queue",
 	"POST /api/jobs/{id}/smaller":                   "control_queue",

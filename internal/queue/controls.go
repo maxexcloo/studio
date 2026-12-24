@@ -346,17 +346,21 @@ func (q *Queue) RetryFailed(ctx context.Context, a store.Account, group int64) (
 	return q.RetryEach(ctx, a, ids)
 }
 
-func (q *Queue) Move(ctx context.Context, account, id int64, position int) (store.Job, error) {
+// Move places the account's waiting jobs ids together at position among its other waiting jobs and
+// returns its waiting jobs in their new order.
+func (q *Queue) Move(ctx context.Context, account int64, ids []int64, position int) ([]store.Job, error) {
 	q.creating.Lock()
 	defer q.creating.Unlock()
-	if q.activeRun(id) != nil {
-		return store.Job{}, ErrJobState
+	for _, id := range ids {
+		if q.activeRun(id) != nil {
+			return nil, ErrJobState
+		}
 	}
-	job, err := q.db.MoveWaiting(ctx, account, id, position)
+	waiting, err := q.db.MoveWaiting(ctx, account, ids, position)
 	if err == nil {
-		q.hub.Publish(account, "job.moved", job)
+		q.hub.Publish(account, "queue.moved", waiting)
 	}
-	return job, err
+	return waiting, err
 }
 
 func (q *Queue) CancelWaiting(ctx context.Context, account int64) ([]store.Job, error) {
