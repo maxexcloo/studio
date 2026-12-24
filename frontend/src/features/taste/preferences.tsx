@@ -46,10 +46,7 @@ export function TastePreferences(props: Props) {
     <>
       {/* The full width of a two-column dialog, above Likes and Dislikes. */}
       <div class="md:col-span-2">
-        <Group
-          title="Use Taste In"
-          hint="Where Likes and Dislikes apply; Prompt Rules and learnt avoidances apply everywhere."
-        >
+        <Group title="Use Taste In" hint="Where Likes and Dislikes apply.">
           <div class="py-3">
             <Chips
               label="Use Taste In"

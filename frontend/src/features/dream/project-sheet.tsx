@@ -167,7 +167,7 @@ function Body(props: { project: DreamProject }) {
         />
         <SwitchRow
           label="Add & Try by Itself"
-          hint="What's added is installed where you may install and tried as the project's first cards."
+          hint="Installs what's added and tries it first."
           checked={!p().tryOff}
           onChange={(on) => set({ tryOff: !on })}
         />

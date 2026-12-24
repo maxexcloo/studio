@@ -80,7 +80,7 @@ func hasTraversal(p string) bool {
 // through.
 type settings struct {
 	Redlib     string   `yaml:"redlib-url" doc:"A Redlib instance with RSS on." example:"https://redlib.example.org" app:"true" required:"true"`
-	RedlibLink string   `yaml:"redlib-link-url" doc:"Where links open; unset, reddit.com." example:"https://redlib.example.org" app:"true"`
+	RedlibLink string   `yaml:"redlib-link-url" doc:"Unset, links open on reddit.com." example:"https://redlib.example.org" app:"true"`
 	Blocked    []string `yaml:"blocked-subreddits" doc:"Never listed, suggested or imported, for anyone." example:"[example]" app:"true"`
 }
 

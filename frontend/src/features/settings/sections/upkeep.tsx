@@ -41,10 +41,8 @@ export default function Upkeep() {
             </Show>
             <Show when={u().vectors}>
               <Row
-                label="Search Vectors"
-                hint={
-                  u().vectorsOn ? "Results still waiting to be searchable by description." : "Off"
-                }
+                label="Embeddings"
+                hint={u().vectorsOn ? "Results still waiting for an embedding." : "Off"}
               >
                 <span class="text-sm text-muted tabular-nums">{n(u().vectors)}</span>
               </Row>

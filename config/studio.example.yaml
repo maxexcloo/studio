@@ -247,7 +247,7 @@
 #     enabled: false
 #     # A Redlib instance with RSS on. (app)
 #     redlib-url: https://redlib.example.org
-#     # Where links open; unset, reddit.com. (app)
+#     # Unset, links open on reddit.com. (app)
 #     redlib-link-url: https://redlib.example.org
 #     # Never listed, suggested or imported, for anyone. (app)
 #     blocked-subreddits: [example]

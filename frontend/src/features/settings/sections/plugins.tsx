@@ -439,7 +439,7 @@ function ZoneSelect(props: {
       <PickerChip
         label={props.label}
         tall
-        fill
+        select
         size="md"
         disabled={props.disabled}
         useDefault={{ differs: !!props.value, reset: () => props.onChange(undefined) }}

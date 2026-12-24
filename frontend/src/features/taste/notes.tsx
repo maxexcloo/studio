@@ -16,20 +16,7 @@ export function Notes(props: { notes: TasteNote[] }) {
   const save = useSaveNote();
   const remove = useRemoveNote();
   const me = useMe();
-  // Names only the plugins that are on.
-  const hint = () => {
-    const chat = hasPlugin(me, "chat"),
-      dream = hasPlugin(me, "dream");
-    const readers =
-      dream && chat
-        ? "Dream reads the latest two and Chat the latest five"
-        : dream
-          ? "Dream reads the latest two"
-          : chat && "Chat reads the latest five";
-    return `What you${chat ? " or Chat" : ""} noted about your taste.${
-      readers ? ` Where Taste applies, ${readers}.` : ""
-    }`;
-  };
+  const hint = () => `What you${hasPlugin(me, "chat") ? " or Chat" : ""} noted about your taste.`;
   const write = (note?: TasteNote) =>
     askText({
       title: note ? "Edit Note" : "New Note",
