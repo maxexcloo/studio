@@ -1,17 +1,21 @@
 import { useNavigate } from "@solidjs/router";
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 
-import type { CivitaiItem, CivitaiUsedResource } from "../../api/types.gen";
+import type { CivitaiItem, CivitaiUsedResource, StoreMedia } from "../../api/types.gen";
+import { queries } from "../../data/cache/queries";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { importCivitaiMedia } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { useDeployment, isAdmin, useMe } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import { importEach } from "../browse/bulk-import";
 import { setBrowsing } from "../browse/open";
 import { useImported, type Use } from "../browse/use";
 import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
+import { narrow, openNarrowed } from "../gallery/state";
 import { openEditor } from "../library/editor";
 import type { Mine } from "./civitai-mine";
+import { mediaName } from "./civitai-tiles";
 
 /** What the models an item used are asked for by. */
 export const refsOf = (item: CivitaiItem) => {
@@ -37,6 +41,16 @@ export function useHandoff(mine: Mine) {
   const go = (to: string) => {
     setBrowsing(undefined);
     navigate(to);
+  };
+  /** The run an import made in the gallery, named `title`. */
+  const openRun = (saved: StoreMedia, title: string) => {
+    if (!saved.setId) return go(`/${saved.kind === "video" ? "videos" : "images"}/${saved.id}`);
+    const kind = saved.kind === "video" ? "video" : "image";
+    const run = { id: saved.setId, title };
+    setBrowsing(undefined);
+    // Civitai's history entry goes first, so the run's takes the gallery's address.
+    flush();
+    openNarrowed(navigate, kind, () => narrow(kind, { set: run }));
   };
   /** The model an item used where this Studio runs it, else one that runs its LoRAs installed here, and those LoRAs. */
   const recipe = async (item: CivitaiItem): Promise<Parameters<typeof updateDraft>[0]> => {
@@ -95,6 +109,27 @@ export function useHandoff(mine: Mine) {
     },
     inGallery: (item: CivitaiItem) =>
       go(`/${item.kind === "video" ? "videos" : "images"}/${item.mediaId}`),
+    /** A post's images and videos in the gallery, once imported, as their run. */
+    async showRun(post: CivitaiItem[]) {
+      const first = post.find((m) => m.mediaId);
+      if (first)
+        openRun(await queryClient.fetchQuery(queries.item(first.mediaId!)), mediaName(first));
+    },
+    /** Imports a post's images and videos as one run, each on its own so one that fails doesn't hide the rest. */
+    async importAll(post: CivitaiItem[]) {
+      setBusy(true);
+      try {
+        const { failed, items } = await importEach(post, "item", (m) => importCivitaiMedia(m.id));
+        const last = items.at(-1);
+        if (failed.length || !last) return;
+        const videos = items.every((m) => m.kind === "video");
+        toast.success(`Imported ${items.length} to ${videos ? "Videos" : "Images"}`, {
+          action: { label: "Show Run", onClick: () => openRun(last, mediaName(post[0]!)) },
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
     /** Opens an installed LoRA in Library. */
     inLibrary(id: string) {
       const entry = mine.lora(id);

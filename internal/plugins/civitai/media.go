@@ -38,6 +38,8 @@ type item struct {
 	Duration float64 `json:"duration,omitempty"`
 	// MediaID is the account's own copy, once imported.
 	MediaID int64 `json:"mediaId,omitempty"`
+	// PostID is the post it belongs to, whose items import as one run.
+	PostID int64 `json:"postId,omitempty"`
 }
 
 // mediaStats counts an image or video's reactions on Civitai.
@@ -84,6 +86,14 @@ func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account
 			return
 		}
 		query.Set("modelVersionId", strconv.FormatInt(id, 10))
+	}
+	if value := r.URL.Query().Get("postId"); value != "" {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 {
+			plugin.Problem(w, 400, "Choose a Civitai post ID")
+			return
+		}
+		query.Set("postId", strconv.FormatInt(id, 10))
 	}
 	if value := r.URL.Query().Get("tagId"); value != "" {
 		id, err := strconv.ParseInt(value, 10, 64)
@@ -251,6 +261,16 @@ func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Ac
 		settings.Seed = &seed
 	}
 	input.Record.Prompt, input.Record.SourceMetadata, input.Record.Settings = made.Prompt, metadata, settings
+	// A post's images and videos join one run, as Reddit's do.
+	if record.PostID > 0 {
+		set, err := s.Store.NamedSet(r.Context(), a.ID, "civitai", strconv.FormatInt(record.PostID, 10))
+		if err != nil {
+			input.Body.Close()
+			plugin.Internal(w, err)
+			return
+		}
+		input.Record.SetID = &set
+	}
 	saved, err := s.Media.Ingest(r.Context(), ingestKey(a.ID, record.ID), input)
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		plugin.Problem(w, refused.Status, refused.Message)
@@ -365,6 +385,7 @@ func (s *service) readItems(records []json.RawMessage, only string, levels int) 
 			BaseModel     string
 			Stats         *mediaStats
 			Versions      []int64 `json:"modelVersionIds"`
+			PostID        int64
 		}
 		if json.Unmarshal(record, &raw) != nil {
 			continue
@@ -394,7 +415,7 @@ func (s *service) readItems(records []json.RawMessage, only string, levels int) 
 		items = append(items, item{ID: raw.ID, URL: link.String(), Thumbnail: thumbnail(link.String()), Kind: kind, Width: raw.Width,
 			Height: raw.Height, NSFWLevel: level, Username: raw.Username, Generation: readGeneration(raw.Meta, raw.Versions), CreatedAt: raw.CreatedAt,
 			Source: fmt.Sprintf("https://civitai.com/images/%d", raw.ID), Tags: tags,
-			BaseModel: raw.BaseModel, Stats: raw.Stats, Duration: clipSeconds(kind, raw.Meta)})
+			BaseModel: raw.BaseModel, Stats: raw.Stats, Duration: clipSeconds(kind, raw.Meta), PostID: raw.PostID})
 	}
 	return items
 }

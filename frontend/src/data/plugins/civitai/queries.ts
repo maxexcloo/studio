@@ -64,6 +64,8 @@ export const civitaiKeys = {
     hashes,
   ],
   saved: (kind: "media" | "models", ids: number[]) => ["plugin", "civitai", "saved", kind, ids],
+  // Beside the saved media, so an import marks a post's items too.
+  post: (id: number) => ["plugin", "civitai", "saved", "media", "post", id],
   sync: ["plugin", "civitai", "sync"],
 } as const;
 
@@ -242,6 +244,18 @@ export const civitaiQueries = {
           return page.items ?? [];
         }),
       queryKey: civitaiKeys.saved("media", ids),
+      staleTime: fresh,
+    }),
+  /** A post's images and videos, which Import All brings in as one run. */
+  post: (id: number) =>
+    queryOptions({
+      queryFn: async () => {
+        const page = await api.request("GET /api/plugins/civitai/media", {
+          query: { postId: String(id), limit: "100" },
+        });
+        return page.items ?? [];
+      },
+      queryKey: civitaiKeys.post(id),
       staleTime: fresh,
     }),
   /** Models by ID, such as the saved ones, or of those only the kinds and base models `only` asks for. */

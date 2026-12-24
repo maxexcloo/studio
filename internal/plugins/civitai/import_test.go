@@ -27,7 +27,7 @@ func (p pictures) RoundTrip(*http.Request) (*http.Response, error) {
 
 func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"items":[{"id":5,"url":"https://image.civitai.com/key/uuid/original=true/uuid.png","type":"image","nsfwLevel":1,"username":"painter",
+		io.WriteString(w, `{"items":[{"id":5,"url":"https://image.civitai.com/key/uuid/original=true/uuid.png","type":"image","nsfwLevel":1,"username":"painter","postId":7,
 "meta":{"meta":{"prompt":"a heron in ink wash","negativePrompt":"blurry","steps":"20","cfgScale":7,"seed":18446744073709551615,"Model":"inkwell"}}}]}`)
 	}))
 	defer upstream.Close()
@@ -75,7 +75,7 @@ func TestImportKeepsThePromptAndWhoPostedIt(t *testing.T) {
 	if saved.Prompt != "a heron in ink wash" || saved.Settings.Negative != "blurry" || saved.Origin != "civitai" ||
 		saved.OriginDetail != "painter" || params.Source != "https://civitai.com/images/5" ||
 		params.ModelName != "inkwell" || params.Generation.Steps != "20" || params.Generation.Guidance != "7" ||
-		saved.Settings.Seed == nil || *saved.Settings.Seed != 18446744073709551615 {
+		saved.Settings.Seed == nil || *saved.Settings.Seed != 18446744073709551615 || saved.SetID == nil {
 		t.Fatalf("imported %+v with %+v", saved, params)
 	}
 }

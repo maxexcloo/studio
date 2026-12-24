@@ -3,7 +3,7 @@ import { createEffect, createSignal, untrack } from "solid-js";
 import type { CivitaiItem } from "../../api/types.gen";
 import { ago } from "../../lib/format";
 import { desktop } from "../../lib/viewport";
-import { useCivitaiMetadata } from "../../queries/civitai";
+import { useCivitaiMetadata, useCivitaiPost } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
@@ -68,11 +68,17 @@ export function CivitaiViewer(props: {
     () => quiet()?.id ?? 0,
     () => !!quiet(),
   );
+  const post = useCivitaiPost(() => list()[at()]?.postId);
   const hides = useHides("civitai");
   const offer = (i: number) => {
     const item = list()[i]!;
-    const read = i === at() && quiet() ? withFile(item, ready(file)?.metadata) : item;
-    return mediaOffer(read, { handoff: props.handoff, saved, hides });
+    const shown = i === at();
+    const read = shown && quiet() ? withFile(item, ready(file)?.metadata) : item;
+    return mediaOffer(
+      read,
+      { handoff: props.handoff, saved, hides },
+      shown ? ready(post) : undefined,
+    );
   };
   return (
     <ExternalViewer
