@@ -51,19 +51,11 @@ func (s *service) listServerTools(w http.ResponseWriter, r *http.Request, a stor
 		plugin.Internal(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, listTime)
-	defer cancel()
 	tools := []serverTool{}
-	session, err := s.connect(ctx, a, o)
-	if err == nil {
-		defer session.Close()
-		for tool, failed := range session.Tools(ctx, nil) {
-			if err = failed; err != nil {
-				break
-			}
-			changes := tool.Annotations == nil || !tool.Annotations.ReadOnlyHint
-			tools = append(tools, serverTool{Name: tool.Name, Title: tool.Title, Description: tool.Description, Changes: changes})
-		}
+	listed, err := s.listTools(ctx, a, o, true)
+	for _, tool := range listed {
+		changes := tool.Annotations == nil || !tool.Annotations.ReadOnlyHint
+		tools = append(tools, serverTool{Name: tool.Name, Title: tool.Title, Description: tool.Description, Changes: changes})
 	}
 	if err != nil {
 		slog.Info("MCP server did not answer", "account", a.ID, "server", o.ID, "error", err)
@@ -136,17 +128,11 @@ func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, 
 		if !slices.Contains(ids, o.ID) || !strings.HasPrefix(name, toolPrefix(o.Name)) {
 			continue
 		}
-		listed, cancel := context.WithTimeout(ctx, listTime)
-		defer cancel()
-		session, err := s.connect(listed, a, o)
+		listed, err := s.listTools(ctx, a, o, false)
 		if err != nil {
 			return err
 		}
-		defer session.Close()
-		for tool, err := range session.Tools(listed, nil) {
-			if err != nil {
-				return err
-			}
+		for _, tool := range listed {
 			if chatName(o, tool.Name) == name {
 				o.Tools[tool.Name] = "always"
 				if err = s.saveChoices(ctx, a, o.ID, o.Tools); err == nil {
