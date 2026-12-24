@@ -1,24 +1,21 @@
 import { lazy } from "solid-js";
 
 import { queries } from "../../data/core";
-import { chatQueries } from "../../data/plugins/chat/queries";
-import { dreamQueries } from "../../data/plugins/dream/queries";
 import { queryClient } from "../../queries/client";
 import { preloadModels } from "../../queries/library";
 import { timelineQuery } from "../../queries/media";
-import { current } from "../chat/current";
-import { prefs } from "../dream/state";
 import { filterOf } from "../gallery/filters";
 import { choices, transient, type Kind } from "../gallery/state";
 import type { Page } from "./pages";
+import { PLUGINS } from "./plugins";
 
 /**
  * The screens loaded on demand. Preloading one through its own `preload`, rather than importing its
  * module, lets its first render show it at once instead of passing through a loading state.
  */
 export const screens = {
-  chat: lazy(() => import("../chat/chat")),
-  dream: lazy(() => import("../dream/dream")),
+  chat: PLUGINS.chat.screen,
+  dream: PLUGINS.dream.screen,
   iterate: lazy(() => import("../iterate/iterate")),
   administration: lazy(() => import("../settings/administration")),
   settings: lazy(() => import("../settings/settings")),
@@ -36,22 +33,8 @@ export function preloadGallery(kind: Kind) {
 
 /** Each page's first data, as the page reads it. */
 const data: Record<Page, () => void> = {
-  chat: () => {
-    void queryClient.prefetchQuery(chatQueries.models());
-    // The chat it opens: the one picked, else the latest.
-    const list = chatQueries.conversations();
-    void queryClient.prefetchInfiniteQuery(list).then(() => {
-      const id = current() ?? queryClient.getQueryData(list.queryKey)?.pages[0]?.items?.[0]?.id;
-      if (id && id !== "new") return queryClient.prefetchQuery(chatQueries.conversation(id));
-    });
-  },
-  dream: () => {
-    void queryClient.prefetchQuery(dreamQueries.cards(prefs.kind));
-    void queryClient.prefetchQuery(dreamQueries.state());
-    import("../../data/plugins/dream/views")
-      .then((m) => queryClient.prefetchQuery(m.dreamViews.projects()))
-      .catch(() => {});
-  },
+  chat: PLUGINS.chat.preload,
+  dream: PLUGINS.dream.preload,
   // The account's latest trail, then its steps, which Iterate opens on.
   iterate: () =>
     void import("../iterate/trail")

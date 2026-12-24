@@ -6,12 +6,10 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
 import { generateKeys, useEnterSends } from "../composer/prompt-tools";
+import { pluginList } from "./plugins";
 import { Keys } from "./shortcut-keys";
 
 type Scope = { name: string; list: { keys: string; label: string }[] };
-
-/** The plugin a surface belongs to. */
-const PLUGINS: Record<string, string> = { Chat: "chat", Compare: "compare" };
 
 /** Surfaces' keys, each surface a group in the order given, its keys A–Z; Settings and the ? sheet list them alike. */
 export function ShortcutGroups(props: { scopes: Scope[] }) {
@@ -20,7 +18,11 @@ export function ShortcutGroups(props: { scopes: Scope[] }) {
   const generate = SHORTCUTS.Composer.generate;
   return (
     // A plugin's surface lists only while the plugin runs.
-    <For each={props.scopes.filter((s) => !PLUGINS[s.name] || hasPlugin(me, PLUGINS[s.name]))}>
+    <For
+      each={props.scopes.filter((s) =>
+        pluginList.every((p) => p.shortcuts !== s.name || hasPlugin(me, p.id)),
+      )}
+    >
       {(scope) => (
         <Group title={scope.name}>
           <For
