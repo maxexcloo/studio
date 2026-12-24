@@ -11,6 +11,8 @@ export type Side = {
    * made several results.
    */
   label: string;
+  /** Everything its result differs in from the others' ("red boat · 4 Steps · Seed 2"). */
+  facts?: string;
 };
 
 /** The variants' results side by side, once each has one. */
@@ -68,6 +70,10 @@ export function sidesOf(
 ): Side[] {
   const variants = c.variants ?? [];
   const label = names(c, modelName, loraTitle);
+  const shown = variants.flatMap((v) => v.media ?? []);
+  const facts = shown.length > 1 ? contrast(shown).parts : [];
+  const factsOf = (m: StoreMedia) =>
+    facts[shown.indexOf(m)]?.map((p) => p.text).join(" · ") || undefined;
   return variants.flatMap((variant, i) => {
     const media = variant.media ?? [];
     if (!media.length) return [{ key: `v${variant.position}`, variant, label: label[i] }];
@@ -76,6 +82,7 @@ export function sidesOf(
       variant,
       media: m,
       label: media.length > 1 ? `${label[i]} · ${n + 1}` : label[i],
+      facts: factsOf(m),
     }));
   });
 }

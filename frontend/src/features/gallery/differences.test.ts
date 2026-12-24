@@ -58,12 +58,25 @@ test("a badge prefers what the fewest related tiles share", () => {
 test("items side by side are named by what differs, never by what they share", () => {
   const teapot = { prompt: "a teapot on a sill, morning", settings: { seed: 1 } };
   const apple = { prompt: "a winged apple", title: "Winged Apple", settings: { seed: 2 } };
-  expect(contrast([media(1, teapot), media(2, apple)])).toEqual({
+  expect(contrast([media(1, teapot), media(2, apple)])).toMatchObject({
     labels: ["Prompt", "Seed"],
-    names: ["a teapot on a sill", "Winged Apple"],
+    names: ["a teapot on a sill, morning", "Winged Apple"],
   });
   const seeds = [media(1, { settings: { seed: 1 } }), media(2, { settings: { seed: 2 } })];
   expect(contrast(seeds).names).toEqual(["Seed 1", "Seed 2"]);
+});
+
+test("edits of one picture show the words each prompt adds, and side by side every difference", () => {
+  const edits = [
+    media(1, { prompt: "a fjord, dusk", parentId: 9, settings: { seed: 1, steps: 8 } }),
+    media(2, { prompt: "a fjord, dusk, red boat", parentId: 9, settings: { seed: 2, steps: 4 } }),
+  ];
+  const cells = edits.map((item) => ({ type: "media" as const, item }));
+  expect(lineOf(differences(cells).get(2)!.parts)).toBe("red boat · 4 Steps · Seed 2");
+  const { labels, names, parts } = contrast(edits);
+  expect(labels).toEqual(["Prompt", "Steps", "Seed"]);
+  expect(names).toEqual(["8 Steps", "red boat · 4 Steps"]);
+  expect(parts[1].map((p) => p.text)).toEqual(["red boat", "4 Steps", "Seed 2"]);
 });
 
 test("a tile's line gives values, without the model a pinned caption names", () => {
