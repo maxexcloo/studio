@@ -30,6 +30,9 @@ func planIdeas(t *testing.T, liked []taste.Liked, n int) ([]writing, []string) {
 		if _, err := tx.ExecContext(ctx, "CREATE TABLE taste_notes(id INTEGER PRIMARY KEY,account_id INTEGER,text TEXT,created_at INTEGER)"); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "CREATE TABLE taste_profiles(account_id INTEGER PRIMARY KEY,value TEXT)"); err != nil {
+			return err
+		}
 		for i := range 60 {
 			source, kept := "taste", i%5 < 3
 			if i%2 == 0 {

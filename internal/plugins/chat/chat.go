@@ -441,6 +441,7 @@ func assistantArguments(name string, raw json.RawMessage) json.RawMessage {
 	}
 	if name == "generate" {
 		delete(args, "repeat")
+		delete(args, "scenes")
 		// Some models write "model", as one ID or a list, however often the tool refuses it.
 		if _, named := args["models"]; !named {
 			var one string

@@ -439,3 +439,22 @@ func TestDeletedDreamDiscardsStillTeach(t *testing.T) {
 		t.Errorf("a deleted discard should still count against its traits: %+v %v", samples, err)
 	}
 }
+
+// Dream's cast grows only to taste.CastSize, without repeating anyone.
+func TestCastStopsGrowingOnceFull(t *testing.T) {
+	t.Parallel()
+	s, a := tasteStore(t)
+	var cast []string
+	err := s.Store.Write(t.Context(), func(tx *sql.Tx) (err error) {
+		for _, sketch := range []string{"a tall man", "A tall man", "a girl", "an old man", "a boy", "a woman", "a baker"} {
+			if err = addCast(t.Context(), tx, a.ID, sketch); err != nil {
+				return err
+			}
+		}
+		cast, err = readCast(t.Context(), tx, a.ID)
+		return err
+	})
+	if want := []string{"a tall man", "a girl", "an old man", "a boy", "a woman"}; err != nil || !slices.Equal(cast, want) {
+		t.Fatalf("cast %q, want %q: %v", cast, want, err)
+	}
+}
