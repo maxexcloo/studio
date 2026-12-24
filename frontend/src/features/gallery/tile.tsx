@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Maximize2, MessageSquare, Pencil, Plug, WandSparkles } from "lucide";
+import { Check, Maximize2, MessageSquare, Pencil, Plug, Timer, WandSparkles } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -46,7 +46,7 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
     return <NameOrId name={model ? model.name : named(m.model, m.modelName)} id={m.model} />;
   return { music: "Music", speech: "Speech" }[model?.capabilities.audioKind ?? ""] ?? "";
 }
-/** That line's end on desktop: how long the item's run took. */
+/** How long the item's run took, on desktop. */
 export const tileTime = (m: StoreMedia) =>
   desktop() && m.kind !== "audio" && m.runTime ? elapsed(m.runTime) : undefined;
 /** A stack's tile stops short of its box, which leaves room below for the pile's edges (`PILE`). */
@@ -70,9 +70,10 @@ export function Tile(props: {
   show: TileShow;
   /** The caption's first line in place of the item's title, such as its run's. */
   title?: string;
-  /** The caption's second line, such as the model's name, and what ends it, such as a time. */
+  /** The caption's second line, such as the model's name. */
   detail: JSX.Element;
-  end?: JSX.Element;
+  /** How long its run took, a badge after its time. */
+  runTime?: string;
   /** Under a day's heading a tile shows only its time. */
   byDay: boolean;
   selecting: boolean;
@@ -233,6 +234,14 @@ export function Tile(props: {
                   </span>
                 </time>
               </Show>
+              <Show when={props.runTime}>
+                {(t) => (
+                  <span class={PILL} title="Generation Time">
+                    <Icon of={Timer} />
+                    {t()}
+                  </span>
+                )}
+              </Show>
               <Show when={stacked(props.item)}>
                 <StackCount item={props.item} />
               </Show>
@@ -261,7 +270,6 @@ export function Tile(props: {
         plain={audio()}
         title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
         detail={props.detail}
-        end={props.end}
         lead={
           !desktop() &&
           props.show.captions !== "always" &&

@@ -387,7 +387,7 @@ export function Grid(props: GridProps) {
               // A run's tile is told by the run: its title, and its notes where it has them.
               title={inRuns(t().item) ? t().item.setTitle : undefined}
               detail={(inRuns(t().item) && t().item.setNotes) || tileDetail(t().item, models())}
-              end={tileTime(t().item)}
+              runTime={tileTime(t().item)}
               byDay={props.days}
               selecting={selecting(props.kind)}
               selected={selection(props.kind).has(t().item.id)}
