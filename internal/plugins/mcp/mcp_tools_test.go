@@ -1,12 +1,14 @@
 package mcp_test
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -166,6 +168,19 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(picked.Jobs) != 1 || picked.Jobs[0].Model != radiancefake.VideoModel && picked.Jobs[0].Model != radiancefake.FramesVideoModel {
 		t.Fatalf("generate without a model did not pick a video model: %+v", picked)
 	}
+	var speech []struct {
+		ID     string
+		Voices []string
+	}
+	ok("models", `{"kind":"audio"}`, &speech)
+	if i := slices.IndexFunc(speech, func(m struct {
+		ID     string
+		Voices []string
+	}) bool {
+		return m.ID == radiancefake.SpeechModel
+	}); i < 0 || !slices.Equal(speech[i].Voices, radiancefake.Voices) {
+		t.Fatalf("models left out the speech model's voices: %+v", speech)
+	}
 	var sung struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"la la la","kind":"audio","models":[%q],"seconds":30,"settings":{"instructions":"folk"}}`, radiancefake.MusicModel), &sung)
 	if job, err := f.DB.JobRequest(t.Context(), 1, sung.Jobs[0].ID); err != nil || job.Kind != "audio" || !strings.Contains(string(job.Request), `"instructions":"folk"`) {
@@ -203,6 +218,13 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(found.Items) != 1 || found.Items[0].Media.ID != uploaded.Media.ID {
 		t.Fatalf("search by verdict: %+v", found)
 	}
+	ok("gallery", fmt.Sprintf(`{"action":"like","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
+	ok("gallery", fmt.Sprintf(`{"action":"undo_rating","ids":[%d]}`, uploaded.Media.ID), &acted)
+	if item, err := f.DB.Media(t.Context(), 1, uploaded.Media.ID); err != nil || item.Verdict != "star" {
+		t.Fatalf("undo_rating didn't put the like back: %+v, %v", item.Verdict, err)
+	}
+	ok("gallery", fmt.Sprintf(`{"action":"dislike","ids":[%d]}`, uploaded.Media.ID), &acted)
 
 	var listed struct {
 		Jobs     []store.Job
@@ -421,6 +443,16 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	ok("result", fmt.Sprintf(`{"action":"export","ids":[%d]}`, uploaded.Media.ID), &archive)
 	if !strings.HasPrefix(archive.Archive, f.URL+"/mcp/export?") {
 		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
+	}
+	ok("result", `{"action":"export","everything":true}`, &archive)
+	res, err := http.Get(archive.Archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipped, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || !bytes.HasPrefix(zipped, []byte("PK")) {
+		t.Fatalf("the whole gallery's export link answered %d, %d bytes", res.StatusCode, len(zipped))
 	}
 	var taste struct {
 		Preferences struct {

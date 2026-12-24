@@ -35,7 +35,7 @@ export const hasView = (view: string, kind: Kind, plugin: (id: string) => boolea
       ? kind !== "audio" && plugin("compare")
       : view === "dream"
         ? kind !== "audio" && plugin("dream")
-        : /^collection:\d+$/.test(view) || VIEWS.some(([id]) => id === view);
+        : /^collection:\w+$/.test(view) || VIEWS.some(([id]) => id === view);
 
 /**
  * What a gallery link opens: `?ids=` or `?origin=&origin-ref=` (with the thread's `title`, and
