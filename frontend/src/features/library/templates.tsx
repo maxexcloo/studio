@@ -264,47 +264,49 @@ export function Templates() {
           </Empty>
         }
       >
-        {(g) => (
-          <Group title={g().title}>
-            <For each={revealed.rows(g())} keyed={(e) => e.id}>
-              {(e) => (
-                <RecordRow
-                  name={e().name}
-                  flags={[
-                    !enabled(e()) && "Disabled",
-                    e().uncensored &&
-                      e().name.trim().toLowerCase() !== "uncensored" &&
-                      "Uncensored",
-                  ]}
-                  meta={meta(e(), g().title)}
-                  wrapMeta
-                  trailing={
-                    <Show when={isAdmin(me)}>
-                      <Switch
-                        label={`Enable ${e().name}`}
-                        checked={enabled(e())}
-                        onChange={(on) => toggle(e(), on)}
-                      />
-                    </Show>
-                  }
-                  menu={menu(
-                    e(),
-                    [],
-                    e().customised && isAdmin(me)
-                      ? [
-                          {
-                            label: "Restore Built-In Wording",
-                            icon: <Icon of={RotateCcw} />,
-                            onSelect: () => void restore.mutate(e()).catch(() => {}),
-                          },
-                        ]
-                      : [],
-                  )}
-                  {...selectable(selection, e().id, () => openEditor({ entry: e() }))}
-                />
-              )}
-            </For>
-          </Group>
+        {(g, i) => (
+          <div class={i() ? "pt-5" : undefined}>
+            <Group title={g().title}>
+              <For each={revealed.rows(g())} keyed={(e) => e.id}>
+                {(e) => (
+                  <RecordRow
+                    name={e().name}
+                    flags={[
+                      !enabled(e()) && "Disabled",
+                      e().uncensored &&
+                        e().name.trim().toLowerCase() !== "uncensored" &&
+                        "Uncensored",
+                    ]}
+                    meta={meta(e(), g().title)}
+                    wrapMeta
+                    trailing={
+                      <Show when={isAdmin(me)}>
+                        <Switch
+                          label={`Enable ${e().name}`}
+                          checked={enabled(e())}
+                          onChange={(on) => toggle(e(), on)}
+                        />
+                      </Show>
+                    }
+                    menu={menu(
+                      e(),
+                      [],
+                      e().customised && isAdmin(me)
+                        ? [
+                            {
+                              label: "Restore Built-In Wording",
+                              icon: <Icon of={RotateCcw} />,
+                              onSelect: () => void restore.mutate(e()).catch(() => {}),
+                            },
+                          ]
+                        : [],
+                    )}
+                    {...selectable(selection, e().id, () => openEditor({ entry: e() }))}
+                  />
+                )}
+              </For>
+            </Group>
+          </div>
         )}
       </For>
       <Selected selection={selection} total={shown().length}>

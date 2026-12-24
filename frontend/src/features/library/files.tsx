@@ -244,87 +244,91 @@ export function Files() {
       <For each={revealed.groups()}>
         {(dir) => (
           <Show when={shown(dir).length}>
-            <Group title={`${FOLDERS[dir]} · ${bytes(shown(dir).reduce((n, f) => n + f.size, 0))}`}>
-              <For each={revealed.rows(dir)}>
-                {(f) => (
-                  <RecordRow
-                    name={f.name}
-                    flags={[
-                      f.orphaned && "Orphaned",
-                      f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
-                    ]}
-                    meta={[
-                      recordOf(f)?.name,
-                      bytes(f.size),
-                      f.family && familyName(f.family),
-                      dayLabel(f.modified),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    menu={[
-                      ...(recordOf(f)
-                        ? [
-                            {
-                              label: f.directory === "loras" ? "Open LoRA" : "Open Model",
-                              icon: <Icon of={ArrowUpRight} />,
-                              onSelect: () => openEditor({ entry: recordOf(f)! }),
-                            },
-                          ]
-                        : []),
-                      ...(f.directory === "models" && fleet() && f.orphaned
-                        ? [
-                            {
-                              label: "Add to Radiance…",
-                              description: "Serves this file as a model.",
-                              icon: <Icon of={Plus} />,
-                              onSelect: () =>
-                                setFleetEdit({
-                                  version: fleet()!.version,
-                                  file: { name: f.name, path: f.path },
-                                }),
-                            },
-                          ]
-                        : []),
-                      ...(entryOf(f)
-                        ? [
-                            {
-                              label: "Edit Radiance…",
-                              description: "Changes how Radiance loads it.",
-                              icon: <Icon of={SlidersHorizontal} />,
-                              onSelect: () =>
-                                setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
-                            },
-                          ]
-                        : []),
-                      {
-                        label: "Rename…",
-                        icon: <Icon of={Pencil} />,
-                        onSelect: () => setRenaming(f),
-                      },
-                      {
-                        label: "Verify",
-                        description: "Checks it against its source.",
-                        icon: <Icon of={ShieldCheck} />,
-                        disabled: verifying(f),
-                        onSelect: () => check(f),
-                      },
-                      {
-                        label: "Delete",
-                        icon: <Icon of={Trash2} />,
-                        danger: true,
-                        divider: true,
-                        onSelect: () => setDeleting(f),
-                      },
-                    ]}
-                    {...selectable(
-                      selection,
-                      keyOf(f),
-                      recordOf(f) && (() => openEditor({ entry: recordOf(f)! })),
-                    )}
-                  />
-                )}
-              </For>
-            </Group>
+            <div class="pt-5">
+              <Group
+                title={`${FOLDERS[dir]} · ${bytes(shown(dir).reduce((n, f) => n + f.size, 0))}`}
+              >
+                <For each={revealed.rows(dir)}>
+                  {(f) => (
+                    <RecordRow
+                      name={f.name}
+                      flags={[
+                        f.orphaned && "Orphaned",
+                        f.directory === "models" && !!fleet() && !f.orphaned && "In Radiance",
+                      ]}
+                      meta={[
+                        recordOf(f)?.name,
+                        bytes(f.size),
+                        f.family && familyName(f.family),
+                        dayLabel(f.modified),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      menu={[
+                        ...(recordOf(f)
+                          ? [
+                              {
+                                label: f.directory === "loras" ? "Open LoRA" : "Open Model",
+                                icon: <Icon of={ArrowUpRight} />,
+                                onSelect: () => openEditor({ entry: recordOf(f)! }),
+                              },
+                            ]
+                          : []),
+                        ...(f.directory === "models" && fleet() && f.orphaned
+                          ? [
+                              {
+                                label: "Add to Radiance…",
+                                description: "Serves this file as a model.",
+                                icon: <Icon of={Plus} />,
+                                onSelect: () =>
+                                  setFleetEdit({
+                                    version: fleet()!.version,
+                                    file: { name: f.name, path: f.path },
+                                  }),
+                              },
+                            ]
+                          : []),
+                        ...(entryOf(f)
+                          ? [
+                              {
+                                label: "Edit Radiance…",
+                                description: "Changes how Radiance loads it.",
+                                icon: <Icon of={SlidersHorizontal} />,
+                                onSelect: () =>
+                                  setFleetEdit({ version: fleet()!.version, entry: entryOf(f)! }),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: "Rename…",
+                          icon: <Icon of={Pencil} />,
+                          onSelect: () => setRenaming(f),
+                        },
+                        {
+                          label: "Verify",
+                          description: "Checks it against its source.",
+                          icon: <Icon of={ShieldCheck} />,
+                          disabled: verifying(f),
+                          onSelect: () => check(f),
+                        },
+                        {
+                          label: "Delete",
+                          icon: <Icon of={Trash2} />,
+                          danger: true,
+                          divider: true,
+                          onSelect: () => setDeleting(f),
+                        },
+                      ]}
+                      {...selectable(
+                        selection,
+                        keyOf(f),
+                        recordOf(f) && (() => openEditor({ entry: recordOf(f)! })),
+                      )}
+                    />
+                  )}
+                </For>
+              </Group>
+            </div>
           </Show>
         )}
       </For>

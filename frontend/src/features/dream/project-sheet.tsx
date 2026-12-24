@@ -158,7 +158,7 @@ function Body(props: { project: DreamProject }) {
   return (
     <div class="space-y-5">
       <Stats stats={projectStats(p(), true)} />
-      <Group>
+      <Group title="Settings">
         <SwitchRow label="Enabled" checked={p().enabled} onChange={(enabled) => set({ enabled })} />
         <SwitchRow
           label="Higher Priority"
