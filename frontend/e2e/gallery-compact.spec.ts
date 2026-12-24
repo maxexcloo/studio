@@ -87,3 +87,30 @@ test("The View menu's Display rows save to the account, and Videos has them too 
   await row.click();
   await expect(row).not.toBeChecked();
 });
+
+test("Each of the View menu's Show choices leaves the others as they were @shared", async ({
+  page,
+}) => {
+  let prefs = {};
+  await page.route(/\/api\/events/, () => {});
+  await page.route("**/api/preferences", (route) => {
+    if (route.request().method() === "PATCH")
+      prefs = { ...prefs, ...route.request().postDataJSON() };
+    return route.fulfill({ json: prefs });
+  });
+  await open(page, "/images");
+  const parts = ["Actions", "Badges", "Captions", "Differences"];
+  const row = (part: string) => page.getByRole("menuitem", { name: new RegExp(`^${part}`) });
+  for (const [i, part] of parts.entries()) {
+    await displayButton(page, "Images").click();
+    await row(part).click();
+    await page.getByRole("menuitemradio", { name: "Never", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await displayButton(page, "Images").click();
+    for (const done of parts.slice(0, i + 1)) await expect(row(done)).toContainText("Never");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+});

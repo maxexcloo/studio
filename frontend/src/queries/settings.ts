@@ -143,7 +143,8 @@ export const useSavePreferences = () => {
           (p) =>
             ({
               ...p,
-              ...patch,
+              // As it is sent: a field left undefined changes nothing.
+              ...(JSON.parse(JSON.stringify(patch)) as StorePreferencesInput),
               ...(patch.appearance && {
                 appearance: { ...p.appearance, ...patch.appearance },
               }),

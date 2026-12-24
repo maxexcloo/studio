@@ -183,7 +183,7 @@ test("The bar keeps its eight actions in order on one row", async ({ page, reque
     expect(left >= 0 && right <= page.viewportSize()!.width).toBe(true);
 });
 
-test("Upscale queues an upscale, and a refusal's notification can be dismissed @shared", async ({
+test("Upscale's menu queues an upscale, and a refusal's notification can be dismissed @shared", async ({
   page,
   request,
 }) => {
@@ -195,6 +195,7 @@ test("Upscale queues an upscale, and a refusal's notification can be dismissed @
     return route.fulfill({ status: 400, json: { error: "Refused" } });
   });
   await page.getByRole("button", { name: "Upscale", exact: true }).click();
+  await page.getByRole("menu").getByRole("menuitem").first().click();
   const dismiss = page.getByRole("button", { name: "Dismiss", exact: true });
   await dismiss.click();
   await expect(dismiss).toBeHidden();
