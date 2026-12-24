@@ -29,10 +29,12 @@ func TestChatFitsLongConversationsToTheModelsContext(t *testing.T) {
 			}
 			_ = json.Unmarshal(data, &body)
 			mu.Lock()
-			sent = sent[:0]
-			for _, m := range body.Messages {
-				if m.Role == "user" {
-					sent = append(sent, m.Content[:6])
+			if !written(body.Messages) {
+				sent = sent[:0]
+				for _, m := range body.Messages {
+					if m.Role == "user" {
+						sent = append(sent, m.Content[:6])
+					}
 				}
 			}
 			mu.Unlock()

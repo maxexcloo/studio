@@ -28,7 +28,7 @@ func TestChatSendsItsOwnInstructionsFirst(t *testing.T) {
 			}
 			_ = json.Unmarshal(data, &body)
 			mu.Lock()
-			if !strings.HasPrefix(body.Messages[len(body.Messages)-1].Content, "User: ") && body.Messages[0].Role == "system" {
+			if !written(body.Messages) && body.Messages[0].Role == "system" {
 				system = body.Messages[0].Content
 			}
 			mu.Unlock()

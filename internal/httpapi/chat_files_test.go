@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,7 +30,7 @@ func TestChatSendsFilesAsTheModelReadsThem(t *testing.T) {
 				var body struct{ Messages []json.RawMessage }
 				_ = json.Unmarshal(data, &body)
 				mu.Lock()
-				if !bytes.Contains(body.Messages[len(body.Messages)-1], []byte("User: ")) {
+				if !slices.ContainsFunc(body.Messages, func(m json.RawMessage) bool { return bytes.Contains(m, []byte(`"User: `)) }) {
 					last = body.Messages[len(body.Messages)-1]
 				}
 				mu.Unlock()
