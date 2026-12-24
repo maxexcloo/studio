@@ -19,6 +19,14 @@ import {
   type Sort,
 } from "./redlib";
 
+/** The kinds of post listed: All, Posts (words or a link), Images and Videos. */
+export type PostKind = "all" | "posts" | "images" | "videos";
+export const SHOWS: { value: PostKind; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "posts", label: "Posts" },
+  { value: "images", label: "Images" },
+  { value: "videos", label: "Videos" },
+];
 export type Veil = "show" | "blur" | "hide";
 
 /** How the account likes Reddit shown, and where it opens. */
@@ -27,7 +35,8 @@ export const [prefs, savePrefs] = persisted("reddit", {
   columns: [2, 5] as Columns,
   /** What tiles show, as the View menu's Show chooses. */
   show: {} as Partial<TileShow>,
-  mediaOnly: true,
+  /** The kind of post last listed, where Reddit opens. */
+  kind: "all" as PostKind,
   hideImported: false,
   nsfw: "show" as Veil,
   spoilers: "blur" as Veil,
@@ -51,8 +60,15 @@ export const shown = () => tileShown(prefs.show);
 export const flush = () => !desktop() && prefs.display === "grid";
 
 /** Where Reddit is, kept while the app is open so leaving for Studio and coming back changes nothing. */
-type Spot = { place: string; q: string; everywhere: boolean };
-export const [spot, setSpot] = createSignal<Spot>({ place: prefs.home, q: "", everywhere: false });
+/** `list` is the collection of saved posts shown. */
+type Spot = { place: string; q: string; everywhere: boolean; show: PostKind; list: string };
+export const [spot, setSpot] = createSignal<Spot>({
+  place: prefs.home,
+  q: "",
+  everywhere: false,
+  show: prefs.kind,
+  list: "",
+});
 /** The places opened on the way here, which Back returns through. */
 export const [trail, setTrail] = createSignal<Spot[]>([]);
 /** This visit's searches, newest first; never stored. */
@@ -67,14 +83,26 @@ const listingOf = (s: Spot): Listing => ({
 export const listing = () => listingOf(spot());
 export const path = () => (spot().place === SAVED ? SAVED : listingPath(listing()));
 
+/** An address with the tab it shows, which All leaves out, and the collection of saved posts. */
+const showing = (at: string, show: PostKind) => {
+  const p = new URLSearchParams();
+  if (show !== "all") p.set("show", show);
+  if (spot().place === SAVED && spot().list) p.set("list", spot().list);
+  return p.size ? `${at}${at.includes("?") ? "&" : "?"}${p}` : at;
+};
 /** The listing as Browse's address holds it, with the post open over it. */
-export const address = (post?: string) => listingAddress(listing(), post);
+export const address = (post?: string) => showing(listingAddress(listing(), post), spot().show);
+/** The address of the listing on screen as another tab shows it. */
 
 /** How far each listing was scrolled. */
 export const scrolled = new Map<string, number>();
 
 const same = (a: Spot, b: Spot) =>
-  a.place.toLowerCase() === b.place.toLowerCase() && a.q === b.q && a.everywhere === b.everywhere;
+  a.place.toLowerCase() === b.place.toLowerCase() &&
+  a.q === b.q &&
+  a.everywhere === b.everywhere &&
+  a.show === b.show &&
+  a.list === b.list;
 
 /** Whether the listing shown was come back to, which shows as it was left rather than fading in. */
 let returned = false;
@@ -82,13 +110,14 @@ export const cameBack = () => returned;
 
 export function go(to: Partial<Spot>) {
   const from = spot();
-  const next = { place: from.place, q: "", everywhere: false, ...to };
+  const next = { place: from.place, q: "", everywhere: false, show: from.show, list: "", ...to };
   if (same(from, next)) return;
   // A listing opened afresh starts at its top; Back keeps its place.
   scrolled.delete(next.place === SAVED ? SAVED : listingPath(listingOf(next)));
   setTrail((t) => [...t.slice(-19), from]);
   returned = false;
   setSpot(next);
+  if (next.show !== prefs.kind) savePrefs({ kind: next.show });
   if (next.q) setSearches((s) => [next.q, ...s.filter((q) => q !== next.q)].slice(0, 6));
 }
 /** Keeps a subreddit or user among those opened lately, once it has answered. */
@@ -112,7 +141,10 @@ export function back() {
  */
 export function openAddress(text: string) {
   const at = readAddress(text);
-  go({ place: at.place, q: at.q, everywhere: at.everywhere });
+  const asked = new URLSearchParams(text.split("?")[1]);
+  const show = SHOWS.find((s) => s.value === asked.get("show"))?.value ?? "all";
+  const list = at.place === SAVED ? (asked.get("list") ?? "") : "";
+  go({ place: at.place, q: at.q, everywhere: at.everywhere, show, list });
   setTrail([]);
   const kind = placeKind(at.place);
   const { search } = prefs.sorts;
@@ -167,9 +199,16 @@ export const noteImported = (p: RedditPost, index: number, id: number) =>
 export const allImported = (p: RedditPost) =>
   !!p.media?.length && p.media.every((_, i) => imported(p, i));
 
+/** Whether a tab lists a post: Images and Videos by its first picture or clip, Posts those without. */
+export const shows = (p: RedditPost, show: PostKind) => {
+  const first = p.media?.[0];
+  if (show === "posts") return !first;
+  if (show === "videos") return first?.kind === "video";
+  return show === "all" || (!!first && first.kind !== "video");
+};
 /** Whether the view's choices show a post. An import made just now stays until the next listing. */
 export const visible = (p: RedditPost) =>
-  !(prefs.mediaOnly && !p.media?.length) &&
+  shows(p, spot().show) &&
   !(prefs.nsfw === "hide" && p.nsfw) &&
   !(prefs.spoilers === "hide" && p.spoiler) &&
   !(prefs.hideImported && !!p.media?.length && p.media.every((m) => m.mediaId));

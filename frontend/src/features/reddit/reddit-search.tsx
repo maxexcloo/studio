@@ -29,6 +29,9 @@ export function SearchField(props: {
   reddit: Reddit;
   /** Opens what was typed, a link to a post included. */
   onOpen: (text: string, everywhere: boolean) => void;
+  autofocus?: boolean;
+  /** Gives a phone's row back once something is opened. */
+  onDone?: () => void;
 }) {
   const [text, setText] = createSignal(spot().q);
   const [active, setActive] = createSignal(false);
@@ -60,6 +63,7 @@ export function SearchField(props: {
   };
   const pick = (run: () => void) => () => {
     close();
+    props.onDone?.();
     run();
   };
   const rowsFor = (typed: string): Row[] => {
@@ -160,6 +164,7 @@ export function SearchField(props: {
     >
       <Field
         label="Search Reddit or Paste a Link"
+        autofocus={props.autofocus}
         placeholder={desktop() ? "Search, r/name or link" : "Search Reddit"}
         value={text()}
         onChange={setText}

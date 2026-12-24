@@ -31,7 +31,7 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
   // Those already imported stay as they are, so nothing arrives twice.
   const fresh = () => media().filter((m) => !m.item.mediaId);
   const refs = () => props.entries.map((e) => props.refOf(e));
-  const inSaved = () => view.tab === "saved";
+  const inSaved = () => view.saved;
   const list = () => props.saved.lists().find((l) => l.id === view.list);
   const others = () => props.saved.lists().filter((l) => l.id !== view.list);
   const done = () => props.onSelect(undefined);

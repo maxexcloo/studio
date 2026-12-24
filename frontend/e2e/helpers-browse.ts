@@ -25,11 +25,26 @@ export async function openSource(
 
 /** Chooses a layout in Browse's View menu. */
 export async function chooseLayout(page: Page, layout: "Default" | "Feed" | "Grid") {
-  await browser(page).getByRole("button", { name: "View", exact: true }).click();
+  await openFromHeader(page, "View");
   const row = page.getByRole("menuitemradio", { name: layout, exact: true });
-  if ((await row.getAttribute("aria-checked")) === "true") await page.keyboard.press("Escape");
-  else await row.click();
-  await expect(page.getByRole("menu")).toBeHidden();
+  if ((await row.getAttribute("aria-checked")) !== "true") await row.click();
+  await closeMenus(page);
+}
+
+/** Opens View, or Show: its own button on desktop, atop View on a phone. */
+async function openFromHeader(page: Page, name: "View" | "Show") {
+  const view = browser(page).locator("header").getByRole("button", { name: "View", exact: true });
+  if (name === "View") return view.click();
+  if (!isPhone(page)) return showMenu(page).click();
+  await view.click();
+  await page.getByRole("menuitem", { name: "Show", exact: true }).click();
+}
+
+/** Closes any menu left open; a phone's drilled-in submenu may take an Escape to step out first. */
+async function closeMenus(page: Page) {
+  for (let i = 0; i < 2 && (await page.getByRole("menu").count()); i++)
+    await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
 }
 
 /** A sheet by its title, as a post or model without pictures opens in; its dialog stands apart from Browse's. */
@@ -50,33 +65,26 @@ export async function pickFromMark(page: Page, item: "Studio" | "Civitai" | "Red
 }
 
 /**
- * Holds the browser to its layout: a header of two lines at most, nothing scrolling sideways in it,
- * and a phone's bar of controls at the foot, which the end of the content scrolls clear of.
+ * Holds the browser to its layout: Studio's top bar over the gallery's toolbar, each one line, with
+ * every control inside the screen.
  */
 export async function expectCompact(page: Page) {
   const header = browser(page).locator("header").first();
-  const lines = await header
-    .locator("[data-line]")
-    .evaluateAll((all) => all.map((line) => line.getBoundingClientRect().height));
-  expect(lines.length).toBe(2);
-  // A line holds one row of 44 px controls.
-  expect(Math.max(...lines)).toBeLessThan(64);
-  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(132);
-  const bar = browser(page).locator("[data-browse-bar]");
-  if (!isPhone(page)) return expect(bar).toHaveCount(0);
-  const box = (await bar.getByRole("toolbar").boundingBox())!;
-  expect(box.height).toBeLessThan(64);
-  expect(box.x).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  // Scrolled to the end, the last tile or post stands clear above it.
-  await expect(async () => {
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    const last = await browser(page)
-      .locator("[data-post], [data-tile]")
-      .evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().bottom)));
-    expect(last).toBeLessThanOrEqual(box.y);
-  }).toPass();
-  await page.evaluate(() => scrollTo(0, 0));
+  const box = (await header.boundingBox())!;
+  // The top bar's 60 px and a toolbar line of 48 px, or 56 on desktop.
+  expect(box.height).toBeLessThanOrEqual(isPhone(page) ? 108 : 116);
+  const width = page.viewportSize()!.width;
+  const edges = await header
+    .locator("button, a, input")
+    .evaluateAll((all) =>
+      all
+        .filter((e) => e.getClientRects().length)
+        .map((e) => [e.getBoundingClientRect().left, e.getBoundingClientRect().right]),
+    );
+  for (const [left, right] of edges) {
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(width);
+  }
 }
 
 /** Civitai's media host, which the stand-in API names, answers in the browser. */
@@ -89,18 +97,58 @@ export async function civitaiPictures(page: Page) {
   );
 }
 
-/** Shows one of Civitai's views: a tab on desktop, a row of the picker on a phone. */
+/** The Show menu after Back, named by the kind listed; a phone keeps it in the header's More. */
+const showMenu = (page: Page) =>
+  browser(page)
+    .locator("header")
+    .getByRole("button", { name: /^(All|Posts|Images|Videos|Models)$/ });
+
+/** Shows one of the kinds of item a browser lists, from Show. */
 export async function showTab(page: Page, name: string) {
-  if (!isPhone(page)) return browser(page).getByText(name, { exact: true }).click();
-  await browser(page).getByRole("button", { name: "Show", exact: true }).click();
+  await openFromHeader(page, "Show");
   await page.getByRole("menuitemradio", { name, exact: true }).click();
+  await closeMenus(page);
 }
 
-/** The view shown: the tab chosen on desktop, the picker's name on a phone. */
-export const expectTab = (page: Page, name: string) =>
-  isPhone(page)
-    ? expect(browser(page).getByRole("button", { name: "Show", exact: true })).toHaveText(name)
-    : expect(browser(page).getByRole("radio", { name, exact: true })).toBeChecked();
+/** The kind of item shown. */
+export async function expectTab(page: Page, name: string) {
+  if (!isPhone(page)) return expect(showMenu(page)).toHaveText(name);
+  await openFromHeader(page, "Show");
+  await expect(page.getByRole("menuitemradio", { name, exact: true })).toBeChecked();
+  await closeMenus(page);
+}
+
+/** The dropdown of where a browser is looking, named by the place shown. */
+export const places = (page: Page) => browser(page).getByRole("button", { name: /^Places: / });
+
+/** A browser's search field, opened over a phone's toolbar from its icon. */
+export async function searchBox(page: Page, name: string) {
+  const box = browser(page).getByRole("textbox", { name, exact: true });
+  if (isPhone(page) && !(await box.isVisible()))
+    await browser(page)
+      .getByRole("button", { name: /^Search / })
+      .first()
+      .click();
+  return box;
+}
+
+/** One of the place's own actions, such as Follow: its icon when alone, else a row of More beside the place. */
+export async function placeAction(page: Page, name: string) {
+  const header = browser(page).locator("header");
+  const more = header.getByRole("button", { name: "More", exact: true });
+  await expect(
+    header.getByRole("button", { name: /^(More|Follow|Unfollow)$/ }).first(),
+  ).toBeVisible();
+  if (!(await more.count())) return header.getByRole("button", { name, exact: true });
+  await more.click();
+  return page.getByRole("menuitem", { name, exact: true });
+}
+
+/** Opens a place from the dropdown, such as Saved or a collection. */
+export async function showPlace(page: Page, name: string) {
+  await places(page).click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
 
 export const civitaiViewer = (page: Page) =>
   page.getByRole("dialog", { name: "Viewer", exact: true });

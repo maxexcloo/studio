@@ -1,4 +1,3 @@
-import { LayoutGrid, X } from "lucide";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { collate } from "../../lib/sort";
@@ -8,8 +7,7 @@ import { ActiveFilters, FilterChip } from "../../ui/active-filters";
 import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
 import { FilterPopup, FilterSection } from "../../ui/filter-popup";
-import { Icon } from "../../ui/icon";
-import { Menu, type MenuItem } from "../../ui/menu";
+import type { MenuItem } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
@@ -35,42 +33,6 @@ import {
   TYPES,
   view,
 } from "./civitai-options";
-
-type Choices = {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-};
-/** A choice's options as a menu's rows. */
-export const rows = (of: Choices): MenuItem[] =>
-  of.options.map((o) => ({
-    label: o.label,
-    checked: o.value === of.value,
-    onSelect: () => of.onChange(o.value),
-  }));
-
-/** A choice named by what it is set to, opening its options. */
-export function Choice(props: Choices) {
-  return (
-    <Menu
-      label={props.label}
-      placement="bottom-start"
-      items={rows(props)}
-      trigger={(p) => (
-        <Button
-          {...p}
-          variant="ghost"
-          menu
-          aria-label={props.label}
-          class="shrink-0 px-2! text-sm font-medium"
-        >
-          {props.options.find((o) => o.value === props.value)?.label}
-        </Button>
-      )}
-    />
-  );
-}
 
 /** A typed filter, applied on Enter or when it loses focus. */
 function Typed(props: { label: string; value: string; onChange: (v: string) => void }) {
@@ -239,40 +201,19 @@ export function Filters(props: { mine: Mine }) {
   );
 }
 
-/** How the listing shows, kept per account: its layout, then what each card shows. */
-export function ViewOptions() {
-  return (
-    <Menu
-      label="View"
-      items={() => [
-        ...layoutRows(view.display, (display) => setView({ display })),
-        // A feed's cards hold their actions, badges and captions themselves.
-        ...(view.display === "feed"
-          ? []
-          : showRows(shown(), (patch) => setView({ show: { ...view.show, ...patch } }))),
-      ]}
-      trigger={(p) => (
-        <Button {...p} variant="ghost" label="View">
-          <Icon of={LayoutGrid} />
-        </Button>
-      )}
-    />
-  );
-}
-
-/** A listing's line beside its tabs: what narrows it, as the gallery's chips; phones show only whose it is. */
-export function ListingStrip() {
-  return (
-    <Show when={desktop()} fallback={<Scope />}>
-      <ActiveChips inline />
-    </Show>
-  );
-}
+/** How the listing shows, kept per account, as View's rows: its layout, then what each card shows. */
+export const viewItems = (): MenuItem[] => [
+  ...layoutRows(view.display, (display) => setView({ display })),
+  // A feed's cards hold their actions, badges and captions themselves.
+  ...(view.display === "feed"
+    ? []
+    : showRows(shown(), (patch) => setView({ show: { ...view.show, ...patch } }))),
+];
 
 /**
  * Sort: pairs of the most alike, then while a sort ranks a stretch of time, a Time section in the
- * same menu; picking a time keeps the sort. The button names the whole choice (`Most Reactions ·
- * Week`). One creator's or model's listing shows from all time, so it has no Time.
+ * same menu; picking a time keeps the sort. One creator's
+ * or model's listing shows from all time, so it has no Time.
  */
 export function ListingSort() {
   const groups = (): SortChoice<string>[][] =>
@@ -285,50 +226,21 @@ export function ListingSort() {
       time={
         ranked(sort()) && !scoped()
           ? {
-              // Week, Month, All: the period's own name.
               options: Object.entries(PERIODS).map(([p, label]) => ({
                 value: p,
                 label,
-                short: p.replace("Time", ""),
               })),
               value: period(),
               onChange: (p) => setSort(sort(), p),
             }
           : undefined
       }
-      named
     />
   );
 }
 
-/** Whose or what a phone's listing is of, such as one creator's, and the way back to all of it. */
-function Scope() {
-  const of = () =>
-    [
-      view.creator && `By ${view.creator}`,
-      view.following && "Following",
-      isMedia() ? view.mediaTag?.name : view.tag,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <Show when={of()}>
-      <Button
-        variant="secondary"
-        size="sm"
-        class="min-w-11 shrink px-2"
-        aria-label={`Remove ${of()}`}
-        onClick={() => setView({ creator: "", following: false, tag: "", mediaTag: undefined })}
-      >
-        <span class="min-w-0 truncate">{of()}</span>
-        <Icon of={X} class="shrink-0" />
-      </Button>
-    </Show>
-  );
-}
-
 /** What is chosen in Filters, in its order, each removed at a tap; nothing when nothing is. */
-function ActiveChips(props: { inline?: boolean }) {
+export function ActiveChips(props: { inline?: boolean }) {
   const chips = (): { label: string; off: () => void }[] => [
     ...(isMedia() && view.prompted
       ? [{ label: "Has Prompt", off: () => setView({ prompted: false }) }]
@@ -342,7 +254,6 @@ function ActiveChips(props: { inline?: boolean }) {
       off: () => setView({ bases: view.bases.filter((x) => x !== b) }),
     })),
     ...(view.creator ? [{ label: `By ${view.creator}`, off: () => setView({ creator: "" }) }] : []),
-    ...(view.following ? [{ label: "Following", off: () => setView({ following: false }) }] : []),
     ...view.ratings.map((r) => ({
       label: RATINGS[r]!,
       off: () => setView({ ratings: view.ratings.filter((x) => x !== r) }),
