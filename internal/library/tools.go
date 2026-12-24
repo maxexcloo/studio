@@ -61,6 +61,10 @@ func (l library) tools() map[string]plugin.Tool {
 		Description: "Load, park, unload, pin or unpin a Radiance model, or turn a managed LoRA on or off. Only when the user asks."}
 	// Model and LoRA files are managed only where Studio runs beside Radiance's files.
 	if l.Agent != nil {
+		tools["install"] = plugin.Tool{Title: "Install", Admin: true, Mutates: true, Call: l.installTool, InputSchema: plugin.Schema(`
+"link":{"type":"string","description":"An HTTPS link: a Civitai model page or download link, or a file's, such as on Hugging Face."},
+"kind":{"enum":["lora","model"],"description":"Whether it is a LoRA or a model; not needed for a Civitai link."}`, `"link"`),
+			Description: "Install a model or LoRA from its link, as Library's New does: Studio downloads it, records it Not Reviewed and fills it in. Only when the user asks; Activity follows the download, so never poll."}
 		tools["library_files"] = plugin.Tool{Title: "Library Files", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: l.filesTool,
 			InputSchema: plugin.Schema(readAction(`"list","download","cancel","remove","rename","checksum","fleet","set_fleet","remove_fleet"`, "list downloads and disk space, with the files a query matches; download installs a model or LoRA file from a link; cancel stops a download; remove deletes a file for good; rename renames one; checksum reads its SHA-256; fleet reads Radiance's fleet file; set_fleet adds or edits one entry; remove_fleet removes one.")+`,
 `+queryField+`,
@@ -454,4 +458,12 @@ func ModelDefaults(ctx context.Context, db *store.Store) (map[string]ModelDefaul
 		return rows.Err()
 	})
 	return out, err
+}
+
+func (l library) installTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var form installForm
+	if err := plugin.Arguments(raw, &form); err != nil {
+		return nil, err
+	}
+	return plugin.Invoke(ctx, l.install, a, http.MethodPost, "/", nil, form)
 }

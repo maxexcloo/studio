@@ -3,6 +3,8 @@ package civitai
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/agent"
@@ -54,4 +56,50 @@ func (s *service) install(w http.ResponseWriter, r *http.Request, a store.Accoun
 		return
 	}
 	plugin.JSON(w, 202, d)
+}
+
+// installLink installs what a Civitai link names, for Library's one way in: a version by its
+// download or version link (/api/download/models/{version}, /model-versions/{version}) or a model
+// page's ?modelVersionId=, else a model page's newest version.
+func (s *service) installLink(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var form struct {
+		Link string `json:"link"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	link, err := url.Parse(form.Link)
+	if err != nil {
+		plugin.Problem(w, 400, "Give a Civitai model link")
+		return
+	}
+	version := link.Query().Get("modelVersionId")
+	for _, prefix := range []string{"/api/download/models/", "/model-versions/"} {
+		if id, ok := strings.CutPrefix(link.Path, prefix); ok {
+			version, _, _ = strings.Cut(id, "/")
+		}
+	}
+	if model, ok := strings.CutPrefix(link.Path, "/models/"); ok && version == "" {
+		var detail struct {
+			ModelVersions []struct {
+				ID int64 `json:"id"`
+			} `json:"modelVersions"`
+		}
+		model, _, _ = strings.Cut(model, "/")
+		if !positiveID(model) {
+			plugin.Problem(w, 400, "Give a Civitai model link")
+			return
+		}
+		if err := s.get(r.Context(), "/models/"+model, &detail); err != nil || len(detail.ModelVersions) == 0 {
+			plugin.Problem(w, 404, "Civitai model not found")
+			return
+		}
+		version = strconv.FormatInt(detail.ModelVersions[0].ID, 10)
+	}
+	if !positiveID(version) {
+		plugin.Problem(w, 400, "Give a Civitai model link")
+		return
+	}
+	r.SetPathValue("id", version)
+	s.install(w, r, a)
 }

@@ -44,7 +44,7 @@ type library struct {
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
 	l := library{Services: services, adapterPaths: p.AdapterPaths}
-	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export}
+	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export, Install: l.install}
 	tasks := []func(context.Context){l.normaliseOnStart}
 	if l.Agent != nil {
 		shared.Download = l.download
@@ -63,6 +63,7 @@ func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Co
 			{Method: "DELETE", Path: "/loras/activation", Handler: l.changeAdapter},
 			{Method: "GET", Path: "/files", Handler: l.files},
 			{Method: "POST", Path: "/files", Handler: l.addFile},
+			{Method: "POST", Path: "/install", Handler: l.install},
 			{Method: "DELETE", Path: "/files/{directory}/{name...}", Handler: l.removeFile},
 			{Method: "PATCH", Path: "/files/{directory}/{name...}", Handler: l.renameFile},
 			{Method: "PUT", Path: "/files/{directory}/{name...}", Handler: l.uploadFile},

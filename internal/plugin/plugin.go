@@ -70,6 +70,9 @@ type Services struct {
 	Switches config.Background
 	// Posts is filled in when the Reddit plugin loads; its function stays nil otherwise.
 	Posts *Posts
+	// Installs is filled in when a plugin that installs from its site loads; its functions stay
+	// nil otherwise.
+	Installs *Installs
 	// Servers is filled in when the MCP plugin loads; its function stays nil otherwise.
 	Servers *Servers
 	// Shares is filled in when the Shares plugin loads; its function stays nil otherwise.
@@ -143,6 +146,13 @@ type Traffic struct {
 	OutputTokens int64    `json:"outputTokens"`
 	CachedTokens int64    `json:"cachedTokens"`
 	CostUSD      float64  `json:"costUsd"`
+}
+
+// Installs lets Library install from a site's link without depending on its plugin.
+type Installs struct {
+	// Civitai installs what a Civitai page or download link names, answering as Library's install
+	// route does; its body is {"link": …}.
+	Civitai func(http.ResponseWriter, *http.Request, store.Account)
 }
 
 // Posts lets core tools import a site's post from its link without depending on its plugin.
@@ -242,6 +252,10 @@ type PickSide struct {
 type Library struct {
 	// Download starts a file download and tells administrators how it goes.
 	Download func(ctx context.Context, request agent.Request) (agent.Download, error)
+	// Install is Library's one way in for a model or LoRA, for Invoke: a Civitai page or link, or
+	// any other HTTPS file link, with its kind ("lora" or "model") where the link can't say. What
+	// lands is recorded Not Reviewed.
+	Install func(http.ResponseWriter, *http.Request, store.Account)
 	// List and Item are Library's routes for a collection (path value kind) and one record in it
 	// (kind and id), for Invoke; Export serves a collection's records as a file.
 	List, Item, Export func(http.ResponseWriter, *http.Request, store.Account)
@@ -264,16 +278,17 @@ type Contribution struct {
 	Health func(context.Context) error
 	// Core marks a part of every Studio (Library): it can't be turned off, isn't listed as a plugin
 	// and serves below /api/<id>. Load sets it.
-	Core    bool
-	Library *Library
-	Cloud   *Cloud
-	Posts   *Posts
-	Servers *Servers
-	Shares  *Shares
-	Taste   *Taste
-	Dream   *Dream
-	Chats   *Chats
-	Compare *Compare
+	Core     bool
+	Library  *Library
+	Cloud    *Cloud
+	Posts    *Posts
+	Installs *Installs
+	Servers  *Servers
+	Shares   *Shares
+	Taste    *Taste
+	Dream    *Dream
+	Chats    *Chats
+	Compare  *Compare
 }
 
 // Mount supplies a protocol handler with its own authentication.
@@ -382,6 +397,9 @@ func Load(ctx context.Context, registered map[string]Plugin, configs map[string]
 		if part.Posts != nil {
 			*services.Posts = *part.Posts
 		}
+		if part.Installs != nil {
+			*services.Installs = *part.Installs
+		}
 		if part.Servers != nil {
 			*services.Servers = *part.Servers
 		}
@@ -458,6 +476,7 @@ func isCore(p Plugin) bool {
 // owner fills in as it loads, and says which plugins (and parts of every Studio) are on.
 func (s *Services) share(registered map[string]Plugin, configs map[string]config.Plugin) {
 	s.Library, s.Cloud, s.Posts, s.Servers, s.Shares = &Library{}, &Cloud{}, &Posts{}, &Servers{}, &Shares{}
+	s.Installs = &Installs{}
 	s.Taste, s.Dream, s.Chats, s.Compare = &Taste{}, &Dream{}, &Chats{}, &Compare{}
 	s.Enabled = func(id string) bool { return configs[id].Enabled || isCore(registered[id]) }
 }
