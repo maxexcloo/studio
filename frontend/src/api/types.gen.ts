@@ -3072,7 +3072,7 @@ export type LibrarySourceInput = { "baseModel"?: string; "checkedAt": number; "c
 
 export type LibraryTemplate = { "actions"?: Array<string>; "description": string; "group"?: LibraryTemplateGroup; "id": string; "instruction": string; "kind": string; "modifier"?: boolean; "name": string; "video"?: string; };
 
-export type LibraryTemplateGroup = "Clean Up" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style";
+export type LibraryTemplateGroup = "Acting" | "Action" | "Camera" | "Clean Up" | "Everyday" | "Film" | "Lighting & Weather" | "Outfit & Setting" | "Pose & Action" | "Reframe" | "Style" | "Surprise";
 
 export type McpToken = { "createdAt": number; "id": string; "kept": boolean; "label": string; };
 

@@ -181,6 +181,7 @@ test("Animate on a selection writes every item's motion in one request, named me
   await expect(bar).toContainText("2 Selected");
   const animate = async () => {
     await bar.getByRole("button", { name: "Animate", exact: true }).click();
+    await pick(page, "Everyday");
     await pick(page, "Come Alive");
   };
   await animate();

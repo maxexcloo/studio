@@ -7,6 +7,7 @@ import type {
   DreamProjectInput,
   DreamProjectInputInput,
 } from "../../api/types.gen";
+import { collate } from "../../lib/sort";
 import { useTemplates } from "../../queries/composer";
 import { saveProject } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
@@ -71,12 +72,19 @@ const gone = (saved: string) => (saved.startsWith("animate:") ? "Unavailable" : 
 export function useAnimateChoices(saved: () => string) {
   const offered = useAnimateOffered();
   const value = () => named(offered(), saved())?.id ?? saved();
+  // Ungrouped templates follow Automatic; the rest sit under their group's heading, both A–Z.
   const options = () => [
     { value: "", label: "Automatic" },
-    ...offered().map((t) => ({ value: t.id, label: t.name })),
     ...(offered().some((t) => t.id === value()) || !value()
       ? []
       : [{ value: value(), label: gone(value()) }]),
+    ...[...offered()]
+      .sort((a, b) => collate(a.group ?? "", b.group ?? "") || collate(a.name, b.name))
+      .map((t, i, list) => ({
+        value: t.id,
+        label: t.name,
+        section: t.group && t.group !== list[i - 1]?.group ? t.group : undefined,
+      })),
   ];
   return {
     value,
