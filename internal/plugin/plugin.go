@@ -87,6 +87,8 @@ type Services struct {
 	Assistant *radiance.Assistant
 	// Gallery describes and compares media; nil without gallery models.
 	Gallery *gallery.Service
+	// Admin is filled in once Studio's server is built.
+	Admin *Admin
 }
 
 // ImageURLs are the account's media items as data URLs of their thumbnails, for a model that
@@ -169,6 +171,14 @@ type Servers struct {
 	Tools func(ctx context.Context, a store.Account, ids []string) (tools map[string]Tool, away []string, err error)
 	// Allow lets Chat call the tool it offers by name among ids's servers without asking first.
 	Allow func(ctx context.Context, a store.Account, ids []string, name string) error
+}
+
+// Admin is Studio's own Administration routes that core tools run in process through Invoke: app
+// settings, restart and benchmarks. A route Studio doesn't serve stays nil: settings and restart
+// without a settings service, benchmarks without a runner.
+type Admin struct {
+	Settings, SetSetting, Restart                            func(http.ResponseWriter, *http.Request, store.Account)
+	Benchmarks, RunBenchmark, StopBenchmark, DeleteBenchmark func(http.ResponseWriter, *http.Request, store.Account)
 }
 
 // Shares lets core tools link a run's results for people who aren't signed in.

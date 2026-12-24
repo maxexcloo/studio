@@ -213,7 +213,7 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	background.SetIdle(time.Duration(pace.IdleMinutes) * time.Minute)
 	services := plugin.Services{Store: db, Radiance: client, Background: background, Queue: jobs, Media: files, PublicURL: cfg.Server.PublicURL, DataDir: cfg.DataDir, Version: version,
 		Models: cfg.Models, Switches: pace, Assistant: &radiance.Assistant{Model: cfg.Assistant.Model, Away: cfg.Assistant.AwayModel,
-			Unattended: jobs.Unattended}}
+			Unattended: jobs.Unattended}, Admin: &plugin.Admin{}}
 	if a := cfg.Agent; a != nil && a.URL != "" {
 		services.Agent = agent.NewClient(a.URL, a.APIKey)
 	} else if a != nil {
@@ -252,11 +252,13 @@ func serve(ctx context.Context, cfg config.Config, open func(context.Context, st
 	}
 	benchmarks := benchmark.NewRunner(ctx, db, client, cfg.Radiance.URL, cfg.Radiance.APIKey,
 		map[store.Suite]string{store.SuiteBetterBench: cfg.Benchmarks.BetterBench, store.SuiteQualityBench: cfg.Benchmarks.QualityBench})
-	server = newServer(ctx, cfg.Server.Address(), httpapi.API{
+	api := httpapi.API{
 		Auth: accounts, DB: db, Events: hub, Media: files, Gallery: described, Background: background,
 		Queue: jobs, Radiance: client, Assistant: services.Assistant, PublicURL: cfg.Server.PublicURL, Plugins: enabled, Version: version,
 		Settings: settings, Agent: services.Agent, Benchmarks: benchmarks,
-	})
+	}
+	*services.Admin = api.Admin()
+	server = newServer(ctx, cfg.Server.Address(), api)
 	if described != nil {
 		tasks.Go("describe", func() { described.Run(ctx) })
 	}

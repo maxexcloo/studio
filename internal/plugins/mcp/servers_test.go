@@ -139,7 +139,15 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if tools, away, err = s.chatTools(ctx, other, []string{saved.ID}); err != nil || len(away) != 0 || len(tools) != 1 {
 		t.Fatalf("the other account's chat was offered %v, away %v, %v", tools, away, err)
 	}
+	// Chat keeps a server's tool list a while; Settings reads it afresh and says it doesn't answer.
 	upstream.Close()
+	if tools, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 0 || len(tools) != 1 {
+		t.Fatalf("the kept tool list wasn't offered: %v, away %v, %v", tools, away, err)
+	}
+	if _, err := s.listTools(ctx, admin, theirs[0], true); err == nil {
+		t.Fatal("an unreachable server answered a fresh read")
+	}
+	s.lists = nil
 	if _, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 1 {
 		t.Fatalf("an unreachable server was not named: %v, %v", away, err)
 	}

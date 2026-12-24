@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -137,7 +138,7 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 		}
 	}
 	saved.Kept = saved.sealed != nil
-	if _, err := s.serverTools(ctx, a, saved); err != nil {
+	if _, err := s.listTools(ctx, a, saved, true); err != nil {
 		slog.Info("MCP server did not answer", "account", a.ID, "server", saved.ID, "error", err)
 		plugin.Problem(w, 502, "Couldn't connect to the server. Check its address and token.")
 		return
@@ -232,8 +233,25 @@ func chatName(o outsideServer, tool string) string {
 	return name[:min(len(name), maxToolName)]
 }
 
-// serverTools are a server's tools as Chat offers them.
-func (s *service) serverTools(ctx context.Context, a store.Account, o outsideServer) (map[string]plugin.Tool, error) {
+// toolsFor is how long a server's tool list serves Chat before it is read again.
+const toolsFor = 5 * time.Minute
+
+type toolList struct {
+	tools []*sdk.Tool
+	at    time.Time
+}
+
+// listTools are every tool a server offers: read afresh when fresh, as Settings and saving a server
+// ask, else kept for toolsFor. A list is kept by server, address and token, so a changed server
+// is read anew.
+func (s *service) listTools(ctx context.Context, a store.Account, o outsideServer, fresh bool) ([]*sdk.Tool, error) {
+	key := o.ID + "\n" + o.Address + "\n" + string(o.sealed)
+	s.listMu.Lock()
+	kept, ok := s.lists[key]
+	s.listMu.Unlock()
+	if ok && !fresh && time.Since(kept.at) < toolsFor {
+		return kept.tools, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, listTime)
 	defer cancel()
 	session, err := s.connect(ctx, a, o)
@@ -241,17 +259,37 @@ func (s *service) serverTools(ctx context.Context, a store.Account, o outsideSer
 		return nil, err
 	}
 	defer session.Close()
-	tools := map[string]plugin.Tool{}
+	var tools []*sdk.Tool
 	for tool, err := range session.Tools(ctx, nil) {
 		if err != nil {
 			return nil, err
 		}
+		tools = append(tools, tool)
+	}
+	s.listMu.Lock()
+	defer s.listMu.Unlock()
+	if s.lists == nil {
+		s.lists = map[string]toolList{}
+	}
+	maps.DeleteFunc(s.lists, func(_ string, l toolList) bool { return time.Since(l.at) >= toolsFor })
+	s.lists[key] = toolList{tools, time.Now()}
+	return tools, nil
+}
+
+// serverTools are a server's tools as Chat offers them.
+func (s *service) serverTools(ctx context.Context, a store.Account, o outsideServer) (map[string]plugin.Tool, error) {
+	listed, err := s.listTools(ctx, a, o, false)
+	if err != nil {
+		return nil, err
+	}
+	tools := map[string]plugin.Tool{}
+	for _, tool := range listed {
+		if o.Tools[tool.Name] == "off" {
+			continue
+		}
 		schema, err := json.Marshal(tool.InputSchema)
 		if err != nil {
 			return nil, err
-		}
-		if o.Tools[tool.Name] == "off" {
-			continue
 		}
 		// A tool not marked as only reading waits for the person, unless they always allow it.
 		mutates := (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) && o.Tools[tool.Name] != "always"

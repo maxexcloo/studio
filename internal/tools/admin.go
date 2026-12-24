@@ -4,9 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/maxexcloo/studio/internal/plugin"
 	"log/slog"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/plugin"
 
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
@@ -21,10 +27,15 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 func (s services) adminTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Call: s.maintenance, InputSchema: plugin.Schema(`
-"action":{"enum":["status","pause_service","resume_service","stop_service","resume_model","describe_gallery"],"description":"status reads schema versions, unfinished work, failed work by account and paused models (the default); pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery."},
+"action":{"enum":["status","pause_service","resume_service","stop_service","resume_model","describe_gallery","restart","benchmarks","run_benchmark","stop_benchmark"],"description":"status reads schema versions, unfinished work, failed work by account and paused models (the default); pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
-"model":{"type":"string","description":"resume_model: the paused model."}`, ""),
-			Description: "Read Studio's health and unfinished work, or, only when asked, pause, resume or stop a Radiance service, resume a paused model or start describing the gallery."},
+"model":{"type":"string","description":"resume_model: the paused model; run_benchmark: the model, a chat model for betterbench or qualitybench, an image or video model for media; benchmarks: only this model's results."},
+"suite":{"enum":["betterbench","qualitybench","media"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
+"quick":{"type":"boolean","description":"run_benchmark: the suite's short form."}`, ""),
+			Description: "Read Studio's health, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."},
+		"delete_benchmark": {Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, Call: s.deleteBenchmark,
+			InputSchema: plugin.Schema(`"id":{"type":"integer","description":"The result's ID, from maintenance benchmarks."}`, `"id"`),
+			Description: "Delete a benchmark result for good. Only when the user asks."},
 		"clear_failed_items": {Title: "Clear Failed Items", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.clearFailedItems,
 			InputSchema: plugin.Schema(`"account":{"type":"integer","description":"Only this account; omit for every account."}`, ""),
 			Description: "Clear failed and stopped work from the queue for one account or everyone. Only when the user asks."},
@@ -33,10 +44,11 @@ func (s services) adminTools() map[string]plugin.Tool {
 "ids":{"type":"array","items":{"type":"integer"},"maxItems":500,"description":"Job IDs from list to act on."}`, ""),
 			Description: "List, stop, retry or clear any account's unfinished, failed and stopped work. Act only when the user asks."},
 		"settings": {Title: "Settings", Admin: true, Call: s.settings, InputSchema: plugin.Schema("", ""),
-			Description: "Read Studio's deployment settings and its defaults: each kind's default model and the starting video length."},
+			Description: "Read Studio's defaults (each kind's default model and the starting video length) and Administration › Settings: each setting's key, value, source (file, app or default, empty while unset), what runs while it is unset and whether it waits on a restart."},
 		"set_settings": {Title: "Change Settings", Admin: true, Mutates: true, Call: s.setSettings, InputSchema: plugin.Schema(workSchema+`,
-"version":{"type":"integer","minimum":0,"description":"The version settings returned."}`, `"version"`),
-			Description: "Change Studio's defaults for everyone. Read settings first; fields not given keep their value."},
+"version":{"type":"integer","minimum":0,"description":"The version settings returned; needed to change the defaults above."},
+"app":{"type":"object","description":"Administration › Settings' values by key, as settings lists them; null clears one. A setting from studio.yaml can't change."}`, ""),
+			Description: "Change Studio's defaults or Administration › Settings for everyone. Read settings first; fields not given keep their value. A changed setting marked restart applies once maintenance restarts Studio, which waits for the user to ask."},
 	}
 }
 
@@ -45,6 +57,8 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		Action  string `json:"action"`
 		Service string `json:"service"`
 		Model   string `json:"model"`
+		Suite   string `json:"suite"`
+		Quick   bool   `json:"quick"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -65,13 +79,20 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 			return nil, err
 		}
 		return map[string]any{"paused": s.Queue.Paused()}, nil
+	case "restart":
+		if s.admin().Restart == nil {
+			return nil, plugin.ToolError{Message: "Studio can't restart itself here"}
+		}
+		return plugin.Invoke(ctx, s.admin().Restart, a, http.MethodPost, "/", nil, nil)
+	case "benchmarks", "run_benchmark", "stop_benchmark":
+		return s.benchmarks(ctx, a, args.Action, args.Suite, args.Model, args.Quick)
 	case "describe_gallery":
 		if !s.Gallery.Configured() {
 			return nil, plugin.ToolError{Message: "Gallery descriptions need a vision or embedding model"}
 		}
 		return s.Gallery.CatchUp(ctx)
 	default:
-		return nil, plugin.Choose([]string{"status", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery"})
+		return nil, plugin.Choose([]string{"status", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart", "benchmarks", "run_benchmark", "stop_benchmark"})
 	}
 	versions, err := s.Store.SchemaVersions(ctx)
 	if err != nil {
@@ -120,18 +141,63 @@ func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json
 	return jobs, err
 }
 
-func (s services) settings(ctx context.Context, _ store.Account, raw json.RawMessage) (any, error) {
+func (s services) settings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	if err := plugin.Arguments(raw, &struct{}{}); err != nil {
 		return nil, err
 	}
 	work, version, err := s.Store.Work(ctx)
-	return map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}, err
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"publicUrl": s.PublicURL, "work": work, "version": version}
+	if s.admin().Settings != nil {
+		listed, err := plugin.Invoke(ctx, s.admin().Settings, a, http.MethodGet, "/", nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		out["app"] = s.shownSettings(listed, nil)
+	}
+	return out, nil
+}
+
+// admin is Studio's Administration routes, none where the server built none.
+func (s services) admin() plugin.Admin {
+	if s.Admin == nil {
+		return plugin.Admin{}
+	}
+	return *s.Admin
+}
+
+// shownSettings is the app settings Administration › Settings shows, as Invoke decoded them: a
+// plugin's switch, the settings of plugins that run, and those an off plugin can't start without,
+// leaving out what needs a plugin that is off. Given keys, it keeps only those.
+func (s services) shownSettings(listed any, keys []string) []map[string]any {
+	rows, _ := listed.([]any)
+	out := []map[string]any{}
+	for _, raw := range rows {
+		row, _ := raw.(map[string]any)
+		key, _ := row["key"].(string)
+		needs, _ := row["needs"].(string)
+		required, _ := row["required"].(bool)
+		parts := strings.Split(key, ".")
+		switch {
+		case keys != nil && !slices.Contains(keys, key):
+		case len(parts) == 3 && parts[0] == "plugins" && parts[2] == "enabled":
+			out = append(out, row)
+		case len(parts) > 1 && parts[0] == "plugins" && !s.Enabled(parts[1]) && !required:
+		case needs != "" && !s.Enabled(needs):
+		default:
+			out = append(out, row)
+		}
+	}
+	return out
 }
 
 func (s services) setSettings(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args struct {
 		store.WorkDefaults
-		Version *int64 `json:"version"`
+		Version *int64                     `json:"version"`
+		App     map[string]json.RawMessage `json:"app"`
 	}
 	var err error
 	if args.WorkDefaults, _, err = s.Store.Work(ctx); err != nil {
@@ -140,21 +206,44 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
-	if args.Version == nil {
-		return nil, plugin.ToolError{Message: "Pass the version settings returned"}
-	}
-	work := args.WorkDefaults
-	if !work.Valid() {
-		return nil, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
-	}
-	err = s.Store.SaveSetting(ctx, a.ID, "work", work, args.Version)
-	if errors.Is(err, store.ErrStale) {
-		return nil, plugin.ToolError{Message: err.Error()}
-	}
-	if err != nil {
+	var given map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &given); err != nil {
 		return nil, err
 	}
-	saved := store.SavedWork{Work: work, Version: *args.Version + 1}
+	delete(given, "app")
+	delete(given, "version")
+	out := map[string]any{}
+	if len(given) > 0 || args.Version != nil {
+		if out["work"], err = s.saveWork(ctx, a, args.WorkDefaults, args.Version); err != nil {
+			return nil, err
+		}
+	}
+	if len(args.App) > 0 {
+		if out["app"], err = s.saveApp(ctx, a, args.App); err != nil {
+			return nil, err
+		}
+	}
+	if len(out) == 0 {
+		return nil, invalid("give the defaults to change, with the version, or app settings")
+	}
+	return out, nil
+}
+
+func (s services) saveWork(ctx context.Context, a store.Account, work store.WorkDefaults, version *int64) (store.SavedWork, error) {
+	if version == nil {
+		return store.SavedWork{}, plugin.ToolError{Message: "Pass the version settings returned"}
+	}
+	if !work.Valid() {
+		return store.SavedWork{}, plugin.ToolError{Message: store.ErrWorkDefaults.Error()}
+	}
+	err := s.Store.SaveSetting(ctx, a.ID, "work", work, version)
+	if errors.Is(err, store.ErrStale) {
+		return store.SavedWork{}, plugin.ToolError{Message: err.Error()}
+	}
+	if err != nil {
+		return store.SavedWork{}, err
+	}
+	saved := store.SavedWork{Work: work, Version: *version + 1}
 	recipients, err := s.Store.AccessRecipients(ctx, 0, "*")
 	if err != nil {
 		slog.Error("find access event recipients", "error", err)
@@ -163,4 +252,62 @@ func (s services) setSettings(ctx context.Context, a store.Account, raw json.Raw
 		s.PublishCore(id, "settings.work", saved)
 	}
 	return saved, nil
+}
+
+// saveApp sets each of Administration › Settings' values as the screen does, a plugin's switch
+// after its settings so they are checked first, and answers the settings changed.
+func (s services) saveApp(ctx context.Context, a store.Account, values map[string]json.RawMessage) ([]map[string]any, error) {
+	if s.admin().SetSetting == nil {
+		return nil, plugin.ToolError{Message: "Studio's settings can't change here"}
+	}
+	listed, err := plugin.Invoke(ctx, s.admin().Settings, a, http.MethodGet, "/", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	keys := slices.Sorted(maps.Keys(values))
+	switches := func(key string) int {
+		if strings.HasSuffix(key, ".enabled") {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(keys, func(x, y string) int { return switches(x) - switches(y) })
+	for _, key := range keys {
+		if len(s.shownSettings(listed, []string{key})) == 0 {
+			return nil, plugin.ToolError{Message: "No setting " + key + "; read settings for their keys"}
+		}
+		if listed, err = plugin.Invoke(ctx, s.admin().SetSetting, a, http.MethodPut, "/", map[string]string{"key": key},
+			map[string]json.RawMessage{"value": values[key]}); err != nil {
+			return nil, err
+		}
+	}
+	return s.shownSettings(listed, keys), nil
+}
+
+// benchmarks reads, queues or stops benchmark runs, as Administration › Benchmarks does.
+func (s services) benchmarks(ctx context.Context, a store.Account, action, suite, model string, quick bool) (any, error) {
+	admin := s.admin()
+	if admin.Benchmarks == nil {
+		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
+	}
+	switch action {
+	case "run_benchmark":
+		return plugin.Invoke(ctx, admin.RunBenchmark, a, http.MethodPost, "/", nil, map[string]any{"suite": suite, "model": model, "quick": quick})
+	case "stop_benchmark":
+		return plugin.Invoke(ctx, admin.StopBenchmark, a, http.MethodDelete, "/", nil, nil)
+	}
+	return plugin.Invoke(ctx, admin.Benchmarks, a, http.MethodGet, "/?"+url.Values{"suite": {suite}, "model": {model}}.Encode(), nil, nil)
+}
+
+func (s services) deleteBenchmark(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID int64 `json:"id"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	if s.admin().DeleteBenchmark == nil {
+		return nil, plugin.ToolError{Message: "Studio can't run benchmarks here"}
+	}
+	return plugin.Invoke(ctx, s.admin().DeleteBenchmark, a, http.MethodDelete, "/", map[string]string{"id": strconv.FormatInt(args.ID, 10)}, nil)
 }
