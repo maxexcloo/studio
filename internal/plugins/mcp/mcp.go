@@ -72,6 +72,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/servers", Handler: s.listServers}, {Method: "POST", Path: "/servers", Handler: s.saveServer},
 			{Method: "PUT", Path: "/servers/{id}", Handler: s.saveServer}, {Method: "DELETE", Path: "/servers/{id}", Handler: s.removeServer},
 			{Method: "GET", Path: "/servers/{id}/tools", Handler: s.listServerTools}, {Method: "PUT", Path: "/servers/{id}/tools", Handler: s.chooseServerTools},
+			{Method: "PUT", Path: "/servers/{id}/default", Handler: s.tickServer},
 			{Method: "GET", Path: "/tokens", Handler: s.tokens}, {Method: "POST", Path: "/tokens", Handler: s.tokens},
 			{Method: "DELETE", Path: "/tokens/{id}", Handler: s.tokens}, {Method: "POST", Path: "/tokens/{id}/rotate", Handler: s.rotate},
 			{Method: "GET", Path: "/tokens/{id}/secret", Handler: s.secret},

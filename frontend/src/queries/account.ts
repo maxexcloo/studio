@@ -85,6 +85,16 @@ export const useChooseServerTools = () =>
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers, exact: true }),
   }));
+/** Ticks a server for every new chat, or unticks it. */
+export const useTickServer = () =>
+  useMutation(() => ({
+    mutationFn: (v: { id: string; on: boolean }) =>
+      api.request("PUT /api/plugins/mcp/servers/{id}/default", {
+        params: { id: v.id },
+        body: { default: v.on },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: mcpKeys.servers, exact: true }),
+  }));
 export const useRemoveServer = () =>
   useMutation(() => ({
     mutationFn: (id: string) =>

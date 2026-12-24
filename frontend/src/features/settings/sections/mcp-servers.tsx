@@ -2,7 +2,12 @@ import { Pencil, Trash2, Wrench } from "lucide";
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { MAX_SERVER_NAME, type McpOutsideServer } from "../../../api/types.gen";
-import { useMcpServers, useRemoveServer, useSaveServer } from "../../../queries/account";
+import {
+  useMcpServers,
+  useRemoveServer,
+  useSaveServer,
+  useTickServer,
+} from "../../../queries/account";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group, Preview, RecordRow } from "../../../ui/group";
@@ -15,6 +20,7 @@ import { ServerTools } from "./mcp-server-tools";
 export function Servers() {
   const servers = useMcpServers(() => true);
   const remove = useRemoveServer();
+  const tick = useTickServer();
   const [editing, setEditing] = createSignal<McpOutsideServer>();
   const [open, setOpen] = createSignal(false);
   const [opened, setOpened] = createSignal(0);
@@ -41,8 +47,15 @@ export function Servers() {
           {(server) => (
             <RecordRow
               name={server.name}
+              flags={[server.default && "New Chats"]}
               meta={new URL(server.address).host}
               menu={[
+                {
+                  label: "Tick for New Chats",
+                  checked: server.default,
+                  onSelect: () =>
+                    void tick.mutate({ id: server.id, on: !server.default }).catch(() => {}),
+                },
                 {
                   label: "Tools…",
                   icon: <Icon of={Wrench} />,

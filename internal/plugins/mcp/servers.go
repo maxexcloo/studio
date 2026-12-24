@@ -46,21 +46,23 @@ type outsideServer struct {
 	Kept bool `json:"kept"`
 	// Tools holds what the person chose for the server's tools, by the server's names: "off" keeps
 	// one from Chat.
-	Tools  map[string]string `json:"tools"`
-	sealed []byte
+	Tools map[string]string `json:"tools"`
+	// Default ticks the server for every new chat.
+	Default bool `json:"default"`
+	sealed  []byte
 }
 
 func (s *service) outsideServers(ctx context.Context, account int64) ([]outsideServer, error) {
 	list := []outsideServer{}
 	err := s.Store.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, "SELECT id,name,address,sealed,tools FROM mcp_servers WHERE account_id=? ORDER BY name COLLATE NOCASE,id", account)
+		rows, err := tx.QueryContext(ctx, "SELECT id,name,address,sealed,tools,ticked FROM mcp_servers WHERE account_id=? ORDER BY name COLLATE NOCASE,id", account)
 		if err != nil {
 			return err
 		}
 		list, err = store.Collect(rows, func(rows *sql.Rows) (outsideServer, error) {
 			var o outsideServer
 			var tools string
-			if err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed, &tools); err != nil {
+			if err := rows.Scan(&o.ID, &o.Name, &o.Address, &o.sealed, &tools, &o.Default); err != nil {
 				return o, err
 			}
 			o.Kept = o.sealed != nil
@@ -112,7 +114,7 @@ func (s *service) saveServer(w http.ResponseWriter, r *http.Request, a store.Acc
 	if added {
 		saved.ID, saved.Tools = rand.Text(), map[string]string{}
 	} else if i := slices.IndexFunc(list, func(o outsideServer) bool { return o.ID == saved.ID }); i >= 0 {
-		saved.sealed, saved.Tools = list[i].sealed, list[i].Tools
+		saved.sealed, saved.Tools, saved.Default = list[i].sealed, list[i].Tools, list[i].Default
 	} else {
 		plugin.Problem(w, 404, errServer.Error())
 		return
