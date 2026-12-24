@@ -322,6 +322,10 @@ func (s *service) status(w http.ResponseWriter, r *http.Request, _ store.Account
 		plugin.Problem(w, 400, "Choose a subreddit")
 		return
 	}
+	if s.hides(name) {
+		plugin.Problem(w, 404, "That subreddit isn't available")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	status := "unknown"

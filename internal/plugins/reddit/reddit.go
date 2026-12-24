@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/media"
@@ -158,34 +157,31 @@ func (s *service) site(w http.ResponseWriter, _ *http.Request, _ store.Account) 
 	}{s.link})
 }
 
-// importMedia saves one image or video of a post Studio listed.
+// importMedia saves one image or video of a post, as Redlib shows the post now.
 func (s *service) importMedia(w http.ResponseWriter, r *http.Request, a store.Account) {
 	id := r.PathValue("id")
 	var input struct {
 		Index     int    `json:"index"`
-		Kind      string `json:"kind"`
-		Path      string `json:"path"`
-		Title     string `json:"title"`
-		Author    string `json:"author"`
 		Subreddit string `json:"subreddit"`
-		// Caption is a gallery image's own, kept as the item's notes.
-		Caption string `json:"caption"`
 	}
 	if !plugin.Decode(w, r, &input) {
 		return
 	}
-	if !postID.MatchString(id) || input.Index < 0 || (input.Kind != "image" && input.Kind != "video") ||
-		!validPath(mediaPath, input.Path) || utf8.RuneCountInString(input.Title) > 300 || len(input.Caption) > store.MaxNotes ||
-		(input.Author != "" && !community.MatchString(input.Author)) || !community.MatchString(input.Subreddit) {
-		plugin.Problem(w, 400, "Choose a Reddit post's image or video")
+	if !postID.MatchString(id) || input.Index < 0 || (input.Subreddit != "" && !community.MatchString(input.Subreddit)) {
+		plugin.Problem(w, 400, "Choose one of the post's images or videos")
 		return
 	}
-	if s.hides(input.Subreddit) {
-		plugin.Problem(w, 403, "Studio doesn't import from that subreddit")
-		return
+	shown, _, err := s.fetchPost(r.Context(), id, input.Subreddit)
+	if err == nil && shown == nil {
+		err = media.ImportError{Status: 404, Message: "That Reddit post isn't available"}
 	}
-	item, err := s.ingest(r.Context(), a, post{ID: id, Title: input.Title, Author: input.Author, Subreddit: input.Subreddit},
-		input.Index, postMedia{Kind: input.Kind, Path: input.Path, Caption: input.Caption})
+	if err == nil && input.Index >= len(shown.Media) {
+		err = media.ImportError{Status: 400, Message: "Choose one of the post's images or videos"}
+	}
+	var item store.Media
+	if err == nil {
+		item, err = s.ingest(r.Context(), a, *shown, input.Index, shown.Media[input.Index])
+	}
 	if refused, ok := errors.AsType[media.ImportError](err); ok {
 		plugin.Problem(w, refused.Status, refused.Message)
 		return

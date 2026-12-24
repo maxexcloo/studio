@@ -376,6 +376,10 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 			io.WriteString(w, `{"id":42,"name":"Fixture LoRA","type":"LORA","modelVersions":[{"id":11,"baseModel":"SDXL","files":[{"name":"fixture_lora.safetensors","type":"Model"}]}]}`)
 		case "/civitai/images":
 			io.WriteString(w, `{"items":[{"id":7,"url":"https://fixtures.invalid/a.png","nsfwLevel":1,"meta":{"prompt":"fixture"}}]}`)
+		case "/r/AustralianPlants/comments/po12.rss":
+			io.WriteString(w, `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><item><title>Gum Tree</title>`+
+				`<link>https://redlib.example/r/AustralianPlants/comments/po12/gum/</link><author>fixture</author>`+
+				`<content:encoded><![CDATA[<a href="https://redlib.example/img/image.png"><img src="https://redlib.example/img/image.png"/></a>]]></content:encoded></item></channel></rss>`)
 		case "/img/image.png":
 			data := strings.NewReader(png)
 			io.Copy(w, base64.NewDecoder(base64.StdEncoding, data))
@@ -391,8 +395,8 @@ func TestCivitaiReferenceAndRedditGalleryImport(t *testing.T) {
 	request(t, f, "GET", "/api/plugins/civitai/models/42", "", nil, 200).Body.Close()
 	request(t, f, "GET", "/api/plugins/civitai/media?modelId=42", "", nil, 200).Body.Close()
 	ev := stream(t, f, "")
-	const gum = `{"index":0,"kind":"image","path":"/img/image.png","title":"Gum Tree","author":"fixture","subreddit":"AustralianPlants"}`
-	request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", strings.Replace(gum, "/img/", "/r/", 1), nil, 400).Body.Close()
+	const gum = `{"index":0,"subreddit":"AustralianPlants"}`
+	request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", `{"index":0,"subreddit":"../x"}`, nil, 400).Body.Close()
 	first := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
 	eventOf(t, ev, "media.created")
 	second := readJSON[store.Media](t, request(t, f, "POST", "/api/plugins/reddit/posts/po12/import", gum, nil, 201))
