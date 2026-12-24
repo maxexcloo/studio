@@ -7,11 +7,9 @@ import { settingsQueries } from "../../../data/core";
 import { useRevealed } from "../../../lib/reveal";
 import { matches } from "../../../lib/search";
 import { collate } from "../../../lib/sort";
-import { useRestart } from "../../../queries/admin";
 import { useModelNameOrId, type MediaModel } from "../../../queries/models";
 import { hasPlugin, useAppSettings, useMe, useSaveSetting } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { GroupedPicker } from "../../../ui/grouped-picker";
 import { familyOrder } from "../../../ui/menu-items";
@@ -121,9 +119,7 @@ function Settings(props: {
   own?: Record<string, () => JSX.Element>;
 }) {
   const settings = useAppSettings();
-  const restart = useRestart();
   const choices = useSettingChoices(() => settings.data ?? []);
-  const [restarting, setRestarting] = createSignal(false);
   const agent = () => !!settings.data?.find((s) => s.key === "agent.url")?.value;
   const groups = createMemo(() => {
     const shown = (settings.data ?? []).filter(props.match);
@@ -200,24 +196,6 @@ function Settings(props: {
           </Show>
         )}
       </For>
-      <Show when={groups().some((g) => g.list.some((s) => s.restart))}>
-        <Group>
-          <Row label="Restart Studio" hint="Applies changed settings.">
-            <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
-              Restart
-            </Button>
-          </Row>
-        </Group>
-      </Show>
-      <Confirm
-        open={restarting()}
-        onOpenChange={setRestarting}
-        title="Restart Studio"
-        action="Restart"
-        onConfirm={() => restart.mutate()}
-      >
-        Studio is back in a few seconds with the changed settings. Unfinished work then resumes.
-      </Confirm>
     </>
   );
 }

@@ -90,10 +90,9 @@ export function Discards() {
             <Icon of={SquareCheck} />
           </Button>
         }
-        tools={
+        primary={
           <Button
             variant="secondary"
-            size="sm"
             class="text-danger"
             disabled={!ids().length}
             onClick={() => setConfirming(true)}
@@ -166,12 +165,7 @@ function Selected(props: { ids: number[]; onAccept: () => void }) {
   ]);
   onCleanup(() => setSelectionMenu(undefined));
   return (
-    <div
-      class={[
-        "sticky bottom-(--kb) pb-[max(0px,calc(env(safe-area-inset-bottom)-var(--kb)))]",
-        desktop() ? "bg-overlay" : "bg-background",
-      ]}
-    >
+    <div class="pointer-events-none sticky bottom-(--kb) mt-auto z-(--layer-raised) pb-[max(--spacing(3),calc(env(safe-area-inset-bottom)-var(--kb)))]">
       <SelectionBar
         inline
         count={selection("discards").size}

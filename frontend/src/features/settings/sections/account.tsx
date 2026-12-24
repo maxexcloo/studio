@@ -1,7 +1,6 @@
 import { createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import { api } from "../../../api/client";
-import { firstLine, recordLine } from "../../../lib/record-line";
 import { touchOnly } from "../../../lib/viewport";
 import {
   changePassword,
@@ -22,7 +21,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { LEVELS, useEnhance } from "../../composer/enhance";
+import { useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 
 /** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
@@ -49,14 +48,12 @@ export default function Account() {
             <Select
               label="Enhance Prompts"
               value={enhance.fallback()}
-              options={[
-                ...LEVELS.map((l) => ({ value: l.id, label: l.name, description: l.hint })),
-                ...enhance.others().map((s) => ({
-                  value: s.id,
-                  label: s.name,
-                  description: recordLine(s.description, firstLine(s.instruction)),
-                })),
-              ]}
+              options={enhance.levels().map((l) => ({
+                value: l.id,
+                label: l.name,
+                description: l.hint,
+                section: l.section,
+              }))}
               onChange={(value) => save.mutate({ enhance: value })}
             />
           </Row>

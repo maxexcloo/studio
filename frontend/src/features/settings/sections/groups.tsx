@@ -1,4 +1,4 @@
-import { Check, Pencil, Trash2 } from "lucide";
+import { Check, Pencil, Plus, Trash2 } from "lucide";
 import {
   createMemo,
   createSignal,
@@ -12,6 +12,7 @@ import {
 
 import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
+import { matches } from "../../../lib/search";
 import { collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
 import { useModelNameOrId, useModels } from "../../../queries/models";
@@ -19,12 +20,14 @@ import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
-import { Group, ListFooter, RecordRow } from "../../../ui/group";
+import { Empty } from "../../../ui/empty";
+import { Group, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Reveal } from "../../../ui/reveal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
+import { Toolbar } from "../../../ui/toolbar";
 
 /** The features a group can grant here: none whose plugin is off. */
 function useOffered() {
@@ -40,13 +43,28 @@ export default function Groups() {
   const change = useAdminChange();
   const [editing, setEditing] = createSignal<StoreGroup | "new">();
   const [deleting, setDeleting] = createSignal<StoreGroup>();
+  const [q, setQ] = createSignal("");
+  const groups = () =>
+    sortedBy(admin.data?.groups, (g) => g.name).filter((g) => matches(g.name, q()));
   // Kept while its dialog closes.
   const edited = createMemo((prev?: StoreGroup | "new") => editing() ?? prev);
   const people = (id: string) => admin.data?.accounts?.filter((a) => a.groupId === id).length ?? 0;
   return (
     <>
-      <Group title="Groups" hint="New people join the default group.">
-        <For each={sortedBy(admin.data?.groups, (g) => g.name)}>
+      <Toolbar
+        noun="Groups"
+        q={q()}
+        onQ={setQ}
+        count={count(groups().length, "Group")}
+        primary={
+          <Button variant="secondary" onClick={() => setEditing("new")}>
+            <Icon of={Plus} />
+            New Group
+          </Button>
+        }
+      />
+      <Group hint="New people join the default group.">
+        <For each={groups()} fallback={q().trim() && <Empty>No Matches</Empty>}>
           {(g) => (
             <RecordRow
               name={g.name}
@@ -77,13 +95,6 @@ export default function Groups() {
             />
           )}
         </For>
-        <ListFooter
-          action={
-            <Button size="sm" variant="secondary" onClick={() => setEditing("new")}>
-              New Group
-            </Button>
-          }
-        />
       </Group>
       <Confirm
         open={!!deleting()}

@@ -14,11 +14,11 @@ export type ToolbarSlots = {
   /** Zoom, or a View menu holding it. */
   zoom?: JSX.Element;
   select?: JSX.Element;
-  /** The screen's own tools, such as Duplicates. */
+  /** The screen's own tools, such as Display or Duplicates. */
   tools?: JSX.Element;
   /** Import or Upload, or the section's own actions as buttons. */
   imports?: JSX.Element;
-  /** New, last. */
+  /** New, or an action in words such as Delete All; last. */
   primary?: JSX.Element;
 };
 
@@ -31,25 +31,22 @@ export const Views = (props: ToolbarSlots) => (
   </>
 );
 
-/** A phone's actions at the row's end. */
+/** The row's end: the icons, Select rightmost of them, then an action in words. */
 export const Actions = (props: ToolbarSlots) => (
   <>
-    {props.select}
     {props.tools}
     {props.imports}
+    {props.select}
     {props.primary}
   </>
 );
 
-/** A wide toolbar's right-hand group: Zoom leads, then Sort and the actions, `Select` after them and New last. */
+/** A wide toolbar's right-hand group: Zoom leads, then Sort and the row's end. */
 const Wide = (props: ToolbarSlots) => (
   <>
     {props.zoom}
     {props.sort}
-    {props.tools}
-    {props.imports}
-    {props.select}
-    {props.primary}
+    <Actions {...props} />
   </>
 );
 
@@ -77,6 +74,8 @@ export const Controls = (props: ToolbarSlots) => (
 export function Toolbar(
   props: ToolbarSlots & {
     start?: JSX.Element;
+    /** How many are listed, such as `121 LoRAs`; a phone has no room for it. */
+    count?: string;
     /** After the views, such as active filters. */
     after?: JSX.Element;
     q?: string;
@@ -184,6 +183,11 @@ export function Toolbar(
               {props.filters}
             </Show>
           </div>
+          <Show when={desktop() && props.count}>
+            {(count) => (
+              <span class="min-w-0 truncate text-sm text-muted tabular-nums">{count()}</span>
+            )}
+          </Show>
           {props.after}
         </div>
         <div

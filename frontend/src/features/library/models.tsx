@@ -260,6 +260,7 @@ export function Models() {
             onChange={setType}
           />
         }
+        count={count(cards().length, "Model")}
         imports={
           <ItemButtons
             items={[
@@ -295,7 +296,7 @@ export function Models() {
           </Empty>
         }
       >
-        <Group title={count(cards().length, "Model")}>
+        <Group>
           <For each={framed() ? revealed.rows(cards()) : []} keyed={(m) => m.id}>
             {(m) => (
               <RecordRow

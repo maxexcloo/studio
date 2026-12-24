@@ -1,10 +1,11 @@
 import { Portal, type JSX } from "@solidjs/web";
-import { Info, X } from "lucide";
+import { Info, Maximize, X } from "lucide";
 import PhotoSwipe, { type SlideData } from "photoswipe";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { useBack } from "../../lib/back";
 import { viewerGestures } from "../../lib/gestures";
+import { SHORTCUTS } from "../../lib/shortcuts";
 import { saveSound, sound } from "../../lib/sound";
 import { desktop, wide as roomy } from "../../lib/viewport";
 import { ActionButton, BarDivider, NamedAction } from "../../ui/action-bar";
@@ -19,10 +20,11 @@ import {
   besideMedia,
   pauseAll,
   releaseVideo,
+  setZoom,
   viewerOptions,
   zoomShortcuts,
 } from "../viewer/slides";
-import { swipeToPage } from "../viewer/zoom";
+import { swipeToPage, ZoomControls } from "../viewer/zoom";
 import { noteLength } from "./clip-length";
 import { setViewing } from "./open";
 
@@ -119,6 +121,7 @@ export function ExternalViewer(props: {
   const panel = () => !!props.details && roomy() && wide();
   const showDetails = () => (roomy() ? togglePanel() : setSheet(true));
   let pswp: PhotoSwipe | undefined;
+  const zoom = zoomShortcuts(() => pswp);
   /** The first item's key, which tells a list that grew from another one. */
   let shownKey: string | undefined;
   const item = () => props.items[index()];
@@ -200,6 +203,7 @@ export function ExternalViewer(props: {
     // Zooming in swaps a display copy for its original, which stays in place until that loads.
     // oxlint-disable-next-line solid/reactivity
     viewer.on("zoomPanUpdate", ({ slide }) => {
+      if (slide === viewer.currSlide) setZoom(slide.currZoomLevel);
       const img = slide.content.element;
       const original = itemAt(slide.index)?.original;
       if (!original || !(img instanceof HTMLImageElement)) return;
@@ -207,6 +211,7 @@ export function ExternalViewer(props: {
         img.src = original;
     });
     viewer.on("contentActivate", ({ content }) => {
+      setZoom(content.slide?.currZoomLevel ?? 0);
       const v = content.element?.querySelector("video") ?? undefined;
       if (v) play(v);
       setVideo(v);
@@ -266,7 +271,6 @@ export function ExternalViewer(props: {
     viewer.element?.setAttribute("role", "dialog");
     // Leave aria-modal unset so the sibling chrome and Details portal stays in the accessibility tree.
     viewer.element?.setAttribute("aria-label", "Viewer");
-    const zoom = zoomShortcuts(() => pswp);
     const keys = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       // A field in the viewer's own Details keeps its keys; one left focused in the layer beneath,
@@ -281,7 +285,10 @@ export function ExternalViewer(props: {
       else if (e.key === "ArrowLeft") pswp?.prev();
       else if (e.key === "ArrowRight") pswp?.next();
       else if (e.key === "Escape" && untrack(sheet)) setSheet(false);
+      else if (e.key === "Escape" && !untrack(ui)) setUi(true);
       else if (e.key === "Escape") pswp?.close();
+      else if (e.key === SHORTCUTS.Viewer.alone.keys) setUi(!untrack(ui));
+      else if (e.key === SHORTCUTS.Viewer.details.keys && props.details) showDetails();
       else if (hit) hit.run();
       else return;
       e.preventDefault();
@@ -376,7 +383,6 @@ export function ExternalViewer(props: {
             data-chrome
             ref={trackBar("top")}
             class="pointer-events-auto absolute inset-x-0 top-0 flex min-h-12 items-center gap-0.5 border-b border-border bg-background px-1 pt-[calc(env(safe-area-inset-top)+--spacing(1))] pb-1"
-            style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             <NoticeSlot class="min-w-0 flex-1 px-3">
               {/* Two lines, each truncating, as the main viewer's heading. */}
@@ -398,9 +404,20 @@ export function ExternalViewer(props: {
                 {index() + 1} / {props.items.length}
               </span>
             </Show>
+            {/* A phone's tap on the media is its Full Screen. */}
+            <Show when={desktop()}>
+              <ActionButton
+                label="Full Screen"
+                keys={SHORTCUTS.Viewer.alone.keys}
+                onClick={() => setUi(false)}
+              >
+                <Icon of={Maximize} />
+              </ActionButton>
+            </Show>
             <Show when={props.details}>
               <ActionButton
                 label="Details"
+                keys={SHORTCUTS.Viewer.details.keys}
                 on={roomy() ? panel() : undefined}
                 class="aria-pressed:bg-on-media/15"
                 onClick={showDetails}
@@ -424,34 +441,46 @@ export function ExternalViewer(props: {
             style={{ right: panel() ? `${PANEL}px` : 0 }}
           >
             {/* Its own short row, as these aren't Studio's items until imported. */}
-            <div role="toolbar" class="flex items-center justify-center gap-0.5 px-1 py-1">
-              <For each={actions()} keyed={(a) => a.label}>
-                {(a, i) => (
-                  <>
-                    <Show when={i() === own() && own() > 0}>
-                      <BarDivider />
-                    </Show>
-                    <NamedAction
-                      label={a().label}
-                      icon={a().icon}
-                      iconed
-                      // A portrait tablet has no room for eight names.
-                      compact={!roomy()}
-                      aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
-                      data-mark
-                      disabled={a().busy}
-                      onClick={() => a().run()}
-                    />
-                  </>
-                )}
-              </For>
+            <div class="@container/bar flex items-center px-1 py-1">
+              <div class="flex-1 basis-0" />
+              <div role="toolbar" class="flex min-w-0 items-center justify-center gap-0.5">
+                <For each={actions()} keyed={(a) => a.label}>
+                  {(a, i) => (
+                    <>
+                      <Show when={i() === own() && own() > 0}>
+                        <BarDivider />
+                      </Show>
+                      <NamedAction
+                        label={a().label}
+                        icon={a().icon}
+                        iconed
+                        // A portrait tablet has no room for eight names.
+                        compact={!roomy()}
+                        aria-pressed={a().on === undefined ? undefined : a().on ? "true" : "false"}
+                        data-mark
+                        disabled={a().busy}
+                        onClick={() => a().run()}
+                      />
+                    </>
+                  )}
+                </For>
+              </div>
+              {/* Zoom at the right while there is room, as the main viewer's. */}
+              <div class="flex flex-1 basis-0 justify-end">
+                <Show when={desktop() && item()?.kind === "image"}>
+                  <div class="hidden @5xl/bar:block">
+                    <ZoomControls by={zoom} />
+                  </div>
+                </Show>
+              </div>
             </div>
           </div>
           <Show when={panel()}>
             <aside
               aria-label="Details"
-              class="pointer-events-auto absolute inset-y-0 right-0 flex animate-view-enter flex-col border-l border-border bg-background text-foreground"
-              style={{ width: `${PANEL}px` }}
+              class="pointer-events-auto absolute right-0 bottom-0 flex animate-view-enter flex-col border-l border-border bg-background text-foreground"
+              // Below the header, which spans the whole screen, as the main viewer's.
+              style={{ width: `${PANEL}px`, top: `${bars().top}px` }}
             >
               <div class="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-6 select-text">
                 {props.details!(index())}

@@ -1,9 +1,10 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import type { GalleryStatus } from "../../../api/types.gen";
 import { timeLabel } from "../../../lib/format";
-import { useCatchUp, useUpkeep } from "../../../queries/admin";
+import { useCatchUp, useRestart, useUpkeep } from "../../../queries/admin";
 import { Button } from "../../../ui/button";
+import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";
 import { Row } from "../../../ui/row";
 import Metadata from "./metadata";
@@ -14,10 +15,12 @@ const left = (u: GalleryStatus) =>
   Math.max(u.captionsOn ? u.captions : 0, u.vectorsOn ? u.vectors : 0) + u.failed;
 const n = (v: number) => v.toLocaleString("en-AU");
 
-/** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, and metadata left naming what is gone. */
+/** Upkeep: the background captions and search vectors that keep search working, the settings that pace them, metadata left naming what is gone, and Restart Studio. */
 export default function Upkeep() {
   const upkeep = useUpkeep();
   const catchUp = useCatchUp();
+  const restart = useRestart();
+  const [restarting, setRestarting] = createSignal(false);
   return (
     <>
       <Show when={upkeep.data}>
@@ -68,6 +71,22 @@ export default function Upkeep() {
       </Show>
       <Placed section="upkeep" titled />
       <Metadata />
+      <Group>
+        <Row label="Restart Studio" hint="Applies changed settings.">
+          <Button size="sm" variant="secondary" onClick={() => setRestarting(true)}>
+            Restart
+          </Button>
+        </Row>
+      </Group>
+      <Confirm
+        open={restarting()}
+        onOpenChange={setRestarting}
+        title="Restart Studio"
+        action="Restart"
+        onConfirm={() => restart.mutate()}
+      >
+        Studio is back in a few seconds with the changed settings. Unfinished work then resumes.
+      </Confirm>
     </>
   );
 }

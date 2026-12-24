@@ -23,7 +23,8 @@ export function Confirm(props: {
       top
     >
       <div class="space-y-4 text-sm text-muted">
-        {props.children}
+        {/* An element of its own, as bare text gets no space before the buttons. */}
+        <div class="empty:hidden">{props.children}</div>
         <DialogFooter>
           <Button variant="tertiary" onClick={() => props.onOpenChange(false)}>
             Cancel

@@ -108,7 +108,7 @@ export function Loras() {
           (!rating() || (ratings.data?.get(l.id) ?? "neutral") === rating()) &&
           (!family() || dataOf(l).family === family()) &&
           (!role() || dataOf(l).role === role()) &&
-          (!uncensored() || l.uncensored) &&
+          (!uncensored() || !!l.uncensored === (uncensored() === "yes")) &&
           (!status() ||
             (status() === "available"
               ? !l.installed
@@ -191,7 +191,10 @@ export function Loras() {
           {
             title: "Content",
             value: uncensored(),
-            options: [{ value: "yes", label: "Uncensored" }],
+            options: [
+              { value: "no", label: "Censored" },
+              { value: "yes", label: "Uncensored" },
+            ],
             onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
           },
         ]
@@ -239,6 +242,7 @@ export function Loras() {
         q={q()}
         onQ={setQ}
         noun="LoRAs"
+        count={count(shown().length, "LoRA")}
         imports={
           <ItemButtons
             items={[
@@ -299,7 +303,7 @@ export function Loras() {
           </Empty>
         }
       >
-        <Group title={count(shown().length, "LoRA")}>
+        <Group>
           <For each={revealed.rows(shown())} keyed={(l) => l.id}>
             {(l) => (
               <RecordRow

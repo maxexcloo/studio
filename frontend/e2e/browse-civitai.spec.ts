@@ -443,7 +443,7 @@ test("One press moves between Civitai, Reddit and Studio, each kept as it was", 
   await go("Civitai");
   await expectTab(page, "Videos");
   await go("Reddit");
-  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+  await pickFromMark(page, "Studio");
   await expect(browser(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/images$/);
 });

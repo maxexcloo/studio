@@ -5,6 +5,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { thumbUrl } from "../../api/media";
 import type { DreamProject } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
+import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { byName } from "../../lib/sort";
 import {
@@ -76,6 +77,7 @@ export function Projects() {
         q={q()}
         onQ={setQ}
         noun="Projects"
+        count={count(shown().length, "Project")}
         sort={
           <SortMenu
             groups={SORTS}

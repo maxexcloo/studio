@@ -63,7 +63,8 @@ test("Everyday screens show models by name, never by ID @shared", async ({ page,
   expect(ids.length).toBeGreaterThan(0);
   for (const route of [...everyday, `/images/${seeded.media[0]}`]) {
     await shown(page, route);
-    const text = await page.locator("body").innerText();
+    // A tool call another spec typed into a chat is the person's own words.
+    const text = (await page.locator("body").innerText()).replace(/^fixture:.*$/gm, "");
     expect(
       ids.filter((id) => text.includes(id)),
       route,

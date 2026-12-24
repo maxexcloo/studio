@@ -9,8 +9,8 @@ import { Icon } from "./icon";
 
 /**
  * The selection bar's frame: Exit when given, the count, All when given and the bulk actions after
- * them, wrapping rather than scrolling. It floats over the page, or with `inline` sits in the panel
- * that holds the list.
+ * them, wrapping rather than scrolling. It floats over the page, or with `inline` over the foot of the
+ * panel that holds the list, only as wide as what it holds.
  */
 export function SelectionBar(props: {
   count: number;
@@ -30,7 +30,7 @@ export function SelectionBar(props: {
       class={[
         "flex animate-rise flex-wrap items-center gap-1 nest-bar border-border",
         props.inline
-          ? "shrink-0 bg-overlay shadow-none"
+          ? "pointer-events-auto mx-auto w-fit max-w-full shrink-0 bg-overlay"
           : "pointer-events-auto fixed inset-x-(--dock-inset) bottom-(--dock-bottom) bg-overlay md:right-auto md:left-1/2 md:w-max md:max-w-[calc(100vw-2*(var(--content-inset)+var(--dock-inset)))] md:-translate-x-1/2",
       ]}
     >

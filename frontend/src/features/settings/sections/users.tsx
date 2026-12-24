@@ -2,6 +2,7 @@ import {
   ImageOff,
   KeyRound,
   Pencil,
+  Plus,
   RotateCcw,
   Shield,
   SlidersHorizontal,
@@ -22,10 +23,10 @@ import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
-import { Group, ListFooter, PageControls, RecordRow } from "../../../ui/group";
+import { Group, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { SortMenu, type SortChoice } from "../../../ui/sort-menu";
-import { SearchField } from "../../../ui/text-field";
+import { Toolbar } from "../../../ui/toolbar";
 import { AccountForm, type Dialog } from "./account-form";
 import { PersonSettings } from "./person";
 
@@ -138,18 +139,29 @@ export default function Users() {
     confirmations(d.account, change, items(d.account.id))[d.kind as keyof Confirmations];
   return (
     <>
-      <PageControls>
-        <SearchField class="min-w-0 flex-1" label="Search Users" value={q()} onChange={setQ} />
-        <SortMenu
-          groups={SORTS}
-          value={sorting.by}
-          onChange={(by) => setSorting({ by })}
-          descending={sorting.descending}
-          onDescending={(descending) => setSorting({ descending })}
-          fallback="name"
-        />
-      </PageControls>
-      <Group title={count(admin.data?.accounts?.length ?? 0, "User")}>
+      <Toolbar
+        noun="Users"
+        q={q()}
+        onQ={setQ}
+        count={count(accounts().length, "User")}
+        sort={
+          <SortMenu
+            groups={SORTS}
+            value={sorting.by}
+            onChange={(by) => setSorting({ by })}
+            descending={sorting.descending}
+            onDescending={(descending) => setSorting({ descending })}
+            fallback="name"
+          />
+        }
+        primary={
+          <Button variant="secondary" onClick={() => setDialog({ kind: "new" })}>
+            <Icon of={Plus} />
+            New User
+          </Button>
+        }
+      />
+      <Group>
         <For each={accounts()} fallback={q().trim() && <Empty>No Matches</Empty>}>
           {(a) => (
             <RecordRow
@@ -252,13 +264,6 @@ export default function Users() {
             />
           )}
         </For>
-        <ListFooter
-          action={
-            <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: "new" })}>
-              New User
-            </Button>
-          }
-        />
       </Group>
       <Show when={shown()} keyed>
         {(d) => (

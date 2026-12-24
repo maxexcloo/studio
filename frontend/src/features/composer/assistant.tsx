@@ -2,7 +2,6 @@ import { CircleMinus, PenLine, WandSparkles } from "lucide";
 import { flush, For, Show } from "solid-js";
 
 import type { ChatAssistantInputInput } from "../../api/types.gen";
-import { firstLine, recordLine } from "../../lib/record-line";
 import { undoable } from "../../lib/undo";
 import { askAssistant, useAssistantModel } from "../../queries/composer";
 import { hasPlugin, useMe } from "../../queries/settings";
@@ -13,7 +12,7 @@ import { CHOICES, Choice, PickerChip } from "../../ui/picker-chip";
 import { useReviewFirst } from "../viewer/change";
 import { applyPatch, draftContext, Ideas, Suggested, Templates } from "./assistant-parts";
 import { draft, updateDraft } from "./draft";
-import { LEVELS, useEnhance } from "./enhance";
+import { useEnhance } from "./enhance";
 import { busy, propose, setBusy, stoppable } from "./proposal";
 import { useGenerate } from "./submit";
 
@@ -118,17 +117,20 @@ function Tools() {
             <hr class="my-1 border-separator" />
             <Show when={me.data?.access.features?.promptAssistant}>
               <p class="px-3 pt-1 pb-1 text-xs text-muted">Enhance</p>
-              <For each={[...LEVELS, ...enhance.others()]}>
+              <For each={enhance.levels()} keyed={(l) => l.id}>
                 {(l) => (
-                  <Choice
-                    on={enhance.level() === l.id}
-                    description={
-                      "hint" in l ? l.hint : recordLine(l.description, firstLine(l.instruction))
-                    }
-                    onClick={() => updateDraft({ enhance: l.id })}
-                  >
-                    {l.name}
-                  </Choice>
+                  <>
+                    <Show when={l().section}>
+                      <p class="px-3 pt-2 pb-1 text-xs text-muted">{l().section}</p>
+                    </Show>
+                    <Choice
+                      on={enhance.level() === l().id}
+                      description={l().hint}
+                      onClick={() => updateDraft({ enhance: l().id })}
+                    >
+                      {l().name}
+                    </Choice>
+                  </>
                 )}
               </For>
             </Show>

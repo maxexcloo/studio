@@ -6,7 +6,7 @@ import { civitaiKeys } from "../../data/plugins/civitai/queries";
 import { useCivitaiFollows } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { Button } from "../../ui/button";
-import { ToggleChip } from "../../ui/chips";
+import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
@@ -46,12 +46,9 @@ export type Following = ReturnType<typeof useFollowing>;
 export function FollowChip(props: { username: string }) {
   const following = useFollowing();
   return (
-    <ToggleChip
-      pressed={following.has(props.username)}
-      onChange={() => toggleFollow(props.username)}
-    >
+    <Chip pressed={following.has(props.username)} onClick={() => toggleFollow(props.username)}>
       {following.has(props.username) ? "Following" : "Follow"}
-    </ToggleChip>
+    </Chip>
   );
 }
 

@@ -13,7 +13,7 @@ import {
   viewerReady,
   viewNew,
 } from "./helpers";
-import { browser, openSource } from "./helpers-browse";
+import { browser, openSource, pickFromMark } from "./helpers-browse";
 
 /** Settings' or Administration's layer, named on phones by the section its title picks. */
 const settings = (page: Page) =>
@@ -208,7 +208,7 @@ test("A reload inside Civitai keeps its one entry, and Forward onto a closed dia
   await expect(browser(page)).toBeVisible();
   await page.reload();
   await expect(browser(page)).toBeVisible();
-  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+  await pickFromMark(page, "Studio");
   await expect(browser(page)).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
   await page.goBack();
@@ -303,7 +303,7 @@ test.describe("In iOS Safari", () => {
     await expect(browser(page)).toBeVisible();
     await expect(page).toHaveURL(/\/browse\/civitai\/models\?sort=/);
     // Leaving returns to the page it was opened over.
-    await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+    await pickFromMark(page, "Studio");
     await expect(browser(page)).toBeHidden();
     await expect(page).toHaveURL(/\/videos$/);
   });
