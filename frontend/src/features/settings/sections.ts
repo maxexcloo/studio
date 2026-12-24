@@ -34,7 +34,7 @@ export type Section = {
   id: string;
   title: string;
   /** The heading it sits under; none in a list without groups. */
-  group: "" | "Library" | "Studio";
+  group: "" | "Library" | "Studio" | "Monitoring";
   /** After a divider, apart from the list above. */
   apart?: boolean;
   icon: IconNode;
@@ -216,20 +216,6 @@ export const ADMINISTRATION: Section[] = [
     view: lazy(() => import("./sections/groups")),
   },
   {
-    id: "studio-models",
-    title: "Models",
-    group: "Studio",
-    icon: Box,
-    view: of(models, (m) => m.StudioModels),
-  },
-  {
-    id: "performance",
-    title: "Performance",
-    group: "Studio",
-    icon: Gauge,
-    view: lazy(() => import("./sections/performance")),
-  },
-  {
     id: "plugins",
     title: "Plugins",
     group: "Studio",
@@ -237,29 +223,11 @@ export const ADMINISTRATION: Section[] = [
     view: lazy(() => import("./sections/plugins")),
   },
   {
-    id: "quality",
-    title: "Quality",
+    id: "studio-models",
+    title: "Studio Models",
     group: "Studio",
-    icon: ScanSearch,
-    plugins: ["dream"],
-    view: of(
-      () => import("../dream/quality"),
-      (m) => m.Quality,
-    ),
-  },
-  {
-    id: "upkeep",
-    title: "Upkeep",
-    group: "Studio",
-    icon: Wrench,
-    view: of(upkeep, (m) => m.default),
-  },
-  {
-    id: "usage",
-    title: "Usage",
-    group: "Studio",
-    icon: ChartColumn,
-    view: lazy(() => import("./sections/usage")),
+    icon: Box,
+    view: of(models, (m) => m.StudioModels),
   },
   {
     id: "users",
@@ -271,9 +239,41 @@ export const ADMINISTRATION: Section[] = [
     view: lazy(() => import("./sections/users")),
   },
   {
+    id: "performance",
+    title: "Performance",
+    group: "Monitoring",
+    icon: Gauge,
+    view: lazy(() => import("./sections/performance")),
+  },
+  {
+    id: "quality",
+    title: "Quality",
+    group: "Monitoring",
+    icon: ScanSearch,
+    plugins: ["dream"],
+    view: of(
+      () => import("../dream/quality"),
+      (m) => m.Quality,
+    ),
+  },
+  {
+    id: "upkeep",
+    title: "Upkeep",
+    group: "Monitoring",
+    icon: Wrench,
+    view: of(upkeep, (m) => m.default),
+  },
+  {
+    id: "usage",
+    title: "Usage",
+    group: "Monitoring",
+    icon: ChartColumn,
+    view: lazy(() => import("./sections/usage")),
+  },
+  {
     id: "workers",
     title: "Workers",
-    group: "Studio",
+    group: "Monitoring",
     icon: Server,
     view: lazy(() => import("./sections/workers")),
   },

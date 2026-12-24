@@ -15,7 +15,7 @@ const SECTIONS = [
   ["administration/connections", "Connections"],
   ["administration/plugins", "Plugins"],
   ["administration/quality", "Quality"],
-  ["administration/studio-models", "Models"],
+  ["administration/studio-models", "Studio Models"],
   ["administration/workers", "Workers"],
   ["administration/usage", "Usage"],
   ["administration/performance", "Performance"],
@@ -92,14 +92,13 @@ test("On a phone, Administration's title picks its section, in its groups", asyn
   const picker = page.getByRole("dialog").getByRole("button", { name: "Plugins", exact: true });
   await picker.click();
   const sections = page.getByRole("menuitemradio");
-  // Studio's Models, after Library's.
-  await sections
-    .filter({ hasText: /^Models$/ })
-    .nth(1)
-    .click();
+  await sections.filter({ hasText: /^Studio Models$/ }).click();
   await expect(page).toHaveURL(/\/administration\/studio-models$/);
   await expect(page.getByRole("menu")).toBeHidden();
-  await page.getByRole("dialog").getByRole("button", { name: "Models", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Studio Models", exact: true })
+    .click();
   await page.getByRole("menuitemradio", { name: "Workers", exact: true }).click();
   await expect(page).toHaveURL(/\/administration\/workers$/);
 });
