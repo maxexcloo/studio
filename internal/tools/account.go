@@ -74,20 +74,22 @@ func (s services) accountTools() map[string]plugin.Tool {
 			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":`+string(properties)+`}`, `"changes"`),
 			Description: "Change the user's Studio preferences when the user asks."},
 		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Call: s.accounts, InputSchema: plugin.Schema(`
-"action":{"enum":["list","save_group","set_default","set_user"],"description":"list reads users, groups and the default group; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it."},
+"action":{"enum":["list","save_group","set_default","set_user","set_work"],"description":"list reads users, groups and the default group; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
 "allModels":{"type":"boolean","description":"Every model, instead of models."},
 "features":{"type":"object","propertyNames":{"enum":["cloudModels","dream","loras","promptAssistant","uncensoredModels"]},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
 "group_id":{"type":"string","description":"set_default and set_user: the group."},
-"account":{"type":"integer","description":"set_user: the account, from list."},
+"account":{"type":"integer","description":"set_user and set_work: the account, from list."},
 "role":{"enum":["administrator","user"],"description":"set_user: the account's role."},
-"disabled":{"type":"boolean","description":"set_user: true stops the account signing in."}`, ""),
+"disabled":{"type":"boolean","description":"set_user: true stops the account signing in."},
+"work":{"type":"object","description":"set_work: the account's overrides by preferences' names (imageModel, videoModel, textModel, editModel, imageCount, videoSeconds); an empty value takes Studio's."}`, ""),
 			Description: "Read users, groups, feature grants and the default group, or, only when asked, save a group, set the default group, move a user to a group or role, or disable a user. Never changes the caller's own account."},
 		"delete_account": {Title: "Delete Account", Admin: true, Mutates: true, Destructive: true, MCPOnly: true, Call: s.deleteAccount, InputSchema: plugin.Schema(`
 "account":{"type":"integer","description":"The user to remove and sign out, from accounts list. Their gallery is kept."},
+"gallery":{"type":"boolean","description":"With account: delete every item in their gallery and its files instead, keeping the account."},
 "group_id":{"type":"string","description":"The group to remove. It must be empty and not the default."}`, ""),
-			Description: "Delete one user or one group. Only when the user asks. Never deletes the caller's own account."},
+			Description: "Delete one user, one user's gallery or one group. Only when the user asks. Never deletes the caller's own account."},
 	}
 }
 
@@ -139,15 +141,16 @@ func (s services) setPreferences(ctx context.Context, a store.Account, raw json.
 }
 
 type accountArgs struct {
-	Action   string       `json:"action"`
-	Group    *store.Group `json:"group"`
-	GroupID  *string      `json:"group_id"`
-	Account  int64        `json:"account"`
-	Role     *string      `json:"role"`
-	Disabled *bool        `json:"disabled"`
+	Action   string               `json:"action"`
+	Group    *store.Group         `json:"group"`
+	GroupID  *string              `json:"group_id"`
+	Account  int64                `json:"account"`
+	Role     *string              `json:"role"`
+	Disabled *bool                `json:"disabled"`
+	Work     *store.WorkOverrides `json:"work"`
 }
 
-var accountActions = []string{"list", "save_group", "set_default", "set_user"}
+var accountActions = []string{"list", "save_group", "set_default", "set_user", "set_work"}
 
 func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args accountArgs
@@ -164,12 +167,20 @@ func (s services) deleteAccount(ctx context.Context, a store.Account, raw json.R
 	var args struct {
 		Account int64   `json:"account"`
 		GroupID *string `json:"group_id"`
+		Gallery bool    `json:"gallery"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	if (args.Account > 0) == (args.GroupID != nil) {
 		return nil, invalid("name one account or one group_id")
+	}
+	if args.Gallery {
+		if args.Account == 0 {
+			return nil, invalid("name the account whose gallery to delete")
+		}
+		n, err := s.Media.DeleteGallery(ctx, a.ID, args.Account)
+		return map[string]int64{"removed": n}, err
 	}
 	if args.GroupID != nil {
 		return s.changeAccounts(ctx, a, accountArgs{Action: "delete_group", GroupID: args.GroupID})
@@ -183,6 +194,19 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 	switch args.Action {
 	case "", "list":
 		return s.Store.Admin(ctx, a.ID)
+	case "set_work":
+		if args.Account <= 0 || args.Work == nil {
+			return nil, invalid("give set_work an account and work")
+		}
+		prefs, err := s.Store.PatchAccountWork(ctx, a.ID, args.Account, *args.Work)
+		if errors.Is(err, store.ErrPreferences) {
+			return nil, plugin.ToolError{Message: err.Error()}
+		}
+		if err != nil {
+			return nil, err
+		}
+		s.PublishCore(args.Account, "preferences.changed", prefs)
+		return prefs.WorkOverrides, nil
 	case "save_group":
 		if args.Group == nil || !args.Group.Valid() {
 			return nil, plugin.ToolError{Message: "Give the group a name, valid model grants and known features"}

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
@@ -70,8 +71,10 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Like or dislike a LoRA in the user's taste, or clear it."},
 			"refresh_taste": {Title: "Refresh Taste", Mutates: true, Call: s.tasteTool("refresh"), InputSchema: plugin.Schema("", ""),
 				Description: "Relearn the user's taste from their latest ratings now."},
-			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.tasteTool("reset"), InputSchema: plugin.Schema("", ""),
-				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences. Only when the user asks."},
+			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
+"ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
+"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes and notes too."}`, ""),
+				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences unless everything; or forget one learnt pattern. Only when the user asks."},
 		},
 		Migrations: migrations,
 		Taste: &plugin.Taste{Broken: s.broken, Steering: s.steering, Applies: Applies, Notes: Notes, Rate: RecordDream, Unrate: unrate,
@@ -130,8 +133,6 @@ func (s *service) tasteTool(action string) func(context.Context, store.Account, 
 		switch action {
 		case "refresh":
 			return plugin.Invoke(ctx, s.refresh, a, http.MethodPost, "/", nil, nil)
-		case "reset":
-			return plugin.Invoke(ctx, s.resetLearnt, a, http.MethodPost, "/", nil, nil)
 		}
 		return s.profile(ctx, a.ID)
 	}
@@ -160,6 +161,25 @@ func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.R
 		return s.noteTool(ctx, a, *edit.Note)
 	}
 	return plugin.Invoke(ctx, s.editProfile, a, http.MethodPatch, "/", nil, edit.preferenceEdit)
+}
+
+func (s *service) resetTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Ask        int64 `json:"ask"`
+		Everything bool  `json:"everything"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	switch {
+	case args.Ask != 0 && args.Everything:
+		return nil, plugin.ToolError{Message: "Give ask or everything, not both"}
+	case args.Ask != 0:
+		return plugin.Invoke(ctx, s.dismissAsk, a, http.MethodDelete, "/", map[string]string{"id": strconv.FormatInt(args.Ask, 10)}, nil)
+	case args.Everything:
+		return plugin.Invoke(ctx, s.clearProfile, a, http.MethodDelete, "/", nil, nil)
+	}
+	return plugin.Invoke(ctx, s.resetLearnt, a, http.MethodPost, "/", nil, nil)
 }
 
 func (s *service) rateLoRATool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

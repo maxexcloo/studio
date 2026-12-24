@@ -9,18 +9,22 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/push"
+	"github.com/maxexcloo/studio/internal/plugins/shares"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // An MCP client organises the gallery as its menus do: collections and saved views by name, a
-// result set's title, and the account's characters.
+// result set's title, the account's characters, public links and notifications.
 func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
-		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}})
+	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
+			"shares": {Enabled: true}, "push": {Enabled: true}},
+		func(s *plugin.Services) { s.DataDir = t.TempDir() })
 	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
@@ -101,5 +105,25 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	call("delete_character", `{"name":"Ada"}`, &struct{}{})
 	if characters, err := f.db.Characters(t.Context(), 1); err != nil || len(characters) != 0 {
 		t.Fatalf("delete_character left %+v %v", characters, err)
+	}
+
+	var link struct{ ID, URL string }
+	call("share", fmt.Sprintf(`{"action":"create","id":%d}`, made.ID), &link)
+	if link.ID == "" || link.URL == "" {
+		t.Fatalf("share create: %+v", link)
+	}
+	call("share", fmt.Sprintf(`{"action":"revoke","id":%d,"share":%q}`, made.ID, link.ID), &struct{}{})
+	var links []struct{ ID string }
+	call("share", fmt.Sprintf(`{"action":"list","id":%d}`, made.ID), &links)
+	if len(links) != 0 {
+		t.Fatalf("share revoke left %+v", links)
+	}
+
+	var notifications struct{ JobDone, JobFailed bool }
+	call("notifications", `{}`, &notifications)
+	failed := notifications.JobFailed
+	call("notifications", `{"changes":{"jobDone":true}}`, &notifications)
+	if !notifications.JobDone || notifications.JobFailed != failed {
+		t.Fatalf("notifications should change only what it names: %+v", notifications)
 	}
 }

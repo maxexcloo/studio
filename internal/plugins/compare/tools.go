@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -32,9 +33,9 @@ func (s *service) tools() map[string]plugin.Tool {
 "query":{"type":"string","description":"list: words from titles and prompts."},
 "cursor":{"type":"string","description":"list: the nextCursor of the previous page."}`, `"action"`),
 			Description: "List the user's comparisons or read one with its variants, lettered A, B, C."},
-		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again"), InputSchema: plugin.Schema(`
-"action":{"enum":["run","again"],"description":"run a new comparison, or run one again."},
-"title":{"type":"string","description":"run: a title."},
+		"variants": {Title: "Offer Variants", Mutates: true, Call: s.toolCall("run", "again", "add", "retry", "rename", "winner", "archive", "restore"), InputSchema: plugin.Schema(`
+"action":{"enum":["run","again","add","retry","rename","winner","archive","restore"],"description":"run a new comparison; or, on one: run it again, add variants, retry a failed variant, rename it, pick its winner, archive or restore it."},
+"title":{"type":"string","description":"run and rename: the title."},
 "prompt":{"type":"string","description":"run: the shared finished prompt."},
 "source":{"type":"integer","description":"run: the gallery item this comparison starts from, whose prompt, kind, model and settings fill in what the variants leave out."},
 "vary":{"type":"object","additionalProperties":false,"description":"run: one base run that changes along one axis.","properties":{
@@ -42,11 +43,12 @@ func (s *service) tools() map[string]plugin.Tool {
 "base":`+variant+`,
 "values":{"type":"array","minItems":2,"maxItems":26,"description":"The seeds, prompts, sizes, model IDs or strengths to try."},
 "lora":{"type":"string","description":"strength: the LoRA to vary."}},"required":["axis","base","values"]},
-"variants":{"type":"array","minItems":2,"maxItems":26,"items":`+variant+`,"description":"run: each variant spelt out, instead of vary."},
+"variants":{"type":"array","minItems":1,"maxItems":26,"items":`+variant+`,"description":"run: two or more variants spelt out, instead of vary; add: the variants to add."},
 "media":{"type":"array","items":{"type":"integer"},"minItems":2,"maxItems":26,"description":"run: compare these gallery images as they are, instead of making new ones."},
-"choices":{"type":"array","items":{"type":"string"},"minItems":2,"description":"again: only these variants, by letter."},
+"choices":{"type":"array","items":{"type":"string"},"minItems":1,"description":"again: only these variants, by letter; retry: the one variant."},
+"winner":{"type":"integer","description":"winner: the gallery item that wins, which is liked in place of any earlier pick; omit to clear the pick."},
 `+id+``, `"action"`),
-			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again. Returns a link to the results. Star or hide a variant with the gallery tools."},
+			Description: "Run a side-by-side comparison, lettered A, B, C, that changes one thing (seed, prompt, size, model or a LoRA's strength), lists each variant or sets existing gallery images side by side; or runs one again, adds or retries variants, renames it, picks its winner, or archives or restores it. Returns a link to the results."},
 	}
 }
 
@@ -69,6 +71,7 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		Cursor   string         `json:"cursor"`
 		Media    []int64        `json:"media"`
 		Choices  []string       `json:"choices"`
+		Winner   *int64         `json:"winner"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
@@ -100,19 +103,8 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 				inherit(&args.Variants[i], item)
 			}
 		}
-		// A model the assistant named is refused here unless Radiance serves it.
-		named := args.Variants
-		if args.Vary != nil {
-			named = []variantInput{args.Vary.Base}
-		}
-		for i := range named {
-			var err error
-			if named[i].Model, err = tools.Model(ctx, s.Services, a, named[i].Kind, named[i].Model); err != nil {
-				return nil, err
-			}
-		}
-		if args.Vary != nil {
-			args.Vary.Base = named[0]
+		if err := s.namedModels(ctx, a, args.Variants, args.Vary); err != nil {
+			return nil, err
 		}
 		out, err := s.create(ctx, a, runInput{Title: args.Title, Prompt: args.Prompt, SourceID: args.Source, Variants: args.Variants, Vary: args.Vary}, nil)
 		if errors.Is(err, errInput) || errors.Is(err, errConflict) {
@@ -154,8 +146,49 @@ func (s *service) compareAction(ctx context.Context, a store.Account, raw json.R
 		}
 		input.Variants = chosen
 		return s.create(ctx, a, input, &args.ID)
+	case "add":
+		if len(args.Variants) == 0 {
+			return nil, plugin.ToolError{Message: "Give the variants to add"}
+		}
+		if err := s.namedModels(ctx, a, args.Variants, nil); err != nil {
+			return nil, err
+		}
+		return plugin.Invoke(ctx, s.variants, a, http.MethodPost, "/", values, map[string]any{"variants": args.Variants})
+	case "retry":
+		if len(args.Choices) != 1 || len(strings.TrimSpace(args.Choices[0])) != 1 {
+			return nil, plugin.ToolError{Message: "Choose the one variant to retry, by letter"}
+		}
+		values["position"] = strconv.Itoa(int(unicode.ToUpper(rune(strings.TrimSpace(args.Choices[0])[0])) - 'A'))
+		return plugin.Invoke(ctx, s.retryVariant, a, http.MethodPost, "/", values, nil)
+	case "rename":
+		return plugin.Invoke(ctx, s.edit, a, http.MethodPatch, "/", values, map[string]string{"title": args.Title})
+	case "winner":
+		return plugin.Invoke(ctx, s.pick, a, http.MethodPut, "/", values, map[string]*int64{"mediaId": args.Winner})
+	case "archive":
+		return plugin.Invoke(ctx, s.archive, a, http.MethodDelete, "/", values, nil)
+	case "restore":
+		return plugin.Invoke(ctx, s.restore, a, http.MethodPost, "/", values, nil)
 	}
 	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+}
+
+// namedModels refuses a model the assistant named unless Radiance serves it, and puts each
+// variant's model by its ID.
+func (s *service) namedModels(ctx context.Context, a store.Account, variants []variantInput, vary *variation) error {
+	named := variants
+	if vary != nil {
+		named = []variantInput{vary.Base}
+	}
+	for i := range named {
+		var err error
+		if named[i].Model, err = tools.Model(ctx, s.Services, a, named[i].Kind, named[i].Model); err != nil {
+			return err
+		}
+	}
+	if vary != nil {
+		vary.Base = named[0]
+	}
+	return nil
 }
 
 // inherit fills in what a variant leaves out from the item its comparison starts from: the item's

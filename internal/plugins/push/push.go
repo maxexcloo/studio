@@ -57,12 +57,35 @@ func (Plugin) Description() string { return "Notifies browsers and phones when w
 
 func (Plugin) On() bool { return true }
 
+func (s *Service) notificationsTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Changes json.RawMessage `json:"changes"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	prefs, err := s.records.preferences(ctx, a.ID)
+	if err != nil || len(args.Changes) == 0 {
+		return prefs, err
+	}
+	if err := json.Unmarshal(args.Changes, &prefs); err != nil {
+		return nil, plugin.ToolError{Message: "Give each notification as true or false"}
+	}
+	return prefs, s.records.setPreferences(ctx, a.ID, prefs)
+}
+
 func (Plugin) Configure(services plugin.Services, settings map[string]any) (plugin.Contribution, error) {
 	if len(settings) != 0 {
 		return plugin.Contribution{}, errors.New("Push has no plugin settings")
 	}
 	s := newService(services.DataDir, services.PublicURL, services.Store, services.Connected)
 	return plugin.Contribution{Init: s.init, Observe: s.observers(), Tasks: []func(context.Context){s.Run},
+		Tools: map[string]plugin.Tool{
+			"notifications": {Title: "Notifications", Mutates: true, Call: s.notificationsTool, InputSchema: plugin.Schema(`
+"changes":{"type":"object","additionalProperties":false,"description":"The notifications to turn on or off; others keep their setting. Leave out to read them.","properties":{
+"chatReply":{"type":"boolean"},"jobDone":{"type":"boolean"},"jobFailed":{"type":"boolean"},"dreamQuota":{"type":"boolean"},"dreamPaused":{"type":"boolean"}}}`, ""),
+				Description: "Read or change which events notify the user's browsers and phones: a chat reply, a job done or failed, Dream's limit reached or Dream paused."},
+		},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/key", Handler: s.key},
 			{Method: "POST", Path: "/seen", Handler: s.seen},

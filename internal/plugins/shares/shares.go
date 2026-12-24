@@ -3,12 +3,14 @@ package shares
 
 import (
 	"cmp"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"html/template"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,6 +75,13 @@ func (Plugin) Configure(services plugin.Services, values map[string]any) (plugin
 		Migrations: files,
 		Shares:     &plugin.Shares{Run: s.runLink},
 		Events:     []string{"created", "revoked"},
+		Tools: map[string]plugin.Tool{
+			"share": {Title: "Share", Mutates: true, Destructive: true, MCPOnly: true, Call: s.shareTool, InputSchema: plugin.Schema(`
+"action":{"enum":["list","create","revoke"],"description":"list an item's public links, create one or revoke one."},
+"id":{"type":"integer","description":"The gallery item."},
+"share":{"type":"string","description":"revoke: the link's ID, from list."}`, `"action","id"`),
+				Description: "Make a public link anyone can open to an item, list its links or revoke one. Only when the user asks."},
+		},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/media/{id}", Handler: s.shares},
 			{Method: "POST", Path: "/media/{id}", Handler: s.shares},
@@ -160,6 +170,27 @@ func (s *service) shares(w http.ResponseWriter, r *http.Request, a store.Account
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
+}
+
+func (s *service) shareTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
+	var args struct {
+		Action string `json:"action"`
+		ID     int64  `json:"id"`
+		Share  string `json:"share"`
+	}
+	if err := plugin.Arguments(raw, &args); err != nil {
+		return nil, err
+	}
+	values := map[string]string{"id": strconv.FormatInt(args.ID, 10), "share": args.Share}
+	switch args.Action {
+	case "list":
+		return plugin.Invoke(ctx, s.shares, a, http.MethodGet, "/", values, nil)
+	case "create":
+		return plugin.Invoke(ctx, s.shares, a, http.MethodPost, "/", values, nil)
+	case "revoke":
+		return plugin.Invoke(ctx, s.shares, a, http.MethodDelete, "/", values, nil)
+	}
+	return nil, plugin.Choose([]string{"list", "create", "revoke"})
 }
 
 // token derives a signed link's token, so only its hash and salt are stored.
