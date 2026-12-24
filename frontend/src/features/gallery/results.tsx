@@ -98,13 +98,13 @@ export function Results(props: {
     const all = cells();
     return untrack(() => differences(all));
   });
-  // Desktop writes them under the tiles, less what a pinned caption says (a sound's names no
-  // model), unless captions are off; a phone tile shows a badge instead.
+  // Desktop writes them under the pictures, less what a pinned caption says (a sound's names no
+  // model), unless Show › Differences is Never; a phone tile shows a badge instead.
   const lines = createMemo(() => {
-    const captions = galleryShow(prefs.data).captions;
-    const captioned = captions === "always" && props.kind !== "audio";
+    const show = galleryShow(prefs.data);
+    const captioned = show.captions === "always" && props.kind !== "audio";
     return new Map(
-      desktop() && captions !== "never"
+      desktop() && show.differences !== "never"
         ? [...differs()]
             .map(([id, d]) => [id, lineOf(d.parts, captioned)] as const)
             .filter(([, line]) => line)

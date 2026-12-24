@@ -4,8 +4,11 @@ import { choice } from "./menu-items";
 
 /** How a part of a tile shows: always, while the tile is hovered or focused, or never. */
 export type Shown = "always" | "hover" | "never";
-/** What a View menu's Show section chooses for every tile; unset parts take the view's default. */
-export type TileShow = { actions: Shown; badges: Shown; captions: Shown };
+/**
+ * What a View menu's Show section chooses for every tile; unset parts take the view's default.
+ * Differences (what sets a tile apart from its run, under its picture) is Always or Never.
+ */
+export type TileShow = { actions: Shown; badges: Shown; captions: Shown; differences: Shown };
 
 const hovers = matchMedia("(hover: hover)").matches;
 
@@ -19,6 +22,7 @@ export function tileShown(chosen: Partial<TileShow>, defaults: Partial<TileShow>
     actions: as(chosen.actions ?? defaults.actions ?? (desktop() ? "always" : "never")),
     badges: as(chosen.badges ?? defaults.badges ?? "always"),
     captions: as(chosen.captions ?? defaults.captions ?? "always"),
+    differences: chosen.differences ?? "always",
   };
 }
 
@@ -51,9 +55,10 @@ const PARTS = {
   actions: { label: "Actions", description: "Each tile's menu and buttons." },
   badges: { label: "Badges", description: "Marks in each tile's corner." },
   captions: { label: "Captions", description: "Each tile's title and details." },
+  differences: { label: "Differences", description: "What sets it apart from its run." },
 };
 
-/** A View menu's Show section, the same in every view of tiles: Actions, Badges and Captions. */
+/** A View menu's Show section, the same in every view of tiles: Actions, Badges and Captions, and Differences where tiles have them. */
 export const showRows = (
   shown: TileShow,
   set: (patch: Partial<TileShow>) => void,
@@ -65,7 +70,9 @@ export const showRows = (
       undefined,
       [
         { label: "Always", value: "always" as Shown },
-        ...(hovers ? [{ label: "On Hover", value: "hover" as Shown }] : []),
+        ...(hovers && part !== "differences"
+          ? [{ label: "On Hover", value: "hover" as Shown }]
+          : []),
         { label: "Never", value: "never" as Shown },
       ],
       shown[part],

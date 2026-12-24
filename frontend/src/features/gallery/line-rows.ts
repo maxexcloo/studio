@@ -17,8 +17,8 @@ export function lineRows(line: string, width: number) {
   if (rows) return rows;
   const root = getComputedStyle(document.documentElement);
   measure.font = `${parseFloat(root.getPropertyValue("--text-xs")) * parseFloat(root.fontSize)}px ${root.fontFamily}`;
-  // Less the line's own padding (px-0.5).
-  const room = width - 4,
+  // Less the line's own padding inside its tile (px-1.5).
+  const room = width - 12,
     space = measure.measureText(" ").width;
   rows = 1;
   let used = 0;
