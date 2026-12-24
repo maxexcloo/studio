@@ -74,7 +74,7 @@ export const Controls = (props: ToolbarSlots) => (
 export function Toolbar(
   props: ToolbarSlots & {
     start?: JSX.Element;
-    /** How many are listed, such as `121 LoRAs`; a phone has no room for it. */
+    /** How many are listed, such as `121 LoRAs`; a phone or narrow row has no room for it. */
     count?: string;
     /** After the views, such as active filters. */
     after?: JSX.Element;
@@ -135,7 +135,7 @@ export function Toolbar(
   return (
     <div
       class={[
-        "flex h-12 items-center gap-1 md:h-14 md:gap-2",
+        "@container flex h-12 items-center gap-1 md:h-14 md:gap-2",
         !props.placed && [
           "sticky top-(--layer-header) z-(--layer-raised) -mx-(--page-inset) px-(--page-inset)",
           desktop() ? "bg-overlay" : "bg-background",
@@ -195,7 +195,7 @@ export function Toolbar(
           </div>
           <Show when={desktop() && props.count}>
             {(count) => (
-              <span class="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums">
+              <span class="shrink-0 text-sm whitespace-nowrap text-muted tabular-nums @max-2xl:hidden">
                 {count()}
               </span>
             )}
