@@ -282,34 +282,32 @@ export function ListingStrip() {
 }
 
 /**
- * Sort, short: pairs of the most alike, a ranked sort's time ranges opening beside it, then Newest
- * and Oldest, which rank none. The button names the whole choice (`Most Reactions · Week`). One
- * creator's or model's listing shows from all time, so its sorts have no ranges.
+ * Sort: pairs of the most alike, then while a sort ranks a stretch of time, a Time section in the
+ * same menu; picking a time keeps the sort. The button names the whole choice (`Most Reactions ·
+ * Week`). One creator's or model's listing shows from all time, so it has no Time.
  */
 export function ListingSort() {
-  const ranged = (s: string) => ranked(s) && !scoped();
-  const named = (s: { sort: string; period: string }) =>
-    ranged(s.sort) ? `${s.sort}:${s.period}` : s.sort;
   const groups = (): SortChoice<string>[][] =>
-    SORTS[kind()].map((pair) =>
-      pair.map((s) => ({
-        value: s,
-        label: s,
-        ...(ranged(s) && {
-          ranges: Object.entries(PERIODS).map(([p, name]) => ({
-            value: `${s}:${p}`,
-            label: name,
-            // Week, Month, All: the period's own name.
-            short: p.replace("Time", ""),
-          })),
-        }),
-      })),
-    );
+    SORTS[kind()].map((pair) => pair.map((s) => ({ value: s, label: s })));
   return (
     <SortMenu
       groups={groups()}
-      value={named({ sort: sort(), period: period() })}
-      onChange={(chosen) => setSort(...(chosen.split(":") as [string, string?]))}
+      value={sort()}
+      onChange={(s) => setSort(s)}
+      time={
+        ranked(sort()) && !scoped()
+          ? {
+              // Week, Month, All: the period's own name.
+              options: Object.entries(PERIODS).map(([p, label]) => ({
+                value: p,
+                label,
+                short: p.replace("Time", ""),
+              })),
+              value: period(),
+              onChange: (p) => setSort(sort(), p),
+            }
+          : undefined
+      }
       named
     />
   );

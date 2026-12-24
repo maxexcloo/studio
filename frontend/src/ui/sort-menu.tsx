@@ -7,23 +7,28 @@ import { Menu, type MenuItem } from "./menu";
 
 /**
  * A sort; `order` labels its two directions, the usual first, where the menu offers both (`Name A–Z`
- * and `Name Z–A` unless given), and
- * `ranges` its time ranges, which open beside it so the menu stays short; the button names a range
- * by its `short` name.
+ * and `Name Z–A` unless given).
  */
 export type SortChoice<T extends string> = {
   value: T;
   label: string;
   order?: [string, string];
-  ranges?: { value: T; label: string; short: string }[];
+};
+
+/** The stretch of time a ranked sort looks over; the button names it by its `short` name. */
+export type SortTime = {
+  options: { value: string; label: string; short: string }[];
+  value: string;
+  onChange: (value: string) => void;
 };
 
 /**
  * Sort: choices in groups split by dividers and a check after the current one; given
  * `onDescending`, each choice is offered in both directions, such as Name A–Z and Name Z–A. Given
  * `fallback`, its group comes first; the button stays plain whatever is chosen, and a sort has no
- * Use Default. `named` shows the current choice and a caret in place of the icon, as Browse's sources
- * do, a ranged sort with its range (`Top · Week`).
+ * Use Default. Given `time`, a Time section follows in the same menu, never a submenu. `named` shows
+ * the current choice and a caret in place of the icon, as Browse's sources do, with its time
+ * (`Top · Week`).
  */
 export function SortMenu<T extends string>(props: {
   groups: SortChoice<T>[][];
@@ -33,35 +38,20 @@ export function SortMenu<T extends string>(props: {
   onDescending?: (descending: boolean) => void;
   /** The usual sort, whose group leads the menu. */
   fallback?: T;
+  time?: SortTime;
   disabled?: boolean;
   named?: boolean;
 }) {
-  const within = (c: SortChoice<T>) => c.ranges?.find((r) => r.value === props.value);
   const chosen = () => {
-    const c = props.groups.flat().find((c) => c.value === props.value || within(c));
-    return c && (within(c) ? `${c.label} · ${within(c)!.short}` : c.label);
+    const label = props.groups.flat().find((c) => c.value === props.value)?.label;
+    const time = props.time?.options.find((o) => o.value === props.time!.value);
+    return label && (time ? `${label} · ${time.short}` : label);
   };
-  const usual = (group: SortChoice<T>[]) =>
-    group.some(
-      (c) => c.value === props.fallback || c.ranges?.some((r) => r.value === props.fallback),
-    );
-  const items = (): MenuItem[] =>
+  const usual = (group: SortChoice<T>[]) => group.some((c) => c.value === props.fallback);
+  const sorts = (): MenuItem[] =>
     [...props.groups.filter(usual), ...props.groups.filter((g) => !usual(g))].flatMap((group, g) =>
       group.flatMap((c, i): MenuItem[] => {
         const first = { divider: g > 0 && i === 0 };
-        if (c.ranges)
-          return [
-            {
-              ...first,
-              label: c.label,
-              checked: !!within(c),
-              items: c.ranges.map((r) => ({
-                label: r.label,
-                checked: r.value === props.value,
-                onSelect: () => props.onChange(r.value),
-              })),
-            },
-          ];
         if (!props.onDescending)
           return [
             {
@@ -82,6 +72,15 @@ export function SortMenu<T extends string>(props: {
         }));
       }),
     );
+  const items = (): MenuItem[] => [
+    ...sorts(),
+    ...(props.time?.options ?? []).map((o, i) => ({
+      ...(i === 0 && { section: "Time" }),
+      label: o.label,
+      checked: o.value === props.time!.value,
+      onSelect: () => props.time!.onChange(o.value),
+    })),
+  ];
   return (
     <Menu
       label="Sort"
