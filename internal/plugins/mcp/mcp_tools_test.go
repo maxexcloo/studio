@@ -204,8 +204,14 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("search by verdict: %+v", found)
 	}
 
-	var listed struct{ Jobs []store.Job }
+	var listed struct {
+		Jobs     []store.Job
+		Services []struct{ ID, State string }
+	}
 	ok("queue", `{"status":["queued","running","done","failed"]}`, &listed)
+	if len(listed.Services) != 4 || listed.Services[0].ID != "images" || listed.Services[0].State != "ready" {
+		t.Fatalf("queue left out the Status button's services: %+v", listed.Services)
+	}
 	if len(listed.Jobs) < 5 {
 		t.Fatalf("queue list: %+v", listed)
 	}
@@ -294,6 +300,21 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("generate refused a prompt that leaves the word out: %+v", reply)
 	}
 	// A prompt lacking what their taste always includes is refused, naming it, until it has it.
+	// An administrator works on another account's taste and Dream, as Administration › Accounts does.
+	other, err := f.DB.Account(t.Context(), "other", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok("edit_taste", fmt.Sprintf(`{"account":%d,"likes":{"text":"coastlines","refs":[]}}`, other.ID), &edited)
+	var theirs struct {
+		Preferences struct{ Likes struct{ Text string } }
+	}
+	ok("taste", fmt.Sprintf(`{"account":%d}`, other.ID), &theirs)
+	if theirs.Preferences.Likes.Text != "coastlines" {
+		t.Fatalf("another account's taste: %+v", theirs)
+	}
+	ok("reset_taste", fmt.Sprintf(`{"account":%d}`, other.ID), &struct{}{})
+	ok("judge_dream", fmt.Sprintf(`{"action":"resume","account":%d}`, other.ID), &struct{}{})
 	ok("edit_taste", `{"likes":{"text":"Soft coastal light","refs":[{"kind":"words","id":"film grain","always":true}]}}`, &edited)
 	if instructions := initialize(); !strings.Contains(instructions, "Always include these, worded to suit the prompt: film grain") {
 		t.Fatalf("the instructions lack what the user always includes: %s", instructions)
@@ -330,8 +351,26 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if reply := call("dream_variations", `{"card":999,"count":2}`); !reply.IsError {
 		t.Fatal("dream_variations varied a card that doesn't exist")
 	}
-	var maintenance struct{ Unfinished *int }
+	var maintenance struct {
+		Unfinished *int
+		Health     struct{ Radiance struct{ Reachable bool } }
+	}
 	ok("maintenance", `{}`, &maintenance)
+	if maintenance.Unfinished == nil || !maintenance.Health.Radiance.Reachable {
+		t.Fatalf("maintenance status left out Radiance's health: %+v", maintenance)
+	}
+	var connections struct {
+		Health struct{ Data []struct{ Healthy bool } }
+	}
+	ok("maintenance", `{"action":"connections"}`, &connections)
+	if len(connections.Health.Data) == 0 || !connections.Health.Data[0].Healthy {
+		t.Fatal("maintenance connections listed none")
+	}
+	var mine struct{ Stats map[string]any }
+	ok("preferences", `{}`, &mine)
+	if mine.Stats == nil {
+		t.Fatal("preferences left out the account's stats")
+	}
 	var settings struct {
 		Work    struct{ VideoSeconds int }
 		Version int64

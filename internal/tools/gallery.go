@@ -46,6 +46,9 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "collection":{"type":"string","description":"Only one collection, by name."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
+"days":{"type":"integer","minimum":1,"description":"Made in the last so many days; a saved view's range moves with the day."},
+"min_seconds":{"type":"number","minimum":0,"description":"Only videos and audio longer than this."},
+"max_seconds":{"type":"number","minimum":0,"description":"Only videos and audio up to this long."},
 "sort":{"enum":["newest","oldest","liked","shuffle"],"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed."},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
@@ -59,26 +62,27 @@ func (s services) galleryTools() map[string]plugin.Tool {
 			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
 			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
 		"result": {Title: "Show Result", Call: s.result, InputSchema: plugin.Schema(`
-"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage; export: a ZIP download link."},
+"action":{"enum":["get","versions","export"],"description":"get: items with links; versions: an item's lineage, what took it as a reference and its upscales; export: a ZIP download link."},
 "show":{"enum":["original","upscale"],"description":"get: each item's original, or its upscale, in its place."},
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["like","dislike","unrate","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
+"action":{"enum":["like","dislike","unrate","show_upscale","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","rename_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
 "ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
 "title":{"type":"string","description":"details and set: the new title."},
 "notes":{"type":"string","description":"details and set: the new notes."},
 "collection":{"type":"string","description":"collect, uncollect, rename_collection and delete_collection: the collection's name."},
-"name":{"type":"string","description":"rename_collection: the new name."},
-"view":{"type":"string","description":"save_view and delete_view: the view's name; saving replaces a view of that name."},
+"name":{"type":"string","description":"rename_collection and rename_view: the new name."},
+"view":{"type":"string","description":"save_view, rename_view and delete_view: the view's name; saving replaces a view of that name."},
 "filters":{"type":"object","description":"save_view: search's filter arguments to keep."},
 "set":{"type":"integer","minimum":1,"description":"set: the result set."},
 "pinned":{"type":"boolean","description":"set: pin or unpin the set."},
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
-"edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action"`),
-			Description: "Act on gallery items: like or dislike, unrate, report an issue (which drops any like), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
+"edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."},
+"upscale":{"type":"integer","minimum":0,"description":"show_upscale: the upscale, by its ID from result versions' upscales, the item shows, downloads and sends as a reference; 0 for the original."}`, `"action"`),
+			Description: "Act on gallery items: like or dislike, unrate, choose which upscale shows, report an issue (which drops any like), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves, renames or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -98,6 +102,9 @@ type searchArgs struct {
 	Collection string   `json:"collection"`
 	From       string   `json:"from"`
 	Until      string   `json:"until"`
+	Days       int      `json:"days"`
+	MinSeconds *float64 `json:"min_seconds"`
+	MaxSeconds *float64 `json:"max_seconds"`
 	Sort       string   `json:"sort"`
 	Seed       string   `json:"seed"`
 	LoRAs      []string `json:"loras"`
@@ -281,6 +288,15 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	if args.Viewed != nil {
 		filter.Viewed = args.Viewed
 	}
+	if args.Days > 0 {
+		filter.Days = args.Days
+	}
+	if args.MinSeconds != nil {
+		filter.MinDuration = args.MinSeconds
+	}
+	if args.MaxSeconds != nil {
+		filter.MaxDuration = args.MaxSeconds
+	}
 	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
 		if value == "" {
 			continue
@@ -347,6 +363,7 @@ type galleryArgs struct {
 	Filters    json.RawMessage `json:"filters"`
 	Set        int64           `json:"set"`
 	Pinned     *bool           `json:"pinned"`
+	Upscale    *int64          `json:"upscale"`
 }
 
 func selection(ids []int64) error {
@@ -383,11 +400,22 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			return nil, err
 		}
 		versions, err := s.Store.Versions(ctx, a.ID, args.IDs[0])
-		out := make([]any, 0, len(versions))
-		for _, v := range versions {
-			out = append(out, plugin.MediaLinks(v))
+		if err != nil {
+			return nil, err
 		}
-		return out, err
+		derived, err := s.Store.Derived(ctx, a.ID, args.IDs[0])
+		if err != nil {
+			return nil, err
+		}
+		upscales, err := s.Store.Upscales(ctx, a.ID, args.IDs[0])
+		links := func(items []store.Media) []any {
+			out := make([]any, 0, len(items))
+			for _, v := range items {
+				out = append(out, plugin.MediaLinks(v))
+			}
+			return out
+		}
+		return map[string]any{"versions": links(versions), "referencedBy": links(derived), "upscales": upscales}, err
 	case "get":
 		if args.Show != "" && args.Show != "original" && args.Show != "upscale" {
 			return nil, invalid("show original or upscale")
@@ -449,8 +477,8 @@ func refusalText(err error) string {
 var verdicts = map[string]string{"like": "star", "dislike": "hide", "unrate": "neutral", "liked": "star", "disliked": "hide", "unrated": "neutral"}
 var rating = map[string]string{"star": "liked", "hide": "disliked", "neutral": "unrated"}
 
-var galleryActions = []string{"like", "dislike", "unrate", "report", "viewed", "details", "review", "save_frame", "video_edit",
-	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "delete_view", "set"}
+var galleryActions = []string{"like", "dislike", "unrate", "show_upscale", "report", "viewed", "details", "review", "save_frame", "video_edit",
+	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "rename_view", "delete_view", "set"}
 
 func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args galleryArgs
@@ -461,7 +489,7 @@ func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMess
 		return nil, plugin.Choose(galleryActions)
 	}
 	switch args.Action {
-	case "rename_collection", "delete_collection", "save_view", "delete_view", "set":
+	case "rename_collection", "delete_collection", "save_view", "rename_view", "delete_view", "set":
 		return s.organise(ctx, a, args)
 	}
 	if err := selection(args.IDs); err != nil {
@@ -514,6 +542,19 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		return changed(item, "issue", item.Issue), err
 	case "viewed":
 		return mark(store.MediaMarks{Viewed: &yes})
+	case "show_upscale":
+		if args.Upscale == nil {
+			return nil, invalid("give upscale an ID from result versions, or 0 for the original")
+		}
+		upscale := args.Upscale
+		if *upscale == 0 {
+			upscale = nil
+		}
+		item, err := s.Store.ShowUpscale(ctx, a.ID, id, upscale)
+		if err == nil {
+			s.PublishCore(a.ID, "media.updated", item)
+		}
+		return changed(item, "upscaleId", item.UpscaleID), err
 	case "review":
 		if args.Review != "pending" && args.Review != "reviewed" {
 			return nil, invalid("choose pending or reviewed")
@@ -578,7 +619,7 @@ func (s services) organise(ctx context.Context, a store.Account, args galleryArg
 		}
 		s.PublishCore(a.ID, "set.updated", sets[0])
 		return sets[0], nil
-	case "save_view", "delete_view":
+	case "save_view", "rename_view", "delete_view":
 		return s.saveView(ctx, a, args)
 	}
 	name := strings.TrimSpace(args.Collection)
@@ -638,8 +679,23 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	found := false
 	for _, v := range views {
 		if strings.EqualFold(v.Name, name) {
-			view.ID, found = v.ID, true
+			view.ID, view.Filters, found = v.ID, v.Filters, true
 		}
+	}
+	if args.Action == "rename_view" {
+		renamed := strings.TrimSpace(args.Name)
+		switch {
+		case !found:
+			return nil, invalid("no saved view is named " + name + "; search lists the saved views")
+		case renamed == "" || len(renamed) > 80:
+			return nil, invalid("give the new name within 80 characters")
+		}
+		view.Name = renamed
+		if err := s.Store.PutView(ctx, a.ID, view); err != nil {
+			return nil, err
+		}
+		s.PublishCore(a.ID, "gallery.view.saved", view)
+		return map[string]any{"name": view.Name}, nil
 	}
 	if args.Action == "delete_view" {
 		if !found {

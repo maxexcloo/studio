@@ -71,7 +71,7 @@ var reach = map[string]string{
 	"POST /api/media/{id}/video-edit":                    "gallery",
 	"POST /api/media/bulk":                               "gallery",
 	"POST /api/media/{id}/mask":                          "generate",
-	"PUT /api/media/{id}/upscale":                        "no: which version the viewer shows; result reads an item's original or upscale",
+	"PUT /api/media/{id}/upscale":                        "gallery",
 	"POST /api/media/import":                             "upload",
 	"POST /api/media/import/url":                         "import",
 	"POST /api/reference-assets/from-gallery":            "no: the composer's References shelf is its own picker; generate takes gallery IDs as references",
@@ -90,7 +90,7 @@ var reach = map[string]string{
 	"DELETE /api/characters/{id}":                        "delete_character",
 	"POST /share":                                        "upload",
 
-	"POST /api/admin/accounts":                  "accounts",
+	"POST /api/admin/accounts":                  "no: a new account's sign-in name and password are credentials an administrator sets in person",
 	"PATCH /api/admin/accounts/{id}":            "accounts",
 	"DELETE /api/admin/accounts/{id}":           "delete_account",
 	"DELETE /api/admin/accounts/{id}/gallery":   "delete_account",
@@ -189,8 +189,8 @@ var reach = map[string]string{
 	"DELETE /api/plugins/dream/projects/{id}/sources/{source}": "edit_project",
 	"PUT /api/plugins/dream/chats/{chat}":                      "no: a Chat conversation's own project link, set from its header",
 	"DELETE /api/plugins/dream/chats/{chat}":                   "no: a Chat conversation's own project link, set from its header",
-	"POST /api/plugins/dream/accounts/{id}/pause":              "no: an administrator holding another account's Dream from Administration › Accounts",
-	"POST /api/plugins/dream/accounts/{id}/resume":             "no: an administrator holding another account's Dream from Administration › Accounts",
+	"POST /api/plugins/dream/accounts/{id}/pause":              "judge_dream",
+	"POST /api/plugins/dream/accounts/{id}/resume":             "judge_dream",
 
 	"POST /api/library/files":                           "library_files",
 	"POST /api/library/install":                         "install",
@@ -252,8 +252,8 @@ var reach = map[string]string{
 	"POST /api/plugins/taste/notes":                  "edit_taste",
 	"PATCH /api/plugins/taste/notes/{id}":            "edit_taste",
 	"DELETE /api/plugins/taste/notes/{id}":           "edit_taste",
-	"POST /api/plugins/taste/accounts/{id}/reset":    "no: an administrator resetting another account's taste from Administration › Accounts",
-	"PATCH /api/plugins/taste/accounts/{id}/profile": "no: an administrator editing another account's taste from Administration › Accounts",
+	"POST /api/plugins/taste/accounts/{id}/reset":    "reset_taste",
+	"PATCH /api/plugins/taste/accounts/{id}/profile": "edit_taste",
 }
 
 // Every route that changes something has a Chat or MCP tool that does the same, or a stated reason

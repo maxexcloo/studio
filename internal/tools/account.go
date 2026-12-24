@@ -10,6 +10,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/maxexcloo/studio/internal/store"
@@ -69,18 +70,18 @@ func (s services) accountTools() map[string]plugin.Tool {
 	properties, _ := json.Marshal(chatPreferences)
 	return map[string]plugin.Tool{
 		"preferences": {Title: "Preferences", Call: s.preferences, InputSchema: plugin.Schema("", ""),
-			Description: "Read the user's Studio preferences, role and access."},
+			Description: "Read the user's Studio preferences, role and access, and what they have made, as Settings › Stats shows it."},
 		"set_preferences": {Title: "Change Preferences", Mutates: true, Call: s.setPreferences, InputSchema: plugin.Schema(
 			`"changes":{"type":"object","additionalProperties":false,"description":"Preferences to change.","properties":`+string(properties)+`}`, `"changes"`),
 			Description: "Change the user's Studio preferences when the user asks."},
 		"accounts": {Title: "Accounts", Admin: true, Mutates: true, Call: s.accounts, InputSchema: plugin.Schema(`
-"action":{"enum":["list","save_group","set_default","set_user","set_work"],"description":"list reads users, groups and the default group; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
+"action":{"enum":["list","work","save_group","set_default","set_user","set_work"],"description":"list reads users, groups and the default group; work reads an account's own default models and counts; save_group creates or replaces a group; set_default names the group new accounts join; set_user moves an account to a group, changes its role or disables it; set_work sets an account's own default models and counts."},
 "group":{"type":"object","additionalProperties":false,"description":"save_group: the whole group; omit id to create one. A feature left out is off.","properties":{
 "id":{"type":"string"},"name":{"type":"string"},"models":{"type":"array","items":{"type":"string"},"description":"Model IDs the group may use."},
 "allModels":{"type":"boolean","description":"Every model, instead of models."},
 "features":{"type":"object","propertyNames":{"enum":["cloudModels","dream","loras","promptAssistant","uncensoredModels"]},"additionalProperties":{"type":"boolean"}}},"required":["name"]},
 "group_id":{"type":"string","description":"set_default and set_user: the group."},
-"account":{"type":"integer","description":"set_user and set_work: the account, from list."},
+"account":{"type":"integer","description":"work, set_user and set_work: the account, from list."},
 "role":{"enum":["administrator","user"],"description":"set_user: the account's role."},
 "disabled":{"type":"boolean","description":"set_user: true stops the account signing in."},
 "work":{"type":"object","description":"set_work: the account's overrides by preferences' names (imageModel, videoModel, textModel, editModel, imageCount, videoSeconds); an empty value takes Studio's."}`, ""),
@@ -102,7 +103,11 @@ func (s services) preferences(ctx context.Context, a store.Account, raw json.Raw
 		return nil, err
 	}
 	shown, err := chatPreferencesOf(prefs)
-	return map[string]any{"preferences": shown, "access": a.Access, "role": a.Role}, err
+	if err != nil {
+		return nil, err
+	}
+	stats, err := s.read(ctx, s.admin().Stats, a, "/", nil)
+	return map[string]any{"preferences": shown, "access": a.Access, "role": a.Role, "stats": stats}, err
 }
 
 func (s services) setPreferences(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -150,7 +155,7 @@ type accountArgs struct {
 	Work     *store.WorkOverrides `json:"work"`
 }
 
-var accountActions = []string{"list", "save_group", "set_default", "set_user", "set_work"}
+var accountActions = []string{"list", "work", "save_group", "set_default", "set_user", "set_work"}
 
 func (s services) accounts(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args accountArgs
@@ -194,6 +199,11 @@ func (s services) changeAccounts(ctx context.Context, a store.Account, args acco
 	switch args.Action {
 	case "", "list":
 		return s.Store.Admin(ctx, a.ID)
+	case "work":
+		if args.Account <= 0 {
+			return nil, invalid("give work an account from list")
+		}
+		return s.read(ctx, s.admin().AccountWork, a, "/", map[string]string{"id": strconv.FormatInt(args.Account, 10)})
 	case "set_work":
 		if args.Account <= 0 || args.Work == nil {
 			return nil, invalid("give set_work an account and work")

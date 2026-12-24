@@ -15,7 +15,7 @@ import (
 func (s *service) tools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"reddit": {Title: "Reddit", Call: s.readTool, InputSchema: plugin.Schema(`
-"action":{"enum":["listing","post","comments","subreddits","feeds","bookmarks"],"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; bookmarks the saved posts, subreddits and users."},
+"action":{"enum":["listing","post","comments","subreddits","feeds","bookmarks","hidden"],"description":"listing lists a page of posts; post reads one with its comments; comments lists a user's comments with the posts they answer; subreddits finds subreddits by name; feeds lists the user's feeds; bookmarks the saved posts, subreddits and users; hidden what the user hid."},
 "path":{"type":"string","description":"listing: the page, such as /r/pics, /r/pics/top?t=week, /r/a+b/new, /u/someone or /search?q=words."},
 "after":{"type":"string","description":"listing and comments: the next of the previous page."},
 "user":{"type":"string","description":"comments: the user's name, without u/."},
@@ -136,6 +136,8 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		return plugin.Invoke(ctx, s.subreddits, a, http.MethodGet, "/?"+url.Values{"q": {args.Query}}.Encode(), nil, nil)
 	case "feeds":
 		return plugin.Invoke(ctx, s.listFeeds, a, http.MethodGet, "/", nil, nil)
+	case "hidden":
+		return plugin.Invoke(ctx, s.listHides, a, http.MethodGet, "/", nil, nil)
 	case "bookmarks":
 		saved, err := plugin.InvokeAs[struct{ Items []bookmark }](ctx, s.bookmarks, a, http.MethodGet, "/?"+url.Values{"list": {args.List}}.Encode(), nil, nil)
 		if err != nil {
@@ -161,7 +163,7 @@ func (s *service) readTool(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		return map[string]any{"items": items}, nil
 	}
-	return nil, plugin.Choose([]string{"listing", "post", "subreddits", "feeds", "bookmarks"})
+	return nil, plugin.Choose([]string{"listing", "post", "comments", "subreddits", "feeds", "bookmarks", "hidden"})
 }
 
 func (s *service) saveTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

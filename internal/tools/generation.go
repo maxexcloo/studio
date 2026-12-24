@@ -128,6 +128,7 @@ func (s services) generationTools() map[string]plugin.Tool {
 		"characters": {Title: "Characters", Mutates: true, Call: s.characters, InputSchema: plugin.Schema(`
 "action":{"enum":["list","save"],"description":"list, or save one by name: a new name adds it; fields left out keep their value. Defaults to list."},
 "name":{"type":"string","maxLength":80,"description":"save: the character's name."},
+"new_name":{"type":"string","maxLength":80,"description":"save: rename the character named name to this."},
 "appearance":{"type":"string","maxLength":2000,"description":"save: how they look."},
 "face":{"type":"integer","description":"save: the gallery ID of their face picture; 0 clears it."},
 "body":{"type":"integer","description":"save: the gallery ID of their full-body picture; 0 clears it."},
@@ -1527,6 +1528,7 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	var args struct {
 		Action     string `json:"action"`
 		Name       string `json:"name"`
+		NewName    string `json:"new_name"`
 		Appearance string `json:"appearance"`
 		Face       *int64 `json:"face"`
 		Body       *int64 `json:"body"`
@@ -1546,7 +1548,10 @@ func (s services) characters(ctx context.Context, a store.Account, raw json.RawM
 	if err != nil && !errors.Is(err, plugin.ErrToolArguments) {
 		return nil, err
 	}
-	character.Name = strings.TrimSpace(args.Name)
+	character.Name = strings.TrimSpace(cmp.Or(args.NewName, args.Name))
+	if args.NewName != "" && character.ID == 0 {
+		return nil, invalid("no character is named " + args.Name + "; characters lists them")
+	}
 	if appearance := strings.TrimSpace(args.Appearance); appearance != "" {
 		character.Appearance = appearance
 	}

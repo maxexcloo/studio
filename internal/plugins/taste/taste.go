@@ -65,9 +65,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			"job.queued": func(int64, any) { s.signal() },
 		},
 		Tools: map[string]plugin.Tool{
-			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""),
+			"taste": {Title: "Taste", Call: s.tasteTool("explain"), InputSchema: plugin.Schema("", ""), AdminSchema: plugin.Schema(account[1:], ""),
 				Description: "Read the user's taste: their own likes and dislikes (text plus picked words, models, model families, LoRAs, LoRA roles, shapes, resolutions, traits and tags; a liked word or tag marked always and a dislike marked never are rules everywhere), the areas taste applies in what Studio has learnt from their ratings and creations, what they keep asking for (want) or asking to leave out (avoid, a rule everywhere), and the tidy-ups Taste suggests for its lists (suggestions)."},
-			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""),
+			"edit_taste": {Title: "Edit Taste", Mutates: true, Call: s.editTasteTool, InputSchema: plugin.Schema(tasteEditSchema, ""), AdminSchema: plugin.Schema(tasteEditSchema+account, ""),
 				Description: "Change the user's taste, what they want in the pictures and video Studio makes, when they ask: likes (marking always a word every prompt must include), dislikes (marking never what must never appear), the areas taste applies in and Dream's cast. Each field given replaces the old one whole, so read the taste first and send it back changed. Or keep notes of what they tell you about their taste with note. Never for anything else they ask you to remember, such as a favourite colour, their name or plans: that stays in the conversation."},
 			"rate_lora": {Title: "Rate LoRA", Mutates: true, Call: s.rateLoRATool, InputSchema: plugin.Schema(`"name":{"type":"string","description":"The LoRA."},
 "rating":{"enum":["like","dislike","none"],"description":"none clears it."}`, `"name","rating"`),
@@ -81,7 +81,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 				Description: "Relearn the user's taste from their latest ratings now."},
 			"reset_taste": {Title: "Reset Learnt Taste", Mutates: true, Destructive: true, MCPOnly: true, Call: s.resetTasteTool, InputSchema: plugin.Schema(`
 "ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
-"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes and notes too."}`, ""),
+"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes and notes too."}`, ""), AdminSchema: plugin.Schema(`
+"ask":{"type":"integer","description":"Forget only this learnt pattern, from taste's asks, for good."},
+"everything":{"type":"boolean","description":"Clear the user's own likes, dislikes and notes too."}`+account, ""),
 				Description: "Forget what Studio learnt from the user's ratings, creations and requests, keeping their own taste preferences unless everything; or forget one learnt pattern. Only when the user asks."},
 		},
 		Migrations: migrations,
@@ -135,14 +137,26 @@ func (s *service) dreamChanged(account int64, value any) {
 	}
 }
 
+// account is the argument an administrator's taste tools take to work on another account, as
+// Administration › Accounts does.
+const account = `,"account":{"type":"integer","description":"An administrator's: another account's taste, by its ID from accounts."}`
+
+// owner names the other account a tool call works on, for ownerProfile and resetOwner.
+func owner(id int64) map[string]string { return map[string]string{"id": strconv.FormatInt(id, 10)} }
+
 func (s *service) tasteTool(action string) func(context.Context, store.Account, json.RawMessage) (any, error) {
 	return func(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
-		if err := plugin.Arguments(raw, &struct{}{}); err != nil {
+		var args struct {
+			Account int64 `json:"account"`
+		}
+		if err := plugin.Arguments(raw, &args); err != nil {
 			return nil, err
 		}
-		switch action {
-		case "refresh":
+		switch {
+		case action == "refresh":
 			return plugin.Invoke(ctx, s.refresh, a, http.MethodPost, "/", nil, nil)
+		case args.Account != 0 && args.Account != a.ID:
+			return plugin.Invoke(ctx, s.ownerProfile, a, http.MethodGet, "/", owner(args.Account), nil)
 		}
 		return s.profile(ctx, a.ID)
 	}
@@ -162,10 +176,17 @@ const tasteEditSchema = `"likes":` + tasteSide + `,"dislikes":` + tasteSide + `,
 func (s *service) editTasteTool(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var edit struct {
 		preferenceEdit
-		Note *noteAction `json:"note"`
+		Note    *noteAction `json:"note"`
+		Account int64       `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &edit); err != nil {
 		return nil, err
+	}
+	if edit.Account != 0 && edit.Account != a.ID {
+		if edit.Note != nil {
+			return nil, plugin.ToolError{Message: "Notes are the account's own; edit another account's likes, dislikes, areas or cast"}
+		}
+		return plugin.Invoke(ctx, s.ownerProfile, a, http.MethodPatch, "/", owner(edit.Account), edit.preferenceEdit)
 	}
 	if edit.Note != nil {
 		return s.noteTool(ctx, a, *edit.Note)
@@ -177,11 +198,17 @@ func (s *service) resetTasteTool(ctx context.Context, a store.Account, raw json.
 	var args struct {
 		Ask        int64 `json:"ask"`
 		Everything bool  `json:"everything"`
+		Account    int64 `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
 	switch {
+	case args.Account != 0 && args.Account != a.ID:
+		if args.Ask != 0 || args.Everything {
+			return nil, plugin.ToolError{Message: "Another account's reset forgets only what Studio learnt: leave out ask and everything"}
+		}
+		return plugin.Invoke(ctx, s.resetOwner, a, http.MethodPost, "/", owner(args.Account), nil)
 	case args.Ask != 0 && args.Everything:
 		return nil, plugin.ToolError{Message: "Give ask or everything, not both"}
 	case args.Ask != 0:
