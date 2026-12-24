@@ -4,7 +4,6 @@ import { api } from "../../api/client";
 import { civitaiKeys } from "../../data/plugins/civitai/queries";
 import { useCivitaiFollows } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
-import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
@@ -38,16 +37,6 @@ export function useFollowing() {
   return { names, has: (username: string) => names().some((n) => same(n, username)) };
 }
 export type Following = ReturnType<typeof useFollowing>;
-
-/** Follow beside a creator's name in Details. */
-export function FollowChip(props: { username: string }) {
-  const following = useFollowing();
-  return (
-    <Chip pressed={following.has(props.username)} onClick={() => toggleFollow(props.username)}>
-      {following.has(props.username) ? "Following" : "Follow"}
-    </Chip>
-  );
-}
 
 /** Follow or Unfollow for the creator whose listing is on screen. */
 export const followAction = (following: Following): MenuItem[] =>

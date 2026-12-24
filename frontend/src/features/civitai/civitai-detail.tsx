@@ -1,7 +1,7 @@
 import { Bookmark, Check, Download, ExternalLink, Library } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 
-import type { CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
+import type { CivitaiItem, CivitaiModel as Model, CivitaiModelFile } from "../../api/types.gen";
 import { bytes, compact, count, dayLabel } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { useCivitaiModel, useCivitaiSavedMedia } from "../../queries/civitai";
@@ -15,7 +15,6 @@ import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
 import { Markdown } from "../../ui/markdown";
 import { Progress } from "../../ui/progress";
-import { Facts } from "../../ui/row";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
 import { TagList } from "../../ui/tag-list";
@@ -23,15 +22,16 @@ import { toast } from "../../ui/toast";
 import { ExternalViewer, type ExternalAction, type ExternalItem } from "../browse/external-viewer";
 import { useHides } from "../browse/hides";
 import type { Offer } from "../browse/offer";
+import { FactSection, TitleSection } from "../viewer/detail-parts";
 import { useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
-import { FollowChip } from "./civitai-following";
 import { InstallButton, useInstall } from "./civitai-install";
 import { civitaiPage, civitaiVersion } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
 import { mediaFirst, modelOffer } from "./civitai-menu";
 import type { Mine } from "./civitai-mine";
 import { installable, showOnly, typeName } from "./civitai-options";
+import { Generation } from "./civitai-recipe";
 import { shownUrl } from "./civitai-viewer";
 
 const scan = (f: CivitaiModelFile) =>
@@ -54,6 +54,8 @@ type Props = {
   open: Opened;
   mine: Mine;
   handoff: Handoff;
+  /** Opens a model a sample was made with, at a version. */
+  onModel: (id: number, version: number, name: string) => void;
   onClose: () => void;
 };
 
@@ -160,9 +162,13 @@ export function CivitaiModel(props: Props) {
     })),
   );
   const hides = useHides("civitai");
-  const offer = (i: number): Offer => {
+  /** A sample as Civitai lists it, with its prompt and settings, once read. */
+  const sampleAt = (i: number) => {
     const id = samples()[i]?.id;
-    const sample = id ? ready(full)?.find((x) => x.id === id) : undefined;
+    return id ? ready(full)?.find((x) => x.id === id) : undefined;
+  };
+  const offer = (i: number): Offer => {
+    const sample = sampleAt(i);
     const state = page.install.download()?.state;
     const lead: ExternalAction[] = [
       ...(page.installed()
@@ -223,7 +229,12 @@ export function CivitaiModel(props: Props) {
           }
         >
           <Show when={page.m()}>
-            <ModelDetails page={page} />
+            <ModelDetails
+              page={page}
+              mine={props.mine}
+              handoff={props.handoff}
+              onModel={props.onModel}
+            />
           </Show>
         </Sheet>
       }
@@ -233,7 +244,15 @@ export function CivitaiModel(props: Props) {
         start={0}
         onClose={props.onClose}
         offer={offer}
-        details={() => <ModelDetails page={page} heading />}
+        details={(i) => (
+          <ModelDetails
+            page={page}
+            sample={sampleAt(i)}
+            mine={props.mine}
+            handoff={props.handoff}
+            onModel={props.onModel}
+          />
+        )}
         detailActions={() => <ModelActions page={page} />}
       />
     </Show>
@@ -241,19 +260,24 @@ export function CivitaiModel(props: Props) {
 }
 
 /**
- * A model's Details: its name, what it is and its figures, its creator, description and tags, then
- * its trigger words and the shown version's facts; the version is picked in the bar pinned under them. Its files' names and hashes show only to an
- * administrator.
+ * A model's Details, in the gallery viewer's order: its name, what it is, its figures, description
+ * and tags, then how the sample shown was made, its trigger words, where it came from, its
+ * collections and the shown version's facts; the version is picked in the bar pinned under them.
+ * Its files' names and hashes show only to an administrator.
  */
-function ModelDetails(props: { page: Page; heading?: boolean }) {
+function ModelDetails(props: {
+  page: Page;
+  sample?: CivitaiItem;
+  mine: Mine;
+  handoff: Handoff;
+  onModel: Props["onModel"];
+}) {
   const p = () => props.page;
   const m = () => props.page.m()!;
+  const creator = () => m().creator?.username;
   return (
-    <div class="flex flex-col gap-3 pb-4 text-sm select-text">
-      <div>
-        <Show when={props.heading}>
-          <h2 class="text-base font-medium break-words">{m().name}</h2>
-        </Show>
+    <div class="divide-y divide-separator">
+      <TitleSection title={m().name}>
         <p class="text-muted">
           {[typeName(m().type), p().current()?.baseModel, p().runs()].filter(Boolean).join(" · ")}
         </p>
@@ -266,35 +290,36 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             .filter(Boolean)
             .join(" · ")}
         </p>
-      </div>
-      <Show when={m().creator}>
-        {(c) => (
-          <DetailSection title="Creator">
-            <div class="flex flex-wrap gap-2">
-              <Chip onClick={() => p().leave({ tab: "models", creator: c().username })}>
-                {c().username}
-              </Chip>
-              <FollowChip username={c().username} />
-            </div>
-          </DetailSection>
-        )}
-      </Show>
-      <Show when={m().description}>
-        <DetailSection title="Description">
-          <LongText of={m().id} class="text-muted">
+        <Show when={m().description}>
+          <LongText of={m().id} class="mt-2 text-muted">
             <Markdown text={m().description!} />
           </LongText>
-        </DetailSection>
-      </Show>
-      <Show when={m().tags?.length}>
-        <TagList items={m().tags!.toSorted(collate)}>
-          {(t) => <Chip onClick={() => p().leave({ tab: "models", tag: t })}>{t}</Chip>}
-        </TagList>
-      </Show>
-      <Show when={p().saved()}>
-        <DetailSection title="Collections">
-          <ListPicker refs={[p().ref()]} />
-        </DetailSection>
+        </Show>
+        <Show when={m().tags?.length}>
+          <div class="mt-2">
+            <TagList
+              items={m().tags!.toSorted(collate)}
+              of={m().id}
+              class="gap-1.5 pointer-coarse:gap-y-3"
+            >
+              {(t) => (
+                <Chip size="sm" onClick={() => p().leave({ tab: "models", tag: t })}>
+                  {t}
+                </Chip>
+              )}
+            </TagList>
+          </div>
+        </Show>
+      </TitleSection>
+      <Show when={props.sample} keyed>
+        {(sample) => (
+          <Generation
+            item={sample}
+            mine={props.mine}
+            handoff={props.handoff}
+            onModel={props.onModel}
+          />
+        )}
       </Show>
       <Show when={p().current()?.trainedWords?.length}>
         <DetailSection
@@ -320,33 +345,60 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
           </div>
         </DetailSection>
       </Show>
-      <DetailSection title="Version">
-        <div class="tabular-nums">
-          <Facts
-            rows={[
-              ["Base Model", p().current()?.baseModel],
-              ["Licence", m().licence ?? "No restrictions listed"],
-              [
-                "Published",
-                p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
-              ],
-              ["Scan", p().file() && scan(p().file()!)],
-              [
-                "Size",
-                p().file() &&
-                  [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format]
-                    .filter(Boolean)
-                    .join(" · "),
-              ],
-            ]}
-          />
-        </div>
+      <FactSection
+        title="Origin"
+        rows={[
+          [
+            "From",
+            "Civitai",
+            {
+              href: p().page(),
+              title: "Open on Civitai",
+              open: () => void open(p().page(), "_blank", "noreferrer"),
+            },
+          ],
+          [
+            "Creator",
+            creator(),
+            creator()
+              ? {
+                  href: `https://civitai.com/user/${encodeURIComponent(creator()!)}`,
+                  open: () => p().leave({ tab: "models", creator: creator() }),
+                }
+              : undefined,
+          ],
+        ]}
+      />
+      <Show when={p().saved()}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[p().ref()]} />
+        </DetailSection>
+      </Show>
+      <FactSection
+        title="Version"
+        rows={[
+          ["Base Model", p().current()?.baseModel],
+          ["Licence", m().licence ?? "No restrictions listed"],
+          [
+            "Published",
+            p().current()?.publishedAt && dayLabel(Date.parse(p().current()!.publishedAt!)),
+          ],
+          ["Scan", p().file() && scan(p().file()!)],
+          [
+            "Size",
+            p().file() &&
+              [bytes(p().file()!.sizeKB * 1024), p().file()!.metadata.format]
+                .filter(Boolean)
+                .join(" · "),
+          ],
+        ]}
+      >
         {/* Names and hashes are for an administrator: the file once, or each of several with its size. */}
         <Show when={p().admin() && p().current()?.files}>
           {(files) => (
             <For each={files()} keyed={(f) => f.name}>
               {(f) => (
-                <p class="pt-1 break-all">
+                <p class="pt-1 text-sm break-all">
                   {f().name}
                   <span class="text-muted">
                     {[files().length > 1 && bytes(f().sizeKB * 1024), f().hashes.SHA256]
@@ -359,7 +411,7 @@ function ModelDetails(props: { page: Page; heading?: boolean }) {
             </For>
           )}
         </Show>
-      </DetailSection>
+      </FactSection>
       <Comments kind="model" id={p().ref().id} />
     </div>
   );

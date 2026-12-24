@@ -16,7 +16,7 @@ import {
   viewButton,
   withLoras,
 } from "./helpers";
-import { browser, civitaiViewer, openSource } from "./helpers-browse";
+import { browser, civitaiPictures, civitaiViewer, openSource, showTab } from "./helpers-browse";
 import { routeCards } from "./helpers-dream";
 import { freshTrail, pictures, send } from "./helpers-iterate";
 import { TOUR_DIR, type TourSeed, tourSeed } from "./tour";
@@ -34,6 +34,17 @@ const button = (page: Page, name: string | RegExp) =>
 const dialog = (page: Page, name: string | RegExp) =>
   page.getByRole("dialog", { name, exact: true });
 const menu = (page: Page) => expect(page.getByRole("menu").first()).toBeVisible();
+/** Shows a browsed item's Details: desktop's panel, remembered per account, or a phone's sheet. */
+const browsedDetails = async (page: Page) => {
+  const toggle = button(page, "Details");
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  await expect(
+    page
+      .getByRole("complementary", { name: "Details", exact: true })
+      .or(page.getByRole("dialog", { name: "Details", exact: true }))
+      .getByText("Prompt", { exact: true }),
+  ).toBeVisible();
+};
 /** Opens a path and waits for a landmark of the screen. */
 const at = async (
   page: Page,
@@ -357,9 +368,32 @@ const SCREENS: Screen[] = [
       await openSource(c.page, "Civitai");
       await browser(c.page).getByRole("link", { name: "Ink Wash", exact: true }).click();
       await expect(civitaiViewer(c.page)).toBeAttached();
+      if (isPhone(c.page)) await button(c.page, "Details").click();
+    },
+  ],
+  [
+    "browse-civitai-image",
+    async (c) => {
+      await civitaiPictures(c.page);
+      await openSource(c.page, "Civitai");
+      await showTab(c.page, "Images");
+      await browser(c.page)
+        .getByRole("link", { name: "Image by painter", exact: true })
+        .first()
+        .click();
+      await browsedDetails(c.page);
     },
   ],
   ["browse-reddit", (c) => openSource(c.page, "Reddit")],
+  [
+    "browse-reddit-post",
+    async (c) => {
+      await openSource(c.page, "Reddit");
+      // The flock's first picture carries its settings.
+      await browser(c.page).locator("article[data-post=flock2]").click();
+      await browsedDetails(c.page);
+    },
+  ],
   [
     "browse-reddit-places",
     async (c) => {
