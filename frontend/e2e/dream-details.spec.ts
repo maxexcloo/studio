@@ -9,8 +9,7 @@ test("Dream's Details show why the card was made, then the result's details as t
   request,
 }) => {
   await showCard(page, request, "image");
-  // From the keyboard: another spec's composer result can float its "Image Ready" notice over it.
-  await page.getByRole("button", { name: "Details" }).first().press("Enter");
+  await page.getByRole("button", { name: "Details" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Details" });
   const titles = sheet.getByRole("heading");
   await expect(titles.filter({ hasText: "Why Dream Made This" })).toBeVisible();

@@ -102,7 +102,7 @@ export function useAwayNotice() {
 
 /**
  * A composer result that lands while Studio shows another page says so in the same pill, "Image
- * Ready". Iterate, Chat and Dream show their own results in place.
+ * Ready". Iterate and Chat show their own results in place, and Dream's deck takes no notices.
  */
 export function useReadyNotice() {
   const location = useLocation();
@@ -112,7 +112,8 @@ export function useReadyNotice() {
     if (!(m.kind in READY) || browsing()) return;
     const kind = m.kind as Kind;
     // A gallery shows the result itself.
-    if (shownPath(location.pathname) === GALLERIES[kind]) return;
+    const shown = shownPath(location.pathname);
+    if (shown === GALLERIES[kind] || shown.startsWith("/dream")) return;
     tell(READY[kind], [{ ...m, kind }]);
   });
 }
