@@ -170,7 +170,7 @@ export function useItemActions(options: Options = {}) {
               label: "Chat About This",
               icon: icon(MessageSquare),
               onSelect: () => {
-                chatAbout(m);
+                chatAbout([m]);
                 navigate("/chat");
               },
             },

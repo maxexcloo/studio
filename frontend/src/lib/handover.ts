@@ -14,24 +14,35 @@ export const [handover, setHandover] = createSignal<{
   files?: { name: string; text: string }[];
   send?: boolean;
 }>();
-/** Hands Chat a gallery item: which result it is and how it was made, with the picture when it is one. */
-export const chatAbout = (m: StoreMedia) =>
+/** The most pictures handed to Chat with items; the rest go by their records alone. */
+const SEEN = 4;
+/**
+ * Hands Chat gallery items: which results they are and how each was made, with the first few
+ * pictures, so "this one" or "all of these" reaches them.
+ */
+export const chatAbout = (items: StoreMedia[]) =>
   setHandover({
     text: "",
-    placeholder: "What would make this better?",
-    images: m.kind === "image" ? [m.id] : [],
+    placeholder:
+      items.length === 1 ? "What would make this better?" : "What should change in these?",
+    images: items
+      .filter((m) => m.kind === "image")
+      .slice(0, SEEN)
+      .map((m) => m.id),
     files: [
       {
-        name: `Gallery item ${m.id}`,
-        text: JSON.stringify({
-          mediaId: m.id,
-          kind: m.kind,
-          title: m.title || undefined,
-          prompt: m.prompt,
-          model: m.model,
-          settings: m.settings,
-          notes: m.notes || undefined,
-        }),
+        name: items.length === 1 ? `Gallery item ${items[0]!.id}` : `${items.length} gallery items`,
+        text: JSON.stringify(
+          items.map((m) => ({
+            mediaId: m.id,
+            kind: m.kind,
+            title: m.title || undefined,
+            prompt: m.prompt,
+            model: m.model,
+            settings: m.settings,
+            notes: m.notes || undefined,
+          })),
+        ),
       },
     ],
   });
