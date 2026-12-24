@@ -193,21 +193,21 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     .map((n) => n.replace(/^Unfollow /, "Follow "));
   // Another test may have imported it.
   const imported = rows.includes("Show in Gallery") ? "Show in Gallery" : "Import";
-  // The gallery's order: Select, where it leads, making from it A–Z, rating, then keeping it.
+  // Select, making from it A–Z, rating, keeping it, then its creator and page.
   expect(rows).toEqual([
     "Select",
-    "painter",
-    "Open on Civitai",
     "Animate",
     "Edit",
     "Recreate",
     "Reference",
+    "Use Prompt",
     "Like",
     "Dislike",
-    "Use Prompt",
     "Add to Project",
     imported,
     "Follow painter",
+    "More from painter",
+    "Open on Civitai",
   ]);
   await page.keyboard.press("Escape");
   await tile.click();
@@ -226,11 +226,11 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
   expect(
     (await page.getByRole("menu").getByRole("menuitem").allTextContents()).map((n) => n.trim()),
   ).toEqual([
-    "painter",
-    "Open on Civitai",
     "Use Prompt",
     "Add to Project",
     expect.stringMatching(/^(Follow|Unfollow) painter$/),
+    "More from painter",
+    "Open on Civitai",
   ]);
 });
 
@@ -274,8 +274,6 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     .filter((name) => !/^(Install|Update|Show in Library|Use Prompt)$/.test(name));
   expect(names).toEqual([
     "Select",
-    "painter",
-    "Open on Civitai",
     "More Images",
     "More Videos",
     "Recreate",
@@ -283,6 +281,8 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "Dislike",
     "Add to Project",
     expect.stringMatching(/^(Follow|Unfollow) painter$/),
+    "More from painter",
+    "Open on Civitai",
   ]);
   const sample = page.waitForRequest(/\/api\/plugins\/civitai\/media\?ids=/);
   await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();

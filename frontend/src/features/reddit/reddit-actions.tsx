@@ -419,7 +419,7 @@ export function useReddit() {
         ...(p.subreddit
           ? [
               {
-                label: community ? `r/${p.subreddit}` : "Profile",
+                label: community ? `More from r/${p.subreddit}` : "Profile",
                 icon: icon(Rss),
                 onSelect: () => open(`/r/${p.subreddit}`),
               },
@@ -428,7 +428,7 @@ export function useReddit() {
         ...(author
           ? [
               {
-                label: `u/${author}`,
+                label: `More from u/${author}`,
                 icon: icon(User),
                 onSelect: () => open(memberPath({ kind: "user", name: author })),
               },
