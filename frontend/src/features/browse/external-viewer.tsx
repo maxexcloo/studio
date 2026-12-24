@@ -505,7 +505,7 @@ export function ExternalViewer(props: {
                       <Menu
                         label="Like"
                         placement="top-end"
-                        items={likeRows(o())}
+                        items={() => likeRows(o())}
                         trigger={(p) => (
                           <ActionButton {...p} label="Like" on={o().saved} mark>
                             <Show when={o().saved} fallback={<Icon of={LIKE} />}>
@@ -517,7 +517,7 @@ export function ExternalViewer(props: {
                       <Menu
                         label="Dislike"
                         placement="top-end"
-                        items={dislikeRows(o())}
+                        items={() => dislikeRows(o())}
                         trigger={(p) => (
                           <ActionButton {...p} label="Dislike">
                             <Icon of={DISLIKE} />
@@ -527,7 +527,7 @@ export function ExternalViewer(props: {
                       <Menu
                         label="More"
                         placement="top-end"
-                        items={moreRows(o())}
+                        items={() => moreRows(o())}
                         trigger={(p) => (
                           <ActionButton {...p} label="More">
                             <Icon of={Ellipsis} />

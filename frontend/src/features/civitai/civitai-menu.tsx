@@ -117,7 +117,16 @@ const goTo = (
 
 const follows = (creator?: string) =>
   creator
-    ? [{ name: creator, following: followed(creator), toggle: () => toggleFollow(creator) }]
+    ? [
+        {
+          name: creator,
+          // Read as a menu builds its rows, as the follows change after the offer is made.
+          get following() {
+            return followed(creator);
+          },
+          toggle: () => toggleFollow(creator),
+        },
+      ]
     : [];
 
 /**

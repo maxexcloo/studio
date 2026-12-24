@@ -1,25 +1,22 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
-import type { CivitaiItem, CivitaiUsedResource, MediaAIMetadata } from "../../api/types.gen";
+import type { CivitaiItem, MediaAIMetadata } from "../../api/types.gen";
 import { dateTime, duration } from "../../lib/format";
 import { byName } from "../../lib/sort";
 import { useCivitaiMetadata, useCivitaiResources } from "../../queries/civitai";
 import { ready } from "../../queries/client";
-import { isAdmin, useMe } from "../../queries/settings";
-import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
-import { LongText } from "../../ui/long-text";
-import { Facts } from "../../ui/row";
 import { TagList } from "../../ui/tag-list";
 import { lengthOf } from "../browse/clip-length";
+import { FactSection, PromptSection, TitleSection, type Fact } from "../viewer/detail-parts";
 import { refsOf, useInstalls, type Handoff } from "./civitai-actions";
 import { Comments } from "./civitai-comments";
-import { FollowChip } from "./civitai-following";
-import { InstallButton, InstallMissing } from "./civitai-install";
+import { InstallMissing } from "./civitai-install";
+import { civitaiPage } from "./civitai-link";
 import { ListPicker, useSaved } from "./civitai-lists";
 import type { Mine } from "./civitai-mine";
-import { installable, ratingName, reactions, showOnly, typeName } from "./civitai-options";
+import { installable, mature, ratingName, reactions, showOnly, typeName } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 
 type RecipeProps = {
@@ -33,9 +30,9 @@ type RecipeProps = {
 };
 
 /**
- * An image's or video's Details, in the main viewer's order: its tags and creator, its prompts, how
- * it was generated, the models and LoRAs with what is installed here, then its file and figures. An
- * image whose post says nothing is read from its own file.
+ * An image's or video's Details, in the gallery viewer's order: its title and tags, prompt, how it
+ * was made, where it came from, its collections and file, then its comments. An image whose post
+ * says nothing is read from its own file.
  */
 export function Recipe(props: RecipeProps) {
   // One per item, so each one's reads start and end with it.
@@ -57,19 +54,111 @@ export const withFile = (item: CivitaiItem, metadata?: MediaAIMetadata | null): 
 
 function FromFile(props: RecipeProps) {
   const file = useCivitaiMetadata(() => props.item.id);
+  return <Made {...props} item={withFile(props.item, ready(file)?.metadata)} />;
+}
+
+/** An image's or video's Details, in the gallery viewer's order. */
+function Made(props: RecipeProps) {
+  const saved = useSaved();
+  const ref = () => ({ kind: "media" as const, id: props.item.id, name: mediaName(props.item) });
+  const tab = () => (props.item.kind === "video" ? "videos" : "images");
+  const leave = (patch: Parameters<typeof showOnly>[0]) => {
+    showOnly(patch);
+    props.onLeave();
+  };
+  // Civitai's own figure, else the clip's once it has loaded.
+  const length = () =>
+    props.item.kind === "video"
+      ? props.item.duration || lengthOf(String(props.item.id))
+      : undefined;
+  const likes = () => reactions(props.item.stats);
   return (
-    <Made {...props} item={withFile(props.item, ready(file)?.metadata)} reading={file.isPending} />
+    <div class="divide-y divide-separator">
+      <TitleSection title={mediaName(props.item)}>
+        <Show when={props.item.tags?.length}>
+          <div class="mt-2">
+            <TagList
+              items={props.item.tags!.toSorted(byName)}
+              of={props.item.id}
+              class="gap-1.5 pointer-coarse:gap-y-3"
+            >
+              {(t) => (
+                <Chip size="sm" onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>
+                  {t.name}
+                </Chip>
+              )}
+            </TagList>
+          </div>
+        </Show>
+      </TitleSection>
+      <Generation {...props} />
+      <FactSection
+        title="Origin"
+        rows={[
+          [
+            "From",
+            "Civitai",
+            {
+              href: civitaiPage(props.item.source, mature(props.item.nsfwLevel)),
+              title: "Open on Civitai",
+              open: () =>
+                void open(
+                  civitaiPage(props.item.source, mature(props.item.nsfwLevel)),
+                  "_blank",
+                  "noreferrer",
+                ),
+            },
+          ],
+          [
+            "Creator",
+            props.item.username,
+            {
+              href: creatorPage(props.item.username),
+              open: () => leave({ tab: tab(), creator: props.item.username }),
+            },
+          ],
+          ["Likes", likes() ? likes().toLocaleString("en-AU") : undefined],
+          ["Rating", ratingName(props.item.nsfwLevel)],
+        ]}
+      />
+      <Show when={saved.of(ref())}>
+        <DetailSection title="Collections">
+          <ListPicker refs={[ref()]} />
+        </DetailSection>
+      </Show>
+      <FactSection
+        title="File"
+        keep
+        rows={[
+          [
+            "Dimensions",
+            props.item.width ? `${props.item.width} × ${props.item.height}` : undefined,
+          ],
+          ["Length", length() ? duration(length()!) : undefined],
+          ["Made", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
+        ]}
+      />
+      <Comments kind="media" id={props.item.id} />
+    </div>
   );
 }
 
-function Made(props: RecipeProps & { reading?: boolean }) {
-  const saved = useSaved();
+/** A creator's page on Civitai, which a new tab opens. */
+const creatorPage = (username: string) =>
+  `https://civitai.com/user/${encodeURIComponent(username)}`;
+
+/**
+ * How an image or video was made, as the gallery's Details say it: its prompt, then its settings,
+ * models and LoRAs, each model opening in Browse, and Install Missing for those this Studio could
+ * install. A model's Details show its sample's the same way.
+ */
+export function Generation(props: Omit<RecipeProps, "onLeave">) {
   const made = () => props.item.generation;
   const named = useCivitaiResources(() => refsOf(props.item));
   const used = createMemo(() =>
-    (made()?.resources ?? []).map((r, i) => {
+    (made()?.resources ?? []).map((r) => {
       const ref = String(r.versionId ?? r.hash ?? "");
-      return { key: `${i} ${ref}`, ...r, model: ready(named)?.find((n) => n.ref === ref) };
+      return { ...r, model: ready(named)?.find((n) => n.ref === ref) };
     }),
   );
   const installs = useInstalls();
@@ -85,194 +174,42 @@ function Made(props: RecipeProps & { reading?: boolean }) {
             : [],
         )
       : [];
-  const ref = () => ({ kind: "media" as const, id: props.item.id, name: mediaName(props.item) });
-  const leave = (patch: Parameters<typeof showOnly>[0]) => {
-    showOnly(patch);
-    props.onLeave();
-  };
-  const tab = () => (props.item.kind === "video" ? "videos" : "images");
-  // Civitai's own figure, else the clip's once it has loaded.
-  const length = () =>
-    props.item.kind === "video"
-      ? props.item.duration || lengthOf(String(props.item.id))
-      : undefined;
-  const generation = (): [string, string | number | undefined][] => [
+  const rows = (): Fact[] => [
+    ["Base Model", props.item.baseModel],
     ["Guidance", made()?.guidance],
     ["Made With", made()?.tool],
     ["Model", used().length ? undefined : made()?.model],
+    ...used().map((r): Fact => {
+      const m = r.model;
+      const name =
+        m?.name ?? r.name ?? (named.fetchStatus === "fetching" ? "Loading…" : "Unavailable");
+      const type = m?.type ?? r.type;
+      return [
+        type ? typeName(type) : "Model",
+        [name, m?.version, r.weight && r.weight !== 1 ? String(r.weight) : undefined]
+          .filter(Boolean)
+          .join(" · "),
+        m && {
+          href: `https://civitai.com/models/${m.modelId}?modelVersionId=${m.versionId}`,
+          open: () => props.onModel(m.modelId, m.versionId, m.name),
+        },
+      ];
+    }),
     ["Sampler", made()?.sampler],
     ["Scheduler", made()?.scheduler],
     ["Seed", made()?.seed],
     ["Steps", made()?.steps],
   ];
   return (
-    <div class="flex flex-col pb-4 text-sm">
-      <DetailSection title="Creator">
-        <div class="flex flex-wrap gap-2">
-          <Chip onClick={() => leave({ tab: tab(), creator: props.item.username })}>
-            {props.item.username}
-          </Chip>
-          <FollowChip username={props.item.username} />
-        </div>
-      </DetailSection>
-      <Show when={props.item.tags?.length}>
-        <TagList items={props.item.tags!.toSorted(byName)} class="gap-2 py-2">
-          {(t) => <Chip onClick={() => leave({ tab: tab(), mediaTag: { ...t } })}>{t.name}</Chip>}
-        </TagList>
-      </Show>
-      <Show
-        when={made()?.prompt}
-        fallback={
-          <p class="py-2 text-muted">{props.reading ? "Reading image metadata…" : "No Prompt"}</p>
-        }
-      >
-        {(text) => (
-          <DetailSection title="Prompt" copy={{ text: text(), label: "Copy Prompt" }}>
-            <LongText of={props.item.id} class="whitespace-pre-wrap">
-              {text()}
-            </LongText>
-          </DetailSection>
+    <>
+      <Show when={made()?.prompt}>
+        {(prompt) => (
+          <PromptSection prompt={prompt()} negative={made()?.negative} of={props.item.id} />
         )}
       </Show>
-      <Show when={made()?.negative}>
-        {(text) => (
-          <DetailSection
-            title="Negative Prompt"
-            copy={{ text: text(), label: "Copy Negative Prompt" }}
-          >
-            <LongText of={props.item.id} class="whitespace-pre-wrap">
-              {text()}
-            </LongText>
-          </DetailSection>
-        )}
-      </Show>
-      <Show when={saved.of(ref())}>
-        <DetailSection title="Collections">
-          <ListPicker refs={[ref()]} />
-        </DetailSection>
-      </Show>
-      <Show when={props.item.width}>
-        <DetailSection title="File">
-          <div class="tabular-nums">
-            <Facts
-              rows={[
-                ["Length", length() && duration(length()!)],
-                ["Size", `${props.item.width} × ${props.item.height}`],
-              ]}
-            />
-          </div>
-        </DetailSection>
-      </Show>
-      <Show when={generation().some(([, value]) => value)}>
-        <DetailSection title="Generation">
-          <div class="tabular-nums">
-            <Facts rows={generation()} />
-          </div>
-        </DetailSection>
-      </Show>
-      <Show when={used().length || props.item.baseModel}>
-        <DetailSection title="Models & LoRAs">
-          <div class="divide-y divide-separator">
-            <For each={used()} keyed={(r) => r.key}>
-              {(r) => (
-                <Resource
-                  name={
-                    r().model?.name ??
-                    r().name ??
-                    (named.fetchStatus === "fetching" ? "Loading…" : "Unavailable")
-                  }
-                  type={r().model?.type ?? r().type}
-                  weight={r().weight}
-                  model={r().model}
-                  mine={props.mine}
-                  handoff={props.handoff}
-                  onOpen={() =>
-                    props.onModel(r().model!.modelId, r().model!.versionId, r().model!.name)
-                  }
-                />
-              )}
-            </For>
-          </div>
-          <Facts rows={[["Base Model", props.item.baseModel]]} />
-          <InstallMissing versions={[...new Set(missing())]} />
-        </DetailSection>
-      </Show>
-      <DetailSection title="Stats">
-        <div class="tabular-nums">
-          <Facts
-            rows={[
-              ["Made", props.item.createdAt && dateTime(Date.parse(props.item.createdAt))],
-              ["Rating", ratingName(props.item.nsfwLevel)],
-              [
-                "Likes",
-                reactions(props.item.stats) && reactions(props.item.stats).toLocaleString("en-AU"),
-              ],
-            ]}
-          />
-        </div>
-      </DetailSection>
-      <Comments kind="media" id={props.item.id} />
-    </div>
-  );
-}
-
-/** A model or LoRA an item used: opened by its name, and installed or found in Library beside it. */
-function Resource(props: {
-  name: string;
-  type?: string;
-  weight?: number;
-  model?: CivitaiUsedResource;
-  mine: Mine;
-  handoff: Handoff;
-  onOpen: () => void;
-}) {
-  const me = useMe();
-  const installs = useInstalls();
-  const installed = () => props.mine.lora(props.model?.libraryId)?.installed;
-  const served = () => props.model && props.mine.served(props.model.modelId);
-  const facts = () =>
-    [
-      props.type && typeName(props.type),
-      props.model?.version,
-      props.weight && props.weight !== 1 && `at ${props.weight}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  return (
-    <div class="flex min-h-row items-center gap-3 py-1.5">
-      <button
-        type="button"
-        disabled={!props.model}
-        onClick={() => props.onOpen()}
-        class="min-h-11 min-w-0 flex-1 cursor-pointer rounded-sm text-left outline-none focus-visible:status-focused disabled:cursor-default"
-      >
-        <span class="block truncate font-medium">{props.name}</span>
-        <span class="block truncate text-xs text-muted">{facts()}</span>
-      </button>
-      <Show
-        when={installed() || served()}
-        fallback={
-          <Show when={props.model && installable(props.model.type) && installs() && props.model}>
-            {(m) => <InstallButton version={m().versionId} size="sm" />}
-          </Show>
-        }
-      >
-        <Show
-          when={installed() && isAdmin(me) && props.model?.libraryId}
-          fallback={<span class="shrink-0 text-xs text-muted">Installed</span>}
-        >
-          {(id) => (
-            <Button
-              size="sm"
-              variant="ghost"
-              class="shrink-0"
-              onClick={() => props.handoff.inLibrary(id())}
-            >
-              Installed
-            </Button>
-          )}
-        </Show>
-      </Show>
-    </div>
+      <FactSection title="Generation" rows={rows()}>
+        <InstallMissing versions={[...new Set(missing())]} />
+      </FactSection>
+    </>
   );
 }

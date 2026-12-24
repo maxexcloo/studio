@@ -1,12 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { ArrowBigUp, Bookmark, Check, Clock, Download, ExternalLink, WandSparkles } from "lucide";
+import { ArrowBigUp, Bookmark, Check, Download, ExternalLink, WandSparkles } from "lucide";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import type { CommentSort, RedditComment, RedditPost } from "../../data/plugins/reddit/queries";
-import { compact, duration } from "../../lib/format";
+import { compact, dateTime, duration } from "../../lib/format";
 import { useRedditMetadata, useRedditPost } from "../../queries/reddit";
 import { Button } from "../../ui/button";
-import { Chip, ToggleChip } from "../../ui/chips";
+import { Chip } from "../../ui/chips";
 import { DetailSection } from "../../ui/detail-section";
 import { Empty, LoadingState } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
@@ -14,12 +14,12 @@ import { LongText } from "../../ui/long-text";
 import { Sheet } from "../../ui/sheet";
 import { SortMenu } from "../../ui/sort-menu";
 import { lengthOf } from "../browse/clip-length";
-import { Embedded } from "../browse/embedded";
 import { Posted } from "../browse/posted";
-import { followable, type Reddit } from "./reddit-actions";
-import { Byline, Counts, Flags } from "./reddit-meta";
+import { FactSection, PromptSection, TitleSection, type FactLink } from "../viewer/detail-parts";
+import type { Reddit } from "./reddit-actions";
+import { Flags } from "./reddit-meta";
 import { allImported, openText } from "./reddit-state";
-import { memberLabel } from "./redlib";
+import { memberPath } from "./redlib";
 
 const BLOCKS: Record<string, string> = {
   P: "wrap-anywhere",
@@ -174,8 +174,8 @@ const COMMENT_SORTS: { value: CommentSort | "best"; label: string }[] = [
 ];
 
 /**
- * Everything about a post beside its media, in the main viewer's order: its title, who and where,
- * its flair and text, the settings it shares, its figures, then its comments.
+ * Everything about a post beside its media, in the gallery viewer's order: its title, flair and
+ * text, the prompt and settings it shares, where it came from, its file, then its comments.
  */
 export function PostDetails(props: {
   post: RedditPost;
@@ -184,6 +184,8 @@ export function PostDetails(props: {
   image?: string;
   /** The video shown, by the key its length is noted under. */
   clip?: string;
+  /** The image's or video's size, where Reddit gives it. */
+  size?: { width?: number; height?: number };
   /** Brings the comments into view each time it changes from nothing. */
   comments?: number;
   /** Closes what shows the post, as a place it names opens. */
@@ -209,60 +211,97 @@ export function PostDetails(props: {
   // The listing's copy shows at once; the post's own page fills in what it left out.
   const full = () => detail.data?.post;
   const text = () => props.post.text ?? full()?.text;
+  const counts = () => ({
+    score: full()?.score ?? props.post.score,
+    comments: full()?.comments ?? props.post.comments,
+  });
+  const place = (name: string, at: string): FactLink => ({
+    href: `/browse/reddit${at}`,
+    open: () => props.onOpen(at),
+    title: name,
+  });
+  const length = () => (props.clip ? lengthOf(props.clip) : undefined);
   return (
-    <div class="flex flex-col gap-3 text-sm">
-      <h2 class="text-base font-medium wrap-break-word">{props.post.title}</h2>
-      <Byline post={props.post} onOpen={props.onOpen} />
-      <div class="flex flex-wrap gap-2">
-        <For each={followable(props.post)}>
-          {(m) => (
-            <ToggleChip pressed={props.reddit.follows(m)} onChange={() => props.reddit.follow(m)}>
-              {`${props.reddit.follows(m) ? "Following" : "Follow"} ${memberLabel(m)}`}
-            </ToggleChip>
-          )}
-        </For>
-      </div>
-      <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
-      <Show when={text()}>
-        {(html) => (
-          <LongText of={props.post.id}>
-            <Rich html={html()} onOpen={follow(props.onLeave)} />
-          </LongText>
-        )}
-      </Show>
-      <Show when={props.post.link}>
-        <a
-          href={props.post.link}
-          target="_blank"
-          rel="noreferrer"
-          class="truncate underline underline-offset-2"
-        >
-          {props.post.link}
-        </a>
-      </Show>
-      <Show when={metadata()}>
-        {(m) => (
-          <section aria-label="Generation">
-            <Embedded metadata={m()} />
-          </section>
-        )}
-      </Show>
-      <div class="flex items-center gap-3">
-        <Counts
-          post={{
-            ...props.post,
-            ...(full() && { comments: full()!.comments, score: full()!.score }),
-          }}
-        />
-        <Show when={props.clip ? lengthOf(props.clip) : undefined}>
-          {(seconds) => (
-            <span class="flex items-center gap-1 text-muted tabular-nums" title="Length">
-              <Icon of={Clock} />
-              {duration(seconds())}
-            </span>
+    <div class="divide-y divide-separator">
+      <TitleSection title={props.post.title}>
+        <div class="mt-2 empty:hidden">
+          <Flags post={props.post} comfy={metadata()?.tool === "ComfyUI"} />
+        </div>
+        <Show when={text()}>
+          {(html) => (
+            <LongText of={props.post.id} class="mt-2">
+              <Rich html={html()} onOpen={follow(props.onLeave)} />
+            </LongText>
           )}
         </Show>
-      </div>
+        <Show when={props.post.link}>
+          <a
+            href={props.post.link}
+            target="_blank"
+            rel="noreferrer"
+            class="mt-2 block truncate underline underline-offset-2"
+          >
+            {props.post.link}
+          </a>
+        </Show>
+      </TitleSection>
+      <Show when={metadata()?.prompt}>
+        {(prompt) => (
+          <PromptSection prompt={prompt()} negative={metadata()?.negative} of={props.post.id} />
+        )}
+      </Show>
+      <FactSection
+        title="Generation"
+        rows={[
+          ["Made With", metadata()?.tool],
+          ["Model", metadata()?.model],
+          ["Seed", metadata()?.seed],
+        ]}
+      />
+      <FactSection
+        title="Origin"
+        rows={[
+          [
+            "From",
+            "Reddit",
+            {
+              href: props.reddit.link(props.post),
+              title: "Open on Reddit",
+              open: () =>
+                void window.open(props.reddit.link(props.post), "_blank", "noopener,noreferrer"),
+            },
+          ],
+          [
+            "Subreddit",
+            `r/${props.post.subreddit}`,
+            place(`r/${props.post.subreddit}`, `/r/${props.post.subreddit}`),
+          ],
+          [
+            "Author",
+            props.post.author && `u/${props.post.author}`,
+            props.post.author
+              ? place(
+                  `u/${props.post.author}`,
+                  memberPath({ kind: "user", name: props.post.author }),
+                )
+              : undefined,
+          ],
+          ["Posted", dateTime(props.post.created * 1000)],
+          ["Score", counts().score === undefined ? undefined : compact(counts().score!)],
+          ["Comments", compact(counts().comments)],
+        ]}
+      />
+      <FactSection
+        title="File"
+        keep
+        rows={[
+          [
+            "Dimensions",
+            props.size?.width ? `${props.size.width} × ${props.size.height}` : undefined,
+          ],
+          ["Length", length() ? duration(length()!) : undefined],
+        ]}
+      />
       <div ref={threadEl}>
         <DetailSection
           title="Comments"
