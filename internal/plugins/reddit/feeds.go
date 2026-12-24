@@ -120,3 +120,33 @@ func (s *service) readFeeds(r *http.Request, a store.Account) ([]feed, error) {
 	})
 	return list, err
 }
+
+// listHides answers what the account hid from its listings, newest first.
+func (s *service) listHides(w http.ResponseWriter, r *http.Request, a store.Account) {
+	items, err := s.hiding.List(r.Context(), a.ID)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	plugin.JSON(w, 200, map[string]any{"items": items})
+}
+
+// changeHide hides something with PUT, naming it, and unhides it with DELETE.
+func (s *service) changeHide(w http.ResponseWriter, r *http.Request, a store.Account) {
+	var hide *plugin.Hide
+	if r.Method == http.MethodPut {
+		hide = &plugin.Hide{}
+		if !plugin.Decode(w, r, hide) {
+			return
+		}
+	}
+	change, taught, err := s.hiding.Change(r.Context(), a.ID, r.PathValue("kind"), r.PathValue("key"), hide)
+	if !plugin.Respond(w, err, "") {
+		return
+	}
+	s.Publish(a.ID, "hides.changed", change)
+	if taught {
+		s.PublishCore(a.ID, "taste.changed", map[string]string{"action": "asks"})
+	}
+	s.listHides(w, r, a)
+}

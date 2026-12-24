@@ -21,8 +21,8 @@ type Ask struct {
 	Kind   string `json:"kind"`
 	Phrase string `json:"phrase"`
 	Count  int    `json:"count"`
-	// Suggested is an avoidance only Dream's passes suggest, which becomes a rule only once the
-	// person confirms it as a dislike marked never.
+	// Suggested is an avoidance only Dream's passes or Browse's hidden items suggest, which
+	// becomes a rule only once the person confirms it as a dislike marked never.
 	Suggested bool `json:"suggested,omitempty"`
 	key       string
 }
@@ -46,14 +46,16 @@ const (
 	readJobs = 200
 )
 
-// Asks lists what account keeps asking for or against. What only Dream's passes suggest to avoid is
-// left out while anything in the gallery they haven't disliked is tagged with it.
+// Asks lists what account keeps asking for or against. What only Dream's passes and items hidden in
+// Browse suggest to avoid is left out while anything in the gallery they haven't disliked is tagged
+// with it.
 func Asks(ctx context.Context, tx *sql.Tx, account int64) ([]Ask, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,kind,key,phrase,count,asked=0 FROM (
-			SELECT max(a.id) AS id,a.kind,a.key,a.phrase,count(*) AS count,sum(a.weight) AS weight,sum(a.source NOT LIKE 'dream:%') AS asked
+	rows, err := tx.QueryContext(ctx, `SELECT id,kind,key,phrase,count,asked=0 AND kind='avoid' FROM (
+			SELECT max(a.id) AS id,a.kind,a.key,a.phrase,count(*) AS count,sum(a.weight) AS weight,
+				sum(a.source NOT LIKE 'dream:%' AND a.source NOT LIKE 'browse:%') AS asked
 			FROM taste_asks a WHERE a.account_id=?1 GROUP BY a.kind,a.key HAVING sum(a.weight)>=?2
 		) l WHERE NOT EXISTS (SELECT 1 FROM taste_dismissed d WHERE d.account_id=?1 AND d.kind=l.kind AND d.key=l.key)
-		AND (asked>0 OR NOT EXISTS (SELECT 1 FROM media_tags t JOIN media m ON m.id=t.media_id
+		AND (asked>0 OR kind='want' OR NOT EXISTS (SELECT 1 FROM media_tags t JOIN media m ON m.id=t.media_id
 			WHERE t.account_id=?1 AND t.tag=l.phrase AND m.hidden=0 AND m.verdict<>'hide'))
 		ORDER BY weight DESC,id DESC`, account, learntAfter)
 	if err != nil {
@@ -181,6 +183,23 @@ func RecordPass(ctx context.Context, tx *sql.Tx, account, card int64, media []in
 		tags = append(tags, list...)
 	}
 	return record(ctx, tx, account, passSource(card), time.Now().UnixMilli(), inferredWeight, avoid, tags)
+}
+
+// RecordJudged learns from an item outside Studio that was saved (liked) or hidden: what its
+// prompt describes, for half, as wanted or as a suggestion to leave out.
+func RecordJudged(ctx context.Context, tx *sql.Tx, account int64, source, prompt string, liked bool) error {
+	_, shown := described(prompt)
+	kind := avoid
+	if liked {
+		kind = want
+	}
+	return record(ctx, tx, account, source, time.Now().UnixMilli(), inferredWeight, kind, shown)
+}
+
+// ForgetJudged takes back what an outside item taught, once it is unsaved or unhidden.
+func ForgetJudged(ctx context.Context, tx *sql.Tx, account int64, source string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM taste_asks WHERE account_id=? AND source=?", account, source)
+	return err
 }
 
 // ForgetPass takes back what a Dream card's pass taught, for Undo.

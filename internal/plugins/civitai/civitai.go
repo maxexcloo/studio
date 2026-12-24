@@ -30,6 +30,8 @@ func (Plugin) Description() string { return "Browses Civitai and imports its mod
 
 type service struct {
 	plugin.Services
+	// hiding keeps what each account hid from its listings.
+	hiding plugin.Hides
 	client *remote.Client
 	// key is Studio's own Civitai key, empty when it has none.
 	key      string
@@ -167,10 +169,11 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	if cfg.UpdateChecks {
 		tasks = append(tasks, s.checkDaily)
 	}
+	s.hiding = plugin.Hides{Services: deps, Source: "civitai", Table: "civitai_hides", Kinds: []string{"media", "model", "creator"}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{
 		Migrations: migrations,
-		Events:     []string{"bookmark.changed", "follows.changed", "pages.changed", "sync.changed", "updates.checked"},
+		Events:     []string{"bookmark.changed", "follows.changed", "hides.changed", "pages.changed", "sync.changed", "updates.checked"},
 		Tasks:      tasks,
 		Tools:      s.tools(),
 		Health:     func(ctx context.Context) error { return client.JSON(ctx, "GET", "/enums", nil, nil) },
@@ -198,6 +201,9 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			{Method: "GET", Path: "/follows", Handler: s.listFollows},
 			{Method: "PUT", Path: "/follows/{username}", Handler: s.follow},
 			{Method: "DELETE", Path: "/follows/{username}", Handler: s.unfollow},
+			{Method: "GET", Path: "/hides", Handler: s.listHides},
+			{Method: "PUT", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
+			{Method: "DELETE", Path: "/hides/{kind}/{key}", Handler: s.changeHide},
 		},
 	}, nil
 }

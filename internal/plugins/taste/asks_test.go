@@ -317,6 +317,39 @@ func TestDreamPassesTeachOnlyWhatNothingKeptShows(t *testing.T) {
 	}
 }
 
+func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
+	s, a := tasteStore(t)
+	ctx := t.Context()
+	write(t, s, func(tx *sql.Tx) error {
+		for i := range 6 {
+			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:%d", i), "a misty pine forest", true); err != nil {
+				return err
+			}
+			if err := RecordJudged(ctx, tx, a.ID, fmt.Sprintf("browse:reddit:post:%d", i), "a grey parking garage", false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if got := learntAsks(t, s, a.ID); !slices.Contains(got, "want:misty pine forest") || !slices.Contains(got, "avoid:grey parking garage") {
+		t.Fatalf("six saved and six hidden items should teach both: %q", got)
+	}
+	if steering, err := s.steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
+		t.Fatalf("hidden items made a rule before it was confirmed: %v %v", steering.Phrases(), err)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		for i := range 6 {
+			if err := ForgetJudged(ctx, tx, a.ID, fmt.Sprintf("browse:civitai:media:%d", i)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if got := learntAsks(t, s, a.ID); slices.Contains(got, "want:misty pine forest") {
+		t.Errorf("unsaving kept what saving taught: %q", got)
+	}
+}
+
 func TestCreationsTeachWithoutOutweighingRatings(t *testing.T) {
 	s, a := tasteStore(t)
 	ctx := t.Context()

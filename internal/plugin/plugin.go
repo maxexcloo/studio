@@ -181,6 +181,10 @@ type Taste struct {
 	// Heard learns from a request in the person's own words, which source names, reporting whether
 	// what they keep asking for changed.
 	Heard func(ctx context.Context, account int64, source, text string) (bool, error)
+	// Judged learns from an item outside Studio the account saved (liked) or hid, by its prompt,
+	// which source names; Unjudged takes it back.
+	Judged   func(ctx context.Context, tx *sql.Tx, account int64, source, prompt string, liked bool) error
+	Unjudged func(ctx context.Context, tx *sql.Tx, account int64, source string) error
 	// Rate records weighed media as one rating, returning its ID; Unrate takes ratings back.
 	Rate   func(ctx context.Context, tx *sql.Tx, account int64, weights map[int64]float64) (int64, error)
 	Unrate func(ctx context.Context, tx *sql.Tx, account int64, ratings []int64) error
