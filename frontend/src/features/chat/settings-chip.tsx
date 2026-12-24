@@ -56,22 +56,6 @@ export function ChatSettingsChip(props: {
             </div>
           </Show>
           <Choice
-            onClick={() => {
-              close();
-              askText({
-                title: "Save as Preset",
-                label: "Name",
-                action: "Save",
-                placeholder: "Storyboard Helper",
-                maxLength: 60,
-                hint: "Saves this chat's model and settings; a preset with the same name is replaced.",
-                run: (name) => props.onSavePreset(name.trim()),
-              });
-            }}
-          >
-            Save as Preset…
-          </Choice>
-          <Choice
             description={props.instructions.split("\n").join(" · ") || "None"}
             onClick={() => {
               close();
@@ -105,6 +89,24 @@ export function ChatSettingsChip(props: {
                 </Choice>
               )}
             </For>
+          </div>
+          <div class="mt-1 border-t border-separator pt-1">
+            <Choice
+              onClick={() => {
+                close();
+                askText({
+                  title: "Save as Preset",
+                  label: "Name",
+                  action: "Save",
+                  placeholder: "Storyboard Helper",
+                  maxLength: 60,
+                  hint: "Saves this chat's model and settings; a preset with the same name is replaced.",
+                  run: (name) => props.onSavePreset(name.trim()),
+                });
+              }}
+            >
+              Save as Preset…
+            </Choice>
           </div>
         </div>
       )}
