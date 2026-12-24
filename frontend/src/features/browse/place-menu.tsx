@@ -37,7 +37,8 @@ export function PlaceMenu(props: {
           aria-label={`Places: ${props.title}`}
           class={[SHOW_TRIGGER, "h-auto min-h-9 justify-start py-0 text-left"]}
         >
-          <Show when={props.image}>
+          {/* A phone's row is full, so its name gets the room. */}
+          <Show when={desktop() && props.image}>
             <img src={props.image} alt="" class="size-6 shrink-0 rounded-full" />
           </Show>
           <span class="min-w-0">
