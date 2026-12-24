@@ -77,7 +77,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
 "edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action"`),
-			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
+			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue (which removes any star), mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},

@@ -427,9 +427,9 @@ func (s *Store) DeleteCollection(ctx context.Context, account int64, id string) 
 	return s.write.QueryRowContext(ctx, `DELETE FROM gallery_collections WHERE account_id=? AND id=? RETURNING id`, account, id).Scan(&id)
 }
 
-// ReportMedia records an item's issue and marks it reviewed, together.
+// ReportMedia records an item's issue, marks it reviewed and takes off any like, together.
 func (s *Store) ReportMedia(ctx context.Context, account, id int64, issue string) (Media, error) {
-	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed'
+	return scanMedia(s.write.QueryRowContext(ctx, `UPDATE media SET issue=?1, review='reviewed', verdict=CASE verdict WHEN 'star' THEN 'neutral' ELSE verdict END
 		WHERE account_id=?2 AND id=?3 AND deleted_at IS NULL RETURNING `+mediaColumns, issue, account, id))
 }
 

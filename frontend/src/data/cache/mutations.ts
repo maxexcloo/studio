@@ -52,7 +52,7 @@ export const verdictMutation = (client: QueryClient) =>
       verdict === null ? { id } : changeMedia(client, id, { verdict }),
   });
 
-/** Records what is wrong with an item, which also marks it reviewed. */
+/** Records what is wrong with an item, which also marks it reviewed and takes off any like. */
 export const reportMutation = () =>
   mutationOptions({
     mutationFn: ({ id, issue }: { id: number; issue: string }) =>

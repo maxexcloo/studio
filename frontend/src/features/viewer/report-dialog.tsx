@@ -50,6 +50,13 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
     reads = useReadsImages();
   const [chosen, setChosen] = createSignal<string[]>([], { ownedWrite: true });
   const [other, setOther] = createSignal("", { ownedWrite: true });
+  // A like comes off the moment Report opens, and returns if nothing is reported.
+  let liked = false;
+  const close = () => {
+    if (liked) rating.star({ ...props.item, verdict: "neutral" });
+    liked = false;
+    props.onClose();
+  };
   // Each opening starts afresh.
   createEffect(
     () => props.open,
@@ -58,6 +65,8 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
       setChosen([]);
       setOther("");
       inspect.reset();
+      liked = props.item.verdict === "star" && !rating.held(props.item);
+      if (liked) rating.star(props.item);
     },
   );
   const reasons = () => REASONS[props.item.kind] ?? REASONS.image;
@@ -72,6 +81,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   const issue = () => said();
   const send = (fix: boolean) => {
     const m = props.item;
+    liked = false;
     rating.report(m, issue());
     if (fix) {
       const want = said(reasons());
@@ -102,7 +112,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
   return (
     <Modal
       open={props.open}
-      onOpenChange={(o) => !o && props.onClose()}
+      onOpenChange={(o) => !o && close()}
       title="Report"
       size="lg"
       footer={
@@ -113,7 +123,7 @@ export default function Report(props: { item: StoreMedia; open: boolean; onClose
             </Button>
           }
         >
-          <Button variant="tertiary" onClick={() => props.onClose()}>
+          <Button variant="tertiary" onClick={close}>
             Cancel
           </Button>
           <Button disabled={!issue() || !props.item.prompt} onClick={() => send(true)}>
