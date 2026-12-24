@@ -73,6 +73,18 @@ export function releaseVideo(el: Element | undefined) {
   v.load();
 }
 
+/** The shown picture, while it still sharpens from its thumbnail to its display copy or original. */
+export const [sharpening, setSharpening] = createSignal<number | undefined>(undefined, {
+  ownedWrite: true,
+});
+
+/** Whether a picture's own copy is loaded, decoded and drawn in place of its thumbnail. */
+const sharp = (content: { element?: HTMLElement; state: string; isDecoding: boolean }) =>
+  content.element instanceof HTMLImageElement &&
+  content.state === "loaded" &&
+  !content.isDecoding &&
+  !!content.element.parentNode;
+
 /** Videos as plain elements that play on the active slide, and the thumbnail PhotoSwipe takes its image from. */
 export function slideContent(
   viewer: PhotoSwipe,
@@ -135,7 +147,14 @@ export function slideContent(
     const img = slide.content.element;
     if (slide.currZoomLevel > slide.zoomLevels.initial && img instanceof HTMLImageElement) {
       const original = fileUrl(shown(items()[slide.index]));
-      if (!img.src.endsWith(original)) img.src = original;
+      if (!img.src.endsWith(original)) {
+        img.src = original;
+        const id = items()[slide.index].id;
+        setSharpening(id);
+        const done = () => sharpening() === id && setSharpening(undefined);
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+      }
     }
   });
   // Pictures that failed, by their slide's content, with what loads each again.
@@ -146,6 +165,7 @@ export function slideContent(
       setLevels({ fit: content.slide.zoomLevels.fit, fill: content.slide.zoomLevels.fill });
     const v = content.element?.querySelector("video") ?? undefined;
     const id = items()[content.index].id;
+    setSharpening(content.isImageContent() && !sharp(content) ? id : undefined);
     if (v?.error) v.load();
     setLoadState(
       (v && !content.data.audio && v.readyState < v.HAVE_FUTURE_DATA) || reloads.has(content)
@@ -169,6 +189,7 @@ export function slideContent(
   viewer.on("close", () => {
     pauseAll(viewer);
     setLoadState(undefined);
+    setSharpening(undefined);
   });
   viewer.on("destroy", () => pauseAll(viewer));
   // Every slide shows its thumbnail until its own image is decoded, so paging never shows a blank
@@ -186,6 +207,7 @@ export function slideContent(
   };
   viewer.on("loadComplete", ({ content, isError }) => {
     if (!(content.element instanceof HTMLImageElement)) return;
+    if (isError && content.slide?.isActive) setSharpening(undefined);
     void decode(content.element);
     if (!isError && reloads.delete(content) && content.slide?.isActive) setLoadState(undefined);
   });
@@ -197,6 +219,7 @@ export function slideContent(
     void decode(img).then(() => {
       e.content.isDecoding = false;
       e.content.appendImage();
+      if (e.content.slide?.isActive && sharp(e.content)) setSharpening(undefined);
     });
   });
   // A picture that fails keeps its thumbnail, says so while shown and loads again until the server is back.

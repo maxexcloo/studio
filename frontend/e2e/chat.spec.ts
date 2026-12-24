@@ -407,7 +407,7 @@ test("Chat's and Create's composers share one width @shared", async ({ page, req
   expect(Math.round(chat)).toBe(Math.round(create.width));
 });
 
-test("On a slow connection a chat's pictures show and open before their records arrive", async ({
+test("On a slow connection a chat's pictures show and open before their records arrive, and the viewer quietly says it is still loading", async ({
   page,
   request,
 }) => {
@@ -416,7 +416,7 @@ test("On a slow connection a chat's pictures show and open before their records 
   // Items' records hang until let go; their pictures come straight away.
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route(/\/api\/media(\?|\/\d+(\?|$))/, async (route) => {
+  await page.route(/\/api\/media(\?|\/\d+(\?|$)|\/\d+\/file\?size=display)/, async (route) => {
     await held;
     await route.fallback();
   });
@@ -431,6 +431,9 @@ test("On a slow connection a chat's pictures show and open before their records 
   await tile.click();
   await expect(page).toHaveURL(new RegExp(`/images/${item}\\?`));
   await expect(page.locator(".pswp img").first()).toBeVisible();
+  const sign = page.getByRole("status", { name: "Loading", exact: true });
+  await expect(sign).toBeVisible();
   release();
   await viewerReady(page);
+  await expect(sign).toHaveCount(0);
 });

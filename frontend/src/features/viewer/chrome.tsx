@@ -10,8 +10,9 @@ import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
 import { ActionButton } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
-import { Empty, LoadingState } from "../../ui/empty";
+import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
+import { LoadingSign } from "../../ui/loading-sign";
 import { NoticeSlot } from "../../ui/notice-slot";
 import { Sheet } from "../../ui/sheet";
 import { VideoControls } from "../../ui/video-controls";
@@ -23,7 +24,7 @@ import { Details } from "./details";
 import { Heading, Position } from "./heading";
 import { bars, trackBar } from "./layout";
 import { MediaBox } from "./media-box";
-import { loadState, zoomed, type zoomShortcuts } from "./slides";
+import { loadState, sharpening, zoomed, type zoomShortcuts } from "./slides";
 import { Strip, STRIP_HEIGHT, useComparing } from "./strip";
 import { Upscales } from "./upscales";
 import { ZoomControls } from "./zoom";
@@ -67,7 +68,12 @@ export function ViewerChrome(props: {
   onCleanup(() => cancelAnimationFrame(frame));
   // A comparison always shows its sides.
   const stripShown = () => props.opened && (props.strip || comparing(it()));
-  const load = () => (props.opened && loadState()?.id === it().id ? loadState() : undefined);
+  const load = () =>
+    props.opened && loadState()?.id === it().id
+      ? loadState()
+      : props.opened && sharpening() === it().id
+        ? { id: it().id }
+        : undefined;
   return (
     <Portal>
       {/* A clip's stage stays between the bars' places in Full Screen too. */}
@@ -96,7 +102,8 @@ export function ViewerChrome(props: {
           <CompareSides item={it()} onPick={props.onPick} />
         </div>
       </Show>
-      {/* Media still loading, or that failed, says so over its place, in Full Screen too. */}
+      {/* Media still loading says so quietly in its place's corner, and media that failed in its
+          middle, in Full Screen too. */}
       <Show when={comparing(it()) ? undefined : load()}>
         {(state) => (
           <div
@@ -109,16 +116,7 @@ export function ViewerChrome(props: {
               right: props.wide ? `${PANEL}px` : 0,
             }}
           >
-            <Show
-              when={state().retry}
-              fallback={
-                <LoadingState
-                  compact
-                  label="Loading Video"
-                  class="rounded-xl bg-scrim px-4 text-on-media!"
-                />
-              }
-            >
+            <Show when={state().retry} fallback={<LoadingSign class="right-3 bottom-3" />}>
               <Empty
                 compact
                 class="pointer-events-auto flex-none rounded-xl bg-scrim"
