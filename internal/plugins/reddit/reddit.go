@@ -116,7 +116,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		files: &http.Client{Transport: transport, CheckRedirect: remote.FollowSameHost}}
 	migrations, _ := fs.Sub(contents, "migrations")
 	return plugin.Contribution{Migrations: migrations, Events: []string{"bookmark.changed", "feeds.changed"}, Health: s.health,
-		Posts: &plugin.Posts{Import: s.importPost}, Routes: []plugin.Route{
+		Posts: &plugin.Posts{Import: s.importPost}, Tools: s.tools(), Routes: []plugin.Route{
 			{Method: "GET", Path: "/feeds", Handler: s.listFeeds}, {Method: "PUT", Path: "/feeds", Handler: s.saveFeeds},
 			{Method: "GET", Path: "/listing", Handler: s.listing},
 			{Method: "GET", Path: "/metadata", Handler: s.metadata},

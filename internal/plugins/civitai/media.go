@@ -63,7 +63,7 @@ type mediaPage struct {
 
 // browse lists images or videos: those Civitai's filters match, or with ids those asked for.
 func (s *service) browse(w http.ResponseWriter, r *http.Request, a store.Account) {
-	query := listing(r, "100")
+	query := listing(r, 100)
 	levels, ok := ratingLevels(r.URL.Query().Get("rating"), a)
 	if !ok {
 		plugin.Problem(w, 400, "Choose rating levels your account can see")

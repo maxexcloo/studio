@@ -806,7 +806,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/media": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "modelId"?: string; "page"?: string; "period"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "username"?: string; "versionId"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string; "limit"?: string; "modelId"?: string; "page"?: string; "period"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "tagId"?: string; "username"?: string; "versionId"?: string; };
     headers: Record<string, never>;
     request: void;
     response: CivitaiMediaPage;
@@ -822,7 +822,7 @@ export interface StudioRoutes {
   };
   "GET /api/plugins/civitai/models": {
     params: Record<string, never>;
-    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string | string[]; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "username"?: string; };
+    query: { "baseModel"?: string | string[]; "cursor"?: string; "ids"?: string | string[]; "kind"?: string | string[]; "limit"?: string; "page"?: string; "period"?: string; "q"?: string; "rating"?: string; "sort"?: string; "tag"?: string; "username"?: string; };
     headers: Record<string, never>;
     request: void;
     response: { "hasNext": boolean; "items": Array<CivitaiModel> | null; "nextCursor": string; };

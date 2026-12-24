@@ -1,0 +1,292 @@
+package httpapi_test
+
+import (
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/maxexcloo/studio/internal/agent"
+	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/plugin"
+	"github.com/maxexcloo/studio/internal/plugins/chat"
+	"github.com/maxexcloo/studio/internal/plugins/civitai"
+	"github.com/maxexcloo/studio/internal/plugins/compare"
+	"github.com/maxexcloo/studio/internal/plugins/dream"
+	"github.com/maxexcloo/studio/internal/plugins/mcp"
+	"github.com/maxexcloo/studio/internal/plugins/push"
+	"github.com/maxexcloo/studio/internal/plugins/reddit"
+	"github.com/maxexcloo/studio/internal/plugins/shares"
+	"github.com/maxexcloo/studio/internal/plugins/taste"
+	"github.com/maxexcloo/studio/internal/radiancefake"
+)
+
+// reach is the Chat and MCP tool that does what each route that changes something does, or, after
+// "no: ", why none does. A new route fails TestEveryChangeHasATool until it is named here.
+var reach = map[string]string{
+	"POST /api/sign-in":         "no: signing in is the person's own, with their password",
+	"POST /api/sign-in/set-up":  "no: setting up the first account happens in person",
+	"POST /api/auth/logout":     "no: signing out is the session's own",
+	"PUT /api/me/password":      "no: a password is changed in person",
+	"PUT /api/me/username":      "no: a sign-in name is changed in person",
+	"DELETE /api/sessions":      "no: signing other devices out is a security step taken in person",
+	"DELETE /api/sessions/{id}": "no: signing a device out is a security step taken in person",
+	"PUT /api/me/features":      "no: turning uncensored models off for oneself is a content switch the person sets in Settings",
+	"PATCH /api/preferences":    "set_preferences",
+	"DELETE /api/preferences":   "set_preferences",
+	"POST /api/prompts":         "no: the composer's recent prompts are its own picker; a client writes its prompts",
+	"PATCH /api/prompts/{id}":   "no: the composer's recent prompts are its own picker; a client writes its prompts",
+	"DELETE /api/prompts/{id}":  "no: the composer's recent prompts are its own picker; a client writes its prompts",
+	"DELETE /api/prompts":       "no: the composer's recent prompts are its own picker; a client writes its prompts",
+
+	"POST /api/jobs":                                "generate",
+	"POST /api/jobs/check":                          "no: the composer's check before it runs; generate refuses what can't run",
+	"POST /api/estimate":                            "no: the composer's wait estimate; generate answers with the wait",
+	"DELETE /api/jobs/{id}":                         "control_queue",
+	"PATCH /api/jobs/{id}/position":                 "control_queue",
+	"POST /api/jobs/{id}/retry":                     "control_queue",
+	"POST /api/jobs/{id}/local":                     "control_queue",
+	"POST /api/jobs/{id}/smaller":                   "control_queue",
+	"PUT /api/queue":                                "control_queue",
+	"DELETE /api/queue/failed":                      "control_queue",
+	"POST /api/queue/retry-failed":                  "control_queue",
+	"POST /api/queue/cancel":                        "control_queue",
+	"POST /api/queue/groups/{group}/pause":          "control_queue",
+	"POST /api/queue/groups/{group}/resume":         "control_queue",
+	"POST /api/queue/groups/{group}/cancel":         "control_queue",
+	"POST /api/queue/groups/{group}/cancel-waiting": "control_queue",
+	"POST /api/queue/groups/{group}/retry-failed":   "control_queue",
+	"DELETE /api/queue/groups/{group}/failed":       "control_queue",
+
+	"DELETE /api/media/{id}":                             "delete_media",
+	"PATCH /api/media/{id}":                              "gallery",
+	"PATCH /api/media/{id}/marks":                        "gallery",
+	"PUT /api/media/{id}/verdict":                        "gallery",
+	"DELETE /api/media/{id}/verdict":                     "gallery",
+	"POST /api/media/{id}/report":                        "gallery",
+	"POST /api/media/{id}/frames":                        "gallery",
+	"POST /api/media/{id}/video-edit":                    "gallery",
+	"POST /api/media/bulk":                               "gallery",
+	"POST /api/media/{id}/mask":                          "generate",
+	"PUT /api/media/{id}/upscale":                        "no: which version the viewer shows; result reads an item's original or upscale",
+	"POST /api/media/import":                             "upload",
+	"POST /api/media/import/url":                         "import",
+	"POST /api/reference-assets/from-gallery":            "generate",
+	"POST /api/reference-assets/upload":                  "upload",
+	"PUT /api/sets/{set}":                                "gallery",
+	"POST /api/gallery/collections":                      "gallery",
+	"PUT /api/gallery/collections/{collection}":          "gallery",
+	"DELETE /api/gallery/collections/{collection}":       "gallery",
+	"POST /api/gallery/collections/{collection}/media":   "gallery",
+	"DELETE /api/gallery/collections/{collection}/media": "gallery",
+	"POST /api/gallery/views":                            "gallery",
+	"PUT /api/gallery/views/{view}":                      "gallery",
+	"DELETE /api/gallery/views/{view}":                   "gallery",
+	"POST /api/characters":                               "characters",
+	"PUT /api/characters/{id}":                           "characters",
+	"DELETE /api/characters/{id}":                        "delete_character",
+	"POST /share":                                        "upload",
+
+	"POST /api/admin/accounts":                  "accounts",
+	"PATCH /api/admin/accounts/{id}":            "accounts",
+	"DELETE /api/admin/accounts/{id}":           "delete_account",
+	"DELETE /api/admin/accounts/{id}/gallery":   "delete_account",
+	"PATCH /api/admin/accounts/{id}/work":       "accounts",
+	"POST /api/admin/groups":                    "accounts",
+	"PUT /api/admin/groups/{group}":             "accounts",
+	"DELETE /api/admin/groups/{group}":          "delete_account",
+	"PUT /api/admin/default-group":              "accounts",
+	"PUT /api/admin/work":                       "set_settings",
+	"PUT /api/admin/queue":                      "control_queue",
+	"POST /api/admin/jobs":                      "unfinished_items",
+	"DELETE /api/admin/paused-models":           "maintenance",
+	"POST /api/admin/services/{service}/pause":  "maintenance",
+	"POST /api/admin/services/{service}/resume": "maintenance",
+	"POST /api/admin/services/{service}/stop":   "maintenance",
+	"POST /api/admin/gallery/descriptions":      "maintenance",
+	"PUT /api/admin/settings/{key}":             "no: tools can't reach Studio's settings service yet (#4573)",
+	"POST /api/admin/restart":                   "no: tools can't reach Studio's settings service yet (#4573)",
+	"POST /api/admin/benchmarks":                "no: a benchmark results file is uploaded from disk",
+	"DELETE /api/admin/benchmarks/{id}":         "no: tools can't reach Studio's benchmark runner yet (#4573)",
+	"POST /api/admin/benchmarks/run":            "no: tools can't reach Studio's benchmark runner yet (#4573)",
+	"DELETE /api/admin/benchmarks/run":          "no: tools can't reach Studio's benchmark runner yet (#4573)",
+
+	"POST /api/plugins/chat/assistant":                                       "rewrite_prompt",
+	"POST /api/plugins/chat/assistant/inspect":                               "inspect_image",
+	"POST /api/plugins/chat/assistant/trail-step":                            "edit_image",
+	"POST /api/plugins/chat/animate":                                         "animate",
+	"POST /api/plugins/chat/animate/prompts":                                 "no: a preview of Animate's motion prompts; a client writes its own and passes them to animate",
+	"POST /api/plugins/chat/edit":                                            "edit_image",
+	"POST /api/plugins/chat/more":                                            "more_like_this",
+	"POST /api/plugins/chat/files":                                           "no: a Chat attachment; upload adds a file for MCP",
+	"POST /api/plugins/chat/conversations":                                   "no: Chat's own conversation; an MCP client keeps its own",
+	"PUT /api/plugins/chat/conversations/{id}":                               "no: Chat's own conversation; an MCP client keeps its own",
+	"DELETE /api/plugins/chat/conversations/{id}":                            "no: Chat's own conversation; an MCP client keeps its own",
+	"PUT /api/plugins/chat/conversations/{id}/draft":                         "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/fork":                         "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/messages":                     "no: Chat's own conversation; an MCP client keeps its own",
+	"PUT /api/plugins/chat/conversations/{id}/messages/{messageId}":          "no: Chat's own conversation; an MCP client keeps its own",
+	"DELETE /api/plugins/chat/conversations/{id}/messages/{messageId}":       "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/messages/{messageId}/steer":   "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/messages/{messageId}/version": "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/regenerate":                   "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/stop":                         "no: Chat's own conversation; an MCP client keeps its own",
+	"POST /api/plugins/chat/conversations/{id}/calls/{callId}/run":           "no: the person approving a tool call in Chat",
+
+	"POST /api/plugins/civitai/bookmarks":                   "civitai_save",
+	"POST /api/plugins/civitai/lists":                       "civitai_save",
+	"PUT /api/plugins/civitai/lists/{id}":                   "civitai_save",
+	"DELETE /api/plugins/civitai/lists/{id}":                "civitai_save",
+	"PUT /api/plugins/civitai/follows/{username}":           "civitai_save",
+	"DELETE /api/plugins/civitai/follows/{username}":        "civitai_save",
+	"PUT /api/plugins/civitai/pages/{id}":                   "civitai_save",
+	"DELETE /api/plugins/civitai/pages/{id}":                "civitai_save",
+	"POST /api/plugins/civitai/sync":                        "civitai_save",
+	"POST /api/plugins/civitai/media/{id}/import":           "civitai_save",
+	"PUT /api/plugins/civitai/sync":                         "no: connecting a Civitai account takes its API key",
+	"DELETE /api/plugins/civitai/sync":                      "no: disconnecting a Civitai account forgets its API key",
+	"POST /api/plugins/civitai/model-versions/{id}/install": "civitai_install",
+	"POST /api/plugins/civitai/updates/check":               "civitai_install",
+
+	"POST /api/plugins/compare/comparisons":                                "variants",
+	"PATCH /api/plugins/compare/comparisons/{id}":                          "variants",
+	"DELETE /api/plugins/compare/comparisons/{id}":                         "variants",
+	"POST /api/plugins/compare/comparisons/{id}/restore":                   "variants",
+	"PUT /api/plugins/compare/comparisons/{id}/winner":                     "variants",
+	"POST /api/plugins/compare/comparisons/{id}/again":                     "variants",
+	"POST /api/plugins/compare/comparisons/{id}/variants":                  "variants",
+	"POST /api/plugins/compare/comparisons/{id}/variants/{position}/retry": "variants",
+
+	"POST /api/plugins/dream/visit":                 "no: marks Dream seen, the page's own state",
+	"PUT /api/plugins/dream/allocation":             "judge_dream",
+	"POST /api/plugins/dream/reset-limit":           "judge_dream",
+	"PUT /api/plugins/dream/cards/{id}/notes":       "judge_dream",
+	"PUT /api/plugins/dream/cards/{id}/verdict":     "judge_dream",
+	"DELETE /api/plugins/dream/cards/{id}/verdict":  "judge_dream",
+	"POST /api/plugins/dream/cards/{id}/more":       "judge_dream",
+	"POST /api/plugins/dream/cards/{id}/variations": "dream_variations",
+	"POST /api/plugins/dream/inbox/clear":           "judge_dream",
+	"POST /api/plugins/dream/inbox/suggest":         "judge_dream",
+	"PUT /api/plugins/dream/inbox/{id}/decision":    "judge_dream",
+	"DELETE /api/plugins/dream/inbox/{id}/decision": "judge_dream",
+	"PUT /api/plugins/dream/settings":               "judge_dream",
+	"POST /api/plugins/dream/pause":                 "judge_dream",
+	"POST /api/plugins/dream/resume":                "judge_dream",
+	"POST /api/plugins/dream/failed/withdraw":       "judge_dream",
+	"POST /api/plugins/dream/discarded/{id}/accept": "judge_dream",
+	"DELETE /api/plugins/dream/discarded":           "delete_discards",
+	"POST /api/plugins/dream/projects":              "edit_project",
+	"PUT /api/plugins/dream/projects/{id}":          "edit_project",
+	"POST /api/plugins/dream/projects/{id}/undo":    "edit_project",
+	"DELETE /api/plugins/dream/projects/{id}":       "delete_project",
+	"PUT /api/plugins/dream/chats/{chat}":           "no: a Chat conversation's own project link, set from its header",
+	"DELETE /api/plugins/dream/chats/{chat}":        "no: a Chat conversation's own project link, set from its header",
+	"POST /api/plugins/dream/accounts/{id}/pause":   "no: an administrator holding another account's Dream from Administration › Accounts",
+	"POST /api/plugins/dream/accounts/{id}/resume":  "no: an administrator holding another account's Dream from Administration › Accounts",
+
+	"POST /api/plugins/library/files":                           "library_files",
+	"DELETE /api/plugins/library/files/{directory}/{name...}":   "library_files",
+	"PATCH /api/plugins/library/files/{directory}/{name...}":    "library_files",
+	"PUT /api/plugins/library/files/{directory}/{name...}":      "no: streams a model file from the browser",
+	"POST /api/plugins/library/checksums":                       "library_files",
+	"DELETE /api/plugins/library/downloads/{id}":                "library_files",
+	"PUT /api/plugins/library/fleet/models/{name}":              "library_files",
+	"DELETE /api/plugins/library/fleet/models/{name}":           "library_files",
+	"POST /api/plugins/library/radiance/models/{name}/{action}": "fleet",
+	"POST /api/plugins/library/loras/activation":                "fleet",
+	"DELETE /api/plugins/library/loras/activation":              "fleet",
+	"PUT /api/plugins/library/items/{kind}/{id...}":             "edit_library",
+	"DELETE /api/plugins/library/items/{kind}/{id...}":          "edit_library",
+	"POST /api/plugins/library/merge/{kind}":                    "edit_library",
+	"POST /api/plugins/library/templates/restore/{id}":          "edit_library",
+	"POST /api/plugins/library/normalise":                       "edit_library",
+
+	"POST /mcp":                                "no: the MCP endpoint itself",
+	"POST /mcp/upload":                         "upload_link",
+	"POST /api/plugins/mcp/tokens":             "no: MCP tokens are credentials",
+	"DELETE /api/plugins/mcp/tokens/{id}":      "no: MCP tokens are credentials",
+	"POST /api/plugins/mcp/tokens/{id}/rotate": "no: MCP tokens are credentials",
+	"POST /api/plugins/mcp/servers":            "no: an outside MCP server's address and credentials for Chat (#4555)",
+	"PUT /api/plugins/mcp/servers/{id}":        "no: an outside MCP server's address and credentials for Chat (#4555)",
+	"DELETE /api/plugins/mcp/servers/{id}":     "no: an outside MCP server's address and credentials for Chat (#4555)",
+
+	"POST /api/plugins/push/seen":                 "no: clears the app badge, the device's own state",
+	"POST /api/plugins/push/subscriptions":        "no: a device's push subscription",
+	"DELETE /api/plugins/push/subscriptions/{id}": "no: a device's push subscription",
+	"PUT /api/plugins/push/preferences":           "notifications",
+
+	"PUT /api/plugins/reddit/feeds":                    "reddit_save",
+	"PUT /api/plugins/reddit/bookmarks/{kind}/{id}":    "reddit_save",
+	"DELETE /api/plugins/reddit/bookmarks/{kind}/{id}": "reddit_save",
+	"PUT /api/plugins/reddit/collections/{name}":       "reddit_save",
+	"DELETE /api/plugins/reddit/collections/{name}":    "reddit_save",
+	"POST /api/plugins/reddit/posts/{id}/import":       "reddit_save",
+
+	"POST /api/plugins/shares/media/{id}":           "share",
+	"DELETE /api/plugins/shares/media/{id}/{share}": "share",
+
+	"POST /api/plugins/taste/refresh":                "refresh_taste",
+	"POST /api/plugins/taste/prompts":                "no: prompt ideas from taste; a client writes prompts from the taste tool",
+	"PATCH /api/plugins/taste/profile":               "edit_taste",
+	"DELETE /api/plugins/taste/profile":              "reset_taste",
+	"POST /api/plugins/taste/reset":                  "reset_taste",
+	"DELETE /api/plugins/taste/asks/{id}":            "reset_taste",
+	"POST /api/plugins/taste/notes":                  "edit_taste",
+	"PATCH /api/plugins/taste/notes/{id}":            "edit_taste",
+	"DELETE /api/plugins/taste/notes/{id}":           "edit_taste",
+	"POST /api/plugins/taste/accounts/{id}/reset":    "no: an administrator resetting another account's taste from Administration › Accounts",
+	"PATCH /api/plugins/taste/accounts/{id}/profile": "no: an administrator editing another account's taste from Administration › Accounts",
+}
+
+// Every route that changes something has a Chat or MCP tool that does the same, or a stated reason
+// it has none, so a new feature can't miss them.
+func TestEveryChangeHasATool(t *testing.T) {
+	t.Parallel()
+	contract, err := os.ReadFile("../../frontend/src/api/types.gen.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^  "((?:POST|PUT|PATCH|DELETE) [^"]+)"`).FindAllSubmatch(contract, -1) {
+		routes[string(m[1])] = true
+	}
+	for route := range routes {
+		if reach[route] == "" {
+			t.Errorf("%s changes something: name the tool that does it in reach, or why none does", route)
+		}
+	}
+
+	upstream := httptest.NewServer(radiancefake.New())
+	t.Cleanup(upstream.Close)
+	f := pluginStudio(t, upstream.URL,
+		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "compare": compare.Plugin{}, "dream": dream.Plugin{},
+			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
+		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
+			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "push": {Enabled: true},
+			"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}}},
+			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
+			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
+		func(s *plugin.Services) {
+			s.DataDir, s.Agent = t.TempDir(), agent.NewClient(upstream.URL, "fixture-key")
+		})
+	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
+		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
+	list := readJSON[struct {
+		Result struct{ Tools []struct{ Name string } }
+	}](t, request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, headers, 200))
+	tools := map[string]bool{}
+	for _, tool := range list.Result.Tools {
+		tools[tool.Name] = true
+	}
+	for route, by := range reach {
+		switch {
+		case !routes[route]:
+			t.Errorf("reach names %s, which Studio no longer serves", route)
+		case strings.HasPrefix(by, "no: "):
+		case !tools[by]:
+			t.Errorf("reach names the tool %s for %s, which MCP doesn't offer", by, route)
+		}
+	}
+}
