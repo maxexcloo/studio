@@ -161,7 +161,7 @@ func (b Brief) Instruction() string {
 	}
 	add("Name each person, animal or object by how it looks (\"the woman in the red wool coat\", \"the tabby cat\"), never \"the subject\". Keep everyone's identity, face, build and outfit, the place, the style and the light consistent in every shot unless the theme or request changes them.")
 	add("Write moving footage, never a photograph: a photographic style is live-action footage, and nobody holds a pose for a picture. Leave out \"photo\", \"photograph\", \"portrait\" and \"still\".")
-	add("Tell a vivid, watchable story that someone watching once immediately feels and enjoys—never a timid micro-fidget stretched over the clip. Read the opening " + opening + " AND any series, chat, project, or taste context below, then adapt boldly to that specific person, setting, props, and mood. Build 2 to 3 connected, physically grounded beats that genuinely develop across the clip's duration (real movement through the space, purposeful interaction with objects or the surroundings, a clear emotional shift or visual payoff) rather than just sliding a hand a few inches, setting one item down, or standing still. Use what is in view or plainly belongs in this location; a new person enters only when the theme or request asks for one. Never waste the clip on idle micro-motion (breathing, swaying, blinking, hair in the wind), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
+	add("Tell a vivid, watchable story that someone watching once immediately feels and enjoys—never a timid micro-fidget stretched over the clip. Read the opening " + opening + " AND any series, chat, project, or taste context below, then adapt boldly to that specific person, setting, props, and mood. Build " + b.beats(seconds) + " across the clip's duration (real movement through the space, purposeful interaction with objects or the surroundings, a clear emotional shift or visual payoff) rather than just sliding a hand a few inches, setting one item down, or standing still. Use what is in view or plainly belongs in this location; a new person enters only when the theme or request asks for one. Never waste the clip on idle micro-motion (breathing, swaying, blinking, hair in the wind), posing into the lens, or repetitive filler like hair/fabric 'settling a beat after coming to rest'.")
 	add("Flow immediately out of the opening frame with crisp, natural real-time pacing—no frozen start—and carry genuine momentum through to a satisfying closing moment near the end of the clip rather than stopping early to stand idle.")
 	if p := b.Plan; p != nil && p.Story != "" {
 		add("Shape this clip as a " + p.Story + ". Cast " + opening + "'s own people, place and props in that shape; it decides how the clip develops, never who or what is in it.")
@@ -286,7 +286,7 @@ func (b Brief) speechRule() string {
 // its length, like a short-form clip: about one action every 3 seconds, a camera move every 5 and,
 // with sound, a spoken line every 5.
 func (b Brief) budget(seconds float64) string {
-	actions := max(1, int(math.Round(seconds/3)))
+	actions := actionsIn(seconds)
 	moves := max(1, int(seconds/5))
 	text := fmt.Sprintf("Make it a self-contained scene that plays on its own, like a short-form clip, needing nothing before or after it: it opens on something already under way, develops once, and ends on a payoff or a natural close. Budget it to the %s seconds: about %d distinct %s and at most %d camera %s",
 		strconv.FormatFloat(seconds, 'f', -1, 64), actions, plural(actions, "action", "actions"), moves, plural(moves, "move", "moves"))
@@ -295,6 +295,21 @@ func (b Brief) budget(seconds float64) string {
 		text += fmt.Sprintf(", with at most %d spoken %s", lines, plural(lines, "line", "lines"))
 	}
 	return text + "; never a static pose and never a crammed plot."
+}
+
+// actionsIn is about how many actions a short clip of seconds holds: one every 3 seconds.
+func actionsIn(seconds float64) int { return max(1, int(math.Round(seconds/3))) }
+
+// beats is how many beats the clip builds: as many as its budget's actions for one of Dream's short
+// clips, else 2 to 3.
+func (b Brief) beats(seconds float64) string {
+	if b.Plan == nil || seconds >= LongSeconds {
+		return "2 to 3 connected, physically grounded beats that genuinely develop"
+	}
+	if n := actionsIn(seconds); n > 1 {
+		return strconv.Itoa(n) + " connected, physically grounded beats that genuinely develop"
+	}
+	return "one clear, physically grounded beat that genuinely develops"
 }
 
 func plural(n int, one, many string) string {
