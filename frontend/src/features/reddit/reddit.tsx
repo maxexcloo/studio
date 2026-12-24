@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkX, Download } from "lucide";
+import { Bookmark, BookmarkX, Download, FolderKanban } from "lucide";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { redditKeys, type RedditPost } from "../../data/plugins/reddit/queries";
@@ -17,6 +17,7 @@ import { Icon } from "../../ui/icon";
 import { More } from "../../ui/load-more";
 import { Menu } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { useAddToProject } from "../browse/add-to-project";
 import { BackButton } from "../browse/back-button";
 import { Frame, scrollerOf, SelectingBar } from "../browse/frame";
 import { asked, setAsked, setPlace } from "../browse/open";
@@ -196,6 +197,10 @@ export default function Reddit() {
   );
 
   const chosen = () => posts().filter((p) => selected()?.has(p.id));
+  const toProject = useAddToProject();
+  /** Add to Project's rows for the posts chosen with pictures or videos, none while Dream is off. */
+  const projectRows = () =>
+    toProject(reddit.postsToAdd(chosen().filter((p) => p.media?.length)))[0]?.items;
   const importSelected = async () => {
     setImporting(true);
     const left = await reddit.importPosts(chosen());
@@ -300,6 +305,26 @@ export default function Reddit() {
             >
               <Icon of={Download} />
             </Button>
+          </Show>
+          <Show when={chosen().some((p) => p.media?.length) && projectRows()}>
+            <Menu
+              label="Add to Project"
+              placement="top-end"
+              items={() =>
+                (projectRows() ?? []).map((row) => ({
+                  ...row,
+                  onSelect: () => {
+                    row.onSelect?.();
+                    setSelected(undefined);
+                  },
+                }))
+              }
+              trigger={(p) => (
+                <Button {...p} variant="ghost" label="Add to Project">
+                  <Icon of={FolderKanban} />
+                </Button>
+              )}
+            />
           </Show>
           <Menu
             label="Save"

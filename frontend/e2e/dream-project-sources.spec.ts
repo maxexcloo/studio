@@ -33,3 +33,22 @@ test("Civitai images added to a project import and show in its Sources, and Remo
   await sheet.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(sheet.getByText("Sources", { exact: true })).toBeHidden();
 });
+
+test("Selected Reddit posts join a project together", async ({ page, request }) => {
+  const name = unique("Heron");
+  await request.post("/api/plugins/dream/projects", {
+    data: { name, brief: { description: "Herons at dawn." }, enabled: true },
+  });
+  await openSource(page, "Reddit");
+  await browser(page).getByRole("button", { name: "Select", exact: true }).click();
+  for (const title of ["A heron at dawn", "A slow egret"]) {
+    const post = new RegExp(`^(?:\\d+ )?${title}`);
+    await browser(page)
+      .getByRole("link", { name: post })
+      .or(browser(page).getByRole("button", { name: post }))
+      .click();
+  }
+  await page.getByRole("button", { name: "Add to Project", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  await expect(page.getByText(`Added to ${name}`)).toBeVisible();
+});
