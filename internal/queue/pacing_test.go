@@ -101,18 +101,19 @@ func TestRadianceRunsOneRequestPerModelOwnWorkFirst(t *testing.T) {
 	if !slices.Contains(started, dream.ID) || !slices.Contains(started, other.ID) {
 		t.Fatalf("jobs %v started, want Dream's %d and %d once own work finished", started, dream.ID, other.ID)
 	}
-	// Own work waiting for Dream's run on its model holds Dream's later work on a free model back.
+	// New own work stops Dream's runs, which go back to wait with Dream's later work until it ends.
 	waiting := admit("shared", "")
 	later := admit("third", "dream")
-	idle()
-	provider.finish["shared"] <- struct{}{}
 	if got := next(); got.ID != waiting.ID {
-		t.Fatalf("job %d started next, want the waiting own job %d ahead of Dream's %d", got.ID, waiting.ID, later.ID)
+		t.Fatalf("job %d started next, want the own job %d in place of Dream's", got.ID, waiting.ID)
 	}
 	idle()
 	provider.finish["shared"] <- struct{}{}
-	if got := next(); got.ID != later.ID {
-		t.Fatalf("job %d started, want Dream's %d once own work finished", got.ID, later.ID)
+	started = []int64{next().ID, next().ID, next().ID}
+	for _, id := range []int64{dream.ID, other.ID, later.ID} {
+		if !slices.Contains(started, id) {
+			t.Fatalf("jobs %v started, want Dream's %d, %d and %d once own work finished", started, dream.ID, other.ID, later.ID)
+		}
 	}
 }
 
@@ -200,7 +201,8 @@ func (y yielding) Cancel(_ context.Context, job store.Job) error {
 	return nil
 }
 
-func TestOwnWorkLeavesDreamsStartedVideoRunning(t *testing.T) {
+// A person's work stops Dream's started video, which goes back to wait.
+func TestOwnWorkStopsDreamsStartedVideo(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -254,11 +256,22 @@ func TestOwnWorkLeavesDreamsStartedVideoRunning(t *testing.T) {
 	}
 	select {
 	case id := <-provider.cancelled:
-		t.Fatalf("Radiance was asked to cancel %q; a video it has started should finish", id)
-	case <-time.After(50 * time.Millisecond):
+		if id != fmt.Sprint("video-", video.ID) {
+			t.Fatalf("Radiance was asked to cancel %q, want Dream's video", id)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Dream's started video should stop for the person's work")
 	}
-	if running, err := db.Job(ctx, account.ID, video.ID); err != nil || running.Status != "running" {
-		t.Fatalf("Dream's video should keep running: %+v %v", running, err)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		waiting, err := db.Job(ctx, account.ID, video.ID)
+		if err == nil && waiting.Status == "queued" && waiting.RadianceID == "" && waiting.Error == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Dream's stopped video should wait again, unfailed: %+v %v", waiting, err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

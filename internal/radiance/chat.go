@@ -81,6 +81,10 @@ func Wire(messages []ChatMessage) []any {
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	noteWriterModel(ctx, model)
+	asked, err := c.turn(ctx, model)
+	if err != nil {
+		return ChatMessage{}, err
+	}
 	limit := cmp.Or(MaxTokens(ctx), 4096)
 	if limit == Uncapped {
 		limit = 0
@@ -96,7 +100,7 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 		Effort      string          `json:"reasoning_effort,omitempty"`
 		Format      any             `json:"response_format,omitempty"`
 		Priority    int             `json:"priority,omitempty"`
-	}{model, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
+	}{asked, Wire(messages), tools, true, map[string]bool{"include_usage": true}, limit, Temperature(ctx), ReasoningEffort(ctx), ReplyFormat(ctx), priority(ctx)})
 	if err != nil {
 		return ChatMessage{}, err
 	}
@@ -141,6 +145,9 @@ func WithBackground(ctx context.Context) context.Context {
 }
 
 // priority is a chat call's place in Radiance's queue: background work below what people wait for.
+// InBackground reports whether ctx is background work (WithBackground) that nobody waits on.
+func InBackground(ctx context.Context) bool { return ctx.Value(backgroundKey{}) != nil }
+
 func priority(ctx context.Context) int {
 	if ctx.Value(backgroundKey{}) != nil {
 		return -1

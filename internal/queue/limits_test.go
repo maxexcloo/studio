@@ -101,9 +101,11 @@ func TestLimitRunsCapsInFlightPerRoute(t *testing.T) {
 	})
 }
 
-// queuedDreamVideo is a video Radiance holds in its queue, or hasn't taken while its model loads.
+// queuedDreamVideo is a video Radiance holds in its queue, hasn't taken while its model loads, or
+// has run for four minutes to progress.
 type queuedDreamVideo struct {
 	untaken   bool
+	progress  int
 	waiting   chan struct{}
 	cancelled atomic.Bool
 }
@@ -113,7 +115,14 @@ func (v *queuedDreamVideo) Run(ctx context.Context, _ store.Job, reporter *queue
 		if _, err := reporter.Submit(func(context.Context) (string, error) { return "vid-1", nil }); err != nil {
 			return err
 		}
-		reporter.Waiting()
+		if v.progress > 0 {
+			time.Sleep(4 * time.Minute)
+			if err := reporter.Progress(v.progress); err != nil {
+				return err
+			}
+		} else {
+			reporter.Waiting()
+		}
 	}
 	select {
 	case v.waiting <- struct{}{}:
@@ -128,13 +137,18 @@ func (v *queuedDreamVideo) Cancel(context.Context, store.Job) error {
 	return nil
 }
 
-func TestDreamWaitingVideoYieldsToOwnWork(t *testing.T) {
-	for _, untaken := range []bool{false, true} {
-		synctest.Test(t, func(t *testing.T) { dreamVideoYields(t, untaken) })
+// Dream's video gives way to a person's work unless its progress says it ends within a minute.
+func TestDreamVideoYieldsToOwnWork(t *testing.T) {
+	for _, c := range []struct {
+		untaken  bool
+		progress int
+		yields   bool
+	}{{false, 0, true}, {true, 0, true}, {false, 10, true}, {false, 95, false}} {
+		synctest.Test(t, func(t *testing.T) { dreamVideoYields(t, c.untaken, c.progress, c.yields) })
 	}
 }
 
-func dreamVideoYields(t *testing.T, untaken bool) {
+func dreamVideoYields(t *testing.T, untaken bool, progress int, yields bool) {
 	{
 		ctx, cancel := context.WithCancel(t.Context())
 		dir := t.TempDir()
@@ -147,7 +161,7 @@ func dreamVideoYields(t *testing.T, untaken bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		video := &queuedDreamVideo{untaken: untaken, waiting: make(chan struct{}, 1)}
+		video := &queuedDreamVideo{untaken: untaken, progress: progress, waiting: make(chan struct{}, 1)}
 		image := &gatedProvider{started: make(chan int64, 2), release: make(chan struct{})}
 		q := queue.New(ctx, db, files, hub, map[string]queue.Provider{"video": video, "image": image})
 		defer func() {
@@ -171,6 +185,12 @@ func dreamVideoYields(t *testing.T, untaken bool) {
 			t.Fatal(err)
 		}
 		synctest.Wait()
+		if !yields {
+			if got, _ := db.Job(ctx, account.ID, dream.ID); got.Status != "running" || video.cancelled.Load() {
+				t.Fatalf("Dream's nearly finished video should run on: %+v", got)
+			}
+			return
+		}
 		if got := <-image.started; got != own.ID {
 			t.Fatalf("own job = %d, want %d", got, own.ID)
 		}
