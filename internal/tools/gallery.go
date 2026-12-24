@@ -3,6 +3,7 @@ package tools
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -41,7 +42,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "review":{"enum":["pending","reviewed"],"description":"Only items in this review state."},
 "viewed":{"type":"boolean","description":"Only viewed items, or only unviewed ones."},
 "set":{"type":"integer","minimum":1,"description":"Only one result set."},
-"collection":{"type":"string","description":"Only one collection."},
+"collection":{"type":"string","description":"Only one collection, by name."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
 "sort":{"enum":["newest","oldest","starred","shuffle"],"description":"Order; defaults to newest. shuffle takes a seed."},
@@ -52,7 +53,7 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "strictness":{"enum":["close","similar","loose"],"description":"similar: how alike; defaults to similar."},
 "cursor":{"type":"string","description":"The nextCursor of the previous page, to read the next one."},
 "limit":{"type":"integer","minimum":1,"maximum":50,"description":"How many to return; defaults to 12."}`, ""),
-			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, and the saved view names."},
+			Description: "Search the user's gallery with filters or a saved view, find items like one, or list result sets. Returns each item in brief with signed links (its prompt's opening, model, LoRAs, size and verdict; result reads one whole), the total that match, nextCursor when more match, and the saved view and collection names."},
 		"import": {Title: "Import", Mutates: true, Call: s.importURL, InputSchema: plugin.Schema(
 			`"url":{"type":"string","description":"A public link to an image or video, or to a Reddit post, whose images and videos all import."}`, `"url"`),
 			Description: "Save an image or video from a public link, or every image and video of a Reddit post, into the user's gallery as imports."},
@@ -62,15 +63,21 @@ func (s services) galleryTools() map[string]plugin.Tool {
 `+galleryIDs, `"action","ids"`),
 			Description: "Read gallery items with their links, an item's versions, or a link to download items as a ZIP."},
 		"gallery": {Title: "Manage Gallery", Mutates: true, Call: s.gallery, InputSchema: plugin.Schema(`
-"action":{"enum":["star","hide","clear_mark","report","viewed","details","review","save_frame","video_edit"],"description":"What to do to the items; details sets the title and notes."},
-`+galleryIDs+`,
-"title":{"type":"string","description":"details: the new title."},
-"notes":{"type":"string","description":"details: the new notes."},
+"action":{"enum":["star","hide","clear_mark","report","viewed","details","review","save_frame","video_edit","collect","uncollect","rename_collection","delete_collection","save_view","delete_view","set"],"description":"What to do; details sets the title and notes. collect adds the items to a collection, making it when new."},
+"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":50,"description":"Gallery item IDs; every action but the collection, view and set ones needs them."},
+"title":{"type":"string","description":"details and set: the new title."},
+"notes":{"type":"string","description":"details and set: the new notes."},
+"collection":{"type":"string","description":"collect, uncollect, rename_collection and delete_collection: the collection's name."},
+"name":{"type":"string","description":"rename_collection: the new name."},
+"view":{"type":"string","description":"save_view and delete_view: the view's name; saving replaces a view of that name."},
+"filters":{"type":"object","description":"save_view: search's filter arguments to keep."},
+"set":{"type":"integer","minimum":1,"description":"set: the result set."},
+"pinned":{"type":"boolean","description":"set: pin or unpin the set."},
 "issue":{"type":"string","description":"report: what is wrong, such as Hands: six fingers."},
 "review":{"enum":["pending","reviewed"],"description":"review: the new review state."},
 "at":{"type":"number","description":"save_frame: seconds into the video; omit for the last frame."},
-"edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action","ids"`),
-			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame or edit a video. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
+"edit":{"enum":["reverse","loop","smooth","slow"],"description":"video_edit: the edit to make."}`, `"action"`),
+			Description: "Act on gallery items: star or hide (hiding removes any star), clear the mark, report an issue, mark viewed, set the title and notes, set review state, save a video frame, edit a video, or add them to or take them from a collection. Also renames or deletes a collection, saves or deletes a view, and titles, notes or pins a result set. Returns each changed item in brief with what changed; a saved frame or edited video comes back whole."},
 		"review": {Title: "Review Images", ReturnsImages: true, Call: s.review, InputSchema: plugin.Schema(
 			`"ids":{"type":"array","items":{"type":"integer"},"minItems":1,"maxItems":9,"description":"Gallery image IDs to look at."}`, `"ids"`),
 			Description: "Look at up to nine gallery images with their prompts and settings, to judge or compare them when the user asks."},
@@ -118,68 +125,28 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	if args.Limit < 1 || args.Limit > 50 || len(args.Query) > 512 {
 		return nil, invalid("keep the query under 512 bytes and the limit from 1 to 50")
 	}
-	filter := store.GalleryFilter{}
 	views, err := s.Store.Views(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
-	if args.View != "" {
-		found := false
-		for _, view := range views {
-			if strings.EqualFold(view.Name, args.View) {
-				found = json.Unmarshal(view.Filters, &filter) == nil
-			}
-		}
-		if !found {
-			return nil, invalid("no saved view is named " + args.View)
-		}
+	collections, err := s.Store.Collections(ctx, a.ID)
+	if err != nil {
+		return nil, err
 	}
-	text := func(target *string, value string) {
-		if value != "" {
-			*target = value
-		}
-	}
-	text(&filter.Search, args.Query)
-	text(&filter.Kind, args.Kind)
-	text(&filter.Verdict, args.Verdict)
-	text(&filter.Review, args.Review)
-	if args.Set > 0 {
-		filter.Set = args.Set
-	}
-	text(&filter.Collection, args.Collection)
-	text(&filter.Sort, args.Sort)
-	text(&filter.Seed, args.Seed)
-	text(&filter.Comparison, args.Comparison)
-	filter.Originals = filter.Originals || args.Originals
-	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.LoRAs, &filter.LoRAs},
-		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
-		if len(*list.from) > 0 {
-			*list.to = *list.from
-		}
-	}
-	if args.Viewed != nil {
-		filter.Viewed = args.Viewed
-	}
-	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
-		if value == "" {
-			continue
-		}
-		day, err := time.Parse(time.DateOnly, value)
-		if err != nil {
-			return nil, invalid("give dates as YYYY-MM-DD")
-		}
-		ms := day.UnixMilli()
-		*target = &ms
-	}
-	if !filter.Valid(s.Enabled("compare")) {
-		return nil, invalid("use the listed filter values; comparison needs the Compare plugin")
+	filter, err := s.filter(args, views, collections)
+	if err != nil {
+		return nil, err
 	}
 	names := make([]string, 0, len(views))
 	for _, view := range views {
 		names = append(names, view.Name)
 	}
+	collectionNames := make([]string, 0, len(collections))
+	for _, c := range collections {
+		collectionNames = append(collectionNames, c.Name)
+	}
 	out := []any{}
-	result := map[string]any{"items": out, "savedViews": names}
+	result := map[string]any{"items": out, "savedViews": names, "collections": collectionNames}
 	if args.Sets {
 		if !store.ValidSetSort(filter.Sort) {
 			filter.Sort = ""
@@ -257,6 +224,78 @@ func (s services) search(ctx context.Context, a store.Account, raw json.RawMessa
 	return result, nil
 }
 
+// filter is the gallery filter search's arguments name, on top of the saved view they name.
+func (s services) filter(args searchArgs, views []store.View, collections []store.Collection) (store.GalleryFilter, error) {
+	filter := store.GalleryFilter{}
+	if args.View != "" {
+		found := false
+		for _, view := range views {
+			if strings.EqualFold(view.Name, args.View) {
+				found = json.Unmarshal(view.Filters, &filter) == nil
+			}
+		}
+		if !found {
+			return filter, invalid("no saved view is named " + args.View)
+		}
+	}
+	text := func(target *string, value string) {
+		if value != "" {
+			*target = value
+		}
+	}
+	text(&filter.Search, args.Query)
+	text(&filter.Kind, args.Kind)
+	text(&filter.Verdict, args.Verdict)
+	text(&filter.Review, args.Review)
+	if args.Set > 0 {
+		filter.Set = args.Set
+	}
+	if args.Collection != "" {
+		c, err := collectionNamed(collections, args.Collection)
+		if err != nil {
+			return filter, err
+		}
+		filter.Collection = c.ID
+	}
+	text(&filter.Sort, args.Sort)
+	text(&filter.Seed, args.Seed)
+	text(&filter.Comparison, args.Comparison)
+	filter.Originals = filter.Originals || args.Originals
+	for _, list := range []struct{ from, to *[]string }{{&args.Models, &filter.Models}, {&args.LoRAs, &filter.LoRAs},
+		{&args.Tags, &filter.Tags}, {&args.Sizes, &filter.Sizes}, {&args.Aspects, &filter.Aspects}, {&args.Origins, &filter.Origins}} {
+		if len(*list.from) > 0 {
+			*list.to = *list.from
+		}
+	}
+	if args.Viewed != nil {
+		filter.Viewed = args.Viewed
+	}
+	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
+		if value == "" {
+			continue
+		}
+		day, err := time.Parse(time.DateOnly, value)
+		if err != nil {
+			return filter, invalid("give dates as YYYY-MM-DD")
+		}
+		ms := day.UnixMilli()
+		*target = &ms
+	}
+	if !filter.Valid(s.Enabled("compare")) {
+		return filter, invalid("use the listed filter values; comparison needs the Compare plugin")
+	}
+	return filter, nil
+}
+
+func collectionNamed(collections []store.Collection, name string) (store.Collection, error) {
+	for _, c := range collections {
+		if strings.EqualFold(c.Name, name) {
+			return c, nil
+		}
+	}
+	return store.Collection{}, invalid("no collection is named " + name)
+}
+
 // brief is an item as a search lists it, with its links: enough to tell it from the others and to
 // see what made it. A page of whole items, each with its caption, tags and full prompt, fills a
 // model's context.
@@ -282,15 +321,21 @@ func changed(m store.Media, field string, value any) map[string]any {
 }
 
 type galleryArgs struct {
-	Action string   `json:"action"`
-	IDs    []int64  `json:"ids"`
-	Title  *string  `json:"title"`
-	Notes  *string  `json:"notes"`
-	Issue  string   `json:"issue"`
-	Review string   `json:"review"`
-	At     *float64 `json:"at"`
-	Edit   string   `json:"edit"`
-	Show   string   `json:"show"`
+	Action     string          `json:"action"`
+	IDs        []int64         `json:"ids"`
+	Title      *string         `json:"title"`
+	Notes      *string         `json:"notes"`
+	Issue      string          `json:"issue"`
+	Review     string          `json:"review"`
+	At         *float64        `json:"at"`
+	Edit       string          `json:"edit"`
+	Show       string          `json:"show"`
+	Collection string          `json:"collection"`
+	Name       string          `json:"name"`
+	View       string          `json:"view"`
+	Filters    json.RawMessage `json:"filters"`
+	Set        int64           `json:"set"`
+	Pinned     *bool           `json:"pinned"`
 }
 
 func selection(ids []int64) error {
@@ -389,18 +434,26 @@ func refusalText(err error) string {
 	return "Studio could not find or change this item"
 }
 
-var galleryActions = []string{"star", "hide", "clear_mark", "report", "viewed", "details", "review", "save_frame", "video_edit"}
+var galleryActions = []string{"star", "hide", "clear_mark", "report", "viewed", "details", "review", "save_frame", "video_edit",
+	"collect", "uncollect", "rename_collection", "delete_collection", "save_view", "delete_view", "set"}
 
 func (s services) gallery(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
 	var args galleryArgs
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	if !slices.Contains(galleryActions, args.Action) {
+		return nil, plugin.Choose(galleryActions)
+	}
+	switch args.Action {
+	case "rename_collection", "delete_collection", "save_view", "delete_view", "set":
+		return s.organise(ctx, a, args)
+	}
 	if err := selection(args.IDs); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(galleryActions, args.Action) {
-		return nil, plugin.Choose(galleryActions)
+	if args.Action == "collect" || args.Action == "uncollect" {
+		return s.organise(ctx, a, args)
 	}
 	switch args.Action {
 	case "save_frame", "video_edit", "details":
@@ -488,6 +541,131 @@ func (s services) galleryAction(ctx context.Context, a store.Account, id int64, 
 		return plugin.MediaLinks(frame), err
 	}
 	return nil, plugin.Choose(galleryActions)
+}
+
+// organise changes the account's collections, saved views and result sets, as the gallery's own
+// menus do.
+func (s services) organise(ctx context.Context, a store.Account, args galleryArgs) (any, error) {
+	switch args.Action {
+	case "set":
+		if args.Set < 1 {
+			return nil, invalid("name the set")
+		}
+		if args.Title != nil || args.Notes != nil || args.Pinned == nil {
+			if err := store.CheckDetails(args.Title, args.Notes); err != nil {
+				return nil, invalid(err.Error())
+			}
+		}
+		if err := s.Store.UpdateSet(ctx, a.ID, args.Set, args.Title, args.Notes, args.Pinned); err != nil {
+			return nil, err
+		}
+		sets, err := s.Store.Sets(ctx, a.ID, store.GalleryFilter{Set: args.Set}, 0, 1)
+		if err != nil || len(sets) == 0 {
+			return nil, cmp.Or(err, sql.ErrNoRows)
+		}
+		s.PublishCore(a.ID, "set.updated", sets[0])
+		return sets[0], nil
+	case "save_view", "delete_view":
+		return s.saveView(ctx, a, args)
+	}
+	name := strings.TrimSpace(args.Collection)
+	if name == "" {
+		return nil, invalid("name the collection")
+	}
+	collections, err := s.Store.Collections(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	found, err := collectionNamed(collections, name)
+	var saved store.Collection
+	switch {
+	case args.Action == "collect" && err != nil:
+		if len(name) > 120 {
+			return nil, invalid("keep the collection name within 120 characters")
+		}
+		saved, err = s.Store.SaveCollection(ctx, a.ID, store.Collection{ID: rand.Text(), Name: name}, &args.IDs)
+	case err != nil:
+		return nil, err
+	case args.Action == "collect" || args.Action == "uncollect":
+		saved, err = s.Store.ChangeCollectionMedia(ctx, a.ID, found.ID, args.IDs, args.Action == "collect")
+	case args.Action == "rename_collection":
+		renamed := strings.TrimSpace(args.Name)
+		if renamed == "" || len(renamed) > 120 {
+			return nil, invalid("give the new name within 120 characters")
+		}
+		saved, err = s.Store.SaveCollection(ctx, a.ID, store.Collection{ID: found.ID, Name: renamed}, nil)
+	default:
+		if err := s.Store.DeleteCollection(ctx, a.ID, found.ID); err != nil {
+			return nil, err
+		}
+		s.PublishCore(a.ID, "gallery.collection.deleted", map[string]string{"id": found.ID})
+		return map[string]any{"deleted": found.Name}, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, plugin.ToolError{Message: "Name visible items of your own"}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.PublishCore(a.ID, "gallery.collection.saved", saved)
+	return saved, nil
+}
+
+// saveView saves search's filters under a name, replacing the view of that name, or deletes one.
+func (s services) saveView(ctx context.Context, a store.Account, args galleryArgs) (any, error) {
+	name := strings.TrimSpace(args.View)
+	if name == "" || len(name) > 80 {
+		return nil, invalid("name the view within 80 characters")
+	}
+	views, err := s.Store.Views(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	view := store.View{ID: rand.Text(), Name: name}
+	found := false
+	for _, v := range views {
+		if strings.EqualFold(v.Name, name) {
+			view.ID, found = v.ID, true
+		}
+	}
+	if args.Action == "delete_view" {
+		if !found {
+			return nil, invalid("no saved view is named " + name)
+		}
+		if err := s.Store.DeleteView(ctx, a.ID, view.ID); err != nil {
+			return nil, err
+		}
+		s.PublishCore(a.ID, "gallery.view.deleted", map[string]string{"id": view.ID})
+		return map[string]any{"deleted": name}, nil
+	}
+	var search searchArgs
+	if len(args.Filters) > 0 {
+		if err := plugin.Arguments(args.Filters, &search); err != nil {
+			return nil, err
+		}
+	}
+	if search.View != "" || search.Similar != 0 || search.Sets || search.Cursor != "" {
+		return nil, invalid("save filters only, without view, similar, sets or cursor")
+	}
+	collections, err := s.Store.Collections(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	filter, err := s.filter(search, views, collections)
+	if err != nil {
+		return nil, err
+	}
+	if view.Filters, err = json.Marshal(filter); err != nil {
+		return nil, err
+	}
+	if err := s.Store.PutView(ctx, a.ID, view); err != nil {
+		return nil, err
+	}
+	if view.Count, err = s.Store.CountGallery(ctx, a.ID, filter); err != nil {
+		return nil, err
+	}
+	s.PublishCore(a.ID, "gallery.view.saved", view)
+	return map[string]any{"name": view.Name, "count": view.Count}, nil
 }
 
 func (s services) deleteMedia(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

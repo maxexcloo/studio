@@ -20,8 +20,8 @@ func (s services) queueTools() map[string]plugin.Tool {
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
 			Description: "List the user's recent jobs, newest first, with the queue's state, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
-"action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; pause_all and resume_all hold every account's queue and are for administrators."},
-"ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry and move: job IDs."},
+"action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_smaller","run_locally","retry_failed","clear_failed","move","pause_all","resume_all"],"description":"What to do; retry_smaller remakes a failed job at a smaller size, run_locally a failed cloud video on a local model; pause_all and resume_all hold every account's queue and are for administrators."},
+"ids":{"type":"array","items":{"type":"integer"},"maxItems":100,"description":"cancel, retry, retry_smaller, run_locally and move: job IDs."},
 "group":{"type":"integer","minimum":1,"description":"Act on one group of jobs submitted together instead of the whole queue."},
 "position":{"type":"integer","minimum":0,"maximum":999,"description":"move: the job's new place among waiting jobs."},
 "chat":{"type":"boolean","description":"cancel_waiting: only the jobs this conversation asked for."}`, `"action"`),
@@ -125,6 +125,14 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 			return nil, err
 		}
 		return s.Queue.RetryEach(ctx, a, args.IDs)
+	case "retry_smaller", "run_locally":
+		if len(args.IDs) != 1 {
+			return nil, invalid("give " + args.Action + " one job ID")
+		}
+		if args.Action == "run_locally" {
+			return s.Queue.RunLocally(ctx, a, args.IDs[0])
+		}
+		return s.Queue.RetrySmaller(ctx, a, args.IDs[0])
 	case "retry_failed":
 		return s.Queue.RetryFailed(ctx, a, args.Group)
 	case "clear_failed":
@@ -147,7 +155,7 @@ func (s services) queueControl(ctx context.Context, a store.Account, raw json.Ra
 		}
 		return map[string]bool{"held": args.Action == "pause_all"}, nil
 	}
-	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_failed", "clear_failed", "move", "pause_all", "resume_all"})
+	return nil, plugin.Choose([]string{"pause", "resume", "cancel", "cancel_waiting", "retry", "retry_smaller", "run_locally", "retry_failed", "clear_failed", "move", "pause_all", "resume_all"})
 }
 
 // job reads one job, as its newest retry where it ran again, and once done its result links.
