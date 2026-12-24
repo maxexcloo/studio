@@ -1,7 +1,12 @@
 // Library records change on any device; a change refetches the Library queries in use.
 import type { QueryClient } from "@tanstack/query-core";
 
-import type { StudioEvent, StudioEventMap, StudioEventName } from "../../api/types.gen.ts";
+import type {
+  LibraryDownloadListing,
+  StudioEvent,
+  StudioEventMap,
+  StudioEventName,
+} from "../../api/types.gen.ts";
 import { type LibraryFileListing, libraryKeys, withDownload } from "./library.ts";
 import { invalidate } from "./lists.ts";
 import { keys } from "./queries.ts";
@@ -18,10 +23,13 @@ const handlers: {
 } = {
   "job.done": used,
   "library.adapter.changed": refresh,
-  // A download's progress patches the files listing; Radiance offers a downloaded LoRA on its
+  // A download's progress patches the files and downloads listings; Radiance offers a downloaded LoRA on its
   // next listing, so a finished download refreshes.
   "library.download": (download, client) => {
     client.setQueryData(libraryKeys.files, (listing: LibraryFileListing | undefined) =>
+      withDownload(listing, download),
+    );
+    client.setQueryData(libraryKeys.downloads, (listing: LibraryDownloadListing | undefined) =>
       withDownload(listing, download),
     );
     if (download.state === "done") refresh(download, client);
