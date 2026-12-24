@@ -2,12 +2,14 @@ import { createSignal, Show } from "solid-js";
 
 import type { TasteRef } from "../../api/types.gen";
 import { count } from "../../lib/format";
+import { hasPlugin, useMe } from "../../queries/settings";
 import { useSaveTaste, useTaste, useTasteAction } from "../../queries/taste";
 import { Button } from "../../ui/button";
 import { Confirm } from "../../ui/confirm";
 import { Group } from "../../ui/group";
 import { Row } from "../../ui/row";
 import { Asks } from "./asks";
+import { Cast } from "./cast";
 import { LikeRates, Learnt } from "./learnt";
 import { sameRef } from "./names";
 import { Notes } from "./notes";
@@ -18,6 +20,7 @@ export default function Taste() {
   const taste = useTaste();
   const save = useSaveTaste();
   const action = useTasteAction();
+  const me = useMe();
   const [confirm, setConfirm] = createSignal<"reset" | "clear">();
   const prefs = () => taste.data!.preferences;
   const asks = (kind: string) => (taste.data!.asks ?? []).filter((a) => a.kind === kind);
@@ -71,6 +74,9 @@ export default function Taste() {
         />
         <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Notes notes={taste.data!.notes ?? []} />
+        <Show when={hasPlugin(me, "dream")}>
+          <Cast cast={prefs().cast ?? []} onSave={(cast) => save.mutate({ cast })} />
+        </Show>
         <LikeRates />
         <Group title="Danger Zone">
           <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">

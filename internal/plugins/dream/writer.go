@@ -95,6 +95,9 @@ type writing struct {
 	// look is the look drawn for this idea (drawLook), and examples the craft examples it is shown.
 	look     look
 	examples string
+	// casting is a taste idea casting someone new, unlike cast, while Taste's cast is short.
+	casting bool
+	cast    []string
 	// recent are the account's latest idea prompts, which the writer must not repeat.
 	recent                               []string
 	subjects, disliked, motifs, captions []string
@@ -132,6 +135,21 @@ func (b builder) history(w *writing) error {
 		subject := w.aim == newConcept && (b.settings.Exploration == "exploratory" || b.settings.Exploration == "balanced" && b.rng.IntN(2) == 0)
 		if w.look, err = drawLook(b.ctx, b.tx, b.account.ID, w.basis == "" && w.project == nil, w.project != nil, subject, b.rng); err != nil {
 			return err
+		}
+		// A taste idea's person comes from Taste's cast once it is full, and joins it until then.
+		if w.basis != "" && b.steering.On {
+			if w.cast, err = b.s.Taste.Cast(b.ctx, b.tx, b.account.ID); err != nil {
+				return err
+			}
+			if w.casting = len(w.cast) < taste.CastSize; !w.casting {
+				cast := make([]option[string], len(w.cast))
+				for i, sketch := range w.cast {
+					cast[i] = option[string]{sketch, 1}
+				}
+				if w.look.Person, err = drawOption(b.ctx, b.tx, b.account.ID, "person", cast, b.rng); err != nil {
+					return err
+				}
+			}
 		}
 		w.examples = prompts.Examples(b.rng, 2)
 	}
@@ -257,10 +275,19 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 			"Choose a moment with a story in it: someone or something that wants something, with whatever could help or get in the way already in view, so the clip has somewhere to go.",
 			"It is footage, never a photograph: leave out \"photo\", \"photograph\", \"portrait\", \"still\" and anyone posing for a picture.")
 	}
-	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"}`
+	shape := `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>"`
 	if len(w.offered) > 0 {
-		shape = `{"concepts": ["<three concepts>"], "prompt": "<the prompt>", "title": "<a title>", "aspect": "<w:h>", "loras": ["<the ID of each LoRA to load: none, one or two>"]}`
+		shape += `, "loras": ["<the ID of each LoRA to load: none, one or two>"]`
 	}
+	if w.casting {
+		shape += `, "person": "<the person's sketch, or empty>"`
+		cast := ""
+		if len(w.cast) > 0 {
+			cast = ", unlike these people already cast: " + strings.Join(w.cast, "; ")
+		}
+		system = append(system, `Where the idea shows a person, give them a face, hair and build of their own inside what their taste and the basis say of people`+cast+`. Sketch them in "person" in a few words (age, face, hair, build), with nothing of the scene; leave it empty where the idea shows no person.`)
+	}
+	shape += "}"
 	system = append(system, `Plan before you write: in "concepts", name three candidate concepts in a few words each, each a different subject, setting and action, none like a recent idea. Then write the prompt for the strongest of them: the one most surprising that still suits their taste and the drawn choices.`,
 		`In "title", name who or what the prompt shows and what they are doing in two to six plain words in title case, such as "Fisherman Mending Nets at Dawn", without the medium, camera or style.`)
 	system = append(system, "Choose an aspect ratio suited to the scene, framing and subject (e.g. \"2:3\", \"3:4\", \"4:5\" or \"9:16\" for full-length figures and vertical compositions; \"3:2\", \"4:3\" or \"16:9\" for wide environments and multi-subject scenes; \"1:1\" for balanced centered compositions), in a shape they favor where the taste profile names one.",
@@ -299,6 +326,9 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	}
 	if l.Subject != "" {
 		user = append(user, "Make the subject "+l.Subject+", in a way their taste would enjoy.")
+	}
+	if l.Person != "" {
+		user = append(user, "Where the idea shows a person, cast them as "+l.Person+", in place of the basis's person's face, hair and build, unless what they avoid rules that out.")
 	}
 	if l.Setting != "" {
 		user = append(user, "Set it in "+l.Setting+", or somewhere as specific, unless the subject or brief rules that out.")
@@ -469,6 +499,7 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		Title  string
 		Aspect string
 		LoRAs  []string
+		Person string
 	}) string {
 		written.Prompt = strings.TrimSpace(written.Prompt)
 		if wrong := w.problem(written.Prompt); wrong != "" {
@@ -489,6 +520,13 @@ func (s *service) writeIdea(ctx context.Context, a store.Account, c *card, w wri
 		in.Likes = append(in.Likes, l.Prompt)
 	}
 	in.look = w.look
+	// Someone newly cast joins Taste's cast, and the idea counts towards how they keep.
+	if person := radiance.Line(written.Person, 200); w.casting && person != "" {
+		in.Person = person
+		if err := s.Store.Write(ctx, func(tx *sql.Tx) error { return s.Taste.AddCast(ctx, tx, a.ID, person) }); err != nil {
+			slog.Warn("Dream could not add a person to Taste's cast", "error", err)
+		}
+	}
 	in.Title = radiance.Line(written.Title, 80)
 	if !w.onCloud && !w.sized && w.shape.width > 0 && w.shape.height > 0 {
 		if ratio, ok := parseAspect(written.Aspect); ok {

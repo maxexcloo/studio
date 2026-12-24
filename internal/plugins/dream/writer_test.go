@@ -506,3 +506,24 @@ func TestWriterRejectsCollagesAndLists(t *testing.T) {
 		t.Errorf("a brief that asks for panels should get them: %s", problem)
 	}
 }
+
+// A taste idea casting someone new adds them to Taste's cast.
+func TestWriteIdeaCastsSomeoneNew(t *testing.T) {
+	t.Parallel()
+	s, a, sent := fakeChat(t, "resident", `{"prompt":"A potter laughs at a wheel.","person":"a woman in her forties with a grey bob"}`)
+	var added []string
+	s.Taste = &plugin.Taste{AddCast: func(_ context.Context, _ *sql.Tx, _ int64, sketch string) error {
+		added = append(added, sketch)
+		return nil
+	}}
+	c := card{Prompt: "A new idea from a liked prompt.", Inputs: json.RawMessage(`{}`)}
+	w := writing{template: c.Prompt, kind: "image", model: "m", basis: "A potter", casting: true, cast: []string{"a tall man with a beard"}}
+	if !s.writeIdea(t.Context(), a, &c, w) || !strings.Contains((*sent)[0], "unlike these people already cast: a tall man with a beard") {
+		t.Fatalf("the writer should be asked to cast someone new: %v", *sent)
+	}
+	var in inputs
+	_ = json.Unmarshal(c.Inputs, &in)
+	if in.Person != "a woman in her forties with a grey bob" || !slices.Equal(added, []string{in.Person}) {
+		t.Fatalf("person %q, added %q", in.Person, added)
+	}
+}

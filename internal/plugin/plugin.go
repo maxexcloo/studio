@@ -187,6 +187,10 @@ type Taste struct {
 	// Pass learns from the media a Dream card passed as not their taste; Unpass takes it back.
 	Pass   func(ctx context.Context, tx *sql.Tx, account, card int64, media []int64) error
 	Unpass func(ctx context.Context, tx *sql.Tx, account, card int64) error
+	// Cast is the account's cast of people for Dream's taste ideas; AddCast adds one Dream cast
+	// while it has fewer than taste.CastSize.
+	Cast    func(ctx context.Context, tx *sql.Tx, account int64) ([]string, error)
+	AddCast func(ctx context.Context, tx *sql.Tx, account int64, sketch string) error
 }
 
 // Dream is what the Dream plugin offers chats.

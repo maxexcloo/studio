@@ -45,7 +45,7 @@ func shared(axis prompts.Axis, heavier ...string) []option[string] {
 }
 
 // look is a new image idea's drawn medium, composition, action, light, palette, setting, mood,
-// subject and twist; each but the composition is "" where the idea keeps a basis's or brief's look
+// subject, twist and person; each but the composition is "" where the idea keeps a basis's or brief's look
 // or draws none.
 type look struct {
 	Medium   string `json:"medium,omitempty"`
@@ -57,6 +57,8 @@ type look struct {
 	Mood     string `json:"mood,omitempty"`
 	Subject  string `json:"subject,omitempty"`
 	Twist    string `json:"twist,omitempty"`
+	// Person is the member of Taste's cast a taste idea casts, drawn or newly cast.
+	Person string `json:"person,omitempty"`
 }
 
 // varietyHistory is how many of Dream's latest ideas a new one balances against, and judgedIdeas

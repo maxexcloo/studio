@@ -15,6 +15,9 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
+// CastSize is how many people Dream casts in its taste ideas before it only draws from them.
+const CastSize = 5
+
 // A Ref is something the person likes or dislikes, named as learnt traits name it: kind is "words",
 // "models" (an ID), "families" (a model family's key), "loras" (a name), "roles" (a LoRA role of
 // the Library's), "shapes" (an orientation: square, landscape or portrait), "resolutions" (a

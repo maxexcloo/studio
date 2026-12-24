@@ -3320,9 +3320,9 @@ export type TasteNote = { "createdAt": number; "id": number; "text": string; };
 
 export type TasteNoteEditInput = { "text": string; };
 
-export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
+export type TastePreferenceEditInput = { "areas"?: Array<string> | null | null; "cast"?: Array<string> | null | null; "dislikes"?: TasteSideInput | null; "likes"?: TasteSideInput | null; };
 
-export type TastePreferences = { "areas": Array<string> | null; "dislikes": TasteSide; "likes": TasteSide; };
+export type TastePreferences = { "areas": Array<string> | null; "cast"?: Array<string>; "dislikes": TasteSide; "likes": TasteSide; };
 
 export type TasteProfile = { "asks": Array<TasteAsk> | null; "learnt": TasteLearnt; "notes": Array<TasteNote> | null; "preferences": TastePreferences; "resolutions": Array<TasteResolution> | null; };
 
