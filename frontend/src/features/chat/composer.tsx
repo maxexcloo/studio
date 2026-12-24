@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import { ArrowUp, Square } from "lucide";
-import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, flush, For, Loading, Show, untrack } from "solid-js";
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation } from "../../api/types.gen";
@@ -215,6 +215,27 @@ export function Composer(props: {
         if (e.dataTransfer?.files.length) attach(e.dataTransfer.files);
       }}
     >
+      {/* Short next messages under the newest reply, while the box is empty; a tap sends one. */}
+      <Show when={!replying() && !text() && props.conversation?.next?.length}>
+        <div class="flex gap-1.5 overflow-x-auto pb-2 [scrollbar-width:none]">
+          <For each={props.conversation?.next ?? []} keyed={false}>
+            {(line) => (
+              <Button
+                size="sm"
+                variant="secondary"
+                class="shrink-0 rounded-full!"
+                onClick={() => {
+                  setText(line());
+                  flush();
+                  void send();
+                }}
+              >
+                {line()}
+              </Button>
+            )}
+          </For>
+        </div>
+      </Show>
       <div
         ref={fluid}
         data-popup-anchor

@@ -92,7 +92,7 @@ func (s *service) runCall(w http.ResponseWriter, r *http.Request, a store.Accoun
 	var saved []Message
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,error='',updated_at=?
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,error='',next='[]',updated_at=?
 			WHERE id=? AND account_id=? AND status<>'running' RETURNING `+fields, rand.Text(), time.Now().UnixMilli(), c.ID, a.ID))
 		if errors.Is(err, sql.ErrNoRows) {
 			return errRunning

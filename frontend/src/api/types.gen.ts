@@ -2898,7 +2898,7 @@ export type ChatAssistantInputInput = { "action": string; "change"?: string; "co
 
 export type ChatChangeAction = "animate" | "edit" | "recreate";
 
-export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
+export type ChatConversation = { "contextFrom"?: number; "cover"?: number; "error"?: string; "id": string; "instructions"?: string; "match"?: ChatMatch; "model": string; "next"?: Array<string>; "pinned"?: boolean; "preview"?: string; "servers"?: Array<string>; "status": string; "thinking"?: string; "title": string; "turn"?: string; "unsent"?: string; "updatedAt": number; "variety"?: string; "waiting"?: string; };
 
 export type ChatDraft = { "text": string; "thinking": string; "turn": string; };
 

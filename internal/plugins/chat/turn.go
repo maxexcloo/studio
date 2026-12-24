@@ -484,7 +484,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 	var records []Message
 	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
 		var err error
-		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,model=?,error='',updated_at=?
+		c, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET status='running',turn=?,model=?,error='',next='[]',updated_at=?
 			WHERE id=? AND account_id=? AND model=? AND status<>'running' RETURNING `+fields,
 			rand.Text(), chosen.ID, time.Now().UnixMilli(), c.ID, a.ID, c.Model))
 		if errors.Is(err, sql.ErrNoRows) {
@@ -549,6 +549,7 @@ func (s *service) begin(ctx context.Context, a store.Account, id, model string, 
 			// Titling follows, so the next queued message needn't wait for it.
 			if last != nil {
 				s.title(s.Context, a, c, last.Content)
+				s.offerNext(s.Context, a, c, last.Content)
 			}
 		}
 		cancel(nil)

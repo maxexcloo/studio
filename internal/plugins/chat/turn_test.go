@@ -36,7 +36,7 @@ func testChat(t *testing.T, converse func(context.Context, string, []radiance.Ch
 	}
 	listed := []radiance.Model{{ID: "cloud/talker"}}
 	listed[0].Capabilities.Chat, listed[0].Capabilities.Tools = true, true
-	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false },
+	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(),
 		Publish: func(_ int64, kind string, value any) error { publish(kind, value); return nil },
 		Cloud: &plugin.Cloud{
 			Models:   func(context.Context) ([]radiance.Model, error) { return listed, nil },
@@ -284,4 +284,47 @@ func TestChatOffersOutsideServerTools(t *testing.T) {
 	if names := <-offered; !slices.Contains(names, "home__lights") || calls != 1 {
 		t.Fatalf("offered %v, called %d times", names, calls)
 	}
+}
+
+// testAssistant writes Studio's after-turn text with a cloud model that offers two next messages.
+func testAssistant() *radiance.Assistant {
+	return &radiance.Assistant{Model: "cloud/writer", CloudChat: func(context.Context, string, []radiance.ChatMessage) (string, error) {
+		return `{"next":["Make it night","Animate it"]}`, nil
+	}}
+}
+
+// A finished reply offers next messages, and the next turn clears them.
+func TestChatOffersNextMessages(t *testing.T) {
+	turns := make(chan map[string]string, 8)
+	changed := make(chan Conversation, 8)
+	s, a := testChat(t, func(context.Context, string, []radiance.ChatMessage, []radiance.ChatTool, func(string)) (radiance.ChatMessage, error) {
+		return radiance.ChatMessage{Role: "assistant", Content: "Here you go."}, nil
+	}, func(kind string, value any) {
+		switch kind {
+		case "turn":
+			turns <- value.(map[string]string)
+		case "conversation.changed":
+			changed <- value.(Conversation)
+		}
+	})
+	say(t, s, a, turns, "A lighthouse")
+	s.wg.Wait()
+	var last Conversation
+	for len(changed) > 0 {
+		last = <-changed
+	}
+	if !slices.Equal(last.Next, []string{"Make it night", "Animate it"}) {
+		t.Fatalf("offered %v", last.Next)
+	}
+	c, err := s.lookup(t.Context(), a.ID, "c")
+	if err != nil || len(c.Next) != 2 {
+		t.Fatal(c.Next, err)
+	}
+	ask := func(context.Context, *sql.Tx, Conversation) (*int64, []Message, error) {
+		return nil, []Message{{ChatMessage: radiance.ChatMessage{Role: "user", Content: "More"}}}, nil
+	}
+	if c, err = s.begin(t.Context(), a, "c", "", nil, ask); err != nil || len(c.Next) != 0 {
+		t.Fatalf("a new turn kept %v, %v", c.Next, err)
+	}
+	s.wg.Wait()
 }

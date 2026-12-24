@@ -30,8 +30,6 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 		slog.Warn("Read a chat to title it", "conversation", c.ID, "error", err)
 		return
 	}
-	// The cloud assistant model titles first, else a resident local one, the chat's own model next;
-	// a refusal for memory is waited out as for a reply, and any other failure leaves the title.
 	var line string
 	check := func(reply *struct{ Title string }) string {
 		if line = strings.Trim(menuText(reply.Title, 160), `"'*#.`); line == "" {
@@ -39,9 +37,33 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 		}
 		return ""
 	}
-	ctx = radiance.WithBackground(ctx)
 	messages := written(titleInstruction, "User: "+menuText(first, 2000)+"\nAssistant: "+menuText(reply, 2000))
-	_, err = radiance.Write(ctx, messages, s.askCloud, check)
+	if err = afterTurn(ctx, s, a, c, messages, check); err != nil {
+		slog.Warn("Title a chat", "conversation", c.ID, "error", err)
+		return
+	}
+	var titled Conversation
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		titled, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title = ?, title_auto = 0
+			WHERE id = ? AND account_id = ? AND title_auto RETURNING `+fields, line, c.ID, a.ID))
+		if err != nil {
+			return err
+		}
+		return retitle(ctx, tx, a.ID, c.ID, line)
+	})
+	if err == nil {
+		s.changed(a.ID, titled)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		slog.Warn("Save a chat's title", "conversation", c.ID, "error", err)
+	}
+}
+
+// afterTurn writes for a conversation once its turn ends: with the cloud assistant model first,
+// else a resident local one, the chat's own model next. A refusal for memory is waited out as for
+// a reply; any other failure is returned.
+func afterTurn[T any](ctx context.Context, s *service, a store.Account, c Conversation, messages []radiance.ChatMessage, check func(*T) string) error {
+	ctx = radiance.WithBackground(ctx)
+	_, err := radiance.Write(ctx, messages, s.askCloud, check)
 	var waited bool
 	for start := time.Now(); errors.Is(err, errCloudOut); waited = true {
 		var model string
@@ -61,24 +83,7 @@ func (s *service) title(ctx context.Context, a store.Account, c Conversation, re
 			s.wait(a.ID, c.ID, "")
 		}
 	}
-	if err != nil {
-		slog.Warn("Title a chat", "conversation", c.ID, "error", err)
-		return
-	}
-	var titled Conversation
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		titled, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET title = ?, title_auto = 0
-			WHERE id = ? AND account_id = ? AND title_auto RETURNING `+fields, line, c.ID, a.ID))
-		if err != nil {
-			return err
-		}
-		return retitle(ctx, tx, a.ID, c.ID, line)
-	})
-	if err == nil {
-		s.changed(a.ID, titled)
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		slog.Warn("Save a chat's title", "conversation", c.ID, "error", err)
-	}
+	return err
 }
 
 // retitle gives a conversation's results and work its new title, which Runs' headings show.

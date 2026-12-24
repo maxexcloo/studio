@@ -33,7 +33,7 @@ func TestCloudModelsReadImagesAsTheGatewaySays(t *testing.T) {
 	for i := range listed {
 		listed[i].Capabilities.Chat = true
 	}
-	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Publish: func(int64, string, any) error { return nil },
+	s := &service{Services: plugin.Services{Store: db, Context: ctx, Enabled: func(string) bool { return false }, Assistant: testAssistant(), Publish: func(int64, string, any) error { return nil },
 		Cloud: &plugin.Cloud{
 			Models: func(context.Context) ([]radiance.Model, error) { return listed, nil }}},
 		running: map[string]context.CancelCauseFunc{}, drafts: map[string]*draft{}, waiting: map[string]string{}}

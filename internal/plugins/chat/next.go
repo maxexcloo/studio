@@ -1,0 +1,77 @@
+package chat
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/maxexcloo/studio/internal/prompts"
+	"github.com/maxexcloo/studio/internal/radiance"
+	"github.com/maxexcloo/studio/internal/store"
+)
+
+var nextInstruction = prompts.Lines("Suggest two to four short messages the person might send next in this chat, each at most eight words, written as the person speaking to the assistant, in their language.",
+	"Make each a different kind of step. After pictures or video were made: a variation, a change to them, animating them (only after pictures) and a new direction. Otherwise, natural follow-ups to the reply.",
+	"Never suggest what the reply already did or something the person already asked for.",
+	prompts.Data("the supplied text"), prompts.JSON(`{"next": ["<message>", …]}`))
+
+// offerNext offers the person short next messages under a chat's newest reply. A failure leaves
+// none.
+func (s *service) offerNext(ctx context.Context, a store.Account, c Conversation, reply string) {
+	records, err := s.records(ctx, a.ID, c.ID, 0, true)
+	if err != nil {
+		slog.Warn("Read a chat to suggest next messages", "conversation", c.ID, "error", err)
+		return
+	}
+	var request string
+	var tools []string
+	for _, m := range slices.Backward(records) {
+		if m.Role == "user" && m.Content != "" {
+			request = m.Content
+			break
+		}
+		for _, call := range m.Calls {
+			tools = append(tools, call.Function.Name)
+		}
+	}
+	text := "User: " + menuText(request, 2000) + "\nAssistant: " + menuText(reply, 2000)
+	if len(tools) > 0 {
+		text += "\nTools the reply called: " + strings.Join(tools, ", ")
+	}
+	var next []string
+	check := func(reply *struct{ Next []string }) string {
+		next = next[:0]
+		for _, line := range reply.Next {
+			if line = strings.Trim(menuText(line, 80), `"'*#`); line != "" && !slices.Contains(next, line) {
+				next = append(next, line)
+			}
+		}
+		if len(next) < 2 {
+			return `Your reply needs two to four messages in "next".`
+		}
+		next = next[:min(len(next), 4)]
+		return ""
+	}
+	messages := []radiance.ChatMessage{{Role: "system", Content: nextInstruction}, {Role: "user", Content: text}}
+	if err = afterTurn(ctx, s, a, c, messages, check); err != nil {
+		slog.Warn("Suggest next chat messages", "conversation", c.ID, "error", err)
+		return
+	}
+	raw, _ := json.Marshal(next)
+	var updated Conversation
+	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
+		// A turn that began meanwhile keeps none.
+		updated, err = scan(tx.QueryRowContext(ctx, `UPDATE chat_conversations SET next=? WHERE id=? AND account_id=? AND turn=? AND status<>'running' RETURNING `+fields,
+			string(raw), c.ID, a.ID, c.Turn))
+		return err
+	})
+	if err == nil {
+		s.changed(a.ID, updated)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		slog.Warn("Save next chat messages", "conversation", c.ID, "error", err)
+	}
+}
