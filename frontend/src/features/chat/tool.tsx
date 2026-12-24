@@ -1,6 +1,5 @@
 import { useNavigate } from "@solidjs/router";
-import type { JSX } from "@solidjs/web";
-import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle, Sparkles } from "lucide";
+import { ChevronDown, CircleAlert, Ellipsis, Pencil, Repeat2, Shuffle } from "lucide";
 import { createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
@@ -22,8 +21,10 @@ import { ABOUT } from "../gallery/about";
 import type { useItemActions } from "../gallery/actions";
 import { type CallInputs, callInputs, callVerbs } from "./call";
 import { CallEditor } from "./call-editor";
+import { Fold } from "./call-fold";
 import { Results, useJobs } from "./results";
 import { toolLine, toolOutcome, toolSummary, toolTitle } from "./tools";
+import { fold, Unfolded } from "./unfolded";
 
 type SharedActions = ReturnType<typeof useItemActions>;
 
@@ -48,6 +49,7 @@ export function Tool(props: {
   followUps?: () => StoreJob[];
 }) {
   const tools = useChatTools();
+  let line!: HTMLDetailsElement;
   const outcome = createMemo(() => toolOutcome(props.result));
   const [open, setOpen] = createSignal(false);
   const listed = () => (tools.isSuccess ? tools.data?.[props.name] : undefined);
@@ -100,6 +102,7 @@ export function Tool(props: {
         }
       >
         <Fold
+          ref={(el) => (line = el)}
           state={state()}
           title={title()}
           quiet={lookup()}
@@ -129,7 +132,14 @@ export function Tool(props: {
           <Show when={read().length}>
             <div class="space-y-0.5">
               <p class="text-xs font-medium text-muted">Found</p>
-              <Lines lines={read()} />
+              <Unfolded
+                text={read()
+                  .map(([key, value]) => `${key}: ${value}`)
+                  .join("\n")}
+                onClose={() => fold(line)}
+              >
+                <Lines lines={read()} />
+              </Unfolded>
             </div>
           </Show>
           <Show when={found().length}>
@@ -237,54 +247,6 @@ export function Tools(props: {
         </Show>
       )}
     </For>
-  );
-}
-
-/**
- * A call, or several calls of one tool, under its name: its state, what follows the name, and a
- * body that mounts once it opens. `quiet` is the muted line a lookup shows as.
- */
-function Fold(props: {
-  state: "busy" | "failed" | "done";
-  title: string;
-  quiet: boolean;
-  extra?: JSX.Element;
-  onToggle?: (open: boolean) => void;
-  children: JSX.Element;
-}) {
-  const [open, setOpen] = createSignal(false);
-  return (
-    <details
-      class="min-w-0"
-      onToggle={(e) => {
-        setOpen(e.currentTarget.open);
-        props.onToggle?.(e.currentTarget.open);
-      }}
-    >
-      <summary
-        class={[
-          "flex min-h-6 min-w-0 cursor-pointer list-none items-center gap-2 text-sm",
-          props.quiet ? "text-muted hover:text-foreground" : "font-medium",
-        ]}
-      >
-        <Show when={props.state !== "busy"} fallback={<Spinner />}>
-          <Icon
-            of={props.state === "failed" ? CircleAlert : Sparkles}
-            class={["size-4 shrink-0", props.state === "failed" ? "text-danger" : "text-muted"]}
-          />
-        </Show>
-        <span class={props.quiet ? "min-w-0 truncate" : "shrink-0"}>{props.title}</span>
-        {props.extra}
-        <span class={props.quiet ? "" : "flex-1"} />
-        <Icon
-          of={ChevronDown}
-          class={["size-4 shrink-0 text-muted transition-transform", { "rotate-180": open() }]}
-        />
-      </summary>
-      <Show when={open()}>
-        <div class="space-y-2 pt-2">{props.children}</div>
-      </Show>
-    </details>
   );
 }
 
@@ -486,10 +448,11 @@ function Generation(props: {
       </Show>
       <Show when={raw() && !props.outcome.jobs.length}>{detailsToggle(true)}</Show>
       <Show when={raw() && details()}>
-        {/* Its text wraps to the card rather than widening it. */}
-        <pre class="expand overflow-x-auto text-xs contain-inline-size whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
-          {pretty(raw()!)}
-        </pre>
+        <Unfolded
+          text={pretty(raw()!)}
+          onClose={() => setDetails(false)}
+          class="expand font-mono text-xs text-muted"
+        />
       </Show>
       <Show when={editing() && inputs()}>
         {(i) => (

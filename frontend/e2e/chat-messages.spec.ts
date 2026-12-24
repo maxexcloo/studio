@@ -320,6 +320,11 @@ test("A reply's reasoning shows under Thinking while the model thinks", async ({
   await thinking.click();
   const body = page.getByText("Weighing the light.", { exact: true });
   await expect(body).toBeVisible();
+  // Selecting its words keeps it open, as does the tap that lets them go; a tap folds it.
+  await body.selectText();
+  await body.click();
+  await expect(body).toBeVisible();
+  await expect(log(page).getByRole("button", { name: "Copy", exact: true }).first()).toBeVisible();
   await body.click();
   await expect(body).toBeHidden();
 
