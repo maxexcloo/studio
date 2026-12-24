@@ -93,6 +93,9 @@ type Queue struct {
 	// stopped counts how often each Dream job gave way after Radiance started it (yieldDream).
 	stopped map[int64]int
 	wg      sync.WaitGroup
+	// textHolds counts background text requests that wait for or hold the GPUs, which Dream's
+	// next run waits out (TextTurn).
+	textHolds int
 }
 
 type run struct {
@@ -394,18 +397,22 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 				}
 			}
 		}
-		if q.modelBusy(job) || imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits) {
+		if q.modelBusy(job) || imagesWait || job.Background() && (q.ownWorkInFlight() || ownWaits || q.textHolds > 0) {
 			q.mu.Unlock()
 			return nil
 		}
 		if turnWaits && q.turn.model != job.Model && q.hasTurn(q.turn.model) {
-			why := "Waiting for " + q.modelName(q.turn.model) + " to finish"
+			holder := q.turn.model
+			why := "Waiting for " + q.modelName(holder) + " to finish"
 			q.mu.Unlock()
-			q.showWait(job, why)
+			q.showWait(job, why+q.finishesIn(holder))
 			return nil
 		}
-		if why := q.waitsForLoad(job); why != "" {
+		if why, after := q.waitsForLoad(job); why != "" {
 			q.mu.Unlock()
+			if after != "" {
+				why += q.finishesIn(after)
+			}
 			q.showWait(job, why)
 			return nil
 		}

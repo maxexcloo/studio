@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,9 +21,31 @@ import (
 type residentHeld struct {
 	started chan store.Job
 	finish  chan struct{}
+	// loads, when set, has Radiance hold one model at a time, the last asked for, as two-card
+	// models do, instead of only "warm".
+	loads *loads
+}
+
+type loads struct {
+	mu       sync.Mutex
+	resident string
+	models   []string
+}
+
+// load makes model the resident one, counting a load when it wasn't.
+func (l *loads) load(model string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.resident != model {
+		l.resident = model
+		l.models = append(l.models, model)
+	}
 }
 
 func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter) error {
+	if h.loads != nil {
+		h.loads.load(job.Model)
+	}
 	// Recorded before the queue hears of the submit, so the next job's start can't overtake it.
 	h.started <- job
 	reporter.Submitted()
@@ -35,8 +58,17 @@ func (h residentHeld) Run(ctx context.Context, job store.Job, reporter *Reporter
 
 func (residentHeld) Cancel(context.Context, store.Job) error { return nil }
 
-func (residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
-	return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}, {ID: "cool", State: "cold"}, {ID: "chill", State: "cold"}}}, nil, nil
+func (h residentHeld) fleet(context.Context) (radiance.Fleet, map[string]radiance.Model, error) {
+	if h.loads == nil {
+		return radiance.Fleet{Models: []radiance.FleetModel{{ID: "warm", State: "resident"}, {ID: "cold", State: "cold"}, {ID: "cool", State: "cold"}, {ID: "chill", State: "cold"}}}, nil, nil
+	}
+	h.loads.mu.Lock()
+	defer h.loads.mu.Unlock()
+	var fleet radiance.Fleet
+	for _, id := range []string{"warm", "cold", "cool", "chill"} {
+		fleet.Models = append(fleet.Models, radiance.FleetModel{ID: id, State: map[bool]string{true: "resident", false: "cold"}[id == h.loads.resident]})
+	}
+	return fleet, nil, nil
 }
 
 type affinityFixture struct {
@@ -58,7 +90,9 @@ func setAffinityLimit(t *testing.T, q *Queue, limit time.Duration) {
 	})
 }
 
-func newAffinityFixture(t *testing.T) affinityFixture {
+func newAffinityFixture(t *testing.T) affinityFixture { return newLoadingFixture(t, nil) }
+
+func newLoadingFixture(t *testing.T, l *loads) affinityFixture {
 	ctx, cancel := context.WithCancel(t.Context())
 	dir := t.TempDir()
 	db, err := store.Open(ctx, filepath.Join(dir, "studio.db"))
@@ -70,7 +104,7 @@ func newAffinityFixture(t *testing.T) affinityFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	provider := residentHeld{started: make(chan store.Job, 8), finish: make(chan struct{})}
+	provider := residentHeld{started: make(chan store.Job, 8), finish: make(chan struct{}), loads: l}
 	q := New(ctx, db, files, hub, map[string]Provider{"image": provider})
 	t.Cleanup(func() {
 		cancel()

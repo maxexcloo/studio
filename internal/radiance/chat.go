@@ -81,10 +81,11 @@ func Wire(messages []ChatMessage) []any {
 
 func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage, tools []ChatTool, delta func(string)) (ChatMessage, error) {
 	noteWriterModel(ctx, model)
-	asked, err := c.turn(ctx, model)
+	asked, done, err := c.turn(ctx, model)
 	if err != nil {
 		return ChatMessage{}, err
 	}
+	defer done()
 	limit := cmp.Or(MaxTokens(ctx), 4096)
 	if limit == Uncapped {
 		limit = 0

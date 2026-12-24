@@ -3,6 +3,7 @@ package queue
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -224,8 +225,9 @@ func (q *Queue) byAffinity(jobs []store.Job) []store.Job {
 // runs another of Studio's models, someone's own for their own work, which the load would slow or
 // evict; or the longest overdue load is another model's, which goes once Radiance's work on other
 // models ends, unless the job's model holds the turn its own overdue load took. Dream's work gives
-// way to any overdue load, someone's own only to own. q.mu is held.
-func (q *Queue) waitsForLoad(job store.Job) string {
+// way to any overdue load, someone's own only to own. after is the model whose run it waits to
+// finish, if any. q.mu is held.
+func (q *Queue) waitsForLoad(job store.Job) (why, after string) {
 	var due *deferral
 	for id, d := range q.deferred {
 		// An overdue load holds the other models until Radiance has run it.
@@ -241,7 +243,7 @@ func (q *Queue) waitsForLoad(job store.Job) string {
 	}
 	known, warm := q.warm(job.Model)
 	if due != nil && due.model != job.Model && !q.hasTurn(job.Model) {
-		return "Waiting for " + q.modelName(due.model) + " to load"
+		return "Waiting for " + q.modelName(due.model) + " to load", ""
 	}
 	other := q.otherModel(job, ownWork(job))
 	if !known || warm || other == "" {
@@ -251,12 +253,42 @@ func (q *Queue) waitsForLoad(job store.Job) string {
 			q.turn = turn{job.Model, time.Now()}
 			q.turns[job.AccountID] = q.turn.since
 		}
-		return ""
+		return "", ""
 	}
 	if _, ok := q.deferred[job.ID]; !ok {
 		q.deferred[job.ID] = deferral{time.Now(), ownWork(job), job.AccountID, job.Model}
 	}
-	return "Waiting for " + q.modelName(other) + " to finish"
+	return "Waiting for " + q.modelName(other) + " to finish", other
+}
+
+// finishesIn says about how long the run on model has left, from its pace so far, as ", about 3
+// min"; empty while that can't be told. Callers must not hold q.mu.
+func (q *Queue) finishesIn(model string) string {
+	q.mu.Lock()
+	var runs []*run
+	for _, r := range q.active {
+		if r.model == model && r.paced {
+			runs = append(runs, r)
+		}
+	}
+	q.mu.Unlock()
+	var left time.Duration
+	for _, r := range runs {
+		r.mu.Lock()
+		progress, sent := r.job.Progress, r.sent
+		r.mu.Unlock()
+		if progress <= 0 || sent.IsZero() {
+			return ""
+		}
+		left = max(left, time.Since(sent)*time.Duration(100-progress)/time.Duration(progress))
+	}
+	switch {
+	case len(runs) == 0:
+		return ""
+	case left < time.Minute:
+		return ", under a minute"
+	}
+	return fmt.Sprintf(", about %d min", int(left.Round(time.Minute)/time.Minute))
 }
 
 // modelName is a model as Studio names it everywhere; q.mu is held.
