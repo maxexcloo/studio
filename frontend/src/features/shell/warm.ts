@@ -102,7 +102,6 @@ export function warmPages() {
     () => void import("../composer/panel").catch(() => {}),
     preloadActivity,
     ...shown.map((p) => () => preload(p, slowLink())),
-    () => void screens.viewer.preload(),
     () => me.data?.role === "administrator" && preloadAdministration(slowLink()),
     () => void screens.settings.preload(),
     () => void FilterBody.preload(),
@@ -115,6 +114,8 @@ export function warmPages() {
         void queryClient.prefetchQuery({ ...queries.facets(listFilter(kind)), gcTime: Infinity });
     },
   ];
+  // The viewer's code comes first and at once: a tap on a tile is the likeliest next step.
+  const first = whenIdle(() => void screens.viewer.preload());
   let cancel = () => {};
   const next = () => {
     cancel = whenStill(() => {
@@ -132,6 +133,7 @@ export function warmPages() {
   };
   next();
   return () => {
+    first();
     if (warmed) return;
     cancel();
     waiting = false;
