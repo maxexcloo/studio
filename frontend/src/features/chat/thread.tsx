@@ -4,6 +4,7 @@ import { createEffect, createSignal, Loading, onSettled, Show } from "solid-js";
 
 import { leave } from "../../lib/back";
 import { documentScroller, ownsWindow, programmaticScroll } from "../../lib/document-scroll";
+import { setHandover } from "../../lib/handover";
 import { desktop } from "../../lib/viewport";
 import { useChat, useChatModels, useChatResults } from "../../queries/chat";
 import { fadeIn, motionScale, reducedMotion } from "../../theme/motion";
@@ -18,7 +19,6 @@ import { scrollers } from "../shell/pages";
 import { Failed } from "./bubbles";
 import { Composer, type Failure } from "./composer";
 import { jump, setJump } from "./current";
-import { setHandover } from "./links";
 import { Messages, NEW_CHAT } from "./messages";
 import { NewChat } from "./new-chat";
 import { useProjectMenu } from "./project-menu";

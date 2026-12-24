@@ -2,10 +2,10 @@ import { useNavigate } from "@solidjs/router";
 import { CircleHelp, Layers, MessageSquare, Sparkles, Wand } from "lucide";
 
 import type { DreamCard, StoreMedia } from "../../api/types.gen";
+import { setHandover } from "../../lib/handover";
 import { mediaOf, useSteerDream, useVariations } from "../../queries/dream";
 import { hasPlugin, useMe } from "../../queries/settings";
 import type { MenuItem } from "../../ui/menu";
-import { setHandover } from "../chat/links";
 import { useItemActions } from "../gallery/actions";
 import { useItemChoices } from "../gallery/item-jobs";
 import type { Mode } from "../gallery/suggestions";

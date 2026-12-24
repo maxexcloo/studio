@@ -3,10 +3,11 @@ import { ArrowBigUp, MessageSquare } from "lucide";
 import { Show } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
-import { ago, compact, dateTime } from "../../lib/format";
+import { compact } from "../../lib/format";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Icon } from "../../ui/icon";
+import { Posted } from "../browse/posted";
 import { open } from "./reddit-state";
 import { memberPath } from "./redlib";
 
@@ -40,17 +41,6 @@ const holds = (p: RedditPost) => {
 
 /** The separator between a meta line's parts, kept in its text. */
 export const Dot = () => <span class="shrink-0 whitespace-pre"> · </span>;
-
-/** When a post was made, as its age, with the date and time on hover. */
-export const Posted = (props: { created: number }) => (
-  <time
-    class="shrink-0"
-    datetime={new Date(props.created * 1000).toISOString()}
-    title={dateTime(props.created * 1000)}
-  >
-    {ago(props.created * 1000)}
-  </time>
-);
 
 /** A subreddit or user, opening its place here, or in a new tab from its address. */
 const Place = (props: { name: string; place: string; onOpen: (place: string) => void }) => (

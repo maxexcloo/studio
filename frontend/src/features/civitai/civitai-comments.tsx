@@ -2,12 +2,12 @@ import { Heart } from "lucide";
 import { For, Show } from "solid-js";
 
 import { compact } from "../../lib/format";
-import { useCivitaiComments } from "../../queries/browse";
+import { useCivitaiComments } from "../../queries/civitai";
 import { Button } from "../../ui/button";
 import { DetailSection } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
-import { Markdown } from "../chat/markdown";
-import { Posted } from "./reddit-meta";
+import { Markdown } from "../../ui/markdown";
+import { Posted } from "../browse/posted";
 
 /**
  * A model's, image's or video's comments on Civitai, read-only, as Reddit's are shown: under their

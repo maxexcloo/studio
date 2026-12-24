@@ -23,6 +23,7 @@ import { copy } from "../../lib/clipboard";
 import { count } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { undoable } from "../../lib/undo";
+import { queryClient } from "../../queries/client";
 import {
   importRedditMedia,
   useRedditBookmarks,
@@ -31,20 +32,19 @@ import {
   useRedditSite,
   useRedditUnsave,
   useSaveFeeds,
-} from "../../queries/browse";
-import { queryClient } from "../../queries/client";
+} from "../../queries/reddit";
 import { askText, taken } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
+import { menuOf, type Act } from "../browse/actions";
+import { importEach } from "../browse/bulk-import";
+import { setBrowsing } from "../browse/open";
+import { USES, useImported, type Use } from "../browse/use";
 import { usePrompt as promptDraft } from "../composer/draft";
 import { narrow, openNarrowed } from "../gallery/state";
-import { menuOf, type Act } from "./actions";
-import { importEach } from "./bulk-import";
-import { setBrowsing } from "./open";
 import { allImported, imported, noteImported, open } from "./reddit-state";
 import { memberLabel, memberPath, postPath, redditUrl, type Member } from "./redlib";
-import { USES, useImported, type Use } from "./use";
 
 const icon = (of: IconNode) => <Icon of={of} />;
 export const SAVED_LIST = "Saved";

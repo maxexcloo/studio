@@ -24,6 +24,7 @@ import { ready } from "../../queries/client";
 import { useThreadRuns } from "../../queries/runs";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
+import { Markdown } from "../../ui/markdown";
 import { Modal } from "../../ui/modal";
 import { useItemActions } from "../gallery/actions";
 import { Failed, Mine, Reply, Thinking } from "./bubbles";
@@ -33,7 +34,6 @@ import {
   setDeletingMessage,
   setRegeneratingMessage,
 } from "./current";
-import { Markdown } from "./markdown";
 import { useChatModel } from "./model";
 import { ChatModelList } from "./model-chip";
 import { Queued } from "./queued";

@@ -5,7 +5,7 @@ import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
 import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
-import { places } from "./open";
+import { places } from "../browse/open";
 
 export const NEWEST = "Newest";
 export const OLDEST = "Oldest";

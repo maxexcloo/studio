@@ -6,7 +6,7 @@ import {
   useConnectCivitai,
   useDisconnectCivitai,
   useSyncCivitai,
-} from "../../../queries/browse";
+} from "../../../queries/civitai";
 import { Button } from "../../../ui/button";
 import { Confirm } from "../../../ui/confirm";
 import { Group } from "../../../ui/group";

@@ -8,7 +8,7 @@ import {
   useCivitaiBookmarks,
   useSaveCivitaiList,
   type CivitaiBookmarkChange,
-} from "../../queries/browse";
+} from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";

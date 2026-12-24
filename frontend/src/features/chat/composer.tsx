@@ -4,6 +4,7 @@ import { createEffect, createSignal, flush, For, Loading, Show, untrack } from "
 
 import { StudioError } from "../../api/client";
 import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
+import { handover, setHandover } from "../../lib/handover";
 import { sortedBy } from "../../lib/sort";
 import { desktop, touchOnly } from "../../lib/viewport";
 import {
@@ -26,7 +27,6 @@ import { AttachChip } from "./attach";
 import { Attachments, useAttachments } from "./attachments";
 import { askEdit, chatPrefs, saveChatPrefs, saveDraft } from "./current";
 import { messagesOf } from "./keys";
-import { handover, setHandover } from "./links";
 import { useChatModel } from "./model";
 import { ChatModelChip } from "./model-chip";
 import { ChatSettingsChip } from "./settings-chip";

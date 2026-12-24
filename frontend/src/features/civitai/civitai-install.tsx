@@ -2,7 +2,7 @@ import { Download } from "lucide";
 import { Show } from "solid-js";
 
 import type { AgentDownload } from "../../api/types.gen";
-import { useCivitaiInstall } from "../../queries/browse";
+import { useCivitaiInstall } from "../../queries/civitai";
 import { ready } from "../../queries/client";
 import { useFiles } from "../../queries/library";
 import { Button } from "../../ui/button";

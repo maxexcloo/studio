@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import type { StoreMedia } from "../../api/types.gen";
+import type { StoreMedia } from "../api/types.gen";
 
 /**
  * A draft handed to Chat from elsewhere, such as Chat About This on an item: its text, images and

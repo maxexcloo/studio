@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 
 import type { RedditPost } from "../../data/plugins/reddit/queries";
 import { ago } from "../../lib/format";
-import { ExternalViewer, type ExternalItem } from "./external-viewer";
+import { ExternalViewer, type ExternalItem } from "../browse/external-viewer";
 import type { Reddit } from "./reddit-actions";
 import { PostDetails, usePostMetadata } from "./reddit-post";
 import { open } from "./reddit-state";
