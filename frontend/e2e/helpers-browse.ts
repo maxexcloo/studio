@@ -98,7 +98,7 @@ export async function civitaiPictures(page: Page) {
 }
 
 /** The Show menu after Back, named by the kind listed; a phone keeps it in the header's More. */
-const showMenu = (page: Page) =>
+export const showMenu = (page: Page) =>
   browser(page)
     .locator("header")
     .getByRole("button", { name: /^(All|Posts|Images|Videos|Models)$/ });

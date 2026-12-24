@@ -18,7 +18,7 @@ export const sizeOf = (key: string | undefined): Size =>
       ? { scale: Number.parseInt(key) }
       : key
         ? { target: Number(key) }
-        : { scale: 2 };
+        : { scale: 4 };
 
 /** What an image's upscale makes, as Studio works it out: the target long side at the image's aspect, else the image times its scale. */
 export function resultSize(m: Dimensions, s: { scale: number } | { target: number }): Dimensions {

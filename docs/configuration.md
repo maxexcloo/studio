@@ -114,12 +114,12 @@ BetterBench and QualityBench, run from Administration › Performance. Studio of
 
 ## Plugins Without a Service
 
-| Plugin    | Starts | Needs                                                                                                             |
-| --------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
-| `chat`    | On     | Nothing                                                                                                           |
-| `compare` | On     | Nothing                                                                                                           |
-| `taste`   | Off    | `models.embedding`                                                                                                |
-| `dream`   | Off    | Taste, and a daily limit or a list of models (`plugins.dream.daily-limit-images`, `daily-limit-videos`, `models`) |
+| Plugin    | Starts | Needs              |
+| --------- | ------ | ------------------ |
+| `chat`    | On     | Nothing            |
+| `compare` | On     | Nothing            |
+| `taste`   | Off    | `models.embedding` |
+| `dream`   | Off    | Taste              |
 
 ## Environment Variables
 

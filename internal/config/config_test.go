@@ -168,6 +168,10 @@ func TestResolveStaysStrict(t *testing.T) {
 	if _, err := f.Resolve(config.Settings(nil), stored); err == nil {
 		t.Error("an invalid stored window loaded")
 	}
+	stored = map[string]json.RawMessage{"background.window": json.RawMessage(`"00:00-00:00"`)}
+	if c, err := f.Resolve(config.Settings(nil), stored); err != nil || c.Background.Location != nil {
+		t.Errorf("a window of the whole day: %v", err)
+	}
 }
 
 func TestReadPreservesYAMLSyntaxLine(t *testing.T) {

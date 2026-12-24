@@ -1,11 +1,10 @@
-import { desktop } from "../lib/viewport";
 import type { MenuItem } from "./menu";
 import { choice } from "./menu-items";
 
 /** How a part of a tile shows: always, while the tile is hovered or focused, or never. */
 export type Shown = "always" | "hover" | "never";
 /**
- * What a View menu's Show section chooses for every tile; unset parts take the view's default.
+ * What a View menu's Show section chooses for every tile.
  * Differences (what sets a tile apart from its run, under its picture) is Always or Never.
  */
 export type TileShow = { actions: Shown; badges: Shown; captions: Shown; differences: Shown };
@@ -13,16 +12,16 @@ export type TileShow = { actions: Shown; badges: Shown; captions: Shown; differe
 const hovers = matchMedia("(hover: hover)").matches;
 
 /**
- * What tiles show, from an account's choices and the view's defaults: Actions show on desktop and
- * stay off on phones until chosen, and On Hover is Never without a pointer that hovers.
+ * What tiles show from an account's choices: unset, everything shows but Differences, and On Hover
+ * is Never without a pointer that hovers.
  */
-export function tileShown(chosen: Partial<TileShow>, defaults: Partial<TileShow> = {}): TileShow {
+export function tileShown(chosen: Partial<TileShow>): TileShow {
   const as = (v: Shown): Shown => (v === "hover" && !hovers ? "never" : v);
   return {
-    actions: as(chosen.actions ?? defaults.actions ?? (desktop() ? "always" : "never")),
-    badges: as(chosen.badges ?? defaults.badges ?? "always"),
-    captions: as(chosen.captions ?? defaults.captions ?? "always"),
-    differences: chosen.differences ?? "always",
+    actions: as(chosen.actions ?? "always"),
+    badges: as(chosen.badges ?? "always"),
+    captions: as(chosen.captions ?? "always"),
+    differences: chosen.differences ?? "never",
   };
 }
 

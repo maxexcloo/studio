@@ -106,8 +106,8 @@ type Gallery struct {
 }
 
 type Background struct {
-	Window       string `yaml:"window" doc:"When captions and Dream reviews run each day. Unset, any time." example:"01:00-07:00" app:"true"`
-	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"UTC" app:"true"`
+	Window       string `yaml:"window" doc:"When captions and Dream reviews run each day; the same start and end, such as 00:00-00:00, any time." default:"01:00-07:00" app:"true"`
+	Timezone     string `yaml:"timezone" options:"timezone" unset:"The Server's" doc:"The window's time zone; unset, the server's." example:"UTC" app:"true"`
 	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside a set window too. 0 keeps them to the window." default:"15" app:"true"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12" app:"true"`
 	// Each switch below turns one background task on or off.
@@ -331,14 +331,21 @@ func (b *Background) parse() error {
 	from, to, ok := strings.Cut(b.Window, "-")
 	start, fromErr := time.Parse("15:04", strings.TrimSpace(from))
 	end, toErr := time.Parse("15:04", strings.TrimSpace(to))
-	if !ok || fromErr != nil || toErr != nil || start.Equal(end) {
+	if !ok || fromErr != nil || toErr != nil {
 		return fmt.Errorf("background.window: expected a daily span such as 01:00-07:00")
+	}
+	if start.Equal(end) {
+		return nil
 	}
 	b.From, b.To = time.Duration(start.Hour())*time.Hour+time.Duration(start.Minute())*time.Minute,
 		time.Duration(end.Hour())*time.Hour+time.Duration(end.Minute())*time.Minute
+	if b.Timezone == "" {
+		b.Location = time.Local
+		return nil
+	}
 	var err error
-	if b.Location, err = time.LoadLocation(b.Timezone); err != nil || b.Timezone == "" {
-		return fmt.Errorf("background.timezone: expected a time zone such as UTC with background.window")
+	if b.Location, err = time.LoadLocation(b.Timezone); err != nil {
+		return fmt.Errorf("background.timezone: expected a time zone such as UTC")
 	}
 	return nil
 }
