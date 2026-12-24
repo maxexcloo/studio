@@ -65,6 +65,9 @@ export default function Performance() {
     (!filters().kind || kindOf(model, kind) === filters().kind) &&
     (!filters().family || familyOf(model) === filters().family) &&
     (!filters().where || whereOf(model) === filters().where);
+  // A model's jobs follow A–Z under its name.
+  const byName = (a: StatRow, b: StatRow) =>
+    collate(a.name, b.name) || collate(a.flag ?? "", b.flag ?? "");
   // Every table sorts at once: by the sort's column where it has one, else by name.
   const sort = (rows: StatRow[]) => {
     const value = (r: StatRow, label: string) => r.stats.find(([l]) => l === label)?.[2];
@@ -75,7 +78,7 @@ export default function Performance() {
         : COLUMNS[by].find((l) => rows.some((r) => value(r, l) !== undefined));
     if (!label)
       return {
-        rows: rows.toSorted((a, b) => (sorting.descending ? -1 : 1) * collate(a.name, b.name)),
+        rows: rows.toSorted((a, b) => (sorting.descending ? -1 : 1) * byName(a, b)),
         sorted: "Name",
       };
     // Most runs first, and the shortest times; the other direction turns them over.
@@ -84,8 +87,7 @@ export default function Performance() {
     return {
       rows: rows.toSorted(
         (a, b) =>
-          sign * ((value(a, label) ?? missing) - (value(b, label) ?? missing)) ||
-          collate(a.name, b.name),
+          sign * ((value(a, label) ?? missing) - (value(b, label) ?? missing)) || byName(a, b),
       ),
       sorted: label,
     };

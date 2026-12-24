@@ -44,7 +44,10 @@ export default function Taste() {
     <Show when={taste.data}>
       <div class="space-y-6 pb-8">
         <TastePreferences prefs={prefs()} onSave={(patch) => save.mutate(patch)} />
-        <Asks title="Often Asked For" asks={asks("want")} />
+        <Show when={hasPlugin(me, "dream")}>
+          <Cast cast={prefs().cast ?? []} onSave={(cast) => save.mutate({ cast })} />
+        </Show>
+        <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Asks
           title="Learnt Avoidances"
           hint="Left out everywhere until removed."
@@ -68,11 +71,8 @@ export default function Taste() {
           }
           onAdd={addRef}
         />
-        <Learnt traits={taste.data!.learnt.disliked ?? []} title="Leans Away From" onAdd={addRef} />
         <Notes notes={taste.data!.notes ?? []} />
-        <Show when={hasPlugin(me, "dream")}>
-          <Cast cast={prefs().cast ?? []} onSave={(cast) => save.mutate({ cast })} />
-        </Show>
+        <Asks title="Often Asked For" asks={asks("want")} />
         <LikeRates />
         <Group title="Danger Zone">
           <Row label="Reset Learnt Taste" hint="Forgets what Studio learnt and starts fresh.">
@@ -85,10 +85,7 @@ export default function Taste() {
               Reset
             </Button>
           </Row>
-          <Row
-            label="Clear Taste Profile"
-            hint="Clears your likes, dislikes, notes and everything learnt."
-          >
+          <Row label="Clear Taste Profile" hint="Clears likes, dislikes, notes and all learnt.">
             <Button
               size="sm"
               variant="secondary"

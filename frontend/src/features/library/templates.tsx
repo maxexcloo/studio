@@ -9,6 +9,7 @@ import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
 import { byName } from "../../lib/sort";
+import { desktop } from "../../lib/viewport";
 import { optimistic } from "../../queries/client";
 import {
   useDeleteItem,
@@ -214,6 +215,7 @@ export function Templates() {
           <Show when={isAdmin(me)}>
             <Button
               variant="secondary"
+              label={desktop() ? undefined : "New Template"}
               onClick={() =>
                 openEditor({
                   entry: {
@@ -225,7 +227,8 @@ export function Templates() {
               }
             >
               <Icon of={Plus} />
-              New Template
+              {/* A phone's row, the only one with an import too, has no room for words. */}
+              <Show when={desktop()}>New Template</Show>
             </Button>
           </Show>
         }

@@ -237,7 +237,8 @@ export function SettingsChip() {
               </div>
             }
           >
-            <div class="space-y-2">
+            {/* Every label here reads as the sliders' do. */}
+            <div class="space-y-2 [&_.label]:text-base [&_.label]:font-normal md:[&_.label]:text-sm">
               {/* The card's recommended range bounds each slider. */}
               <Show when={caps().guidance !== undefined && open(caps().guidanceRange)}>
                 <Slider

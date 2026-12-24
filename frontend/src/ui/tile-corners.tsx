@@ -118,7 +118,7 @@ export function TileFoot(props: {
       <span
         class={[
           "absolute inset-0 bg-linear-to-t to-transparent",
-          props.plain ? "from-default via-default/90" : "from-shade/50",
+          props.plain ? "from-default via-default/90" : "from-shade/70",
           reveal(props.caption),
         ]}
       />
