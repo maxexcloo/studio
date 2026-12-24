@@ -21,53 +21,34 @@ export function useNow() {
 /** The job `openActivity` brings into view, listed however far down it is. */
 export const [wantedJob, setWantedJob] = createSignal<number>();
 
-const RANK: Record<string, number> = {
-  running: 0,
-  cancelling: 0,
-  queued: 1,
-  failed: 3,
-};
+/** Activity's sections, in order: what runs, what waits and what failed. */
+export const SECTIONS = ["Running", "Waiting", "Failed"] as const;
+export type Section = (typeof SECTIONS)[number];
+export const sectionOf = (job: StoreJob): Section =>
+  job.status === "queued" ? "Waiting" : job.status === "failed" ? "Failed" : "Running";
 const isDream = (job: StoreJob) => job.origin === "dream";
-/** Where a waiting job's origin puts it in line, as the server dispatches: direct runs, Iterate's, Chat's, then Dream's. */
-const tier = (job: StoreJob) =>
-  job.origin === "composer" && job.originRef
-    ? 1
-    : job.origin === "chat" || job.origin === "mcp"
-      ? 2
-      : isDream(job)
-        ? 3
-        : 0;
-/** Where the server places a waiting job whatever its line position: your own before Dream's, images before videos, then by origin. */
-const lane = (job: StoreJob) =>
-  Number(isDream(job)) * 8 + Number(job.kind === "video") * 4 + tier(job);
-/** Whether waiting jobs in this order stay in the server's lanes, so a move within them holds. */
-export const inLanes = (order: StoreJob[]) =>
-  order.every((j, i) => !i || lane(order[i - 1]) <= lane(j));
-const inLine = (a: StoreJob, b: StoreJob) => a.queuePosition - b.queuePosition || a.id - b.id;
+// A job just sent has no place from the server yet, which puts it after the rest.
+const place = (job: StoreJob) => job.line || Infinity;
 /** A failure older than a day stops showing in the gallery and on the queue button; the queue's list keeps it. */
 export const stale = (j: StoreJob) =>
   j.status === "failed" && Date.now() - j.updatedAt > 86_400_000;
 
-/**
- * Running first, then waiting as the server dispatches (images before videos, then by origin
- * and line order), then failed newest first. Jobs at one position run oldest first.
- */
+/** Running first, oldest first; then waiting in the server's line; then failed, newest first. */
 const byQueueOrder = (a: StoreJob, b: StoreJob) =>
-  RANK[a.status] - RANK[b.status] ||
+  SECTIONS.indexOf(sectionOf(a)) - SECTIONS.indexOf(sectionOf(b)) ||
   (a.status === "failed"
     ? b.updatedAt - a.updatedAt
     : a.status === "queued"
-      ? lane(a) - lane(b) || inLine(a, b)
-      : inLine(a, b));
+      ? place(a) - place(b) || a.id - b.id
+      : a.id - b.id);
 
-/**
- * Jobs by run, in queue order: each run where its first job falls, so a run keeps its failures
- * while it has work, and runs with only failures follow, newest first.
- */
+/** Jobs by run within each section, in queue order: each run where its first job falls. */
 export function runs(jobs: StoreJob[]): StoreJob[][] {
-  const byRun = new Map<number, StoreJob[]>();
-  for (const job of [...jobs].sort(byQueueOrder))
-    byRun.set(job.groupId, [...(byRun.get(job.groupId) ?? []), job]);
+  const byRun = new Map<string, StoreJob[]>();
+  for (const job of [...jobs].sort(byQueueOrder)) {
+    const key = `${sectionOf(job)} ${job.groupId}`;
+    byRun.set(key, [...(byRun.get(key) ?? []), job]);
+  }
   return [...byRun.values()];
 }
 
@@ -79,9 +60,10 @@ export function runs(jobs: StoreJob[]): StoreJob[][] {
 const seen = new Map<number, Map<number, StoreJob>>();
 // Each running job's latest progress marks while in view, from which its pace comes.
 const marks = new Map<number, { at: number; progress: number }[]>();
-/** A run's jobs; `done` and `total` count every job it has shown, `ids` in the order they came. */
+/** A run's jobs in one section; `done` and `total` count every job its run has shown, `ids` in the order they came. */
 export type Entry = {
   id: string;
+  section: Section;
   group: number;
   dream: boolean;
   jobs: StoreJob[];
@@ -95,28 +77,31 @@ export type Entry = {
 };
 /** Jobs as rows: one per run, a run of several jobs becoming a group row. */
 export function entries(jobs: StoreJob[], done?: StoreQueueState["done"]): Entry[] {
-  const list = runs(jobs);
-  for (const run of list) {
-    const shown = seen.get(run[0].groupId) ?? new Map<number, StoreJob>();
+  const byGroup = new Map<number, StoreJob[]>();
+  for (const j of jobs) byGroup.set(j.groupId, [...(byGroup.get(j.groupId) ?? []), j]);
+  for (const [group, run] of byGroup) {
+    const shown = seen.get(group) ?? new Map<number, StoreJob>();
     const here = new Set(run.map((j) => j.id));
     for (const [id, j] of shown) if (!here.has(id) && j.status !== "running") shown.delete(id);
     for (const j of run) shown.set(j.id, j);
-    seen.set(run[0].groupId, shown);
+    seen.set(group, shown);
   }
-  const live = new Set(list.map((run) => run[0].groupId));
-  for (const group of seen.keys()) if (!live.has(group)) seen.delete(group);
+  for (const group of seen.keys()) if (!byGroup.has(group)) seen.delete(group);
   const ids = new Set(jobs.map((j) => j.id));
   for (const id of marks.keys()) if (!ids.has(id)) marks.delete(id);
-  return list.map((run) => {
+  return runs(jobs).map((run) => {
     const group = run[0].groupId,
+      section = sectionOf(run[0]),
       shown = seen.get(group)!,
-      total = Math.max(shown.size, run.length + (done?.[group] ?? 0));
+      listed = byGroup.get(group)!.length,
+      total = Math.max(shown.size, listed + (done?.[group] ?? 0));
     return {
-      id: String(group),
+      id: `${section} ${group}`,
+      section,
       group,
       dream: isDream(run[0]),
       jobs: run,
-      done: total - run.length,
+      done: total - listed,
       total,
       ids: [...shown.keys()].sort((a, b) => a - b),
       comparison: new Set([...shown.values()].map((j) => j.model)).size > 1,
@@ -134,18 +119,10 @@ export const linePositions = (jobs: StoreJob[]) =>
       .map((j, i) => [j.id, i + 1]),
   );
 
-/** A row can be dragged when it is your own, something in it waits and nothing in it runs. */
-export const movable = (e: Entry) =>
-  !e.dream &&
-  e.jobs.some((j) => j.status === "queued") &&
-  e.jobs.every((j) => j.status === "queued" || j.status === "failed");
-
-/** New line positions once your waiting jobs take `order`; only changed jobs, ahead of later work. */
-export const newPositions = (order: StoreJob[]) =>
-  order
-    .map((job, i) => ({ id: job.id, position: i - order.length, current: job.queuePosition }))
-    .filter((j) => j.position !== j.current)
-    .map(({ id, position }) => ({ id, position }));
+/** Every waiting row moves, anywhere that keeps a person's own work ahead of Dream's, as the server does. */
+export const movable = (e: Entry) => e.section === "Waiting";
+export const ownFirst = (order: Entry[]) =>
+  order.every((e, i) => !i || !order[i - 1].dream || e.dream);
 
 /**
  * A running job's time left at the median pace of its last few moves seen, once it has made three,
@@ -282,6 +259,17 @@ export function failure(job: { kind: string; error?: string }) {
     return "Blocked by content moderation.";
   if (/quota|billing|credit|rate limit|too many requests|daily limit|usage limit|429|402/.test(err))
     return "Usage limit reached. Try again later.";
+  // Radiance names what it refuses first ("loras: …", "num_inference_steps: …", "size: …").
+  if (/no local adapter named/.test(err)) return "A LoRA in this request isn't installed.";
+  if (/adapters' modules|\blora\b.*\b(fit|match|compatib|rank|shape)/.test(err))
+    return "A LoRA in this request is made for another model.";
+  if (/not supported on this machine/.test(err))
+    return "This model can't run on this machine. Try another model.";
+  if (/not a size this model makes/.test(err))
+    return `This model doesn't make that size. Try another size.`;
+  const setting = /\b(num_inference_steps|guidance_scale|scheduler|num_images)\s*:/.exec(err)?.[1];
+  if (setting)
+    return `This model doesn't take that ${{ num_inference_steps: "step count", guidance_scale: "guidance", scheduler: "scheduler", num_images: "count" }[setting]}.`;
   if (/no model\b.*served|unknown model|model\b.*not found|model\b.*not available/.test(err))
     return "That model isn't available right now. Try another model.";
   if (outOfMemory(job)) return "Not enough memory right now. Try again shortly, or a smaller size.";

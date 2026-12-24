@@ -60,7 +60,6 @@ const queued = ({ kind, model, provider, request }: StudioRequest<"POST /api/job
     progress: 0,
     prompt: request.prompt,
     provider: provider ?? "radiance",
-    queuePosition: 0,
     requestSummary: {
       aspectRatio: w && h ? `${w}:${h}` : undefined,
       count: request.count ?? undefined,
@@ -129,15 +128,8 @@ export const usePauseGroup = write(({ group, paused }: { group: number; paused: 
         params: { group: String(group) },
       }),
 );
-export const useMove = write((moves: { id: number; position: number }[]) =>
-  Promise.all(
-    moves.map(({ id, position }) =>
-      api.request("PATCH /api/jobs/{id}/position", {
-        params: { id: String(id) },
-        body: { position },
-      }),
-    ),
-  ),
+export const useMove = write((body: { ids: number[]; position: number }) =>
+  api.request("PATCH /api/queue/position", { body }),
 );
 const group = (
   route:

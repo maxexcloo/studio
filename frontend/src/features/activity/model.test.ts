@@ -17,13 +17,13 @@ const job = (id: number, groupId: number, status: string, more: Partial<StoreJob
     id,
     groupId,
     status,
-    queuePosition: id,
+    line: id,
     updatedAt: id,
     origin: "composer",
     ...more,
   }) as StoreJob;
 
-test("runs list in queue order, keep failures while they have work, and end with failed runs", () => {
+test("runs list by section: running, waiting in the server's line, then failed newest first", () => {
   const ids = (jobs: StoreJob[]) => runs(jobs).map((run) => run.map((j) => j.id));
   expect(
     ids([
@@ -31,17 +31,17 @@ test("runs list in queue order, keep failures while they have work, and end with
       job(2, 20, "queued"),
       job(3, 30, "failed", { updatedAt: 9 }),
       job(4, 10, "queued"),
-      job(5, 40, "queued", { origin: "dream", queuePosition: 0 }),
+      job(5, 40, "queued", { origin: "dream", line: 0 }),
       job(6, 50, "running"),
       job(7, 20, "failed"),
       job(8, 50, "queued"),
     ]),
-  ).toEqual([[6, 8], [2, 7], [4, 1], [5], [3]]);
+  ).toEqual([[6], [2], [4], [8], [5], [3], [7], [1]]);
 });
 
 test("a run says what it is and its jobs what tells them apart", () => {
   const [dream, compare, upscale] = entries([
-    job(1, 1, "running", { kind: "video", origin: "dream", model: "h3" }),
+    job(1, 1, "queued", { kind: "video", origin: "dream", model: "h3" }),
     job(2, 1, "queued", { kind: "video", origin: "dream", model: "h3" }),
     job(3, 2, "queued", { origin: "composer", model: "a" }),
     job(4, 2, "queued", { origin: "composer", model: "b" }),
@@ -97,14 +97,11 @@ test("a run counts the jobs that finished before the queue loaded", () => {
   expect(runJobTitle(run!, run!.jobs[0]!, "a")).toBe("Image 3");
 });
 
-test("jobs sent one after another are numbered in the order they run", () => {
-  const sent = [
-    job(9, 90, "queued", { queuePosition: 0 }),
-    job(8, 80, "queued", { queuePosition: 0 }),
-  ];
+test("waiting jobs are numbered in the server's line, a job just sent last", () => {
+  const sent = [job(9, 90, "queued", { line: 1 }), job(8, 80, "queued", { line: 0 })];
   expect([...linePositions(sent)]).toEqual([
-    [8, 1],
-    [9, 2],
+    [9, 1],
+    [8, 2],
   ]);
 });
 
@@ -150,6 +147,30 @@ test("failure explains common causes plainly without leaking raw provider errors
   expect(
     failure(job(8, 8, "failed", { kind: "image", error: "fixture image generation failed" })),
   ).toBe("Couldn't make this image.");
+});
+
+test("failure words what Radiance refuses by the setting it names", () => {
+  const said = (error: string) => failure({ kind: "image", error });
+  expect(said("Radiance returned HTTP 400: loras: no local adapter named 'ink-wash'")).toBe(
+    "A LoRA in this request isn't installed.",
+  );
+  expect(
+    said(
+      "Radiance returned HTTP 400: loras: none of the adapters' modules is a module of this model",
+    ),
+  ).toBe("A LoRA in this request is made for another model.");
+  expect(said("Not supported on this machine")).toBe(
+    "This model can't run on this machine. Try another model.",
+  );
+  expect(said("Radiance returned HTTP 400: size: 640x480 is not a size this model makes")).toBe(
+    "This model doesn't make that size. Try another size.",
+  );
+  expect(said("Radiance returned HTTP 400: num_inference_steps: must be at most 8")).toBe(
+    "This model doesn't take that step count.",
+  );
+  expect(said("Radiance returned HTTP 400: guidance_scale: this model takes no guidance")).toBe(
+    "This model doesn't take that guidance.",
+  );
 });
 
 test("before its pace is known a running job counts down its model's usual time, and says how long it has run", () => {

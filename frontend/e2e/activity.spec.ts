@@ -91,7 +91,6 @@ test.describe(() => {
       progress: 0,
       prompt: "Harbour at dusk",
       title: "Harbour at dusk",
-      queuePosition: 0,
       requestSummary,
       provider: "radiance",
       results: null,
@@ -130,7 +129,7 @@ test.describe(() => {
     // A run counts the jobs the list has shown, so it starts at none done, and names its one model.
     await expect(queue.getByText(/2 Images · Fixture Image · 0 of 2 Done$/)).toBeVisible();
     await expect(queue.getByText(/Loading Krea 2/)).toBeVisible();
-    // Jobs at one position run oldest first.
+    // Jobs without a place in line yet run oldest first.
     await expect(queue.getByRole("button", { name: /^Image 1.*#1 in Line/ })).toBeVisible();
     await queue.getByRole("button", { name: /^Image 1/ }).click();
     await expect(queue.getByText("Negative: blurry", { exact: true })).toBeVisible();
@@ -151,7 +150,6 @@ test.describe(() => {
       progress: 0,
       prompt: `Job ${id}`,
       title: `Job ${id}`,
-      queuePosition: 0,
       requestSummary: {},
       provider: "radiance",
       results: null,
@@ -178,6 +176,54 @@ test.describe(() => {
     // A job of its own sits under a heading too, saying who asked for it.
     await expect(queue.getByRole("heading", { name: "Composer", exact: true })).toBeVisible();
   });
+  test("Activity lists what runs, then what waits in the server's line, and a waiting row moves anywhere @shared", async ({
+    page,
+  }) => {
+    const job = (id: number, status: string, line = 0, kind = "image") => ({
+      createdAt: id,
+      groupId: id,
+      id,
+      kind,
+      line,
+      model: "fixture-image",
+      origin: "composer",
+      progress: 0,
+      prompt: `Job ${id}`,
+      title: `Job ${id}`,
+      provider: "radiance",
+      results: null,
+      retryable: true,
+      status,
+      updatedAt: id,
+    });
+    await page.route(/\/api\/events(\?|$)/, () => {});
+    await page.route("**/api/jobs?*", (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            job(1, "failed"),
+            job(2, "queued", 2, "video"),
+            job(3, "queued", 1),
+            job(4, "running"),
+          ],
+        },
+      }),
+    );
+    let moved: unknown;
+    await page.route("**/api/queue/position", (route) => {
+      moved = route.request().postDataJSON();
+      return route.fulfill({ json: [] });
+    });
+    const queue = await openActivity(page);
+    const sections = queue.getByRole("heading", { name: /^(Running|Waiting|Failed)$/ });
+    await expect(sections).toHaveText(["Running", "Waiting", "Failed"]);
+    const rows = queue.getByRole("button").filter({ hasText: /Job \d/ });
+    await expect(rows).toHaveText([/Job 4/, /Job 3/, /Job 2/, /Job 1/]);
+    // The video waits behind the image; moved up, it goes first.
+    await queue.getByRole("button", { name: "Reorder" }).nth(1).focus();
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(() => moved).toEqual({ ids: [2], position: 0 });
+  });
   test("Stop All asks first and stops Dream's work too @shared", async ({ page }) => {
     const job = (id: number, origin: string) => ({
       createdAt: id,
@@ -189,7 +235,6 @@ test.describe(() => {
       progress: 0,
       prompt: `Job ${id}`,
       title: `Job ${id}`,
-      queuePosition: 0,
       provider: "radiance",
       results: null,
       retryable: true,
@@ -264,7 +309,6 @@ test("A waiting row shows its whole reason, not its model again", async ({ page 
             progress: 0,
             prompt: "Harbour at dusk",
             title: "Harbour at dusk",
-            queuePosition: 0,
             provider: "radiance",
             results: null,
             retryable: true,
