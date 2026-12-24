@@ -47,7 +47,7 @@ type Preferences struct {
 	// WorkOverrides are the account's own Settings › Models.
 	WorkOverrides
 	// Modifiers are the Animate menu's ticked modifier styles; UpscaleEngine and UpscaleSize are
-	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 2x.
+	// the Upscale menu's engine and size ("2x" or a long side); unset takes the first engine and 4x.
 	Modifiers     *[]string `json:"modifiers,omitempty" tool:"Animate modifier style IDs ticked by default."`
 	UpscaleEngine *string   `json:"upscaleEngine,omitempty" tool:"Upscale menu's engine."`
 	UpscaleSize   *string   `json:"upscaleSize,omitempty" tool:"Upscale menu's size: 2x or a long side."`
@@ -104,9 +104,9 @@ type Appearance struct {
 	ColourScheme *ColourScheme `json:"colourScheme,omitempty"`
 	// Density is how tightly controls are spaced; unset or theme keeps the preset's own.
 	Density *Density `json:"density,omitempty"`
-	// Motion is how fast animations run; unset means standard.
+	// Motion is how fast animations run; unset means fast.
 	Motion *Motion `json:"motion,omitempty"`
-	// Size is how large text and controls are; unset means standard.
+	// Size is how large text and controls are; unset means small.
 	Size *Size `json:"size,omitempty"`
 	// Preset is the app's theme; unset means studio.
 	Preset *Preset `json:"preset,omitempty"`

@@ -25,7 +25,7 @@ export function useUpscaleAfter() {
     ...(engine()?.targets ?? []).map((t) => ({ value: String(t), label: edgeLabel(t) })),
   ];
   const size = () =>
-    [draft().upscaleSize, choices.size()].find((s) => sizes().some((o) => o.value === s)) ?? "2x";
+    [draft().upscaleSize, choices.size()].find((s) => sizes().some((o) => o.value === s)) ?? "4x";
   return { engines, engine: () => engine()?.id, size, sizes };
 }
 

@@ -123,9 +123,10 @@
 # # resident or a card has room for it; inside the window, captions and Dream reviews may also load
 # # the vision model in place of idle ones.
 # background:
-#   # When captions and Dream reviews run each day. Unset, any time. (app)
+#   # When captions and Dream reviews run each day; the same start and end, such as 00:00-00:00, any
+#   # time. (app)
 #   window: 01:00-07:00
-#   # The window's time zone. (app)
+#   # The window's time zone; unset, the server's. (app)
 #   timezone: UTC
 #   # Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside
 #   # a set window too. 0 keeps them to the window. (app)
@@ -235,18 +236,18 @@
 #     # models only. (app)
 #     stops-cloud-at: 50
 #     # Dream's daily images for each account; 0 makes none. (app)
-#     daily-limit-images: 12
+#     daily-limit-images: 200
 #     # Dream's daily videos for each account; 0 makes none. (app)
-#     daily-limit-videos: 4
+#     daily-limit-videos: 100
 #     # Turns Dream on or off for every account; unset leaves each account's choice. (app)
 #     override: off
 #     # The highest unseen count anyone can pause Dream at; 0 never pauses. (app)
 #     unseen-limit: 1000
 #     # Idle minutes before Dream starts or changes the loaded model. (app)
-#     idle-minutes: 5
+#     idle-minutes: 10
 #     # Draws a model less often once Dream's own checks of its images keep marking them poorly;
 #     # Administration's Quality shows the marks either way. (app)
-#     quality-steering: false
+#     quality-steering: true
 #     # The cloud text model that writes Dream's prompts. (app)
 #     writer-model: cloud/text-model
 #   mcp:

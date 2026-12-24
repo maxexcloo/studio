@@ -48,7 +48,7 @@ test("an image's upscale size keeps its aspect ratio, and sizes read back from t
     height: 4096,
   });
   for (const key of ["2x", "4x", "2048", "largest"]) expect(sizeKey(sizeOf(key))).toBe(key);
-  expect(sizeOf(undefined)).toEqual({ scale: 2 });
+  expect(sizeOf(undefined)).toEqual({ scale: 4 });
 });
 
 test("an image is offered only the sizes its upscaler's scales reach", () => {
