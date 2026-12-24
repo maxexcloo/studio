@@ -19,7 +19,7 @@ import { useQueueState } from "../../../queries/jobs";
 import { useModelNameOrId, useModels, useServices } from "../../../queries/models";
 import { Button } from "../../../ui/button";
 import { confirmAction } from "../../../ui/dialogs";
-import { Group, Preview, RecordRow } from "../../../ui/group";
+import { Group, GroupHeader, Preview, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
 import { Row } from "../../../ui/row";
 import { ShowMenu } from "../../../ui/show-menu";
@@ -67,14 +67,18 @@ export default function Workers() {
       <Toolbar
         noun="Workers"
         start={
-          <ShowMenu
-            value={status()}
-            options={[
-              { value: "waiting", label: "Running & Waiting" },
-              { value: "failed", label: "Failed & Stopped" },
-            ]}
-            onChange={(v) => setStatus(v as Status)}
-          />
+          <>
+            {/* The page's title leads the row on a wide screen; a phone's header names it. */}
+            <h2 class="mr-2 hidden text-lg font-medium md:block">Workers</h2>
+            <ShowMenu
+              value={status()}
+              options={[
+                { value: "waiting", label: "Running & Waiting" },
+                { value: "failed", label: "Failed & Stopped" },
+              ]}
+              onChange={(v) => setStatus(v as Status)}
+            />
+          </>
         }
         tools={
           <Button
@@ -93,7 +97,6 @@ export default function Workers() {
       <Unfinished status={status()} />
       <Placed
         section="workers"
-        titled
         own={{
           Generations: () => (
             <Group title="Generations">
@@ -164,7 +167,12 @@ export default function Workers() {
                                 variant="secondary"
                                 aria-label={`Stop ${KINDS[s().id]}`}
                                 title="Stops every job running on this service."
-                                onClick={() => act.mutate({ service: s().id, action: "stop" })}
+                                onClick={() =>
+                                  act.mutate({
+                                    service: s().id,
+                                    action: "stop",
+                                  })
+                                }
                               >
                                 Stop
                               </Button>
@@ -285,19 +293,21 @@ function Unfinished(props: { status: Status }) {
       {label}
     </Button>
   );
-  // Stopping an account's work confirms, as the queue's Stop All does.
-  const stopAll = (account: string, ids: number[]) => (
+  const ids = () => shown().map((j) => j.id);
+  const accounts = () => people().map(([a]) => a);
+  // Stopping everything shown confirms, as Activity's Stop All does.
+  const stopAll = () => (
     <Button
       size="sm"
       variant="secondary"
-      title="Stops this account's waiting and running work."
+      title="Stops every waiting and running job listed."
       onClick={() =>
         confirmAction({
           title: "Stop All Generations",
           action: "Stop All",
-          body: `Stops ${account}'s ${count(ids.length, "waiting or running generation")}. Results already saving are kept.`,
+          body: `Stops ${count(ids().length, "waiting or running generation")}${accounts().length > 1 ? " for every account" : ` for ${accounts()[0]}`}. Results already saving are kept.`,
           danger: true,
-          run: () => act.mutate({ action: "stop", ids }),
+          run: () => act.mutate({ action: "stop", ids: ids() }),
         })
       }
     >
@@ -307,62 +317,55 @@ function Unfinished(props: { status: Status }) {
   return (
     <Group
       title="Jobs"
+      note={shown().length || undefined}
+      action={
+        shown().length > 1 && (
+          <Show when={status() === "failed"} fallback={stopAll()}>
+            {button("Retry All", "retry", ids())}
+            {button("Clear All", "clear", ids())}
+          </Show>
+        )
+      }
       empty={
         !shown().length &&
         (status() === "failed" ? "Nothing Failed or Stopped" : "Nothing Running or Waiting")
       }
     >
       <For each={people()} keyed={([account]) => account}>
-        {(entry) => {
-          const account = () => entry()[0];
-          const list = () => entry()[1];
-          const ids = () => list().map((j) => j.id);
-          return (
-            <>
-              <Row label={account()} hint={count(list().length, "item")} />
-              <Preview
-                items={list()}
-                limit={6}
-                action={
-                  list().length > 1 && (
-                    <Show when={status() === "failed"} fallback={stopAll(account(), ids())}>
-                      {button("Retry All", "retry", ids())}
-                      {button("Clear All", "clear", ids())}
+        {(entry) => (
+          <div class="divide-y divide-separator">
+            <GroupHeader sub title={entry()[0]} note={count(entry()[1].length, "job")} />
+            <Preview items={entry()[1]} limit={6}>
+              {(j) => (
+                <RecordRow
+                  name={j.title ?? ""}
+                  oneLine
+                  wrapMeta={!!j.detail}
+                  meta={[
+                    modelName(j.model),
+                    j.status === "running"
+                      ? "Running"
+                      : j.status === "queued"
+                        ? "Waiting"
+                        : j.status === "cancelled"
+                          ? "Stopped"
+                          : j.error,
+                    ago(j.createdAt),
+                    j.detail,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  trailing={
+                    <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
+                      {button("Retry", "retry", [j.id])}
+                      {button("Clear", "clear", [j.id])}
                     </Show>
-                  )
-                }
-              >
-                {(j) => (
-                  <RecordRow
-                    name={j.title ?? ""}
-                    oneLine
-                    wrapMeta={!!j.detail}
-                    meta={[
-                      modelName(j.model),
-                      j.status === "running"
-                        ? "Running"
-                        : j.status === "queued"
-                          ? "Waiting"
-                          : j.status === "cancelled"
-                            ? "Stopped"
-                            : j.error,
-                      ago(j.createdAt),
-                      j.detail,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    trailing={
-                      <Show when={ended(j)} fallback={button("Stop", "stop", [j.id])}>
-                        {button("Retry", "retry", [j.id])}
-                        {button("Clear", "clear", [j.id])}
-                      </Show>
-                    }
-                  />
-                )}
-              </Preview>
-            </>
-          );
-        }}
+                  }
+                />
+              )}
+            </Preview>
+          </div>
+        )}
       </For>
     </Group>
   );

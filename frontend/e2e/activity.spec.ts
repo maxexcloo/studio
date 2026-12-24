@@ -173,8 +173,8 @@ test.describe(() => {
     ).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 2/ })).toBeVisible();
     await expect(queue.getByRole("button", { name: /^Job 3/ })).toBeVisible();
-    // A job of its own sits under a heading too, saying who asked for it.
-    await expect(queue.getByRole("heading", { name: "Composer", exact: true })).toBeVisible();
+    // A job of its own says who asked for it on its detail line.
+    await expect(queue.getByRole("button", { name: /^Job 3/ })).toContainText("Composer");
   });
   test("Activity lists what runs, then what waits in the server's line, and a waiting row moves anywhere @shared", async ({
     page,

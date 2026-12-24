@@ -95,7 +95,6 @@ export default function Plugins() {
 /** The settings that show in a section, under a heading for each block. */
 export function Placed(props: {
   section: string;
-  titled?: boolean;
   hint?: string;
   groupOf?: (key: string) => string;
   /** The section's own groups by title, A–Z among the settings' groups. */
@@ -106,7 +105,7 @@ export function Placed(props: {
   const place = usePlace();
   return (
     <Settings
-      titled={props.titled}
+      section={props.section}
       hint={props.hint}
       groupOf={props.groupOf}
       own={props.own}
@@ -118,8 +117,7 @@ export function Placed(props: {
 
 function Settings(props: {
   match: (s: HttpapiAppSetting) => boolean;
-  /** Heads even a lone group, for settings shown among a section's own. */
-  titled?: boolean;
+  section: string;
   hint?: string;
   /** Each setting's group, by default its plugin or block. */
   groupOf?: (key: string) => string;
@@ -178,10 +176,7 @@ function Settings(props: {
       <For each={shown.groups()} keyed={(g) => g.group}>
         {(g) => (
           <Show when={!props.own?.[g().group]} fallback={untrack(() => props.own![g().group]!())}>
-            <Group
-              title={props.titled || groups().length > 1 ? g().group : undefined}
-              hint={props.hint}
-            >
+            <Group title={g().group} hint={props.hint}>
               {untrack(() => props.lead?.[g().group]?.())}
               <For each={shown.rows(g())} keyed={(s) => s.key}>
                 {(s) => (
@@ -195,7 +190,7 @@ function Settings(props: {
                   />
                 )}
               </For>
-              <Show when={g().group === "Assistant"}>
+              <Show when={props.section === "assistant"}>
                 <AssistantNow />
               </Show>
             </Group>

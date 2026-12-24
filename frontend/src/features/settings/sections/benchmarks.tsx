@@ -128,7 +128,7 @@ export function RunsUnderWay() {
     <Show when={runs().length}>
       <Group
         title="Running"
-        menu={
+        action={
           <Button
             size="sm"
             variant="secondary"

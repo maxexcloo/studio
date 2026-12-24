@@ -32,8 +32,9 @@ export const Row = (props: {
   /** Given while the setting differs from its default, `Use Default` beside its control puts it back. */
   onDefault?: () => void;
 }) => (
-  // A stacking row is its own container, so it stacks by the room it has.
-  <div class={props.stack ? "@container" : "contents"}>
+  // A stacking row is its own container, so it stacks by the room it has; a box either way, so a
+  // card's dividers fall between its rows.
+  <div class={props.stack ? "@container" : undefined}>
     <div
       class={[
         "flex items-center justify-between gap-4",

@@ -16,7 +16,7 @@ export function DetailSection(props: {
     <section ref={fluid} class="py-2">
       <Show when={props.title || props.copy || props.action}>
         <div class="flex min-h-8 items-center justify-between gap-2 pb-1">
-          <h3 class="text-xs font-medium text-muted">{props.title}</h3>
+          <h3 class="text-sm font-medium">{props.title}</h3>
           {props.action}
           <Show when={props.copy}>
             {(c) => <CopyButton text={c().text} label={c().label} class="-mr-2" />}

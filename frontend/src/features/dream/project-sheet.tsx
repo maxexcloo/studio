@@ -24,7 +24,7 @@ import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Empty, LoadingState } from "../../ui/empty";
-import { Group, Preview, RecordRow, Section } from "../../ui/group";
+import { Group, Preview, RecordRow } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { Icon } from "../../ui/icon";
 import { Sheet } from "../../ui/sheet";
@@ -205,22 +205,24 @@ function Body(props: { project: DreamProject }) {
           </div>
         </Group>
       </Show>
-      <Section title="Creative Brief">
-        <For each={brief()} fallback={<Empty compact>No Brief</Empty>}>
-          {([label, value]) => (
-            <p class="text-sm">
-              <span class="text-muted">{label}: </span>
-              {value}
-            </p>
-          )}
-        </For>
-      </Section>
+      <Group title="Creative Brief" empty={!brief().length && "No Brief"}>
+        <div class="space-y-1 py-3">
+          <For each={brief()}>
+            {([label, value]) => (
+              <p class="text-sm">
+                <span class="text-muted">{label}: </span>
+                {value}
+              </p>
+            )}
+          </For>
+        </div>
+      </Group>
       <Show when={limits().length}>
-        <Section title="Generation Limits">
-          <div class="flex flex-wrap gap-1.5">
+        <Group title="Generation Limits">
+          <div class="flex flex-wrap gap-1.5 py-3">
             <For each={limits()}>{(l) => <Chip size="sm">{l}</Chip>}</For>
           </div>
-        </Section>
+        </Group>
       </Show>
       <Show when={waiting()}>
         <Button
@@ -231,9 +233,9 @@ function Body(props: { project: DreamProject }) {
         </Button>
       </Show>
       <Sources project={p().id} />
-      <Section title="Results">
+      <Group title="Results">
         <Guard compact what="the results">
-          <div class="grid grid-cols-4 gap-1">
+          <div class="grid grid-cols-4 gap-1 py-3">
             <For
               each={items()}
               keyed={(m) => m.id}
@@ -293,7 +295,7 @@ function Body(props: { project: DreamProject }) {
             </div>
           </Show>
         </Guard>
-      </Section>
+      </Group>
       <ProjectChanges project={p()} />
     </div>
   );

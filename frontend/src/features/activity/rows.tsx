@@ -37,6 +37,7 @@ import { pauseRun } from "./about";
 import { Grip, type Drag } from "./drag";
 import {
   failure,
+  heading,
   jobTitle,
   outOfMemory,
   runJobTitle,
@@ -156,7 +157,8 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
       // Unbroken, so a phone never leaves the unit alone on a second line.
       queued() && typical() && `Usually ${elapsed(typical()!)}`.replaceAll(" ", "\u00a0"),
       failed() && job().retryAt && (retryIn() ? `Retrying in ${duration(retryIn())}` : "Retrying…"),
-      // A job of its own sits under its origin's heading.
+      // A job of its own says who asked for it, where a run's row says so above.
+      !props.run && heading(job()),
       !props.run && job().originDetail,
     ]
       .filter(Boolean)
