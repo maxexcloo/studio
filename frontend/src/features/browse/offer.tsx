@@ -33,7 +33,7 @@ export type Hideable = HideRef & {
  */
 export type Offer = {
   source: Source;
-  /** Making from it, which leads the bar's first part and a tile's menu after Select and its places. */
+  /** Making from it, which leads the bar's first part and a tile's menu after Select. */
   first: ExternalAction[];
   /** Importing it, or showing the copy imported: in the bar's first part, and under Add to Project in a tile's menu. */
   imports?: ExternalAction[];
@@ -112,36 +112,34 @@ export const dislikeRows = (o: Offer): MenuItem[] =>
 /** Select, which a listing's menus lead with. */
 export type Select = { onSelect: () => void };
 
-/** Use Prompt and Add to Project, then in a tile's menu its imports. */
-const keepRows = (o: Offer, imports: ExternalAction[] = []): MenuItem[] => [
-  ...(o.usePrompt
+const promptRow = (o: Offer): MenuItem[] =>
+  o.usePrompt
     ? [{ label: "Use Prompt", icon: <Icon of={WandSparkles} />, onSelect: o.usePrompt }]
-    : []),
-  ...(o.project ?? []),
-  ...imports.map(actionRow),
-];
+    : [];
 
-/** ⋯'s rows, in the gallery's order: where it leads, Use Prompt and Add to Project, then following. */
+/** Who made it and where it is from, together: following them, their listings, then its page on the site. */
+const sourceRows = (o: Offer): MenuItem[] => [...followRows(o), ...o.goTo];
+
+/** ⋯'s rows beside the bar's own actions: Use Prompt and Add to Project, then its source. */
 export const moreRows = (o: Offer): MenuItem[] => [
-  ...o.goTo,
-  ...group(keepRows(o)),
-  ...group(followRows(o)),
+  ...promptRow(o),
+  ...(o.project ?? []),
+  ...group(sourceRows(o)),
 ];
 
 /**
- * A tile's ⋯ and right click, in the gallery's order: Select, where it leads, making from it, Like
- * and Dislike, Use Prompt, Add to Project and its imports, then following.
+ * A tile's ⋯ and right click: Select, making from it, Like and Dislike, keeping it in a project or
+ * the gallery, then its source.
  */
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
-  ...group(o.goTo),
-  ...group(byLabel(o.first).map(actionRow)),
+  ...group([...byLabel(o.first).map(actionRow), ...promptRow(o)]),
   ...group([
     { label: "Like", icon: <Icon of={LIKE} />, items: likeRows(o) },
     { label: "Dislike", icon: <Icon of={DISLIKE} />, items: dislikeRows(o) },
   ]),
-  ...group(keepRows(o, o.imports)),
-  ...group(followRows(o)),
+  ...group([...(o.project ?? []), ...(o.imports ?? []).map(actionRow)]),
+  ...group(sourceRows(o)),
 ];
 
 /** Hides the item itself at once, as a tile's Dislike does. */
