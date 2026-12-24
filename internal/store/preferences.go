@@ -58,11 +58,13 @@ type Preferences struct {
 	// ReviewFirst shows a prompt the assistant writes (a change, a motion or Enhance's rewrite) for
 	// review before it runs; unset means yes.
 	ReviewFirst *bool `json:"reviewFirst,omitempty" tool:"Show a prompt the assistant writes for review before it runs."`
-	// TileActions, TileBadges and TileCaptions are how gallery tiles show their menu and buttons,
-	// their badges and their captions; unset takes the gallery's default.
-	TileActions  *TileShow `json:"tileActions,omitempty" tool:"Show gallery tiles' menu and buttons: always, hover or never."`
-	TileBadges   *TileShow `json:"tileBadges,omitempty" tool:"Show gallery tiles' badges: always, hover or never."`
-	TileCaptions *TileShow `json:"tileCaptions,omitempty" tool:"Show gallery tiles' captions: always, hover or never."`
+	// TileActions, TileBadges, TileCaptions and TileDifferences are how gallery tiles show their
+	// menu and buttons, their badges, their captions and what sets them apart from their run; unset
+	// takes the gallery's default.
+	TileActions     *TileShow `json:"tileActions,omitempty" tool:"Show gallery tiles' menu and buttons: always, hover or never."`
+	TileBadges      *TileShow `json:"tileBadges,omitempty" tool:"Show gallery tiles' badges: always, hover or never."`
+	TileCaptions    *TileShow `json:"tileCaptions,omitempty" tool:"Show gallery tiles' captions: always, hover or never."`
+	TileDifferences *TileShow `json:"tileDifferences,omitempty" tool:"Show what sets gallery tiles apart from their run: always or never."`
 }
 
 // ChatPreset is a saved chat setup: its model, thinking, standing instructions, Variety and
@@ -181,7 +183,8 @@ var ErrPreferences = errors.New("Set each preference to one of its choices")
 func (p Preferences) Valid() bool {
 	shows := func(v *TileShow) bool { return choice(v, TileShowAlways, TileShowHover, TileShowNever) }
 	return (p.Appearance == nil || p.Appearance.Valid()) && len(p.Enhance) <= 200 && p.WorkOverrides.Valid() && p.menusValid() &&
-		shows(p.TileActions) && shows(p.TileBadges) && shows(p.TileCaptions)
+		shows(p.TileActions) && shows(p.TileBadges) && shows(p.TileCaptions) &&
+		choice(p.TileDifferences, TileShowAlways, TileShowNever)
 }
 
 // MaxChatInstructions bounds a chat's own instructions and MaxChatDraft an unsent message, in bytes.

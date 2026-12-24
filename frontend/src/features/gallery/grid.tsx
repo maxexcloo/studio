@@ -20,7 +20,16 @@ import { openRename } from "./dialogs";
 import type { Differs } from "./differences";
 import { useGridInput } from "./grid-input";
 import { createHeldPlace } from "./hold-place";
-import { BAND, HEADING, layout, LINE, type Box, type Cell, type Layout } from "./layout";
+import {
+  BAND,
+  HEADING,
+  layout,
+  LINE,
+  LINE_MIN_WIDTH,
+  type Box,
+  type Cell,
+  type Layout,
+} from "./layout";
 import { fonts, lineRows } from "./line-rows";
 import { registerReveal } from "./reveal";
 import { selecting, selection, selectionMenu } from "./selection-state";
@@ -29,7 +38,6 @@ import { comparisonOf, ofChats, stacked } from "./stack";
 import { GALLERIES, galleryPage, type Scope } from "./state";
 import { Tile, tileDetail, tileTime } from "./tile";
 import { useTileDetails } from "./tile-details";
-import { Lines } from "./tile-lines";
 
 type GridProps = {
   kind: Scope;
@@ -146,6 +154,11 @@ export function Grid(props: GridProps) {
     );
   });
   const rows = () => built().rows;
+  // A tile's Differences line, as tall as the layout made room for under its picture.
+  const lineOf = (id: number, width: number) => {
+    const text = width >= LINE_MIN_WIDTH ? lines().get(id) : undefined;
+    return text ? { text, height: lineRows(text, width) * scaled(LINE) } : undefined;
+  };
   const pin = createHeldPlace(
     () => props.scroller(),
     margin,
@@ -372,7 +385,6 @@ export function Grid(props: GridProps) {
                       </h2>
                     )}
                   </For>
-                  <Lines tiles={row().tiles} lines={lines()} />
                 </div>
               )}
             </Show>
@@ -395,6 +407,7 @@ export function Grid(props: GridProps) {
               upscale={upscaling().get(t().item.id)}
               held={rating.held(t().item)}
               badge={differs().get(t().item.id)?.badge}
+              line={lineOf(t().item.id, t().box.width)}
               onStar={rating.star}
               onHide={rating.hide}
               onAccept={props.onAccept}

@@ -9,6 +9,7 @@ import { dayLabel, duration, elapsed, timeLabel } from "../../lib/format";
 import { ownControls } from "../../lib/link";
 import { desktop } from "../../lib/viewport";
 import type { Model } from "../../queries/models";
+import { scaled } from "../../theme/presets";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
@@ -17,7 +18,7 @@ import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-cor
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
-import type { Box } from "./layout";
+import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
 import { comparisonOf, PILE, Skim, StackCount, stacked, useSkim } from "./stack";
 import { TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
@@ -50,11 +51,11 @@ export function tileDetail(m: StoreMedia, models?: ReadonlyMap<string, Model>): 
 export const tileTime = (m: StoreMedia) =>
   desktop() && m.kind !== "audio" && m.runTime ? elapsed(m.runTime) : undefined;
 /** A stack's tile stops short of its box, which leaves room below for the pile's edges (`PILE`). */
-const place = (box: Box, pile: boolean) => ({
+const place = (box: Box, pile: boolean, below: number) => ({
   left: `${box.left}px`,
   top: `${box.top}px`,
   width: `${box.width}px`,
-  height: `${box.height - (pile ? 14 : 0)}px`,
+  height: `${box.height + below - (pile ? 14 : 0)}px`,
 });
 
 /**
@@ -86,6 +87,8 @@ export function Tile(props: {
   held: boolean;
   /** On a phone, what sets it apart from its run (`badgeOf`). */
   badge?: string;
+  /** On desktop, what sets it apart from its run (Differences), under its picture inside its border, and that line's height. */
+  line?: { text: string; height: number };
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
   onAccept?: (m: StoreMedia) => void;
@@ -156,7 +159,7 @@ export function Tile(props: {
         // Just arrived (`reveal.ts`), it stands out for a moment.
         highlighted(props.item.id)
           ? "after:ring-2 after:ring-focus"
-          : audio()
+          : audio() || props.line
             ? "after:ring-1 after:ring-border"
             : "md:after:ring-1 md:after:ring-on-media/10",
         // Its own fill, so a sound or a clip without a poster stands off the page and backs its pills.
@@ -164,8 +167,7 @@ export function Tile(props: {
         { [PILE]: stacked(props.item) },
       ]}
       style={{
-        ...place(props.box, stacked(props.item)),
-        background: audio() ? undefined : warmedPlaceholderOf(props.item),
+        ...place(props.box, stacked(props.item), props.line?.height ?? 0),
       }}
       onPointerEnter={clip.enter}
       onPointerMove={skim.move}
@@ -174,142 +176,160 @@ export function Tile(props: {
         skim.leave();
       }}
     >
-      <Show
-        when={!broken()}
-        fallback={
-          <div class="grid size-full place-items-center bg-default">
-            <Show when={!props.selecting}>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={(e: MouseEvent) => {
-                  e.stopPropagation();
-                  retryPreview();
-                }}
-              >
-                Try Again
-              </Button>
-            </Show>
-          </div>
-        }
+      <div
+        class="relative overflow-hidden"
+        style={{
+          height: `${props.box.height - (stacked(props.item) ? 14 : 0)}px`,
+          background: audio() ? undefined : warmedPlaceholderOf(props.item),
+        }}
       >
-        {/* Without a placeholder to hold its place, a sheen crosses it until its picture comes. */}
-        <Show when={!loaded() && !audio() && !warmedPlaceholderOf(props.item)}>
-          <span class="absolute inset-0 animate-shimmer overflow-hidden" />
-        </Show>
-        <img
-          src={src()}
-          alt=""
-          loading={props.eager ? "eager" : "lazy"}
-          fetchpriority={props.eager ? "high" : "auto"}
-          decoding="async"
-          draggable="false"
-          onLoad={() => setLoaded(true)}
-          onError={failed}
-          class={`size-full object-cover select-none transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) ${loaded() ? `[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015] ${props.item.verdict === "hide" && !props.onAccept ? "opacity-40" : ""}` : "scale-[0.985] opacity-0"}`}
-        />
-      </Show>
-      <HoverClip src={displayUrl(props.item)} playing={clip.playing()} />
-      <Show when={skim.at() !== undefined}>
-        <Skim item={props.item} at={skim.at() ?? 0} />
-      </Show>
-      <Show when={!props.selecting}>
-        <TileHead
-          shown={props.show.badges}
-          badges={
-            <>
-              <Show when={props.item.duration}>
-                <span class={PILL}>{duration(props.item.duration)}</span>
-              </Show>
-              <Show when={desktop()}>
-                <time
-                  datetime={new Date(props.item.createdAt).toISOString()}
-                  class={`${PILL} min-w-0`}
+        <Show
+          when={!broken()}
+          fallback={
+            <div class="grid size-full place-items-center bg-default">
+              <Show when={!props.selecting}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={(e: MouseEvent) => {
+                    e.stopPropagation();
+                    retryPreview();
+                  }}
                 >
-                  <span class="truncate">
-                    {timeLabel(props.item.createdAt)}
-                    {props.byDay || props.box.width < DAY_MIN_WIDTH
-                      ? ""
-                      : `, ${dayLabel(props.item.createdAt)}`}
-                  </span>
-                </time>
+                  Try Again
+                </Button>
               </Show>
-              <Show when={props.runTime}>
-                {(t) => (
-                  <span class={PILL} title="Generation Time">
-                    <Icon of={Timer} />
-                    {t()}
-                  </span>
-                )}
-              </Show>
-              <Show when={stacked(props.item)}>
-                <StackCount item={props.item} />
-              </Show>
-              <Show when={desktop() && mark()}>
-                {(m) => (
-                  <span class={ICON_PILL}>
-                    <Icon of={m()} />
-                  </span>
-                )}
-              </Show>
-            </>
+            </div>
           }
-          actions={props.show.actions}
-          more={!props.upscale && <TileMore />}
-        />
-      </Show>
-      <TileFoot
-        // Without a picture to tell it by, a sound keeps its caption where nothing hovers.
-        caption={
-          audio() && props.show.captions !== "always"
-            ? desktop()
-              ? "hover"
-              : "always"
-            : props.show.captions
-        }
-        plain={audio()}
-        title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
-        detail={props.detail}
-        lead={
-          !desktop() &&
-          props.show.captions !== "always" &&
-          props.show.badges !== "never" &&
-          !audio() &&
-          props.badge && (
-            <span class={`${PILL} min-w-0`}>
-              <span class="truncate">{props.badge}</span>
-            </span>
-          )
-        }
-        buttons={
-          <Show when={!props.selecting}>
-            <Show when={audio()}>
-              <TilePlay item={props.item} />
-            </Show>
-            <Show when={!props.upscale && !props.held && props.show.actions !== "never"}>
-              <span class={reveal(props.show.actions)}>
+        >
+          {/* Without a placeholder to hold its place, a sheen crosses it until its picture comes. */}
+          <Show when={!loaded() && !audio() && !warmedPlaceholderOf(props.item)}>
+            <span class="absolute inset-0 animate-shimmer overflow-hidden" />
+          </Show>
+          <img
+            src={src()}
+            alt=""
+            loading={props.eager ? "eager" : "lazy"}
+            fetchpriority={props.eager ? "high" : "auto"}
+            decoding="async"
+            draggable="false"
+            onLoad={() => setLoaded(true)}
+            onError={failed}
+            class={`size-full object-cover select-none transition-[opacity,scale] duration-(--duration-base) ease-(--ease-out) ${loaded() ? `[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.015] ${props.item.verdict === "hide" && !props.onAccept ? "opacity-40" : ""}` : "scale-[0.985] opacity-0"}`}
+          />
+        </Show>
+        <HoverClip src={displayUrl(props.item)} playing={clip.playing()} />
+        <Show when={skim.at() !== undefined}>
+          <Skim item={props.item} at={skim.at() ?? 0} />
+        </Show>
+        <Show when={!props.selecting}>
+          <TileHead
+            shown={props.show.badges}
+            badges={
+              <>
+                <Show when={props.item.duration}>
+                  <span class={PILL}>{duration(props.item.duration)}</span>
+                </Show>
+                <Show when={desktop()}>
+                  <time
+                    datetime={new Date(props.item.createdAt).toISOString()}
+                    class={`${PILL} min-w-0`}
+                  >
+                    <span class="truncate">
+                      {timeLabel(props.item.createdAt)}
+                      {props.byDay || props.box.width < DAY_MIN_WIDTH
+                        ? ""
+                        : `, ${dayLabel(props.item.createdAt)}`}
+                    </span>
+                  </time>
+                </Show>
+                <Show when={props.runTime}>
+                  {(t) => (
+                    <span class={PILL} title="Generation Time">
+                      <Icon of={Timer} />
+                      {t()}
+                    </span>
+                  )}
+                </Show>
+                <Show when={stacked(props.item)}>
+                  <StackCount item={props.item} />
+                </Show>
+                <Show when={desktop() && mark()}>
+                  {(m) => (
+                    <span class={ICON_PILL}>
+                      <Icon of={m()} />
+                    </span>
+                  )}
+                </Show>
+              </>
+            }
+            actions={props.show.actions}
+            more={!props.upscale && <TileMore />}
+          />
+        </Show>
+        <TileFoot
+          // Without a picture to tell it by, a sound keeps its caption where nothing hovers.
+          caption={
+            audio() && props.show.captions !== "always"
+              ? desktop()
+                ? "hover"
+                : "always"
+              : props.show.captions
+          }
+          plain={audio()}
+          title={props.title || props.item.title || (audio() && mediaLabel(props.item))}
+          detail={props.detail}
+          lead={
+            !desktop() &&
+            props.show.captions !== "always" &&
+            props.show.badges !== "never" &&
+            !audio() &&
+            props.badge && (
+              <span class={`${PILL} min-w-0`}>
+                <span class="truncate">{props.badge}</span>
+              </span>
+            )
+          }
+          buttons={
+            <Show when={!props.selecting}>
+              <Show when={audio()}>
+                <TilePlay item={props.item} />
+              </Show>
+              <Show when={!props.upscale && !props.held && props.show.actions !== "never"}>
+                <span class={reveal(props.show.actions)}>
+                  <TileThumbs
+                    item={props.item}
+                    onStar={props.onStar}
+                    onHide={props.onHide}
+                    onAccept={props.onAccept}
+                  />
+                </span>
+              </Show>
+              {/* Without actions, a given verdict stays as a mark. */}
+              <Show when={!props.upscale && !props.held && props.show.actions === "never"}>
                 <TileThumbs
                   item={props.item}
                   onStar={props.onStar}
                   onHide={props.onHide}
                   onAccept={props.onAccept}
+                  quiet
                 />
-              </span>
+              </Show>
             </Show>
-            {/* Without actions, a given verdict stays as a mark. */}
-            <Show when={!props.upscale && !props.held && props.show.actions === "never"}>
-              <TileThumbs
-                item={props.item}
-                onStar={props.onStar}
-                onHide={props.onHide}
-                onAccept={props.onAccept}
-                quiet
-              />
-            </Show>
-          </Show>
-        }
-      />
-      <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
+          }
+        />
+        <Show when={props.upscale}>{(job) => <TileUpscale job={job()} />}</Show>
+      </div>
+      <Show when={props.line}>
+        {(line) => (
+          <span
+            class="block px-1.5 text-xs wrap-anywhere text-muted"
+            style={{ height: `${line().height}px`, "line-height": `${scaled(LINE)}px` }}
+          >
+            {line().text}
+          </span>
+        )}
+      </Show>
       <Show when={props.selected}>
         <Ring flat />
       </Show>

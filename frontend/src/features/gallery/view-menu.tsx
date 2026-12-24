@@ -28,7 +28,12 @@ import { choices, choose, clearFilters, setTransient, type Kind, galleryPage } f
 /** What the gallery's tiles show: captions on hover until chosen. */
 export const galleryShow = (p?: StorePreferences) =>
   tileShown(
-    { actions: p?.tileActions, badges: p?.tileBadges, captions: p?.tileCaptions },
+    {
+      actions: p?.tileActions,
+      badges: p?.tileBadges,
+      captions: p?.tileCaptions,
+      differences: p?.tileDifferences,
+    },
     { captions: "hover" },
   );
 
@@ -73,8 +78,11 @@ export function DisplayMenu(props: { kind: Kind }) {
               tileActions: s.actions,
               tileBadges: s.badges,
               tileCaptions: s.captions,
+              tileDifferences: s.differences,
             }),
-          props.kind === "audio" ? ["actions", "badges"] : undefined,
+          props.kind === "audio"
+            ? ["actions", "badges", "differences"]
+            : ["actions", "badges", "captions", "differences"],
         ),
       ]}
       trigger={(p) => (
