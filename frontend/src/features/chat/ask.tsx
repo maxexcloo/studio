@@ -2,13 +2,17 @@ import { Check, Circle } from "lucide";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import type { RadianceChatCall } from "../../api/types.gen";
-import { sendMessage } from "../../queries/chat";
+import { sendMessage, useAllowCall } from "../../queries/chat";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Markdown } from "../../ui/markdown";
+import { toolLine, toolTitle } from "./tools";
 
 /** Chat's own tools, which show as part of the thread rather than as calls. */
 export const thread = new Set(["ask", "plan"]);
+
+/** Whether an outside call's result says it waits for the person to allow it. */
+export const isHeld = (result: string | undefined) => !!result?.startsWith('{"held":');
 
 /** One of Chat's own tool calls: a question or the turn's newest plan, `plan` naming its call. */
 export const Own = (props: {
@@ -16,8 +20,12 @@ export const Own = (props: {
   conversation: string;
   answerable: boolean;
   plan?: string;
+  held?: boolean;
 }) => (
   <Switch>
+    <Match when={props.held}>
+      <Held call={props.call} conversation={props.conversation} answerable={props.answerable} />
+    </Match>
     <Match when={props.call.function.name === "ask"}>
       <Ask
         arguments={props.call.function.arguments}
@@ -104,5 +112,48 @@ function Plan(props: { arguments?: string }) {
         )}
       </For>
     </ol>
+  );
+}
+
+/**
+ * An outside call that changes something, waiting for the person: what it would run, then Allow,
+ * Always Allow for that tool, or Don't Allow, which joins the thread as their answer.
+ */
+function Held(props: { call: RadianceChatCall; conversation: string; answerable: boolean }) {
+  const allow = useAllowCall();
+  const [sending, setSending] = createSignal(false);
+  const busy = () => sending() || allow.isPending;
+  const run = (always: boolean) =>
+    void allow.mutate({ id: props.conversation, callId: props.call.id, always }).catch(() => {});
+  return (
+    <div class="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
+      <p class="font-medium">{toolTitle(props.call.function.name)}</p>
+      <Show when={toolLine(props.call.function.arguments)}>
+        {(line) => <p class="text-xs break-words text-muted">{line()}</p>}
+      </Show>
+      <Show when={props.answerable}>
+        <div class="flex flex-wrap gap-1.5">
+          <Button size="sm" disabled={busy()} onClick={() => run(false)}>
+            Allow
+          </Button>
+          <Button size="sm" variant="secondary" disabled={busy()} onClick={() => run(true)}>
+            Always Allow
+          </Button>
+          <Button
+            size="sm"
+            variant="tertiary"
+            disabled={busy()}
+            onClick={() => {
+              setSending(true);
+              sendMessage(props.conversation, { content: "Don't Allow" }).catch(() =>
+                setSending(false),
+              );
+            }}
+          >
+            Don't Allow
+          </Button>
+        </div>
+      </Show>
+    </div>
   );
 }

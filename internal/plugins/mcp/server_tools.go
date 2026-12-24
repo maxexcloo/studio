@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
@@ -72,7 +73,8 @@ func (s *service) listServerTools(w http.ResponseWriter, r *http.Request, a stor
 	plugin.JSON(w, 200, tools)
 }
 
-// chooseServerTools saves what the person chose for a server's tools: "off" keeps one from Chat.
+// chooseServerTools saves what the person chose for a server's tools: "off" keeps one from Chat,
+// and "always" lets Chat call one that changes things without asking first.
 func (s *service) chooseServerTools(w http.ResponseWriter, r *http.Request, a store.Account) {
 	ctx := r.Context()
 	var form struct {
@@ -86,23 +88,13 @@ func (s *service) chooseServerTools(w http.ResponseWriter, r *http.Request, a st
 		return
 	}
 	for name, choice := range form.Tools {
-		if name == "" || len(name) > maxAddress || choice != "off" {
-			plugin.Problem(w, 400, "Turn tools off by name")
+		if name == "" || len(name) > maxAddress || choice != "off" && choice != "always" {
+			plugin.Problem(w, 400, "Turn tools off or always allow them, by name")
 			return
 		}
 	}
-	if form.Tools == nil {
-		form.Tools = map[string]string{}
-	}
-	raw, err := json.Marshal(form.Tools)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
 	id := r.PathValue("id")
-	err = s.Store.Write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET tools=? WHERE id=? AND account_id=? RETURNING id", string(raw), id, a.ID).Scan(&id)
-	})
+	err := s.saveChoices(ctx, a, id, form.Tools)
 	if errors.Is(err, sql.ErrNoRows) {
 		plugin.Problem(w, 404, errServer.Error())
 		return
@@ -118,4 +110,51 @@ func (s *service) chooseServerTools(w http.ResponseWriter, r *http.Request, a st
 		return
 	}
 	plugin.JSON(w, 200, o)
+}
+
+// saveChoices keeps what the person chose for a server's tools.
+func (s *service) saveChoices(ctx context.Context, a store.Account, id string, tools map[string]string) error {
+	if tools == nil {
+		tools = map[string]string{}
+	}
+	raw, err := json.Marshal(tools)
+	if err != nil {
+		return err
+	}
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET tools=? WHERE id=? AND account_id=? RETURNING id", string(raw), id, a.ID).Scan(&id)
+	})
+}
+
+// allowTool lets Chat call the tool it offers by name, among ids's servers, without asking first.
+func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, name string) error {
+	list, err := s.outsideServers(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	for _, o := range list {
+		if !slices.Contains(ids, o.ID) || !strings.HasPrefix(name, toolPrefix(o.Name)) {
+			continue
+		}
+		listed, cancel := context.WithTimeout(ctx, listTime)
+		defer cancel()
+		session, err := s.connect(listed, a, o)
+		if err != nil {
+			return err
+		}
+		defer session.Close()
+		for tool, err := range session.Tools(listed, nil) {
+			if err != nil {
+				return err
+			}
+			if chatName(o, tool.Name) == name {
+				o.Tools[tool.Name] = "always"
+				if err = s.saveChoices(ctx, a, o.ID, o.Tools); err == nil {
+					s.Publish(a.ID, "server.changed", map[string]string{"id": o.ID})
+				}
+				return err
+			}
+		}
+	}
+	return errServer
 }

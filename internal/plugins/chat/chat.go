@@ -137,6 +137,7 @@ func (Plugin) Configure(deps plugin.Services, settings map[string]any) (plugin.C
 			{Method: "PUT", Path: "/conversations/{id}", Handler: s.conversation},
 			{Method: "DELETE", Path: "/conversations/{id}", Handler: s.conversation},
 			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/run", Handler: s.runCall},
+			{Method: "POST", Path: "/conversations/{id}/calls/{callId}/allow", Handler: s.allowCall},
 			{Method: "PUT", Path: "/conversations/{id}/draft", Handler: s.setUnsent},
 			{Method: "POST", Path: "/conversations/{id}/fork", Handler: s.fork},
 			{Method: "POST", Path: "/conversations/{id}/messages", Handler: s.start},
