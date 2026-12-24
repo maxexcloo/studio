@@ -107,6 +107,15 @@ func TestOutsideServerToolsReachChat(t *testing.T) {
 	if tools, _, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(tools) != 1 {
 		t.Fatalf("a tool turned off was offered: %v, %v", tools, err)
 	}
+	// A server ticked for new chats says so.
+	r = httptest.NewRequestWithContext(ctx, "PUT", "/servers/"+saved.ID+"/default", strings.NewReader(`{"default":true}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.SetPathValue("id", saved.ID)
+	w = httptest.NewRecorder()
+	s.tickServer(w, r, admin)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"default":true`) {
+		t.Fatalf("ticking gave %d %s", w.Code, w.Body)
+	}
 	upstream.Close()
 	if _, away, err = s.chatTools(ctx, admin, []string{saved.ID}); err != nil || len(away) != 1 {
 		t.Fatalf("an unreachable server was not named: %v, %v", away, err)

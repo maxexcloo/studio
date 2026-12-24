@@ -7,6 +7,7 @@ import type { ChatConversation, StoreChatPreset } from "../../api/types.gen";
 import { handover, setHandover } from "../../lib/handover";
 import { sortedBy } from "../../lib/sort";
 import { desktop, touchOnly } from "../../lib/viewport";
+import { useMcpServers } from "../../queries/account";
 import {
   type ChatChange,
   createChat,
@@ -17,7 +18,7 @@ import {
   useStop,
   useUpdateChat,
 } from "../../queries/chat";
-import { usePreferences, useSavePreferences } from "../../queries/settings";
+import { hasPlugin, useMe, usePreferences, useSavePreferences } from "../../queries/settings";
 import { fluid } from "../../theme/motion";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
@@ -91,7 +92,13 @@ export function Composer(props: {
   // instructions start as the account's Chat Instructions, as the server's do.
   const [freshThinking, setFreshThinking] = createSignal("");
   const [freshVariety, setFreshVariety] = createSignal("");
-  const [freshServers, setFreshServers] = createSignal<string[]>([]);
+  const [pickedServers, setFreshServers] = createSignal<string[]>();
+  // Until picked, a new chat's servers are those ticked for new chats.
+  const me = useMe();
+  const servers = useMcpServers(() => hasPlugin(me, "mcp"));
+  const freshServers = () =>
+    pickedServers() ??
+    (servers.isSuccess ? (servers.data ?? []).filter((s) => s.default).map((s) => s.id) : []);
   const [freshInstructions, setFreshInstructions] = createSignal<string>();
   const change = (c: ChatChange) =>
     props.conversation && update.mutate({ id: props.conversation.id, change: c });

@@ -158,3 +158,33 @@ func (s *service) allowTool(ctx context.Context, a store.Account, ids []string, 
 	}
 	return errServer
 }
+
+// tickServer ticks a server for every new chat, or unticks it.
+func (s *service) tickServer(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	var form struct {
+		Default bool `json:"default"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	id := r.PathValue("id")
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET ticked=? WHERE id=? AND account_id=? RETURNING id", form.Default, id, a.ID).Scan(&id)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, 404, errServer.Error())
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
+	o, err := s.outsideServer(ctx, a, id)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	plugin.JSON(w, 200, o)
+}
