@@ -299,23 +299,45 @@ test("Account's Export Gallery downloads the whole gallery as one ZIP", async ({
   expect((await download).suggestedFilename()).toMatch(/^Studio[ _]Gallery[ _][\d-]+\.zip$/);
 });
 
-test("Runs folds each request's results into one tile that deals them out in the gallery", async ({
+test("Runs folds each request's results into one tile that deals them out in place and folds them again", async ({
   page,
   request,
 }) => {
   const bells = (await generate(request, { prompt: unique("A run of bells"), count: 3 })).results;
   const newest = Math.max(...bells);
+  const others = bells.filter((id) => id !== newest);
   await open(page, "/images");
   await chooseView(page, "Runs");
   // The run's newest item stands for it, with its count.
-  await expect(tile(page, newest).getByLabel("3 Items", { exact: true })).toBeVisible();
-  for (const id of bells.filter((id) => id !== newest)) await expect(tile(page, id)).toHaveCount(0);
-  await tile(page, newest).click();
-  for (const id of bells) await expect(tile(page, id)).toBeVisible();
-  // Back leaves the run for Runs; phones on iOS keep a single entry.
+  const pile = tile(page, newest);
+  await expect(pile.getByLabel("3 Items", { exact: true })).toBeVisible();
+  for (const id of others) await expect(tile(page, id)).toHaveCount(0);
+  // Its items deal out after it in the same grid, in Runs still.
+  await pile.click();
+  await expect(pile).toHaveAttribute("aria-expanded", "true");
+  for (const id of others) await expect(tile(page, id)).toBeVisible();
+  await expect(viewButton(page)).toHaveAccessibleName(/^Runs/);
+  // Pressing it again, its Close and Escape each fold it.
+  await pile.click();
+  for (const id of others) await expect(tile(page, id)).toHaveCount(0);
+  await pile.click();
+  await pile.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(pile).toHaveAttribute("aria-expanded", "false");
+  await pile.click();
+  await page.keyboard.press("Escape");
+  await expect(tile(page, others[0]!)).toHaveCount(0);
+  // An item opens the viewer, which moves among the run's items, and closing it finds them dealt out.
+  await pile.click();
+  await tile(page, others[0]!).click();
+  await expect(page.getByRole("status", { name: "Current Result" })).toHaveText(/^\d \/ 3$/);
+  await closeViewer(page);
+  await expect(pile).toHaveAttribute("aria-expanded", "true");
+  for (const id of others) await expect(tile(page, id)).toBeVisible();
+  // Back folds it; phones on iOS keep a single entry.
   if (isPhone(page)) return;
   await page.goBack();
-  await expect(viewButton(page)).toHaveAccessibleName(/^Runs/);
+  await expect(pile).toHaveAttribute("aria-expanded", "false");
+  await expect(page).toHaveURL(/\/images$/);
 });
 
 test("A run's tile is told by its title and notes, which its menu and Details edit @shared", async ({

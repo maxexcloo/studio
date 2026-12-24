@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { Check, Maximize2, MessageSquare, Pencil, Plug, Timer, WandSparkles } from "lucide";
+import { Check, Maximize2, MessageSquare, Pencil, Plug, Timer, WandSparkles, X } from "lucide";
 import { createSignal, onCleanup, Show } from "solid-js";
 
 import { displayUrl, mediaLabel, thumbUrl, warmedPlaceholderOf } from "../../api/media";
@@ -14,13 +14,13 @@ import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
-import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
+import { ICON_PILL, PILL, TileButton, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
 import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
 import { LINE, type Box } from "./layout";
 import { highlighted } from "./reveal";
-import { comparisonOf, PILE, Skim, StackCount, stacked, useSkim } from "./stack";
+import { comparisonOf, PILE, Skim, StackCount, stacked, togglePile, useSkim } from "./stack";
 import { TilePlay, TileThumbs, TileUpscale } from "./tile-actions";
 
 const ORIGIN_MARKS: Record<string, typeof Check> = {
@@ -97,6 +97,8 @@ export function Tile(props: {
   onStar: (m: StoreMedia) => void;
   onHide: (m: StoreMedia) => void;
   onAccept?: (m: StoreMedia) => void;
+  /** A folded run or chat dealt out in place: Close folds it again. */
+  open?: boolean;
 }) {
   const clip = useHoverPlay(() => props.item.kind === "video");
   const [broken, setBroken] = createSignal(false);
@@ -152,6 +154,13 @@ export function Tile(props: {
       role={props.selecting ? "button" : undefined}
       aria-label={mediaLabel(props.item)}
       aria-pressed={props.selecting ? (props.selected ? "true" : "false") : undefined}
+      aria-expanded={
+        stacked(props.item) && !comparisonOf(props.item)
+          ? props.open
+            ? "true"
+            : "false"
+          : undefined
+      }
       draggable={drags ? "true" : "false"}
       onDragStart={(e) =>
         e.dataTransfer?.setData("application/x-studio-media", String(props.item.id))
@@ -268,8 +277,14 @@ export function Tile(props: {
                 </Show>
               </>
             }
-            actions={props.show.actions}
-            more={!props.upscale && <TileMore />}
+            actions={props.open ? "always" : props.show.actions}
+            more={
+              props.open ? (
+                <TileButton label="Close" icon={X} onClick={() => togglePile(props.item)} />
+              ) : (
+                !props.upscale && <TileMore />
+              )
+            }
           />
         </Show>
         <TileFoot

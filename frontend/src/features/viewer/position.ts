@@ -1,7 +1,19 @@
 import type { StoreMedia } from "../../api/types.gen";
-import { useTimeline } from "../../queries/media";
-import { filterOf } from "../gallery/filters";
-import { choices, transient, type Kind } from "../gallery/state";
+import { cachedMedia, useTimeline } from "../../queries/media";
+import { filterOf, pileFilter } from "../gallery/filters";
+import { ofChats } from "../gallery/stack";
+import { choices, pile, transient, type Kind } from "../gallery/state";
+
+/**
+ * What a viewer over the gallery pages through when it shows one of an open pile's items: the
+ * pile's items.
+ */
+export const viewerFilter = (kind: Kind, id: number) => {
+  const p = pile(kind),
+    m = p && cachedMedia(id);
+  const dealt = m && (ofChats(p) ? m.originRef === p.originRef : m.setId === p.setId);
+  return dealt ? pileFilter(p) : undefined;
+};
 
 /**
  * "3 / 804": the item's place in the gallery's list and among every match, counted as the gallery
@@ -21,7 +33,9 @@ export function usePosition(
       return i < 0 ? "" : `${i + 1} / ${pages().length}`;
     };
   const timeline = useTimeline(() => {
-    const f = filterOf(kind(), choices(kind()), { ...transient(kind()), jump: undefined });
+    const f =
+      viewerFilter(kind(), id()) ??
+      filterOf(kind(), choices(kind()), { ...transient(kind()), jump: undefined });
     // The timeline answers time orders only, and the count is the same in any order.
     return f.sort === "newest" || f.sort === "oldest"
       ? f

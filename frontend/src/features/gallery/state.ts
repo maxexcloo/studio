@@ -156,7 +156,7 @@ const transients = perKind(() => createSignal<Transient>({}));
 /** The choices each gallery had before a narrowing from elsewhere cleared them. */
 const before: Partial<Record<Kind, Choices>> = {};
 const arrivals = perKind(() => createSignal(false));
-/** Whether an iPhone's gallery was narrowed from elsewhere: its chips lead with Back, as iOS has no other. */
+/** Whether the gallery was narrowed from elsewhere, as by a link from Chat or Details: its chips lead with Back. */
 export const arrived = (kind: Kind) => arrivals[kind][0]() && narrowedWithEntry(kind);
 /** Drops a narrowing made from elsewhere, putting back the choices it cleared. */
 export function unnarrow(kind: Kind) {
@@ -179,6 +179,11 @@ export const narrowedWithEntry = (kind: Kind) => {
   const t = transient(kind);
   return !!(t.set || t.ids || t.thread || t.jump || t.similar);
 };
+const piles = perKind(() => createSignal<StoreMedia>());
+/** The folded run or chat each gallery has dealt out in place (View › Runs, View › Chats), until it folds. */
+export const pile = (kind: Kind) => piles[kind][0]();
+/** Deals `m` out in place, folding any other, or folds the gallery's pile without one. */
+export const setPile = (kind: Kind, m?: StoreMedia) => piles[kind][1](m);
 /** The depth in history of the entry each gallery's narrowing lives on. */
 export const floors: Partial<Record<Kind, number>> = {};
 /** The galleries whose narrowing comes with a navigation, and so shares its entry. */
@@ -187,7 +192,8 @@ export const riding = new Set<Kind>();
 const ride = (kind: Kind, steps: 0 | 1) => {
   if (narrowedWithEntry(kind)) return;
   before[kind] = { ...stores[kind][0] };
-  if (ios) return void arrivals[kind][1](true);
+  arrivals[kind][1](true);
+  if (ios) return;
   riding.add(kind);
   floors[kind] = (history.state?._depth ?? 0) + steps;
 };
