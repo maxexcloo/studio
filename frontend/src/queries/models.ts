@@ -52,7 +52,6 @@ export function useModelName() {
   return (id: string) =>
     (local.data?.find((m) => m.id === id) ?? cloud.data?.find((m) => m.id === id))?.name ?? "";
 }
-export const useCloudUsage = () => useCloud(cloudQueries.usage, null);
 
 /**
  * A model's name where a row must show one nothing names by its ID: admin views and saved choices

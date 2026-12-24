@@ -1105,7 +1105,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "allocation": DreamAllocation; "cloud": Record<string, JSONValue> | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+    response: { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
     transport: "json";
   };
   "GET /api/plugins/mcp/servers": {
@@ -3023,6 +3023,8 @@ export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | 
 export type DreamCardJob = { "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "nextCursor"?: string; };
+
+export type DreamCloudStatus = { "held": boolean; "resetsAt"?: string; "today": number; };
 
 export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
 

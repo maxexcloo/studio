@@ -5,7 +5,7 @@ import { useEstimate } from "../../queries/composer";
 import { variantCount } from "./compare";
 import { draft } from "./draft";
 
-/** "≈ 25 s · 2 Credits" before spending, handed to what shows it. */
+/** "≈ 25 s" before spending, handed to what shows it. */
 export function Estimate(props: {
   job: StudioRequest<"POST /api/estimate">;
   children: (text: () => string) => JSX.Element;
@@ -18,12 +18,7 @@ export function Estimate(props: {
       n = c ? variantCount(c) : 1,
       // The run's own time, after what is ahead of it.
       s = e.seconds ? e.seconds * n + (e.wait ?? 0) : 0;
-    return [
-      s && `≈ ${s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`}`,
-      e.credits && `${e.credits * n} Credits`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    return s ? `≈ ${s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`}` : "";
   };
   return <>{props.children(text)}</>;
 }

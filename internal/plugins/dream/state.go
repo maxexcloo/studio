@@ -232,20 +232,27 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
-			"resetsAt": tomorrow, "today": today, "cloud": s.cloudStatus(r.Context(), state, cloudToday)})
+			"resetsAt": tomorrow, "today": today, "cloud": s.cloudStatusOf(r.Context(), state, cloudToday)})
 	}
 }
 
-// cloudStatus is what Dream made in the cloud today and, while the provider's quota holds it to
-// local models, when the quota resets; nil where the account has no cloud model to use.
-func (s *service) cloudStatus(ctx context.Context, state accountState, today int) map[string]any {
+// cloudStatus is what Dream made in the cloud today and, while it keeps to local models, when the
+// provider's quota resets, where known.
+type cloudStatus struct {
+	Today    int        `json:"today"`
+	Held     bool       `json:"held"`
+	ResetsAt *time.Time `json:"resetsAt,omitempty"`
+}
+
+// cloudStatusOf is Dream's cloud status, or nil where the account has no cloud model to use.
+func (s *service) cloudStatusOf(ctx context.Context, state accountState, today int) *cloudStatus {
 	if !state.cloud || len(s.models("image", store.ProviderCloud))+len(s.models("video", store.ProviderCloud)) == 0 {
 		return nil
 	}
 	held, resets := s.cloudHeld(ctx, state)
-	status := map[string]any{"today": today, "held": held}
+	status := &cloudStatus{Today: today, Held: held}
 	if held && !resets.IsZero() {
-		status["resetsAt"] = resets
+		status.ResetsAt = &resets
 	}
 	return status
 }
