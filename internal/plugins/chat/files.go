@@ -73,8 +73,10 @@ func (s *service) upload(w http.ResponseWriter, r *http.Request, a store.Account
 
 // clearUnattached removes files uploaded over a day ago that no message attaches.
 func clearUnattached(ctx context.Context, tx *sql.Tx) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<? AND NOT EXISTS (SELECT 1 FROM chat_messages m,
-		json_each(m.value,'$.files') f WHERE m.value LIKE '%"files"%' AND f.value->>'id'=chat_files.id)`, time.Now().Add(-24*time.Hour).UnixMilli())
+	// One uncorrelated list of attached IDs, read once rather than once per file; a null ID would
+	// make NOT IN match nothing.
+	_, err := tx.ExecContext(ctx, `DELETE FROM chat_files WHERE created_at<? AND id NOT IN (SELECT f.value->>'id' FROM chat_messages m,
+		json_each(m.value,'$.files') f WHERE m.value LIKE '%"files"%' AND f.value->>'id' IS NOT NULL)`, time.Now().Add(-24*time.Hour).UnixMilli())
 	return err
 }
 
