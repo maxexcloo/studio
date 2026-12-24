@@ -213,7 +213,9 @@ export function Results(props: {
             }
             // Tiles reach the layout's media inset; headings keep the page's.
             class={{
-              "-mx-(--media-text-inset)": true,
+              "-mx-(--media-text-inset)": c().layout !== "feed",
+              // A feed's one column reads as Browse's does.
+              "mx-auto w-full max-w-2xl": c().layout === "feed",
               "pr-8": desktop() && scrubbing(),
               "opacity-60 transition-opacity":
                 list.isFetching && !list.isFetchingNextPage && list.isPlaceholderData,
@@ -224,6 +226,7 @@ export function Results(props: {
               cells={cells()}
               days={byDay(c())}
               columns={columnsOf(c())}
+              layout={c().layout}
               show={galleryShow(prefs.data)}
               compactDays={prefs.data?.compactDays === true}
               models={models.isSuccess ? models.data : undefined}

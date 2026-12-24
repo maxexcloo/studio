@@ -30,6 +30,23 @@ export const reveal = (v: Shown) =>
       ? "opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-visible:opacity-100 group-has-focus-visible:opacity-100"
       : "";
 
+/** How a view lays out its tiles: Default's masonry, one column of them, or even squares. */
+export type Layout = "masonry" | "feed" | "grid";
+const LAYOUTS: { value: Layout; label: string }[] = [
+  { value: "masonry", label: "Default" },
+  { value: "feed", label: "Feed" },
+  { value: "grid", label: "Grid" },
+];
+
+/** A View menu's Layout section, the same in every view of tiles. */
+export const layoutRows = (current: Layout, set: (layout: Layout) => void): MenuItem[] =>
+  LAYOUTS.map((l, i) => ({
+    section: i ? undefined : "Layout",
+    label: l.label,
+    checked: current === l.value,
+    onSelect: () => set(l.value),
+  }));
+
 const PARTS = {
   actions: { label: "Actions", description: "Each tile's menu and buttons." },
   badges: { label: "Badges", description: "Marks in each tile's corner." },

@@ -7,6 +7,7 @@ import { columnsOn, withColumns, type Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { ios } from "../../lib/viewport";
 import type { SortChoice } from "../../ui/sort-menu";
+import type { Layout } from "../../ui/tile-view";
 import type { Page } from "../shell/pages";
 import { hasView, linkTarget } from "./link";
 
@@ -40,6 +41,8 @@ export type Choices = Record<Facet, string[]> & {
   /** Lists each upscale as a tile of its own (View › Upscales as Items). */
   upscales: boolean;
   length: Length;
+  /** How the grid lays out its tiles (View › Layout). */
+  layout: Layout;
   /** Columns across the grid, each device's own. */
   columns: Columns;
   /** How alike Similar's items are. */
@@ -62,6 +65,7 @@ const fresh = (): Choices => ({
   originals: false,
   upscales: false,
   length: "any",
+  layout: "masonry",
   columns: [2],
   similar: "similar",
   model: [],
@@ -93,6 +97,7 @@ export const choose = (kind: Scope, patch: Partial<Choices>) =>
     "view" in patch ||
     "sort" in patch ||
     "columns" in patch ||
+    "layout" in patch ||
     "upscales" in patch ||
     "similar" in patch
       ? {}
@@ -234,8 +239,8 @@ export const SORTS: SortChoice<Sort>[][] = [
 
 /** How alike Similar's items are, closest first. */
 export const SIMILAR = { close: "Close", similar: "Similar", loose: "Loose" } as const;
-/** The grid's columns on this device. */
-export const columnsOf = (c: Choices) => columnsOn(c.columns);
+/** The grid's columns on this device; a feed has one. */
+export const columnsOf = (c: Choices) => (c.layout === "feed" ? 1 : columnsOn(c.columns));
 /** Whether the grid heads each day, as it does sorted by date. */
 export const byDay = (c: Choices) => c.sort === "newest" || c.sort === "oldest";
 /** Sets the grid's columns on this device, within its range. */

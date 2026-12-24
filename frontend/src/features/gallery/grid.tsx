@@ -12,7 +12,7 @@ import { ContextMenu } from "../../ui/context-menu";
 import { Icon } from "../../ui/icon";
 import { newTab } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
-import type { TileShow } from "../../ui/tile-show";
+import type { Layout as TileLayout, TileShow } from "../../ui/tile-view";
 import { page } from "../shell/pages";
 import { viewerPath } from "../viewer/link";
 import { useItemContext } from "./action-menus";
@@ -36,6 +36,8 @@ type GridProps = {
   cells: Cell[];
   days: boolean;
   columns: number;
+  /** Default's masonry, or even squares (a phone's edge to edge); a feed is one column. */
+  layout: TileLayout;
   /** What tiles show of their badges, actions and captions. */
   show: TileShow;
   /** Days too small for a row share one. */
@@ -124,12 +126,13 @@ export function Grid(props: GridProps) {
       tileGap(),
       scaled(LINE),
       desktop(),
+      props.layout === "grid",
     ] as const;
     // Shown again with nothing changed, it stands: laying it out afresh would read the scroller,
     // forcing a layout as its page arrives.
     if (kept && from.every((value, i) => value === made[i])) return kept;
     made = from;
-    const [all, wide, columns, heading, held, compact, gap, line, large] = from;
+    const [all, wide, columns, heading, held, compact, gap, line, large, even] = from;
     // The view's top in the grid: changes above it keep the tiles after them as they were. A
     // jump's newer pages arrive above it even at its top.
     const top = Math.max(props.scroller().scrollTop - margin(), props.jump ? 1 : 0);
@@ -137,7 +140,8 @@ export function Grid(props: GridProps) {
       layout(all, wide, columns, heading, held, compact, kept, lineRows, top, {
         gap,
         line,
-        square: !large,
+        square: even && !large,
+        even: even && large,
       }),
     );
   });

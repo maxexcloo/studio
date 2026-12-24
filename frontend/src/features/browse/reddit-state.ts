@@ -4,7 +4,7 @@ import type { RedditPost } from "../../data/plugins/reddit/queries";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { tileShown, type TileShow } from "../../ui/tile-show";
+import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
 import type { SavedSort } from "./reddit-bar";
 import {
   listingAddress,
@@ -19,12 +19,11 @@ import {
   type Sort,
 } from "./redlib";
 
-export type Layout = "grid" | "masonry" | "feed";
 export type Veil = "show" | "blur" | "hide";
 
 /** How the account likes Reddit shown, and where it opens. */
 export const [prefs, savePrefs] = persisted("reddit", {
-  display: "feed" as Layout,
+  display: "masonry" as Layout,
   columns: [2, 5] as Columns,
   /** What tiles show, as the View menu's Show chooses. */
   show: {} as Partial<TileShow>,

@@ -4,7 +4,7 @@ import type { CivitaiMediaStats } from "../../api/types.gen";
 import type { Columns } from "../../lib/columns";
 import { persisted } from "../../lib/persisted";
 import { desktop } from "../../lib/viewport";
-import { tileShown, type TileShow } from "../../ui/tile-show";
+import { tileShown, type Layout, type TileShow } from "../../ui/tile-view";
 import { places } from "./open";
 
 export const NEWEST = "Newest";
@@ -87,12 +87,6 @@ export const TABS: { value: Tab; label: string }[] = [
   { value: "videos", label: "Videos" },
   { value: "saved", label: "Saved" },
 ];
-export const LAYOUTS = [
-  { value: "feed", label: "Feed" },
-  { value: "grid", label: "Grid" },
-  { value: "masonry", label: "Masonry" },
-] as const;
-type Layout = (typeof LAYOUTS)[number]["value"];
 
 /** A filter by something of Civitai's own, shown by its name. */
 type Named = { id: number; name: string };
@@ -154,7 +148,7 @@ export const [view, setView] = persisted<View>(
     sorts: USUAL,
     hideOwned: false,
     show: {},
-    display: "feed",
+    display: "masonry",
     columns: [2, 5],
     savedKind: "",
     savedSort: "newest",

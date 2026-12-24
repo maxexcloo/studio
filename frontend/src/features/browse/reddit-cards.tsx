@@ -6,6 +6,7 @@ import {
   EyeOff,
   Images,
   Link as LinkIcon,
+  MessageSquare,
   Play,
   Type,
   WandSparkles,
@@ -122,6 +123,23 @@ function Pills(props: { post: RedditPost; madeWith?: string }) {
           <Show when={lengthOf(`${props.post.id}:0`)}>{(seconds) => duration(seconds())}</Show>
         </span>
       </Show>
+      <span class={`${PILL} min-w-0`}>
+        <span class="truncate">
+          <Posted created={props.post.created} />
+        </span>
+      </span>
+      <Show when={props.post.score !== undefined}>
+        <span class={PILL} title="Score">
+          <Icon of={ArrowBigUp} />
+          {compact(props.post.score!)}
+        </span>
+      </Show>
+      <Show when={props.post.comments}>
+        <span class={PILL} title="Comments">
+          <Icon of={MessageSquare} />
+          {compact(props.post.comments)}
+        </span>
+      </Show>
       <Show when={props.madeWith}>
         <Show when={props.madeWith === "ComfyUI"} fallback={<PromptMark />}>
           <ComfyMark />
@@ -227,19 +245,6 @@ export function PostTile(props: CardProps & { square: boolean }) {
             memberOf(spot().place) && !listing().everywhere && props.post.author
               ? `u/${props.post.author}`
               : `r/${props.post.subreddit}`
-          }
-          end={
-            <>
-              <span class="shrink-0">
-                <Posted created={props.post.created} />
-              </span>
-              <Show when={props.post.score !== undefined}>
-                <span class="flex shrink-0 items-center">
-                  <Icon of={ArrowBigUp} />
-                  {compact(props.post.score!)}
-                </span>
-              </Show>
-            </>
           }
           buttons={
             <Show when={!props.selecting}>

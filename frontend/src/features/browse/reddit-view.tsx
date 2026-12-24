@@ -10,14 +10,9 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { choice } from "../../ui/menu-items";
 import { SwitchRow } from "../../ui/switch";
-import { showRows } from "../../ui/tile-show";
-import { hiding, prefs, savePrefs, shown, type Layout, type Veil } from "./reddit-state";
+import { layoutRows, showRows } from "../../ui/tile-view";
+import { hiding, prefs, savePrefs, shown, type Veil } from "./reddit-state";
 
-const LAYOUTS: { value: Layout; label: string }[] = [
-  { value: "feed", label: "Feed" },
-  { value: "grid", label: "Grid" },
-  { value: "masonry", label: "Masonry" },
-];
 // From all of a post to none of it.
 const VEILS: { value: Veil; label: string }[] = [
   { value: "show", label: "Show" },
@@ -31,12 +26,7 @@ export function ViewMenu() {
     <Menu
       label="View"
       items={() => [
-        ...LAYOUTS.map((l, i) => ({
-          section: i ? undefined : "Layout",
-          label: l.label,
-          checked: prefs.display === l.value,
-          onSelect: () => savePrefs({ display: l.value }),
-        })),
+        ...layoutRows(prefs.display, (display) => savePrefs({ display })),
         // A feed's cards hold their actions, badges and captions themselves.
         ...[
           ...(prefs.display === "feed"

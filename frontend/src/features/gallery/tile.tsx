@@ -15,7 +15,7 @@ import { Ring, Tick } from "../../ui/selection-bar";
 import { NameOrId } from "../../ui/stored-id";
 import { ICON_PILL, PILL, TileFoot, TileHead, TileMore } from "../../ui/tile-corners";
 import { HoverClip, useHoverPlay } from "../../ui/tile-media";
-import { reveal, type TileShow } from "../../ui/tile-show";
+import { reveal, type TileShow } from "../../ui/tile-view";
 import { viewerPath } from "../viewer/link";
 import type { Box } from "./layout";
 import { highlighted } from "./reveal";
@@ -232,16 +232,16 @@ export function Tile(props: {
                       : `, ${dayLabel(props.item.createdAt)}`}
                   </span>
                 </time>
-                <Show when={mark()}>
-                  {(m) => (
-                    <span class={ICON_PILL}>
-                      <Icon of={m()} />
-                    </span>
-                  )}
-                </Show>
               </Show>
               <Show when={stacked(props.item)}>
                 <StackCount item={props.item} />
+              </Show>
+              <Show when={desktop() && mark()}>
+                {(m) => (
+                  <span class={ICON_PILL}>
+                    <Icon of={m()} />
+                  </span>
+                )}
               </Show>
             </>
           }

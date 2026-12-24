@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 
 import { Icon } from "../../ui/icon";
 import { ICON_PILL, PILL, TileButton } from "../../ui/tile-corners";
-import type { Shown } from "../../ui/tile-show";
+import type { Shown } from "../../ui/tile-view";
 
 /**
  * Save, a browser tile's button where the gallery's Like sits. Without actions only a saved one's

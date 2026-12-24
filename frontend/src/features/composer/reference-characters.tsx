@@ -6,8 +6,8 @@ import type { StoreCharacter } from "../../api/types.gen";
 import { matches } from "../../lib/search";
 import { Empty } from "../../ui/empty";
 import { Icon } from "../../ui/icon";
-import { PILL } from "../../ui/pill";
 import { Ring, Tick } from "../../ui/selection-bar";
+import { PILL } from "../../ui/tile-corners";
 import { SCROLLS } from "./picker";
 
 /** A character's pictures in the order a model's slots take them: face, full body, scene. */
@@ -80,9 +80,9 @@ export function CharacterGrid(props: {
               </Show>
             </button>
             <span
-              class={`pointer-events-none absolute right-(--tile-inset) bottom-(--tile-inset) left-(--tile-inset) w-fit max-w-[calc(100%-2*var(--tile-inset))] truncate ${PILL}`}
+              class={`pointer-events-none absolute right-(--tile-inset) bottom-(--tile-inset) left-(--tile-inset) w-fit max-w-[calc(100%-2*var(--tile-inset))] ${PILL}`}
             >
-              {c().name}
+              <span class="truncate">{c().name}</span>
             </span>
           </div>
         )}

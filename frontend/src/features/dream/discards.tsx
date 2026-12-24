@@ -110,6 +110,7 @@ export function Discards() {
                 cells={cells()}
                 days={false}
                 columns={columnsOf(choices("discards"))}
+                layout={choices("discards").layout}
                 show={galleryShow(prefs.data)}
                 compactDays={false}
                 models={models.isSuccess ? models.data : undefined}

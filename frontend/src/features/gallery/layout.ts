@@ -7,7 +7,8 @@ export const HEADING = [28, 40] as const;
 export const LINE = 18;
 /**
  * The gap between tiles and a line's height, which Appearance's Density and Size change; `square`
- * lays tiles out as a phone's photo grid, even squares edge to edge without gaps.
+ * lays tiles out as a phone's photo grid, even squares edge to edge without gaps, and `even` as
+ * even squares keeping the gap.
  */
 const METRICS = { gap: 6, line: LINE };
 /** Tiles narrower than this leave the line out. */
@@ -92,7 +93,8 @@ export function layout(
     gap: spacing,
     line: lineHeight,
     square = false,
-  }: { gap: number; line: number; square?: boolean } = METRICS,
+    even = false,
+  }: { gap: number; line: number; square?: boolean; even?: boolean } = METRICS,
 ): Layout {
   const gap = square ? 0 : spacing;
   const lane = (width - gap * (columns - 1)) / columns;
@@ -104,7 +106,7 @@ export function layout(
   // Items without a known size (and odd aspect strings) lay out square. Heights are whole pixels,
   // so moving the view by a change above lands exactly.
   const ratioOf = (c: Cell) =>
-    square ? 1 : Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
+    square || even ? 1 : Math.min(2.2, Math.max(0.5, c.item.width / c.item.height || 1));
   const days = heading > 0;
   const sharing = compact && days;
   // A day's last row of half the lanes' tiles takes two lanes a tile, so a line may show there.
@@ -115,7 +117,7 @@ export function layout(
     return line ? lineHeight * wraps(line, w) : 0;
   };
   const keyOf = (cell: Cell) => (days ? dayKey(cell.item.createdAt) : "");
-  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square}`;
+  const params = `${width} ${columns} ${heading} ${compact} ${gap} ${lineHeight} ${square} ${even}`;
   const was =
     prev?.resume.params === params && (hold > 0 || !prev.resume.holds.size)
       ? prev.resume
@@ -227,6 +229,7 @@ export function layout(
     const row = cells.slice(i, ends[i]);
     if (
       !square &&
+      !even &&
       row.length * 2 === columns &&
       Math.max(...lanes!) - Math.min(...lanes!) <= gap &&
       !row.some((c) => holds.has(c.item.id))

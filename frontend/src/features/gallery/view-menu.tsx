@@ -19,7 +19,7 @@ import { askText, confirmAction, taken } from "../../ui/dialogs";
 import { RATINGS } from "../../ui/filter-popup";
 import { Icon } from "../../ui/icon";
 import { Menu, type MenuItem } from "../../ui/menu";
-import { showRows, tileShown } from "../../ui/tile-show";
+import { layoutRows, showRows, tileShown, type Layout } from "../../ui/tile-view";
 import { TABS } from "../shell/pages";
 import { activeCount, RANGES, narrowed, openView, ratingOf, viewFilters } from "./filters";
 import { hasView, VIEWS } from "./link";
@@ -40,11 +40,14 @@ export function DisplayMenu(props: { kind: Kind }) {
   const c = () => choices(props.kind);
   const prefs = usePreferences(),
     savePrefs = useSavePreferences();
+  const setLayout = (layout: Layout) => choose(props.kind, { layout });
   return (
     <Menu
       label="View"
       items={() => [
+        ...layoutRows(c().layout, setLayout),
         {
+          divider: true,
           label: "Compact Days",
           description: "Days that fit share one row.",
           toggle: true,

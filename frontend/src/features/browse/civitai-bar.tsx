@@ -13,7 +13,7 @@ import { Menu, type MenuItem } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
 import { SearchField, TextField } from "../../ui/text-field";
-import { showRows } from "../../ui/tile-show";
+import { layoutRows, showRows } from "../../ui/tile-view";
 import type { Mine } from "./civitai-mine";
 import {
   clearFilters,
@@ -21,7 +21,6 @@ import {
   isMedia,
   LENGTHS,
   kind,
-  LAYOUTS,
   period,
   PERIODS,
   ranked,
@@ -246,12 +245,7 @@ export function ViewOptions() {
     <Menu
       label="View"
       items={() => [
-        ...LAYOUTS.map((l, i) => ({
-          section: i ? undefined : "Layout",
-          label: l.label,
-          checked: view.display === l.value,
-          onSelect: () => setView({ display: l.value }),
-        })),
+        ...layoutRows(view.display, (display) => setView({ display })),
         // A feed's cards hold their actions, badges and captions themselves.
         ...(view.display === "feed"
           ? []

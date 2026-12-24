@@ -143,6 +143,14 @@ export function ModelTile(
       label={props.model.name}
       badges={
         <>
+          <span class={PILL} title="Downloads">
+            <Icon of={Download} />
+            {compact(props.model.stats?.downloadCount ?? 0)}
+          </span>
+          <span class={PILL} title="Likes">
+            <Icon of={ThumbsUp} />
+            {compact(props.model.stats?.thumbsUpCount ?? 0)}
+          </span>
           <Show when={cover()?.hasPositivePrompt}>
             <PromptMark />
           </Show>
@@ -163,18 +171,6 @@ export function ModelTile(
         ),
         // An upscaler's base is its type again.
         detail: version()?.baseModel !== props.model.type ? version()?.baseModel : "",
-        end: (
-          <>
-            <span class="flex shrink-0 items-center gap-0.5">
-              <Icon of={Download} />
-              {compact(props.model.stats?.downloadCount ?? 0)}
-            </span>
-            <span class="flex shrink-0 items-center gap-0.5">
-              <Icon of={ThumbsUp} />
-              {compact(props.model.stats?.thumbsUpCount ?? 0)}
-            </span>
-          </>
-        ),
       }}
     >
       <span class="relative block size-full overflow-hidden bg-default">
@@ -209,6 +205,10 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
               {props.item.duration ? duration(props.item.duration) : ""}
             </span>
           </Show>
+          <span class={PILL} title="Reactions">
+            <Icon of={Heart} />
+            {compact(reactions(props.item.stats))}
+          </span>
           <Show when={props.item.generation?.prompt}>
             <PromptMark />
           </Show>
@@ -220,12 +220,6 @@ export function MediaTile(props: TileProps & { item: CivitaiItem }) {
       caption={{
         title: mediaName(props.item),
         detail: madeWith(props.item),
-        end: (
-          <span class="flex shrink-0 items-center gap-0.5">
-            <Icon of={Heart} />
-            {compact(reactions(props.item.stats))}
-          </span>
-        ),
       }}
     >
       <span class="relative block size-full overflow-hidden bg-default">
