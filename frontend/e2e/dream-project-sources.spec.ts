@@ -50,7 +50,12 @@ test("Selected Reddit posts join a project together", async ({ page, request }) 
   }
   await page.getByRole("button", { name: "Add to Project", exact: true }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
-  await expect(page.getByText(`Added to ${name}`)).toBeVisible();
+  const added = page.getByText(`Added to ${name}`);
+  await expect(added).toBeVisible();
+  // On a phone it takes the top bar's place, all but its buttons, rather than half of it.
+  expect(
+    (await page.getByRole("status").filter({ has: added }).boundingBox())!.width,
+  ).toBeGreaterThan(250);
 });
 
 test("Add & Try by Itself is on for a new project and stays off once turned off @shared", async ({
