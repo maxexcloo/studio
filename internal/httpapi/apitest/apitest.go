@@ -1,4 +1,5 @@
-package httpapi_test
+// Package apitest starts Studio for HTTP tests, in httpapi and beside each plugin, and reads what it answers.
+package apitest
 
 import (
 	"bufio"
@@ -30,19 +31,21 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-type fixture struct {
-	url    string
-	client *http.Client
-	stop   func()
-	db     *store.Store
-	files  *media.Files
-	queue  *queue.Queue
+// Fixture is a running Studio and a client signed in to it.
+type Fixture struct {
+	URL    string
+	Client *http.Client
+	Stop   func()
+	DB     *store.Store
+	Files  *media.Files
+	Queue  *queue.Queue
 }
 
-func studio(t *testing.T, dir, upstream string) fixture {
+// Studio starts a Studio without plugins, keeping its data in dir and asking upstream as Radiance.
+func Studio(t *testing.T, dir, upstream string) Fixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	db, err := openDB(ctx, filepath.Join(dir, "studio.db"))
+	db, err := OpenDB(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -77,34 +80,35 @@ func studio(t *testing.T, dir, upstream string) fixture {
 		db.Close()
 	})
 	t.Cleanup(stop)
-	f := fixture{url: server.URL, client: newClient(server), stop: stop, db: db, files: files, queue: jobs}
-	request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
+	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs}
+	Request(t, f, "GET", "/api/me", "", nil, 200).Body.Close()
 	return f
 }
 
-// newClient signs in with its own cookies over the server's own transport, since
+// NewClient signs in with its own cookies over the server's own transport, since
 // any httptest.Server.Close closes http.DefaultTransport's idle connections and
 // would break parallel tests' requests.
-func newClient(server *httptest.Server) *http.Client {
+func NewClient(server *httptest.Server) *http.Client {
 	jar, _ := cookiejar.New(nil)
 	return &http.Client{Transport: server.Client().Transport, Jar: jar, Timeout: 10 * time.Second}
 }
 
-// guest is f without its sign-in.
-func (f fixture) guest() fixture {
-	return fixture{url: f.url, client: &http.Client{Transport: f.client.Transport, Timeout: f.client.Timeout}}
+// Guest is f without its sign-in.
+func (f Fixture) Guest() Fixture {
+	return Fixture{URL: f.URL, Client: &http.Client{Transport: f.Client.Transport, Timeout: f.Client.Timeout}}
 }
 
-func request(t *testing.T, f fixture, method, path, body string, headers map[string]string, status int) *http.Response {
+// Request sends a request as f's client and fails t unless it answers with status.
+func Request(t *testing.T, f Fixture, method, path, body string, headers map[string]string, status int) *http.Response {
 	t.Helper()
-	r, err := http.NewRequest(method, f.url+path, strings.NewReader(body))
+	r, err := http.NewRequest(method, f.URL+path, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, value := range headers {
 		r.Header.Set(name, value)
 	}
-	res, err := f.client.Do(r)
+	res, err := f.Client.Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +120,8 @@ func request(t *testing.T, f fixture, method, path, body string, headers map[str
 	return res
 }
 
-func readJSON[T any](t *testing.T, res *http.Response) T {
+// ReadJSON decodes and closes res's body.
+func ReadJSON[T any](t *testing.T, res *http.Response) T {
 	t.Helper()
 	defer res.Body.Close()
 	var target T
@@ -126,40 +131,44 @@ func readJSON[T any](t *testing.T, res *http.Response) T {
 	return target
 }
 
-// chatReply answers a chat completion as Radiance does, with the whole reply in one streamed chunk.
-func chatReply(w http.ResponseWriter, content string) {
+// ChatReply answers a chat completion as Radiance does, with the whole reply in one streamed chunk.
+func ChatReply(w http.ResponseWriter, content string) {
 	chunk, _ := json.Marshal(map[string]any{"choices": []map[string]any{{"delta": map[string]string{"content": content}, "finish_reason": "stop"}}})
 	w.Header().Set("Content-Type", "text/event-stream")
 	fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
 }
 
-type pages[T any] struct {
+// Pages is a page of a list and the cursor to the next.
+type Pages[T any] struct {
 	Items      []T
 	NextCursor string
 }
 
-func submit(t *testing.T, f fixture, kind string) store.Job {
+// Submit queues a job of kind for the fixture model.
+func Submit(t *testing.T, f Fixture, kind string) store.Job {
 	t.Helper()
 	body := fmt.Sprintf(`{"kind":%q,"model":"fixture","request":{"prompt":"a gum tree"}}`, kind)
-	return readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
+	return ReadJSON[store.Job](t, Request(t, f, "POST", "/api/jobs", body, nil, 202))
 }
 
-type event struct {
-	id, kind string
-	data     []byte
+// Event is one server-sent event.
+type Event struct {
+	ID, Kind string
+	Data     []byte
 }
 
-func stream(t *testing.T, f fixture, last string) *bufio.Reader {
+// Stream follows Studio's events from after last.
+func Stream(t *testing.T, f Fixture, last string) *bufio.Reader {
 	t.Helper()
 	// A stream outlasts the client's per-request timeout while a long job runs, so it has its own.
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel)
-	r, err := http.NewRequestWithContext(ctx, "GET", f.url+"/api/events", nil)
+	r, err := http.NewRequestWithContext(ctx, "GET", f.URL+"/api/events", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.Header.Set("Last-Event-ID", last)
-	res, err := (&http.Client{Transport: f.client.Transport, Jar: f.client.Jar}).Do(r)
+	res, err := (&http.Client{Transport: f.Client.Transport, Jar: f.Client.Jar}).Do(r)
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("GET /api/events: %v %v", res, err)
 	}
@@ -167,9 +176,10 @@ func stream(t *testing.T, f fixture, last string) *bufio.Reader {
 	return bufio.NewReader(res.Body)
 }
 
-func until(t *testing.T, reader *bufio.Reader, accept func(event) bool) event {
+// Until reads events until accept takes one.
+func Until(t *testing.T, reader *bufio.Reader, accept func(Event) bool) Event {
 	t.Helper()
-	ev := event{}
+	ev := Event{}
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
@@ -177,37 +187,39 @@ func until(t *testing.T, reader *bufio.Reader, accept func(event) bool) event {
 		}
 		line = strings.TrimSuffix(line, "\n")
 		if line == "" {
-			if ev.kind != "" && accept(ev) {
+			if ev.Kind != "" && accept(ev) {
 				return ev
 			}
-			ev = event{}
+			ev = Event{}
 		} else if value, ok := strings.CutPrefix(line, "id: "); ok {
-			ev.id = value
+			ev.ID = value
 		} else if value, ok := strings.CutPrefix(line, "event: "); ok {
-			ev.kind = value
+			ev.Kind = value
 		} else if value, ok := strings.CutPrefix(line, "data: "); ok {
-			ev.data = []byte(value)
+			ev.Data = []byte(value)
 		}
 	}
 }
 
-func eventOf(t *testing.T, reader *bufio.Reader, kind string) event {
+// EventOf reads events until one of kind, failing t on a failed job.
+func EventOf(t *testing.T, reader *bufio.Reader, kind string) Event {
 	t.Helper()
-	return until(t, reader, func(ev event) bool {
-		if ev.kind == "job.failed" && kind != "job.failed" {
-			t.Fatalf("job failed: %s", ev.data)
+	return Until(t, reader, func(ev Event) bool {
+		if ev.Kind == "job.failed" && kind != "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
-		return ev.kind == kind
+		return ev.Kind == kind
 	})
 }
 
-func progress(t *testing.T, reader *bufio.Reader, wanted string) {
+// Progress reads events until a job reports progress wanted, failing t on a failed job.
+func Progress(t *testing.T, reader *bufio.Reader, wanted string) {
 	t.Helper()
-	until(t, reader, func(ev event) bool {
-		if ev.kind == "job.failed" {
-			t.Fatalf("job failed: %s", ev.data)
+	Until(t, reader, func(ev Event) bool {
+		if ev.Kind == "job.failed" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
-		return ev.kind == "job.progress" && bytes.Contains(ev.data, []byte(`"progress":`+wanted+","))
+		return ev.Kind == "job.progress" && bytes.Contains(ev.Data, []byte(`"progress":`+wanted+","))
 	})
 }
 
@@ -228,9 +240,9 @@ var migratedTemplate = sync.OnceValue(func() string {
 	return path
 })
 
-// openDB opens a store at path, starting a new one from a copy of one already migrated, since migrating from
+// OpenDB opens a store at path, starting a new one from a copy of one already migrated, since migrating from
 // nothing costs more than the rest of most tests.
-func openDB(ctx context.Context, path string) (*store.Store, error) {
+func OpenDB(ctx context.Context, path string) (*store.Store, error) {
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		data, err := os.ReadFile(migratedTemplate())
 		if err != nil {
@@ -243,9 +255,9 @@ func openDB(ctx context.Context, path string) (*store.Store, error) {
 	return store.Open(ctx, path)
 }
 
-// TestMain gives every test the same stand-in ffmpeg and fixture secrets, so tests can run in
-// parallel instead of each setting the process environment.
-func TestMain(m *testing.M) {
+// Main, called from a package's TestMain, gives every test the same stand-in ffmpeg and fixture
+// secrets, so tests can run in parallel instead of each setting the process environment.
+func Main(m *testing.M) {
 	root, err := os.MkdirTemp("", "studio-ffmpeg")
 	if err != nil {
 		panic(err)
@@ -268,7 +280,7 @@ func TestMain(m *testing.M) {
 	}
 	// Written here, before any test forks: a fork under way while a script is written holds it
 	// open, and running it then fails as busy.
-	bench := "#!/bin/sh\n[ \"$BETTERBENCH_API_KEY\" = key ] || exit 1\nwhile [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\ncat > \"$out\" <<'END'\n" + betterBenchFile + "\nEND\n"
+	bench := "#!/bin/sh\n[ \"$BETTERBENCH_API_KEY\" = key ] || exit 1\nwhile [ $# -gt 1 ]; do [ \"$1\" = --out ] && out=$2; shift; done\ncat > \"$out\" <<'END'\n" + BetterBenchFile + "\nEND\n"
 	if err := os.WriteFile(filepath.Join(root, "fixture-betterbench"), []byte(bench), 0o700); err != nil {
 		panic(err)
 	}
@@ -291,4 +303,26 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="
+// PNG is a one-pixel picture, base64-encoded.
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=="
+
+// ToolReply is the result of an MCP tool call.
+type ToolReply struct {
+	IsError bool
+	Content []struct{ Type, Text, MimeType string }
+}
+
+// ReadJSONBytes decodes data.
+func ReadJSONBytes[T any](t *testing.T, data []byte) T {
+	t.Helper()
+	var value T
+	if err := json.Unmarshal(data, &value); err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+// BetterBenchFile is a BetterBench result, which Main's stand-in betterbench writes.
+const BetterBenchFile = `{"schema":2,"betterbench_version":"0.9","env":{"timestamp":"2026-12-01T10:00:00+0000","model":"talker"},
+	"single_stream":{"code":[{"ok":true,"ttft_ms":100,"decode_tps":40},{"ok":true,"ttft_ms":300,"decode_tps":60},{"ok":false,"decode_tps":1}]},
+	"prefill":[{"target_depth":512,"pp_tps":[900,1100],"ttft_ms":[1,2]},{"target_depth":9000,"skipped":"too long"}]}`

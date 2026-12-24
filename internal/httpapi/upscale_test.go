@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -52,20 +53,20 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 	source := madeImage(t, f, events)
 
-	options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200))
+	options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200))
 	if fmt.Sprint(options) != "{[{fixture-imagesr Fixture ImageSR [1 2 4] [2048 4096] false 0 0} {fixture-seedvr2 Fixture SeedVR2 [1 2 4] [2048 4096] true 64 4}]}" {
 		t.Fatalf("upscale options: %v", options)
 	}
 	// The account's chosen upscaler comes first, so it is the default everywhere.
-	request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":"fixture-seedvr2"}`, nil, 200)
-	if options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200)); options.Engines[0].ID != "fixture-seedvr2" {
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":"fixture-seedvr2"}`, nil, 200)
+	if options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200)); options.Engines[0].ID != "fixture-seedvr2" {
 		t.Fatalf("the chosen upscaler is not first: %v", options)
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":null}`, nil, 200)
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"upscaleEngine":null}`, nil, 200)
 	model := radiancefake.RestorationModel
 	for _, invalid := range []struct{ body, field string }{
 		{`{"kind":"upscale","model":"` + model + `","request":{}}`, "parentId"},
@@ -78,7 +79,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":2048,"scale":2}}`, model, source), "request.scale"},
 		{`{"kind":"upscale","model":"` + model + `","parentId":999,"request":{}}`, "parentId"},
 	} {
-		got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
+		got := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
 		if got["field"] != invalid.field {
 			t.Fatalf("%s: %v", invalid.body, got)
 		}
@@ -93,16 +94,16 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 
 	upscale := func() store.Media {
 		t.Helper()
-		request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
-		result, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+		apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
+		result, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return result
 	}
 	// A plain upscale doubles; 4x is the one other scale.
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":4}}`, model, source), nil, 202).Body.Close()
-	fourfold, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"scale":4}}`, model, source), nil, 202).Body.Close()
+	fourfold, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil || fourfold.Width != 256 || fourfold.Height != 192 {
 		t.Fatalf("4x copy: %+v %v", fourfold, err)
 	}
@@ -113,7 +114,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	}
 	upscaled := func() store.Media {
 		t.Helper()
-		return readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", source), "", nil, 200))
+		return apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", source), "", nil, 200))
 	}
 	if item := upscaled(); item.UpscaleID == nil || *item.UpscaleID != first.ID {
 		t.Fatalf("source: %+v", item)
@@ -123,7 +124,7 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		t.Fatalf("a new upscale is not the latest: %+v %+v", item, second)
 	}
 	// Every upscale stays, listed newest first with its upscaler's name.
-	listed := readJSON[[]store.Upscale](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
+	listed := apitest.ReadJSON[[]store.Upscale](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/upscales", source), "", nil, 200))
 	var got []string
 	for _, u := range listed {
 		got = append(got, fmt.Sprintf("%d %s %dx%d", u.ID, u.ModelName, u.Width, u.Height))
@@ -144,8 +145,8 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 		status  int
 	}{"the restoration exceeds the model's pixel limit", http.StatusBadRequest}
 	mu.Unlock()
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
-	failed := string(eventOf(t, events, "job.failed").data)
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
+	failed := string(apitest.EventOf(t, events, "job.failed").Data)
 	mu.Lock()
 	sent = starts
 	mu.Unlock()
@@ -158,22 +159,22 @@ func TestUpscaleRunsOnRadianceAndFollowsItsImage(t *testing.T) {
 	hold, closed = make(chan struct{}), make(chan struct{})
 	held, done := hold, closed
 	mu.Unlock()
-	running := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202))
+	running := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202))
 	<-held
-	request(t, f, "DELETE", fmt.Sprint("/api/jobs/", running.ID), "", nil, 202).Body.Close()
-	eventOf(t, events, "job.cancelled")
+	apitest.Request(t, f, "DELETE", fmt.Sprint("/api/jobs/", running.ID), "", nil, 202).Body.Close()
+	apitest.EventOf(t, events, "job.cancelled")
 	<-done
 
 	// A job queued for a model that no longer restores images, as across a release, fails when it
 	// runs rather than asking Radiance.
-	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
-	exec(t, f, "UPDATE jobs SET model = ? WHERE kind = 'upscale' AND status = 'queued'", radiancefake.ImageModel)
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, model, source), nil, 202).Body.Close()
+	apitest.Exec(t, f, "UPDATE jobs SET model = ? WHERE kind = 'upscale' AND status = 'queued'", radiancefake.ImageModel)
 	mu.Lock()
 	starts = 0
 	mu.Unlock()
-	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
-	failed = string(eventOf(t, events, "job.failed").data)
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	failed = string(apitest.EventOf(t, events, "job.failed").Data)
 	mu.Lock()
 	sent = starts
 	mu.Unlock()
@@ -186,16 +187,16 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
-	request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"video","model":"`+radiancefake.VideoModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
 	clip := doneResult(t, events)
 
 	for _, invalid := range []struct{ body, field string }{
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, clip), "model"},
 		{fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{"target":2048}}`, radiancefake.VideoRestorationModel, clip), "request.target"},
 	} {
-		got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
+		got := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", invalid.body, nil, 400))
 		if got["field"] != invalid.field {
 			t.Fatalf("%s: %v", invalid.body, got)
 		}
@@ -204,9 +205,9 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	// multiples of 4, and its 8 frames.
 	refused := func(width, height int, seconds float64) {
 		t.Helper()
-		exec(t, f, "UPDATE media SET width = ?, height = ?, duration = ? WHERE id = ?", width, height, seconds, clip)
+		apitest.Exec(t, f, "UPDATE media SET width = ?, height = ?, duration = ? WHERE id = ?", width, height, seconds, clip)
 		body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip)
-		if got := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", body, nil, 400)); got["field"] != "parentId" {
+		if got := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 400)); got["field"] != "parentId" {
 			t.Fatalf("%dx%d: %v", width, height, got)
 		}
 	}
@@ -214,17 +215,17 @@ func TestUpscaleDoublesAVideoOnAModelThatUpscalesVideos(t *testing.T) {
 	refused(18, 40, 1)
 	refused(32, 17, 1)
 	refused(32, 18, 2)
-	exec(t, f, "UPDATE media SET width = 32, height = 18, duration = 1 WHERE id = ?", clip)
-	request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
-	progress(t, events, "25")
-	copy, err := f.db.Media(t.Context(), 1, doneResult(t, events))
+	apitest.Exec(t, f, "UPDATE media SET width = 32, height = 18, duration = 1 WHERE id = ?", clip)
+	apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.VideoRestorationModel, clip), nil, 202).Body.Close()
+	apitest.Progress(t, events, "25")
+	copy, err := f.DB.Media(t.Context(), 1, doneResult(t, events))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !copy.Hidden || copy.Kind != "video" || copy.Width != 64 || copy.Height != 36 || copy.ParentID == nil || *copy.ParentID != clip {
 		t.Fatalf("upscaled copy: %+v", copy)
 	}
-	if item := readJSON[store.Media](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", clip), "", nil, 200)); item.UpscaleID == nil || *item.UpscaleID != copy.ID {
+	if item := apitest.ReadJSON[store.Media](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", clip), "", nil, 200)); item.UpscaleID == nil || *item.UpscaleID != copy.ID {
 		t.Fatalf("source: %+v", item)
 	}
 }
@@ -240,8 +241,8 @@ func TestUpscaleIsOffWhileNoModelUpscales(t *testing.T) {
 		fmt.Fprintf(w, `{"data":[{"id":%q,"state":"resident","capabilities":{"image_generation":true}}]}`, radiancefake.ImageModel)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	if options := readJSON[queue.UpscaleOptions](t, request(t, f, "GET", "/api/upscale", "", nil, 200)); len(options.Engines) != 0 {
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	if options := apitest.ReadJSON[queue.UpscaleOptions](t, apitest.Request(t, f, "GET", "/api/upscale", "", nil, 200)); len(options.Engines) != 0 {
 		t.Fatalf("upscale options: %v", options)
 	}
 }
@@ -261,16 +262,16 @@ func TestDreamUpscalesRunInTheBackground(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 	source := madeImage(t, f, events)
 	body := fmt.Sprintf(`{"kind":"upscale","model":%q,"parentId":%d,"request":{}}`, radiancefake.RestorationModel, source)
-	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 	doneResult(t, events)
-	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
-	exec(t, f, "UPDATE jobs SET origin = 'dream' WHERE kind = 'upscale' AND status = 'queued'")
-	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	apitest.Exec(t, f, "UPDATE jobs SET origin = 'dream' WHERE kind = 'upscale' AND status = 'queued'")
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
 	doneResult(t, events)
 	mu.Lock()
 	defer mu.Unlock()

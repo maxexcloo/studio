@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/radiance"
@@ -33,26 +34,26 @@ func TestChatResumesARestartCutReply(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	dir := t.TempDir()
-	start := func() fixture {
-		return pluginStudioIn(t, dir, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
+	start := func() apitest.Fixture {
+		return apitest.PluginStudioIn(t, dir, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}}, map[string]config.Plugin{"chat": {Enabled: true}})
 	}
 	first := start()
-	ev := stream(t, first, "")
+	ev := apitest.Stream(t, first, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, first, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
-	request(t, first, "POST", path+"/messages", `{"content":"fixture:hold Partial"}`, nil, 202).Body.Close()
-	eventOf(t, ev, "chat.delta")
-	first.stop()
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, first, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	apitest.Request(t, first, "POST", path+"/messages", `{"content":"fixture:hold Partial"}`, nil, 202).Body.Close()
+	apitest.EventOf(t, ev, "chat.delta")
+	first.Stop()
 	type thread struct {
 		Conversation struct{ Status, Error string }
 		Messages     []radiance.ChatMessage
 	}
-	if got := readJSON[thread](t, request(t, first, "GET", path, "", nil, 200)); got.Conversation.Status != "running" {
+	if got := apitest.ReadJSON[thread](t, apitest.Request(t, first, "GET", path, "", nil, 200)); got.Conversation.Status != "running" {
 		t.Fatalf("a cut reply should stay running: %+v", got.Conversation)
 	}
 	second := start()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		got := readJSON[thread](t, request(t, second, "GET", path, "", nil, 200))
+		got := apitest.ReadJSON[thread](t, apitest.Request(t, second, "GET", path, "", nil, 200))
 		if got.Conversation.Status == "idle" && len(got.Messages) == 2 && strings.Contains(got.Messages[1].Content, "Resumed.") {
 			break
 		}

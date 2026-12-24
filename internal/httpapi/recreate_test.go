@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -65,9 +66,9 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	}
 	library := "/api/library/items/"
 	// A model without a family files its guide under its own ID.
-	request(t, f, "PUT", library+"guides/"+radiancefake.InpaintModel, `{"name":"Painterly","data":{"instruction":"Lead with the medium."}}`, nil, 201).Body.Close()
-	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},
-		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	apitest.Request(t, f, "PUT", library+"guides/"+radiancefake.InpaintModel, `{"name":"Painterly","data":{"instruction":"Lead with the medium."}}`, nil, 201).Body.Close()
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1200, Height: 800},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,11 +80,11 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 		Model, Prompt, Negative, Size string
 		Error                         string
 	}
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	ask := func(model string) written {
-		request(t, f, "GET", path(model), "", nil, 202).Body.Close()
+		apitest.Request(t, f, "GET", path(model), "", nil, 202).Body.Close()
 		var out written
-		if err := json.Unmarshal(eventOf(t, events, "chat.recreation").data, &out); err != nil {
+		if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &out); err != nil {
 			t.Fatal(err)
 		}
 		return out
@@ -103,7 +104,7 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	if d, w, text := calls(); d != 1 || w != 1 || !strings.Contains(text, "Lead with the medium.") || !strings.Contains(text, "A small synthetic landscape") {
 		t.Fatalf("described %d and wrote %d times; instruction %q", d, w, text)
 	}
-	again := readJSON[written](t, request(t, f, "GET", path(radiancefake.InpaintModel), "", nil, 200))
+	again := apitest.ReadJSON[written](t, apitest.Request(t, f, "GET", path(radiancefake.InpaintModel), "", nil, 200))
 	if d, w, _ := calls(); again != first || d != 1 || w != 1 {
 		t.Fatalf("asking again: %+v, described %d and wrote %d times", again, d, w)
 	}
@@ -115,8 +116,8 @@ func TestRecreateWithAIDescribesOnceAndWritesForTheModel(t *testing.T) {
 	}
 
 	generated := generated(t, f, "a gum tree")
-	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", generated.ID, radiancefake.ImageModel), "", nil, 400).Body.Close()
-	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", generated.ID, radiancefake.ImageModel), "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ChatModel), "", nil, 400).Body.Close()
 }
 
 // A cloud model that reads images reads the image through the Cloud plugin's chat gateway, as
@@ -158,22 +159,22 @@ func TestRecreateWithAIReadsImagesWithACloudVisionModel(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	}, func(s *plugin.Services) {
 		s.Assistant.Model = "cloud/fixture-text"
 	})
-	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
-		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := stream(t, f, "")
-	request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ImageModel), "", nil, 202).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/recreate/%d?model=%s", upload.ID, radiancefake.ImageModel), "", nil, 202).Body.Close()
 	var out struct{ Prompt string }
-	if err := json.Unmarshal(eventOf(t, events, "chat.recreation").data, &out); err != nil {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "chat.recreation").Data, &out); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -209,13 +210,13 @@ func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
 	t.Cleanup(gateway.Close)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	})
-	upload, err := f.files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
-		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+	upload, err := f.Files.Ingest(t.Context(), "", media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload"},
+		Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,9 +224,9 @@ func TestAnimateWritesMotionWithACloudWriter(t *testing.T) {
 		Prompts []struct{ Prompt, Error string }
 	} {
 		body := fmt.Sprintf(`{"ids":[%d],"model":"cloud/fixture-text","generationModel":%q,"seconds":5}`, upload.ID, radiancefake.VideoModel)
-		return readJSON[struct {
+		return apitest.ReadJSON[struct {
 			Prompts []struct{ Prompt, Error string }
-		}](t, request(t, f, "POST", "/api/plugins/chat/animate/prompts", body, nil, 200))
+		}](t, apitest.Request(t, f, "POST", "/api/plugins/chat/animate/prompts", body, nil, 200))
 	}
 	if out := write(); len(out.Prompts) != 1 || out.Prompts[0].Prompt != "The branches sway in a light wind." {
 		t.Fatalf("the cloud writer wrote no motion prompt: %+v", out)

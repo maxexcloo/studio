@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -32,11 +33,11 @@ func TestLoRAsNeverReachAModelThatTakesNone(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","loras":[{"name":"`+radiancefake.Adapter+`","strength":0.8}]}}`, nil, 202).Body.Close()
-	eventOf(t, events, "job.done")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","loras":[{"name":"`+radiancefake.Adapter+`","strength":0.8}]}}`, nil, 202).Body.Close()
+	apitest.EventOf(t, events, "job.done")
 	mu.Lock()
 	defer mu.Unlock()
 	if sent == "" || strings.Contains(sent, "lora") {

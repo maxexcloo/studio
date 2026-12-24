@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
 )
@@ -55,67 +56,67 @@ func TestRedditListsRedlibPagesAndShowsTheirMedia(t *testing.T) {
 		}
 	}))
 	defer redlib.Close()
-	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{
 			"redlib-url": redlib.URL, "redlib-link-url": "https://redlib.example/"}}})
 	const r = "/api/plugins/reddit"
 
-	page := readJSON[struct {
+	page := apitest.ReadJSON[struct {
 		Items []struct {
 			ID    string
 			Media []struct{ Kind, Path, File, Thumbnail string }
 		}
 		Next string
-	}](t, request(t, f, "GET", r+"/listing?path=%2Fr%2Fpics%2Bearthporn%2Ftop%3Ft%3Dweek&after=t3_abc", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", r+"/listing?path=%2Fr%2Fpics%2Bearthporn%2Ftop%3Ft%3Dweek&after=t3_abc", "", nil, 200))
 	if query := <-asked; query != "after=t3_abc&t=week" {
 		t.Fatalf("Redlib was asked for %q", query)
 	}
 	if len(page.Items) != 5 || page.Items[0].Media[0].File != r+"/file/img/df4kcustg16i1.jpeg" {
 		t.Fatalf("listing = %+v", page)
 	}
-	request(t, f, "GET", r+"/listing?path=%2Fsettings", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", r+"/listing?path=%2Fsettings", "", nil, 400).Body.Close()
 	type found struct {
 		Metadata *struct{ Tool, Prompt, Seed string }
 	}
-	if meta := readJSON[found](t, request(t, f, "GET", r+"/metadata?path=%2Fimg%2Fai.png", "", nil, 200)); meta.Metadata == nil ||
+	if meta := apitest.ReadJSON[found](t, apitest.Request(t, f, "GET", r+"/metadata?path=%2Fimg%2Fai.png", "", nil, 200)); meta.Metadata == nil ||
 		meta.Metadata.Tool != "Automatic1111" || meta.Metadata.Prompt != "a moth at a lamp" || meta.Metadata.Seed != "5" {
 		t.Fatalf("metadata = %+v", meta)
 	}
-	if plain := readJSON[found](t, request(t, f, "GET", r+"/metadata?path=%2Fimg%2Fdf4kcustg16i1.jpeg", "", nil, 200)); plain.Metadata != nil {
+	if plain := apitest.ReadJSON[found](t, apitest.Request(t, f, "GET", r+"/metadata?path=%2Fimg%2Fdf4kcustg16i1.jpeg", "", nil, 200)); plain.Metadata != nil {
 		t.Fatalf("a picture without metadata = %+v", plain.Metadata)
 	}
-	if site := readJSON[map[string]string](t, request(t, f, "GET", r+"/site", "", nil, 200)); site["redlibUrl"] != "https://redlib.example" {
+	if site := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "GET", r+"/site", "", nil, 200)); site["redlibUrl"] != "https://redlib.example" {
 		t.Fatalf("site = %v", site)
 	}
 
-	shown := readJSON[struct {
+	shown := apitest.ReadJSON[struct {
 		Post     struct{ ID string }
 		Comments []struct{ Author, Body string }
-	}](t, request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics", "", nil, 200))
 	if shown.Post.ID != "1ybrmel" || len(shown.Comments) != 2 || shown.Comments[0].Author != "sharthunter" {
 		t.Fatalf("post = %+v", shown)
 	}
-	request(t, f, "GET", r+"/posts/1ybrmel?subreddit=..%2Fx", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", r+"/posts/1ybrmel?subreddit=..%2Fx", "", nil, 400).Body.Close()
 	if query := <-sorted; query != "" {
 		t.Fatalf("best comments asked Redlib for %q", query)
 	}
-	request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics&sort=new", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics&sort=new", "", nil, 200).Body.Close()
 	if query := <-sorted; query != "sort=new" {
 		t.Fatalf("newest comments asked Redlib for %q", query)
 	}
-	request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics&sort=random", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", r+"/posts/1ybrmel?subreddit=pics&sort=random", "", nil, 400).Body.Close()
 
-	part := request(t, f, "GET", page.Items[0].Media[0].File, "", map[string]string{"Range": "bytes=0-9"}, 206)
+	part := apitest.Request(t, f, "GET", page.Items[0].Media[0].File, "", map[string]string{"Range": "bytes=0-9"}, 206)
 	body, _ := io.ReadAll(part.Body)
 	part.Body.Close()
 	if string(body) != string(picture[:10]) || part.Header.Get("Content-Type") != "image/png" ||
 		!strings.Contains(part.Header.Get("Cache-Control"), "max-age") {
 		t.Fatalf("file range = %q %v", body, part.Header)
 	}
-	request(t, f, "GET", r+"/file/vid/missing/CMAF/480.mp4", "", nil, 502).Body.Close()
-	request(t, f, "GET", r+"/file/settings", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", r+"/file/vid/missing/CMAF/480.mp4", "", nil, 502).Body.Close()
+	apitest.Request(t, f, "GET", r+"/file/settings", "", nil, 400).Body.Close()
 
-	thumb := request(t, f, "GET", page.Items[0].Media[0].Thumbnail, "", nil, 200)
+	thumb := apitest.Request(t, f, "GET", page.Items[0].Media[0].Thumbnail, "", nil, 200)
 	defer thumb.Body.Close()
 	if thumb.Header.Get("Content-Type") != "image/webp" {
 		t.Fatalf("thumbnail type = %q", thumb.Header.Get("Content-Type"))

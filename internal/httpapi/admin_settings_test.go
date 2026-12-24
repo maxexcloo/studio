@@ -14,6 +14,7 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	radianceapi "github.com/maxexcloo/studio/internal/radiance"
 	"github.com/maxexcloo/studio/internal/store"
@@ -47,7 +48,7 @@ models: { vision: from-file }
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := openDB(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ models: { vision: from-file }
 	api := httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New("http://127.0.0.1:1", "")}
 	server := httptest.NewServer(api.Handler())
 	defer server.Close()
-	f := fixture{url: server.URL, client: newClient(server), db: db}
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
 	find := func(list []appSetting, key string) appSetting {
 		for _, s := range list {
 			if s.Key == key {
@@ -81,24 +82,24 @@ models: { vision: from-file }
 		return appSetting{}
 	}
 
-	got := readJSON[[]appSetting](t, request(t, f, "GET", "/api/admin/settings", "", nil, 200))
+	got := apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "GET", "/api/admin/settings", "", nil, 200))
 	if s := find(got, "background.timezone"); s.Options != "timezone" {
 		t.Errorf("timezone options %q", s.Options)
 	}
 	if s := find(got, "models.vision"); s.Source != "file" || s.Value != "from-file" || s.Restart {
 		t.Errorf("file setting %+v", s)
 	}
-	request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"other"}`, nil, 409).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/server.port", `{"value":1}`, nil, 404).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/gallery.archive-unrated-days", `{"value":"many"}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/gallery.archive-unrated-days", `{"value":-1}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"refused"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/models.vision", `{"value":"other"}`, nil, 409).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/server.port", `{"value":1}`, nil, 404).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/gallery.archive-unrated-days", `{"value":"many"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/gallery.archive-unrated-days", `{"value":-1}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"refused"}`, nil, 400).Body.Close()
 
-	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"embed"}`, nil, 200))
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":"embed"}`, nil, 200))
 	if s := find(got, "models.embedding"); s.Source != "app" || s.Value != "embed" || !s.Restart {
 		t.Errorf("saved setting %+v", s)
 	}
-	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":null}`, nil, 200))
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/models.embedding", `{"value":null}`, nil, 200))
 	if s := find(got, "models.embedding"); s.Source != "" || s.Restart {
 		t.Errorf("cleared setting %+v", s)
 	}
@@ -110,7 +111,7 @@ models: { vision: from-file }
 			t.Errorf("%s with nothing to take after reads %q", key, s.Effective)
 		}
 	}
-	got = readJSON[[]appSetting](t, request(t, f, "PUT", "/api/admin/settings/assistant.model", `{"value":"writer"}`, nil, 200))
+	got = apitest.ReadJSON[[]appSetting](t, apitest.Request(t, f, "PUT", "/api/admin/settings/assistant.model", `{"value":"writer"}`, nil, 200))
 	if s := find(got, "assistant.away-model"); s.Effective != "writer" {
 		t.Errorf("While You're Away reads %q, want While You're Here's model", s.Effective)
 	}
@@ -130,7 +131,7 @@ models: { vision: from-file }
 		t.Errorf("set_settings answered %v", rows)
 	}
 
-	request(t, f, "POST", "/api/admin/restart", "", nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/admin/restart", "", nil, 202).Body.Close()
 	select {
 	case <-restarted:
 	case <-time.After(5 * time.Second):
@@ -143,8 +144,8 @@ models: { vision: from-file }
 	}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "GET", "/api/admin/settings", "", nil, 403).Body.Close()
-	request(t, f, "POST", "/api/admin/restart", "", nil, 403).Body.Close()
+	apitest.Request(t, f, "GET", "/api/admin/settings", "", nil, 403).Body.Close()
+	apitest.Request(t, f, "POST", "/api/admin/restart", "", nil, 403).Body.Close()
 }
 
 func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
@@ -155,7 +156,7 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 	dead := httptest.NewServer(nil)
 	dead.Close()
 	dir := t.TempDir()
-	db, err := openDB(t.Context(), filepath.Join(dir, "studio.db"))
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,8 +170,8 @@ func TestRadianceAddressIsSavedOnlyWhenItAnswers(t *testing.T) {
 	settings := &httpapi.Settings{File: file, List: list, Running: file.Values(list, nil), Check: func(config.Config) error { return nil }}
 	server := httptest.NewServer(httpapi.API{Auth: accounts, DB: db, Events: events.New(), Settings: settings, Radiance: radianceapi.New(radiance.URL, "")}.Handler())
 	defer server.Close()
-	f := fixture{url: server.URL, client: newClient(server), db: db}
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server), DB: db}
 
-	request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+dead.URL+`"}`, nil, 400).Body.Close()
-	request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+radiance.URL+`"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+dead.URL+`"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/settings/radiance.url", `{"value":"`+radiance.URL+`"}`, nil, 200).Body.Close()
 }

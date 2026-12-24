@@ -24,45 +24,46 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 func TestSingleUserSession(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	u, err := url.Parse(f.url)
+	f := apitest.Studio(t, t.TempDir(), "")
+	u, err := url.Parse(f.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cookies := f.client.Jar.Cookies(u)
+	cookies := f.Client.Jar.Cookies(u)
 	if len(cookies) != 1 || cookies[0].Name != "studio_session" {
 		t.Fatalf("expected Studio session cookie, got %d cookies", len(cookies))
 	}
-	first := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
-	if len(f.client.Jar.Cookies(u)) != 1 {
+	first := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	apitest.Request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
+	if len(f.Client.Jar.Cookies(u)) != 1 {
 		t.Fatal("cross-origin request ended the session")
 	}
-	request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
-	if len(f.client.Jar.Cookies(u)) != 0 {
+	apitest.Request(t, f, "POST", "/api/auth/logout", "", nil, 204).Body.Close()
+	if len(f.Client.Jar.Cookies(u)) != 0 {
 		t.Fatal("logout left a session cookie")
 	}
-	second := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
-	if first.ID == 0 || second.ID != first.ID || f.client.Jar.Cookies(u)[0].Value == cookies[0].Value {
+	second := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
+	if first.ID == 0 || second.ID != first.ID || f.Client.Jar.Cookies(u)[0].Value == cookies[0].Value {
 		t.Fatal("single-user mode did not create a fresh session for the local account")
 	}
 	// Single-user Studio answers only this computer: not through a proxy, and not at another site's
 	// name rebound to this machine. Health checks still answer.
-	request(t, f, "GET", "/api/me", "", map[string]string{"X-Forwarded-For": "192.0.2.7"}, 403).Body.Close()
-	rebound, err := http.NewRequest("GET", f.url+"/api/me", nil)
+	apitest.Request(t, f, "GET", "/api/me", "", map[string]string{"X-Forwarded-For": "192.0.2.7"}, 403).Body.Close()
+	rebound, err := http.NewRequest("GET", f.URL+"/api/me", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rebound.Host = "attacker.example"
 	for path, want := range map[string]int{"/api/me": 403, "/api/ping": 200} {
 		rebound.URL.Path = path
-		res, err := f.client.Do(rebound)
+		res, err := f.Client.Do(rebound)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,14 +80,14 @@ func TestReadyNeedsAWritableDataFolder(t *testing.T) {
 		t.Skip("root writes to a read-only folder")
 	}
 	dir := t.TempDir()
-	f := studio(t, dir, "")
-	request(t, f, "GET", "/api/ready", "", nil, 200).Body.Close()
+	f := apitest.Studio(t, dir, "")
+	apitest.Request(t, f, "GET", "/api/ready", "", nil, 200).Body.Close()
 	storage := filepath.Join(dir, "studio")
 	if err := os.Chmod(storage, 0o500); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(storage, 0o700) })
-	request(t, f, "GET", "/api/ready", "", nil, 503).Body.Close()
+	apitest.Request(t, f, "GET", "/api/ready", "", nil, 503).Body.Close()
 }
 
 type oidcUser struct {
@@ -97,7 +98,7 @@ type oidcUser struct {
 
 // oidcStudio serves Studio with sign-in through a fake OpenID Connect issuer. The
 // issuer checks the PKCE proof against the authorisation URL stored in redirect.
-func oidcStudio(t *testing.T, authCfg config.Auth) (fixture, *atomic.Pointer[url.URL], *atomic.Pointer[oidcUser]) {
+func oidcStudio(t *testing.T, authCfg config.Auth) (apitest.Fixture, *atomic.Pointer[url.URL], *atomic.Pointer[oidcUser]) {
 	key, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +152,7 @@ func oidcStudio(t *testing.T, authCfg config.Auth) (fixture, *atomic.Pointer[url
 	provider.Start()
 	t.Cleanup(provider.Close)
 
-	db, err := openDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
+	db, err := apitest.OpenDB(t.Context(), filepath.Join(t.TempDir(), "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,16 +173,16 @@ func oidcStudio(t *testing.T, authCfg config.Auth) (fixture, *atomic.Pointer[url
 		t.Fatal(err)
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return fixture{url: server.URL, client: client, db: db}, &redirect, &user
+	return apitest.Fixture{URL: server.URL, Client: client, DB: db}, &redirect, &user
 }
 
 func TestOIDCCookieSession(t *testing.T) {
 	t.Parallel()
 	f, redirect, _ := oidcStudio(t, config.Auth{})
-	db := f.db
-	request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
+	db := f.DB
+	apitest.Request(t, f, "GET", "/api/me", "", nil, 401).Body.Close()
 	// A share into the signed-out installed app lands on the gallery's sign-in.
-	shared := request(t, f, "POST", "/share", "", nil, http.StatusSeeOther)
+	shared := apitest.Request(t, f, "POST", "/share", "", nil, http.StatusSeeOther)
 	shared.Body.Close()
 	if shared.Header.Get("Location") != "/images" {
 		t.Fatalf("signed-out share went to %q", shared.Header.Get("Location"))
@@ -189,7 +190,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	// Browser failures return to the app on Studio's own origin, even when the state names elsewhere.
 	signInResult := func(state, want string) {
 		t.Helper()
-		failed := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(state), "", nil, 303)
+		failed := apitest.Request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(state), "", nil, 303)
 		failed.Body.Close()
 		if got := failed.Header.Get("Location"); got != "/?sign-in="+want {
 			t.Fatalf("sign-in result %q, want %s", got, want)
@@ -197,7 +198,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	}
 	signInResult("wrong", "failed")
 	signInResult("forged~"+base64.RawURLEncoding.EncodeToString([]byte("https://elsewhere.example")), "failed")
-	login := request(t, f, "GET", "/api/auth/login", "", nil, 303)
+	login := apitest.Request(t, f, "GET", "/api/auth/login", "", nil, 303)
 	login.Body.Close()
 	start, err := login.Location()
 	if err != nil || start.Query().Get("redirect_uri") != "https://studio.example/api/auth/callback" {
@@ -208,7 +209,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	}
 	redirect.Store(start)
 	state := url.QueryEscape(start.Query().Get("state"))
-	callback := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+state, "", nil, 303)
+	callback := apitest.Request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+state, "", nil, 303)
 	callback.Body.Close()
 	var session *http.Cookie
 	for _, cookie := range callback.Cookies() {
@@ -219,7 +220,7 @@ func TestOIDCCookieSession(t *testing.T) {
 	if session == nil || !session.HttpOnly || !session.Secure || session.SameSite != http.SameSiteLaxMode {
 		t.Fatal("missing protected session cookie")
 	}
-	member := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	member := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	if member.ID == 0 || member.Name != "Studio Member" || member.GroupName == nil || *member.GroupName != "User" {
 		t.Fatalf("unexpected signed-in user: %+v", member)
 	}
@@ -229,27 +230,27 @@ func TestOIDCCookieSession(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()
-	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":[{"name":"adapter","strength":1}]}}`, nil, 403).Body.Close()
-	request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
-	f.client.Jar = nil
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"blocked","request":{}}`, nil, 403).Body.Close()
+	apitest.Request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture","request":{"loras":[{"name":"adapter","strength":1}]}}`, nil, 403).Body.Close()
+	apitest.Request(t, f, "POST", "/api/auth/logout", "", map[string]string{"Origin": "https://elsewhere.example"}, 403).Body.Close()
+	f.Client.Jar = nil
 	// A session is a cookie; its value sent as a bearer token signs no one in.
-	request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer " + session.Value}, 401).Body.Close()
+	apitest.Request(t, f, "GET", "/api/me", "", map[string]string{"Authorization": "Bearer " + session.Value}, 401).Body.Close()
 	cookie := map[string]string{"Cookie": session.Name + "=" + session.Value}
-	if readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", cookie, 200)).ID != member.ID {
+	if apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", cookie, 200)).ID != member.ID {
 		t.Fatal("the session cookie did not resolve to the signed-in user")
 	}
-	request(t, f, "POST", "/api/auth/logout", "", cookie, 204).Body.Close()
-	request(t, f, "GET", "/api/me", "", cookie, 401).Body.Close()
+	apitest.Request(t, f, "POST", "/api/auth/logout", "", cookie, 204).Body.Close()
+	apitest.Request(t, f, "GET", "/api/me", "", cookie, 401).Body.Close()
 	if err := db.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), "UPDATE accounts SET disabled=1 WHERE id=?", member.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f.client.Jar, _ = cookiejar.New(nil)
-	login = request(t, f, "GET", "/api/auth/login", "", nil, 303)
+	f.Client.Jar, _ = cookiejar.New(nil)
+	login = apitest.Request(t, f, "GET", "/api/auth/login", "", nil, 303)
 	login.Body.Close()
 	start, _ = login.Location()
 	redirect.Store(start)
@@ -261,9 +262,9 @@ func TestOIDCAdminGroup(t *testing.T) {
 	f, redirect, user := oidcStudio(t, config.Auth{AdminGroup: "administrators"})
 	signIn := func(u oidcUser) store.Account {
 		t.Helper()
-		f.client.Jar, _ = cookiejar.New(nil)
+		f.Client.Jar, _ = cookiejar.New(nil)
 		user.Store(&u)
-		login := request(t, f, "GET", "/api/auth/login", "", nil, 303)
+		login := apitest.Request(t, f, "GET", "/api/auth/login", "", nil, 303)
 		login.Body.Close()
 		start, err := login.Location()
 		if err != nil {
@@ -273,12 +274,12 @@ func TestOIDCAdminGroup(t *testing.T) {
 			t.Fatalf("missing groups scope in %q", start.Query().Get("scope"))
 		}
 		redirect.Store(start)
-		cb := request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
+		cb := apitest.Request(t, f, "GET", "/api/auth/callback?code=fixture-code&state="+url.QueryEscape(start.Query().Get("state")), "", nil, 303)
 		cb.Body.Close()
 		if got := cb.Header.Get("Location"); got != "/" {
 			t.Fatalf("sign-in went to %q, want /", got)
 		}
-		return readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+		return apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	}
 
 	// A member outside the admin group stays an ordinary user.
@@ -286,49 +287,49 @@ func TestOIDCAdminGroup(t *testing.T) {
 	if member.Role != store.User {
 		t.Fatalf("non-admin group member role = %q, want %q", member.Role, store.User)
 	}
-	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
+	apitest.Request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 
 	// A member of the admin group becomes administrator while there is none.
 	admin := signIn(oidcUser{sub: "admin", name: "Admin", groups: []string{"users", "administrators"}})
 	if admin.Role != store.Administrator {
 		t.Fatalf("admin group member role = %q, want %q", admin.Role, store.Administrator)
 	}
-	request(t, f, "GET", "/api/admin", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "GET", "/api/admin", "", nil, 200).Body.Close()
 
 	// Once an administrator exists, another member of the group signs in as a regular user.
 	second := signIn(oidcUser{sub: "second-admin", name: "Second Admin", groups: []string{"administrators"}})
 	if second.Role != store.User {
 		t.Fatalf("second admin group member role = %q, want %q", second.Role, store.User)
 	}
-	request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
+	apitest.Request(t, f, "GET", "/api/admin", "", nil, 403).Body.Close()
 }
 
 func TestUnknownPathsNotFound(t *testing.T) {
 	t.Parallel()
-	f := studio(t, t.TempDir(), "")
-	request(t, f, "GET", "/missing.js", "", nil, 404).Body.Close()
-	request(t, f, "GET", "/api/unknown", "", nil, 404).Body.Close()
+	f := apitest.Studio(t, t.TempDir(), "")
+	apitest.Request(t, f, "GET", "/missing.js", "", nil, 404).Body.Close()
+	apitest.Request(t, f, "GET", "/api/unknown", "", nil, 404).Body.Close()
 }
 
 func TestOIDCTakesAnAdministratorsPasswordOnlyWhenSet(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {
 		f, _, _ := oidcStudio(t, config.Auth{PasswordSignIn: on})
-		if _, err := auth.CreateAdmin(t.Context(), f.db, "ada", "correct horse"); err != nil {
+		if _, err := auth.CreateAdmin(t.Context(), f.DB, "ada", "correct horse"); err != nil {
 			t.Fatal(err)
 		}
-		request(t, f, "POST", "/api/sign-in/set-up", `{"username":"eve","password":"correct horse"}`, nil, 409).Body.Close()
+		apitest.Request(t, f, "POST", "/api/sign-in/set-up", `{"username":"eve","password":"correct horse"}`, nil, 409).Body.Close()
 		status := map[bool]int{false: 401, true: 204}[on]
-		request(t, f, "POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, nil, status).Body.Close()
+		apitest.Request(t, f, "POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, nil, status).Body.Close()
 		// A user's password stays refused beside single sign-on.
 		hash, _ := auth.Hash("correct horse")
-		if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+		if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 			_, err := tx.Exec("INSERT INTO accounts(subject,name,role,password_hash) VALUES ('user bob','bob','user',?)", hash)
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
-		request(t, f, "POST", "/api/sign-in", `{"username":"bob","password":"correct horse"}`, nil, 401).Body.Close()
+		apitest.Request(t, f, "POST", "/api/sign-in", `{"username":"bob","password":"correct horse"}`, nil, 401).Body.Close()
 	}
 }
 
@@ -336,17 +337,17 @@ func TestOIDCTakesAnAdministratorsPasswordOnlyWhenSet(t *testing.T) {
 func TestAdminRenameMovesAPasswordAccountsUsernameBesideOIDC(t *testing.T) {
 	t.Parallel()
 	f, _, _ := oidcStudio(t, config.Auth{PasswordSignIn: true})
-	if _, err := auth.CreateAdmin(t.Context(), f.db, "ada", "correct horse"); err != nil {
+	if _, err := auth.CreateAdmin(t.Context(), f.DB, "ada", "correct horse"); err != nil {
 		t.Fatal(err)
 	}
 	hash, _ := auth.Hash("correct horse")
 	var bob int64
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRow("INSERT INTO accounts(subject,name,role,password_hash) VALUES ('user bob','bob','administrator',?) RETURNING id", hash).Scan(&bob)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, nil, 204).Body.Close()
-	request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", bob), `{"name":"robert"}`, nil, 200).Body.Close()
-	request(t, f, "POST", "/api/sign-in", `{"username":"robert","password":"correct horse"}`, nil, 204).Body.Close()
+	apitest.Request(t, f, "POST", "/api/sign-in", `{"username":"ada","password":"correct horse"}`, nil, 204).Body.Close()
+	apitest.Request(t, f, "PATCH", fmt.Sprintf("/api/admin/accounts/%d", bob), `{"name":"robert"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", "/api/sign-in", `{"username":"robert","password":"correct horse"}`, nil, 204).Body.Close()
 }

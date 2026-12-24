@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
@@ -47,17 +48,17 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 		io.WriteString(w, `{"items":[{"id":42,"name":"Fixture","type":"LORA","creator":{"username":"maker"},"modelVersions":[{"id":11,"baseModel":"SDXL 1.0"}]}]}`)
 	}))
 	t.Cleanup(civitaiAPI.Close)
-	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": civitaiAPI.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL}}})
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 	call := func(name, arguments string, target any) {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
-		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 		if reply.IsError {
 			t.Fatalf("%s %s failed: %+v", name, arguments, reply)
 		}
@@ -117,7 +118,7 @@ func TestMCPBrowsesAndSavesFromCivitaiAndReddit(t *testing.T) {
 	}
 	var imported struct{ ID int64 }
 	call("reddit_save", `{"action":"import","id":"1ybrmel","subreddit":"pics","index":1}`, &imported)
-	if item, err := f.db.Media(t.Context(), 1, imported.ID); err != nil || item.Origin != "reddit" || setName(t, f, item.SetID) != "reddit:1ybrmel" {
+	if item, err := f.DB.Media(t.Context(), 1, imported.ID); err != nil || item.Origin != "reddit" || apitest.SetName(t, f, item.SetID) != "reddit:1ybrmel" {
 		t.Fatalf("imported %+v: %v", item, err)
 	}
 }

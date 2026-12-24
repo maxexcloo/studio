@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/maxexcloo/studio/internal/media"
 	"io"
 	"net/http/httptest"
 	"slices"
@@ -14,7 +13,9 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
+	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
@@ -25,30 +26,25 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-type toolReply struct {
-	IsError bool
-	Content []struct{ Type, Text, MimeType string }
-}
-
 func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL,
+	f := apitest.PluginStudio(t, upstream.URL,
 		map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "chat": chat.Plugin{}, "library": library.Plugin{}, "compare": compare.Plugin{},
 			"dream": dream.Plugin{}, "taste": taste.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"chat": {Enabled: true}, "compare": {Enabled: true},
 			"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 1}},
 			"taste": {Enabled: true}})
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25",
 		"X-Studio-Conversation-Id": "lc1", "X-Studio-Turn-Id": "m1"}
-	call := func(name string, arguments string) toolReply {
+	call := func(name string, arguments string) apitest.ToolReply {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
-		return readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		return apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 	}
 	ok := func(name, arguments string, target any) {
 		t.Helper()
@@ -63,31 +59,31 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 
 	initialize := func() string {
 		t.Helper()
-		return readJSON[struct{ Result struct{ Instructions string } }](t, request(t, f, "POST", "/mcp",
+		return apitest.ReadJSON[struct{ Result struct{ Instructions string } }](t, apitest.Request(t, f, "POST", "/mcp",
 			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"librechat","title":"LibreChat","version":"1"}}}`,
 			headers, 200)).Result.Instructions
 	}
 	initialize()
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	// The account's default Enhance is for prompts typed in Studio, not ones an agent wrote.
-	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:tidy"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:tidy"}`, nil, 200).Body.Close()
 	var plain struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &plain)
-	if queued, err := f.db.JobRequest(t.Context(), 1, plain.Jobs[0].ID); err != nil || queued.Enhance != "" {
+	if queued, err := f.DB.JobRequest(t.Context(), 1, plain.Jobs[0].ID); err != nil || queued.Enhance != "" {
 		t.Fatalf("an MCP prompt should skip the default Enhance: %q %v", queued.Enhance, err)
 	}
-	done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data)
-	made, err := f.db.Media(t.Context(), 1, done.Results[0].ID)
+	done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data)
+	made, err := f.DB.Media(t.Context(), 1, done.Results[0].ID)
 	if err != nil || done.ID != plain.Jobs[0].ID || made.Origin != "mcp" || made.OriginDetail != "LibreChat" ||
-		made.OriginRef != "lc1" || setName(t, f, made.SetID) != "mcp:lc1:m1" {
+		made.OriginRef != "lc1" || apitest.SetName(t, f, made.SetID) != "mcp:lc1:m1" {
 		t.Fatalf("tool-made media should have the MCP origin: %+v %v", made, err)
 	}
 
-	if n := string(requestOf(t, f, plain.Jobs[0].ID)["n"]); n != "1" {
+	if n := string(apitest.RequestOf(t, f, plain.Jobs[0].ID)["n"]); n != "1" {
 		t.Fatalf("a generate without a count should ask Radiance for one image, not its default: n=%q", n)
 	}
 	// Without a size or aspect an image runs at the model's default size.
-	if size, sized := requestOf(t, f, plain.Jobs[0].ID)["size"]; sized {
+	if size, sized := apitest.RequestOf(t, f, plain.Jobs[0].ID)["size"]; sized {
 		t.Fatalf("a generate without a size should keep the model's default size: size=%s", size)
 	}
 	var detailed struct {
@@ -105,16 +101,16 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	// A mask changes only the reference's background, and a video's references take the roles named.
 	var masked, framed struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a red gum tree","models":[%q],"references":[%d],"mask":"background"}`, radiancefake.InpaintModel, made.ID), &masked)
-	if mask := string(requestOf(t, f, masked.Jobs[0].ID)["mask"]); !strings.HasPrefix(mask, `"data:image/png;base64,`) {
+	if mask := string(apitest.RequestOf(t, f, masked.Jobs[0].ID)["mask"]); !strings.HasPrefix(mask, `"data:image/png;base64,`) {
 		t.Fatalf("a masked generate queued the mask %.40s", mask)
 	}
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"references":[%d,%[2]d],"roles":["start","end"]}`, radiancefake.FramesVideoModel, made.ID), &framed)
-	if job, err := f.db.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
+	if job, err := f.DB.Job(t.Context(), 1, framed.Jobs[0].ID); err != nil || len(job.References) != 2 || job.References[1].Role != "end" {
 		t.Fatalf("a video's last frame: %+v %v", job.References, err)
 	}
 	var upscaled struct{ Jobs []struct{ ID int64 } }
 	ok("upscale", fmt.Sprintf(`{"id":%d,"scale":4}`, made.ID), &upscaled)
-	if len(upscaled.Jobs) != 1 || string(requestOf(t, f, upscaled.Jobs[0].ID)["scale"]) != "4" {
+	if len(upscaled.Jobs) != 1 || string(apitest.RequestOf(t, f, upscaled.Jobs[0].ID)["scale"]) != "4" {
 		t.Fatalf("upscale queued the wrong job: %+v", upscaled)
 	}
 	if reply := call("upscale", fmt.Sprintf(`{"id":%d,"scale":3}`, made.ID)); !reply.IsError {
@@ -122,7 +118,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	var uploaded struct{ Media store.Media }
-	ok("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, png), &uploaded)
+	ok("upload", fmt.Sprintf(`{"content_base64":%q,"filename":"gum.png"}`, apitest.PNG), &uploaded)
 	if uploaded.Media.ID == 0 || uploaded.Media.Kind != "image" {
 		t.Fatalf("upload did not add an image: %+v", uploaded)
 	}
@@ -143,14 +139,14 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	if len(queued.Jobs) != 4 || queued.Jobs[3].GroupID != queued.Jobs[0].GroupID {
 		t.Fatalf("two prompts on two models should queue four jobs as one run: %+v", queued)
 	}
-	params := requestOf(t, f, queued.Jobs[0].ID)
+	params := apitest.RequestOf(t, f, queued.Jobs[0].ID)
 	if string(params["size"]) != `"1360x768"` || string(params["n"]) != "2" || string(params["seed"]) != "5" ||
 		string(params["loras"]) != fmt.Sprintf(`["%s:0.6"]`, radiancefake.Adapter) ||
-		!slices.Equal(referencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
+		!slices.Equal(apitest.ReferencesOf(t, f, queued.Jobs[0].ID), []store.Reference{{ID: uploaded.Media.ID, Role: "reference"}}) {
 		t.Fatalf("generate built the wrong request: %s", params)
 	}
 	// A LoRA named without a strength runs at its Library record's.
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), `INSERT INTO library_items(owner_id,kind,id,name,description,data,uncensored,version)
 			VALUES (0,'loras',?,?,'','{"strength":0.7}',0,1)`, radiancefake.Adapter, radiancefake.Adapter)
 		return err
@@ -158,10 +154,10 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok("generate", fmt.Sprintf(`{"prompt":"a banksia","models":[%q],"loras":[{"name":%q}],"upscale":4}`, radiancefake.ImageModel, radiancefake.Adapter), &queued)
-	if loras := string(requestOf(t, f, queued.Jobs[0].ID)["loras"]); loras != fmt.Sprintf(`["%s:0.7"]`, radiancefake.Adapter) {
+	if loras := string(apitest.RequestOf(t, f, queued.Jobs[0].ID)["loras"]); loras != fmt.Sprintf(`["%s:0.7"]`, radiancefake.Adapter) {
 		t.Fatalf("a LoRA without a strength ran at %s", loras)
 	}
-	if job, err := f.db.JobRequest(t.Context(), 1, queued.Jobs[0].ID); err != nil || job.UpscaleAfter == nil || job.UpscaleAfter.Size != "4x" {
+	if job, err := f.DB.JobRequest(t.Context(), 1, queued.Jobs[0].ID); err != nil || job.UpscaleAfter == nil || job.UpscaleAfter.Size != "4x" {
 		t.Fatalf("generate dropped its upscale: %+v, %v", job.UpscaleAfter, err)
 	}
 	var picked struct{ Jobs []struct{ Model string } }
@@ -171,7 +167,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 		t.Fatalf("generate without a model did not pick a video model: %+v", picked)
 	}
 	// A song goes only to a video model whose card takes one.
-	song, err := f.files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
+	song, err := f.Files.Ingest(t.Context(), "song", media.Input{Record: store.Media{AccountID: 1, Kind: "audio", MIME: "audio/mpeg",
 		Duration: 1, Prompt: "song"}, Body: io.NopCloser(strings.NewReader("song fixture"))})
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +177,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var scored struct{ Jobs []struct{ ID int64 } }
 	ok("generate", fmt.Sprintf(`{"prompt":"a gum tree","kind":"video","models":[%q],"song":%d}`, radiancefake.FramesVideoModel, song.ID), &scored)
-	if len(scored.Jobs) != 1 || !slices.Equal(referencesOf(t, f, scored.Jobs[0].ID), []store.Reference{{ID: song.ID, Role: "song"}}) {
+	if len(scored.Jobs) != 1 || !slices.Equal(apitest.ReferencesOf(t, f, scored.Jobs[0].ID), []store.Reference{{ID: song.ID, Role: "song"}}) {
 		t.Fatalf("the song was not queued as the video's soundtrack: %+v", scored)
 	}
 
@@ -374,7 +370,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 	var archive struct{ Archive string }
 	ok("result", fmt.Sprintf(`{"action":"export","ids":[%d]}`, uploaded.Media.ID), &archive)
-	if !strings.HasPrefix(archive.Archive, f.url+"/mcp/export?") {
+	if !strings.HasPrefix(archive.Archive, f.URL+"/mcp/export?") {
 		t.Fatalf("export did not return a signed absolute link: %s", archive.Archive)
 	}
 	var taste struct {
@@ -400,9 +396,9 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// Settings › Models' default, and the Edit menu's own model, pick the model when none is named.
-	request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"imageModel":%q}`,
+	apitest.Request(t, f, "PUT", "/api/admin/work", fmt.Sprintf(`{"imageModel":%q}`,
 		radiancefake.ColdModel), nil, 200).Body.Close()
-	request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"editModel":%q}`, radiancefake.PoolModel), nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", fmt.Sprintf(`{"editModel":%q}`, radiancefake.PoolModel), nil, 200).Body.Close()
 	for arguments, want := range map[string]string{`{"prompt":"waves"}`: radiancefake.ColdModel,
 		fmt.Sprintf(`{"prompt":"waves","references":[%d]}`, uploaded.Media.ID): radiancefake.PoolModel} {
 		ok("generate", arguments, &picked)
@@ -412,20 +408,20 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 	}
 
 	// An ordinary account sees no administrator tools and only the Library kinds it may read.
-	user, err := f.db.SignIn(t.Context(), "fixture user", "A User", false)
+	user, err := f.DB.SignIn(t.Context(), "fixture user", "A User", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	secret := "studio_mcp_ordinary"
 	hash := sha256.Sum256([]byte(secret))
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), "INSERT INTO mcp_tokens(id,account_id,label,token_hash,created_at) VALUES (?,?,?,?,?)", "ordinary", user.ID, "User", hex.EncodeToString(hash[:]), 1)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
 	headers["Authorization"] = "Bearer " + secret
-	catalogue := readJSON[struct {
+	catalogue := apitest.ReadJSON[struct {
 		Result struct {
 			Tools []struct {
 				Name        string
@@ -436,7 +432,7 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 				}
 			}
 		}
-	}](t, request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, headers, 200))
+	}](t, apitest.Request(t, f, "POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, headers, 200))
 	hints := map[string]string{}
 	for _, tool := range catalogue.Result.Tools {
 		if tool.Name == "accounts" || tool.Name == "edit_library" {
@@ -452,13 +448,4 @@ func TestMCPToolsGenerateUploadReviewAndManage(t *testing.T) {
 			t.Fatalf("%s hints are %q, want %q", name, hints[name], want)
 		}
 	}
-}
-
-func readJSONBytes[T any](t *testing.T, data []byte) T {
-	t.Helper()
-	var value T
-	if err := json.Unmarshal(data, &value); err != nil {
-		t.Fatal(err)
-	}
-	return value
 }

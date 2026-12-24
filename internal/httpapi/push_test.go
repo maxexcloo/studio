@@ -9,15 +9,16 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/push"
 )
 
 func TestPushDevicesAndSettingsAPI(t *testing.T) {
 	t.Parallel()
-	f := pluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"push": push.Plugin{}}, map[string]config.Plugin{"push": {Enabled: true}},
+	f := apitest.PluginStudio(t, "http://radiance.invalid", map[string]plugin.Plugin{"push": push.Plugin{}}, map[string]config.Plugin{"push": {Enabled: true}},
 		func(s *plugin.Services) { s.DataDir = t.TempDir() })
-	if key := readJSON[push.PublicKey](t, request(t, f, "GET", "/api/plugins/push/key", "", nil, 200)); key.PublicKey == "" {
+	if key := apitest.ReadJSON[push.PublicKey](t, apitest.Request(t, f, "GET", "/api/plugins/push/key", "", nil, 200)); key.PublicKey == "" {
 		t.Fatal("the public key was not served")
 	}
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
@@ -33,26 +34,26 @@ func TestPushDevicesAndSettingsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	invalid := strings.Replace(string(body), "https://web.push.apple.com/fixture", "http://localhost/private", 1)
-	request(t, f, "POST", "/api/plugins/push/subscriptions", invalid, nil, 400).Body.Close()
-	first := readJSON[push.Device](t, request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
-	second := readJSON[push.Device](t, request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
+	apitest.Request(t, f, "POST", "/api/plugins/push/subscriptions", invalid, nil, 400).Body.Close()
+	first := apitest.ReadJSON[push.Device](t, apitest.Request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
+	second := apitest.ReadJSON[push.Device](t, apitest.Request(t, f, "POST", "/api/plugins/push/subscriptions", string(body), nil, 201))
 	if first != second || first.ID != sub.DeviceID {
 		t.Fatalf("subscription should be idempotent: %+v %+v", first, second)
 	}
-	list := readJSON[struct{ Devices []map[string]any }](t, request(t, f, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
+	list := apitest.ReadJSON[struct{ Devices []map[string]any }](t, apitest.Request(t, f, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
 	if len(list.Devices) != 1 || len(list.Devices[0]) != 3 || list.Devices[0]["id"] != sub.DeviceID {
 		t.Fatalf("unexpected device list: %+v", list)
 	}
-	request(t, f, "DELETE", "/api/plugins/push/subscriptions/"+first.ID, "", nil, 204).Body.Close()
-	request(t, f, "POST", "/api/plugins/push/seen", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", "/api/plugins/push/subscriptions/"+first.ID, "", nil, 204).Body.Close()
+	apitest.Request(t, f, "POST", "/api/plugins/push/seen", "", nil, 204).Body.Close()
 	const path = "/api/plugins/push/preferences"
-	request(t, f, "PUT", path, `{"chatReply":false,"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
-	prefs := readJSON[push.Preferences](t, request(t, f, "GET", path, "", nil, 200))
+	apitest.Request(t, f, "PUT", path, `{"chatReply":false,"jobDone":true,"jobFailed":false,"dreamQuota":true,"dreamPaused":false}`, nil, 200).Body.Close()
+	prefs := apitest.ReadJSON[push.Preferences](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if prefs.ChatReply || !prefs.JobDone || prefs.JobFailed || !prefs.DreamQuota || prefs.DreamPaused {
 		t.Fatalf("wrong saved preferences: %+v", prefs)
 	}
-	request(t, f, "DELETE", "/api/plugins/push/subscriptions/"+sub.DeviceID, "", nil, 204).Body.Close()
-	list = readJSON[struct{ Devices []map[string]any }](t, request(t, f, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
+	apitest.Request(t, f, "DELETE", "/api/plugins/push/subscriptions/"+sub.DeviceID, "", nil, 204).Body.Close()
+	list = apitest.ReadJSON[struct{ Devices []map[string]any }](t, apitest.Request(t, f, "GET", "/api/plugins/push/subscriptions", "", nil, 200))
 	if len(list.Devices) != 0 {
 		t.Fatal("unsubscribed device still listed")
 	}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/reddit"
@@ -36,15 +37,15 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 		}
 	}))
 	defer redlib.Close()
-	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}},
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL}}})
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
-	call := func(link string) toolReply {
+	call := func(link string) apitest.ToolReply {
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"import","arguments":{"url":%q}}}`, link)
-		return readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		return apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 	}
 	reply := call("https://www.reddit.com/r/pics/comments/1ybrmel/oc_two_shadows_in_the_sky/")
 	var imported struct {
@@ -53,8 +54,8 @@ func TestMCPImportsAWholeRedditPostFromItsLink(t *testing.T) {
 	if reply.IsError || json.Unmarshal([]byte(reply.Content[0].Text), &imported) != nil || len(imported.Items) != 2 {
 		t.Fatalf("import = %+v", reply)
 	}
-	item, err := f.db.Media(t.Context(), 1, imported.Items[0].Media.ID)
-	if err != nil || item.Origin != "reddit" || setName(t, f, item.SetID) != "reddit:1ybrmel" || item.OriginDetail != "r/pics" {
+	item, err := f.DB.Media(t.Context(), 1, imported.Items[0].Media.ID)
+	if err != nil || item.Origin != "reddit" || apitest.SetName(t, f, item.SetID) != "reddit:1ybrmel" || item.OriginDetail != "r/pics" {
 		t.Fatalf("imported %+v: %v", item, err)
 	}
 	if missing := call("https://www.reddit.com/r/pics/comments/zzz999/"); !missing.IsError {
@@ -82,21 +83,21 @@ func TestRedditImportsTakeThePostAsRedlibShowsIt(t *testing.T) {
 		}
 	}))
 	defer redlib.Close()
-	studio := func(blocked ...any) fixture {
-		return pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
+	studio := func(blocked ...any) apitest.Fixture {
+		return apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"reddit": reddit.Plugin{}},
 			map[string]config.Plugin{"reddit": {Enabled: true, Settings: map[string]any{"redlib-url": redlib.URL, "blocked-subreddits": blocked}}})
 	}
 	const path = "/api/plugins/reddit/posts/1ybrmel/import"
 	open := studio()
-	item := readJSON[struct{ Title, OriginDetail string }](t, request(t, open, "POST", path, `{"index":1,"subreddit":"birds"}`, nil, 201))
+	item := apitest.ReadJSON[struct{ Title, OriginDetail string }](t, apitest.Request(t, open, "POST", path, `{"index":1,"subreddit":"birds"}`, nil, 201))
 	if item.OriginDetail != "r/pics" || item.Title == "" {
 		t.Fatalf("an import should name the post's own subreddit and title: %+v", item)
 	}
-	request(t, open, "POST", path, `{"index":2}`, nil, 400).Body.Close()
-	request(t, open, "GET", "/api/plugins/reddit/subreddits/pics/status", "", nil, 200).Body.Close()
+	apitest.Request(t, open, "POST", path, `{"index":2}`, nil, 400).Body.Close()
+	apitest.Request(t, open, "GET", "/api/plugins/reddit/subreddits/pics/status", "", nil, 200).Body.Close()
 
 	// A blocked subreddit's post neither imports nor answers whether it lists, whatever subreddit is named.
 	closed := studio("Pics")
-	request(t, closed, "POST", path, `{"index":0,"subreddit":"birds"}`, nil, 404).Body.Close()
-	request(t, closed, "GET", "/api/plugins/reddit/subreddits/pics/status", "", nil, 404).Body.Close()
+	apitest.Request(t, closed, "POST", path, `{"index":0,"subreddit":"birds"}`, nil, 404).Body.Close()
+	apitest.Request(t, closed, "GET", "/api/plugins/reddit/subreddits/pics/status", "", nil, 404).Body.Close()
 }

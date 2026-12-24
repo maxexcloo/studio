@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -38,33 +39,33 @@ func TestChatSendsItsOwnInstructionsFirst(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
-	request(t, f, "PATCH", "/api/preferences", `{"chatInstructions":"Answer like a ship's captain."}`, nil, 200).Body.Close()
+	ev := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"chatInstructions":"Answer like a ship's captain."}`, nil, 200).Body.Close()
 	base := "/api/plugins/chat/conversations"
 	type conversation struct{ ID, Instructions string }
-	c := readJSON[conversation](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201))
+	c := apitest.ReadJSON[conversation](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201))
 	if c.Instructions != "Answer like a ship's captain." {
 		t.Fatalf("a new chat started with %q", c.Instructions)
 	}
 	path := base + "/" + c.ID
-	if c = readJSON[conversation](t, request(t, f, "PUT", path, `{"title":"Sea","model":"fixture-chat"}`, nil, 200)); c.Instructions != "Answer like a ship's captain." {
+	if c = apitest.ReadJSON[conversation](t, apitest.Request(t, f, "PUT", path, `{"title":"Sea","model":"fixture-chat"}`, nil, 200)); c.Instructions != "Answer like a ship's captain." {
 		t.Fatalf("renaming changed the instructions to %q", c.Instructions)
 	}
-	c = readJSON[conversation](t, request(t, f, "PUT", path, `{"title":"Sea","model":"fixture-chat","instructions":"Answer in rhyme."}`, nil, 200))
-	request(t, f, "POST", path+"/messages", `{"content":"Hello"}`, nil, 202).Body.Close()
-	for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+	c = apitest.ReadJSON[conversation](t, apitest.Request(t, f, "PUT", path, `{"title":"Sea","model":"fixture-chat","instructions":"Answer in rhyme."}`, nil, 200))
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"Hello"}`, nil, 202).Body.Close()
+	for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 	}
 	mu.Lock()
 	if !strings.HasPrefix(system, "The person's standing instructions for this chat, which hold for every request until they change them:\nAnswer in rhyme.\n\nYou are ") {
 		t.Errorf("the model was told %q", system)
 	}
 	mu.Unlock()
-	thread := readJSON[struct{ Messages []struct{ ID int64 } }](t, request(t, f, "GET", path, "", nil, 200))
+	thread := apitest.ReadJSON[struct{ Messages []struct{ ID int64 } }](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	body, _ := json.Marshal(map[string]int64{"messageId": thread.Messages[0].ID})
-	if fork := readJSON[conversation](t, request(t, f, "POST", path+"/fork", string(body), nil, 201)); fork.Instructions != "Answer in rhyme." {
+	if fork := apitest.ReadJSON[conversation](t, apitest.Request(t, f, "POST", path+"/fork", string(body), nil, 201)); fork.Instructions != "Answer in rhyme." {
 		t.Errorf("the fork has %q", fork.Instructions)
 	}
-	if c = readJSON[conversation](t, request(t, f, "POST", base, `{"model":"fixture-chat","instructions":""}`, nil, 201)); c.Instructions != "" {
+	if c = apitest.ReadJSON[conversation](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat","instructions":""}`, nil, 201)); c.Instructions != "" {
 		t.Errorf("a chat started without instructions has %q", c.Instructions)
 	}
 }

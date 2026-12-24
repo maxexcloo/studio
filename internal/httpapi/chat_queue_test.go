@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 )
 
 // Messages sent while a reply runs wait in order for the turns after it, even past a stop; Remove
@@ -47,9 +49,9 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 				w.(http.Flusher).Flush()
 				<-r.Context().Done()
 			case last.Role == "user":
-				chatReply(w, "echo "+last.Content)
+				apitest.ChatReply(w, "echo "+last.Content)
 			default:
-				chatReply(w, "after a tool")
+				apitest.ChatReply(w, "after a tool")
 			}
 		default:
 			http.NotFound(w, r)
@@ -64,18 +66,18 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 		Queue   string
 	}
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"chat-fixture"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"chat-fixture"}`, nil, 201)).ID
 	read := func() []message {
-		return readJSON[struct{ Messages []message }](t, request(t, f, "GET", path, "", nil, 200)).Messages
+		return apitest.ReadJSON[struct{ Messages []message }](t, apitest.Request(t, f, "GET", path, "", nil, 200)).Messages
 	}
 	send := func(body string) {
 		t.Helper()
-		request(t, f, "POST", path+"/messages", body, nil, 202).Body.Close()
+		apitest.Request(t, f, "POST", path+"/messages", body, nil, 202).Body.Close()
 	}
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	turn := func(status string) {
 		t.Helper()
-		if data := eventOf(t, ev, "chat.turn").data; !strings.Contains(string(data), `"status":"`+status+`"`) {
+		if data := apitest.EventOf(t, ev, "chat.turn").Data; !strings.Contains(string(data), `"status":"`+status+`"`) {
 			t.Fatalf("turn: %s, want %s", data, status)
 		}
 	}
@@ -104,7 +106,7 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 	if len(queued) != 4 || queued[3].Queue != "steer" || queued[0].Queue != "next" {
 		t.Fatalf("messages sent mid-reply should wait: %+v", queued)
 	}
-	request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, queued[1].ID), "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, queued[1].ID), "", nil, 204).Body.Close()
 	close(release)
 	turn("idle")
 	turn("idle")
@@ -116,9 +118,9 @@ func TestChatQueuesAndSteersMessages(t *testing.T) {
 
 	// Stop ends only the running turn; the queue goes on.
 	send(`{"content":"slow"}`)
-	eventOf(t, ev, "chat.delta")
+	apitest.EventOf(t, ev, "chat.delta")
 	send(`{"content":"after the stop"}`)
-	request(t, f, "POST", path+"/stop", "", nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", path+"/stop", "", nil, 202).Body.Close()
 	turn("stopped")
 	turn("idle")
 	if got := sent(); !slices.Equal(got[len(got)-4:], []string{"slow", "Partial", "after the stop", "echo after the stop"}) {

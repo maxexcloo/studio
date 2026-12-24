@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -49,25 +50,25 @@ func TestChatWritesOutPromptsThatReferBack(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	turn := func(prompt string) {
 		args, _ := json.Marshal(map[string]any{"models": []string{radiancefake.ImageModel}, "prompt": prompt})
 		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args)})
-		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
+		apitest.Request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
 		idle, done := false, false
-		until(t, ev, func(e event) bool {
-			switch e.kind {
+		apitest.Until(t, ev, func(e apitest.Event) bool {
+			switch e.Kind {
 			case "chat.turn":
-				if !strings.Contains(string(e.data), `"status":"idle"`) {
-					t.Fatalf("turn failed: %s", e.data)
+				if !strings.Contains(string(e.Data), `"status":"idle"`) {
+					t.Fatalf("turn failed: %s", e.Data)
 				}
 				idle = true
 			case "job.done":
 				done = true
 			case "job.failed":
-				t.Fatalf("job failed: %s", e.data)
+				t.Fatalf("job failed: %s", e.Data)
 			}
 			return idle && done
 		})

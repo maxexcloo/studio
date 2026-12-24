@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/taste"
@@ -33,9 +34,9 @@ type dreamCard struct {
 	}
 }
 
-func dreamFixture(t *testing.T, url string, limit int) fixture {
+func dreamFixture(t *testing.T, url string, limit int) apitest.Fixture {
 	t.Helper()
-	return pluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	return apitest.PluginStudio(t, url, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-image-a", "fixture-image-b", "fixture-video"}, "daily-limit-images": limit,
 			"daily-limit-videos": 1, "unseen-limit": 60,
 			"idle-minutes": 0}},
@@ -43,17 +44,17 @@ func dreamFixture(t *testing.T, url string, limit int) fixture {
 	})
 }
 
-func dreamCards(t *testing.T, f fixture) []dreamCard {
+func dreamCards(t *testing.T, f apitest.Fixture) []dreamCard {
 	t.Helper()
-	return readJSON[struct{ Cards []dreamCard }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 200)).Cards
+	return apitest.ReadJSON[struct{ Cards []dreamCard }](t, apitest.Request(t, f, "GET", dreamAPI+"/cards", "", nil, 200)).Cards
 }
 
 // unfinishedCards are the cards still pending, generating or failed, newest first, which the deck
 // leaves out.
-func unfinishedCards(t *testing.T, f fixture) []depthCard {
+func unfinishedCards(t *testing.T, f apitest.Fixture) []depthCard {
 	t.Helper()
 	var out []depthCard
-	err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+	err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(t.Context(), `SELECT id,status,source,source_id,parent_card,error FROM dream_cards
 			WHERE status IN ('pending','generating','failed') ORDER BY id DESC`)
 		if err != nil {
@@ -77,12 +78,12 @@ func unfinishedCards(t *testing.T, f fixture) []depthCard {
 
 func waitDream(t *testing.T, events *bufio.Reader, name, state string) {
 	t.Helper()
-	until(t, events, func(e event) bool {
-		if e.kind != name {
+	apitest.Until(t, events, func(e apitest.Event) bool {
+		if e.Kind != name {
 			return false
 		}
 		var data struct{ Status string }
-		return json.Unmarshal(e.data, &data) == nil && data.Status == state
+		return json.Unmarshal(e.Data, &data) == nil && data.Status == state
 	})
 }
 
@@ -101,7 +102,7 @@ func dreamWriter(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	chatReply(w, dreamIdea())
+	apitest.ChatReply(w, dreamIdea())
 }
 
 func dreamIdea() string {
@@ -134,16 +135,16 @@ func dreamEmbeddings(w http.ResponseWriter, r *http.Request) {
 
 func dreamImage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/event-stream")
-	fmt.Fprintf(w, "data: {\"type\":\"image_generation.completed\",\"index\":0,\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\"}\n\n", png)
+	fmt.Fprintf(w, "data: {\"type\":\"image_generation.completed\",\"index\":0,\"b64_json\":%q,\"size\":\"1x1\",\"output_format\":\"png\"}\n\n", apitest.PNG)
 }
 
 func TestDreamNamesTheMissingFeature(t *testing.T) {
 	t.Parallel()
 	f := dreamFixture(t, "http://127.0.0.1:1", 1)
-	if _, err := f.db.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
+	if _, err := f.DB.SetPersonalFeatures(t.Context(), 1, map[string]bool{"dream": true}); err != nil {
 		t.Fatal(err)
 	}
-	refusal := readJSON[struct{ Error string }](t, request(t, f, "GET", dreamAPI+"/cards", "", nil, 403))
+	refusal := apitest.ReadJSON[struct{ Error string }](t, apitest.Request(t, f, "GET", dreamAPI+"/cards", "", nil, 403))
 	if refusal.Error != "Your account does not have access to Dream" {
 		t.Fatalf("Dream refused with %q", refusal.Error)
 	}
@@ -168,11 +169,11 @@ func TestDreamMakesImagesWhileNoVideoModelIsOffered(t *testing.T) {
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 2)
 	likedImage(t, f)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
 	// A waiting video card puts videos first.
-	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'video','pending','a wave','New idea',1)`)
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'single',1,'video','pending','a wave','New idea',1)`)
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	if cards := dreamCards(t, f); len(cards) != 1 || cards[0].Kind != "image" {
 		t.Fatalf("Dream made no image while its video model was away: %+v", cards)
@@ -204,11 +205,11 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 4)
-	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":2}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":2}`, nil, 200).Body.Close()
 	liked := likedImage(t, f)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":0,"mixComparisons":100,"mixExisting":0}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
@@ -218,25 +219,25 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 	}
 	c := cards[0]
 	mediaID := c.Jobs[0].Media[0].ID
-	request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
-	if origin := readJSON[struct{ Origin string }](t, request(t, f, "GET", fmt.Sprintf("/api/media/%d", mediaID), "", nil, 200)).Origin; origin != "dream" {
+	apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", mediaID), "", nil, 200).Body.Close()
+	if origin := apitest.ReadJSON[struct{ Origin string }](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", mediaID), "", nil, 200)).Origin; origin != "dream" {
 		t.Fatalf("Dream result origin %q", origin)
 	}
-	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
+	if list := apitest.ReadJSON[apitest.Pages[json.RawMessage]](t, apitest.Request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undecided Dream results entered the gallery")
 	}
 	verdict := fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, c.ID)
-	request(t, f, "PUT", verdict, `{"action":"like"}`, nil, 204).Body.Close()
+	apitest.Request(t, f, "PUT", verdict, `{"action":"like"}`, nil, 204).Body.Close()
 	waitDream(t, events, "dream.card", "decided")
 	if waiting := unfinishedCards(t, f); len(waiting) != 1 || waiting[0].Status != "pending" || waiting[0].ParentCardID == nil ||
 		*waiting[0].ParentCardID != c.ID || jobs.Load() != 3 {
 		t.Fatalf("love variation should wait for the limit: %+v, jobs %d", waiting, jobs.Load())
 	}
 	variationID := unfinishedCards(t, f)[0].ID
-	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
+	if e := apitest.ReadJSON[struct{ Learnt struct{ Samples int } }](t, apitest.Request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 3 {
 		t.Fatalf("love did not contribute feedback: %+v", e)
 	}
-	request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":4}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/allocation", `{"imageLimit":4}`, nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	// Two variations are two results to choose between, so they count with the comparisons.
 	cards = dreamCards(t, f)
@@ -244,26 +245,26 @@ func TestDreamPairQuotaLoveAndUndo(t *testing.T) {
 		t.Fatalf("a larger limit did not release the variations: %+v", cards)
 	}
 	variation := cards[0]
-	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
-	request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
+	apitest.Request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "DELETE", verdict, "", nil, 204).Body.Close()
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].ID != c.ID || cards[0].Status != "ready" {
 		t.Fatalf("undo did not withdraw the variations: %+v", cards)
 	}
-	if e := readJSON[struct{ Learnt struct{ Samples int } }](t, request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 1 {
+	if e := apitest.ReadJSON[struct{ Learnt struct{ Samples int } }](t, apitest.Request(t, f, "GET", "/api/plugins/taste/profile", "", nil, 200)); e.Learnt.Samples != 1 {
 		t.Fatalf("undo retained feedback: %+v", e)
 	}
-	if list := readJSON[pages[json.RawMessage]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
+	if list := apitest.ReadJSON[apitest.Pages[json.RawMessage]](t, apitest.Request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 1 {
 		t.Fatal("undo left gallery items visible")
 	}
 	// The withdrawn variations' finished results are deleted rather than staying hidden for good.
 	for _, job := range variation.Jobs {
 		for _, m := range job.Media {
-			request(t, f, "GET", fmt.Sprintf("/api/media/%d", m.ID), "", nil, 404).Body.Close()
+			apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d", m.ID), "", nil, 404).Body.Close()
 		}
 	}
-	request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
-	if list := readJSON[pages[struct{ ID int64 }]](t, request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 2 || list.Items[0].ID != mediaID || list.Items[1].ID != liked {
+	apitest.Request(t, f, "PUT", verdict, fmt.Sprintf(`{"action":"winner","winnerId":%d}`, mediaID), nil, 204).Body.Close()
+	if list := apitest.ReadJSON[apitest.Pages[struct{ ID int64 }]](t, apitest.Request(t, f, "GET", "/api/media", "", nil, 200)); len(list.Items) != 2 || list.Items[0].ID != mediaID || list.Items[1].ID != liked {
 		t.Fatalf("only the winning variant should enter the gallery: %+v", list)
 	}
 }
@@ -311,17 +312,17 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 1)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.state", "offline")
 	offline.Store(false)
 	<-arrived
-	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	broken.Store(false)
 	close(release)
 	waitDream(t, events, "dream.card", "failed")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
@@ -330,11 +331,11 @@ func TestDreamRetriesFailedSetAndKeepsVideoQuotaSeparate(t *testing.T) {
 	}
 	id := cards[0].ID
 	m := cards[0].Jobs[0].Media[0].ID
-	request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
-	request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":8}`, nil, 200).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
-	until(t, events, func(e event) bool {
-		return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
+	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, id), fmt.Sprintf(`{"action":"rate","ratings":{"%d":-0.5}}`, m), nil, 204).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/admin/work", `{"videoSeconds":8}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"images":false,"videos":true}`, nil, 200).Body.Close()
+	apitest.Until(t, events, func(e apitest.Event) bool {
+		return e.Kind == "dream.card" && strings.Contains(string(e.Data), `"status":"ready"`)
 	})
 	cards = dreamCards(t, f)
 	if len(cards) != 1 || cards[0].Kind != "video" || len(cards[0].Jobs) != 1 || len(cards[0].Jobs[0].Media) != 1 {
@@ -365,19 +366,19 @@ func TestDreamPauseCancelsWaitingJobsAndResumeRunsTheirCards(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 1)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
 	// The account's paused queue keeps Dream's job waiting, unsent.
-	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "generating")
-	request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", dreamAPI+"/pause", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "pending")
-	request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":false}`, nil, 200).Body.Close()
 	if cards := unfinishedCards(t, f); len(cards) != 1 || cards[0].Status != "pending" || generations.Load() != 0 {
 		t.Fatalf("pause should cancel the waiting job and keep its card: %d generations, %+v", generations.Load(), cards)
 	}
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	if cards := dreamCards(t, f); len(cards) != 1 || len(cards[0].Jobs) != 1 || generations.Load() != 1 {
 		t.Fatalf("resume should run the kept card once: %d generations, %+v", generations.Load(), cards)
@@ -407,9 +408,9 @@ func TestDreamRunsATemporarilyFailedMemberOnceMore(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 1)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	waitDream(t, events, "dream.state", "quota_reached")
 	cards := dreamCards(t, f)
@@ -451,9 +452,9 @@ func TestDreamRunsAMemberWhoseModelCouldNotLoadOnAnotherModel(t *testing.T) {
 	}))
 	defer upstream.Close()
 	f := dreamFixture(t, upstream.URL, 1)
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":false,"mixNew":100,"mixComparisons":0,"mixExisting":0}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	waitDream(t, events, "dream.card", "ready")
 	mu.Lock()
 	defer mu.Unlock()
@@ -489,24 +490,24 @@ func TestDreamContinuesKeptClipsToTargetLength(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"models": []string{"fixture-video"}, "daily-limit-videos": 5}},
 		"taste": {Enabled: true},
 	})
-	request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"targetLength":20,"pauseAfterUnseenImages":1,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
-	events := stream(t, f, "")
-	request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"targetLength":25}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/settings", `{"videos":true,"mixNew":100,"mixComparisons":0,"mixExisting":0,"targetLength":20,"pauseAfterUnseenImages":1,"pauseAfterUnseenVideos":1}`, nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
+	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
 	ready := func() dreamCard {
 		t.Helper()
-		until(t, events, func(e event) bool {
-			return e.kind == "dream.card" && strings.Contains(string(e.data), `"status":"ready"`)
+		apitest.Until(t, events, func(e apitest.Event) bool {
+			return e.Kind == "dream.card" && strings.Contains(string(e.Data), `"status":"ready"`)
 		})
 		cards := dreamCards(t, f)
 		if len(cards) != 1 || len(cards[0].Jobs) != 1 {
 			t.Fatalf("expected one ready clip: %+v", cards)
 		}
-		request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"keep"}`, nil, 204).Body.Close()
+		apitest.Request(t, f, "PUT", fmt.Sprintf("%s/cards/%d/verdict", dreamAPI, cards[0].ID), `{"action":"keep"}`, nil, 204).Body.Close()
 		return cards[0]
 	}
 	ready()
@@ -529,33 +530,33 @@ func TestDreamJudgesACardMissingADeletedResult(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
 		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}, "daily-limit-images": 1}},
 		"taste": {Enabled: true},
 	})
-	events := stream(t, f, "")
-	exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'pair',2,'image','ready','a lantern in fog','New idea',1)`)
+	events := apitest.Stream(t, f, "")
+	apitest.Exec(t, f, `INSERT INTO dream_cards(account_id,format,members,kind,status,prompt,reason,created_at) VALUES (1,'pair',2,'image','ready','a lantern in fog','New idea',1)`)
 	var media []int64
 	for range 2 {
-		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
+		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-image","request":{"prompt":"a lantern in fog"}}`, nil, 202).Body.Close()
 		var made struct {
 			ID      int64
 			Results []struct{ ID int64 }
 		}
-		if json.Unmarshal(eventOf(t, events, "job.done").data, &made) != nil || len(made.Results) != 1 {
+		if json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &made) != nil || len(made.Results) != 1 {
 			t.Fatal("the card's image was not made")
 		}
-		exec(t, f, `INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)`, made.ID)
+		apitest.Exec(t, f, `INSERT INTO dream_jobs(card_id,job_id) VALUES (1,?)`, made.ID)
 		media = append(media, made.Results[0].ID)
 	}
-	request(t, f, "DELETE", fmt.Sprintf("/api/media/%d", media[1]), "", nil, 204).Body.Close()
-	request(t, f, "PUT", dreamAPI+"/cards/1/verdict", fmt.Sprintf(`{"action":"members","members":{"%d":"pass","%d":"pass"},"reason":"taste"}`, media[0], media[1]), nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", fmt.Sprintf("/api/media/%d", media[1]), "", nil, 204).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/cards/1/verdict", fmt.Sprintf(`{"action":"members","members":{"%d":"pass","%d":"pass"},"reason":"taste"}`, media[0], media[1]), nil, 204).Body.Close()
 	var status, choices string
-	if err := f.db.Read(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Read(t.Context(), func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT status,(SELECT group_concat(media_id||'='||choice) FROM dream_members WHERE card_id=1) FROM dream_cards WHERE id=1`).Scan(&status, &choices)
 	}); err != nil || status != "decided" || choices != fmt.Sprintf("%d=pass", media[0]) {
 		t.Fatalf("card %q with choices %q: %v", status, choices, err)
 	}
 	// A second verdict on the decided card is a genuine conflict.
-	request(t, f, "PUT", dreamAPI+"/cards/1/verdict", `{"action":"dislike"}`, nil, 409).Body.Close()
+	apitest.Request(t, f, "PUT", dreamAPI+"/cards/1/verdict", `{"action":"dislike"}`, nil, 409).Body.Close()
 }

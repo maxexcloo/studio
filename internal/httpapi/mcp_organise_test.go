@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 	"github.com/maxexcloo/studio/internal/plugins/push"
@@ -21,17 +22,17 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}},
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"shares": {Enabled: true}, "push": {Enabled: true}},
 		func(s *plugin.Services) { s.DataDir = t.TempDir() })
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
-	call := func(name, arguments string, target any) toolReply {
+	call := func(name, arguments string, target any) apitest.ToolReply {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
-		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 		if target != nil {
 			if reply.IsError {
 				t.Fatalf("%s failed: %+v", name, reply)
@@ -42,9 +43,9 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		}
 		return reply
 	}
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	call("generate", fmt.Sprintf(`{"prompt":"a gum tree","models":[%q]}`, radiancefake.ImageModel), &struct{}{})
-	made := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data).Results[0]
+	made := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data).Results[0]
 
 	var collection store.Collection
 	call("gallery", fmt.Sprintf(`{"action":"collect","ids":[%d],"collection":"Gum Trees"}`, made.ID), &collection)
@@ -65,7 +66,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("rename and uncollect: %+v", collection)
 	}
 	call("gallery", `{"action":"delete_collection","collection":"Eucalypts"}`, &struct{}{})
-	if rows, err := f.db.Collections(t.Context(), 1); err != nil || len(rows) != 0 {
+	if rows, err := f.DB.Collections(t.Context(), 1); err != nil || len(rows) != 0 {
 		t.Fatalf("delete_collection left %+v %v", rows, err)
 	}
 
@@ -82,11 +83,11 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("search by the saved view: %+v", found)
 	}
 	call("gallery", `{"action":"delete_view","view":"Images"}`, &struct{}{})
-	if views, err := f.db.Views(t.Context(), 1); err != nil || len(views) != 0 {
+	if views, err := f.DB.Views(t.Context(), 1); err != nil || len(views) != 0 {
 		t.Fatalf("delete_view left %+v %v", views, err)
 	}
 
-	item, err := f.db.Media(t.Context(), 1, made.ID)
+	item, err := f.DB.Media(t.Context(), 1, made.ID)
 	if err != nil || item.SetID == nil {
 		t.Fatalf("the generated item should have a set: %+v %v", item, err)
 	}
@@ -103,7 +104,7 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 		t.Fatalf("a second save should update Ada, keeping her face: %+v", saved)
 	}
 	call("delete_character", `{"name":"Ada"}`, &struct{}{})
-	if characters, err := f.db.Characters(t.Context(), 1); err != nil || len(characters) != 0 {
+	if characters, err := f.DB.Characters(t.Context(), 1); err != nil || len(characters) != 0 {
 		t.Fatalf("delete_character left %+v %v", characters, err)
 	}
 

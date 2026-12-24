@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -50,13 +51,13 @@ func TestChatKeepsEarlierAsksInLaterTurns(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	send := func(ask string) {
 		body, _ := json.Marshal(map[string]any{"content": ask})
-		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
-		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		apitest.Request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
+		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 	}
 	send("Make 20 distinct lighthouses, no boats")
@@ -99,11 +100,11 @@ func TestChatSendsBackAReplyThatClaimsUnmadeResults(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
-	request(t, f, "POST", path+"/messages", `{"content":"fixture:reply Here are 20 all-new ones."}`, nil, 202).Body.Close()
-	for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"fixture:reply Here are 20 all-new ones."}`, nil, 202).Body.Close()
+	for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 	}
 	mu.Lock()
 	defer mu.Unlock()

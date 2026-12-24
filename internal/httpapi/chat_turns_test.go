@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -54,7 +55,7 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 				http.Error(w, `{"error":{"message":"the KV cache cannot hold this prompt; try a shorter prompt"}}`, http.StatusBadRequest)
 				return
 			}
-			chatReply(w, fmt.Sprintf("%s read %d images", body.Model, strings.Count(last, `"url":"data:image/webp;base64,`)))
+			apitest.ChatReply(w, fmt.Sprintf("%s read %d images", body.Model, strings.Count(last, `"url":"data:image/webp;base64,`)))
 		default:
 			http.NotFound(w, r)
 		}
@@ -63,8 +64,8 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	f := libraryStudio(t, upstream.URL)
 	var images []int64
 	for _, key := range []string{"first", "second"} {
-		item, err := f.files.Ingest(t.Context(), key, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1, Height: 1},
-			Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png)))})
+		item, err := f.Files.Ingest(t.Context(), key, media.Input{Record: store.Media{AccountID: 1, Kind: "image", MIME: "image/png", Origin: "upload", Width: 1, Height: 1},
+			Body: io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG)))})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,14 +83,14 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	}
 	base := "/api/plugins/chat/conversations"
 	start := func(model string) string {
-		return base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, fmt.Sprintf(`{"model":%q}`, model), nil, 201)).ID
+		return base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, fmt.Sprintf(`{"model":%q}`, model), nil, 201)).ID
 	}
 	path := start("chat-fixture")
-	read := func() history { return readJSON[history](t, request(t, f, "GET", path, "", nil, 200)) }
-	ev := stream(t, f, "")
+	read := func() history { return apitest.ReadJSON[history](t, apitest.Request(t, f, "GET", path, "", nil, 200)) }
+	ev := apitest.Stream(t, f, "")
 	turn := func(status string) {
 		t.Helper()
-		if data := eventOf(t, ev, "chat.turn").data; !strings.Contains(string(data), `"status":"`+status+`"`) {
+		if data := apitest.EventOf(t, ev, "chat.turn").Data; !strings.Contains(string(data), `"status":"`+status+`"`) {
 			t.Fatalf("turn: %s", data)
 		}
 	}
@@ -104,25 +105,25 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	}
 	refused := func(method, path, body string) {
 		t.Helper()
-		if out := readJSON[map[string]string](t, request(t, f, method, path, body, nil, 400)); out["field"] != "images" {
+		if out := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, method, path, body, nil, 400)); out["field"] != "images" {
 			t.Fatalf("refusal: %+v", out)
 		}
 	}
 
-	request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"look","images":[%d,%d]}`, images[0], images[1]), nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"look","images":[%d,%d]}`, images[0], images[1]), nil, 202).Body.Close()
 	if h := reply("chat-fixture read 2 images"); !slices.Equal(h.Messages[0].Images, images) {
 		t.Fatalf("the user message should keep its images: %+v", h.Messages)
 	}
 	refused("POST", start("blind-chat")+"/messages", fmt.Sprintf(`{"content":"look","images":[%d]}`, images[0]))
 	refused("POST", path+"/messages", `{"content":"look","images":[999]}`)
 
-	request(t, f, "POST", path+"/stop", "", nil, 409).Body.Close()
-	request(t, f, "POST", path+"/messages", `{"content":"slow"}`, nil, 202).Body.Close()
-	eventOf(t, ev, "chat.delta")
+	apitest.Request(t, f, "POST", path+"/stop", "", nil, 409).Body.Close()
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"slow"}`, nil, 202).Body.Close()
+	apitest.EventOf(t, ev, "chat.delta")
 	// A conversation can't be renamed or deleted while it replies.
-	request(t, f, "PUT", path, `{"title":"Renamed","model":"chat-fixture"}`, nil, 409).Body.Close()
-	request(t, f, "DELETE", path, "", nil, 409).Body.Close()
-	request(t, f, "POST", path+"/stop", "", nil, 202).Body.Close()
+	apitest.Request(t, f, "PUT", path, `{"title":"Renamed","model":"chat-fixture"}`, nil, 409).Body.Close()
+	apitest.Request(t, f, "DELETE", path, "", nil, 409).Body.Close()
+	apitest.Request(t, f, "POST", path+"/stop", "", nil, 202).Body.Close()
 	turn("stopped")
 	h := read()
 	partial := h.Messages[len(h.Messages)-1]
@@ -136,8 +137,8 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 		{"busy", "The model is busy", "busy"},
 		{"long", "Too long for this model", "long"},
 	} {
-		request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":%q}`, c.content), nil, 202).Body.Close()
-		if data := eventOf(t, ev, "chat.turn").data; !strings.Contains(string(data), `"error":"`+c.why+`"`) {
+		apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":%q}`, c.content), nil, 202).Body.Close()
+		if data := apitest.EventOf(t, ev, "chat.turn").Data; !strings.Contains(string(data), `"error":"`+c.why+`"`) {
 			t.Fatalf("%s: %s", c.content, data)
 		}
 		if got := read().Messages; got[len(got)-1].Content != c.kept {
@@ -145,9 +146,9 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 		}
 	}
 
-	request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, partial.ID), `{"content":"edited"}`, nil, 400).Body.Close()
-	request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, h.Messages[2].ID), fmt.Sprintf(`{"content":"edited","images":[%d]}`, images[0]), nil, 202).Body.Close()
-	if removed := eventOf(t, ev, "chat.messages.removed").data; string(removed) != fmt.Sprintf(`{"after":%d,"conversationId":%q}`, h.Messages[1].ID, strings.TrimPrefix(path, base+"/")) {
+	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, partial.ID), `{"content":"edited"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, h.Messages[2].ID), fmt.Sprintf(`{"content":"edited","images":[%d]}`, images[0]), nil, 202).Body.Close()
+	if removed := apitest.EventOf(t, ev, "chat.messages.removed").Data; string(removed) != fmt.Sprintf(`{"after":%d,"conversationId":%q}`, h.Messages[1].ID, strings.TrimPrefix(path, base+"/")) {
 		t.Fatalf("edit removed %s", removed)
 	}
 	h = reply("chat-fixture read 1 images")
@@ -157,8 +158,8 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	}
 
 	refused("POST", path+"/regenerate", `{"model":"blind-chat"}`)
-	request(t, f, "POST", path+"/regenerate", `{"model":"other-chat"}`, nil, 202).Body.Close()
-	if removed := eventOf(t, ev, "chat.messages.removed").data; !strings.Contains(string(removed), fmt.Sprintf(`"after":%d`, edited.ID)) {
+	apitest.Request(t, f, "POST", path+"/regenerate", `{"model":"other-chat"}`, nil, 202).Body.Close()
+	if removed := apitest.EventOf(t, ev, "chat.messages.removed").Data; !strings.Contains(string(removed), fmt.Sprintf(`"after":%d`, edited.ID)) {
 		t.Fatalf("regenerate removed %s", removed)
 	}
 	if h = reply("other-chat read 1 images"); len(h.Messages) != 4 || h.Conversation.Model != "other-chat" {
@@ -166,25 +167,25 @@ func TestChatTurnsCarryImagesStopAndRerun(t *testing.T) {
 	}
 
 	// A message or an edit may name the model to answer on, as when the conversation's is gone.
-	request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
 	if h = reply("chat-fixture read 0 images"); h.Conversation.Model != "chat-fixture" {
 		t.Fatalf("a message should answer on the model it names: %+v", h.Conversation)
 	}
-	request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, h.Messages[len(h.Messages)-2].ID), `{"content":"again","model":"other-chat"}`, nil, 202).Body.Close()
-	eventOf(t, ev, "chat.messages.removed")
+	apitest.Request(t, f, "PUT", fmt.Sprintf("%s/messages/%d", path, h.Messages[len(h.Messages)-2].ID), `{"content":"again","model":"other-chat"}`, nil, 202).Body.Close()
+	apitest.EventOf(t, ev, "chat.messages.removed")
 	if h = reply("other-chat read 0 images"); h.Conversation.Model != "other-chat" {
 		t.Fatalf("an edit should answer on the model it names: %+v", h.Conversation)
 	}
 
 	// A conversation whose model has gone still renames, and answers on another.
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(t.Context(), "UPDATE chat_conversations SET model='gone-chat'")
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	request(t, f, "PUT", path, `{"title":"Renamed","model":"gone-chat"}`, nil, 200).Body.Close()
-	request(t, f, "POST", path+"/messages", `{"content":"again"}`, nil, 400).Body.Close()
-	request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "PUT", path, `{"title":"Renamed","model":"gone-chat"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"again"}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"again","model":"chat-fixture"}`, nil, 202).Body.Close()
 	reply("chat-fixture read 0 images")
 }

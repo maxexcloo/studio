@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -55,9 +56,9 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	turn := func(repeat bool) {
 		call := map[string]any{"models": []string{radiancefake.ImageModel}, "repeat": repeat,
 			"prompts": []string{"A red bicycle by a lighthouse at dawn.", "A red bicycle beside a lighthouse at dawn."}}
@@ -66,34 +67,34 @@ func TestChatRewritesRepeatedPrompts(t *testing.T) {
 		}
 		args, _ := json.Marshal(call)
 		body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args)})
-		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
+		apitest.Request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
 		// The jobs can finish before the turn's last reply, so the events are counted in any order.
 		idle, done := false, 0
-		until(t, ev, func(e event) bool {
-			switch e.kind {
+		apitest.Until(t, ev, func(e apitest.Event) bool {
+			switch e.Kind {
 			case "chat.turn":
-				if !strings.Contains(string(e.data), `"status":"idle"`) {
-					t.Fatalf("turn failed: %s", e.data)
+				if !strings.Contains(string(e.Data), `"status":"idle"`) {
+					t.Fatalf("turn failed: %s", e.Data)
 				}
 				idle = true
 			case "job.done":
 				done++
 			case "job.failed":
-				t.Fatalf("job failed: %s", e.data)
+				t.Fatalf("job failed: %s", e.Data)
 			}
 			return idle && done == 2
 		})
 	}
 	turn(false)
 	// The run carries the title and notes Chat's call gave it.
-	if sets, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 1 || sets[0].Title != "Lighthouse Rides" || sets[0].Notes != "Trying bicycles by the sea." {
+	if sets, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 1 || sets[0].Title != "Lighthouse Rides" || sets[0].Notes != "Trying bicycles by the sea." {
 		t.Fatalf("the run's title and notes: %+v %v", sets, err)
 	}
 	// Asking for the same again in the next turn queues it again, even with the same arguments.
 	turn(true)
 	turn(true)
 	// A call that names no run has Studio name it, and the same name in a later turn joins it.
-	if sets, err := f.db.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 2 || !slices.ContainsFunc(sets, func(s store.GallerySet) bool {
+	if sets, err := f.DB.Sets(t.Context(), 1, store.GalleryFilter{}, 0, 5); err != nil || len(sets) != 2 || !slices.ContainsFunc(sets, func(s store.GallerySet) bool {
 		return s.Title == "Harbour Bicycles" && s.Notes == "Bicycles by the sea, as asked." && s.Members == 4
 	}) {
 		t.Fatalf("the unnamed run's title and notes: %+v %v", sets, err)
@@ -151,25 +152,25 @@ func TestChatWritesEachSceneAlone(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	args, _ := json.Marshal(map[string]any{"models": []string{radiancefake.ImageModel}, "prompt": "A fox in a watercolor wood.", "scenes": 3,
 		"title": "Fox Wood", "notes": "Three scenes of a fox."})
 	body, _ := json.Marshal(map[string]any{"content": "fixture:tool generate " + string(args)})
-	request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
 	idle, done := false, 0
-	until(t, ev, func(e event) bool {
-		switch e.kind {
+	apitest.Until(t, ev, func(e apitest.Event) bool {
+		switch e.Kind {
 		case "chat.turn":
-			if !strings.Contains(string(e.data), `"status":"idle"`) {
-				t.Fatalf("turn failed: %s", e.data)
+			if !strings.Contains(string(e.Data), `"status":"idle"`) {
+				t.Fatalf("turn failed: %s", e.Data)
 			}
 			idle = true
 		case "job.done":
 			done++
 		case "job.failed":
-			t.Fatalf("job failed: %s", e.data)
+			t.Fatalf("job failed: %s", e.Data)
 		}
 		return idle && done == 3
 	})

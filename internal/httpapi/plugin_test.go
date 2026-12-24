@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/maxexcloo/studio/internal/tools"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,10 +18,12 @@ import (
 	"github.com/maxexcloo/studio/internal/config"
 	"github.com/maxexcloo/studio/internal/events"
 	"github.com/maxexcloo/studio/internal/httpapi"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/store"
+	"github.com/maxexcloo/studio/internal/tools"
 )
 
 type examplePlugin struct{}
@@ -64,7 +65,7 @@ type exampleJob struct{}
 func (exampleJob) Run(ctx context.Context, _ store.Job, r *queue.Reporter) error {
 	return r.Save(ctx, media.Input{
 		Record: store.Media{Kind: "image", Width: 1, Height: 1, MIME: "image/png"},
-		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))),
+		Body:   io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG))),
 	})
 }
 
@@ -75,7 +76,7 @@ func TestPluginContributions(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	dir := t.TempDir()
-	db, err := openDB(ctx, filepath.Join(dir, "studio.db"))
+	db, err := apitest.OpenDB(ctx, filepath.Join(dir, "studio.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,26 +114,26 @@ func TestPluginContributions(t *testing.T) {
 	server := httptest.NewServer(api.Handler())
 	defer server.Close()
 	defer server.CloseClientConnections()
-	f := fixture{url: server.URL, client: newClient(server)}
-	res := request(t, f, "GET", "/api/plugins/cloud/greeting", "", nil, 200)
+	f := apitest.Fixture{URL: server.URL, Client: apitest.NewClient(server)}
+	res := apitest.Request(t, f, "GET", "/api/plugins/cloud/greeting", "", nil, 200)
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	value, err := part.Tools["greet"].Call(ctx, store.Account{ID: 1}, nil)
 	if err != nil || value != "hello Studio" || string(body) != value {
 		t.Fatalf("unexpected plugin greeting: route=%q, tool=%v, error=%v", body, value, err)
 	}
-	stream := stream(t, f, "")
+	stream := apitest.Stream(t, f, "")
 	taskDone := make(chan struct{})
 	go func() {
 		defer close(taskDone)
 		part.Tasks[0](ctx)
 	}()
 	defer func() { cancel(); <-taskDone }()
-	eventOf(t, stream, "cloud.ready")
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"fixture","request":{"prompt":"a gum tree"}}`, nil, 202))
-	done := eventOf(t, stream, "job.done")
+	apitest.EventOf(t, stream, "cloud.ready")
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","provider":"cloud","model":"fixture","request":{"prompt":"a gum tree"}}`, nil, 202))
+	done := apitest.EventOf(t, stream, "job.done")
 	var result store.Job
-	if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
-		t.Fatalf("unexpected plugin job: %s", done.data)
+	if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
+		t.Fatalf("unexpected plugin job: %s", done.Data)
 	}
 }

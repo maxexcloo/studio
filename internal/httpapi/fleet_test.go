@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/radiancefake"
@@ -41,11 +42,11 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := pluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+	f := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
 		func(s *plugin.Services) { s.Agent = client })
 
-	request(t, f, "POST", "/api/library/radiance/models/fixture-video/load", "", nil, 204).Body.Close()
-	request(t, f, "POST", "/api/library/radiance/models/fixture-video/explode", "", nil, 404).Body.Close()
+	apitest.Request(t, f, "POST", "/api/library/radiance/models/fixture-video/load", "", nil, 204).Body.Close()
+	apitest.Request(t, f, "POST", "/api/library/radiance/models/fixture-video/explode", "", nil, 404).Body.Close()
 	if actions, _ := fleet.Admin(); !slices.Equal(actions, []string{"fixture-video/load"}) {
 		t.Fatalf("Radiance saw %v", actions)
 	}
@@ -56,27 +57,27 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	}
 	// Reading the fleet drops the record of a Radiance model gone from it, but not one Radiance
 	// still lists nor one Radiance never listed, such as a Cloud model's.
-	if err := f.db.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"gone-model": json.RawMessage(`{"image_generation":true}`)}); err != nil {
+	if err := f.DB.SaveModelCapabilities(t.Context(), map[string]json.RawMessage{"gone-model": json.RawMessage(`{"image_generation":true}`)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"gone-model", "fixture-parked", "grok-imagine-image"} {
-		request(t, f, "PUT", "/api/library/items/models/"+id, `{"name":"Kept","data":{"kind":"image"}}`, nil, 201).Body.Close()
+		apitest.Request(t, f, "PUT", "/api/library/items/models/"+id, `{"name":"Kept","data":{"kind":"image"}}`, nil, 201).Body.Close()
 	}
-	current := readJSON[view](t, request(t, f, "GET", "/api/library/fleet", "", nil, 200))
+	current := apitest.ReadJSON[view](t, apitest.Request(t, f, "GET", "/api/library/fleet", "", nil, 200))
 	ids := []string{}
-	for _, e := range readJSON[struct{ Items []struct{ ID string } }](t, request(t, f, "GET", "/api/library/items/models", "", nil, 200)).Items {
+	for _, e := range apitest.ReadJSON[struct{ Items []struct{ ID string } }](t, apitest.Request(t, f, "GET", "/api/library/items/models", "", nil, 200)).Items {
 		ids = append(ids, e.ID)
 	}
 	if slices.Contains(ids, "gone-model") || !slices.Contains(ids, "fixture-parked") || !slices.Contains(ids, "grok-imagine-image") {
 		t.Fatalf("records after a fleet read: %v", ids)
 	}
 	// A model file no fleet entry loads is orphaned, at the top of the folder or nested in it.
-	files := readJSON[struct {
+	files := apitest.ReadJSON[struct {
 		Files []struct {
 			Name     string
 			Orphaned bool
 		}
-	}](t, request(t, f, "GET", "/api/library/files", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/library/files", "", nil, 200))
 	orphaned := map[string]bool{}
 	for _, file := range files.Files {
 		orphaned[file.Name] = file.Orphaned
@@ -88,7 +89,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 		t.Fatalf("fleet: %+v", current)
 	}
 	add := `{"version":"` + current.Version + `","model":"` + models + `/new.rad","tp":1,"metadata":{"family":"flux"}}`
-	added := readJSON[view](t, request(t, f, "PUT", "/api/library/fleet/models/new-model", add, nil, 200))
+	added := apitest.ReadJSON[view](t, apitest.Request(t, f, "PUT", "/api/library/fleet/models/new-model", add, nil, 200))
 	if _, reloads := fleet.Admin(); len(added.Models) != 3 || reloads != 1 {
 		t.Fatalf("added %+v after %d reloads", added, reloads)
 	}
@@ -96,7 +97,7 @@ func TestRadianceControlAndFleetEdits(t *testing.T) {
 	// Radiance's check refuses before anything is written.
 	fleet.Refuse("bad entry")
 	edit := `{"version":"` + added.Version + `","model":"` + models + `/new.rad","pin":true}`
-	request(t, f, "PUT", "/api/library/fleet/models/new-model", edit, nil, 400).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/fleet/models/new-model", edit, nil, 400).Body.Close()
 	raw, _ := os.ReadFile(file)
 	if strings.Contains(string(raw), "pin") || !strings.Contains(string(raw), "new-model") {
 		t.Fatalf("the refused edit stayed:\n%s", raw)
@@ -117,18 +118,18 @@ func TestUploadedModelJoinsRadianceNotReviewed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := pluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
+	f := apitest.PluginStudio(t, rad.URL, map[string]plugin.Plugin{"library": library.Plugin{}}, map[string]config.Plugin{},
 		func(s *plugin.Services) { s.Agent = client })
 
-	request(t, f, "PUT", "/api/library/files/models/harbour.rad", "weights", nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/files/models/harbour.rad", "weights", nil, 201).Body.Close()
 	var e library.Entry
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		res, err := f.client.Get(f.url + "/api/library/items/models/harbour")
+		res, err := f.Client.Get(f.URL + "/api/library/items/models/harbour")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if res.StatusCode == 200 {
-			e = readJSON[library.Entry](t, res)
+			e = apitest.ReadJSON[library.Entry](t, res)
 			break
 		}
 		res.Body.Close()

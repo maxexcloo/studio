@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/civitai"
 )
@@ -63,12 +64,12 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}},
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"civitai": civitai.Plugin{}},
 		map[string]config.Plugin{"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}}})
 	const c = "/api/plugins/civitai"
 	path := c + "/models?kind=locon&kind=vae&baseModel=SDXL+1.0&baseModel=Flux.1+D&tag=landscape&rating=3"
 	for range 2 {
-		list := readJSON[struct {
+		list := apitest.ReadJSON[struct {
 			Items []struct {
 				Description string
 				Stats       struct{ DownloadCount int }
@@ -77,7 +78,7 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 					Images       []struct{ URL string }
 				} `json:"modelVersions"`
 			}
-		}](t, request(t, f, "GET", path, "", nil, 200))
+		}](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 		if len(list.Items) != 1 || list.Items[0].Stats.DownloadCount != 9 || list.Items[0].Description != "" ||
 			list.Items[0].Versions[0].TrainedWords != nil || len(list.Items[0].Versions[0].Images) != 1 ||
 			list.Items[0].Versions[0].Images[0].URL != "https://image.civitai.test/pg.png" {
@@ -87,14 +88,14 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 	if models.Load() != 1 {
 		t.Fatalf("Civitai answers were not shared: %d requests", models.Load())
 	}
-	request(t, f, "GET", c+"/models?kind=checkpoint", "", nil, 400).Body.Close()
-	request(t, f, "GET", c+"/models?q=gum", "", nil, 200).Body.Close()
-	request(t, f, "GET", c+"/models?username=nobody", "", nil, 200).Body.Close()
-	safe := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1", "", nil, 200))
+	apitest.Request(t, f, "GET", c+"/models?kind=checkpoint", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", c+"/models?q=gum", "", nil, 200).Body.Close()
+	apitest.Request(t, f, "GET", c+"/models?username=nobody", "", nil, 200).Body.Close()
+	safe := apitest.ReadJSON[struct{ Items []struct{ ID int } }](t, apitest.Request(t, f, "GET", c+"/media?rating=1", "", nil, 200))
 	if len(safe.Items) != 1 || safe.Items[0].ID != 1 {
 		t.Fatalf("rating levels were not applied: %+v", safe)
 	}
-	tagged := readJSON[struct {
+	tagged := apitest.ReadJSON[struct {
 		Items []struct {
 			ID   int
 			Tags []struct {
@@ -102,23 +103,23 @@ func TestCivitaiBrowseFiltersCacheAndBackOff(t *testing.T) {
 				Name string
 			}
 		}
-	}](t, request(t, f, "GET", c+"/media?rating=1&tagId=77", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", c+"/media?rating=1&tagId=77", "", nil, 200))
 	if len(tagged.Items) != 1 || len(tagged.Items[0].Tags) != 1 || tagged.Items[0].Tags[0].Name != "moss" {
 		t.Fatalf("tag filter: %+v", tagged)
 	}
-	request(t, f, "GET", c+"/media?tagId=moss", "", nil, 400).Body.Close()
+	apitest.Request(t, f, "GET", c+"/media?tagId=moss", "", nil, 400).Body.Close()
 	// A base model the media listing refuses is left out, and alone it lists nothing.
-	based := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1&baseModel=SDXL+1.0&baseModel=Newer", "", nil, 200))
-	only := readJSON[struct{ Items []struct{ ID int } }](t, request(t, f, "GET", c+"/media?rating=1&baseModel=Newer", "", nil, 200))
+	based := apitest.ReadJSON[struct{ Items []struct{ ID int } }](t, apitest.Request(t, f, "GET", c+"/media?rating=1&baseModel=SDXL+1.0&baseModel=Newer", "", nil, 200))
+	only := apitest.ReadJSON[struct{ Items []struct{ ID int } }](t, apitest.Request(t, f, "GET", c+"/media?rating=1&baseModel=Newer", "", nil, 200))
 	if len(based.Items) != 1 || len(only.Items) != 0 || images.Load() != 4 {
 		t.Fatalf("refused base model: %+v %+v after %d requests", based, only, images.Load())
 	}
-	enums := readJSON[struct{ BaseModels []string }](t, request(t, f, "GET", c+"/enums", "", nil, 200))
+	enums := apitest.ReadJSON[struct{ BaseModels []string }](t, apitest.Request(t, f, "GET", c+"/enums", "", nil, 200))
 	if len(enums.BaseModels) != 2 {
 		t.Fatalf("base models: %+v", enums)
 	}
-	request(t, f, "GET", c+"/media", "", nil, 503).Body.Close()
-	request(t, f, "GET", c+"/media?rating=2", "", nil, 503).Body.Close()
+	apitest.Request(t, f, "GET", c+"/media", "", nil, 503).Body.Close()
+	apitest.Request(t, f, "GET", c+"/media?rating=2", "", nil, 503).Body.Close()
 	if images.Load() != 5 {
 		t.Fatalf("Studio kept asking Civitai while it was limiting requests: %d", images.Load())
 	}

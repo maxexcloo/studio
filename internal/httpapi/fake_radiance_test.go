@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/media"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
@@ -20,15 +21,15 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	defer f.stop()
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	defer f.Stop()
+	events := apitest.Stream(t, f, "")
 	for _, fixture := range []struct{ kind, model, mime string }{
 		{"image", radiancefake.ImageModel, "image/png"},
 		{"video", radiancefake.VideoModel, "video/mp4"},
 	} {
 		body := fmt.Sprintf(`{"kind":%q,"model":%q,"request":{"prompt":"Recorded fixture","seed":42,"size":"64x48","sampler":"private-sampler"}}`, fixture.kind, fixture.model)
-		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", body, nil, 202))
+		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202))
 		assertSummary := func(data []byte) {
 			t.Helper()
 			var brief store.Job
@@ -39,19 +40,19 @@ func TestStudioUsesFakeRadianceThroughNormalQueue(t *testing.T) {
 				t.Fatalf("job summary: %s %v", data, err)
 			}
 		}
-		assertSummary(eventOf(t, events, "job.queued").data)
+		assertSummary(apitest.EventOf(t, events, "job.queued").Data)
 		if fixture.kind == "image" {
-			eventOf(t, events, "job.partial")
+			apitest.EventOf(t, events, "job.partial")
 		}
-		assertSummary(eventOf(t, events, "job.progress").data)
-		done := eventOf(t, events, "job.done")
-		assertSummary(done.data)
-		assertSummary(readJSON[json.RawMessage](t, request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)))
+		assertSummary(apitest.EventOf(t, events, "job.progress").Data)
+		done := apitest.EventOf(t, events, "job.done")
+		assertSummary(done.Data)
+		assertSummary(apitest.ReadJSON[json.RawMessage](t, apitest.Request(t, f, "GET", fmt.Sprintf("/api/jobs/%d", job.ID), "", nil, 200)))
 		var result store.Job
-		if err := json.Unmarshal(done.data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
-			t.Fatalf("job result: %s %v", done.data, err)
+		if err := json.Unmarshal(done.Data, &result); err != nil || result.ID != job.ID || len(result.Results) != 1 {
+			t.Fatalf("job result: %s %v", done.Data, err)
 		}
-		response := request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.Results[0].ID), "", nil, 200)
+		response := apitest.Request(t, f, "GET", fmt.Sprintf("/api/media/%d/file", result.Results[0].ID), "", nil, 200)
 		// A generated picture's file holds its prompt and settings as other tools read them.
 		written, has := media.ReadAIMetadata(response.Body)
 		response.Body.Close()
@@ -77,14 +78,14 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	defer f.stop()
-	models := readJSON[struct {
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	defer f.Stop()
+	models := apitest.ReadJSON[struct {
 		Data []struct {
 			ID           string
 			Capabilities json.RawMessage
 		}
-	}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/models", "", nil, 200))
 	got := map[string]string{}
 	for _, model := range models.Data {
 		got[model.ID] = string(model.Capabilities)
@@ -116,9 +117,9 @@ func TestModelsCarryComposerCapabilities(t *testing.T) {
 	// 161 frames at 16 a second is 10.06 seconds; a longer clip is refused before Radiance sees it.
 	job := func(seconds string, status int) *http.Response {
 		t.Helper()
-		return request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"surf","seconds":%s}}`, radiancefake.VideoModel, seconds), nil, status)
+		return apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"video","model":%q,"request":{"prompt":"surf","seconds":%s}}`, radiancefake.VideoModel, seconds), nil, status)
 	}
-	if body := readJSON[map[string]string](t, job(`10.1`, 400)); body["field"] != "request.seconds" {
+	if body := apitest.ReadJSON[map[string]string](t, job(`10.1`, 400)); body["field"] != "request.seconds" {
 		t.Fatalf("refusal: %v", body)
 	}
 	job(`10.0625`, 202).Body.Close()
@@ -149,7 +150,7 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	f := libraryStudio(t, upstream.URL)
 	kinds := func() string {
 		t.Helper()
-		models := readJSON[struct {
+		models := apitest.ReadJSON[struct {
 			Data []struct {
 				ID, Family, FamilyName string
 				Capabilities           struct {
@@ -159,15 +160,15 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 					LoRAs      bool
 				}
 			}
-		}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+		}](t, apitest.Request(t, f, "GET", "/api/models", "", nil, 200))
 		got := []string{}
 		for _, m := range models.Data {
 			got = append(got, strings.TrimSpace(fmt.Sprint(m.ID, " ", m.Capabilities.Kind, " ", m.Capabilities.References, " ", m.Capabilities.Edit, " ", m.Capabilities.LoRAs, " ", m.Family, " ", m.FamilyName)))
 		}
 		return strings.Join(got, ", ")
 	}
-	request(t, f, "PUT", "/api/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
-	request(t, f, "PUT", "/api/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/models/fixture-image", `{"name":"Fixture Image","data":{"kind":"image","family":"sdxl"}}`, nil, 201).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/library/items/models/library-video", `{"name":"Library Video","data":{"kind":"video"}}`, nil, 201).Body.Close()
 	cold.Store(true)
 	// A name that runs on a parent model isn't listed; a cold card Radiance has never listed
 	// capabilities for is listed as unknown, and takes work, which Radiance loads it for.
@@ -175,12 +176,12 @@ func TestColdModelsShowTheirCardsAndFamily(t *testing.T) {
 	if got := kinds(); got != want {
 		t.Fatalf("cold models: %s", got)
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-cold","request":{"prompt":"a gum tree","size":"512x512"}}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"fixture-cold","request":{"prompt":"a gum tree","size":"512x512"}}`, nil, 202).Body.Close()
 	if got := <-generated; got != radiancefake.ColdModel {
 		t.Fatalf("an unknown model's job reached Radiance for %q", got)
 	}
 	job := `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","size":"512x512"}}`
-	if body := readJSON[map[string]string](t, request(t, f, "POST", "/api/jobs", job, nil, 400)); body["field"] != "request.size" {
+	if body := apitest.ReadJSON[map[string]string](t, apitest.Request(t, f, "POST", "/api/jobs", job, nil, 400)); body["field"] != "request.size" {
 		t.Fatalf("a cold card's limits did not shape its jobs: %v", body)
 	}
 	// Once Radiance has listed a model's capabilities, its cold card keeps them after a restart.
@@ -200,8 +201,8 @@ func TestLoRAsFollowTheirModelsAdapterBases(t *testing.T) {
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
 	for model, want := range map[string]string{radiancefake.ImageModel: radiancefake.Adapter, radiancefake.ColdModel: radiancefake.OtherAdapter} {
-		loras := readJSON[struct{ Data []struct{ ID string } }](t,
-			request(t, f, "GET", "/api/library/loras?model="+model, "", nil, 200))
+		loras := apitest.ReadJSON[struct{ Data []struct{ ID string } }](t,
+			apitest.Request(t, f, "GET", "/api/library/loras?model="+model, "", nil, 200))
 		if got := fmt.Sprint(loras.Data); got != "[{"+want+"}]" {
 			t.Errorf("%s lists %s", model, got)
 		}
@@ -213,9 +214,9 @@ func TestLibraryListsWhenEachRecordWasSaved(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
 	f := libraryStudio(t, upstream.URL)
-	request(t, f, "PUT", "/api/library/items/models/"+radiancefake.ImageModel, `{"name":"Fixture Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
-	exec(t, f, "UPDATE library_item_versions SET saved_at = 1700000000000 WHERE id = ?", radiancefake.ImageModel)
-	items := readJSON[struct{ Items []struct{ SavedAt int64 } }](t, request(t, f, "GET", "/api/library/items/models", "", nil, 200))
+	apitest.Request(t, f, "PUT", "/api/library/items/models/"+radiancefake.ImageModel, `{"name":"Fixture Image","data":{"kind":"image"}}`, nil, 201).Body.Close()
+	apitest.Exec(t, f, "UPDATE library_item_versions SET saved_at = 1700000000000 WHERE id = ?", radiancefake.ImageModel)
+	items := apitest.ReadJSON[struct{ Items []struct{ SavedAt int64 } }](t, apitest.Request(t, f, "GET", "/api/library/items/models", "", nil, 200))
 	if items.Items[0].SavedAt != 1700000000000 {
 		t.Fatalf("saved times: %+v", items.Items)
 	}
@@ -225,19 +226,19 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	defer f.stop()
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	defer f.Stop()
 	type estimate struct {
 		Seconds *float64
 		Samples int
 	}
 	path, body := "/api/estimate", `{"kind":"image","model":"fixture-image","request":{"prompt":"a gum tree","count":2,"steps":10}}`
-	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
+	if got := apitest.ReadJSON[estimate](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Samples != 0 || got.Seconds != nil {
 		t.Fatalf("estimate without history: %+v", got)
 	}
-	me := readJSON[store.Account](t, request(t, f, "GET", "/api/me", "", nil, 200))
+	me := apitest.ReadJSON[store.Account](t, apitest.Request(t, f, "GET", "/api/me", "", nil, 200))
 	// Queued from 0 to 1000 ms, then ran 4 s; the job without a start time has no run time.
-	err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,created_at,started_at,updated_at)
 			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,1000,5000),
 			       (?1,'image','fixture-image','{"num_inference_steps":20}','done',0,NULL,90000)`, me.ID)
@@ -246,12 +247,12 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := readJSON[estimate](t, request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
+	if got := apitest.ReadJSON[estimate](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Samples != 1 || got.Seconds == nil || *got.Seconds != 2 {
 		t.Fatalf("estimate should halve the steps of a 4 s run and keep two results in parallel: %+v", got)
 	}
 	// A waiting job is ahead of the next one, for as long as its model usually runs; Chat's waits
 	// behind a direct run.
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,origin,created_at,updated_at)
 			VALUES (?1,'image','fixture-image','{"num_inference_steps":20}','queued','composer',0,0),
 			       (?1,'image','fixture-image','{"num_inference_steps":20}','queued','chat',0,0)`, me.ID)
@@ -259,11 +260,11 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readJSON[struct{ Wait float64 }](t, request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
+	if got := apitest.ReadJSON[struct{ Wait float64 }](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
 		t.Fatalf("estimate should wait 4 s behind the queued job: %+v", got)
 	}
 	// A waiting video starts after the image, however long it has waited.
-	if err := f.db.Write(t.Context(), func(tx *sql.Tx) error {
+	if err := f.DB.Write(t.Context(), func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO jobs(account_id,kind,model,request,status,origin,created_at,started_at,updated_at)
 			VALUES (?1,'video','fixture-video','{}','done','composer',0,1000,7000),
 			       (?1,'video','fixture-video','{}','queued','composer',0,NULL,0)`, me.ID)
@@ -271,8 +272,8 @@ func TestEstimateScalesRecentJobs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readJSON[struct{ Wait float64 }](t, request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
+	if got := apitest.ReadJSON[struct{ Wait float64 }](t, apitest.Request(t, f, "POST", path, body, nil, 200)); got.Wait != 4 {
 		t.Fatalf("estimate should not wait behind the queued video: %+v", got)
 	}
-	request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", path, `{"kind":"sound","model":"fixture-image","request":{}}`, nil, 400).Body.Close()
 }

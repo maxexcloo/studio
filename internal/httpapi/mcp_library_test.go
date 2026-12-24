@@ -14,6 +14,7 @@ import (
 
 	"github.com/maxexcloo/studio/internal/agent"
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
 )
@@ -32,17 +33,17 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 	}
 	files := httptest.NewServer(sidecar.Handler())
 	t.Cleanup(func() { cancel(); sidecar.Wait(); files.Close() })
-	f := pluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
+	f := apitest.PluginStudio(t, "http://127.0.0.1:1", map[string]plugin.Plugin{"mcp": mcp.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}},
 		func(s *plugin.Services) { s.Agent = agent.NewClient(files.URL, "fixture-key") })
-	request(t, f, "PUT", "/api/library/items/guides/sdxl", `{"name":"Fixture","data":{"instruction":"Lead with the subject.","negative":"blurry"}}`, nil, 201).Body.Close()
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
+	apitest.Request(t, f, "PUT", "/api/library/items/guides/sdxl", `{"name":"Fixture","data":{"instruction":"Lead with the subject.","negative":"blurry"}}`, nil, 201).Body.Close()
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Agent"}`, nil, 201))
 	headers := map[string]string{"Authorization": "Bearer " + token.Token, "Content-Type": "application/json",
 		"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 	call := func(name, arguments string, target any) {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
-		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 		if reply.IsError {
 			t.Fatalf("%s failed: %+v", name, reply)
 		}
@@ -66,10 +67,10 @@ func TestMCPLibraryPatchExportAndFiles(t *testing.T) {
 
 	var export struct{ Archive string }
 	call("library", `{"action":"export","kind":"guides"}`, &export)
-	response := request(t, f.guest(), "GET", strings.TrimPrefix(export.Archive, f.url), "", nil, 200)
+	response := apitest.Request(t, f.Guest(), "GET", strings.TrimPrefix(export.Archive, f.URL), "", nil, 200)
 	exported, _ := io.ReadAll(response.Body)
 	response.Body.Close()
-	if !strings.HasPrefix(export.Archive, f.url+"/mcp/library?") || !strings.Contains(string(exported), "Lead with the light.") {
+	if !strings.HasPrefix(export.Archive, f.URL+"/mcp/library?") || !strings.Contains(string(exported), "Lead with the light.") {
 		t.Fatalf("export link %s gave %s", export.Archive, exported)
 	}
 

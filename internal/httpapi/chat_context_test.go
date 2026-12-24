@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -44,9 +45,9 @@ func TestChatFitsLongConversationsToTheModelsContext(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	type history struct {
 		Conversation struct{ ContextFrom int64 }
 		Messages     []struct {
@@ -56,8 +57,8 @@ func TestChatFitsLongConversationsToTheModelsContext(t *testing.T) {
 	}
 	// A short chat sends every turn, however many there are.
 	for i := range 14 {
-		request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"short %02d"}`, i), nil, 202).Body.Close()
-		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"short %02d"}`, i), nil, 202).Body.Close()
+		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 	}
 	mu.Lock()
@@ -65,16 +66,16 @@ func TestChatFitsLongConversationsToTheModelsContext(t *testing.T) {
 		t.Fatalf("a 14-turn chat sent %v", sent)
 	}
 	mu.Unlock()
-	path = base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path = base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	// Each message is about 3,750 tokens by the fake's count, so its 32,768-token context holds only
 	// a few once the tools and the reply's room are taken.
 	for i := range 6 {
 		body, _ := json.Marshal(map[string]string{"content": fmt.Sprintf("turn %d ", i) + strings.Repeat("words ", 2500)})
-		request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
-		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		apitest.Request(t, f, "POST", path+"/messages", string(body), nil, 202).Body.Close()
+		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 	}
-	h := readJSON[history](t, request(t, f, "GET", path, "", nil, 200))
+	h := apitest.ReadJSON[history](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	mu.Lock()
 	defer mu.Unlock()
 	if len(sent) == 0 || len(sent) == 6 || sent[len(sent)-1] != "turn 5" {

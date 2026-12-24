@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -15,22 +16,22 @@ func TestChatRepliesKeepTheirStats(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
-	request(t, f, "POST", path+"/messages", `{"content":"fixture:reply Four words of reply."}`, nil, 202).Body.Close()
-	for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	apitest.Request(t, f, "POST", path+"/messages", `{"content":"fixture:reply Four words of reply."}`, nil, 202).Body.Close()
+	for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 	}
 	type stats struct {
 		Model                    string
 		OutputTokens, DurationMS int64
 	}
-	h := readJSON[struct {
+	h := apitest.ReadJSON[struct {
 		Messages []struct {
 			Role  string
 			Stats *stats
 		}
-	}](t, request(t, f, "GET", path, "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 	if h.Messages[0].Stats != nil {
 		t.Fatalf("a user message has no stats: %+v", h.Messages[0])
 	}

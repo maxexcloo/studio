@@ -16,22 +16,23 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/queue"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
 
 // madeImage runs an image job on the fake Radiance and returns its 64×48 result.
-func madeImage(t *testing.T, f fixture, events *bufio.Reader) int64 {
+func madeImage(t *testing.T, f apitest.Fixture, events *bufio.Reader) int64 {
 	t.Helper()
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree"}}`, nil, 202).Body.Close()
 	return doneResult(t, events)
 }
 
 func doneResult(t *testing.T, events *bufio.Reader) int64 {
 	t.Helper()
 	var done store.Job
-	if err := json.Unmarshal(eventOf(t, events, "job.done").data, &done); err != nil || len(done.Results) != 1 {
+	if err := json.Unmarshal(apitest.EventOf(t, events, "job.done").Data, &done); err != nil || len(done.Results) != 1 {
 		t.Fatalf("job result: %+v %v", done, err)
 	}
 	return done.Results[0].ID
@@ -65,14 +66,14 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	events := stream(t, f, "")
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	events := apitest.Stream(t, f, "")
 	picture := madeImage(t, f, events)
 	edit := func(mask string, references string, status int) *http.Response {
 		t.Helper()
 		body := fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","references":%s,"mask":%q}}`,
 			radiancefake.ImageModel, references, mask)
-		return request(t, f, "POST", "/api/jobs", body, nil, status)
+		return apitest.Request(t, f, "POST", "/api/jobs", body, nil, status)
 	}
 	edit(maskURL(t, 64, 48), fmt.Sprintf(`[{"id":%d}]`, picture), 202).Body.Close()
 	doneResult(t, events)
@@ -81,18 +82,18 @@ func TestMasksInpaintWhereTheModelCan(t *testing.T) {
 		edit(maskURL(t, 64, 48), "[]", 400),
 		edit("not a picture", fmt.Sprintf(`[{"id":%d}]`, picture), 400),
 	} {
-		if body := readJSON[map[string]string](t, refused); body["field"] != "request.mask" {
+		if body := apitest.ReadJSON[map[string]string](t, refused); body["field"] != "request.mask" {
 			t.Fatalf("refusal: %v", body)
 		}
 	}
 	instruction.Store(true)
-	models := readJSON[struct {
+	models := apitest.ReadJSON[struct {
 		Data []struct{ Capabilities queue.Capabilities }
-	}](t, request(t, f, "GET", "/api/models", "", nil, 200))
+	}](t, apitest.Request(t, f, "GET", "/api/models", "", nil, 200))
 	if len(models.Data) != 1 || models.Data[0].Capabilities.Inpaint {
 		t.Fatalf("an instruction edit model can't inpaint: %+v", models)
 	}
-	if body := readJSON[map[string]string](t, edit(maskURL(t, 64, 48), fmt.Sprintf(`[{"id":%d}]`, picture), 400)); !strings.Contains(body["error"], "can't paint within a mask") {
+	if body := apitest.ReadJSON[map[string]string](t, edit(maskURL(t, 64, 48), fmt.Sprintf(`[{"id":%d}]`, picture), 400)); !strings.Contains(body["error"], "can't paint within a mask") {
 		t.Fatalf("refusal: %v", body)
 	}
 }
@@ -112,22 +113,22 @@ func TestModelCardLimitsShapeImageJobs(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	// Studio learns the cards' limits as it lists them.
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	events := stream(t, f, "")
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
 	picture := madeImage(t, f, events)
 	<-sizes
 	job := func(model, settings string, status int) *http.Response {
 		t.Helper()
-		return request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a gum tree",%s}}`, model, settings), nil, status)
+		return apitest.Request(t, f, "POST", "/api/jobs", fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a gum tree",%s}}`, model, settings), nil, status)
 	}
 	three := fmt.Sprintf(`"references":[{"id":%d},{"id":%d},{"id":%d}]`, picture, picture, picture)
 	for _, refused := range []struct{ request, field string }{
 		{three, "request.references"},
 		{`"size":"512x512"`, "request.size"},
 	} {
-		if body := readJSON[map[string]string](t, job(radiancefake.InpaintModel, refused.request, 400)); body["field"] != refused.field {
+		if body := apitest.ReadJSON[map[string]string](t, job(radiancefake.InpaintModel, refused.request, 400)); body["field"] != refused.field {
 			t.Fatalf("refusal of %s: %v", refused.request, body)
 		}
 	}
@@ -158,9 +159,9 @@ func TestMaskModelMasksAPicturesSubject(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
-	picture := madeImage(t, f, stream(t, f, ""))
-	response := request(t, f, "POST", fmt.Sprintf("/api/media/%d/mask", picture), "", nil, 200)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
+	picture := madeImage(t, f, apitest.Stream(t, f, ""))
+	response := apitest.Request(t, f, "POST", fmt.Sprintf("/api/media/%d/mask", picture), "", nil, 200)
 	defer response.Body.Close()
 	mask, err := pngcodec.Decode(response.Body)
 	if err != nil {
@@ -189,14 +190,14 @@ func TestEditsSendTheirStrengthAndCropAroundTheMask(t *testing.T) {
 		fake.ServeHTTP(w, r)
 	}))
 	defer upstream.Close()
-	f := studio(t, t.TempDir(), upstream.URL)
+	f := apitest.Studio(t, t.TempDir(), upstream.URL)
 	// Studio learns the cards as it lists them.
-	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
-	events := stream(t, f, "")
+	apitest.Request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	events := apitest.Stream(t, f, "")
 	picture := madeImage(t, f, events)
 	body := fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","size":"64x48","strength":0.6,"feather":8,"references":[{"id":%d}],"mask":%q}}`,
 		radiancefake.InpaintModel, picture, maskURL(t, 64, 48))
-	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 	doneResult(t, events)
 	got := <-sent
 	if got["strength"] != 0.6 || got["mask_feather"] != 8.0 || got["mask_crop"] != true || got["size"] != nil {
@@ -205,7 +206,7 @@ func TestEditsSendTheirStrengthAndCropAroundTheMask(t *testing.T) {
 	// Without a mask, a strength goes alone.
 	body = fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","strength":0.6,"feather":8,"references":[{"id":%d}]}}`,
 		radiancefake.InpaintModel, picture)
-	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
 	doneResult(t, events)
 	got = <-sent
 	if got["strength"] != 0.6 || got["mask_feather"] != nil || got["mask_crop"] != nil {

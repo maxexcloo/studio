@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/chat"
@@ -49,23 +50,23 @@ func TestTheTextDefaultIsTheAssistantModel(t *testing.T) {
 	t.Cleanup(gateway.Close)
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"chat": chat.Plugin{}, "cloud": cloud.Plugin{}}, map[string]config.Plugin{
 		"chat": {Enabled: true},
 		"cloud": {Enabled: true, Settings: map[string]any{"url": "http://media.invalid", "api-key-env": "STUDIO_TEST_CLOUD",
 			"chat": map[string]any{"url": gateway.URL, "api-key-env": "STUDIO_TEST_CLOUD"}}},
 	}, func(s *plugin.Services) { s.Assistant.Model = "cloud/fixture-text" })
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"improve:tidy"}}`, nil, 202).Body.Close()
-	eventOf(t, events, "job.done")
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"improve:tidy"}}`, nil, 202).Body.Close()
+	apitest.EventOf(t, events, "job.done")
 	mu.Lock()
 	enhanced := slices.Contains(asked, "cloud/fixture-text")
 	mu.Unlock()
 	if !enhanced {
 		t.Fatalf("enhance should write with assistant.model, asked %v", asked)
 	}
-	created := readJSON[struct{ Model string }](t, request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":""}`, nil, 201))
-	listed := readJSON[struct{ Default string }](t, request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
+	created := apitest.ReadJSON[struct{ Model string }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/conversations", `{"model":""}`, nil, 201))
+	listed := apitest.ReadJSON[struct{ Default string }](t, apitest.Request(t, f, "GET", "/api/plugins/chat/models", "", nil, 200))
 	if created.Model != "cloud/fixture-text" || listed.Default != "cloud/fixture-text" {
 		t.Fatalf("a chat nobody chose a model for should answer on assistant.model: %q, default %q", created.Model, listed.Default)
 	}
@@ -75,23 +76,23 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	// sent runs a job and returns its result, the job and the prompt Radiance received. The fake
 	// writer replies with its system message, so the sent prompt shows the instruction.
 	sent := func(prompt, enhance string) (store.Media, store.Job, string) {
 		t.Helper()
-		job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+		job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 			`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202))
-		eventOf(t, events, "job.done")
-		done, err := f.db.Job(t.Context(), 1, job.ID)
+		apitest.EventOf(t, events, "job.done")
+		done, err := f.DB.Job(t.Context(), 1, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		item, err := f.db.Media(t.Context(), 1, done.ResultIDs[0])
+		item, err := f.DB.Media(t.Context(), 1, done.ResultIDs[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		stored, err := f.db.JobRequest(t.Context(), 1, job.ID)
+		stored, err := f.DB.JobRequest(t.Context(), 1, job.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +107,7 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	}
 	item, done, prompt := sent("fixture:system", `,"enhance":"improve:tidy"`)
 	if !strings.Contains(prompt, "Clean up spelling, grammar") || item.Prompt != "fixture:system" || done.Enhance != "improve:tidy" ||
-		requestOf(t, f, done.ID)["enhance"] != nil {
+		apitest.RequestOf(t, f, done.ID)["enhance"] != nil {
 		t.Fatalf("tidy should send the rewrite and keep the typed prompt and its style: %q %q %q", prompt, item.Prompt, done.Enhance)
 	}
 	if !strings.Contains(item.Settings.Sent, "Clean up spelling, grammar") {
@@ -116,19 +117,19 @@ func TestEnhanceRewritesThePromptWithItsStyleBeforeItRuns(t *testing.T) {
 	if item.Settings.Sent != "a gum tree" || item.Settings.SentNegative != "blurry, watermark" {
 		t.Fatalf("a negative prompt should be enhanced with the prompt: %q %q", item.Settings.Sent, item.Settings.SentNegative)
 	}
-	request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"a gum tree","enhance":"change:relight"}}`, nil, 400).Body.Close()
 
 	// A rewrite that fails leaves the prompt as written rather than failing the job.
-	job := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs",
+	job := apitest.ReadJSON[store.Job](t, apitest.Request(t, f, "POST", "/api/jobs",
 		`{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":"fixture:cut a gum tree","enhance":"improve:tidy"}}`, nil, 202))
-	if done := readJSONBytes[store.Job](t, eventOf(t, events, "job.done").data); done.ID != job.ID || !done.EnhanceSkipped {
+	if done := apitest.ReadJSONBytes[store.Job](t, apitest.EventOf(t, events, "job.done").Data); done.ID != job.ID || !done.EnhanceSkipped {
 		t.Fatalf("a failed rewrite should still run the job, noting the skip: %+v", done)
 	}
 	if received, _ := rec.sent("/v1/images/generations"); string(received["prompt"]) != `"fixture:cut a gum tree"` {
 		t.Fatalf("a failed rewrite should send the prompt as written: %s", received["prompt"])
 	}
 
-	request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"improve:creative"}`, nil, 200).Body.Close()
 	if _, _, prompt := sent("fixture:system", ""); !strings.Contains(prompt, "Keep the requested subject, action, and any named style") {
 		t.Fatalf("a run without its own choice should follow the account's default: %q", prompt)
 	}
@@ -138,19 +139,19 @@ func TestEnhanceAddOnsJoinTheLevelInOneRewrite(t *testing.T) {
 	t.Parallel()
 	rec, url := recordingRadiance(t)
 	f := actionStudioAt(t, url)
-	err := library.Import(t.Context(), f.db, []library.Entry{
+	err := library.Import(t.Context(), f.DB, []library.Entry{
 		{Kind: "models", ID: radiancefake.ImageModel, Name: "Fixture", Data: []byte(`{"kind":"image","defaults":{"guidance_scale":4}}`)},
 		{Kind: "guides", ID: "sdxl", Name: "SDXL", Data: []byte(`{"instruction":"Write tags.","negative":"watermark"}`)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := stream(t, f, "")
+	events := apitest.Stream(t, f, "")
 	sent := func(prompt, enhance string) (string, string) {
 		t.Helper()
-		request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202).Body.Close()
-		if ev := until(t, events, func(ev event) bool { return ev.kind == "job.done" || ev.kind == "job.failed" }); ev.kind != "job.done" {
-			t.Fatalf("job failed: %s", ev.data)
+		apitest.Request(t, f, "POST", "/api/jobs", `{"kind":"image","model":"`+radiancefake.ImageModel+`","request":{"prompt":`+strconv.Quote(prompt)+enhance+`}}`, nil, 202).Body.Close()
+		if ev := apitest.Until(t, events, func(ev apitest.Event) bool { return ev.Kind == "job.done" || ev.Kind == "job.failed" }); ev.Kind != "job.done" {
+			t.Fatalf("job failed: %s", ev.Data)
 		}
 		received, _ := rec.sent("/v1/images/generations")
 		var ran, negative string
@@ -174,7 +175,7 @@ func TestEnhanceAddOnsJoinTheLevelInOneRewrite(t *testing.T) {
 	if prompt, negative = sent(typed, `,"enhance":"off","enhanceAddOns":["negative"]`); prompt != typed || negative != "lowres" {
 		t.Fatalf("Negative Prompt alone should write a negative and keep the prompt as typed: %q %q", prompt, negative)
 	}
-	request(t, f, "PATCH", "/api/preferences", `{"enhance":"off","enhanceAddOns":[]}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PATCH", "/api/preferences", `{"enhance":"off","enhanceAddOns":[]}`, nil, 200).Body.Close()
 	if prompt, negative = sent("a gum tree", ""); prompt != "a gum tree" || negative != "" {
 		t.Fatalf("a run should follow the account's add-ons: %q %q", prompt, negative)
 	}

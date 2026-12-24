@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -47,22 +48,22 @@ func TestChatSendsFilesAsTheModelReadsThem(t *testing.T) {
 		}))
 		t.Cleanup(upstream.Close)
 		f := libraryStudio(t, upstream.URL)
-		ev := stream(t, f, "")
+		ev := apitest.Stream(t, f, "")
 		upload := func(name, body string, status int) int64 {
-			return readJSON[struct{ ID int64 }](t, request(t, f, "POST", "/api/plugins/chat/files?name="+name, body, nil, status)).ID
+			return apitest.ReadJSON[struct{ ID int64 }](t, apitest.Request(t, f, "POST", "/api/plugins/chat/files?name="+name, body, nil, status)).ID
 		}
 		notes := upload("notes.txt", "Tide at six.", 201)
 		paper := upload("paper.pdf", "%PDF-1.7 fixture", 201)
-		request(t, f, "POST", "/api/plugins/chat/files?name=x.bin", "\xff\xfe", nil, 400).Body.Close()
+		apitest.Request(t, f, "POST", "/api/plugins/chat/files?name=x.bin", "\xff\xfe", nil, 400).Body.Close()
 		base := "/api/plugins/chat/conversations"
-		path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+		path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 		if !documents {
-			request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"Read these","files":[%d,%d]}`, notes, paper), nil, 400).Body.Close()
-			request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"Read this","files":[%d]}`, notes), nil, 202).Body.Close()
+			apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"Read these","files":[%d,%d]}`, notes, paper), nil, 400).Body.Close()
+			apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"Read this","files":[%d]}`, notes), nil, 202).Body.Close()
 		} else {
-			request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"Read these","files":[%d,%d]}`, notes, paper), nil, 202).Body.Close()
+			apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":"Read these","files":[%d,%d]}`, notes, paper), nil, 202).Body.Close()
 		}
-		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 		mu.Lock()
 		sent := string(last)
@@ -73,7 +74,7 @@ func TestChatSendsFilesAsTheModelReadsThem(t *testing.T) {
 		if !documents && (strings.Contains(sent, `"type":"file"`) || !strings.Contains(sent, `notes.txt:\n`+"```"+`\nTide at six.\n`+"```")) {
 			t.Fatalf("a model without documents was sent %s", sent)
 		}
-		thread := readJSON[struct {
+		thread := apitest.ReadJSON[struct {
 			Messages []struct {
 				Files []struct {
 					ID         int64
@@ -81,11 +82,11 @@ func TestChatSendsFilesAsTheModelReadsThem(t *testing.T) {
 					Size       int64
 				}
 			}
-		}](t, request(t, f, "GET", path, "", nil, 200))
+		}](t, apitest.Request(t, f, "GET", path, "", nil, 200))
 		if files := thread.Messages[0].Files; len(files) == 0 || files[0].Name != "notes.txt" || files[0].MIME != "text/plain" || files[0].Size != 12 {
 			t.Fatalf("the message carries %+v", files)
 		}
-		res := request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/files/%d", paper), "", nil, 200)
+		res := apitest.Request(t, f, "GET", fmt.Sprintf("/api/plugins/chat/files/%d", paper), "", nil, 200)
 		data, _ := io.ReadAll(res.Body)
 		res.Body.Close()
 		if res.Header.Get("Content-Type") != "application/pdf" || string(data) != "%PDF-1.7 fixture" {

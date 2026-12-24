@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 )
 
@@ -17,12 +18,12 @@ func TestChatRegeneratesAndDeletesReplies(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	f := libraryStudio(t, upstream.URL)
-	ev := stream(t, f, "")
+	ev := apitest.Stream(t, f, "")
 	base := "/api/plugins/chat/conversations"
-	path := base + "/" + readJSON[struct{ ID string }](t, request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
+	path := base + "/" + apitest.ReadJSON[struct{ ID string }](t, apitest.Request(t, f, "POST", base, `{"model":"fixture-chat"}`, nil, 201)).ID
 	idle := func() {
 		t.Helper()
-		for !strings.Contains(string(eventOf(t, ev, "chat.turn").data), `"status":"idle"`) {
+		for !strings.Contains(string(apitest.EventOf(t, ev, "chat.turn").Data), `"status":"idle"`) {
 		}
 	}
 	type message struct {
@@ -31,7 +32,7 @@ func TestChatRegeneratesAndDeletesReplies(t *testing.T) {
 		Content string
 	}
 	read := func() []message {
-		return readJSON[struct{ Messages []message }](t, request(t, f, "GET", path, "", nil, 200)).Messages
+		return apitest.ReadJSON[struct{ Messages []message }](t, apitest.Request(t, f, "GET", path, "", nil, 200)).Messages
 	}
 	contents := func() []string {
 		out := []string{}
@@ -41,32 +42,32 @@ func TestChatRegeneratesAndDeletesReplies(t *testing.T) {
 		return out
 	}
 	for _, content := range []string{"one", "fixture:reply Two.", "fixture:reply Three."} {
-		request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":%q}`, content), nil, 202).Body.Close()
+		apitest.Request(t, f, "POST", path+"/messages", fmt.Sprintf(`{"content":%q}`, content), nil, 202).Body.Close()
 		idle()
 	}
 	messages := read()
 
-	request(t, f, "POST", path+"/regenerate", `{"messageId":999999}`, nil, 400).Body.Close()
-	request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[2].ID), nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", path+"/regenerate", `{"messageId":999999}`, nil, 400).Body.Close()
+	apitest.Request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[2].ID), nil, 202).Body.Close()
 	idle()
 	if got, want := contents(), []string{"one", "A deterministic Studio fixture reply.", "fixture:reply Two.", "Two."}; !slices.Equal(got, want) {
 		t.Fatalf("retrying an earlier user message should show its new reply: %q", got)
 	}
 	messages = read()
-	request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[3].ID), nil, 202).Body.Close()
+	apitest.Request(t, f, "POST", path+"/regenerate", fmt.Sprintf(`{"messageId":%d}`, messages[3].ID), nil, 202).Body.Close()
 	idle()
 	if got, want := contents(), []string{"one", "A deterministic Studio fixture reply.", "fixture:reply Two.", "Two."}; !slices.Equal(got, want) {
 		t.Fatalf("regenerating an earlier reply should show the new one: %q", got)
 	}
 
 	messages = read()
-	request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, messages[1].ID), "", nil, 204).Body.Close()
-	if deleted := eventOf(t, ev, "chat.messages.deleted").data; !strings.Contains(string(deleted), fmt.Sprintf(`"ids":[%d]`, messages[1].ID)) {
+	apitest.Request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, messages[1].ID), "", nil, 204).Body.Close()
+	if deleted := apitest.EventOf(t, ev, "chat.messages.deleted").Data; !strings.Contains(string(deleted), fmt.Sprintf(`"ids":[%d]`, messages[1].ID)) {
 		t.Fatalf("deleted %s", deleted)
 	}
-	request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, messages[2].ID), "", nil, 204).Body.Close()
+	apitest.Request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, messages[2].ID), "", nil, 204).Body.Close()
 	if got, want := contents(), []string{"one"}; !slices.Equal(got, want) {
 		t.Fatalf("a deleted message should take its reply: %q", got)
 	}
-	request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, messages[2].ID), "", nil, 400).Body.Close()
+	apitest.Request(t, f, "DELETE", fmt.Sprintf("%s/messages/%d", path, messages[2].ID), "", nil, 400).Body.Close()
 }

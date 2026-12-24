@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/maxexcloo/studio/internal/config"
+	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/compare"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
@@ -26,14 +27,14 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	t.Parallel()
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
-	f := pluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "compare": compare.Plugin{}},
+	f := apitest.PluginStudio(t, upstream.URL, map[string]plugin.Plugin{"mcp": mcp.Plugin{}, "compare": compare.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}}, "compare": {Enabled: true}})
-	token := readJSON[struct{ Token string }](t, request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Grok"}`, nil, 201)).Token
+	token := apitest.ReadJSON[struct{ Token string }](t, apitest.Request(t, f, "POST", "/api/plugins/mcp/tokens", `{"label":"Grok"}`, nil, 201)).Token
 	headers := map[string]string{"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 	call := func(name, arguments string, target any) {
 		t.Helper()
 		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
-		reply := readJSON[struct{ Result toolReply }](t, request(t, f, "POST", "/mcp", body, headers, 200)).Result
+		reply := apitest.ReadJSON[struct{ Result apitest.ToolReply }](t, apitest.Request(t, f, "POST", "/mcp", body, headers, 200)).Result
 		if reply.IsError || len(reply.Content) == 0 {
 			t.Fatalf("%s failed: %+v", name, reply)
 		}
@@ -44,7 +45,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 
 	var link struct{ URL, Upload string }
 	call("upload_link", `{}`, &link)
-	page := request(t, f, "GET", strings.TrimPrefix(link.URL, f.url), "", nil, 200)
+	page := apitest.Request(t, f, "GET", strings.TrimPrefix(link.URL, f.URL), "", nil, 200)
 	html, _ := io.ReadAll(page.Body)
 	page.Body.Close()
 	if !strings.Contains(string(html), `<form method="post" enctype="multipart/form-data">`) || strings.Contains(string(html), "<script") {
@@ -53,18 +54,18 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
 	part, _ := form.CreateFormFile("file", "gum.png")
-	if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(png))); err != nil {
+	if _, err := io.Copy(part, base64.NewDecoder(base64.StdEncoding, strings.NewReader(apitest.PNG))); err != nil {
 		t.Fatal(err)
 	}
 	form.Close()
-	request(t, f, "POST", strings.TrimPrefix(link.URL, f.url), body.String(), map[string]string{"Content-Type": form.FormDataContentType()}, 201).Body.Close()
-	spent := request(t, f, "GET", strings.TrimPrefix(link.URL, f.url), "", nil, 404)
+	apitest.Request(t, f, "POST", strings.TrimPrefix(link.URL, f.URL), body.String(), map[string]string{"Content-Type": form.FormDataContentType()}, 201).Body.Close()
+	spent := apitest.Request(t, f, "GET", strings.TrimPrefix(link.URL, f.URL), "", nil, 404)
 	html, _ = io.ReadAll(spent.Body)
 	spent.Body.Close()
 	if !strings.Contains(string(html), "Ask the chat for a new one") {
 		t.Fatalf("a used upload link opened %s", html)
 	}
-	uploaded := readJSON[pages[store.Media]](t, request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
+	uploaded := apitest.ReadJSON[apitest.Pages[store.Media]](t, apitest.Request(t, f, "GET", "/api/media?origin=upload", "", nil, 200))
 	if len(uploaded.Items) != 1 || uploaded.Items[0].Title != "gum.png" {
 		t.Fatalf("the upload page's file: %+v", uploaded.Items)
 	}
@@ -74,7 +75,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		t.Fatalf("the link's upload is item %d, want %d", taken.ID, uploaded.Items[0].ID)
 	}
 
-	request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
+	apitest.Request(t, f, "PUT", "/api/queue", `{"paused":true}`, nil, 200).Body.Close()
 	type queued struct {
 		Jobs []struct {
 			ID    int64
@@ -86,10 +87,10 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 	var first, again queued
 	call("generate", generate, &first)
 	call("generate", generate, &again)
-	if len(first.Jobs) != 2 || first.Gallery != f.url+"/images" || fmt.Sprint(again) != fmt.Sprint(first) {
+	if len(first.Jobs) != 2 || first.Gallery != f.URL+"/images" || fmt.Sprint(again) != fmt.Sprint(first) {
 		t.Fatalf("two more than a job makes should queue as two jobs once: %+v then %+v", first, again)
 	}
-	if n := string(requestOf(t, f, first.Jobs[0].ID)["n"]) + string(requestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", store.MaxImageCount) {
+	if n := string(apitest.RequestOf(t, f, first.Jobs[0].ID)["n"]) + string(apitest.RequestOf(t, f, first.Jobs[1].ID)["n"]); n != fmt.Sprintf("%d2", store.MaxImageCount) {
 		t.Fatalf("the jobs make %s images", n)
 	}
 	var listed struct {
@@ -103,7 +104,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		t.Fatalf("queue order: %+v", listed.Waiting)
 	}
 
-	ids := addItems(t, f, []fixtureItem{{"image", "A pebble", "", "{}", 64, 64, 1000}, {"image", "A pebble", "", "{}", 64, 64, 2000}})
+	ids := apitest.AddItems(t, f, []apitest.FixtureItem{{Kind: "image", Prompt: "A pebble", Params: "{}", Width: 64, Height: 64, Created: 1000}, {Kind: "image", Prompt: "A pebble", Params: "{}", Width: 64, Height: 64, Created: 2000}})
 	var found struct {
 		Items []struct {
 			Media store.Media
@@ -112,7 +113,7 @@ func TestMCPToolsReachEveryFeature(t *testing.T) {
 		NextCursor string
 	}
 	call("search", `{"query":"pebble","limit":1}`, &found)
-	if len(found.Items) != 1 || found.Items[0].Media.ID != ids[1] || found.Items[0].App != fmt.Sprintf("%s/images/%d", f.url, ids[1]) || found.NextCursor == "" {
+	if len(found.Items) != 1 || found.Items[0].Media.ID != ids[1] || found.Items[0].App != fmt.Sprintf("%s/images/%d", f.URL, ids[1]) || found.NextCursor == "" {
 		t.Fatalf("first page: %+v", found)
 	}
 	cursor := found.NextCursor
