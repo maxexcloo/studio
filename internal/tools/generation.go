@@ -1580,7 +1580,7 @@ func (s services) character(ctx context.Context, a store.Account, name string) (
 			return c, nil
 		}
 	}
-	return store.Character{}, invalid("no character is named " + name)
+	return store.Character{}, invalid("no character is named " + name + "; characters lists them")
 }
 
 func (s services) deleteCharacter(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

@@ -186,7 +186,7 @@ func (s *service) dreamAction(ctx context.Context, a store.Account, raw json.Raw
 	case "accept", "dismiss":
 		return call(s.decideProposal, http.MethodPut, "/", proposal, map[string]any{"action": args.Action, "reason": args.Reason, "draft": args.Draft})
 	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }
 
 func (s *service) projectTool(actions ...string) func(context.Context, store.Account, json.RawMessage) (any, error) {
@@ -260,5 +260,5 @@ func (s *service) projectAction(ctx context.Context, a store.Account, raw json.R
 	case "delete":
 		return call(s.archiveProject, http.MethodDelete, "/", id, nil)
 	}
-	return nil, plugin.ToolError{Message: "Unknown action " + args.Action}
+	return nil, plugin.ToolError{Message: "Unknown action " + args.Action + ": choose one the tool's action lists"}
 }

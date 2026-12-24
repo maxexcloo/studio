@@ -237,7 +237,7 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 			}
 		}
 		if !found {
-			return filter, invalid("no saved view is named " + args.View)
+			return filter, invalid("no saved view is named " + args.View + "; search lists the saved views")
 		}
 	}
 	text := func(target *string, value string) {
@@ -304,7 +304,7 @@ func collectionNamed(collections []store.Collection, name string) (store.Collect
 			return c, nil
 		}
 	}
-	return store.Collection{}, invalid("no collection is named " + name)
+	return store.Collection{}, invalid("no collection is named " + name + "; search lists the collections")
 }
 
 // brief is an item as a search lists it, with its links: enough to tell it from the others and to
@@ -398,7 +398,7 @@ func (s services) result(ctx context.Context, a store.Account, raw json.RawMessa
 			case err != nil:
 			case args.Show == "upscale" && item.Action != "upscale":
 				if item.UpscaleID == nil {
-					return nil, plugin.ToolError{Message: "This item has no upscale"}
+					return nil, plugin.ToolError{Message: "This item has no upscale; upscale makes one"}
 				}
 				item, err = s.Store.Media(ctx, a.ID, *item.UpscaleID)
 			case args.Show == "original":
@@ -643,7 +643,7 @@ func (s services) saveView(ctx context.Context, a store.Account, args galleryArg
 	}
 	if args.Action == "delete_view" {
 		if !found {
-			return nil, invalid("no saved view is named " + name)
+			return nil, invalid("no saved view is named " + name + "; search lists the saved views")
 		}
 		if err := s.Store.DeleteView(ctx, a.ID, view.ID); err != nil {
 			return nil, err
