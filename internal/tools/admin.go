@@ -27,12 +27,14 @@ var workSchema = `"imageModel":{"type":"string","description":"Default image mod
 func (s services) adminTools() map[string]plugin.Tool {
 	return map[string]plugin.Tool{
 		"maintenance": {Title: "Maintenance", Admin: true, Mutates: true, Call: s.maintenance, InputSchema: plugin.Schema(`
-"action":{"enum":["status","pause_service","resume_service","stop_service","resume_model","describe_gallery","restart","benchmarks","run_benchmark","stop_benchmark"],"description":"status reads schema versions, unfinished work, failed work by account and paused models (the default); pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs."},
+"action":{"enum":["status","usage","performance","connections","pause_service","resume_service","stop_service","resume_model","describe_gallery","restart","benchmarks","run_benchmark","stop_benchmark"],"description":"status reads each service's state and hold, Radiance's cards and what each model is doing, schema versions, unfinished work, failed work by account and paused models (the default); usage reads what each model made, for everyone or account; performance reads each model's speed and failures; connections checks Radiance, cloud and the other connections; pause_service, resume_service and stop_service hold, free or stop a Radiance service's work; resume_model frees a model paused after failures; describe_gallery starts captioning and indexing the gallery; restart restarts Studio to apply settings marked restart; benchmarks reads results and runs; run_benchmark queues one on a Radiance model; stop_benchmark stops the runs."},
 "service":{"enum":["image","video"],"description":"The service, by the kind it makes."},
 "model":{"type":"string","description":"resume_model: the paused model; run_benchmark: the model, a chat model for betterbench or qualitybench, an image or video model for media; benchmarks: only this model's results."},
 "suite":{"enum":["betterbench","qualitybench","media"],"description":"run_benchmark: the benchmark, one benchmarks lists as installed; benchmarks: only this suite's results."},
-"quick":{"type":"boolean","description":"run_benchmark: the suite's short form."}`, ""),
-			Description: "Read Studio's health, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."},
+"quick":{"type":"boolean","description":"run_benchmark: the suite's short form."},
+"days":{"type":"integer","minimum":1,"maximum":90,"description":"usage and performance: how many days back; performance takes 7 or 30, defaulting to 30."},
+"account":{"type":"integer","description":"usage: only this account."}`, ""),
+			Description: "Read Studio's health, usage, performance, connections, unfinished work and benchmarks, or, only when asked, pause, resume or stop a Radiance service, resume a paused model, start describing the gallery, restart Studio, or run or stop a benchmark."},
 		"delete_benchmark": {Title: "Delete Benchmark", Admin: true, Mutates: true, Destructive: true, Call: s.deleteBenchmark,
 			InputSchema: plugin.Schema(`"id":{"type":"integer","description":"The result's ID, from maintenance benchmarks."}`, `"id"`),
 			Description: "Delete a benchmark result for good. Only when the user asks."},
@@ -57,12 +59,32 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		Model   string `json:"model"`
 		Suite   string `json:"suite"`
 		Quick   bool   `json:"quick"`
+		Days    int    `json:"days"`
+		Account int64  `json:"account"`
 	}
 	if err := plugin.Arguments(raw, &args); err != nil {
 		return nil, err
 	}
+	query := url.Values{}
+	if args.Days > 0 {
+		query.Set("days", strconv.Itoa(args.Days))
+	}
+	if args.Account > 0 {
+		query.Set("owner", strconv.FormatInt(args.Account, 10))
+	}
 	switch args.Action {
 	case "", "status":
+	case "usage":
+		return s.read(ctx, s.admin().Usage, a, "/?"+query.Encode(), nil)
+	case "performance":
+		return s.read(ctx, s.admin().Performance, a, "/?"+query.Encode(), nil)
+	case "connections":
+		list, err := s.read(ctx, s.admin().Connections, a, "/", nil)
+		if err != nil {
+			return nil, err
+		}
+		health, err := s.read(ctx, s.admin().ConnectionHealth, a, "/", nil)
+		return map[string]any{"connections": list, "health": health}, err
 	case "pause_service", "resume_service", "stop_service":
 		if args.Service != "image" && args.Service != "video" {
 			return nil, invalid("choose the image or video service")
@@ -90,7 +112,7 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		}
 		return s.Gallery.CatchUp(ctx)
 	default:
-		return nil, plugin.Choose([]string{"status", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart", "benchmarks", "run_benchmark", "stop_benchmark"})
+		return nil, plugin.Choose([]string{"status", "usage", "performance", "connections", "pause_service", "resume_service", "stop_service", "resume_model", "describe_gallery", "restart", "benchmarks", "run_benchmark", "stop_benchmark"})
 	}
 	versions, err := s.Store.SchemaVersions(ctx)
 	if err != nil {
@@ -101,7 +123,15 @@ func (s services) maintenance(ctx context.Context, a store.Account, raw json.Raw
 		return nil, err
 	}
 	failed, err := s.Store.FailedCounts(ctx, a.ID)
-	return map[string]any{"schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}, err
+	if err != nil {
+		return nil, err
+	}
+	services, err := s.read(ctx, s.admin().Status, a, "/", nil)
+	if err != nil {
+		return nil, err
+	}
+	health, err := s.read(ctx, s.admin().Health, a, "/", nil)
+	return map[string]any{"services": services, "health": health, "schema": versions, "unfinished": unfinished, "failedByAccount": failed, "pausedModels": s.Queue.Paused()}, err
 }
 
 func (s services) unfinishedItems(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {
@@ -147,6 +177,14 @@ func (s services) settings(ctx context.Context, a store.Account, raw json.RawMes
 		out["app"] = s.shownSettings(listed, nil)
 	}
 	return out, nil
+}
+
+// read runs one of Studio's own read routes for a tool, answering nothing where the server built none.
+func (s services) read(ctx context.Context, h func(http.ResponseWriter, *http.Request, store.Account), a store.Account, path string, values map[string]string) (any, error) {
+	if h == nil {
+		return nil, nil
+	}
+	return plugin.Invoke(ctx, h, a, http.MethodGet, path, values, nil)
 }
 
 // admin is Studio's Administration routes, none where the server built none.

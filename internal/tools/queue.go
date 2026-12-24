@@ -18,7 +18,7 @@ func (s services) queueTools() map[string]plugin.Tool {
 "id":{"type":"integer","description":"One job's ID, as generate or reuse returned it, to read its progress and result links."},
 "status":{"type":"array","items":{"enum":["queued","running","cancelling","done","failed","cancelled"]},"description":"Only jobs in these states."},
 "chat":{"type":"boolean","description":"Only the jobs this conversation asked for."}`, ""),
-			Description: "List the user's recent jobs, newest first, with the queue's state, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
+			Description: "List the user's recent jobs, newest first, with the queue's state, each service's state as the Status button shows it, each job's group and the waiting jobs in the order they will run, or read one job. Only when the user asks: never poll."},
 		"control_queue": {Title: "Control Activity", Mutates: true, Call: s.queueControl, InputSchema: plugin.Schema(`
 "action":{"enum":["pause","resume","cancel","cancel_waiting","retry","retry_smaller","run_locally","retry_failed","clear_failed","move","speed","pause_all","resume_all"],"description":"What to do; retry_smaller remakes a failed job at a smaller size, run_locally a failed cloud video on a local model; speed sets a group's waiting jobs' speed; pause_all and resume_all hold every account's queue and are for administrators."},
 "speed":{"enum":["automatic","full-speed","side-by-side"],"description":"speed: full-speed runs the group first and alone, side-by-side slower beside local text, in the background; automatic lets Studio choose."},
@@ -76,7 +76,8 @@ func (s services) queue(ctx context.Context, a store.Account, raw json.RawMessag
 		}
 		order = append(order, next{i + 1, job.ID, job.Kind, job.Model, job.Prompt})
 	}
-	return map[string]any{"queue": state, "jobs": jobs, "waiting": order}, nil
+	services, err := s.read(ctx, s.admin().Status, a, "/", nil)
+	return map[string]any{"queue": state, "services": services, "jobs": jobs, "waiting": order}, err
 }
 
 func (s services) queueControl(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

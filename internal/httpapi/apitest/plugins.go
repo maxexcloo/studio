@@ -76,7 +76,7 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	server := httptest.NewUnstartedServer(nil)
 	origin := "http://" + server.Listener.Addr().String()
 	services := plugin.Services{Store: db, Radiance: client, Background: radiance.NewBackground(client.FleetLoad, radiance.Window{}, 6000), Queue: jobs, Media: files, PublicURL: origin, Assistant: &radiance.Assistant{},
-		Models: config.Models{Embedding: radiancefake.EmbedModel}, Switches: SwitchesOn}
+		Models: config.Models{Embedding: radiancefake.EmbedModel}, Switches: SwitchesOn, Admin: &plugin.Admin{}}
 	for _, option := range options {
 		option(&services)
 	}
@@ -98,7 +98,9 @@ func PluginStudioIn(t *testing.T, dir, url string, registered map[string]plugin.
 	}
 	stop := sync.OnceFunc(func() { cancel(); tasks.Wait(); jobs.Wait() })
 	t.Cleanup(stop)
-	server.Config.Handler = httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin, Version: "fixture"}.Handler()
+	api := httpapi.API{DB: db, Auth: authn, Events: hub, Media: files, Queue: jobs, Radiance: client, Plugins: enabled, PublicURL: origin, Version: "fixture"}
+	*services.Admin = api.Admin()
+	server.Config.Handler = api.Handler()
 	server.Start()
 	t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
 	f := Fixture{URL: server.URL, Client: NewClient(server), Stop: stop, DB: db, Files: files, Queue: jobs}
