@@ -360,3 +360,30 @@ func TestChatRemembersAcrossChats(t *testing.T) {
 	}
 	s.wg.Wait()
 }
+
+// Each turn repeats the thread before it byte for byte, the drawn choices riding on its own
+// request, so providers' prefix caches hold the thread.
+func TestChatTurnsKeepTheirPrefix(t *testing.T) {
+	sent := make(chan []radiance.ChatMessage, 4)
+	turns := make(chan map[string]string, 8)
+	s, a := testChat(t, func(_ context.Context, _ string, messages []radiance.ChatMessage, _ []radiance.ChatTool, _ func(string)) (radiance.ChatMessage, error) {
+		if strings.HasPrefix(messages[0].Content, titleInstruction) {
+			return radiance.ChatMessage{Role: "assistant", Content: "Lighthouses"}, nil
+		}
+		sent <- slices.Clone(messages)
+		return radiance.ChatMessage{Role: "assistant", Content: "Noted."}, nil
+	}, func(kind string, value any) {
+		if kind == "turn" {
+			turns <- value.(map[string]string)
+		}
+	})
+	say(t, s, a, turns, "A lighthouse")
+	say(t, s, a, turns, "Another one")
+	first, second := <-sent, <-sent
+	if first[0].Content != second[0].Content {
+		t.Fatalf("the system message changed between turns:\n%s\n%s", first[0].Content, second[0].Content)
+	}
+	if last := second[len(second)-1]; !strings.Contains(last.Content, "Choices drawn for this reply") || strings.Contains(second[1].Content, "Choices drawn") {
+		t.Errorf("only the turn's own request should carry the drawn choices: %+v", second)
+	}
+}
