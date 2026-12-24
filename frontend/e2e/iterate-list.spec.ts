@@ -68,3 +68,11 @@ test("A new session opens on the list, and the trail opened then stays open", as
   await expect(step).toBeVisible();
   await other.close();
 });
+
+test("Iterate's list keeps its toolbar while its trails load @shared", async ({ page }) => {
+  await page.route(/\/api\/sets\?/, () => {});
+  await open(page, "/iterate");
+  const list = trailList(page);
+  await expect(list.getByText("Loading Iterate")).toBeVisible();
+  await expect(list.getByRole("textbox", { name: "Search Iterate", exact: true })).toBeVisible();
+});
