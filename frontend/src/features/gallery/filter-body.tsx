@@ -3,12 +3,8 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import { ready } from "../../queries/client";
 import { usePageCounts } from "../../queries/media";
 import { hasPlugin, useMe } from "../../queries/settings";
-import {
-  type FilterFacet,
-  FilterFacets,
-  FilterSection,
-  RATING_OPTIONS,
-} from "../../ui/filter-popup";
+import { type FilterFacet, FilterFacets, RATING_OPTIONS } from "../../ui/filter-popup";
+import { Section } from "../../ui/group";
 import { Guard } from "../../ui/guard";
 import { SwitchRow } from "../../ui/switch";
 import { FacetValues, TITLES, useShownFacets } from "./facets";
@@ -107,14 +103,14 @@ export function FilterBody(props: { kind: Kind }) {
       <Guard compact what="the other filters">
         <For each={facets.shown().slice(0, step() - 1)}>
           {(f) => (
-            <FilterSection title={TITLES[f]}>
+            <Section title={TITLES[f]}>
               <FacetValues
                 kind={props.kind}
                 facet={f}
                 values={facets.values(f)}
                 more={f === "tag" && facets.moreTags()}
               />
-            </FilterSection>
+            </Section>
           )}
         </For>
       </Guard>

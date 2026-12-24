@@ -47,6 +47,14 @@ export const Group = (props: {
   </section>
 );
 
+/** A titled stretch of a panel or sheet without a card, as a filter's chips or a project's brief. */
+export const Section = (props: { title: string; children: JSX.Element }) => (
+  <section class="space-y-2">
+    <h3 class="text-xs text-muted">{props.title}</h3>
+    {props.children}
+  </section>
+);
+
 /** A record's row: thumbnail, name with its flags, detail lines, then trailing controls and its menu. */
 export function RecordRow(props: {
   name: string;

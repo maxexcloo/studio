@@ -5,6 +5,7 @@ import { For, Show } from "solid-js";
 import { Button } from "./button";
 import { ToggleChip } from "./chips";
 import { CountBadge } from "./count-badge";
+import { Section } from "./group";
 import { Icon } from "./icon";
 import { byFamily } from "./menu-items";
 import { UseDefault } from "./picker-chip";
@@ -27,14 +28,6 @@ export const RATING_OPTIONS = (Object.keys(RATINGS) as (keyof typeof RATINGS)[])
   value,
   label: RATINGS[value],
 }));
-
-/** A titled filter, its choices in view. */
-export const FilterSection = (props: { title: string; children: JSX.Element }) => (
-  <section class="space-y-2">
-    <h3 class="text-xs text-muted">{props.title}</h3>
-    {props.children}
-  </section>
-);
 
 /** A single-choice filter's choices, Any then each option, as one radio group of chips. */
 const FacetChoices = (props: FilterFacet) => (
@@ -76,7 +69,7 @@ export function ModelChoices(props: {
     </ToggleChip>
   );
   return (
-    <FilterSection title="Model">
+    <Section title="Model">
       <div role="radiogroup" aria-label="Model" class="space-y-2">
         <div class="flex flex-wrap gap-2">
           <Chip id="" label="Any" />
@@ -94,7 +87,7 @@ export function ModelChoices(props: {
           )}
         </For>
       </div>
-    </FilterSection>
+    </Section>
   );
 }
 
@@ -102,9 +95,9 @@ export function ModelChoices(props: {
 export const FilterFacets = (props: { facets: FilterFacet[] }) => (
   <For each={props.facets} keyed={(f) => f.title}>
     {(f) => (
-      <FilterSection title={f().title}>
+      <Section title={f().title}>
         <FacetChoices {...f()} />
-      </FilterSection>
+      </Section>
     )}
   </For>
 );
