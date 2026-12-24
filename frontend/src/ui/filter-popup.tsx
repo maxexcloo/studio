@@ -134,7 +134,7 @@ export function FilterPopup(props: {
       trigger={(p) => trigger(p, props)}
     >
       {/* A switch's own padding, for touch, isn't added to the gaps. */}
-      {() => <div class="space-y-4 [&_.switch]:-my-2.5">{props.children}</div>}
+      {() => <div class="flex flex-col gap-4 [&_.switch]:-my-2.5">{props.children}</div>}
     </Popup>
   );
 }
