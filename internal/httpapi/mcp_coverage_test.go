@@ -71,7 +71,7 @@ var reach = map[string]string{
 	"POST /api/media/{id}/video-edit":                    "gallery",
 	"POST /api/media/bulk":                               "gallery",
 	"POST /api/media/{id}/mask":                          "generate",
-	"PUT /api/media/{id}/upscale":                        "no: which version the viewer shows; result reads an item's original or upscale",
+	"PUT /api/media/{id}/upscale":                        "gallery",
 	"POST /api/media/import":                             "upload",
 	"POST /api/media/import/url":                         "import",
 	"POST /api/reference-assets/from-gallery":            "no: the composer's References shelf is its own picker; generate takes gallery IDs as references",
