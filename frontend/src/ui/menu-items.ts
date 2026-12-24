@@ -25,15 +25,6 @@ export const choice = <T>(
   })),
 });
 
-/** A View menu's Captions row, the same wherever tiles can pin their titles under them. */
-export const captions = (checked: boolean, set: (on: boolean) => void): MenuItem => ({
-  label: "Captions",
-  description: "Pins each tile's title under it.",
-  toggle: true,
-  checked,
-  onSelect: () => set(!checked),
-});
-
 /** Rows that start a group of their own, after a divider. */
 export const group = (items: MenuItem[]): MenuItem[] =>
   items.map((x, i) => (i ? x : { ...x, divider: true }));

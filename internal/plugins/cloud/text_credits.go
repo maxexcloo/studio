@@ -29,14 +29,8 @@ type creditProvider struct {
 }
 
 type creditAmount struct {
-	Currency  string   `json:"currency"`
-	Available float64  `json:"available"`
-	Granted   *float64 `json:"granted,omitempty"`
-	ToppedUp  *float64 `json:"toppedUp,omitempty"`
-	Balance   *float64 `json:"balance,omitempty"`
-	KeyLimit  *float64 `json:"keyLimit,omitempty"`
-	KeySpent  *float64 `json:"keySpent,omitempty"`
-	Reserved  *float64 `json:"reserved,omitempty"`
+	Currency  string  `json:"currency"`
+	Available float64 `json:"available"`
 }
 
 type textCredit struct {
@@ -143,15 +137,12 @@ func (p creditProvider) balance(ctx context.Context) textCredit {
 			Balances  []struct {
 				Currency string      `json:"currency"`
 				Total    json.Number `json:"total_balance"`
-				Granted  json.Number `json:"granted_balance"`
-				ToppedUp json.Number `json:"topped_up_balance"`
 			} `json:"balance_infos"`
 		}
 		if p.client.JSON(ctx, "GET", "", nil, &reply) == nil {
 			for _, row := range reply.Balances {
 				if available := parseCredit(row.Total); available != nil {
-					out.Amounts = append(out.Amounts, creditAmount{Currency: row.Currency, Available: *available,
-						Granted: parseCredit(row.Granted), ToppedUp: parseCredit(row.ToppedUp)})
+					out.Amounts = append(out.Amounts, creditAmount{Currency: row.Currency, Available: *available})
 				}
 			}
 			if reply.Available != nil && !*reply.Available {
@@ -162,14 +153,9 @@ func (p creditProvider) balance(ctx context.Context) textCredit {
 		var reply struct {
 			Unit      string   `json:"unit"`
 			Available *float64 `json:"available"`
-			Balance   *float64 `json:"balance"`
-			KeyLimit  *float64 `json:"key_limit"`
-			KeySpent  *float64 `json:"key_spent"`
-			Reserved  *float64 `json:"reserved"`
 		}
 		if p.client.JSON(ctx, "GET", "", nil, &reply) == nil && reply.Unit == "usd" && reply.Available != nil {
-			out.Amounts = []creditAmount{{Currency: "USD", Available: *reply.Available, Balance: reply.Balance,
-				KeyLimit: reply.KeyLimit, KeySpent: reply.KeySpent, Reserved: reply.Reserved}}
+			out.Amounts = []creditAmount{{Currency: "USD", Available: *reply.Available}}
 		}
 	}
 	if len(out.Amounts) == 0 && out.Reason == "" {

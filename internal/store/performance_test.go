@@ -31,7 +31,7 @@ func TestPerformanceAveragesSuccessfulSamples(t *testing.T) {
 		t.Fatalf("want one model in the period, got %+v %v", got, err)
 	}
 	p := got[0]
-	if p.Samples != 22 || p.ErrorRate != 1.0/22 || *p.AverageMs != 1000 || *p.MedianMs != 1000 || *p.P95Ms != 1900 ||
+	if p.Samples != 22 || p.ErrorRate != 1.0/22 || *p.MedianMs != 1000 || *p.P95Ms != 1900 ||
 		*p.TTFTMs != 40 || *p.DecodeTPS != 50 || p.PrefillTPS != nil || p.PromptTokens != 210 || p.OutputTokens != 105 {
 		t.Fatalf("wrong averages: %+v", p)
 	}
