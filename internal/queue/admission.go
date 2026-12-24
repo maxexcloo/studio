@@ -339,12 +339,18 @@ func (q *Queue) prepare(ctx context.Context, a store.Account, job store.Job) (st
 	return job, nil
 }
 
-// checkAdult refuses a job whose prompt, LoRA trigger words and sources' own prompts together
-// sexualise anyone not clearly an adult. Nothing turns it off, and its refusal never runs again.
+// checkAdult refuses a job whose words together sexualise anyone not clearly an adult: every text
+// in its request but the negative prompt (the prompt, lyrics, segments and regions alike), its
+// LoRA trigger words, and what its sources and everything they came from say of themselves.
+// Nothing turns it off, and its refusal never runs again.
 func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, params map[string]json.RawMessage) error {
-	var prompt string
-	_ = json.Unmarshal(params["prompt"], &prompt)
-	texts := []string{prompt}
+	var texts []string
+	for key, raw := range params {
+		if !unread[key] {
+			texts = appendTexts(texts, raw)
+		}
+	}
+	texts = append(texts, job.ResultTitle)
 	for _, words := range job.LoRATriggers {
 		texts = append(texts, words...)
 	}
@@ -357,15 +363,47 @@ func (q *Queue) checkAdult(ctx context.Context, account int64, job store.Job, pa
 			sources = append(sources, ref.ID)
 		}
 	}
-	for _, id := range sources {
-		if item, err := q.db.Media(ctx, account, id); err == nil {
-			texts = append(texts, item.Prompt)
-		}
+	lineage, err := q.db.LineageText(ctx, account, sources)
+	if err != nil {
+		return err
 	}
-	if safety.Refused(texts...) {
+	if safety.Refused(append(texts, lineage...)...) {
 		return FieldError{"request.prompt", safety.ErrRefused}
 	}
 	return nil
+}
+
+// unread are the request fields that never describe what is shown: what to keep out, and pictures,
+// sizes and settings.
+var unread = map[string]bool{"negative_prompt": true, "mask": true, "mask_crop": true, "images": true, "image": true, "filename": true, "size": true, "background": true, "boundary": true}
+
+// appendTexts adds every string inside a request value, leaving out pictures sent inline.
+func appendTexts(texts []string, raw json.RawMessage) []string {
+	var value any
+	if json.Unmarshal(raw, &value) != nil {
+		return texts
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case string:
+			if !strings.HasPrefix(v, "data:") {
+				texts = append(texts, v)
+			}
+		case []any:
+			for _, item := range v {
+				walk(item)
+			}
+		case map[string]any:
+			for key, item := range v {
+				if !unread[key] {
+					walk(item)
+				}
+			}
+		}
+	}
+	walk(value)
+	return texts
 }
 
 func hasAdapter(raw json.RawMessage) bool {

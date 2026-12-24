@@ -10,7 +10,7 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// findRefused lists, without changing anything, the media whose prompt Studio now refuses for
+// findRefused lists, without changing anything, the media whose prompt, caption or tags Studio refuses for
 // sexualising anyone not clearly an adult, by account and media ID, and counts the jobs and Recent
 // prompts like them, for the owner to delete. It never prints a prompt.
 func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
@@ -20,7 +20,7 @@ func findRefused(ctx context.Context, dataDir string, out io.Writer) error {
 	}
 	defer db.Close()
 	return db.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT account_id,id FROM media WHERE deleted_at IS NULL AND refused(prompt) ORDER BY account_id,id`)
+		rows, err := tx.QueryContext(ctx, `SELECT account_id,id FROM media WHERE deleted_at IS NULL AND refused(prompt||char(10)||caption||char(10)||tags) ORDER BY account_id,id`)
 		if err != nil {
 			return err
 		}
