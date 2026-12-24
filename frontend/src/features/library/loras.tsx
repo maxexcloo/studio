@@ -36,6 +36,7 @@ import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
 import { useInstalls } from "../civitai/civitai-actions";
 import { showFacet } from "../gallery/state";
+import { useLoraKind } from "./compose";
 import { AddFile } from "./downloads";
 import { openEditor } from "./editor";
 import { ROLES } from "./fields";
@@ -81,6 +82,7 @@ export function Loras() {
   const install = useCivitaiInstall();
   const installs = useInstalls();
   const menu = useRecordMenu();
+  const kindOf = useLoraKind();
   const importRecord = useImportRecord("loras");
   const browse = useBrowseItems();
   const ratingItems = useLoraRatingItems();
@@ -203,7 +205,7 @@ export function Loras() {
           label: "Show in Gallery",
           description: "Shows what it was used in.",
           icon: <Icon of={Images} />,
-          onSelect: () => showFacet(navigate, "image", "lora", l.id),
+          onSelect: () => showFacet(navigate, kindOf(l) ?? "image", "lora", l.id),
         },
         ...(dataOf(l).source
           ? [
