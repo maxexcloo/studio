@@ -6,13 +6,30 @@ import { civitaiMedia } from "./upstream";
 
 export const browser = (page: Page) => page.getByRole("dialog", { name: "Browse", exact: true });
 
-/** Opens Browse on a source from the mark's switch. */
-export async function openSource(page: Page, source: "Civitai" | "Reddit") {
+/**
+ * Opens Browse on a source from the mark's switch, in `layout`: Feed unless named, as most specs
+ * look at a feed's cards.
+ */
+export async function openSource(
+  page: Page,
+  source: "Civitai" | "Reddit",
+  layout: "Default" | "Feed" | "Grid" = "Feed",
+) {
   await open(page, "/images");
   await page.getByRole("button", { name: "Studio", exact: true }).click();
   await page.getByRole("menuitemradio", { name: source, exact: true }).click();
   await expect(browser(page)).toBeVisible();
+  await chooseLayout(page, layout);
   return browser(page);
+}
+
+/** Chooses a layout in Browse's View menu. */
+export async function chooseLayout(page: Page, layout: "Default" | "Feed" | "Grid") {
+  await browser(page).getByRole("button", { name: "View", exact: true }).click();
+  const row = page.getByRole("menuitemradio", { name: layout, exact: true });
+  if ((await row.getAttribute("aria-checked")) === "true") await page.keyboard.press("Escape");
+  else await row.click();
+  await expect(page.getByRole("menu")).toBeHidden();
 }
 
 /** A sheet by its title, as a post or model without pictures opens in; its dialog stands apart from Browse's. */

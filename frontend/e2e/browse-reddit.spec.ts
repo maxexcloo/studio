@@ -417,7 +417,7 @@ test("Reddit's address names the place, its sort and the post open: a reload kee
   await expect(page).toHaveURL(/\/images$/);
 });
 
-test("Reddit opens as a feed under a header of two lines, searches and subreddits included", async ({
+test("Reddit's feed sits under a header of two lines, searches and subreddits included", async ({
   page,
 }) => {
   await openSource(page, "Reddit");

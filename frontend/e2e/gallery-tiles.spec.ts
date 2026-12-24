@@ -1,5 +1,5 @@
 import { expect, generate, isPhone, open, test, unique, viewer } from "./fixtures";
-import { searchFor, searchGallery, tile, viewButton } from "./helpers";
+import { displayButton, searchFor, searchGallery, tile, viewButton } from "./helpers";
 
 test("Related tiles show what sets them apart, in full in a phone's Details", async ({
   page,
@@ -48,13 +48,16 @@ test("A tile's menu keeps Chat About This with More Like This, and a desktop sho
   expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
 });
 
-test("A phone's tiles are even squares edge to edge, and a desktop's keep their corners", async ({
+test("The gallery opens in Default, and a phone's Grid is even squares edge to edge while a desktop's tiles keep their corners", async ({
   page,
   request,
 }) => {
   const prompt = unique("A tiled cove");
   const made = (await generate(request, { prompt, count: 2 })).results;
   await open(page, "/images");
+  await displayButton(page).click();
+  await expect(page.getByRole("menuitemradio", { name: "Default", exact: true })).toBeChecked();
+  await page.getByRole("menuitemradio", { name: "Grid", exact: true }).click();
   await searchFor(page, prompt, 2);
   const boxes = await Promise.all(made.map(async (id) => (await tile(page, id).boundingBox())!));
   const radius = await tile(page, made[0]!).evaluate((el) => getComputedStyle(el).borderRadius);
