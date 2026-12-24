@@ -125,6 +125,8 @@ type accountState struct {
 	// ResumesAt is when a waiting Dream resumes, in Unix milliseconds, or 0 when unknown.
 	ResumesAt int64    `json:"resumesAt"`
 	Settings  personal `json:"settings"`
+	// Defaults are the settings an account that never chose has, for Settings' Use Default.
+	Defaults  personal `json:"defaults"`
 	Effective personal `json:"effective"`
 	Version   int64    `json:"-"`
 	work      store.WorkDefaults
@@ -157,7 +159,8 @@ func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Accou
 	if a.work, _, err = s.Store.Work(ctx); err != nil {
 		return a, err
 	}
-	a.Settings = s.defaults(a)
+	a.Defaults = s.defaults(a)
+	a.Settings = a.Defaults
 	if saved != nil {
 		if err := json.Unmarshal(saved, &a.Settings); err != nil {
 			return a, err

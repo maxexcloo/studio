@@ -21,7 +21,7 @@ import { Row } from "../../../ui/row";
 import { Select } from "../../../ui/select";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
-import { useEnhance } from "../../composer/enhance";
+import { OFF, useEnhance } from "../../composer/enhance";
 import { Sessions } from "./sessions";
 
 /** Account: what Studio offers this person, who is signed in and where, and their gallery's export. */
@@ -44,6 +44,7 @@ export default function Account() {
             label="Enhance Prompts"
             hint="Rewrites each prompt to suit its model before it runs."
             stack
+            onDefault={enhance.fallback() !== OFF ? () => save.mutate({ enhance: OFF }) : undefined}
           >
             <Select
               label="Enhance Prompts"
@@ -64,6 +65,11 @@ export default function Account() {
             hint="Enter generates and Shift+Enter starts a new line."
             checked={preferences.data?.enterToGenerate ?? true}
             onChange={(enterToGenerate) => save.mutate({ enterToGenerate })}
+            onDefault={
+              preferences.data?.enterToGenerate === false
+                ? () => save.mutate({ enterToGenerate: true })
+                : undefined
+            }
           />
         </Show>
         <SwitchRow
@@ -71,6 +77,11 @@ export default function Account() {
           hint="Keeps your prompts for the composer's Recent, where Clear All forgets them."
           checked={preferences.data?.promptHistory ?? true}
           onChange={(promptHistory) => save.mutate({ promptHistory })}
+          onDefault={
+            preferences.data?.promptHistory === false
+              ? () => save.mutate({ promptHistory: true })
+              : undefined
+          }
         />
         <SwitchRow
           label="Uncensored"

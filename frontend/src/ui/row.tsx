@@ -2,20 +2,22 @@ import type { ComponentProps, JSX } from "@solidjs/web";
 import { ArrowUpRight } from "lucide";
 import { For, Show } from "solid-js";
 
+import { Button } from "./button";
 import { Icon } from "./icon";
 
 /** A label on the left and its control or value on the right: a setting at least 44px tall on phones, or with `dense` a detail. */
 // A row stacks below the width that holds its label, a select and the gap on one line: wider with
-// a hint, whose one line needs the room. Its unit follows Size, as the text and select do.
+// a hint, whose one line needs the room. Its unit follows Size, as the text and select do. Stacked,
+// the controls wrap, so Use Default beside a wide one takes a line of its own.
 const STACK = {
   row: "@max-lg:flex-col @max-lg:items-stretch @max-lg:gap-2",
   control:
-    "@max-lg:w-full @max-lg:justify-between @max-lg:[&>[data-slot=select]]:flex-1 @max-lg:[&>[role=radiogroup]]:flex-1",
+    "@max-lg:w-full @max-lg:flex-wrap @max-lg:justify-between @max-lg:[&>[data-slot=select]]:flex-1 @max-lg:[&>[role=radiogroup]]:flex-1",
 };
 const STACK_HINTED = {
   row: "@max-2xl:flex-col @max-2xl:items-stretch @max-2xl:gap-2",
   control:
-    "@max-2xl:w-full @max-2xl:justify-between @max-2xl:[&>[data-slot=select]]:flex-1 @max-2xl:[&>[role=radiogroup]]:flex-1",
+    "@max-2xl:w-full @max-2xl:flex-wrap @max-2xl:justify-between @max-2xl:[&>[data-slot=select]]:flex-1 @max-2xl:[&>[role=radiogroup]]:flex-1",
 };
 
 export const Row = (props: {
@@ -27,6 +29,8 @@ export const Row = (props: {
   stack?: boolean;
   /** A detail's size, as in the viewer and Dream: a muted label and its value on one small line. */
   dense?: boolean;
+  /** Given while the setting differs from its default, `Use Default` beside its control puts it back. */
+  onDefault?: () => void;
 }) => (
   // A stacking row is its own container, so it stacks by the room it has.
   <div class={props.stack ? "@container" : "contents"}>
@@ -53,10 +57,20 @@ export const Row = (props: {
           props.stack && (props.hint ? STACK_HINTED : STACK).control,
         ]}
       >
+        <UseDefault onDefault={props.onDefault} />
         {props.children}
       </div>
     </div>
   </div>
+);
+
+/** A setting's `Use Default`, shown only while it differs from its default. */
+export const UseDefault = (props: { onDefault?: () => void }) => (
+  <Show when={props.onDefault}>
+    <Button size="sm" variant="ghost" onClick={() => props.onDefault!()}>
+      Use Default
+    </Button>
+  </Show>
 );
 
 /** Dense detail rows from label and value pairs, leaving out those without a value. */

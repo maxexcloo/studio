@@ -44,7 +44,12 @@ export function DefaultRows(props: ModelProps) {
   ) => (props.account && studioValue ? `Default · ${name(studioValue)}` : studioLabel);
   return (
     <>
-      <Row label="Image Count" hint="Images a run makes unless the composer sets a count." stack>
+      <Row
+        label="Image Count"
+        hint="Images a run makes unless the composer sets a count."
+        stack
+        onDefault={props.value.imageCount ? () => props.onChange({ imageCount: 0 }) : undefined}
+      >
         <Select
           label="Image Count"
           value={String(props.value.imageCount ?? 0)}
@@ -70,6 +75,7 @@ export function DefaultRows(props: ModelProps) {
         label="Video Length"
         hint="How long a video runs unless the composer sets a length."
         stack
+        onDefault={props.value.videoSeconds ? () => props.onChange({ videoSeconds: 0 }) : undefined}
       >
         <Select
           label="Video Length"
@@ -115,7 +121,12 @@ function ModelRow(
   const line = (how: string, model?: string) => (model ? `${how} · ${model}` : how);
   const name = (id: string) => props.models.find((m) => m.id === id)?.name ?? modelName(id);
   return (
-    <Row label={props.label} hint={props.hint} stack>
+    <Row
+      label={props.label}
+      hint={props.hint}
+      stack
+      onDefault={props.value[props.name] ? () => props.onChange({ [props.name]: "" }) : undefined}
+    >
       <ModelSelect
         label={props.label}
         models={props.models}

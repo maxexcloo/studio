@@ -30,6 +30,9 @@ type Preferences struct {
 	DreamPaused bool `json:"dreamPaused"`
 }
 
+// defaultPreferences are an account's that never chose: it hears about its own generations.
+var defaultPreferences = Preferences{ChatReply: true, JobDone: true, JobFailed: true}
+
 var ErrEndpointConflict = errors.New("This push destination is already registered")
 
 // records are Push's rows: each account's devices, what it hears about and its unseen count.
@@ -98,8 +101,7 @@ func (r records) expire(ctx context.Context, account int64, sub Subscription) er
 }
 
 func (r records) preferences(ctx context.Context, account int64) (Preferences, error) {
-	// An account that never chose hears about its own generations.
-	prefs := Preferences{ChatReply: true, JobDone: true, JobFailed: true}
+	prefs := defaultPreferences
 	err := r.db.Read(ctx, func(tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `SELECT chat_reply,job_done,job_failed,dream_quota,dream_paused FROM push_preferences WHERE account_id=?`, account).
 			Scan(&prefs.ChatReply, &prefs.JobDone, &prefs.JobFailed, &prefs.DreamQuota, &prefs.DreamPaused)

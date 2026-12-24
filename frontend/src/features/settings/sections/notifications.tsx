@@ -111,6 +111,11 @@ export default function Notifications() {
                   hint={e.hint}
                   checked={p()[e.key]}
                   onChange={(on) => save.mutate({ [e.key]: on })}
+                  onDefault={
+                    p()[e.key] !== p().defaults[e.key]
+                      ? () => save.mutate({ [e.key]: p().defaults[e.key] })
+                      : undefined
+                  }
                 />
               )}
             </For>

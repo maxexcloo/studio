@@ -250,6 +250,13 @@ function Setting(props: {
     const chosen = set.length || (props.models?.filter((m) => !m.cloud).length ?? 0);
     return `${chosen} of ${props.choices.length}`;
   };
+  // A value set here that differs from the default; the file's and what a plugin can't start without keep theirs.
+  const diverged = () =>
+    s().source === "app" &&
+    !s().required &&
+    !props.waits &&
+    JSON.stringify(s().value) !== JSON.stringify(s().default ?? null);
+  const putBack = () => save.mutate({ key: s().key, value: null });
   const modelName = useModelNameOrId();
   // A model the setting doesn't offer still reads by its name, as another setting may name it.
   const named = (models: MediaModel[], id: string) =>
@@ -264,7 +271,12 @@ function Setting(props: {
       <Show
         when={s().kind === "switch"}
         fallback={
-          <Row label={label()} hint={hint()} stack={s().kind !== "number"}>
+          <Row
+            label={label()}
+            hint={hint()}
+            stack={s().kind !== "number"}
+            onDefault={diverged() ? putBack : undefined}
+          >
             <Show
               when={s().kind === "number"}
               fallback={
@@ -358,6 +370,7 @@ function Setting(props: {
           checked={value() === true}
           disabled={locked() || !!props.waits}
           onChange={set}
+          onDefault={diverged() ? putBack : undefined}
         />
       </Show>
       <Show when={opened()} keyed>

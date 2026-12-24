@@ -1169,7 +1169,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: PushPreferences;
+    response: PushPreferencesReply;
     transport: "json";
   };
   "GET /api/plugins/push/subscriptions": {
@@ -2689,7 +2689,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: PushPreferencesInput;
-    response: PushPreferences;
+    response: PushPreferencesReply;
     transport: "json";
   };
   "PUT /api/plugins/reddit/bookmarks/{kind}/{id}": {
@@ -3066,7 +3066,7 @@ export type CompareVariation = { "axis": string; "base": CompareVariantInput; "l
 
 export type CompareVariationInput = { "axis": string; "base": CompareVariantInputInput; "lora"?: string; "values": Array<JSONValue> | null; };
 
-export type DreamAccountState = { "effective": DreamPersonal; "error": string; "paused": boolean; "resumesAt": number; "settings": DreamPersonal; "status": string; };
+export type DreamAccountState = { "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "paused": boolean; "resumesAt": number; "settings": DreamPersonal; "status": string; };
 
 export type DreamAllocation = { "imageLimit": number | null; "videoLimit": number | null; };
 
@@ -3241,6 +3241,8 @@ export type PushNotification = { "badge"?: number; "body": string; "tag"?: strin
 export type PushPreferences = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
 export type PushPreferencesInput = { "chatReply": boolean; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
+
+export type PushPreferencesReply = { "chatReply": boolean; "defaults": PushPreferences; "dreamPaused": boolean; "dreamQuota": boolean; "jobDone": boolean; "jobFailed": boolean; };
 
 export type PushPublicKey = { "publicKey": string; };
 

@@ -2,12 +2,16 @@ import { Switch as KSwitch } from "@kobalte/core/switch";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
+import { UseDefault } from "./row";
+
 export function SwitchRow(props: {
   label: string;
   hint?: JSX.Element;
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
+  /** Given while the switch differs from its default, `Use Default` beside it puts it back. */
+  onDefault?: () => void;
 }) {
   return (
     <KSwitch
@@ -26,9 +30,12 @@ export function SwitchRow(props: {
             <KSwitch.Description class="text-xs text-muted">{props.hint}</KSwitch.Description>
           </Show>
         </div>
-        <KSwitch.Control class="switch__control">
-          <KSwitch.Thumb class="switch__thumb" />
-        </KSwitch.Control>
+        <div class="flex shrink-0 items-center gap-2">
+          <UseDefault onDefault={props.onDefault} />
+          <KSwitch.Control class="switch__control">
+            <KSwitch.Thumb class="switch__thumb" />
+          </KSwitch.Control>
+        </div>
       </div>
     </KSwitch>
   );
