@@ -1,13 +1,21 @@
 import { useNavigate } from "@solidjs/router";
 import { createSignal, flush } from "solid-js";
 
-import type { CivitaiItem, CivitaiUsedResource, StoreMedia } from "../../api/types.gen";
+import { api } from "../../api/client";
+import type {
+  CivitaiItem,
+  CivitaiModel as Model,
+  CivitaiModelVersion,
+  CivitaiUsedResource,
+  StoreMedia,
+} from "../../api/types.gen";
 import { queries } from "../../data/cache/queries";
 import { civitaiQueries } from "../../data/plugins/civitai/queries";
 import { importCivitaiMedia } from "../../queries/civitai";
 import { queryClient, ready } from "../../queries/client";
 import { useDeployment, isAdmin, useMe } from "../../queries/settings";
 import { toast } from "../../ui/toast";
+import { useAddToProject, type ToAdd } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
 import { setBrowsing } from "../browse/open";
 import { useImported, type Use } from "../browse/use";
@@ -15,6 +23,7 @@ import { updateDraft, usePrompt as promptDraft } from "../composer/draft";
 import { narrow, openNarrowed } from "../gallery/state";
 import { openEditor } from "../library/editor";
 import type { Mine } from "./civitai-mine";
+import { installable } from "./civitai-options";
 import { mediaName } from "./civitai-tiles";
 
 /** What the models an item used are asked for by. */
@@ -25,6 +34,21 @@ export const refsOf = (item: CivitaiItem) => {
     hashes: used.flatMap((r) => (!r.versionId && r.hash ? [r.hash] : [])),
   };
 };
+
+/** Images and videos to add to a project, each imported as it is added. */
+export const mediaToAdd = (items: CivitaiItem[]): ToAdd => ({
+  title: mediaName(items[0]!),
+  sources: () =>
+    Promise.all(
+      items.map(async (item) => ({
+        kind: item.kind === "video" ? "video" : "image",
+        site: "civitai",
+        title: mediaName(item),
+        link: item.source,
+        media: [(await importCivitaiMedia(item.id)).id],
+      })),
+    ),
+});
 
 /** Whether the account may install LoRAs: an administrator's, with studio-agent beside Radiance. */
 export function useInstalls() {
@@ -37,6 +61,8 @@ export function useInstalls() {
 export function useHandoff(mine: Mine) {
   const navigate = useNavigate();
   const imported = useImported();
+  const toProject = useAddToProject();
+  const installs = useInstalls();
   const [busy, setBusy] = createSignal(false);
   const go = (to: string) => {
     setBrowsing(undefined);
@@ -130,6 +156,40 @@ export function useHandoff(mine: Mine) {
         setBusy(false);
       }
     },
+    /** Add to Project for images and videos, each imported as it is added. */
+    mediaToProject: (items: CivitaiItem[]) => toProject(mediaToAdd(items)),
+    /**
+     * Add to Project for a model's version: the LoRA installed here, else installed first where the
+     * account may, else added as one the project goes without.
+     */
+    modelToProject: (m: Model, v: CivitaiModelVersion | undefined) =>
+      toProject({
+        title: m.name,
+        sources: async () => {
+          const lora = installable(m.type);
+          let name = !lora
+            ? mine.serving(m.id)
+            : mine.lora(v?.libraryId)?.installed
+              ? v?.libraryId
+              : mine.installed(m.id)?.id;
+          if (!name && lora && v && !v.earlyAccess && installs()) {
+            const d = await api.request("POST /api/library/install", {
+              body: { link: `https://civitai.com/models/${m.id}?modelVersionId=${v.id}` },
+            });
+            name = d.name.replace(/\.[^.]+$/, "");
+          }
+          return [
+            {
+              kind: lora ? "lora" : "model",
+              site: "civitai",
+              title: m.name,
+              link: `https://civitai.com/models/${m.id}`,
+              name,
+              picture: v?.images?.[0]?.thumbnail,
+            },
+          ];
+        },
+      }),
     /** Opens an installed LoRA in Library. */
     inLibrary(id: string) {
       const entry = mine.lora(id);

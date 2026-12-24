@@ -22,6 +22,7 @@ import { DISLIKE, LIKE, Icon } from "../../ui/icon";
 import { buttonLabel, Menu, type MenuItem } from "../../ui/menu";
 import { group } from "../../ui/menu-items";
 import { SelectionBar as Bar } from "../../ui/selection-bar";
+import { galleryToAdd, useAddToProject } from "../browse/add-to-project";
 import { createAction, useItemActions } from "./actions";
 import { useBulkRun } from "./bulk-run";
 import { confirmDelete } from "./dialogs";
@@ -72,6 +73,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
   const all = (verdict: string) =>
     picked().length > 0 && picked().every((m) => m.verdict === verdict);
   const collectionItems = useCollectionItems();
+  const toProject = useAddToProject();
   const compareSelected = useCompareSelected();
   const referenceSelected = useReferenceSelected();
   const sel = () => ({ picked: picked(), actions, keep });
@@ -135,6 +137,7 @@ export function SelectionBar(props: { kind: Kind; items: StoreMedia[] }) {
         items: collectionItems(chosen(props.kind), props.kind),
       },
       ...(loaded() ? chatItems() : []),
+      ...(loaded() && props.kind !== "audio" ? toProject(galleryToAdd(picked())) : []),
     ],
     delete: [
       {

@@ -102,6 +102,7 @@ type writing struct {
 	recent                               []string
 	subjects, disliked, motifs, captions []string
 	projectIdeas                         []string
+	sources                              []string
 	// change is a change card's template instruction, applied to its source prompt; mode is remake, edit or
 	// recreate.
 	change, source, mode string
@@ -171,6 +172,9 @@ func (b builder) history(w *writing) error {
 	if w.project != nil {
 		if w.projectIdeas, err = column(b.ctx, b.tx, `SELECT prompt FROM dream_cards WHERE account_id=? AND project_id=? AND source='project'
 			AND status!='withdrawn' ORDER BY id DESC LIMIT ?`, b.account.ID, w.project.ID, projectIdeas); err != nil {
+			return err
+		}
+		if w.sources, err = sourceLines(b.ctx, b.tx, b.account.ID, w.project.ID); err != nil {
 			return err
 		}
 	}
@@ -312,6 +316,7 @@ func (w writing) messages(guide string) []radiance.ChatMessage {
 	add("What they told Chat about their taste:", w.notes, likeCharacters)
 	if p := w.project; p != nil {
 		add("Project brief ("+p.Name+"):", p.Brief.lines(), 2000)
+		add("What was added to the project to start from:", w.sources, likeCharacters)
 		add("The project's recent ideas:", w.projectIdeas, ideaCharacters)
 	}
 	if len(w.liked) == 0 && w.aim == "" {

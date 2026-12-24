@@ -194,7 +194,14 @@ test("A Civitai image's viewer and menu list the same actions in one order", asy
     n.trim(),
   );
   first(rows.slice(0, 4));
-  expect(rows.slice(4)).toEqual(["Like", "Dislike", "Use Prompt", "Go To", "Select"]);
+  expect(rows.slice(4)).toEqual([
+    "Like",
+    "Dislike",
+    "Use Prompt",
+    "Add to Project",
+    "Go To",
+    "Select",
+  ]);
   await page.keyboard.press("Escape");
   await tile.click();
   await expect(viewer(page)).toBeAttached();
@@ -251,6 +258,7 @@ test("A Civitai model's menu lists what its viewer's bar does, and reads the sam
     "Recreate",
     "Like",
     "Dislike",
+    "Add to Project",
     "Go To",
     "Select",
   ]);

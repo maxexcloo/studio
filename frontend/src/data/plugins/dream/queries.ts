@@ -29,6 +29,7 @@ export const dreamKeys = {
   project: (id: number) => ["plugin", "dream", "projects", id] as const,
   projects: ["plugin", "dream", "projects"],
   results: (id: number) => ["plugin", "dream", "projects", id, "results"] as const,
+  sources: (id: number) => ["plugin", "dream", "projects", id, "sources"] as const,
   state: ["plugin", "dream", "state"],
 } as const;
 

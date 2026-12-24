@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkX, Download, FolderInput } from "lucide";
+import { Bookmark, BookmarkX, Download, FolderInput, FolderKanban } from "lucide";
 import { createSignal, Show } from "solid-js";
 
 import type { CivitaiItem } from "../../api/types.gen";
@@ -10,8 +10,10 @@ import { Icon } from "../../ui/icon";
 import { Menu } from "../../ui/menu";
 import { byLabel } from "../../ui/menu-items";
 import { toast } from "../../ui/toast";
+import { useAddToProject } from "../browse/add-to-project";
 import { importEach } from "../browse/bulk-import";
 import { SelectingBar } from "../browse/frame";
+import { mediaToAdd } from "./civitai-actions";
 import { collectionItems, type Ref, type Saved } from "./civitai-lists";
 import { view } from "./civitai-options";
 
@@ -28,6 +30,9 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
   const [busy, setBusy] = createSignal(false);
   const media = () =>
     props.entries.flatMap((e) => ("item" in e ? [{ key: e.key, item: e.item }] : []));
+  const toProject = useAddToProject();
+  /** Add to Project's rows for the images and videos chosen, none while Dream is off. */
+  const projectRows = () => toProject(mediaToAdd(media().map((m) => m.item)))[0]?.items;
   // Those already imported stay as they are, so nothing arrives twice.
   const fresh = () => media().filter((m) => !m.item.mediaId);
   const refs = () => props.entries.map((e) => props.refOf(e));
@@ -57,6 +62,26 @@ export function SelectedBar<T extends { key: string } & ({ item: CivitaiItem } |
         <Button variant="ghost" label="Import" pending={busy()} onClick={() => void run()}>
           <Icon of={Download} />
         </Button>
+      </Show>
+      <Show when={media().length && projectRows()}>
+        <Menu
+          label="Add to Project"
+          placement="top-end"
+          items={() =>
+            (projectRows() ?? []).map((row) => ({
+              ...row,
+              onSelect: () => {
+                row.onSelect?.();
+                done();
+              },
+            }))
+          }
+          trigger={(p) => (
+            <Button {...p} variant="ghost" label="Add to Project">
+              <Icon of={FolderKanban} />
+            </Button>
+          )}
+        />
       </Show>
       <Menu
         label="Save"

@@ -20,6 +20,16 @@ export const useProjectResults = (id: () => number) =>
     select: (data) => data.pages.flatMap((page) => page.cards ?? []),
   }));
 export const useProject = (id: () => number) => useQuery(() => dreamViews.project(id()));
+export const useProjectSources = (id: () => number) =>
+  useQuery(() => ({ ...dreamViews.sources(id()), select: (r) => r.sources ?? [] }));
+/** Takes a source out of a project; what it imported or brought stays. */
+export const useRemoveSource = () =>
+  useMutation(() => ({
+    mutationFn: ({ project, source }: { project: number; source: number }) =>
+      api.request("DELETE /api/plugins/dream/projects/{id}/sources/{source}", {
+        params: { id: String(project), source: String(source) },
+      }),
+  }));
 export const useProjectChanges = (id: () => number) =>
   useQuery(() => ({
     ...dreamViews.changes(id()),
