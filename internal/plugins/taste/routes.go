@@ -233,11 +233,9 @@ func (s *service) prompts(w http.ResponseWriter, r *http.Request, a store.Accoun
 		if cloud {
 			return s.Cloud.Chat(ctx, input.Model, messages)
 		}
-		// A local model answers without reasoning first and in a JSON object where its card offers them.
-		models, err := s.Radiance.Catalogue(ctx, s.Store, a)
-		if err != nil {
-			return "", err
-		}
+		// A local model answers without reasoning first and in a JSON object where its card offers
+		// them; one the catalogue can't list now answers as it is.
+		models, _ := s.Radiance.Catalogue(ctx, s.Store, a)
 		reply, err := s.Radiance.Chat(radiance.FitTo(ctx, models, input.Model), input.Model, messages, nil, nil)
 		return reply.Content, err
 	}
