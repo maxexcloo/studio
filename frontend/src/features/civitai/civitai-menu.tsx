@@ -102,7 +102,13 @@ const goTo = (
   post?: { id: number; name: string },
 ): MenuItem[] => [
   ...(creator
-    ? [{ label: creator, icon: <Icon of={User} />, onSelect: () => showOnly({ tab, creator }) }]
+    ? [
+        {
+          label: `More from ${creator}`,
+          icon: <Icon of={User} />,
+          onSelect: () => showOnly({ tab, creator }),
+        },
+      ]
     : []),
   // The post of several it came in, its images and videos listed together.
   ...(post
