@@ -66,7 +66,7 @@ func TestUnpauseSubmitsInQueueOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := q.Move(ctx, account.ID, last.ID, -1); err != nil {
+	if _, err := q.Move(ctx, account.ID, []int64{last.ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Pause(ctx, account.ID, false); err != nil {
@@ -220,13 +220,14 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.Move(ctx, second.ID, b.ID, -1); err != nil {
+	if _, err := q.Move(ctx, second.ID, []int64{b.ID}, 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := q.Hold(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	recorded("b", "a")
+	// A move reorders only its own account's line; accounts still take turns.
+	recorded("a", "b")
 
 	// Concurrent retries of one failed job admit one fresh attempt.
 	var wg sync.WaitGroup
@@ -245,7 +246,7 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if retried != 1 {
 		t.Fatalf("%d retries were admitted, want 1", retried)
 	}
-	recorded("b", "a", "a")
+	recorded("a", "b", "a")
 
 	// A retry the queue refuses returns the original to the failed list.
 	refusing := queue.New(ctx, db, files, hub, map[string]queue.Provider{})
@@ -266,7 +267,7 @@ func TestRetryClaimsOnceAndHoldsRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recorded("b", "a", "a", "b")
+	recorded("a", "b", "a", "b")
 	// The retry names the job it runs again, so whoever asked for that job finds the retry.
 	if again.RetryOf != b.ID {
 		t.Fatalf("the retry runs job %d again, want %d", again.RetryOf, b.ID)

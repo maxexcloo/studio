@@ -30,9 +30,12 @@ type Job struct {
 	Run string `json:"-"`
 	// SetTitle and SetNotes are the title and notes of the set the job joins, which a new job gives
 	// a set that has none.
-	SetTitle      string `json:"setTitle,omitempty"`
-	SetNotes      string `json:"setNotes,omitempty"`
-	QueuePosition int    `json:"queuePosition"`
+	SetTitle string `json:"setTitle,omitempty"`
+	SetNotes string `json:"setNotes,omitempty"`
+	// Line is a waiting job's place in its account's line, counting from 1, and Moved says a
+	// person moved it there, past where its origin and kind put it.
+	Line  int  `json:"line,omitempty"`
+	Moved bool `json:"-"`
 	// GroupID joins jobs admitted together; a lone job is its own group.
 	GroupID   int64 `json:"groupId"`
 	Retryable bool  `json:"retryable"`
@@ -137,10 +140,13 @@ func (j Job) Tier() int {
 	return 0
 }
 
-// Jumps reports whether the job starts before a waiting one however long that has waited: a
-// person's before Dream's, then an image before a video, then an earlier tier. jobLine is the same
-// order in SQL.
+// Jumps reports whether a new job starts before a waiting one however long that has waited: a
+// person's before Dream's, then an image before a video, then an earlier tier, unless a person
+// moved the waiting one. laneOf is the same order in SQL.
 func (j Job) Jumps(waiting Job) bool {
+	if waiting.Moved {
+		return false
+	}
 	if j.Background() != waiting.Background() {
 		return waiting.Background()
 	}
@@ -150,9 +156,24 @@ func (j Job) Jumps(waiting Job) bool {
 	return j.Tier() < waiting.Tier()
 }
 
-const jobTier = `CASE WHEN origin='composer' AND origin_ref<>'' THEN 1 WHEN origin IN ('chat','mcp') THEN 2 WHEN origin='dream' THEN 3 ELSE 0 END`
+// laneOf is the lane a waiting job of table t starts in: the one a person moved it into, else a
+// person's before Dream's, images before videos, then by tier. placeOf is its place within it: where
+// a person moved it, else after every earlier job.
+func laneOf(t string) string {
+	return strings.ReplaceAll(`coalesce(t.lane, (t.origin='dream')*8 + (t.kind='video')*4 +
+		CASE WHEN t.origin='composer' AND t.origin_ref<>'' THEN 1 WHEN t.origin IN ('chat','mcp') THEN 2 WHEN t.origin='dream' THEN 3 ELSE 0 END)`, "t.", t+".")
+}
 
-const jobLine = `origin='dream',kind='video',` + jobTier
+func placeOf(t string) string {
+	return strings.ReplaceAll(`CASE WHEN t.queue_position=0 THEN t.id*1024 ELSE t.queue_position END`, "t.", t+".")
+}
+
+// jobLine orders waiting jobs as they start.
+var jobLine = laneOf("jobs") + "," + placeOf("jobs") + ",jobs.id"
+
+// jobLineAt is a waiting job's place in its account's line, counting from 1; 0 for any other job.
+var jobLineAt = `CASE WHEN jobs.status='queued' THEN 1 + (SELECT count(*) FROM jobs w WHERE w.account_id=jobs.account_id
+	AND w.status='queued' AND (` + laneOf("w") + `,` + placeOf("w") + `,w.id) < (` + jobLine + `)) ELSE 0 END`
 
 // JobResult is a result a job made, with what a thumbnail needs to show it.
 type JobResult struct {
@@ -176,16 +197,16 @@ type JobRequestSummary struct {
 }
 
 // jobFields are a job's columns but its request and Studio's settings for running it.
-const jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
-	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id AND deleted_at IS NULL), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), queue_position,
+var jobFields = `id, account_id, kind, provider, model, parent_id, status, progress, error, radiance_id,
+	(SELECT json_group_array(json_object('id', id, 'kind', kind, 'width', width, 'height', height) ORDER BY id) FROM media WHERE job_id = jobs.id AND deleted_at IS NULL), created_at, updated_at, set_id, coalesce((SELECT staged FROM sets WHERE id = jobs.set_id), 0), ` + jobLineAt + `, jobs.lane IS NOT NULL,
 	status IN ('failed','cancelled') AND NOT linked, coalesce(group_id, id), fallback, origin, origin_detail, origin_ref, action,
 	substr(prompt, 1, 4096), nullif(size, ''), nullif(aspect_ratio, ''), nullif(seconds, ''), CAST(seed AS TEXT), steps, count,
 	substr(nullif(negative_prompt, ''), 1, 4096), loras,
 	(SELECT json_group_array(json_object('id', media_id, 'role', role) ORDER BY position) FROM job_references WHERE job_id = jobs.id),
 	temporary, retry_at, retry_attempts, waiting, error_detail, enhance_skipped, coalesce(started_at, 0), coalesce(retry_of, 0),
 	coalesce((SELECT title FROM sets WHERE id = jobs.set_id), ''), coalesce((SELECT notes FROM sets WHERE id = jobs.set_id), '')`
-const jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
-const jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', result_title"
+var jobColumns = jobFields + ", request, lora_triggers, upscale_after, upscale_model, upscale_size, enhance, result_title"
+var jobSummaryColumns = jobFields + ", 'null', '{}', 0, '', '', '', result_title"
 
 func scanJob(row scanner) (Job, error) {
 	var j Job
@@ -194,7 +215,7 @@ func scanJob(row scanner) (Job, error) {
 	var upscale UpscaleAfter
 	var upscaleAfter bool
 	err := row.Scan(&j.ID, &j.AccountID, &j.Kind, &j.Provider, &j.Model, &j.ParentID, &j.Status, &j.Progress, &j.Error, &j.RadianceID, &results,
-		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.QueuePosition, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
+		&j.CreatedAt, &j.UpdatedAt, &j.SetID, &j.Staged, &j.Line, &j.Moved, &j.Retryable, &j.GroupID, &j.Fallback, &j.Origin,
 		&j.OriginDetail, &j.OriginRef, &j.Action, &j.Prompt, &s.Size, &s.AspectRatio, &s.Seconds, &s.Seed, &s.Steps, &s.Count,
 		&s.NegativePrompt, &loras, &references, &j.Temporary, &j.RetryAt, &j.RetryAttempts, &j.Waiting, &j.ErrorDetail, &j.EnhanceSkipped, &j.StartedAt, &j.RetryOf, &j.SetTitle, &j.SetNotes, &request, &triggers, &upscaleAfter, &upscale.Model, &upscale.Size, &j.Enhance, &j.ResultTitle)
 	if err != nil {

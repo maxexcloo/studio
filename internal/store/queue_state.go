@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -77,13 +78,14 @@ func (s *Store) OwnWorkChanged(ctx context.Context) (int64, error) {
 }
 
 // ImagesWait reports whether a Radiance image waits unheld that a waiting video starts after:
-// anyone's own, and Dream's too for Dream's video. One for a model in paused, a JSON array, can't
+// anyone's own, and Dream's too for Dream's video, but none of its account's placed after it. One for a model in paused, a JSON array, can't
 // start, so no video waits for it.
-func (s *Store) ImagesWait(ctx context.Context, dream bool, paused string) (bool, error) {
+func (s *Store) ImagesWait(ctx context.Context, video Job, paused string) (bool, error) {
 	var waits bool
 	err := s.read.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE status='queued' AND (?1 OR origin<>'dream')
 		AND provider='radiance' AND kind='image' AND model NOT IN (SELECT value FROM json_each(?2))
-		AND NOT `+heldJob+`)`, dream, paused).Scan(&waits)
+		AND (account_id<>?3 OR (`+jobLine+`) < (SELECT `+laneOf("v")+`,`+placeOf("v")+`,v.id FROM jobs v WHERE v.id=?4))
+		AND NOT `+heldJob+`)`, video.Background(), paused, video.AccountID, video.ID).Scan(&waits)
 	return waits, err
 }
 
@@ -166,9 +168,8 @@ func (s *Store) WaitingAccounts(ctx context.Context) ([]int64, error) {
 	})
 }
 
-// dispatchOrder starts the account's own work before Dream's, images before videos within each,
-// then by tier (direct runs, Iterate, Chat), then in queue order.
-const dispatchOrder = ` ORDER BY ` + jobLine + `,queue_position,id`
+// dispatchOrder starts the account's work in its line (jobLine).
+var dispatchOrder = ` ORDER BY ` + jobLine
 
 // Waiting lists the account's queued jobs in dispatch order.
 func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
@@ -179,9 +180,9 @@ func (s *Store) Waiting(ctx context.Context, account int64) ([]Job, error) {
 // order, the accounts taking turns within each step of it, the account served least recently
 // first. Positions are per account, so one account's backlog never holds back another's.
 func (s *Store) ReleasableAll(ctx context.Context) ([]Job, error) {
-	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+jobLine+`,
-		row_number() OVER (PARTITION BY account_id, `+jobLine+` ORDER BY queue_position,id),
-		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, queue_position, id`)
+	return s.jobs(ctx, jobColumns, `WHERE status='queued' AND NOT `+heldJob+` ORDER BY `+laneOf("jobs")+`,
+		row_number() OVER (PARTITION BY account_id, `+laneOf("jobs")+` ORDER BY `+jobLine+`),
+		(SELECT max(started_at) FROM jobs served WHERE served.account_id=jobs.account_id) NULLS FIRST, `+jobLine)
 }
 
 // Releasable lists the account's queued jobs that no pause or hold keeps waiting, in dispatch order.
@@ -196,7 +197,7 @@ func (s *Store) GroupJobs(ctx context.Context, account, group int64, statuses ..
 		return nil, err
 	}
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND coalesce(group_id,id)=? AND archived_at IS NULL
-		AND status IN (SELECT value FROM json_each(?)) ORDER BY queue_position,id`, account, group, string(wanted))
+		AND status IN (SELECT value FROM json_each(?)) ORDER BY `+jobLine, account, group, string(wanted))
 }
 
 // FailedJobs lists the account's unarchived failed jobs, oldest first.
@@ -204,9 +205,73 @@ func (s *Store) FailedJobs(ctx context.Context, account int64) ([]Job, error) {
 	return s.jobs(ctx, jobColumns, `WHERE account_id=? AND status='failed' AND archived_at IS NULL ORDER BY id`, account)
 }
 
-func (s *Store) MoveWaiting(ctx context.Context, account, id int64, position int) (Job, error) {
-	return scanJob(s.write.QueryRowContext(ctx, `UPDATE jobs SET queue_position=?,updated_at=? WHERE
-		account_id=? AND id=? AND status='queued' RETURNING `+jobSummaryColumns, position, time.Now().UnixMilli(), account, id))
+// MoveWaiting moves the account's waiting jobs ids, keeping their order, to position among its other
+// waiting jobs, counting from 0, ahead of whatever their origin and kind would put first: each
+// takes the lane of the job it now follows, else of the one it now leads. A person's own work
+// stays ahead of Dream's. Every waiting job keeps its new place against work sent later.
+func (s *Store) MoveWaiting(ctx context.Context, account int64, ids []int64, position int) ([]Job, error) {
+	var moved []Job
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		type waiting struct {
+			id    int64
+			lane  int
+			dream bool
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id, `+laneOf("jobs")+`, origin='dream' FROM jobs
+			WHERE account_id=? AND status='queued' ORDER BY `+jobLine, account)
+		if err != nil {
+			return err
+		}
+		line, err := Collect(rows, func(rows *sql.Rows) (waiting, error) {
+			var w waiting
+			err := rows.Scan(&w.id, &w.lane, &w.dream)
+			return w, err
+		})
+		if err != nil {
+			return err
+		}
+		var block, rest []waiting
+		for _, w := range line {
+			if slices.Contains(ids, w.id) {
+				block = append(block, w)
+			} else {
+				rest = append(rest, w)
+			}
+		}
+		if len(block) != len(slices.Compact(slices.Sorted(slices.Values(ids)))) {
+			return sql.ErrNoRows
+		}
+		position = min(max(position, 0), len(rest))
+		lane := -1
+		if position > 0 {
+			lane = rest[position-1].lane
+		} else if position < len(rest) {
+			lane = rest[position].lane
+		}
+		for _, w := range block {
+			if lane >= 0 && w.dream != (lane >= 8) {
+				return ErrForbidden
+			}
+		}
+		order := slices.Concat(rest[:position], block, rest[position:])
+		now := time.Now().UnixMilli()
+		for i, w := range order {
+			query, args := `UPDATE jobs SET queue_position=? WHERE id=?`, []any{(i + 1) * 1024, w.id}
+			if slices.Contains(block, w) && lane >= 0 {
+				query, args = `UPDATE jobs SET queue_position=?, lane=?, updated_at=? WHERE id=?`, []any{(i + 1) * 1024, lane, now, w.id}
+			}
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+				return err
+			}
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT `+jobSummaryColumns+` FROM jobs WHERE account_id=? AND status='queued' ORDER BY `+jobLine, account)
+		if err != nil {
+			return err
+		}
+		moved, err = Collect(rows, func(rows *sql.Rows) (Job, error) { return scanJob(rows) })
+		return err
+	})
+	return moved, err
 }
 
 // JobRequest reads an unarchived job with its request.

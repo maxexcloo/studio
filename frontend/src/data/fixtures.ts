@@ -47,7 +47,6 @@ export const job = (id: number, extra: Partial<StoreJob> = {}): StoreJob => ({
   origin: "composer",
   progress: 0,
   provider: "radiance",
-  queuePosition: 0,
   results: null,
   retryable: false,
   status: "queued",

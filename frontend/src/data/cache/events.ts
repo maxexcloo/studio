@@ -41,7 +41,6 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
     case "job.done":
     case "job.failed":
     case "job.fallback":
-    case "job.moved":
     case "job.progress":
     case "job.queued": {
       const was = cachedJob(client, event.payload.id)?.status;
@@ -55,6 +54,9 @@ export function applyEvent(client: QueryClient, event: StudioEvent) {
       // Whether anyone is here follows the queue.
       invalidate(client, { queryKey: settingsKeys.assistant });
       if (queueDrifted(client, event.payload)) invalidate(client, { queryKey: keys.queueJobs });
+      break;
+    case "queue.moved":
+      for (const job of event.payload ?? []) upsertJob(client, job);
       break;
     case "queue.cleared":
       for (const queryKey of [keys.failedJobs, keys.queue, keys.queueJobs, settingsKeys.jobs])
@@ -218,6 +220,8 @@ function affected(was: string | undefined, now: string) {
     settingsKeys.jobs,
     ...(!was || now === "running" || ended ? [keys.models] : []),
     ...(!was || ended ? [settingsKeys.usage] : []),
+    // New work can take a place ahead of jobs already listed, whose places then move along.
+    ...(!was && now === "queued" ? [keys.queueJobs] : []),
   ];
 }
 

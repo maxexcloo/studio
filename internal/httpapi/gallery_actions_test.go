@@ -235,9 +235,9 @@ func TestHeldJobsRetryAndPromptHistory(t *testing.T) {
 	result := readJSON[store.Job](t, request(t, f, "POST", "/api/jobs", fmt.Sprintf(
 		`{"kind":"image","model":%q,"request":{"prompt":"fixture held"}}`, radiancefake.ImageModel), nil, 202))
 	jobPath := fmt.Sprint("/api/jobs/", result.ID)
-	job := readJSON[store.Job](t, request(t, f, "PATCH", jobPath+"/position", `{"position":-5}`, nil, 200))
-	if job.Status != "queued" || job.QueuePosition != -5 {
-		t.Fatalf("held job was started or not moved: %+v", job)
+	moved := readJSON[[]store.Job](t, request(t, f, "PATCH", "/api/queue/position", fmt.Sprintf(`{"ids":[%d],"position":0}`, result.ID), nil, 200))
+	if len(moved) != 1 || moved[0].Status != "queued" || moved[0].Line != 1 {
+		t.Fatalf("held job was started or not moved: %+v", moved)
 	}
 	cancelled := readJSON[[]store.Job](t, request(t, f, "POST", fmt.Sprintf("/api/queue/groups/%d/cancel-waiting", result.GroupID), "", nil, 200))
 	if len(cancelled) != 1 || cancelled[0].Status != "cancelled" || !cancelled[0].Retryable {

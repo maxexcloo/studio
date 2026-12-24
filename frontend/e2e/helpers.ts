@@ -169,7 +169,7 @@ export function queuedJob(prompt: string) {
     progress: 0,
     prompt,
     title: prompt,
-    queuePosition: 1,
+    line: 1,
     results: null,
     retryable: false,
     status: "queued",

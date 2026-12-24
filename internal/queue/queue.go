@@ -363,7 +363,7 @@ func (q *Queue) launch(job store.Job, ahead ...int64) *run {
 			ownWaits = q.ownWorkWaitsDB() || q.quietHolds(job)
 		}
 		if job.Kind == "video" {
-			imagesWait = q.imagesWaitDB(job.Background())
+			imagesWait = q.imagesWaitDB(job)
 		}
 	}
 	q.mu.Lock()
@@ -627,10 +627,10 @@ func (q *Queue) modelWaitsDB(model string, ownOnly bool) bool {
 }
 
 // imagesWaitDB reports whether an image waits unheld in the database that a video starts after,
-// Dream's counting only for Dream's video. Callers must not hold q.mu. When the queue can't be
+// Dream's counting only for Dream's video and none its account placed after it. Callers must not hold q.mu. When the queue can't be
 // read, the video waits for a later release.
-func (q *Queue) imagesWaitDB(dream bool) bool {
-	waits, err := q.db.ImagesWait(q.ctx, dream, q.pausedModels())
+func (q *Queue) imagesWaitDB(video store.Job) bool {
+	waits, err := q.db.ImagesWait(q.ctx, video, q.pausedModels())
 	if err != nil && q.ctx.Err() == nil {
 		slog.Error("read waiting images; the video waits", "error", err)
 	}

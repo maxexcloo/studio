@@ -28,10 +28,10 @@ import {
   heading,
   linePositions,
   movable,
-  inLanes,
-  newPositions,
+  ownFirst,
   wantedJob,
   type Entry,
+  type Section,
 } from "./model";
 import { JobRow, type RowContext } from "./rows";
 import { Transfers } from "./transfers";
@@ -88,16 +88,16 @@ export default function QueuePanel(props: { close: () => void }) {
       equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
     },
   );
-  const waiting = (ids: string[]) => {
-    const byId = new Map(base().map((e) => [e.id, e]));
-    return ids.flatMap((id) => byId.get(id)!.jobs.filter((j) => j.status === "queued"));
-  };
-  // The server runs images before videos and direct work before Chat's, so a row moves only among
-  // those it runs beside.
+  const entryOf = (id: string) => base().find((e) => e.id === id)!;
+  // A row goes where it is dropped, its jobs together, placed by the waiting jobs ahead of it.
+  const placed = (ids: string[], id: string) => ({
+    ids: entryOf(id).jobs.map((j) => j.id),
+    position: ids.slice(0, ids.indexOf(id)).flatMap((other) => entryOf(other).jobs).length,
+  });
   const reorder = createReorder(
     ids,
-    (ids) => inLanes(waiting(ids)),
-    (ids) => move.mutate(newPositions(waiting(ids))).catch(reorder.reset),
+    (ids) => ownFirst(ids.map(entryOf)),
+    (ids, id) => move.mutate(placed(ids, id)).catch(reorder.reset),
   );
   createEffect(ids, () => reorder.reset());
   // Movable rows take the dragged order in their own slots; the rest stay put.
@@ -156,16 +156,30 @@ export default function QueuePanel(props: { close: () => void }) {
   // job listing at its top keeps the rows below (and an open one) in place.
   const blocks = createMemo(() => {
     if (!ready()) return [];
-    const out: { id: string; run?: Entry; rows: number; title?: string; singles: Entry[] }[] = [];
+    const out: {
+      id: string;
+      section: Section;
+      run?: Entry;
+      rows: number;
+      title?: string;
+      singles: Entry[];
+    }[] = [];
     let left = shown();
     for (const e of rows().slice(0, listed())) {
       if (left <= 0) break;
       const last = out.at(-1),
-        title = heading(e.jobs[0]);
-      if (e.total > 1) out.push({ id: e.id, run: e, rows: left, singles: [] });
-      else if (last?.title === title) last.singles.push(e);
+        title = heading(e.jobs[0]),
+        section = e.section;
+      if (e.total > 1) out.push({ id: e.id, section, run: e, rows: left, singles: [] });
+      else if (last?.title === title && last.section === section) last.singles.push(e);
       else
-        out.push({ id: `${title} after ${last?.id ?? "none"}`, rows: left, title, singles: [e] });
+        out.push({
+          id: `${section} ${title} after ${last?.id ?? "none"}`,
+          section,
+          rows: left,
+          title,
+          singles: [e],
+        });
       left -= e.jobs.length;
     }
     return out;
@@ -186,8 +200,11 @@ export default function QueuePanel(props: { close: () => void }) {
         <div aria-label="Jobs" role="list" data-reorder class="space-y-3">
           {/* Keyed, so a progress update keeps each row, and its open menu, in place. */}
           <For each={blocks()} keyed={(b) => b.id}>
-            {(b) => (
+            {(b, i) => (
               <div role="listitem">
+                <Show when={blocks()[i() - 1]?.section !== b().section}>
+                  <h3 class="px-4 pb-1 text-sm font-medium">{b().section}</h3>
+                </Show>
                 <Show
                   when={b().run}
                   fallback={

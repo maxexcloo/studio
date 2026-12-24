@@ -13,13 +13,13 @@ export type Drag = {
 /**
  * Reordering over row ids by a grip, by touch, mouse or ↑ and ↓ (`lib/drag.ts`), within the
  * `data-reorder` list. `order` holds the dragged order, kept after the drop until `reset` so rows
- * don't snap back before the server answers; `drop` receives the final order. A row moves only to
+ * don't snap back before the server answers; `drop` receives the final order and the row moved. A row moves only to
  * a place `allowed` takes, so one it refuses is no drop target.
  */
 export function createReorder(
   ids: () => string[],
   allowed: (order: string[]) => boolean,
-  drop: (order: string[]) => void,
+  drop: (order: string[], id: string) => void,
 ) {
   const [order, setOrder] = createSignal<string[]>();
   const current = () => order() ?? ids();
@@ -39,7 +39,7 @@ export function createReorder(
             if (to >= next.length) return;
             next.splice(to, 0, ...next.splice(at(), 1));
             if (!allowed(next)) return;
-            if (!pressed) return drop(next);
+            if (!pressed) return drop(next, id);
             moved = true;
             setOrder(next);
           },
@@ -51,7 +51,7 @@ export function createReorder(
           const end = () => {
             done.abort();
             pressed = false;
-            if (moved && order()) drop(order()!);
+            if (moved && order()) drop(order()!, id);
           };
           addEventListener("pointerup", end, { signal: done.signal });
           addEventListener("pointercancel", end, { signal: done.signal });

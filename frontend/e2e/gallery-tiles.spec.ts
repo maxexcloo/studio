@@ -130,7 +130,6 @@ test("Failed runs stay out of the gallery, Dream's and the rest @shared", async 
     progress: 0,
     prompt: `Job ${id}`,
     provider: "radiance",
-    queuePosition: 0,
     requestSummary: {},
     results: null,
     retryable: true,

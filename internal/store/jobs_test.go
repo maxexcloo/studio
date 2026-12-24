@@ -228,3 +228,76 @@ func TestARunsCallsShareOneGroup(t *testing.T) {
 		t.Fatal("another reply joined the first reply's group")
 	}
 }
+
+// Waiting jobs move together anywhere in the account's line, taking the lane of the job they now
+// follow, and the line shown is the one the queue starts: a video moved ahead of an image runs first.
+// Dream's work can't move among a person's own.
+func TestMoveWaitingPlacesJobsInTheLine(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "owner", "Owner", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(kind, origin string) int64 {
+		t.Helper()
+		var id int64
+		if err := db.write.QueryRowContext(ctx, `INSERT INTO jobs(account_id,kind,model,request,status,origin,provider,created_at,updated_at)
+			VALUES (?,?,'m','{}','queued',?,'radiance',0,0) RETURNING id`, a.ID, kind, origin).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	video, image, chat, dream := add("video", "composer"), add("image", "composer"), add("image", "chat"), add("video", "dream")
+	line := func(jobs []Job) []int64 {
+		ids := []int64{}
+		for i, job := range jobs {
+			if job.Line != i+1 {
+				t.Fatalf("job %d shows line %d at %d", job.ID, job.Line, i+1)
+			}
+			ids = append(ids, job.ID)
+		}
+		return ids
+	}
+	waiting, err := db.Waiting(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := line(waiting), []int64{image, chat, video, dream}; !slices.Equal(got, want) {
+		t.Fatalf("waiting %v, want %v", got, want)
+	}
+	if _, err := db.MoveWaiting(ctx, a.ID, []int64{video}, 0); err != nil {
+		t.Fatal(err)
+	}
+	videoJob, err := db.Job(ctx, a.ID, video)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if waits, err := db.ImagesWait(ctx, videoJob, "[]"); err != nil || waits {
+		t.Fatalf("the moved video waits for an image behind it: %v %v", waits, err)
+	}
+	moved, err := db.MoveWaiting(ctx, a.ID, []int64{image, chat}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := line(moved), []int64{video, image, chat, dream}; !slices.Equal(got, want) {
+		t.Fatalf("moved %v, want %v", got, want)
+	}
+	if moved, err = db.MoveWaiting(ctx, a.ID, []int64{chat}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.MoveWaiting(ctx, a.ID, []int64{dream}, 0); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("Dream's video moved among own work: %v", err)
+	}
+	later := add("image", "composer")
+	if waiting, err = db.Waiting(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := line(waiting), []int64{chat, video, image, later, dream}; !slices.Equal(got, want) {
+		t.Fatalf("after new work %v, want %v", got, want)
+	}
+}
