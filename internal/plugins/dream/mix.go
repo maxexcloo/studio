@@ -13,7 +13,7 @@ import (
 	"github.com/maxexcloo/studio/internal/plugin/taste"
 )
 
-// Dream's model and LoRA mix: each weighs by its like rate over Dream's latest judged results,
+// Dream's model and LoRA mix: each weighs by its like rate squared over Dream's latest judged results,
 // less its share of Dream's latest images, and exploring favours what Dream has run least.
 const (
 	judgedResults = 200
@@ -190,10 +190,11 @@ func (m mix) spread(key string) float64 {
 	return max(spreadFloor, 1-float64(m.used[key])/float64(m.images))
 }
 
-// weight is a model's or LoRA's like rate times its spread and the person's leaning, and for a
-// model what its checked images leave it.
+// weight is a model's or LoRA's like rate squared, so a few well liked ones outdraw a long tail,
+// times its spread and the person's leaning, and for a model what its checked images leave it.
 func (m mix) weight(key string) float64 {
-	w := m.judged[key].rate() * m.spread(key) * m.lean.of(key)
+	rate := m.judged[key].rate()
+	w := rate * rate * m.spread(key) * m.lean.of(key)
 	if kept, ok := m.quality[strings.TrimPrefix(key, "model:")]; ok && strings.HasPrefix(key, "model:") {
 		w *= kept
 	}
@@ -219,7 +220,7 @@ func (m mix) model(models []string, scores map[string]float64, rng *rand.Rand) s
 	})
 }
 
-// explore draws a model other than chosen by its like rate, those Dream ran least over runDays
+// explore draws a model other than chosen by its like rate squared, those Dream ran least over runDays
 // counting double so new models get tried, leaving out those that keep poorly; "" without one.
 func (m mix) explore(models []string, chosen string, rng *rand.Rand) string {
 	others := slices.DeleteFunc(slices.Clone(models), func(model string) bool { return model == chosen || m.judged["model:"+model].poor() })
@@ -231,7 +232,8 @@ func (m mix) explore(models []string, chosen string, rng *rand.Rand) string {
 		fewest = min(fewest, m.runs[model])
 	}
 	return drawn(rng, others, func(model string) float64 {
-		w := m.judged["model:"+model].rate() * m.lean.of("model:"+model)
+		rate := m.judged["model:"+model].rate()
+		w := rate * rate * m.lean.of("model:"+model)
 		if m.runs[model] == fewest {
 			w *= 2
 		}
