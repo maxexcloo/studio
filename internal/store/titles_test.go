@@ -1,0 +1,70 @@
+package store
+
+import (
+	"database/sql"
+	"path/filepath"
+	"testing"
+)
+
+func TestPromptTitle(t *testing.T) {
+	for prompt, want := range map[string]string{
+		"a photo of a red fox crossing a snowy field at dawn, soft light":                          "Red Fox Crossing a Snowy Field",
+		"score_9, score_8_up, masterpiece, (lighthouse on a cliff:1.2), stormy sea <lora:sea:0.8>": "Lighthouse on a Cliff",
+		"For the target video, at 0.00 seconds, <Picture 1> (from [Shot 1]) is fully referenced.\n\n" +
+			"integrated_multimodal_description: [Shot 1] Hyper-realistic 3D CG cosmic rendering, deep blacks. <Picture 1> shows a black hole.": "Hyper-Realistic 3D CG Cosmic Rendering",
+		"<Picture 1> turns its head": "",
+		"masterpiece, best quality":  "",
+	} {
+		if got := promptTitle(prompt); got != want {
+			t.Errorf("promptTitle(%q) = %q, want %q", prompt, got, want)
+		}
+	}
+}
+
+func TestEveryItemHasATitle(t *testing.T) {
+	ctx := t.Context()
+	db, err := Open(ctx, filepath.Join(t.TempDir(), "studio.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	a, err := db.SignIn(ctx, "local", "Studio", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(m Media) Media {
+		t.Helper()
+		m.AccountID, m.MIME = a.ID, "image/png"
+		if err := db.Write(ctx, func(tx *sql.Tx) error { return insertMedia(ctx, tx, &m) }); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	imported := insert(Media{Path: "a", Kind: "video", Origin: "civitai", Prompt: "a lighthouse on a cliff, stormy sea"})
+	pasted := insert(Media{Path: "b", Kind: "image", Origin: "upload"})
+	named := insert(Media{Path: "c", Kind: "image", Prompt: "a lighthouse", Title: "Harbour Light"})
+	if imported.Title != "Lighthouse on a Cliff" || pasted.Title != "Uploaded Image" || named.Title != "Harbour Light" {
+		t.Fatalf("titles on saving: %q, %q, %q", imported.Title, pasted.Title, named.Title)
+	}
+	// A written title replaces a placeholder, never one the item came with.
+	outline := Description{Title: "Lighthouse in a Storm", Caption: "A lighthouse.", Tags: []string{}}
+	if saved, err := db.Outline(ctx, imported.ID, outline); err != nil || saved.Title != "Lighthouse in a Storm" {
+		t.Fatalf("outlined placeholder: %q, %v", saved.Title, err)
+	}
+	if saved, err := db.Outline(ctx, named.ID, outline); err != nil || saved.Title != "Harbour Light" {
+		t.Fatalf("outlined named item: %q, %v", saved.Title, err)
+	}
+	if saved, err := db.Describe(ctx, pasted.ID, "1", Description{Title: "Harbour at Night", Tags: []string{}}); err != nil || saved.Title != "Harbour at Night" {
+		t.Fatalf("described placeholder: %q, %v", saved.Title, err)
+	}
+	// Items saved before titles were given get one when Studio starts.
+	if _, err := db.write.ExecContext(ctx, "UPDATE media SET title = '', title_auto = 1 WHERE id = ?", imported.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.titleUntitled(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.Media(ctx, a.ID, imported.ID); err != nil || got.Title != "Lighthouse on a Cliff" {
+		t.Fatalf("filled title: %q, %v", got.Title, err)
+	}
+}

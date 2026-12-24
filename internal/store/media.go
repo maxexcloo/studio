@@ -153,15 +153,20 @@ func insertMedia(ctx context.Context, tx *sql.Tx, m *Media) error {
 		return err
 	}
 	metadata := cmp.Or(string(m.SourceMetadata), "{}")
-	// A version without a title of its own takes its parent's, which the describer then keeps.
+	// An item without a title of its own takes its parent's, which the describer then keeps, else its
+	// run's, else a placeholder, which are marked as written so a better one replaces them.
 	if err := tx.QueryRowContext(ctx, `
+		WITH parent AS (SELECT title FROM media WHERE id = ?13 AND account_id = ?1 AND title <> ''),
+			run AS (SELECT title FROM sets WHERE id = ?14 AND title <> '')
 		INSERT INTO media (account_id, kind, path, width, height, duration, mime, prompt, model, settings, source_metadata, fallback, parent_id,
-			set_id, created_at, title, notes, hidden, bytes, origin, origin_ref, origin_detail, action, thumbhash)
+			set_id, created_at, title, title_auto, notes, hidden, bytes, origin, origin_ref, origin_detail, action, thumbhash)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-			coalesce(nullif(?16, ''), (SELECT title FROM media WHERE id = ?13 AND account_id = ?1), ''),
+			coalesce(nullif(?16, ''), (SELECT title FROM parent), (SELECT title FROM run), ?25),
+			?16 = '' AND NOT EXISTS (SELECT 1 FROM parent),
 			?17, ?18, nullif(?19, 0), ?20, ?21, ?22, ?23, ?24) RETURNING id, verdict, review, title`,
 		m.AccountID, m.Kind, m.Path, m.Width, m.Height, m.Duration, m.MIME, m.Prompt, m.Model, string(settings), metadata, m.Fallback, m.ParentID,
-		m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action, m.Thumbhash).
+		m.SetID, m.CreatedAt, m.Title, m.Notes, m.Hidden, m.Bytes, m.Origin, m.OriginRef, m.OriginDetail, m.Action, m.Thumbhash,
+		placeholderTitle(m.Kind, m.Prompt, m.Origin, m.OriginDetail)).
 		Scan(&m.ID, &m.Verdict, &m.Review, &m.Title); err != nil {
 		return err
 	}

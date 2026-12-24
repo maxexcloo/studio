@@ -1,6 +1,6 @@
 // Package gallery describes and embeds gallery media in the background, so search, tags, titles
 // and Similar can find it. Captions and vectors are separate passes, so cheap vectors never wait
-// for captions. A finished job's results are outlined from their prompt at once, until the vision
+// for captions. A finished job's results and imports are outlined from their prompt at once, until the vision
 // pass describes them. Work follows media events and known retry times, paced by Radiance's Background;
 // no request waits on Radiance.
 package gallery
@@ -105,9 +105,18 @@ func New(db *store.Store, files *media.Files, client Radiance, background *radia
 				s.queueOutline(job)
 			}
 		})
+		// A file brought in with its prompt, as Civitai's are, is outlined as a job's results are.
+		hub.Observe("media.created", func(_ int64, value any) {
+			if item, ok := value.(store.Media); ok && item.Prompt != "" && item.ParentID == nil && imported[item.Origin] {
+				s.queueOutline(store.Job{AccountID: item.AccountID, ResultIDs: []int64{item.ID}})
+			}
+		})
 	}
 	return s
 }
+
+// imported is the origins of files brought into Studio rather than made by a job.
+var imported = map[string]bool{"upload": true, "share": true, "import": true, "civitai": true, "reddit": true}
 
 // maxFinished bounds the jobs waiting to be outlined; past it the vision pass describes the rest.
 const maxFinished = 10000
@@ -307,7 +316,7 @@ func (s *Service) describe(ctx context.Context, item store.Media) error {
 	return err
 }
 
-// outline gives a finished job's visible results a title, caption and tags from their prompt with
+// outline gives a finished job's visible results, or an imported item, a title, caption and tags from their prompt with
 // the assistant model or a chat model already open on Radiance, never the vision model. Without
 // one they wait for the vision pass.
 func (s *Service) outline(ctx context.Context, job store.Job) error {
@@ -324,7 +333,7 @@ func (s *Service) outline(ctx context.Context, job store.Job) error {
 		if err != nil {
 			return err
 		}
-		if item.Prompt != "" && !item.Hidden && (item.Caption == "" || item.Title == "") {
+		if item.Prompt != "" && !item.Hidden && item.Caption == "" {
 			items = append(items, item)
 		}
 	}
