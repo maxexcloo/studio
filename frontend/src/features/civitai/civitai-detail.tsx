@@ -373,6 +373,7 @@ function ModelActions(props: { page: Page }) {
       <div class="w-full space-y-2">
         <div class="flex items-center gap-3">
           <Select
+            hideLabel
             label="Version"
             class="min-w-0 flex-1"
             value={String(p().current()?.id ?? "")}

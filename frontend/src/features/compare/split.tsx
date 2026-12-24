@@ -97,6 +97,7 @@ function SidePicker(props: {
       }
     >
       <Select
+        hideLabel
         label={props.label}
         class="max-w-full"
         value={props.value}

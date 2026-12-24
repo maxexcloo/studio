@@ -101,6 +101,7 @@ export function FleetDialog(props: { open: boolean; edit: FleetEdit; onClose: ()
         )}
         <Labelled label="Aliases">
           <TextArea
+            hideLabel
             label="Aliases"
             placeholder="One per line"
             value={aliases()}

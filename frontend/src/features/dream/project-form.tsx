@@ -13,7 +13,7 @@ import { useTemplates } from "../../queries/composer";
 import { saveProject } from "../../queries/dream-projects";
 import { Button } from "../../ui/button";
 import { ErrorMessage } from "../../ui/error-message";
-import { Labelled, Section } from "../../ui/group";
+import { Section } from "../../ui/group";
 import { DialogFooter } from "../../ui/modal";
 import { Select } from "../../ui/select";
 import { Sheet } from "../../ui/sheet";
@@ -223,14 +223,12 @@ export function ProjectForm(props: {
           rows={2}
           placeholder="people, text"
         />
-        <Labelled label="Animate Template">
-          <Select
-            label="Animate Template"
-            value={animate.value()}
-            onChange={(animationTheme) => set({ animationTheme })}
-            options={animate.options()}
-          />
-        </Labelled>
+        <Select
+          label="Animate Template"
+          value={animate.value()}
+          onChange={(animationTheme) => set({ animationTheme })}
+          options={animate.options()}
+        />
         <Section title="Generation Limits">
           <ProjectLimits
             value={form().constraints}

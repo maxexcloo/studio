@@ -147,7 +147,14 @@ function Note(props: { item: Ref; saved: Saved }) {
   };
   return (
     <div onFocusOut={keep}>
-      <TextArea label="Note" placeholder="Note" value={text()} onChange={setText} rows={2} />
+      <TextArea
+        hideLabel
+        label="Note"
+        placeholder="Note"
+        value={text()}
+        onChange={setText}
+        rows={2}
+      />
     </div>
   );
 }

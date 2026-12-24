@@ -330,6 +330,7 @@ export function Dock() {
             class={["flex shrink-0 flex-wrap gap-1", expanded() ? "items-start" : "items-center"]}
           >
             <TextArea
+              hideLabel
               label={text().label}
               ref={(el) => (prompt = el)}
               value={draft().prompt}

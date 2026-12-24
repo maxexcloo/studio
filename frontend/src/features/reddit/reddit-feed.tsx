@@ -302,6 +302,7 @@ export function ImportExport(props: { reddit: Reddit; open: boolean; onClose: ()
     >
       <div>
         <TextArea
+          hideLabel
           label="Feeds"
           value={text()}
           onChange={setText}

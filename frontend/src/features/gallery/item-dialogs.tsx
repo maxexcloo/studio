@@ -83,7 +83,14 @@ function RenameDialog(props: {
     >
       <form id={form} onSubmit={save} class="space-y-4">
         <TextField label="Title" value={title()} onChange={setTitle} />
-        <TextArea label="Notes" value={notes()} onChange={setNotes} placeholder="Notes" rows={3} />
+        <TextArea
+          hideLabel
+          label="Notes"
+          value={notes()}
+          onChange={setNotes}
+          placeholder="Notes"
+          rows={3}
+        />
         <Show when={rename().error}>{(e) => <ErrorMessage>{e().message}</ErrorMessage>}</Show>
       </form>
     </Modal>

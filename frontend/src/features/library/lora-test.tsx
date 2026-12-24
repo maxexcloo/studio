@@ -78,6 +78,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
       <div class="space-y-4">
         <Labelled label="Model">
           <Select
+            hideLabel
             label="Model"
             value={chosen()}
             options={byFamily(
@@ -96,9 +97,7 @@ export function LoraTest(props: { open: boolean; lora: LibraryEntry; onClose: ()
             )}
           </Show>
         </Labelled>
-        <Labelled label="Prompt">
-          <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
-        </Labelled>
+        <TextArea label="Prompt" value={prompt()} onChange={setPrompt} rows={3} />
       </div>
     </Modal>
   );

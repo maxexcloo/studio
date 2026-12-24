@@ -122,7 +122,14 @@ export function CompareChip() {
   const vary = () => (
     <div class="flex shrink-0 items-center justify-between gap-3">
       <span class="text-sm">Vary</span>
-      <Select label="Vary" value={axisName()} options={axes()} onChange={start} class="w-40" />
+      <Select
+        hideLabel
+        label="Vary"
+        value={axisName()}
+        options={axes()}
+        onChange={start}
+        class="w-40"
+      />
     </div>
   );
   const note = () => (
@@ -244,6 +251,7 @@ function PromptsField(props: { values: string[]; onChange: (values: string[]) =>
   );
   return (
     <TextArea
+      hideLabel
       label="Prompts"
       value={text()}
       onChange={(t) => {

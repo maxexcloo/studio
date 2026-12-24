@@ -287,6 +287,7 @@ export function Composer(props: {
           onRemove={(key) => setAttachments((l) => l.filter((x) => x.key !== key))}
         />
         <TextArea
+          hideLabel
           label="Message"
           value={text()}
           onChange={type}

@@ -53,7 +53,13 @@ const Text = (props: {
   onChange: (v: string) => void;
 }) => (
   <Labelled label={props.label}>
-    <TextArea label={props.label} value={props.value ?? ""} onChange={props.onChange} rows={4} />
+    <TextArea
+      hideLabel
+      label={props.label}
+      value={props.value ?? ""}
+      onChange={props.onChange}
+      rows={4}
+    />
     <Show when={props.hint}>
       <p class="text-xs text-muted">{props.hint}</p>
     </Show>
@@ -208,28 +214,24 @@ export function Fields(props: {
           value={d().family ?? ""}
           onChange={(family) => props.set({ family: family || undefined })}
         />
-        <Labelled label="Base Model">
-          <Select
-            label="Base Model"
-            value={d().base ?? NONE}
-            options={[{ value: NONE, label: "None" }, ...bases()]}
-            onChange={(base) => props.set({ base: base || undefined })}
-          />
-        </Labelled>
-        <Labelled label="Role">
-          <Select
-            label="Role"
-            value={d().role ?? NONE}
-            options={[
-              {
-                value: NONE,
-                label: "From Its Name",
-              },
-              ...ROLES.map((r) => ({ ...r, description: ABOUT_ROLE[r.value] })),
-            ]}
-            onChange={(role) => props.set({ role: role || undefined })}
-          />
-        </Labelled>
+        <Select
+          label="Base Model"
+          value={d().base ?? NONE}
+          options={[{ value: NONE, label: "None" }, ...bases()]}
+          onChange={(base) => props.set({ base: base || undefined })}
+        />
+        <Select
+          label="Role"
+          value={d().role ?? NONE}
+          options={[
+            {
+              value: NONE,
+              label: "From Its Name",
+            },
+            ...ROLES.map((r) => ({ ...r, description: ABOUT_ROLE[r.value] })),
+          ]}
+          onChange={(role) => props.set({ role: role || undefined })}
+        />
         <Show when={hasPlugin(me, "dream")}>
           <SwitchRow
             label="Compare as On/Off"
