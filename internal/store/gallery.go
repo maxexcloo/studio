@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type GalleryFilter struct {
@@ -496,11 +497,24 @@ func galleryWhere(account int64, filter GalleryFilter) ([]string, []any) {
 		))) = ?`, *filter.Video)
 	}
 	if words := strings.Fields(filter.Search); len(words) > 0 {
+		terms, values := make([]string, len(words)), []any{}
 		for i, word := range words {
 			// Each word matches as the start of one, so a search finds as it is typed.
-			words[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"*`
+			exact := `"` + strings.ReplaceAll(word, `"`, `""`) + `"*`
+			typos := allowedTypos(word)
+			if typos == 0 {
+				terms[i], values = "?", append(values, exact)
+				continue
+			}
+			// A word that starts none in the index is taken as misspelt, and matches the words it
+			// is within its typos of.
+			lower, n := strings.ToLower(word), utf8.RuneCountInString(word)
+			terms[i] = `CASE WHEN EXISTS (SELECT 1 FROM media_search_vocab WHERE term >= ? AND term < ?) THEN ?
+				ELSE coalesce((SELECT '(' || group_concat('"' || term || '"', ' OR ') || ')' FROM media_search_vocab
+					WHERE length(term) BETWEEN ? AND ? AND typo(?, term)), ?) END`
+			values = append(values, lower, lower+"\U0010FFFF", exact, n-typos, n+typos, lower, exact)
 		}
-		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH ?)", strings.Join(words, " AND "))
+		add("media.id IN (SELECT rowid FROM media_search WHERE media_search MATCH "+strings.Join(terms, " || ' AND ' || ")+")", values...)
 	}
 
 	return where, args
