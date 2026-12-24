@@ -32,6 +32,7 @@ var skeletonInstruction = prompts.Lines(`Most of the person's recent visual gene
 // eachPrompt has the chat's model write a prompt for each of messages, one writer call each, so no prompt sees the
 // others and none takes on their sentence skeleton.
 func (s *service) eachPrompt(ctx context.Context, a store.Account, model string, messages [][]radiance.ChatMessage) ([]string, error) {
+	ctx = radiance.WithJob(ctx, "chat-prompts")
 	out := make([]string, len(messages))
 	g, ctx := errgroup.WithContext(radiance.WithTemperature(radiance.WithMaxTokens(ctx, rewriteTokens(1)), 1))
 	g.SetLimit(promptWriters)

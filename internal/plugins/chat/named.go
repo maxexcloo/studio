@@ -16,6 +16,7 @@ var nameInstruction = prompts.Lines(`Name a run of visual generation prompts the
 // nameRun gives a generate call the run title and notes its model left out, written from the
 // person's request and the call's prompts.
 func (s *service) nameRun(ctx context.Context, a store.Account, model, request string, arguments json.RawMessage) (json.RawMessage, error) {
+	ctx = radiance.WithJob(ctx, "run-name")
 	var args map[string]json.RawMessage
 	if err := json.Unmarshal(arguments, &args); err != nil {
 		return nil, err

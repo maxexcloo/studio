@@ -100,16 +100,13 @@ func ask(client *remote.Client, listed *gatewayModels, db *store.Store) func(con
 		}
 		var reply struct {
 			Choices []struct{ Message struct{ Content string } }
-			Usage   struct {
-				PromptTokens     int `json:"prompt_tokens"`
-				CompletionTokens int `json:"completion_tokens"`
-			}
+			Usage   radiance.Usage
 		}
 		start := time.Now()
 		err = client.JSON(ctx, "POST", "/v1/chat/completions", body, &reply)
 		if ctx.Err() == nil {
-			db.AddSample(store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: "chat", Duration: time.Since(start),
-				PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, Succeeded: err == nil})
+			db.AddSample(store.ModelSample{Model: radiance.CloudID(model), Provider: store.ProviderCloud, Kind: radiance.Job(ctx), Duration: time.Since(start),
+				PromptTokens: reply.Usage.PromptTokens, OutputTokens: reply.Usage.CompletionTokens, CachedTokens: reply.Usage.Cached(), Succeeded: err == nil})
 		}
 		if err != nil {
 			return "", err

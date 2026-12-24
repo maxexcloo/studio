@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"net/http"
 	"slices"
 	"strings"
@@ -30,6 +31,7 @@ var moreInstruction = prompts.Lines(`Write %d distinct variations of the person'
 
 // More queues new results like an item or its set from written prompt variations.
 func (s *service) More(ctx context.Context, a store.Account, input MoreInput) ([]store.Job, error) {
+	ctx = radiance.WithJob(ctx, "more")
 	if input.Count == 0 {
 		input.Count = 2
 	}

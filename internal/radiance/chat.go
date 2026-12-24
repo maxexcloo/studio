@@ -103,6 +103,36 @@ func (c *Client) Chat(ctx context.Context, model string, messages []ChatMessage,
 	return c.stream(ctx, model, payload, delta)
 }
 
+// Usage is the tokens an OpenAI-compatible reply reports.
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	Details          struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	// CacheReadTokens is where some providers report the prompt tokens their cache held instead.
+	CacheReadTokens int `json:"cache_read_input_tokens"`
+}
+
+// Cached is the prompt tokens the provider's prefix cache held.
+func (u Usage) Cached() int {
+	return max(u.Details.CachedTokens, u.CacheReadTokens)
+}
+
+// WithJob names the job chat calls made with ctx do, such as title or enhance, which their
+// performance samples are recorded under.
+func WithJob(ctx context.Context, job string) context.Context {
+	return context.WithValue(ctx, jobKey{}, job)
+}
+
+// Job returns the job WithJob named on ctx, or chat.
+func Job(ctx context.Context) string {
+	job, _ := ctx.Value(jobKey{}).(string)
+	return cmp.Or(job, "chat")
+}
+
+type jobKey struct{}
+
 type backgroundKey struct{}
 
 // WithBackground marks a call's work as background, below what people wait for.
@@ -305,7 +335,7 @@ var errSilent = fmt.Errorf("%w: Radiance stopped answering", ErrEnded)
 func (c *Client) stream(ctx context.Context, model string, payload []byte, delta func(string)) (ChatMessage, error) {
 	t := timing{start: time.Now()}
 	reply, err := c.read(ctx, payload, delta, &t)
-	c.sample(ctx, model, "chat", t, err)
+	c.sample(ctx, model, Job(ctx), t, err)
 	return reply, err
 }
 
@@ -378,10 +408,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 				}
 				Finish string `json:"finish_reason"`
 			}
-			Usage struct {
-				PromptTokens     int `json:"prompt_tokens"`
-				CompletionTokens int `json:"completion_tokens"`
-			}
+			Usage   Usage
 			Timings *serverTimings
 		}
 		if err := json.Unmarshal([]byte(line), &chunk); err != nil {
@@ -398,7 +425,7 @@ func (c *Client) read(ctx context.Context, payload []byte, delta func(string), t
 		// The usage chunk, asked for in stream_options, comes last with no choices.
 		if chunk.Usage.CompletionTokens > 0 {
 			reply.OutputTokens = chunk.Usage.CompletionTokens
-			t.prompt, t.output = chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens
+			t.prompt, t.output, t.cached = chunk.Usage.PromptTokens, chunk.Usage.CompletionTokens, chunk.Usage.Cached()
 		}
 		if chunk.Timings != nil {
 			t.server = *chunk.Timings

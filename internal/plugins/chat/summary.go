@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"database/sql"
+	"github.com/maxexcloo/studio/internal/radiance"
 	"log/slog"
 	"slices"
 	"strings"
@@ -35,6 +36,7 @@ func (s *service) summary(ctx context.Context, account int64, id string, records
 // next turns' trims fall inside it and it is written once a stretch rather than every turn. A
 // failure keeps the summary as it was.
 func (s *service) summarise(ctx context.Context, account int64, c Conversation, records []Message, start int, summary string, to int64) (string, int64) {
+	ctx = radiance.WithJob(ctx, "summary")
 	var cuts []int
 	for i := start; i < len(records); i++ {
 		if records[i].Role == "user" && records[i].ID != 0 {
