@@ -26,7 +26,9 @@ type connection struct {
 	// Plugin is the plugin that reaches it, or nothing for Studio's own.
 	Plugin   string   `json:"plugin,omitempty"`
 	Settings []string `json:"settings"`
-	health   func(context.Context) error
+	// Key names the environment variable holding its key, never the key itself.
+	Key    string `json:"key,omitempty"`
+	health func(context.Context) error
 }
 
 // connectionHealth is whether a connection answers.
@@ -83,13 +85,23 @@ func (a API) connectionList() []connection {
 		if settings == nil {
 			settings = []string{}
 		}
-		list = append(list, connection{ID: cmp.Or(id, "studio") + "-" + strconv.Itoa(i), Name: name, URL: c.URL, Uses: c.Uses, Plugin: id, Settings: settings, health: c.Health})
+		list = append(list, connection{ID: cmp.Or(id, "studio") + "-" + strconv.Itoa(i), Name: name, URL: c.URL, Uses: c.Uses, Plugin: id, Settings: settings, Key: c.Key, health: c.Health})
+	}
+	// The variable a core setting names, as Studio started; none where it runs without studio.yaml.
+	env := func(key string) string {
+		if a.Settings == nil {
+			return ""
+		}
+		name, _ := a.Settings.Running[key].Value.(string)
+		return name
 	}
 	if a.Radiance != nil {
-		add("", 0, plugin.Connection{URL: a.Radiance.URL(), Uses: "Local models", Settings: []string{"radiance.url"}, Health: a.Radiance.Health})
+		add("", 0, plugin.Connection{URL: a.Radiance.URL(), Uses: "Local models", Settings: []string{"radiance.url"},
+			Key: env("radiance.api-key-env"), Health: a.Radiance.Health})
 	}
 	if a.Agent != nil {
 		add("", 1, plugin.Connection{URL: a.Agent.URL(), Uses: "Radiance's model and LoRA files", Settings: []string{"agent.url"},
+			Key:    env("agent.api-key-env"),
 			Health: func(ctx context.Context) error { _, err := a.Agent.Folders(ctx); return err }})
 	}
 	for _, id := range slices.Sorted(maps.Keys(a.Plugins)) {

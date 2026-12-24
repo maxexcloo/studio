@@ -3,15 +3,19 @@ import { For } from "solid-js";
 
 import type { HttpapiConnection } from "../../../api/types.gen";
 import { settingsQueries } from "../../../data/core";
+import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Row, RowValue } from "../../../ui/row";
+import { CloudCredit } from "./cloud-credit";
 import { Placed } from "./plugins";
 
 /**
  * Administration › Connections: each outside service Studio and its running plugins reach, named
- * by its host, with what uses it, whether it answers and the settings that say how to reach it.
+ * by its host, with what uses it, whether it answers, its key's variable and the settings that say
+ * how to reach it, and the cloud's credit while Cloud runs.
  */
 export default function Connections() {
+  const me = useMe();
   const list = useQuery(() => settingsQueries.connections());
   const health = useQuery(() => settingsQueries.connectionHealth());
   const named = (name: string) => (list.data ?? []).filter((c) => c.name === name);
@@ -37,6 +41,9 @@ export default function Connections() {
               Test
             </Button>
           </Row>
+          <Row label="Key">
+            <RowValue text={c().key ? `From ${c().key}` : "None"} />
+          </Row>
           {!c().settings?.length && (
             <Row label="Address">
               <RowValue text={c().url} />
@@ -57,6 +64,7 @@ export default function Connections() {
           list.data?.find((c) => c.plugin && key.startsWith(`plugins.${c.plugin}.`))
         )?.name ?? ""
       }
+      own={hasPlugin(me, "cloud") ? { "Cloud Credit": CloudCredit } : undefined}
       lead={Object.fromEntries(
         [...new Set((list.data ?? []).map((c) => c.name))].map((n) => [n, rows(n)]),
       )}

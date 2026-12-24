@@ -293,6 +293,8 @@ test("Connections names each outside service by its host, says which don't answe
   await expect(page.getByText("Not answering: upstream returned HTTP 503")).toHaveCount(1);
   await expect(page.getByText("Redlib URL", { exact: true })).toBeVisible();
   await expect(page.getByText("Local models", { exact: true })).toBeVisible();
+  // Each says whether it takes a key, by the variable that holds it.
+  await expect(page.getByText("Key", { exact: true }).first()).toBeVisible();
   // Where a service is reached shows here, not again on Plugins.
   await open(page, "/administration/plugins");
   await expect(page.getByRole("switch", { name: "Reddit", exact: true })).toBeVisible();

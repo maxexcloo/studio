@@ -296,7 +296,9 @@ type Connection struct {
 	URL      string
 	Uses     string
 	Settings []string
-	Health   func(context.Context) error
+	// Key names the environment variable holding its key, if it takes one.
+	Key    string
+	Health func(context.Context) error
 }
 
 // Mount supplies a protocol handler with its own authentication.
