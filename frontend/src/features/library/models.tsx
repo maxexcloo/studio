@@ -9,6 +9,7 @@ import {
   Pin,
   PinOff,
   Play,
+  Plus,
   PowerOff,
   SlidersHorizontal,
   Trash2,
@@ -25,6 +26,7 @@ import { desktop } from "../../lib/viewport";
 import { useFleet, useRemoveFleetModel } from "../../queries/fleet";
 import { useRadianceAction } from "../../queries/library";
 import { isAdmin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Confirm } from "../../ui/confirm";
 import { Empty } from "../../ui/empty";
@@ -36,8 +38,10 @@ import { ShowMenu } from "../../ui/show-menu";
 import { SortMenu } from "../../ui/sort-menu";
 import { Toolbar } from "../../ui/toolbar";
 import { useBrowseItems } from "../browse/entries";
+import { useInstalls } from "../civitai/civitai-actions";
 import { CloudModels } from "./cloud-models";
 import { useModelInComposer } from "./compose";
+import { AddFile } from "./downloads";
 import { blank, openEditor } from "./editor";
 import { FleetDialog, type FleetEdit } from "./fleet";
 import { openGuide } from "./guide";
@@ -95,7 +99,10 @@ export function Models() {
     guides,
   } = useModelList(q, type, filters, sorting);
   const me = useMe();
+  const [adding, setAdding] = createSignal(false);
+  const [added, setAdded] = createSignal(0);
   const admin = () => isAdmin(me);
+  const installs = useInstalls();
   const act = useRadianceAction();
   const fleet = useFleet();
   const [edit, setEdit] = createSignal<FleetEdit>();
@@ -271,6 +278,20 @@ export function Models() {
           />
         }
         count={count(cards().length, "Model")}
+        primary={
+          <Show when={installs()}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setAdded((n) => n + 1);
+                setAdding(true);
+              }}
+            >
+              <Icon of={Plus} />
+              New Model
+            </Button>
+          </Show>
+        }
         imports={
           <ItemButtons
             items={[
@@ -368,6 +389,10 @@ export function Models() {
       >
         <p>Radiance stops serving {removing()}. Its file stays in Administration › Files.</p>
       </Confirm>
+      {/* Each opening starts afresh; it stays mounted while closing. */}
+      <Show when={added()} keyed>
+        {(_run) => <AddFile kind="model" open={adding()} onClose={() => setAdding(false)} />}
+      </Show>
     </>
   );
 }
