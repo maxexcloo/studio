@@ -19,6 +19,8 @@ import (
 
 // Filled is a LoRA record with its empty fields filled in, and which fields were filled: Found
 // from the source's metadata or the file's own header, Suggested where Studio worked them out.
+// The record's data keeps each under "filled" with the value given, so a field whose value differs
+// since was set by a person.
 type Filled struct {
 	Entry     Entry    `json:"entry"`
 	Found     []string `json:"found"`
@@ -71,24 +73,34 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 		v, ok := data[key]
 		return !ok || v == "" || v == nil
 	}
-	set := func(key string, value any, found bool) {
-		data[key] = value
+	marks, _ := data["filled"].(map[string]any)
+	if marks == nil {
+		marks = map[string]any{}
+	}
+	mark := func(key string, value any, found bool) {
+		by := "suggested"
 		if found {
+			by = "found"
 			out.Found = append(out.Found, key)
 		} else {
 			out.Suggested = append(out.Suggested, key)
 		}
+		marks[key] = map[string]any{"by": by, "value": value}
+	}
+	set := func(key string, value any, found bool) {
+		data[key] = value
+		mark(key, value, found)
 	}
 	if source == nil {
 		source = &Source{}
 	}
 	if title := firstOf(source.Name, header["modelspec.title"], header["ss_output_name"]); title != "" && (e.Name == "" || e.Name == radiance.ModelName(e.ID)) {
 		e.Name = title
-		out.Found = append(out.Found, "name")
+		mark("name", title, true)
 	}
 	if description := firstOf(source.Description, header["modelspec.description"]); description != "" && e.Description == "" {
 		e.Description = description
-		out.Found = append(out.Found, "description")
+		mark("description", description, true)
 	}
 	if empty("triggers") {
 		words := source.TriggerWords
@@ -111,6 +123,9 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	}
 	if base, _ := data["base"].(string); empty("family") && bases[base] != "" {
 		set("family", bases[base], false)
+	}
+	if len(marks) > 0 {
+		data["filled"] = marks
 	}
 	e.Data, _ = json.Marshal(data)
 	out.Entry = e

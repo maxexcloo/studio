@@ -54,6 +54,10 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 			t.Fatal("no record for the uploaded LoRA")
 		}
 	}
+	// Each filled field is marked with the value given, so the editor can tell one a person changed since.
+	if !strings.Contains(string(e.Data), `"triggers":{"by":"found","value":["harbour ink","wet lines"]}`) {
+		t.Fatalf("filled marks: %s", e.Data)
+	}
 	if e.Name != "Harbour Ink" || !strings.Contains(string(e.Data), `"triggers":["harbour ink","wet lines"]`) || e.Reviewed != nil {
 		t.Fatalf("filled record: %s %s %+v", e.Name, e.Data, e.Reviewed)
 	}
@@ -79,7 +83,8 @@ func TestUploadedLoraIsFilledInAndItsBaseReachesRadiance(t *testing.T) {
 
 	// Fill In Details then suggests the family the card taking that base belongs to.
 	filled := readJSON[library.Filled](t, request(t, f, "POST", "/api/library/fill/loras/harbour", "", nil, 200))
-	if !slices.Contains(filled.Suggested, "family") || !strings.Contains(string(filled.Entry.Data), `"family":"sdxl"`) {
+	if !slices.Contains(filled.Suggested, "family") || !strings.Contains(string(filled.Entry.Data), `"family":"sdxl"`) ||
+		!strings.Contains(string(filled.Entry.Data), `"family":{"by":"suggested","value":"sdxl"}`) {
 		t.Fatalf("fill: %+v %s", filled, filled.Entry.Data)
 	}
 }
