@@ -591,6 +591,7 @@ func followVideo(ctx context.Context, client *radiance.Client, interval time.Dur
 				if err := reporter.Progress(progress); err != nil {
 					return err
 				}
+				reporter.Phase(video.Phase)
 			default:
 				return fmt.Errorf("Radiance returned an unknown video status %q", video.Status)
 			}

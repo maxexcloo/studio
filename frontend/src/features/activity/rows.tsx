@@ -298,6 +298,7 @@ export function JobRow(props: { job: StoreJob; ctx: RowContext; run?: Entry; dra
                     timeLeft(job(), now(), typical()),
                     loading(),
                     runTime(job(), now()),
+                    job().phase,
                   )}
             {job().status === "running" && slow(job(), now(), typical())
               ? " · Slower Than Usual"

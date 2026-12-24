@@ -73,10 +73,10 @@ func TestFakeRadianceMediaProtocol(t *testing.T) {
 	if _, err := client.VideoContent(ctx, video.ID); err == nil {
 		t.Fatal("unfinished fake video served content")
 	}
-	for _, status := range []string{"in_progress", "completed"} {
+	for _, want := range []radiance.Video{{Status: "in_progress", Phase: "sampling"}, {Status: "in_progress", Phase: "encoding"}, {Status: "completed"}} {
 		got, err := client.Video(ctx, video.ID)
-		if err != nil || got.Status != status {
-			t.Fatalf("wanted %s, video: %+v %v", status, got, err)
+		if err != nil || got.Status != want.Status || got.Phase != want.Phase {
+			t.Fatalf("wanted %s %s, video: %+v %v", want.Status, want.Phase, got, err)
 		}
 	}
 	content, err := client.VideoContent(ctx, video.ID)
