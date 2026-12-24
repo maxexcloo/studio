@@ -15,6 +15,7 @@ import { Icon } from "../../ui/icon";
 import { DialogFooter, Modal } from "../../ui/modal";
 import { Sheet } from "../../ui/sheet";
 import { TextArea, TextField } from "../../ui/text-field";
+import { ROUND } from "../../ui/tile-corners";
 import { referenceFailed, referenceOf } from "../composer/draft";
 import {
   fresh,
@@ -139,7 +140,7 @@ export function CharacterForm(props: { character?: StoreCharacter | "new"; onClo
                           aria-label={`Remove ${r.label}`}
                           title={`Remove ${r.label}`}
                           onClick={() => set({ [r.role]: 0 })}
-                          class="absolute top-0.5 right-0.5 grid size-7 place-items-center rounded-full bg-scrim text-on-media"
+                          class={`${ROUND} absolute top-1 right-1`}
                         >
                           <Icon of={X} />
                         </button>
