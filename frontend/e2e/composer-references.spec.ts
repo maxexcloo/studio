@@ -126,12 +126,22 @@ test("Switching kind keeps each list built @shared", async ({ page }) => {
   const frames = page.getByRole("group", { name: "Frames", exact: true });
   await expect(frames).toBeVisible();
   await frames.evaluate((el) => (el.dataset.kept = ""));
-  await page.getByRole("tab", { name: /^Song/ }).click();
+  await page
+    .getByRole("radiogroup", { name: "Reference Type" })
+    .getByRole("radio", { name: /^Song/ })
+    .click({ force: true });
   await expect(page.getByRole("group", { name: "Songs", exact: true })).toBeVisible();
   await expect(frames).toBeHidden();
-  await page.getByRole("tab", { name: /^Frames/ }).click();
+  await page
+    .getByRole("radiogroup", { name: "Reference Type" })
+    .getByRole("radio", { name: /^Frames/ })
+    .click({ force: true });
   await expect(frames).toHaveAttribute("data-kept", "");
-  await expect(page.getByRole("tab", { name: /^Frames/ })).toContainText("0 / 2");
+  await expect(
+    page
+      .getByRole("radiogroup", { name: "Reference Type" })
+      .getByRole("radio", { name: /^Frames/ }),
+  ).toHaveAccessibleName(/0 \/ 2/);
 });
 
 test("Edit in Composer drops the last draft's size for the picture's own shape @shared", async ({

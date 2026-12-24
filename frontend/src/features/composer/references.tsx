@@ -22,7 +22,6 @@ import { Icon } from "../../ui/icon";
 import { PickerChip } from "../../ui/picker-chip";
 import { Segmented } from "../../ui/segmented";
 import { Stepper } from "../../ui/stepper";
-import { TabList } from "../../ui/tabs";
 import {
   addItemReference,
   composer,
@@ -308,12 +307,20 @@ function Picker(props: {
         choices={
           <>
             <Show when={kinds().length > 1}>
-              <TabList<ReferenceField>
+              <Segmented<ReferenceField>
                 label="Reference Type"
-                class="shrink-0 select-none"
+                class="w-full shrink-0 select-none"
                 value={field()}
                 onChange={(t) => (setTarget(t), setReplacing(null))}
-                options={kinds()}
+                options={kinds().map((k) => ({
+                  value: k.value,
+                  label: (
+                    <>
+                      {k.label}
+                      <span class="text-xs text-muted tabular-nums">{k.count}</span>
+                    </>
+                  ),
+                }))}
               />
             </Show>
             <PickerBar
