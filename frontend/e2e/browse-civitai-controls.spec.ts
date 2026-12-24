@@ -9,32 +9,35 @@ import {
   openModel,
   openSource,
   pickFromMark,
+  pickSort,
   places,
-  showMenu,
   showTab,
+  sortButton,
 } from "./helpers-browse";
 
 // Civitai's controls: its sort, views, filters and chips, and the order of its actions.
-test("One sort menu picks Civitai's sort and its time range, kept per kind of listing @shared", async ({
+test("One pick sets Civitai's sort and its time, which its button names, kept per kind of listing", async ({
   page,
 }) => {
   await civitaiPictures(page);
   await openSource(page, "Civitai");
-  const sort = browser(page).getByRole("button", { name: "Sort", exact: true });
-  // No submenus: a ranked sort's Time is a section of the same menu, and picking one keeps the sort.
-  const pick = async (name: string, range: string) => {
-    await sort.click();
-    await page.getByRole("menuitemradio", { name, exact: true }).click();
-    await sort.click();
-    await page.getByRole("menuitemradio", { name: range, exact: true }).click();
-  };
   await showTab(page, "Images");
+  if (!isPhone(page)) {
+    // Each ranked sort once for each time, as Reddit's, then Newest and Oldest.
+    await sortButton(page).click();
+    const rows = page.getByRole("menuitemradio");
+    await expect(rows).toHaveCount(17);
+    await expect(rows.first()).toHaveText("Most Reactions Today");
+    await expect(rows.last()).toHaveText("Oldest");
+    await page.keyboard.press("Escape");
+  }
   const asked = page.waitForRequest(
     (r) => /\/civitai\/media\?/.test(r.url()) && /period=Week/.test(r.url()),
   );
-  await pick("Most Collected", "This Week");
+  await pickSort(page, "Most Collected", "This Week");
   expect(new URL((await asked).url()).searchParams.get("sort")).toBe("Most Collected");
   await expect(page).toHaveURL(/\/images\?sort=Most\+Collected&period=Week$/);
+  await expect(sortButton(page)).toHaveAccessibleName("Sort: Most Collected This Week");
   // Models keep their own.
   await showTab(page, "Models");
   await expect(page).toHaveURL(/\/models\?sort=Highest\+Rated&period=AllTime$/);
@@ -57,7 +60,7 @@ test("A phone's toolbar is the gallery's: the place, search, Sort and Filters, t
   const order = [
     await x(/^Places: /),
     await x("Search Models"),
-    await x("Sort"),
+    await x(/^Sort: /),
     await x("Filters"),
     await x("View"),
     await x("Refresh"),
@@ -90,8 +93,7 @@ test("Back keeps its place before Civitai's places, so they never move as it com
   await openSource(page, "Civitai");
   const back = browser(page).getByRole("button", { name: "Back", exact: true });
   await expect(back).toBeDisabled();
-  // Show, right after Back, as the places after it move with Show's label.
-  const next = showMenu(page);
+  const next = places(page);
   const before = (await next.boundingBox())!.x;
   await showTab(page, "Images");
   await expect(back).toBeEnabled();
@@ -175,7 +177,7 @@ test("More Videos lists a model's videos, the model a token in the search", asyn
   await expect(token).toHaveCount(0);
   if (isPhone(page))
     await browser(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(places(page)).toHaveAccessibleName("Places: Everything");
+  await expect(places(page)).toHaveAccessibleName("Places: All");
 });
 
 test("A Civitai image's viewer and menu list the same actions in one order", async ({ page }) => {
@@ -247,7 +249,7 @@ test("Zoom leads the controls, then Sort, View, Refresh and Select, and a grid's
     (await browser(page).locator("header").getByRole(role, { name, exact: true }).boundingBox())!.x;
   const order = [
     await x("slider", "Zoom"),
-    await x("button", "Sort"),
+    await x("button", /^Sort: /),
     await x("button", "View"),
     await x("button", "Refresh"),
     await x("button", "Select"),

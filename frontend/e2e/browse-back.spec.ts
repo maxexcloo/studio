@@ -87,8 +87,12 @@ test("Back to a Civitai listing shows it as it was left, at once", async ({ page
   await expect(civitaiViewer(page)).toHaveCount(0);
   expect(await view(page)).toEqual(left);
 
-  // From another view: no frame without its tiles or away from its place.
-  await showTab(page, "Videos");
+  // From another view: no frame without its tiles or away from its place. The tab is pressed
+  // without the scroll a pointer's click brings, as the item was.
+  await browser(page)
+    .getByRole("navigation", { name: "Civitai", exact: true })
+    .getByRole("button", { name: "Videos", exact: true })
+    .dispatchEvent("click");
   await expect(page).toHaveURL(/\/browse\/civitai\/videos/);
   await watch(page, "/images");
   await page.goBack();
