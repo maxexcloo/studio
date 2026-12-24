@@ -99,7 +99,7 @@ type Gallery struct {
 type Background struct {
 	Window       string `yaml:"window" doc:"When captions and Dream reviews run each day. Unset, any time." example:"01:00-07:00" app:"true"`
 	Timezone     string `yaml:"timezone" options:"timezone" doc:"The window's time zone." example:"UTC" app:"true"`
-	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside the window too. 0 keeps them to the window." default:"15"`
+	IdleMinutes  int    `yaml:"idle-minutes" doc:"Captions and Dream reviews also run once nobody has used Studio for this many minutes, outside a set window too. 0 keeps them to the window." default:"15"`
 	MaxPerMinute int    `yaml:"max-per-minute" min:"1" max:"600" doc:"The most background requests a minute." default:"12"`
 	// Each switch below turns one background task on or off.
 	Captions       bool `yaml:"captions" doc:"Caption, title and tag gallery media with the vision model." default:"true"`

@@ -29,13 +29,14 @@ import { EditSetting } from "./config-edit";
 const LABELS: Record<string, string> = {
   "assistant.model": "While You're Here",
   "assistant.away-model": "While You're Away",
+  "background.timezone": "Time Zone",
 };
 /** Group titles that say more than a block's key. */
-const BLOCKS: Record<string, string> = { background: "Schedule" };
+const BLOCKS: Record<string, string> = { agent: "studio-agent", background: "Schedule" };
 /** A setting's group (its plugin or block; Studio for top-level keys) and its label within it. */
 const names = (key: string) => {
   const parts = key.split(".");
-  if (LABELS[key]) return { group: title([parts[0]]), label: LABELS[key] };
+  if (LABELS[key]) return { group: BLOCKS[parts[0]] ?? title([parts[0]]), label: LABELS[key] };
   if (parts[0] === "plugins")
     return parts[2] === "enabled"
       ? { group: "Enabled", label: title([parts[1]]) }
