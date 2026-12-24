@@ -240,12 +240,20 @@ func readUserComment(n *html.Node) (comment, bool) {
 	return c, true
 }
 
-// iconPath is a subreddit's icon through Studio, or empty.
+// snoovatar is a Reddit avatar's resized copy, which Reddit refuses through Redlib; the original
+// under /img answers.
+var snoovatar = regexp.MustCompile(`^/preview/pre/(snoovatar/[^?#]+)`)
+
+// iconPath is a subreddit's or user's icon through Studio, or empty.
 func iconPath(n *html.Node) string {
 	if n == nil {
 		return ""
 	}
-	if src := attr(n, "src"); validPath(filePath, src) {
+	src := attr(n, "src")
+	if match := snoovatar.FindStringSubmatch(src); match != nil {
+		src = "/img/" + match[1]
+	}
+	if validPath(filePath, src) {
 		return "/api/plugins/reddit/file" + src
 	}
 	return ""
