@@ -385,7 +385,7 @@ func (s *Service) write(ctx context.Context, account int64, prompt string) (d st
 }
 
 // errNoWriter is no chat model open on Radiance to outline with.
-var errNoWriter = errors.New("no chat model is open")
+var errNoWriter = errors.New("no text model is open")
 
 // resident answers messages with a chat model already open on Radiance, fitted to its card;
 // errNoWriter without one.

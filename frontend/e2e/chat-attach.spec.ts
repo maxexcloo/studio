@@ -104,7 +104,7 @@ test("A PDF is offered only to a model that reads PDFs, and a refusal shows on i
     route.request().method() === "POST"
       ? route.fulfill({
           status: 400,
-          json: { error: "This chat model cannot read PDFs", field: "files" },
+          json: { error: "This text model cannot read PDFs", field: "files" },
         })
       : route.fallback(),
   );
@@ -120,7 +120,7 @@ test("A PDF is offered only to a model that reads PDFs, and a refusal shows on i
   });
   await page.keyboard.press("Escape");
   await send(page).click();
-  await expect(page.getByText("This chat model cannot read PDFs").first()).toBeVisible();
+  await expect(page.getByText("This text model cannot read PDFs").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Remove brief.pdf" })).toBeVisible();
 });
 

@@ -59,7 +59,7 @@ const NONE = "unset";
 /** The section a block's settings show in, by key prefix; the rest show in Plugins. */
 /** The Administration page each block's settings show on; a plugin's only while it runs. */
 const HOMES: Record<string, string> = {
-  agent: "workers",
+  agent: "connections",
   assistant: "assistant",
   background: "upkeep",
   civitai: "connections",

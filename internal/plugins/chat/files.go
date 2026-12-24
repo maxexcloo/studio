@@ -37,7 +37,7 @@ const (
 var (
 	errFile      = errors.New("Attach a PDF or a text file of up to 32 MB")
 	errFiles     = errors.New("Attach up to 8 of your own files")
-	errDocuments = errors.New("This chat model cannot read PDFs")
+	errDocuments = errors.New("This text model cannot read PDFs")
 )
 
 // upload keeps a PDF or text file, its name in the query, for a message to attach.
