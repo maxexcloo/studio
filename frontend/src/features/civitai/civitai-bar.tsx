@@ -4,10 +4,9 @@ import { collate } from "../../lib/sort";
 import { desktop } from "../../lib/viewport";
 import { useMe } from "../../queries/settings";
 import { ActiveFilters, FilterChip } from "../../ui/active-filters";
-import { Button } from "../../ui/button";
 import { Chips } from "../../ui/chips";
 import { FilterPopup } from "../../ui/filter-popup";
-import { Section } from "../../ui/group";
+import { Section, ShowMore } from "../../ui/group";
 import type { MenuItem } from "../../ui/menu";
 import { SortMenu, type SortChoice } from "../../ui/sort-menu";
 import { SwitchRow } from "../../ui/switch";
@@ -113,9 +112,7 @@ function Bases(props: { mine: Mine }) {
         onChange={(bases) => setView({ bases: [...bases] })}
       />
       <Show when={own().length && rest().length && !term()}>
-        <Button variant="ghost" size="sm" onClick={() => setAll(!all())}>
-          {all() ? "Show Less" : `Show More (${rest().length})`}
-        </Button>
+        <ShowMore expanded={all()} onToggle={() => setAll(!all())} count={rest().length} />
       </Show>
     </div>
   );
