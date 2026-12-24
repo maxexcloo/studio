@@ -8,44 +8,61 @@ import { sound } from "../../lib/sound";
 import { desktop } from "../../lib/viewport";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
+import { LoadingSign, useLoading } from "../../ui/loading-sign";
 import { type Choice, Select } from "../../ui/select";
 import { playWhileSeen } from "../../ui/video-controls";
 
 /** A side's name, in a row above its media. */
 export const LABEL = "flex h-8 shrink-0 items-center gap-2 text-xs font-medium";
 
-/** Media fitted inside its box, on its ThumbHash until it loads. */
+/**
+ * Media fitted inside its box, on its ThumbHash until it loads, saying so quietly in the corner of
+ * its nearest positioned box while it loads or a clip stalls.
+ */
 export function Fitted(props: {
   item: StoreMedia;
   class?: string;
   play?: boolean;
   sound?: boolean;
 }) {
+  const load = useLoading();
   return (
-    <Show
-      when={props.item.kind === "video"}
-      fallback={
-        <img
-          src={fileUrl(props.item)}
-          alt={props.item.title}
-          style={{ background: placeholderOf(props.item) }}
-          onLoad={(e) => (e.currentTarget.style.background = "none")}
-          draggable="false"
-          class={["size-full object-contain select-none", props.class]}
+    <>
+      <Show
+        when={props.item.kind === "video"}
+        fallback={
+          <img
+            src={fileUrl(props.item)}
+            alt={props.item.title}
+            style={{ background: placeholderOf(props.item) }}
+            onLoad={(e) => {
+              load.image.onLoad();
+              e.currentTarget.style.background = "none";
+            }}
+            onError={load.image.onError}
+            draggable="false"
+            class={["size-full object-contain select-none", props.class]}
+          />
+        }
+      >
+        <video
+          ref={(v) => {
+            load.video(v);
+            onCleanup(playWhileSeen(v));
+          }}
+          src={displayUrl(props.item)}
+          poster={posterUrl(props.item)}
+          muted={!props.sound}
+          loop
+          playsinline
+          autoplay={props.play}
+          class={["size-full object-contain", props.class]}
         />
-      }
-    >
-      <video
-        ref={(v) => onCleanup(playWhileSeen(v))}
-        src={displayUrl(props.item)}
-        poster={posterUrl(props.item)}
-        muted={!props.sound}
-        loop
-        playsinline
-        autoplay={props.play}
-        class={["size-full object-contain", props.class]}
-      />
-    </Show>
+      </Show>
+      <Show when={load.loading()}>
+        <LoadingSign class="top-3 right-3" />
+      </Show>
+    </>
   );
 }
 

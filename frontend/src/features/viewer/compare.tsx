@@ -89,7 +89,7 @@ export function CompareSides(props: { item: StoreMedia; onPick: (m: StoreMedia) 
                   </span>
                 </span>
                 <SideFacts side={s} class="self-center text-xs text-on-media/60" />
-                <span class="grid min-h-0 flex-1 place-items-center">
+                <span class="relative grid min-h-0 flex-1 place-items-center">
                   <Show when={s.media} fallback={<Spinner />}>
                     {(m) => (
                       <Fitted item={m()} play sound={!sound.muted && m().id === props.item.id} />
