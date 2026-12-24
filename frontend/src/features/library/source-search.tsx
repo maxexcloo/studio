@@ -1,0 +1,197 @@
+import type { JSX } from "@solidjs/web";
+import { useQuery } from "@tanstack/solid-query";
+import { type IconNode, Box, Layers } from "lucide";
+import { createSignal, For, Show } from "solid-js";
+
+import { api } from "../../api/client";
+import type { LibraryFileListing, LibraryHubRepo } from "../../api/types.gen";
+import { libraryQueries } from "../../data/cache/library";
+import { civitaiKeys } from "../../data/plugins/civitai/queries";
+import { bytes, compact } from "../../lib/format";
+import { ready } from "../../queries/client";
+import { gated } from "../../queries/gate";
+import { useFiles } from "../../queries/library";
+import { hasPlugin, useMe } from "../../queries/settings";
+import { Empty } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
+import { Group, RecordRow } from "../../ui/group";
+import { Icon } from "../../ui/icon";
+
+/** A result's picture, or its kind's icon where it has none or it fails to load. */
+const Picture = (props: { src?: string; icon: IconNode }) => (
+  <span class="relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-default text-muted">
+    <Icon of={props.icon} />
+    <Show when={props.src}>
+      {(src) => (
+        <img
+          src={src()}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={(e) => (e.currentTarget.hidden = true)}
+          class="absolute inset-0 size-full object-cover"
+        />
+      )}
+    </Show>
+  </span>
+);
+
+const line = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(" · ");
+
+/**
+ * New's search of Civitai (LoRAs, with the Civitai plugin on) and Hugging Face: each result with
+ * its picture, family, licence and downloads, and whether it is installed. Picking a Civitai
+ * result, or a Hugging Face repository's file, hands its link back for New to show and install.
+ */
+export function SourceSearch(props: {
+  q: string;
+  kind: "lora" | "model" | undefined;
+  onPick: (link: string) => void;
+}) {
+  const me = useMe();
+  const files = useFiles();
+  const folder = () => (props.kind ? `${props.kind}s` : undefined);
+  // The first page of Civitai's LoRAs; a reader never waits on it while it isn't asked.
+  const civitai = useQuery(() => {
+    const query = { q: props.q, kind: ["lora", "locon"], limit: "6" };
+    return gated(
+      {
+        queryKey: [...civitaiKeys.models(query), "first"],
+        queryFn: () => api.request("GET /api/plugins/civitai/models", { query }),
+      },
+      props.kind === "lora" && hasPlugin(me, "civitai"),
+      { items: [] },
+    );
+  });
+  const hub = useQuery(() => libraryQueries.hub(props.q, props.kind ?? ""));
+  const models = () => ready(civitai)?.items ?? [];
+  const repos = () => ready(hub)?.repos ?? [];
+  const searching = () => hub.isPending || civitai.isPending;
+  const icon = () => (props.kind === "model" ? Box : Layers);
+  return (
+    <div class="space-y-3">
+      <Show when={models().length}>
+        <Group title="Civitai">
+          <For each={models()} keyed={(m) => m.id}>
+            {(m) => {
+              const version = () => m().modelVersions?.[0];
+              return (
+                <RecordRow
+                  name={m().name}
+                  lead={
+                    <Picture
+                      icon={Layers}
+                      src={version()?.images?.find((i) => i.type !== "video")?.thumbnail}
+                    />
+                  }
+                  flags={[m().modelVersions?.some((v) => v.imported) && "Installed"]}
+                  meta={line(
+                    version()?.baseModel,
+                    m().licence,
+                    m().stats && `${compact(m().stats!.downloadCount)} Downloads`,
+                  )}
+                  onOpen={() => props.onPick(`https://civitai.com/models/${m().id}`)}
+                />
+              );
+            }}
+          </For>
+        </Group>
+      </Show>
+      <Show when={hub.error}>{(e) => <ErrorMessage>{(e() as Error).message}</ErrorMessage>}</Show>
+      <Show when={repos().length}>
+        <Group title="Hugging Face">
+          <For each={repos()} keyed={(r) => r.repo}>
+            {(r) => (
+              <HubRepo
+                repo={r()}
+                icon={icon()}
+                folder={folder()}
+                files={ready(files)}
+                onPick={props.onPick}
+              />
+            )}
+          </For>
+        </Group>
+      </Show>
+      <Show when={!searching() && !models().length && !repos().length && !hub.error}>
+        <Empty compact>Nothing Found</Empty>
+      </Show>
+    </div>
+  );
+}
+
+/** A Hugging Face repository, which opens on the files in it Radiance loads. */
+function HubRepo(props: {
+  repo: LibraryHubRepo;
+  icon: IconNode;
+  folder: string | undefined;
+  files: LibraryFileListing | null | undefined;
+  onPick: (link: string) => void;
+}) {
+  const [open, setOpen] = createSignal(false);
+  const listing = useQuery(() => ({
+    ...libraryQueries.hubFiles(props.repo.repo, props.folder === "models" ? "model" : ""),
+    enabled: open(),
+  }));
+  const installed = (name: string) =>
+    !!props.files?.files?.some((f) => f.name === name.split("/").pop());
+  // Free space on the disk holding the kind's folder, where Studio can tell.
+  const free = () =>
+    props.files?.disks?.find((d) => props.folder && d.directories?.includes(props.folder))?.free;
+  const fits = (size: number) => free() === undefined || size <= free()!;
+  return (
+    <>
+      <RecordRow
+        name={props.repo.repo}
+        lead={<Picture icon={props.icon} src={props.repo.picture} />}
+        flags={[props.repo.gated && "Gated"]}
+        meta={line(
+          props.repo.bases?.[0],
+          props.repo.licence,
+          `${compact(props.repo.downloads)} Downloads`,
+        )}
+        expanded={open()}
+        onOpen={() => setOpen(!open())}
+      />
+      <Show when={open()}>
+        <Show
+          when={ready(listing)}
+          fallback={
+            <Note>
+              {listing.error ? "Hugging Face didn't list its files" : "Listing its files…"}
+            </Note>
+          }
+        >
+          {(l) => (
+            <Show when={l().files?.length} fallback={<Note>No weights in this repository</Note>}>
+              <For each={l().files ?? []} keyed={(f) => f.name}>
+                {(f) => (
+                  <RecordRow
+                    name={f().name}
+                    oneLine
+                    flags={[installed(f().name) && "Installed"]}
+                    wrapMeta
+                    meta={line(
+                      bytes(f().size),
+                      f().refused ??
+                        (!fits(f().size)
+                          ? "Too big for the disk"
+                          : (f().cards ?? 0) > 1 && `Takes ${f().cards} cards`),
+                    )}
+                    onOpen={
+                      !f().refused && fits(f().size) ? () => props.onPick(f().link) : undefined
+                    }
+                  />
+                )}
+              </For>
+            </Show>
+          )}
+        </Show>
+      </Show>
+    </>
+  );
+}
+
+const Note = (props: { children: JSX.Element }) => (
+  <p class="py-3 text-center text-sm text-muted">{props.children}</p>
+);

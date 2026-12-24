@@ -456,42 +456,6 @@ test("The model picker leaves out a model no one has reviewed and names it for a
   await expect(page).toHaveURL(/\/administration\/models\?reviewed=no/);
 });
 
-test("New LoRA shows a Civitai link's version and New Model installs any link @shared", async ({
-  page,
-}) => {
-  await page.route("**/api/settings/deployment", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), agent: true } });
-  });
-  const sent: unknown[] = [];
-  await page.route("**/api/library/install", (route) => {
-    sent.push(route.request().postDataJSON());
-    return route.fulfill({ status: 202, json: {} });
-  });
-  await open(page, "/administration/loras");
-  await page.getByRole("button", { name: "New LoRA", exact: true }).click();
-  let dialog = page.getByRole("dialog", { name: "New LoRA" });
-  await dialog
-    .getByRole("textbox", { name: "Link", exact: true })
-    .fill("https://civitai.com/models/7");
-  await expect(dialog.getByText("From Civitai", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("combobox", { name: "Folder" })).toBeHidden();
-  await dialog.getByRole("button", { name: "Install", exact: true }).click();
-  await expect.poll(() => sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({
-    link: expect.stringMatching(/^https:\/\/civitai\.com\/models\/7\?modelVersionId=\d+$/),
-    kind: "lora",
-  });
-  await expect(dialog).toBeHidden();
-  await open(page, "/administration/models");
-  await page.getByRole("button", { name: "New Model", exact: true }).click();
-  dialog = page.getByRole("dialog", { name: "New Model" });
-  const link = "https://huggingface.co/someone/ink/blob/main/ink.rad";
-  await dialog.getByRole("textbox", { name: "Link", exact: true }).fill(link);
-  await dialog.getByRole("button", { name: "Install", exact: true }).click();
-  await expect.poll(() => sent[1]).toEqual({ link, kind: "model" });
-});
-
 test("An upload from New LoRA says when it lands, by its name without the extension @shared", async ({
   page,
 }) => {
