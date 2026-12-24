@@ -18,7 +18,8 @@ import (
 )
 
 // Filled is a LoRA record with its empty fields filled in, and which fields were filled: Found
-// from the source's metadata or the file's own header, Suggested where Studio worked them out.
+// from the source's metadata or the file's own header, Suggested where Studio or its text model
+// worked them out.
 // The record's data keeps each under "filled" with the value given, so a field whose value differs
 // since was set by a person.
 type Filled struct {
@@ -71,7 +72,8 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	out := Filled{Found: []string{}, Suggested: []string{}}
 	empty := func(key string) bool {
 		v, ok := data[key]
-		return !ok || v == "" || v == nil
+		list, isList := v.([]any)
+		return !ok || v == "" || v == nil || isList && len(list) == 0
 	}
 	marks, _ := data["filled"].(map[string]any)
 	if marks == nil {
@@ -123,6 +125,32 @@ func (l library) fillLora(ctx context.Context, e Entry) (Filled, error) {
 	}
 	if base, _ := data["base"].(string); empty("family") && bases[base] != "" {
 		set("family", bases[base], false)
+	}
+	// The text model suggests what neither the source nor the file gave, and a tidy name for one
+	// still named after its file; a failure leaves what was found.
+	untidy := e.Name == "" || e.Name == radiance.ModelName(e.ID)
+	if untidy || e.Description == "" || empty("role") || empty("triggers") || empty("tags") {
+		suggested, err := l.suggestLora(ctx, e, data, source, header)
+		if err != nil {
+			slog.Warn("The text model could not suggest a LoRA's details", "lora", e.ID, "error", err)
+		}
+		if suggested.Name != "" && untidy {
+			e.Name = suggested.Name
+			mark("name", e.Name, false)
+		}
+		if suggested.Description != "" && e.Description == "" {
+			e.Description = suggested.Description
+			mark("description", e.Description, false)
+		}
+		if suggested.Role != "" && empty("role") {
+			set("role", suggested.Role, false)
+		}
+		if len(suggested.Triggers) > 0 && empty("triggers") {
+			set("triggers", suggested.Triggers, false)
+		}
+		if len(suggested.Tags) > 0 && empty("tags") {
+			set("tags", suggested.Tags, false)
+		}
 	}
 	if len(marks) > 0 {
 		data["filled"] = marks
@@ -210,7 +238,7 @@ func (l library) fill(w http.ResponseWriter, r *http.Request, a store.Account) {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the LoRA")
 		return
 	}
-	filled, err := l.fillLora(r.Context(), e)
+	filled, err := l.fillLora(context.WithValue(r.Context(), waitingKey{}, true), e)
 	if err != nil {
 		plugin.DownloadFailed(w, err)
 		return
@@ -225,7 +253,7 @@ func (l library) recordNewLora(ctx context.Context, file string) {
 	if _, err := get(ctx, l.Store, 0, "loras", id); !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
-	filled, err := l.fillLora(ctx, Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")})
+	filled, err := l.fillLora(radiance.WithBackground(ctx), Entry{Kind: "loras", ID: id, Name: radiance.ModelName(id), Data: json.RawMessage("{}")})
 	var saved Entry
 	if err == nil {
 		err = l.Store.Write(ctx, func(tx *sql.Tx) error {
