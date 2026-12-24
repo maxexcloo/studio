@@ -7,10 +7,6 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// FallbackLimit is why admission moves a cloud job past the account's daily limit; a provider
-// names its own reasons for refusals while running.
-const FallbackLimit = "limit"
-
 // FallbackAsked is a person asking to make a failed cloud job again locally (RunLocally).
 const FallbackAsked = "asked"
 
@@ -124,6 +120,5 @@ func (r *Reporter) Fallback(ctx context.Context, job store.Job, reason string) (
 	}
 	r.run.job, r.run.requeue = updated, true
 	q.hub.Publish(job.AccountID, "job.fallback", updated)
-	q.refund(job)
 	return true, errMoved
 }

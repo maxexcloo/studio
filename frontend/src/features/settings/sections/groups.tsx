@@ -13,21 +13,23 @@ import {
 import { MAX_GROUP_NAME, type StoreFeature, type StoreGroup } from "../../../api/types.gen";
 import { count } from "../../../lib/format";
 import { matches } from "../../../lib/search";
-import { collate, sortedBy } from "../../../lib/sort";
+import { sortedBy } from "../../../lib/sort";
 import { useAdmin, useAdminChange } from "../../../queries/admin";
-import { useModelNameOrId, useModels } from "../../../queries/models";
+import { localModel, useModels } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
-import { Chips } from "../../../ui/chips";
 import { Confirm } from "../../../ui/confirm";
 import { Empty } from "../../../ui/empty";
 import { Group, RecordRow } from "../../../ui/group";
 import { Icon } from "../../../ui/icon";
+import { ManyPicker } from "../../../ui/many-picker";
 import { DialogFooter, Modal } from "../../../ui/modal";
 import { Reveal } from "../../../ui/reveal";
 import { SwitchRow } from "../../../ui/switch";
 import { TextField } from "../../../ui/text-field";
 import { Toolbar } from "../../../ui/toolbar";
+import { Dot } from "../../composer/model-list";
+import { modelGroups } from "./config-edit";
 
 /** The features a group can grant here: none whose plugin is off. */
 function useOffered() {
@@ -131,14 +133,22 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
   const admin = useAdmin();
   const offered = useOffered();
   const change = useAdminChange();
-  const models = useModels(),
-    modelName = useModelNameOrId();
+  const models = useModels();
   // A copy taken once: a refresh while the form is open leaves its changes be.
   const [group, setGroup] = createStore<StoreGroup>(
     untrack(() => structuredClone(snapshot(props.group)) ?? blank(admin.data?.features)),
   );
   const form = createUniqueId();
-  const names = () => (models.data ?? []).map((m) => m.name).toSorted(collate);
+  const local = () => (models.data ?? []).map(localModel);
+  const groups = (q: string) => {
+    const find = q.trim().toLowerCase();
+    return modelGroups(local())
+      .map(
+        ([family, list]) =>
+          [family, list.filter((m) => m.name.toLowerCase().includes(find))] as const,
+      )
+      .filter(([, list]) => list.length);
+  };
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     const id = group.id || group.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -205,18 +215,25 @@ function GroupEditor(props: { open: boolean; group?: StoreGroup; onDone: () => v
             }
           />
           <Reveal class="pt-3 pb-4" when={!group.allModels}>
-            <Chips
-              label="Local Models"
-              options={names()}
-              value={(group.models ?? []).map(modelName)}
+            <ManyPicker
+              label="Search Models"
+              groups={groups}
+              id={(m) => m.id}
+              value={group.models ?? []}
               onChange={(picked) =>
                 setGroup((g) => {
-                  g.models = (models.data ?? [])
-                    .filter((m) => picked.includes(m.name))
-                    .map((m) => m.id);
+                  g.models = picked;
                 })
               }
-            />
+              empty={local().length ? "No Matches" : "No Models"}
+            >
+              {(m) => (
+                <span class="flex items-center gap-2">
+                  <Dot state={m().state} />
+                  <span class="truncate">{m().name}</span>
+                </span>
+              )}
+            </ManyPicker>
           </Reveal>
         </Group>
       </form>

@@ -57,7 +57,7 @@ const autoLength = -1
 func (s *service) defaults(state accountState) personal {
 	return personal{
 		PauseAfterUnseenImages: 500, PauseAfterUnseenVideos: 250, MixNew: 40, MixComparisons: 30, MixExisting: 30, TargetLength: autoLength,
-		Images: s.runs("image", state.provider("image")), Videos: s.runs("video", state.provider("video")),
+		Images: s.runs("image", s.home(state, "image")), Videos: s.runs("video", s.home(state, "video")),
 		UpscaleKept: "auto", Exploration: "balanced",
 	}
 }
@@ -100,7 +100,7 @@ func validUnseen(n int, rules settings) bool {
 // the patch turns it on without a model where Dream runs.
 func (s *service) validSettings(p personal, state accountState, patch map[string]json.RawMessage) string {
 	for _, kind := range []string{"image", "video"} {
-		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && !s.runs(kind, state.provider(kind)) {
+		if _, ok := patch[kind+"s"]; ok && p.makes(kind) && !s.runs(kind, s.home(state, kind)) {
 			return "Dream has no " + kind + " model configured"
 		}
 	}
@@ -130,24 +130,21 @@ type accountState struct {
 	work      store.WorkDefaults
 	// own is the account's saved pause; off is whether the override turns Dream off.
 	own, off bool
-	// cloud is whether cloud generation is available to the account; placed is where Dream's
-	// settings say each kind is made.
-	cloud  bool
-	placed map[string]string
+	// cloud is whether cloud generation is available to the account.
+	cloud bool
 }
 
-// provider is where Dream makes kind for this account: where Dream's settings say, or Radiance
-// when cloud generation isn't available to the account.
-func (a accountState) provider(kind string) store.Provider {
-	if a.cloud && a.placed[kind] == string(store.ProviderCloud) {
+// home is where Dream makes kind for this account unless the cloud takes a turn: on Radiance with
+// local models, else in the cloud where the account may use it.
+func (s *service) home(a accountState, kind string) store.Provider {
+	if !s.runs(kind, store.ProviderRadiance) && a.cloud && s.runs(kind, store.ProviderCloud) {
 		return store.ProviderCloud
 	}
 	return store.ProviderRadiance
 }
 
 func (s *service) readState(ctx context.Context, tx *sql.Tx, account store.Account) (accountState, error) {
-	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"],
-		placed: map[string]string{"image": s.Images, "video": s.Videos}}
+	a := accountState{Paused: true, Status: paused, cloud: s.Enabled("cloud") && account.Access.Features["cloudModels"]}
 	var saved []byte
 	err := tx.QueryRowContext(ctx, `SELECT paused,status,error,resumes_at,version,settings FROM dream_accounts WHERE account_id=?`, account.ID).
 		Scan(&a.Paused, &a.Status, &a.Error, &a.ResumesAt, &a.Version, &saved)
@@ -194,6 +191,7 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 	var today map[string]split
 	rules := s.settings
 	var lastVisit *int64
+	var cloudToday int
 	now := time.Now()
 	err := s.Store.Read(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
@@ -216,6 +214,11 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 		if today, err = madeToday(ctx, tx, a.ID, now); err != nil {
 			return err
 		}
+		start, end := localDay(now)
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM `+todaysJobs+` AND j.provider='cloud'`, a.ID, nil, start.UnixMilli(), end.UnixMilli()).
+			Scan(&cloudToday); err != nil {
+			return err
+		}
 		return tx.QueryRowContext(ctx, "SELECT (SELECT since FROM dream_visits WHERE account_id=?)", a.ID).Scan(&lastVisit)
 	})
 	if replyError(w, err) {
@@ -229,8 +232,29 @@ func (s *service) state(w http.ResponseWriter, r *http.Request, a store.Account)
 			"limits": map[string]any{"imageLimit": rules.ImageLimit, "videoLimit": rules.VideoLimit, "unseenLimit": rules.UnseenLimit},
 			"ready":  counts.Image.Ready + counts.Video.Ready, "pending": counts.Image.Pending + counts.Video.Pending, "counts": counts,
 			"allocation": allocated, "lastVisit": lastVisit, "image": images, "video": videos,
-			"resetsAt": tomorrow, "today": today})
+			"resetsAt": tomorrow, "today": today, "cloud": s.cloudStatusOf(r.Context(), state, cloudToday)})
 	}
+}
+
+// cloudStatus is what Dream made in the cloud today and, while it keeps to local models, when the
+// provider's quota resets, where known.
+type cloudStatus struct {
+	Today    int        `json:"today"`
+	Held     bool       `json:"held"`
+	ResetsAt *time.Time `json:"resetsAt,omitempty"`
+}
+
+// cloudStatusOf is Dream's cloud status, or nil where the account has no cloud model to use.
+func (s *service) cloudStatusOf(ctx context.Context, state accountState, today int) *cloudStatus {
+	if !state.cloud || len(s.models("image", store.ProviderCloud))+len(s.models("video", store.ProviderCloud)) == 0 {
+		return nil
+	}
+	held, resets := s.cloudHeld(ctx, state)
+	status := &cloudStatus{Today: today, Held: held}
+	if held && !resets.IsZero() {
+		status.ResetsAt = &resets
+	}
+	return status
 }
 
 // split is how much of each mix group Dream made.

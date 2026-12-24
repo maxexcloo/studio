@@ -341,6 +341,12 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
   // By its label, as a forced click on the hidden input could land before the menu has gone.
   await edit.getByText("Prompt Assistant", { exact: true }).click();
   await expect(edit.getByRole("switch", { name: "Prompt Assistant" })).not.toBeChecked();
+  // Its local models are ticked in the picker every list of several uses.
+  await edit.getByText("All Local Models", { exact: true }).click();
+  await edit.getByRole("textbox", { name: "Search Models", exact: true }).fill("Fixture Image");
+  const model = edit.getByRole("button", { name: "Fixture Image", exact: true });
+  await model.click();
+  await expect(model).toHaveAttribute("aria-pressed", "true");
   // Another change refreshes the groups, which leaves the open form's changes be.
   const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/admin");
   const other = await request.post("/api/admin/groups", {
@@ -351,7 +357,11 @@ test("Groups creates, edits and deletes an access group @shared", async ({ page,
   await expect(edit).toBeHidden();
   // Its own row: a group left by an earlier attempt can show the same count.
   await expect(
-    page.getByRole("button").filter({ hasText: name }).filter({ hasText: "4 features" }),
+    page
+      .getByRole("button")
+      .filter({ hasText: name })
+      .filter({ hasText: "4 features" })
+      .filter({ hasText: "1 model" }),
   ).toBeVisible();
   await more.click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
@@ -441,6 +451,12 @@ test("Models holds the default models, picked as the composer picks one @shared"
     .click();
   await expect(page.getByRole("textbox", { name: "Search Models", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use Default", exact: true })).toBeDisabled();
+});
+
+test("Dream's models row says how many of its models it uses @shared", async ({ page }) => {
+  await open(page, "/administration/studio-models");
+  const row = page.getByText("Models", { exact: true }).last().locator("xpath=../..");
+  await expect(row.getByText(/^1 of \d+$/)).toBeVisible();
 });
 
 test("Notifications offers its events", async ({ page }) => {

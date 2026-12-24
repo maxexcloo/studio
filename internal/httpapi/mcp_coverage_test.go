@@ -270,7 +270,7 @@ func TestEveryChangeHasATool(t *testing.T) {
 			"taste": taste.Plugin{}, "shares": shares.Plugin{}, "push": push.Plugin{}, "civitai": civitai.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{"mcp": {Enabled: true, Settings: map[string]any{"signing-key-env": "STUDIO_TEST_SIGNING"}},
 			"chat": {Enabled: true}, "compare": {Enabled: true}, "taste": {Enabled: true}, "shares": {Enabled: true}, "push": {Enabled: true},
-			"dream":   {Enabled: true, Settings: map[string]any{"image-models": []string{radiancefake.ImageModel}}},
+			"dream":   {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel}}},
 			"civitai": {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}}},
 		func(s *plugin.Services) {

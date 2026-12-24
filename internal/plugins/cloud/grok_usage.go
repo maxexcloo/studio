@@ -92,6 +92,21 @@ func (g *grokUsage) held(ctx context.Context) bool {
 	return len(accounts) > 0
 }
 
+// quota is the least-used Grok account's share of its week, from 0 to 100, and when that week
+// resets; ok is false while no account's usage is known.
+func (g *grokUsage) quota(ctx context.Context) (used float64, resets time.Time, ok bool) {
+	if g == nil {
+		return 0, time.Time{}, false
+	}
+	for _, a := range g.read(ctx) {
+		if a.Used != nil && (!ok || *a.Used < used) {
+			used, ok = *a.Used, true
+			resets, _ = time.Parse(time.RFC3339, a.ResetsAt)
+		}
+	}
+	return used, resets, ok
+}
+
 func (g *grokUsage) refresh() {
 	readings := g.fetch(context.Background())
 	g.mu.Lock()

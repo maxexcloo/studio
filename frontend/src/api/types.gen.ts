@@ -1012,14 +1012,6 @@ export interface StudioRoutes {
     response: { "dashboards": Array<CloudDashboard> | null; "held": boolean; "providers": Array<CloudTextCredit> | null; };
     transport: "json";
   };
-  "GET /api/plugins/cloud/usage": {
-    params: Record<string, never>;
-    query: Record<string, never>;
-    headers: Record<string, never>;
-    request: void;
-    response: CloudQuotaStatus;
-    transport: "json";
-  };
   "GET /api/plugins/compare/comparisons/{id}": {
     params: { "id": string; };
     query: Record<string, never>;
@@ -1137,7 +1129,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: void;
-    response: { "allocation": DreamAllocation; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
+    response: { "allocation": DreamAllocation; "cloud": DreamCloudStatus | null; "counts": DreamDeckCounts; "defaults": DreamPersonal; "effective": DreamPersonal; "error": string; "image": DreamQuota; "lastVisit": number | null; "limits": { "imageLimit": number; "unseenLimit": number; "videoLimit": number; }; "locked": Array<string> | null; "paused": boolean; "pending": number; "ready": number; "resetsAt": string; "resumesAt": number; "settings": DreamPersonal; "status": string; "today": Record<string, DreamSplit> | null; "video": DreamQuota; };
     transport: "json";
   };
   "GET /api/plugins/mcp/servers": {
@@ -1689,7 +1681,7 @@ export interface StudioRoutes {
     query: Record<string, never>;
     headers: Record<string, never>;
     request: { "action"?: string; "kind": string; "model": string; "parentId"?: number | null; "provider"?: StoreProvider; "request": StoreJobInputInput; "run"?: string; "title"?: string; "trail"?: string; };
-    response: { "credits"?: number; "samples": number; "seconds"?: number; "wait"?: number; };
+    response: { "samples": number; "seconds"?: number; "wait"?: number; };
     transport: "json";
   };
   "POST /api/gallery/collections": {
@@ -3052,8 +3044,6 @@ export type CloudDashboard = { "label": string; "url": string; };
 
 export type CloudGenerationModel = { "capabilities": QueueCapabilities; "family": string; "id": string; "kind": string; "name": string; "qualities"?: Array<string>; "resolutions"?: Array<string>; };
 
-export type CloudQuotaStatus = { "limit": number; "resetsAt": string; "used": number; };
-
 export type CloudTextCredit = { "amounts"?: Array<CloudCreditAmount>; "dashboardUrl"?: string; "label": string; "provider": string; "reason"?: string; "resetsAt"?: string; "used"?: number; };
 
 export type CompareChange = { "action": string; "id": number; };
@@ -3093,6 +3083,8 @@ export type DreamCard = { "axis"?: string; "choices": Array<DreamMemberState> | 
 export type DreamCardJob = { "id": number; "label"?: string; "media": Array<StoreMedia> | null; "model": string; "progress": number; "status": string; };
 
 export type DreamCardPage = { "cards": Array<DreamCard> | null; "nextCursor"?: string; };
+
+export type DreamCloudStatus = { "held": boolean; "resetsAt"?: string; "today": number; };
 
 export type DreamConstraints = { "aspects"?: Array<string>; "loras"?: Array<string>; "models"?: Array<string>; "noLoras"?: boolean; "ranges"?: Record<string, DreamSpan>; "resolutions"?: DreamSizes; "transparent"?: boolean; };
 
@@ -3154,8 +3146,6 @@ export type HttpapiBulkResult = { "error"?: string; "id": number; };
 
 export type HttpapiCard = { "card": number; "freeBytes": number; };
 
-export type HttpapiCloudUsage = { "limit": number; "resetsAt": string; "used": number; };
-
 export type HttpapiCredentialsInput = { "password": string; "username": string; };
 
 export type HttpapiFleetDiagnostic = { "id": string; "inFlight"?: number; "state": string; "waiting"?: number; };
@@ -3172,7 +3162,7 @@ export type HttpapiPluginHealth = { "detail"?: string; "healthy": boolean; "plug
 
 export type HttpapiRadianceDiagnostic = { "cards"?: Array<RadianceFleetCard>; "models"?: Array<HttpapiFleetDiagnostic>; "reachable": boolean; "version"?: string; };
 
-export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; "usage"?: HttpapiCloudUsage; };
+export type HttpapiServiceDiagnostic = { "failed": number; "id": string; "loading": number; "models": number; "paused"?: boolean; "queued": number; "resident": number; "running": number; "state": string; };
 
 export type HttpapiSubmitProblem = { "field": string; "message": string; };
 

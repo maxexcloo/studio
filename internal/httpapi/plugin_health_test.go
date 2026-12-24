@@ -41,7 +41,7 @@ func TestPluginsHealth(t *testing.T) {
 		map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "cloud": cloud.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}},
 		map[string]config.Plugin{
 			"civitai": {Settings: map[string]any{"url": upstream.URL + "/civitai", "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"cloud":   {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 2}},
+			"cloud":   {Enabled: true, Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 			"push":    {Enabled: true},
 			"reddit":  {Enabled: true, Settings: map[string]any{"redlib-url": upstream.URL}},
 		}, func(s *plugin.Services) { s.DataDir = t.TempDir() })
@@ -79,7 +79,7 @@ func TestServicePluginsOffAddNothing(t *testing.T) {
 		map[string]plugin.Plugin{"civitai": civitai.Plugin{}, "cloud": cloud.Plugin{}, "mcp": mcp.Plugin{}, "push": push.Plugin{}, "reddit": reddit.Plugin{}, "shares": shares.Plugin{}},
 		map[string]config.Plugin{
 			"civitai": {Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CIVITAI"}},
-			"cloud":   {Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD", "daily-limit": 2}},
+			"cloud":   {Settings: map[string]any{"url": upstream.URL, "api-key-env": "STUDIO_TEST_CLOUD"}},
 			"mcp":     {},
 			"push":    {},
 			"reddit":  {Settings: map[string]any{"redlib-url": upstream.URL}},

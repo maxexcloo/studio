@@ -29,7 +29,7 @@ const STATUS: Record<string, string> = {
 
 const sameDay = (t: number) => new Date(t).toDateString() === new Date().toDateString();
 
-/** What Dream is doing or why it waits, with when it resumes where known, such as "Cloud Limit Reached · Resumes 11:00". */
+/** What Dream is doing or why it waits, with when it resumes where known, such as "Limit Reached · Resumes 11:00". */
 export function statusOf(state: DreamState) {
   if (state.paused) return "Paused";
   const reason = state.error || STATUS[state.status] || STATUS.waiting;
@@ -54,14 +54,27 @@ const shares = (state: DreamState, kind: DreamKind) => {
   return ` · ${pct(s.comparison)} comparisons, ${pct(s.existing)} from your gallery, ${pct(s.new)} new`;
 };
 
-/** Dream's status atop its menu: what it is doing with how many cards are on the way, then each kind's use of its daily limit today and its share from each source. */
+/**
+ * What Dream made in the cloud today and, while the provider's quota keeps it to local models, until
+ * when, for an account with a cloud model to use.
+ */
+const cloudLine = (c: NonNullable<DreamState["cloud"]>) => {
+  const held = c.resetsAt
+    ? ` · Running Locally Until ${dateTime(Date.parse(c.resetsAt))}`
+    : " · Running Locally";
+  return `Cloud ${c.today} Today${c.held ? held : ""}`;
+};
+
+/** Dream's status atop its menu: what it is doing with how many cards are on the way, then each kind's use of its daily limit today and its share from each source, then its cloud work. */
 export function DreamStatus() {
   const state = useDreamState();
-  const today = () =>
-    kinds(state.data).map(
+  const today = () => [
+    ...kinds(state.data).map(
       (k) =>
         `${k.label} ${k.q.unlimited ? k.q.used : `${k.q.used} of ${k.q.limit}`}${shares(state.data, k.kind)}`,
-    );
+    ),
+    ...(state.data.cloud ? [cloudLine(state.data.cloud)] : []),
+  ];
   return (
     <div class="text-xs text-muted">
       <p class="text-sm text-foreground">{statusOf(state.data)}</p>

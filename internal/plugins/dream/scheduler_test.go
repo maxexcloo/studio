@@ -44,7 +44,7 @@ func TestFailedCardDoesNotHaltAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
-		ImageLimit: 10, UnseenLimit: 1000, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
+		ImageLimit: 10, UnseenLimit: 1000, DreamModels: []string{"fixture"}, scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestIdleDreamDoesNotReadStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := service{Store: db, Taste: tasted(db, nil), Publish: func(int64, string, any) error { return nil }, Enabled: func(string) bool { return false },
-		ImageLimit: 10, UnseenLimit: 1000, ImageModels: []string{"fixture"}, scheduler: newScheduler()}
+		ImageLimit: 10, UnseenLimit: 1000, DreamModels: []string{"fixture"}, scheduler: newScheduler()}
 	settled := make(chan error, 1)
 	finished := make(chan struct{})
 	go func() {
@@ -218,7 +218,7 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	upstream := httptest.NewServer(radiancefake.New())
 	t.Cleanup(upstream.Close)
 	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
-		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, ImageModels: []string{"missing"}, scheduler: newScheduler()}
+		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10, DreamModels: []string{"missing"}, scheduler: newScheduler()}
 	status := func() string {
 		var status string
 		if err := db.Read(ctx, func(tx *sql.Tx) error {
@@ -231,12 +231,12 @@ func TestDreamResumesWhenAConfiguredModelReturns(t *testing.T) {
 	if err := s.step(ctx, a.ID); !errors.Is(err, errRetry) || status() != offline {
 		t.Fatalf("step %v, status %q; want a retry while offline", err, status())
 	}
-	s.ImageModels = []string{radiancefake.ImageModel}
+	s.DreamModels = []string{radiancefake.ImageModel}
 	// Past the model check, Dream goes on to Taste, which this store lacks.
 	if err := s.step(ctx, a.ID); errors.Is(err, errRetry) {
 		t.Fatalf("Dream should resume once a configured model is offered: %v", err)
 	}
-	s.ImageModels = nil
+	s.DreamModels = nil
 	if err := s.step(ctx, a.ID); !errors.Is(err, errRetry) {
 		t.Fatalf("Dream should leave out a model no Library record names: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestDreamLoadsNothingWhilePeoplesWorkRuns(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
-		ImageModels: []string{radiancefake.ColdModel}, scheduler: newScheduler()}
+		DreamModels: []string{radiancefake.ColdModel}, scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestDreamWaitsWhilePeoplesWorkIsQueued(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	s := service{Store: db, Taste: tasted(db, radiance.New(upstream.URL, "fixture")), Radiance: radiance.New(upstream.URL, "fixture"), Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, nil, nil), Enabled: func(string) bool { return false }, ImageLimit: 10,
-		ImageModels: []string{radiancefake.ColdModel}, scheduler: newScheduler()}
+		DreamModels: []string{radiancefake.ColdModel}, scheduler: newScheduler()}
 	if err := s.step(ctx, a.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +465,7 @@ func TestSeveralCardsGenerateAtOnceBesideOwnWork(t *testing.T) {
 	client := radiance.New(upstream.URL, "fixture")
 	s := service{Store: db, Taste: tasted(db, client), Radiance: client, Publish: func(int64, string, any) error { return nil },
 		Queue: queue.New(ctx, db, nil, events.New(), queue.RadianceProviders(client, time.Second)), Enabled: func(string) bool { return false }, ImageLimit: 10,
-		ImageModels: []string{radiancefake.ImageModel}, scheduler: newScheduler()}
+		DreamModels: []string{radiancefake.ImageModel}, scheduler: newScheduler()}
 	generating := func() int {
 		var n int
 		if err := db.Read(ctx, func(tx *sql.Tx) error {

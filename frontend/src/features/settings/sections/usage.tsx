@@ -1,12 +1,12 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 
 import { cloudQueries } from "../../../data/plugins/cloud/queries";
-import { dayLabel, long, resets } from "../../../lib/format";
+import { dayLabel, long } from "../../../lib/format";
 import { persisted } from "../../../lib/persisted";
 import { byName, collate, sortedBy } from "../../../lib/sort";
 import { useAdmin, useTextCredits, useUsage } from "../../../queries/admin";
 import { queryClient } from "../../../queries/client";
-import { KINDS, useCloudUsage } from "../../../queries/models";
+import { KINDS } from "../../../queries/models";
 import { hasPlugin, useMe } from "../../../queries/settings";
 import { Button } from "../../../ui/button";
 import { Group, PageControls } from "../../../ui/group";
@@ -104,8 +104,7 @@ export default function Usage() {
       <PageControls
         onRefresh={() => {
           void usage.refetch();
-          for (const q of [cloudQueries.credits(), cloudQueries.usage()])
-            void queryClient.refetchQueries({ queryKey: q.queryKey });
+          void queryClient.refetchQueries({ queryKey: cloudQueries.credits().queryKey });
         }}
       >
         <Segmented
@@ -175,9 +174,8 @@ export default function Usage() {
   );
 }
 
-/** The shared daily quota and each provider's remaining credit. */
+/** Each provider's remaining credit. */
 function CloudCredits() {
-  const quota = useCloudUsage();
   const credits = useTextCredits();
   const accounts = () =>
     sortedBy(
@@ -204,67 +202,58 @@ function CloudCredits() {
       (p) => p.label,
     );
   return (
-    <>
-      <Group title="Cloud Generations">
-        <Row label="Today" hint={resets(quota.data?.resetsAt ?? "")}>
-          <span class="text-sm tabular-nums">
-            {quota.data?.used} of {quota.data?.limit}
-          </span>
-        </Row>
+    <Show when={accounts().length}>
+      <Group title="Providers">
+        {/* Providers that report credit and those that only link their dashboard, A–Z together. */}
+        <For each={accounts()} keyed={(p) => p.label}>
+          {(p) => (
+            <Row
+              stack
+              label={p().label}
+              hint={
+                p().reported
+                  ? (p().reason ??
+                    ([
+                      // Grok's weekly credits are nearly used, so Studio holds cloud work back.
+                      credits.data?.held && p().used !== undefined && "Running Locally",
+                      p().resetsAt && `Resets ${dayLabel(Date.parse(p().resetsAt!))}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") ||
+                      undefined))
+                  : "Credit isn't reported here."
+              }
+            >
+              <Show when={p().reported}>
+                <span class="text-sm tabular-nums">
+                  {p().used === undefined
+                    ? p()
+                        .amounts?.map(
+                          (a) =>
+                            `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
+                        )
+                        .join(", ")
+                    : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly credits left`}
+                </span>
+              </Show>
+              <Show when={p().url}>
+                {(url) => (
+                  <Button
+                    as="a"
+                    size="sm"
+                    variant="secondary"
+                    href={url()}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open
+                  </Button>
+                )}
+              </Show>
+            </Row>
+          )}
+        </For>
       </Group>
-      <Show when={accounts().length}>
-        <Group title="Providers">
-          {/* Providers that report credit and those that only link their dashboard, A–Z together. */}
-          <For each={accounts()} keyed={(p) => p.label}>
-            {(p) => (
-              <Row
-                stack
-                label={p().label}
-                hint={
-                  p().reported
-                    ? (p().reason ??
-                      ([
-                        // Grok's weekly credits are nearly used, so Studio holds cloud work back.
-                        credits.data?.held && p().used !== undefined && "Running Locally",
-                        p().resetsAt && `Resets ${dayLabel(Date.parse(p().resetsAt!))}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ") ||
-                        undefined))
-                    : "Credit isn't reported here."
-                }
-              >
-                <Show when={p().reported}>
-                  <span class="text-sm tabular-nums">
-                    {p().used === undefined
-                      ? p()
-                          .amounts?.map(
-                            (a) =>
-                              `${a.available.toLocaleString("en-AU", { style: "currency", currency: a.currency })} left`,
-                          )
-                          .join(", ")
-                      : `${Math.max(0, 100 - Math.round(p().used!))}% of weekly credits left`}
-                  </span>
-                </Show>
-                <Show when={p().url}>
-                  {(url) => (
-                    <Button
-                      as="a"
-                      size="sm"
-                      variant="secondary"
-                      href={url()}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Open
-                    </Button>
-                  )}
-                </Show>
-              </Row>
-            )}
-          </For>
-        </Group>
-      </Show>
-    </>
+    </Show>
   );
 }

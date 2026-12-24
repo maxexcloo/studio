@@ -1289,38 +1289,11 @@ func (s services) queued(ctx context.Context, a store.Account, jobs []store.Job)
 		result[where] = gallery
 	}
 	result["note"] = "Queued, not made yet. Tell the user what you queued, never that it is made, and give them " + where + ", where the results show as they finish. Don't poll; read a job with queue only when asked. Queue nothing further the user didn't ask for: no extra batch, copies or variations of your own."
-	// Work a tool queues counts toward the daily cloud limit, so the assistant hears when it is
-	// running low or already sent work to a local model.
-	fellBack := slices.ContainsFunc(jobs, func(j store.Job) bool { return queue.HitCloudLimit(j) })
-	cloud := fellBack || slices.ContainsFunc(jobs, func(j store.Job) bool { return j.Provider == store.ProviderCloud })
-	if cloud && s.Cloud != nil && s.Cloud.Usage != nil {
-		used, limit, err := s.Cloud.Usage(ctx, a.ID)
-		if err != nil {
-			return nil, err
-		}
-		if note := cloudAllowance(used, limit, fellBack); note != "" {
-			result["cloud"] = note
-		}
+	// The assistant hears when cloud work already went to a local model.
+	if slices.ContainsFunc(jobs, queue.HitCloudLimit) {
+		result["cloud"] = "Jobs with a fallback switched to a local model for the reason it gives. Tell the user this in plain words, without model IDs."
 	}
 	return result, nil
-}
-
-// cloudAllowance tells the assistant what is left of today's cloud generations once a quarter or
-// less remains, or a job already ran locally in the cloud's place, or "".
-func cloudAllowance(used, limit int, fellBack bool) string {
-	left := max(0, limit-used)
-	if !fellBack && (limit <= 0 || left*4 > limit) {
-		return ""
-	}
-	note := ""
-	// Without a daily limit there is no allowance to tell of.
-	if limit > 0 {
-		note = fmt.Sprintf("%d of today's %d cloud generations are left; the allowance resets at midnight UTC, and past it cloud work runs locally where it can. ", left, limit)
-	}
-	if fellBack {
-		note += "Jobs with a fallback switched to a local model for the reason it gives. "
-	}
-	return note + "Tell the user this in plain words, without model IDs."
 }
 
 func (s services) reuse(ctx context.Context, a store.Account, raw json.RawMessage) (any, error) {

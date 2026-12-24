@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -34,7 +33,6 @@ type cloud struct {
 	db       *store.Store
 	client   *remote.Client
 	download *remote.Client
-	limit    int
 	hosts    []string
 	grok     *grokUsage
 	listed   *gatewayModels
@@ -55,7 +53,6 @@ type provider struct {
 type settings struct {
 	URL        string           `yaml:"url" doc:"OpenAI-compatible cloud gateway for image and video generation." example:"https://cloud-gateway.example.org" app:"true"`
 	KeyEnv     string           `yaml:"api-key-env" doc:"Environment variable holding the gateway API key." example:"STUDIO_CLOUD_API_KEY"`
-	Limit      int              `yaml:"daily-limit" min:"1" max:"10000" doc:"Daily cloud runs per account from Chat, MCP and Dream." example:"10" app:"true"`
 	Hosts      []string         `yaml:"media-hosts" doc:"Allowed hosts for downloading cloud-generated media." example:"[media.example.org]" app:"true"`
 	Credits    []creditSource   `yaml:"text-credits" doc:"Optional text provider balance endpoints."`
 	Dashboards []dashboard      `yaml:"dashboards" doc:"Optional links to provider usage pages."`
@@ -69,9 +66,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 	var cfg settings
 	if err := config.Decode(values, &cfg); err != nil {
 		return plugin.Contribution{}, err
-	}
-	if cfg.Limit <= 0 {
-		return plugin.Contribution{}, errors.New("daily-limit must be positive")
 	}
 	key, err := plugin.Env("api-key-env", cfg.KeyEnv)
 	if err != nil {
@@ -102,7 +96,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 			return plugin.Contribution{}, err
 		}
 	}
-	c := &cloud{db: deps.Store, client: client, download: download, limit: cfg.Limit, hosts: cfg.Hosts,
+	c := &cloud{db: deps.Store, client: client, download: download, hosts: cfg.Hosts,
 		grok: grok, listed: &gatewayModels{client: client}}
 	shared.Generation = func(id string) (queue.Capabilities, bool) {
 		for _, kind := range []string{"image", "video"} {
@@ -122,10 +116,7 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		}
 		return ids, err
 	}
-	shared.Usage = func(ctx context.Context, account int64) (int, int, error) {
-		q, err := c.quota(ctx, account, time.Now().UTC())
-		return q.Used, q.Limit, err
-	}
+	shared.Quota = grok.quota
 	migrations, _ := fs.Sub(migration, "migrations")
 	health := func(ctx context.Context) error {
 		if err := c.listed.health(ctx); err != nil {
@@ -142,7 +133,6 @@ func (Plugin) Configure(deps plugin.Services, values map[string]any) (plugin.Con
 		Jobs: map[string]queue.Provider{"image": provider{c, "image"}, "video": provider{c, "video"}},
 		Routes: []plugin.Route{
 			{Method: "GET", Path: "/models", Handler: c.models},
-			{Method: "GET", Path: "/usage", Handler: c.usage},
 			{Method: "GET", Path: "/text-credits", Handler: credits.serve},
 		},
 	}, nil
@@ -176,25 +166,13 @@ func (p provider) Admit(ctx context.Context, tx *sql.Tx, j store.Job) error {
 	if r := request.Resolution; r != "" && !slices.Contains(resolutionsFor(j.Model, j.References), r) {
 		return queue.FieldError{Field: "request.resolution", Err: fmt.Errorf("%w: %s doesn't make %s here", queue.ErrInvalidJob, radiance.CloudModelName(j.Model), r)}
 	}
-	if !limited(j) {
-		return nil
-	}
-	day := j.CreatedAt / 86400000
-	var n int
-	err := tx.QueryRowContext(ctx, `INSERT INTO cloud_usage VALUES(?1,?2,?4)
-		ON CONFLICT(account_id,day) DO UPDATE SET count=count+?4 WHERE count+?4 <= ?3
-		RETURNING count`, j.AccountID, day, p.limit, p.Credits(j)).Scan(&n)
-	if errors.Is(err, sql.ErrNoRows) {
-		return queue.ErrDailyLimit
-	}
-	return err
+	return nil
 }
-func (provider) Credits(store.Job) int { return 1 }
 
-// limited reports whether the daily limit applies to a job, and every local fallback: they do to
-// work Chat, MCP and Dream start. What a person starts from Studio's screens (the composer, an
-// item's Animate or Recreate, Compare) runs on the cloud model they chose, uncounted, and falls
-// back only when the provider's account or billing limit is reached or its retries are spent.
+// limited reports whether a job runs locally once the provider's quota is nearly used: work Chat,
+// MCP and Dream start does. What a person starts from Studio's screens (the composer, an item's
+// Animate or Recreate, Compare) runs on the cloud model they chose, and falls back only when the
+// provider's account or billing limit is reached or its retries are spent.
 func limited(j store.Job) bool { return slices.Contains([]string{"chat", "mcp", "dream"}, j.Origin) }
 func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) {
 	if !a.Access.Features["cloudModels"] {
@@ -281,30 +259,4 @@ func takes(c queue.Capabilities, refs []store.Reference) bool {
 		ends = 1
 	}
 	return roles["start"]+roles["end"] == len(refs) && roles["start"] <= 1 && roles["end"] <= ends
-}
-
-func (c *cloud) usage(w http.ResponseWriter, r *http.Request, a store.Account) {
-	now := time.Now().UTC()
-
-	q, err := c.quota(r.Context(), a.ID, now)
-	if err != nil {
-		plugin.Internal(w, err)
-		return
-	}
-	plugin.JSON(w, 200, q)
-}
-
-type quotaStatus struct {
-	Used     int       `json:"used"`
-	Limit    int       `json:"limit"`
-	ResetsAt time.Time `json:"resetsAt"`
-}
-
-func (c *cloud) quota(ctx context.Context, id int64, now time.Time) (quotaStatus, error) {
-	q := quotaStatus{ResetsAt: queue.CloudResetsAt(now)}
-	err := c.db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT coalesce((SELECT count FROM cloud_usage WHERE account_id=?1 AND day=?2),0), ?3`, id, now.Unix()/86400, c.limit).
-			Scan(&q.Used, &q.Limit)
-	})
-	return q, err
 }

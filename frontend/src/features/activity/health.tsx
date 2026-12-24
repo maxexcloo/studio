@@ -3,7 +3,6 @@ import type { JSX } from "@solidjs/web";
 import { Pause, WifiOff } from "lucide";
 import { For, Show } from "solid-js";
 
-import { resets } from "../../lib/format";
 import { connection } from "../../queries/events";
 import { usePauseQueue, useQueueState } from "../../queries/jobs";
 import { useServices } from "../../queries/models";
@@ -136,17 +135,6 @@ export function Notices(props: { close: () => void }) {
 }
 
 /**
- * The daily usage of cloud work agents start (Chat, MCP, Dream) once it nears its limit; until then
- * it says nothing worth the space. What a person starts is uncounted.
- */
-const usage = (u: Service["usage"]) =>
-  !u || u.used < u.limit * 0.8
-    ? ""
-    : u.used >= u.limit
-      ? `Agents' Limit Reached · ${resets(u.resetsAt)}`
-      : `Agents ${u.used} of ${u.limit} Today`;
-
-/**
  * Each service's state for administrators, or a single plain status line for everyday accounts so
  * fleet worker lanes stay out of everyday views.
  */
@@ -157,17 +145,16 @@ export function Health(props: { close: () => void }) {
   const active = () => running(services.data ?? undefined);
   const overall = () => {
     const list = active();
-    if (!list.length) return { label: "Ready", dot: "bg-success", note: "" };
+    if (!list.length) return { label: "Ready", dot: "bg-success" };
     const bad = list.some((s) => s.state === "failed" || s.state === "offline");
     const busy = list.some((s) => s.running > 0);
     const loading = list.some((s) => s.loading > 0);
     const paused = list.every((s) => s.paused);
-    const note = list.map((s) => usage(s.usage)).find(Boolean) ?? "";
-    if (bad) return { label: "Unavailable", dot: "bg-danger", note };
-    if (paused) return { label: "Paused", dot: "bg-warning", note };
-    if (busy) return { label: "Busy", dot: "bg-success", note };
-    if (loading) return { label: "Loading", dot: "bg-success", note };
-    return { label: "Ready", dot: "bg-success", note };
+    if (bad) return { label: "Unavailable", dot: "bg-danger" };
+    if (paused) return { label: "Paused", dot: "bg-warning" };
+    if (busy) return { label: "Busy", dot: "bg-success" };
+    if (loading) return { label: "Loading", dot: "bg-success" };
+    return { label: "Ready", dot: "bg-success" };
   };
   const rows = () => (
     <For each={active()}>
@@ -179,7 +166,7 @@ export function Health(props: { close: () => void }) {
           <Dot service={s} />
           <span class="truncate">
             <span class="text-foreground">{KINDS[s.id] ?? s.id}</span>
-            {[stateLabel(s), s.queued && `${s.queued} Waiting`, usage(s.usage)]
+            {[stateLabel(s), s.queued && `${s.queued} Waiting`]
               .filter((part) => part && part !== "Idle")
               .map((part) => ` · ${part}`)
               .join("")}
@@ -200,7 +187,6 @@ export function Health(props: { close: () => void }) {
           <span class="flex items-center gap-1.5 tabular-nums">
             <span class={["size-1.5 shrink-0 rounded-full", overall().dot]} />
             <span class="text-foreground">{overall().label}</span>
-            <Show when={overall().note}>{` · ${overall().note}`}</Show>
           </span>
         </div>
       }

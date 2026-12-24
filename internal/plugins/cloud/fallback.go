@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -16,10 +15,10 @@ import (
 	"github.com/maxexcloo/studio/internal/store"
 )
 
-// Fallback offers a local job for a cloud job: past the daily limit, the provider's account or
-// billing limit or Grok's weekly credits, refused by the cloud's moderation, or failed and asked
-// for again locally by a person or the queue (once its retries are spent). What a person starts
-// keeps the cloud model they chose through the daily limit and Grok's low credits. It names the
+// Fallback offers a local job for a cloud job: past the provider's account or billing limit or
+// Grok's weekly credits, refused by the cloud's moderation, or failed and asked for again locally
+// by a person or the queue (once its retries are spent). What a person starts keeps the cloud
+// model they chose through Grok's low credits. It names the
 // local model the cloud model's Library record gives, which the queue tries first, then picks one
 // itself. The job keeps its references; the queue declines a model that can't take them.
 func (p provider) Fallback(ctx context.Context, _ store.Account, j store.Job, reason string) (store.Job, bool) {
@@ -95,19 +94,6 @@ func (p provider) rerunReason(ctx context.Context, j store.Job, r *queue.Reporte
 		failure = queue.Permanent{Err: failure}
 	}
 	return failure
-}
-
-// Refund returns a job's cloud generations to the day it was charged to. The queue asks for it
-// when a charged job ends without a result or moves to a local model.
-func (p provider) Refund(ctx context.Context, j store.Job) error {
-	if !limited(j) {
-		return nil
-	}
-	day := j.CreatedAt / 86400000
-	return p.db.Write(context.WithoutCancel(ctx), func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(context.WithoutCancel(ctx), `UPDATE cloud_usage SET count=max(0,count-?) WHERE account_id=? AND day=?`, p.Credits(j), j.AccountID, day)
-		return err
-	})
 }
 
 // localRequest keeps what a Radiance model takes from a cloud request: prompt, negative, seed and

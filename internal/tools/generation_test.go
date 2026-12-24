@@ -144,24 +144,6 @@ func TestGenerateRefusesLoRAsThatDontFitTogether(t *testing.T) {
 	}
 }
 
-func TestCloudAllowanceSpeaksUpWhenLowOrFallenBack(t *testing.T) {
-	if note := cloudAllowance(2, 10, false); note != "" {
-		t.Errorf("plenty left, got %q", note)
-	}
-	if note := cloudAllowance(8, 10, false); !strings.Contains(note, "2 of today's 10") {
-		t.Errorf("low allowance, got %q", note)
-	}
-	if note := cloudAllowance(10, 10, true); !strings.Contains(note, "0 of today's 10") || !strings.Contains(note, "switched to a local model") {
-		t.Errorf("fallen back, got %q", note)
-	}
-	if note := cloudAllowance(3, 0, false); note != "" {
-		t.Errorf("no limit, got %q", note)
-	}
-	if note := cloudAllowance(3, 0, true); strings.Contains(note, "of today's") || !strings.Contains(note, "switched to a local model") {
-		t.Errorf("fallen back without a limit, got %q", note)
-	}
-}
-
 // A model no job has finished on yet, like one just added, comes after any that one has.
 func TestFirstFitPrefersAProvenModel(t *testing.T) {
 	fresh, proven, loaded := modelEntry{ID: "fresh"}, modelEntry{ID: "proven"}, modelEntry{ID: "loaded", state: "resident"}

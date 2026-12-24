@@ -51,14 +51,15 @@ export function useChatModelLists() {
   };
 }
 
-/** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>+cloud`. */
+/** Reads `models:<kind>`, `models:cloud:<kind>` or `models:<kind>[+<kind>]+cloud`. */
 function modelSource(options: string) {
   const spec = options.slice("models:".length);
   const cloudOnly = spec.startsWith("cloud:");
+  const parts = spec.replace("cloud:", "").split("+");
   return {
-    kind: spec.replace("cloud:", "").replace("+cloud", ""),
+    kinds: parts.filter((p) => p !== "cloud"),
     local: !cloudOnly,
-    cloud: cloudOnly || spec.endsWith("+cloud"),
+    cloud: cloudOnly || parts.includes("cloud"),
   };
 }
 
@@ -110,12 +111,16 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
       const current = [s.value].flat().filter((v): v is string => typeof v === "string");
       if (s.options.startsWith("models:")) {
         const source = modelSource(s.options);
-        if (source.cloud && cloudModels.isError && ["image", "video"].includes(source.kind))
+        if (
+          source.cloud &&
+          cloudModels.isError &&
+          source.kinds.some((k) => ["image", "video"].includes(k))
+        )
           unavailable.add(s.key);
-        const offered = [
-          ...(source.local ? local(source.kind) : []),
-          ...(source.cloud ? remote(source.kind) : []),
-        ];
+        const offered = source.kinds.flatMap((kind) => [
+          ...(source.local ? local(kind) : []),
+          ...(source.cloud ? remote(kind) : []),
+        ]);
         // A model chosen outside the offered kind still lists, by name, as pickers show it.
         for (const v of current)
           if (!offered.some((m) => m.id === v)) {
@@ -126,7 +131,9 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
               state: known?.state ?? "",
               cloud: !known,
               family: known ? (known.familyName ?? "Other") : "Cloud",
-              caps: known?.capabilities ?? { kind: source.kind },
+              caps: known?.capabilities ?? {
+                kind: source.kinds.find((k) => v.includes(`-${k}`)) ?? source.kinds[0],
+              },
             });
           }
         offers.set(s.key, offered);
