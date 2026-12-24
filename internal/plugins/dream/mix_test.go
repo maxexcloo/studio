@@ -23,18 +23,19 @@ func draws(n int, pick func(*rand.Rand) string) map[string]int {
 func TestMixWeighsLikeRateSpreadAndTheLastClip(t *testing.T) {
 	t.Parallel()
 	m := mix{judged: map[string]tally{"model:a": {9, 10}, "model:b": {1, 10}}, used: map[string]int{"model:a": 18, "lora:ink": 4}, images: 20}
-	if got := m.weight("model:a"); math.Abs(got-10.0/12*spreadFloor) > 1e-9 {
+	if got := m.weight("model:a"); math.Abs(got-10.0/12*10.0/12*spreadFloor) > 1e-9 {
 		t.Errorf("a model making most of the latest images keeps the floor of its weight: %v", got)
 	}
-	if got := m.weight("lora:ink"); math.Abs(got-.5*.8) > 1e-9 {
-		t.Errorf("an untried LoRA starts at one half, less its share of the latest images: %v", got)
+	if got := m.weight("lora:ink"); math.Abs(got-.25*.8) > 1e-9 {
+		t.Errorf("an untried LoRA starts at one half (squared), less its share of the latest images: %v", got)
 	}
 	m.used = nil
 	m.images = 0
-	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, nil, rng) }); picks["a"] < 2*picks["b"] || picks["b"] < 100 {
-		t.Errorf("a model that keeps well should be drawn more, leaving the other its turns: %v", picks)
+	plain := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, nil, rng) })
+	if plain["a"] < 10*plain["b"] || plain["b"] == 0 {
+		t.Errorf("a model that keeps well should be drawn far more, leaving the other some turns: %v", plain)
 	}
-	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, map[string]float64{"model:b": 5}, rng) }); picks["b"] <= picks["a"] {
+	if picks := draws(1000, func(rng *rand.Rand) string { return m.model([]string{"a", "b"}, map[string]float64{"model:b": 5}, rng) }); picks["b"] < 3*plain["b"] {
 		t.Errorf("comparisons should still steer the draw: %v", picks)
 	}
 	clips := mix{last: "a"}
