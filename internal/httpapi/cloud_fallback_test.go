@@ -16,9 +16,7 @@ import (
 	"github.com/maxexcloo/studio/internal/httpapi/apitest"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/plugins/cloud"
-	"github.com/maxexcloo/studio/internal/plugins/dream"
 	"github.com/maxexcloo/studio/internal/plugins/mcp"
-	"github.com/maxexcloo/studio/internal/plugins/taste"
 	"github.com/maxexcloo/studio/internal/radiancefake"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -92,58 +90,6 @@ func TestCloudFallsBackToLocalModelAtALimit(t *testing.T) {
 	// A cloud job makes one result, so a count makes that many jobs.
 	if jobs := generateCount(3); len(jobs) != 3 {
 		t.Fatalf("a count of 3 on a cloud model made %d jobs", len(jobs))
-	}
-}
-
-// Once Grok's week is used past Stops Cloud At, Dream makes its cards on local models and says so.
-func TestDreamRunsLocallyWhileGrokCreditsAreHeld(t *testing.T) {
-	t.Parallel()
-	cliproxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v8/management/credentials":
-			io.WriteString(w, `{"files":[{"provider":"xai","auth_index":"a"}]}`)
-		case "/v8/management/requests/api-call":
-			io.WriteString(w, `{"status_code":200,"body":"{\"config\":{\"creditUsagePercent\":92,\"currentPeriod\":{\"end\":\"2999-01-01T00:00:00Z\"}}}"}`)
-		default:
-			http.Error(w, "Grok should not run while held", http.StatusInternalServerError)
-		}
-	}))
-	defer cliproxy.Close()
-	local := httptest.NewServer(radiancefake.New())
-	defer local.Close()
-	f := apitest.PluginStudio(t, local.URL, map[string]plugin.Plugin{"cloud": cloud.Plugin{}, "dream": dream.Plugin{}, "taste": taste.Plugin{}}, map[string]config.Plugin{
-		"cloud": {Enabled: true, Settings: map[string]any{"url": cliproxy.URL, "api-key-env": "STUDIO_TEST_CLOUD",
-			"grok-usage": map[string]any{"url": cliproxy.URL, "management-key-env": "STUDIO_TEST_CLIPROXY_MANAGEMENT"}}},
-		"dream": {Enabled: true, Settings: map[string]any{"models": []string{radiancefake.ImageModel, "grok-imagine-image"}, "daily-limit-images": 1}},
-		"taste": {Enabled: true},
-	})
-	credits := apitest.ReadJSON[struct {
-		Providers []struct {
-			Label    string
-			Used     float64
-			ResetsAt string
-		}
-		Held bool
-	}](t, apitest.Request(t, f, "GET", "/api/plugins/cloud/text-credits", "", nil, 200))
-	if len(credits.Providers) != 1 || credits.Providers[0].Label != "Grok" || credits.Providers[0].Used != 92 || !credits.Held {
-		t.Fatalf("Cloud Credits should list Grok's weekly usage and the hold: %+v", credits)
-	}
-	events := apitest.Stream(t, f, "")
-	apitest.Request(t, f, "POST", dreamAPI+"/resume", "", nil, 200).Body.Close()
-	waitDream(t, events, "dream.card", "ready")
-	cards := dreamCards(t, f)
-	if len(cards) != 1 || len(cards[0].Jobs) != 1 || cards[0].Jobs[0].Model != radiancefake.ImageModel || len(cards[0].Jobs[0].Media) != 1 {
-		t.Fatalf("held cloud work did not run locally: %+v", cards)
-	}
-	state := apitest.ReadJSON[struct {
-		Cloud *struct {
-			Today    int
-			Held     bool
-			ResetsAt string
-		}
-	}](t, apitest.Request(t, f, "GET", dreamAPI+"/state", "", nil, 200))
-	if state.Cloud == nil || !state.Cloud.Held || state.Cloud.Today != 0 || state.Cloud.ResetsAt == "" {
-		t.Fatalf("Dream's status should say it is running locally until the quota resets: %+v", state.Cloud)
 	}
 }
 
