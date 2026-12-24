@@ -49,7 +49,7 @@ export function useAddToProject() {
         });
       toast.success(`Added to ${project.name}`, {
         action: {
-          label: "View",
+          label: "Open",
           onClick: () => navigate(`/dream-settings/projects?project=${project.id}`),
         },
       });
