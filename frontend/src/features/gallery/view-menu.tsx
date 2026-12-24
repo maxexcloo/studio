@@ -337,8 +337,12 @@ export function ViewMenu(props: { kind: Kind; count?: number }) {
           class={SHOW_TRIGGER}
         >
           <span class="truncate">{label()}</span>
-          {/* A phone has no room for the count beside a long view's name, but for Review's work left. */}
-          <Show when={total() !== undefined && (desktop() || c().view === "review")}>
+          {/* A phone has no room for the count beside a long view's name, but for what a search found or Review has left. */}
+          <Show
+            when={
+              total() !== undefined && (desktop() || c().view === "review" || label() === "Found")
+            }
+          >
             <span class="shrink-0 font-normal text-muted tabular-nums max-[359px]:hidden">
               {c().view === "review" ? `${total()} Left` : total()}
             </span>
