@@ -188,3 +188,37 @@ func (s *service) tickServer(w http.ResponseWriter, r *http.Request, a store.Acc
 	}
 	plugin.JSON(w, 200, o)
 }
+
+// shareServer offers an administrator's own server to everyone, or stops offering it.
+func (s *service) shareServer(w http.ResponseWriter, r *http.Request, a store.Account) {
+	ctx := r.Context()
+	if a.Role != store.Administrator {
+		plugin.Problem(w, 403, "Only an administrator offers a server to everyone")
+		return
+	}
+	var form struct {
+		Shared bool `json:"shared"`
+	}
+	if !plugin.Decode(w, r, &form) {
+		return
+	}
+	id := r.PathValue("id")
+	err := s.Store.Write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "UPDATE mcp_servers SET shared=? WHERE id=? AND account_id=? RETURNING id", form.Shared, id, a.ID).Scan(&id)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		plugin.Problem(w, 404, errServer.Error())
+		return
+	}
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	s.Publish(a.ID, "server.changed", map[string]string{"id": id})
+	o, err := s.outsideServer(ctx, a, id)
+	if err != nil {
+		plugin.Internal(w, err)
+		return
+	}
+	plugin.JSON(w, 200, o)
+}
