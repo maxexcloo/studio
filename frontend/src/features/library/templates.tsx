@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { JSONValue, LibraryEntry } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
+import { count } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { firstLine, recordLine } from "../../lib/record-line";
 import { useRevealed } from "../../lib/reveal";
@@ -85,7 +86,7 @@ export function Templates() {
           (!shownMenu() || usedIn(e).includes(shownMenu())) &&
           (!status() || enabled(e) === (status() === "enabled")) &&
           (!modifier() || dataOf(e).modifier === true) &&
-          (!uncensored() || e.uncensored),
+          (!uncensored() || !!e.uncensored === (uncensored() === "yes")),
       )
       .sort(order(sorting.by, sorting.descending ? -1 : 1)),
   );
@@ -135,7 +136,10 @@ export function Templates() {
           {
             title: "Content",
             value: uncensored(),
-            options: [{ value: "yes", label: "Uncensored" }],
+            options: [
+              { value: "no", label: "Censored" },
+              { value: "yes", label: "Uncensored" },
+            ],
             onChange: (uncensored: string) => setFilter((f) => ({ ...f, uncensored })),
           },
         ]
@@ -168,6 +172,7 @@ export function Templates() {
             />
           </Show>
         }
+        count={count(shown().length, "Template")}
         imports={<ItemButtons items={importRecord()} />}
         primary={
           <Show when={isAdmin(me)}>

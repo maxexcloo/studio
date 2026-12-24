@@ -36,7 +36,14 @@ function useExpiry(shown: () => Notice | undefined) {
 const Parts = (props: { notice: Notice }) => (
   <>
     <Show when={props.notice.kind !== "message"}>
-      <span class="shrink-0 text-muted">
+      <span
+        class={[
+          "shrink-0",
+          { loading: "text-muted", error: "text-danger", success: "text-success" }[
+            props.notice.kind as "loading" | "error" | "success"
+          ],
+        ]}
+      >
         {props.notice.kind === "loading" ? (
           <Spinner />
         ) : (
@@ -73,8 +80,8 @@ const Parts = (props: { notice: Notice }) => (
 );
 
 /**
- * A phone header's title, which a notification replaces for a moment, its action and Dismiss
- * beside it. The slot is also the live region that announces it. Desktop's headers keep their
+ * A phone header's title, which a notification replaces for a moment in a bordered
+ * pill, its action and Dismiss beside it. The slot is also the live region that announces it. Desktop's headers keep their
  * titles: `Toaster` shows the notification there.
  */
 export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassValue }) {
@@ -103,7 +110,8 @@ export function NoticeSlot(props: { children?: JSX.Element; class?: JSX.ClassVal
         class={
           shown()
             ? [
-                "flex min-w-0 items-center gap-2 text-sm motion-safe:animate-[fade_var(--duration-fast)_var(--ease-out)]",
+                // Its own bordered surface, so it reads as a notification and not as the header's title.
+                "flex min-w-0 items-center gap-2 nest-bar bg-overlay ps-3! pe-(--nest-inset)! text-sm shadow-overlay [--nest-inset:--spacing(0.5)] motion-safe:animate-[fade_var(--duration-fast)_var(--ease-out)]",
                 props.class,
               ]
             : "sr-only"

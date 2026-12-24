@@ -85,7 +85,7 @@ export function useModelList(
     return `${count(u.runs, "Run")}${failed}${liked}`;
   };
   const facetsOf = (m: Card): Facets => ({
-    Content: uncensoredOf(m.id) ? "Uncensored" : "",
+    Content: uncensoredOf(m.id) ? "Uncensored" : "Censored",
     Family: named(m.id)?.familyName ?? "No Family",
     Guide: guideOf(m.id) ?? "No Guide",
     Status: statusOf(m),

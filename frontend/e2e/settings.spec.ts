@@ -316,14 +316,14 @@ test("A typed number setting saves once, when Enter is pressed @shared", async (
   await landed;
 });
 
-test("Accounts creates, edits and deletes an access group @shared", async ({ page, request }) => {
+test("Groups creates, edits and deletes an access group @shared", async ({ page, request }) => {
   const name = unique("Friends");
   // Accounts are for several people, which single-user mode hides; the group routes still answer.
   await page.route("**/api/settings/deployment", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await open(page, "/administration/accounts");
+  await open(page, "/administration/groups");
   await page.getByRole("button", { name: "New Group", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New Group", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
@@ -362,14 +362,14 @@ test("Accounts creates, edits and deletes an access group @shared", async ({ pag
   await request.delete(`/api/admin/groups/${(await other.json()).id}`);
 });
 
-test("Accounts creates a user and deletes it @shared", async ({ page }) => {
+test("Users creates a user and deletes it @shared", async ({ page }) => {
   const name = unique("Robin");
   // Accounts are for several people, which single-user mode hides; the account routes still answer.
   await page.route("**/api/settings/deployment", async (route) => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...(await response.json()), singleUser: false } });
   });
-  await open(page, "/administration/accounts");
+  await open(page, "/administration/users");
   await page.getByRole("button", { name: "New User", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New User", exact: true });
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);

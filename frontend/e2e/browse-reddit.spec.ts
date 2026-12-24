@@ -468,7 +468,7 @@ test("A phone scrolls Reddit with the window and keeps its header in view", asyn
     expect(await page.evaluate(() => scrollY)).toBe(300);
   }).toPass();
   expect((await browser(page).locator("header").first().boundingBox())!.y).toBe(0);
-  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+  await pickFromMark(page, "Studio");
   await expect(page).toHaveURL(/\/images$/);
 });
 

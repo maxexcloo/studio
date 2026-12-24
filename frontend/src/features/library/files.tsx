@@ -3,7 +3,7 @@ import { createMemo, createSignal, createUniqueId, For, Show, untrack } from "so
 
 import type { AgentFile, LibraryListedFile } from "../../api/types.gen";
 import { kept } from "../../lib/entry";
-import { bytes, dayLabel } from "../../lib/format";
+import { count, bytes, dayLabel } from "../../lib/format";
 import { persisted } from "../../lib/persisted";
 import { useRevealed } from "../../lib/reveal";
 import { matches } from "../../lib/search";
@@ -148,6 +148,10 @@ export function Files() {
             onChange={setFolder}
           />
         }
+        count={count(
+          DIRS.reduce((n, dir) => n + shown(dir).length, 0),
+          "File",
+        )}
         sort={
           <SortMenu
             groups={SORTS}

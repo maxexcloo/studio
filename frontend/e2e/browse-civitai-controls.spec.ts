@@ -7,6 +7,7 @@ import {
   expectTab,
   openModel,
   openSource,
+  pickFromMark,
   showTab,
 } from "./helpers-browse";
 
@@ -256,6 +257,6 @@ test("Civitai's viewer and page each close with × at the top bar's end, back to
   await page.locator("[data-chrome]").getByRole("button", { name: "Close", exact: true }).click();
   await expect(viewer(page)).toHaveCount(0);
   await expect(browser(page).getByRole("link", { name: "Image by painter" }).first()).toBeVisible();
-  await browser(page).getByRole("button", { name: "Close", exact: true }).click();
+  await pickFromMark(page, "Studio");
   await expect(page).toHaveURL(/\/images$/);
 });

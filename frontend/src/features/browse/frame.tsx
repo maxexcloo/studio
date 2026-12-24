@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { RefreshCw, SquareCheck, X } from "lucide";
+import { RefreshCw, SquareCheck } from "lucide";
 import { createEffect, onCleanup, onSettled, Show, untrack } from "solid-js";
 
 import { documentScroller, ownsWindow, scrollWithWindow } from "../../lib/document-scroll";
@@ -11,11 +11,10 @@ import { ActionBar } from "../../ui/action-bar";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { NoticeSlot } from "../../ui/notice-slot";
-import { closeScreen } from "../../ui/screen";
 import { SelectionBar } from "../../ui/selection-bar";
 import { Zoom } from "../../ui/zoom";
 import { Wordmark } from "../shell/top-bar";
-import { browsing, setBrowsing } from "./open";
+import { browsing } from "./open";
 
 /** What scrolls a browser's content, given anything in it: the window on a phone, else its pane. */
 export const scrollerOf = (el: Element | undefined) =>
@@ -34,7 +33,7 @@ const Floating = (props: { children: JSX.Element }) => (
 );
 
 /**
- * A browser's page under a header of two lines at most: Studio's mark, the search and Close, then
+ * A browser's page under a header of two lines at most: Studio's mark, which leads back to Studio, and the search, then
  * where it is (`strip`), which on desktop holds Filters, with the sort as text at that line's right.
  * The other controls (Zoom, Save, View, Refresh, then Select last) sit around the sort on desktop;
  * phones float them, after Filters, over the foot of the content, where the selection bar takes
@@ -129,14 +128,6 @@ export function Frame(props: {
           <div class="flex min-w-0 flex-1 items-center">
             <NoticeSlot class="flex-1">{props.search}</NoticeSlot>
           </div>
-          <Button
-            variant="ghost"
-            label="Close"
-            class="-mr-2 shrink-0"
-            onClick={() => closeScreen(() => setBrowsing(undefined))}
-          >
-            <Icon of={X} />
-          </Button>
         </div>
         <div data-line class="@container flex min-h-12 items-center gap-2 px-(--page-inset) pb-1">
           <div class="flex min-w-0 flex-1 items-center gap-2 md:overflow-x-auto md:py-0.5 md:no-scrollbar">

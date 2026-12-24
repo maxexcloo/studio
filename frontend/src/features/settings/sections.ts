@@ -23,7 +23,7 @@ import {
   Server,
   Sparkles,
   User,
-  Users,
+  UsersRound,
   WandSparkles,
   Wrench,
 } from "lucide";
@@ -242,12 +242,13 @@ export const ADMINISTRATION: Section[] = [
     ),
   },
   {
-    id: "accounts",
-    title: "Accounts",
+    id: "groups",
+    title: "Groups",
     group: "Studio",
-    icon: Users,
+    icon: UsersRound,
+    wide: true,
     accounts: true,
-    view: lazy(() => import("./sections/accounts")),
+    view: lazy(() => import("./sections/groups")),
   },
   {
     id: "studio-models",
@@ -294,6 +295,15 @@ export const ADMINISTRATION: Section[] = [
     group: "Studio",
     icon: ChartColumn,
     view: lazy(() => import("./sections/usage")),
+  },
+  {
+    id: "users",
+    title: "Users",
+    group: "Studio",
+    icon: User,
+    wide: true,
+    accounts: true,
+    view: lazy(() => import("./sections/users")),
   },
   {
     id: "workers",

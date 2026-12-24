@@ -59,10 +59,7 @@ export function ModelFilters(props: {
       onReset={() => FACETS.forEach((f) => props.onFilter(f, undefined))}
     >
       <FilterFacets
-        // Content has one choice, Uncensored, as LoRAs' and Templates' has.
-        facets={FACETS.filter(
-          (f) => props.options[f].length > (f === "Content" ? 0 : 1) || props.filters[f],
-        ).map((f) => ({
+        facets={FACETS.filter((f) => props.options[f].length > 1 || props.filters[f]).map((f) => ({
           title: f,
           value: props.filters[f] ?? "",
           options: props.options[f].map((value) => ({ value, label: value })),

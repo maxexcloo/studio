@@ -36,7 +36,7 @@ import { useIsUnread } from "./unread";
 /**
  * A conversation's menu, shared by its list row (which adds Select at the top and Pin) and the
  * thread header (which counts the chat's results): Select, its Project row from `useProjectMenu`,
- * the gallery, organising, links/export, then Delete. Rename and Delete wait while it replies.
+ * organising, its link, export and gallery, then Delete. Rename and Delete wait while it replies.
  */
 export function chatMenu(
   c: ChatConversation,
@@ -61,15 +61,6 @@ export function chatMenu(
       : []),
     ...(row ? newTab(`/chat/${c.id}`) : []),
     ...project,
-    {
-      label: "Show in Gallery",
-      divider: project.length > 0,
-      description: "Shows what this chat made.",
-      hint: results ? String(results) : undefined,
-      icon: <Icon of={Images} />,
-      onSelect: () =>
-        navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),
-    },
     ...(row
       ? [
           {
@@ -82,7 +73,7 @@ export function chatMenu(
       : []),
     {
       label: "Rename…",
-      divider: !row,
+      divider: !row && project.length > 0,
       icon: <Icon of={Pencil} />,
       disabled: c.status === "running",
       onSelect: () =>
@@ -105,6 +96,14 @@ export function chatMenu(
       description: "Downloads it as a text file.",
       icon: <Icon of={FileDown} />,
       onSelect: () => void exportChat(c),
+    },
+    {
+      label: "Show in Gallery",
+      description: "Shows what this chat made.",
+      hint: results ? String(results) : undefined,
+      icon: <Icon of={Images} />,
+      onSelect: () =>
+        navigate(`/images?origin=chat&origin-ref=${c.id}&title=${encodeURIComponent(c.title)}`),
     },
     {
       label: "Delete",
