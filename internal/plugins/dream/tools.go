@@ -41,6 +41,7 @@ func (s *service) tools() map[string]plugin.Tool {
 "animationTheme":{"type":"string","description":"An Animate theme ID for the project's videos."},
 "localTaste":{"type":"boolean","description":"Keep the project's verdicts out of the user's taste."},
 "favoured":{"type":"boolean","description":"Give the project twice its share of Dream's project turns."},
+"tryOff":{"type":"boolean","description":"Turn off Add & Try by Itself, so what is added to the project is neither installed nor tried by itself."},
 "enabled":{"type":"boolean","description":"Whether Dream works on the project."}`
 	return map[string]plugin.Tool{
 		"dream": {Title: "Dream", Call: s.dreamTool("status", "cards", "inbox", "discards"), InputSchema: plugin.Schema(`

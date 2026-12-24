@@ -52,3 +52,30 @@ test("Selected Reddit posts join a project together", async ({ page, request }) 
   await page.getByRole("menuitem", { name, exact: true }).click();
   await expect(page.getByText(`Added to ${name}`)).toBeVisible();
 });
+
+test("Add & Try by Itself is on for a new project and stays off once turned off @shared", async ({
+  page,
+  request,
+}) => {
+  const name = unique("Kelp");
+  const created = await request.post("/api/plugins/dream/projects", {
+    data: { name, brief: { description: "A kelp forest." }, enabled: true },
+  });
+  const project = (await created.json()) as { id: number };
+  await open(page, `/dream-settings/projects?project=${project.id}`);
+  const sheet = page.getByRole("dialog", { name, exact: true });
+  const trying = sheet.getByRole("switch", { name: "Add & Try by Itself", exact: true });
+  await expect(trying).toBeChecked();
+  await trying.press("Space");
+  await expect(trying).not.toBeChecked();
+  await expect
+    .poll(
+      async () =>
+        (
+          (await (await request.get(`/api/plugins/dream/projects/${project.id}`)).json()) as {
+            tryOff: boolean;
+          }
+        ).tryOff,
+    )
+    .toBe(true);
+});

@@ -196,14 +196,14 @@ export function useHandoff(mine: Mine) {
     modelToProject: (m: Model, v: CivitaiModelVersion | undefined) =>
       toProject({
         title: m.name,
-        sources: async () => {
+        sources: async (project) => {
           const lora = installable(m.type);
           let name = !lora
             ? mine.serving(m.id)
             : mine.lora(v?.libraryId)?.installed
               ? v?.libraryId
               : mine.installed(m.id)?.id;
-          if (!name && lora && v && !v.earlyAccess && installs()) {
+          if (!name && lora && v && !v.earlyAccess && installs() && !project.tryOff) {
             const d = await api.request("POST /api/library/install", {
               body: { link: `https://civitai.com/models/${m.id}?modelVersionId=${v.id}` },
             });

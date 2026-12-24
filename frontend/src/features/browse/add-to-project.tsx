@@ -11,11 +11,14 @@ import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
 import { toast } from "../../ui/toast";
 
-/** What a pick adds: the sources, read only once a project is picked as they may import or install first. */
+/**
+ * What a pick adds: the sources, read only once a project is picked as they may import or install
+ * first; a project with Add & Try by Itself off installs nothing.
+ */
 export type ToAdd = {
   /** A new project's name and brief to start from. */
   title: string;
-  sources: () => Promise<DreamSourceInputInput[]>;
+  sources: (project: { tryOff?: boolean }) => Promise<DreamSourceInputInput[]>;
 };
 
 /** Gallery items to add to a project. */
@@ -37,9 +40,9 @@ export function useAddToProject() {
   const me = useMe();
   const navigate = useNavigate();
   const projects = useProjects(() => hasPlugin(me, "dream"));
-  const add = async (project: { id: number; name: string }, what: ToAdd) => {
+  const add = async (project: { id: number; name: string; tryOff?: boolean }, what: ToAdd) => {
     try {
-      for (const body of await what.sources())
+      for (const body of await what.sources(project))
         await api.request("POST /api/plugins/dream/projects/{id}/sources", {
           params: { id: String(project.id) },
           body,

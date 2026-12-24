@@ -4,13 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/maxexcloo/studio/internal/library"
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -136,12 +139,21 @@ func (s *service) addSource(w http.ResponseWriter, r *http.Request, a store.Acco
 			}
 			changed = &updated
 		}
+		if changed != nil {
+			p = *changed
+		}
+		waiting := false
+		if !p.TryOff {
+			if waiting, err = tryAdded(ctx, tx, a.ID, p, input); err != nil {
+				return err
+			}
+		}
 		media, _ := json.Marshal(cmpMedia(input.Media))
 		saved = source{Kind: input.Kind, Site: input.Site, Title: input.Title, Link: input.Link, Media: cmpMedia(input.Media),
 			Name: input.Name, Picture: input.Picture, Note: note, CreatedAt: time.Now().UnixMilli()}
-		return tx.QueryRowContext(ctx, `INSERT INTO dream_project_sources(account_id,project_id,kind,site,title,link,media,name,picture,note,created_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, a.ID, id, input.Kind, input.Site, input.Title, input.Link, string(media),
-			input.Name, input.Picture, note, saved.CreatedAt).Scan(&saved.ID)
+		return tx.QueryRowContext(ctx, `INSERT INTO dream_project_sources(account_id,project_id,kind,site,title,link,media,name,picture,note,created_at,waiting)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`, a.ID, id, input.Kind, input.Site, input.Title, input.Link, string(media),
+			input.Name, input.Picture, note, saved.CreatedAt, waiting).Scan(&saved.ID)
 	})
 	if !replyError(w, err) {
 		return
@@ -200,6 +212,119 @@ func sourceNote(p project, f sourceInput) (string, *projectInput) {
 		return "Its pictures are what the project's ideas start from", nil
 	}
 	return "What the project's ideas start from", nil
+}
+
+// tryStrengths are the two strengths a LoRA added to a project is first tried at.
+var tryStrengths = []float64{.6, 1}
+
+// tryAdded queues the first cards that try what was added to a project, as its own: a picture
+// made again from its recipe, and a LoRA at two strengths and against the project's first LoRA.
+// The worker builds them as it does any pending card, so they wait for people's work and count
+// within Dream's daily limits; verdicts on the comparisons teach the LoRA's strength as any do. A
+// LoRA without its Library record yet is still downloading, so it waits to be tried.
+func tryAdded(ctx context.Context, tx *sql.Tx, account int64, p project, f sourceInput) (waiting bool, err error) {
+	var tries []card
+	switch f.Kind {
+	case "image", "post":
+		for _, id := range f.Media {
+			b, err := baseOf(ctx, tx, account, id, "image")
+			if err != nil {
+				return false, err
+			}
+			if strings.TrimSpace(b.prompt) == "" {
+				continue
+			}
+			tries = append(tries, withInputs(card{Source: "revisit", SourceID: &b.id, Reason: "Trying what was added to the project",
+				Prompt: trimPrompt(b.prompt)}, inputs{SourceID: b.id, Model: b.model, Likes: []string{b.prompt}, Params: carried(b.params)}))
+			break
+		}
+	case "lora":
+		if f.Name == "" || p.Constraints.NoLoRAs || !slices.Contains(p.Brief.LoRAs, f.Name) {
+			return false, nil
+		}
+		recorded, err := library.ReadLoRAs(ctx, tx)
+		if err != nil {
+			return false, err
+		}
+		if _, ok := recorded[f.Name]; !ok {
+			return true, nil
+		}
+		at := func(name string, w float64) side {
+			return side{Label: name + " " + strconv.FormatFloat(w, 'f', -1, 64), Params: map[string]any{"loras": []lora{{Name: name, Weight: w}}}}
+		}
+		prompt := trimPrompt(p.Brief.Description)
+		tries = append(tries, withInputs(card{Format: "pair", Members: 2, Source: "comparison", Question: "Which LoRA strength?", Axis: "strength",
+			Subject: "strength:" + f.Name, Reason: "Trying a LoRA added to the project", Prompt: prompt},
+			inputs{Sides: []side{at(f.Name, tryStrengths[0]), at(f.Name, tryStrengths[1])}}))
+		// Without any LoRA the project's first one stands in, so the new one is tried against it.
+		if first := p.Brief.LoRAs[0]; first != f.Name {
+			with, other := at(f.Name, 1), at(first, 1)
+			with.Label, other.Label = "With "+f.Name, "With "+first
+			tries = append(tries, withInputs(card{Format: "pair", Members: 2, Source: "comparison", Question: "Which LoRA?", Axis: "lora",
+				Subject: "lora:" + f.Name, Reason: "Trying a LoRA added to the project", Prompt: prompt}, inputs{Sides: []side{with, other}}))
+		}
+	}
+	now := time.Now().UnixMilli()
+	for _, c := range tries {
+		if c.Format == "" {
+			c.Format, c.Members = "single", 1
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO dream_cards(account_id,format,members,source,question,axis,subject,kind,status,prompt,reason,source_id,created_at,project_id,provider,inputs)
+			VALUES (?,?,?,?,?,?,?,'image','pending',?,?,?,?,?,?,?)`, account, c.Format, c.Members, c.Source, c.Question, c.Axis, c.Subject,
+			c.Prompt, c.Reason, c.SourceID, now, p.ID, store.ProviderRadiance, string(c.Inputs)); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
+// tryLanded tries the LoRAs added to the account's projects while they were downloading, once
+// their Library records land; a source whose project has gone, or turned trying off, stops waiting.
+func (s *service) tryLanded(ctx context.Context, account int64) error {
+	return s.Store.Write(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id,project_id,name FROM dream_project_sources WHERE account_id=? AND waiting`, account)
+		if err != nil {
+			return err
+		}
+		type waiter struct {
+			id, project int64
+			name        string
+		}
+		var waiters []waiter
+		for rows.Next() {
+			var w waiter
+			if err := rows.Scan(&w.id, &w.project, &w.name); err != nil {
+				rows.Close()
+				return err
+			}
+			waiters = append(waiters, w)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil || len(waiters) == 0 {
+			return err
+		}
+		recorded, err := library.ReadLoRAs(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, w := range waiters {
+			if _, ok := recorded[w.name]; !ok {
+				continue
+			}
+			p, err := getProject(ctx, tx, account, w.project)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil && !p.Archived && !p.TryOff {
+				if _, err := tryAdded(ctx, tx, account, p, sourceInput{Kind: "lora", Name: w.name}); err != nil {
+					return err
+				}
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE dream_project_sources SET waiting=0 WHERE id=?", w.id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *service) removeSource(w http.ResponseWriter, r *http.Request, a store.Account) {

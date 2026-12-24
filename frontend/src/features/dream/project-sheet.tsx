@@ -3,7 +3,7 @@ import { Pencil } from "lucide";
 import { For, Loading, Show } from "solid-js";
 
 import { thumbUrl } from "../../api/media";
-import type { DreamProject } from "../../api/types.gen";
+import type { DreamProject, DreamProjectInputInput } from "../../api/types.gen";
 import { leave } from "../../lib/back";
 import { count } from "../../lib/format";
 import { follow } from "../../lib/link";
@@ -112,8 +112,35 @@ function Body(props: { project: DreamProject }) {
   const attach = useAttachChat();
   const chats = () => (attached.data ?? []).filter((c) => c.projectId === props.project.id);
   const p = () => props.project;
-  const set = (patch: Partial<DreamProject>) =>
-    save.mutate({ id: p().id, input: { ...p(), ...patch, constraints: p().constraints } });
+  // Only what a project's input holds goes back; the server refuses any other field.
+  const set = (patch: Partial<DreamProjectInputInput>) => {
+    const {
+      name,
+      brief,
+      constraints,
+      animationTheme,
+      enabled,
+      favoured,
+      localTaste,
+      tryOff,
+      version,
+    } = p();
+    save.mutate({
+      id: p().id,
+      input: {
+        name,
+        brief,
+        constraints,
+        animationTheme,
+        enabled,
+        favoured,
+        localTaste,
+        tryOff,
+        version,
+        ...patch,
+      },
+    });
+  };
   const brief = () =>
     [
       ["Description", p().brief.description],
@@ -137,6 +164,12 @@ function Body(props: { project: DreamProject }) {
           label="Higher Priority"
           checked={p().favoured}
           onChange={(favoured) => set({ favoured })}
+        />
+        <SwitchRow
+          label="Add & Try by Itself"
+          hint="What's added is installed where you may install and tried as the project's first cards."
+          checked={!p().tryOff}
+          onChange={(on) => set({ tryOff: !on })}
         />
         <Show when={hasPlugin(me, "taste")}>
           <SwitchRow
