@@ -77,11 +77,6 @@ export default function Dream() {
       : undefined;
   const me = useMe();
   const admin = () => isAdmin(me);
-  // The browsing sites that run, as Learn From names them: "Civitai & Reddit", one alone, or "".
-  const sites = () =>
-    [hasPlugin(me, "civitai") && "Civitai", hasPlugin(me, "reddit") && "Reddit"]
-      .filter(Boolean)
-      .join(" & ");
   let timer = 0;
   // Sliders save once they settle; switches save at once.
   const slide = (key: Numeric, v: number) => {
@@ -243,32 +238,41 @@ export default function Dream() {
           options={lengths}
           hint="Continues a video you keep or like up to this length."
         />
+        <Show when={hasPlugin(me, "taste") && hasPlugin(me, "civitai")}>
+          <SwitchRow
+            label="Learn From Civitai"
+            hint="Suggests projects from what you save there."
+            checked={value("learnCivitai")}
+            onChange={(learnCivitai) => save.mutate({ learnCivitai })}
+            onDefault={reset("learnCivitai")}
+          />
+        </Show>
+        <Show when={hasPlugin(me, "taste") && hasPlugin(me, "reddit")}>
+          <SwitchRow
+            label="Learn From Reddit"
+            hint="Suggests projects from what you save there."
+            checked={value("learnReddit")}
+            onChange={(learnReddit) => save.mutate({ learnReddit })}
+            onDefault={reset("learnReddit")}
+          />
+        </Show>
         <Choice
           name="upscaleKept"
           label="Upscale"
           options={upscales}
           hint="Upscales what you keep or like while Studio is idle."
         />
-        <Show when={hasPlugin(me, "taste") && sites()}>
-          <SwitchRow
-            label={`Learn From ${sites()}`}
-            hint="Suggests projects from what you save there."
-            checked={value("browsing")}
-            onChange={(browsing) => save.mutate({ browsing })}
-            onDefault={reset("browsing")}
-          />
-        </Show>
       </Group>
       <Group title="Mix">
         <Range name="mixComparisons" label="Comparisons" min={0} max={100} step={5} unit="%" />
-        <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
-        <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
         <Choice
           name="exploration"
           label="Exploration"
           options={explorations}
           hint="How far ideas stray from your likes."
         />
+        <Range name="mixExisting" label="From Your Gallery" min={0} max={100} step={5} unit="%" />
+        <Range name="mixNew" label="New Ideas" min={0} max={100} step={5} unit="%" />
       </Group>
     </>
   );

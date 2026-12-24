@@ -259,8 +259,27 @@ export function Items(props: { items: MenuItem[]; side?: Side }) {
                     </Show>
                   </span>
                   {/* The tick sits before the hint, so a list's hints keep one column; a logo's row has no label to push it to the end. */}
-                  <Show when={item().checked}>
-                    <Icon of={Check} class="ml-auto" />
+                  <Show
+                    when={item().toggle}
+                    fallback={
+                      <Show when={item().checked}>
+                        <Icon of={Check} class="ml-auto" />
+                      </Show>
+                    }
+                  >
+                    {/* The checkbox's box, as the row itself is the control. */}
+                    <span
+                      class={[
+                        "ml-auto flex size-4 shrink-0 items-center justify-center rounded-md border-(length:--border-width-field)",
+                        item().checked
+                          ? "border-transparent bg-accent text-accent-foreground"
+                          : "border-field-border bg-field",
+                      ]}
+                    >
+                      <Show when={item().checked}>
+                        <Icon of={Check} class="size-3" />
+                      </Show>
+                    </span>
                   </Show>
                   <Show when={item().hint}>
                     <span class="text-xs text-muted tabular-nums">{item().hint}</span>

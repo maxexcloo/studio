@@ -64,19 +64,25 @@ export const showRows = (
   parts: (keyof TileShow)[] = ["actions", "badges", "captions"],
 ): MenuItem[] =>
   parts.map((part, i) => ({
-    ...choice(
-      PARTS[part].label,
-      undefined,
-      [
-        { label: "Always", value: "always" as Shown },
-        ...(hovers && part !== "differences"
-          ? [{ label: "On Hover", value: "hover" as Shown }]
-          : []),
-        { label: "Never", value: "never" as Shown },
-      ],
-      shown[part],
-      (v) => set({ [part]: v }),
-    ),
+    // With nothing between Always and Never, it is a checkbox.
+    ...(hovers && part !== "differences"
+      ? choice(
+          PARTS[part].label,
+          undefined,
+          [
+            { label: "Always", value: "always" as Shown },
+            { label: "On Hover", value: "hover" as Shown },
+            { label: "Never", value: "never" as Shown },
+          ],
+          shown[part],
+          (v) => set({ [part]: v }),
+        )
+      : {
+          label: PARTS[part].label,
+          toggle: true,
+          checked: shown[part] !== "never",
+          onSelect: () => set({ [part]: shown[part] === "never" ? "always" : "never" }),
+        }),
     description: PARTS[part].description,
     section: i ? undefined : "Show",
   }));

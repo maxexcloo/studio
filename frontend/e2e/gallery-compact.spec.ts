@@ -101,15 +101,25 @@ test("Each of the View menu's Show choices leaves the others as they were @share
   await open(page, "/images");
   const parts = ["Actions", "Badges", "Captions", "Differences"];
   const row = (part: string) => page.getByRole("menuitem", { name: new RegExp(`^${part}`) });
+  // With nothing between Always and Never, a part is a checkbox.
+  const box = (part: string) =>
+    page.getByRole("menuitemcheckbox", { name: new RegExp(`^${part}`) });
   for (const [i, part] of parts.entries()) {
     await displayButton(page, "Images").click();
-    await row(part).click();
-    await page.getByRole("menuitemradio", { name: "Never", exact: true }).click();
+    await expect(row(part).or(box(part))).toBeVisible();
+    if (await box(part).isVisible()) {
+      if ((await box(part).getAttribute("aria-checked")) === "true") await box(part).click();
+    } else {
+      await row(part).click();
+      await page.getByRole("menuitemradio", { name: "Never", exact: true }).click();
+    }
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
     await displayButton(page, "Images").click();
-    for (const done of parts.slice(0, i + 1)) await expect(row(done)).toContainText("Never");
+    for (const done of parts.slice(0, i + 1))
+      if (await box(done).isVisible()) await expect(box(done)).not.toBeChecked();
+      else await expect(row(done)).toContainText("Never");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
   }

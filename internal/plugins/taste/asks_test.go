@@ -334,6 +334,14 @@ func TestBrowsedItemsTeachWantsAndOnlySuggestAvoiding(t *testing.T) {
 	if got := learntAsks(t, s, a.ID); !slices.Contains(got, "want:misty pine forest") || !slices.Contains(got, "avoid:grey parking garage") {
 		t.Fatalf("six saved and six hidden items should teach both: %q", got)
 	}
+	write(t, s, func(tx *sql.Tx) error {
+		for site, want := range map[string]int{"civitai": 6, "reddit": 0} {
+			if got, err := Browsed(ctx, tx, a.ID, []string{site}, 40); err != nil || len(got) != want {
+				t.Errorf("%s taught %d wants, %v; want %d", site, len(got), err, want)
+			}
+		}
+		return nil
+	})
 	if steering, err := s.steering(ctx, a.ID, "dream"); err != nil || len(steering.Phrases()) != 0 {
 		t.Fatalf("hidden items made a rule before it was confirmed: %v %v", steering.Phrases(), err)
 	}
