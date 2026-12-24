@@ -13,6 +13,7 @@ import { isAdmin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Chip } from "../../ui/chips";
 import { Spinner } from "../../ui/empty";
+import { ErrorMessage } from "../../ui/error-message";
 import { ShowMore } from "../../ui/group";
 import { Icon } from "../../ui/icon";
 import { Highlighted } from "../../ui/markdown-code";
@@ -444,9 +445,7 @@ function Generation(props: {
         </Show>
       </div>
       <Show when={inputs()}>{(i) => <Inputs inputs={i()} />}</Show>
-      <Show when={props.outcome.error}>
-        {(error) => <p class="text-sm text-danger">{error()}</p>}
-      </Show>
+      <Show when={props.outcome.error}>{(error) => <ErrorMessage>{error()}</ErrorMessage>}</Show>
       <Show when={props.outcome.jobs.length}>
         <For each={groups()} keyed={false}>
           {(group, i) => {
