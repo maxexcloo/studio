@@ -98,6 +98,7 @@ var errModel = errors.New("Choose an available text model")
 
 // errToolRounds ends a turn whose model kept calling tools instead of replying.
 var errToolRounds = errors.New("Chat reached its tool-round limit")
+var errBlank = errors.New("The model sent an empty reply — try again or switch models")
 var errImages = errors.New("Choose up to 8 of your own images")
 var errBlind = errors.New("This chat model cannot read images")
 var errIdle = errors.New("No reply is running in this conversation")
@@ -377,7 +378,7 @@ func failed(err error) string {
 		return because(cmp.Or(ended.Upstream, "Radiance")+" stopped this reply", ended.Error())
 	case errors.As(err, &held):
 		return held.Error()
-	case errors.Is(err, errModel):
+	case errors.Is(err, errModel), errors.Is(err, errBlank):
 		return err.Error()
 	case errors.Is(err, errToolRounds):
 		return "Reached the tool-round limit — send a follow-up to continue"

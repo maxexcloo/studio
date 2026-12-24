@@ -16,6 +16,31 @@ import (
 
 var ErrToolArguments = errors.New("Invalid Studio tool arguments")
 
+// Ruled marks a refusal with the rule that made it, such as "taste", which a log names without the
+// refusal's text.
+type Ruled struct {
+	Rule string
+	Err  error
+}
+
+func (r Ruled) Error() string { return r.Err.Error() }
+func (r Ruled) Unwrap() error { return r.Err }
+
+// Rule names what refused a tool call for a log: a Ruled's rule, else "arguments", "queue" or, for
+// a failure rather than a refusal, "".
+func Rule(err error) string {
+	if ruled, ok := errors.AsType[Ruled](err); ok {
+		return ruled.Rule
+	}
+	switch {
+	case errors.Is(err, ErrToolArguments):
+		return "arguments"
+	case queue.Refusal(err):
+		return "queue"
+	}
+	return ""
+}
+
 // Schema is an object schema that allows only the named properties.
 func Schema(properties, required string) json.RawMessage {
 	return json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + properties + `},"required":[` + required + `]}`)

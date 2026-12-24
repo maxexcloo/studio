@@ -151,7 +151,7 @@ func (s *service) server(admin bool, taste string) *sdk.Server {
 				from, run := p.origin()
 				started := time.Now()
 				value, err := tool.Call(queue.WithOrigin(ctx, from, run), p.account, request.Params.Arguments)
-				slog.Info("MCP tool call", "tool", name, "account", p.account.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil)
+				slog.Info("MCP tool call", "tool", name, "account", p.account.ID, "duration", time.Since(started).Round(time.Millisecond), "failed", err != nil, "rule", plugin.Rule(err))
 				if err != nil {
 					return toolError(plugin.ToolRefusal(err)), nil
 				}

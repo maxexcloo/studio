@@ -353,12 +353,16 @@ test("A viewer open on a chat's result pages on to results that finish later", a
   const second = new URL(page.url()).search.split(",")[1]!;
   expect(new URL(page.url()).pathname).toBe(first);
   await viewerReady(page);
-  // Chromium phones swipe through touch input; WebKit's can't here, so it uses the arrow key.
-  if (isPhone(page) && browserName === "chromium")
-    await swipe(page, true, page.viewportSize()!.height / 2);
-  else if (isPhone(page)) await page.keyboard.press("ArrowRight");
-  else await viewer.locator(".pswp__button--arrow--next").click();
-  await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`));
+  // Chromium phones swipe through touch input; WebKit's can't here, so it uses the arrow key. The
+  // address lists the second before its slide has joined, so the step is tried until it pages; with
+  // two results, a step too many stays on the last.
+  await expect(async () => {
+    if (isPhone(page) && browserName === "chromium")
+      await swipe(page, true, page.viewportSize()!.height / 2);
+    else if (isPhone(page)) await page.keyboard.press("ArrowRight");
+    else await viewer.locator(".pswp__button--arrow--next").click();
+    await expect(page).toHaveURL(new RegExp(`/images/${second}\\?`), { timeout: 1000 });
+  }).toPass();
   // Escape closes desktop's details panel before the viewer.
   await expect(async () => {
     await page.keyboard.press("Escape");

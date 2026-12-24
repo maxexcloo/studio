@@ -177,9 +177,9 @@ type Shares struct {
 
 // Taste is what the Taste plugin offers: an account's rules and steering, and what it learns from.
 type Taste struct {
-	// Broken is the first word or tag the account never wants that text names, and the first it
-	// always wants that text lacks, each "" when none.
-	Broken func(ctx context.Context, account int64, text string) (never, missing string, err error)
+	// Broken is every word or tag the account never wants that text names, and every one it always
+	// wants that text lacks.
+	Broken func(ctx context.Context, account int64, text string) (never, missing []string, err error)
 	// Steering is an account's steering for an area: chats, dream, suggestions or writing.
 	Steering func(ctx context.Context, account int64, area string) (taste.Steering, error)
 	// Applies reports whether an account's taste is on for an area.

@@ -174,8 +174,10 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 			return nil, invalid(problem)
 		}
 	}
-	if err := s.wanted(ctx, a, true, prompts...); err != nil {
-		return nil, err
+	// A prompt Taste refuses is refused with the LoRAs' strengths, below, so one rewrite fixes both.
+	refused := s.wanted(ctx, a, true, prompts...)
+	if refused != nil && !errors.Is(refused, plugin.ErrToolArguments) {
+		return nil, refused
 	}
 	if args.Kind == "" {
 		args.Kind = "image"
@@ -281,7 +283,7 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 	}
 	var mask string
-	if args.Mask != "" && !args.DryRun {
+	if args.Mask != "" && !args.DryRun && refused == nil {
 		var err error
 		if mask, err = s.mask(ctx, a, args); err != nil {
 			return nil, err
@@ -299,6 +301,10 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 	plan := []planned{}
 	for _, model := range models {
 		settings, left, err := s.requestSettings(ctx, args, model, cards[model])
+		if refused != nil && plugin.Rule(err) == "lora strength" {
+			reason := func(err error) string { return strings.TrimPrefix(err.Error(), plugin.ErrToolArguments.Error()+": ") }
+			return nil, plugin.Ruled{Rule: "taste, lora strength", Err: invalid(reason(refused) + "; " + reason(err))}
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -354,6 +360,9 @@ func (s services) generate(ctx context.Context, a store.Account, raw json.RawMes
 		}
 		plan[len(plan)-1].Jobs += len(jobs)
 		plan[len(plan)-1].Results += results
+	}
+	if refused != nil {
+		return nil, refused
 	}
 	if len(jobs) > maxToolJobs || results > maxToolResults {
 		return nil, invalid(fmt.Sprintf("that is %d jobs and %d results; one call makes at most %d jobs and %d results, so queue the rest in further calls", len(jobs), results, maxToolJobs, maxToolResults))
@@ -447,19 +456,40 @@ func (s services) wanted(ctx context.Context, a store.Account, whole bool, promp
 	if s.Taste == nil || s.Taste.Broken == nil {
 		return nil
 	}
+	// One refusal names every word broken in every prompt, so one rewrite fixes them all.
+	var nevers, missings []string
 	for _, prompt := range prompts {
 		never, missing, err := s.Taste.Broken(ctx, a.ID, prompt)
 		if err != nil {
 			return err
 		}
-		if never != "" {
-			return invalid(fmt.Sprintf("the user's taste never includes %q; rewrite the prompt without it", never))
-		}
-		if missing != "" && whole {
-			return invalid(fmt.Sprintf("the user's taste always includes %q; rewrite the prompt with it", missing))
+		nevers = append(nevers, never...)
+		if whole {
+			missings = append(missings, missing...)
 		}
 	}
+	var problems []string
+	if nevers = quoted(nevers); len(nevers) > 0 {
+		problems = append(problems, "the user's taste never includes "+strings.Join(nevers, ", ")+"; rewrite the prompts without them")
+	}
+	if missings = quoted(missings); len(missings) > 0 {
+		problems = append(problems, "the user's taste always includes "+strings.Join(missings, ", ")+"; rewrite the prompts with them")
+	}
+	if len(problems) > 0 {
+		return plugin.Ruled{Rule: "taste", Err: invalid(strings.Join(problems, "; "))}
+	}
 	return nil
+}
+
+// quoted is each distinct word once, quoted, in the order they came.
+func quoted(words []string) []string {
+	var out []string
+	for _, word := range words {
+		if q := strconv.Quote(word); !slices.Contains(out, q) {
+			out = append(out, q)
+		}
+	}
+	return out
 }
 
 // guidesSent is when each conversation's generate replies last carried each prompting guide.
@@ -679,22 +709,26 @@ func loras(known library.LoRAs, asked []loraArgument) ([]store.LoRA, error) {
 		if lora.Strength != nil {
 			strength = *lora.Strength
 		}
-		if err := strengthFits(known, lora.Name, strength); err != nil {
-			return nil, err
-		}
-		if strength != 0 {
-			out = append(out, store.LoRA{Name: lora.Name, Strength: strength})
-		}
+		out = append(out, store.LoRA{Name: lora.Name, Strength: strength})
 	}
-	return out, nil
+	if err := strengthsFit(known, out); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(out, func(l store.LoRA) bool { return l.Strength == 0 }), nil
 }
 
-// strengthFits refuses a LoRA strength outside the range its Library record gives, else outside
-// -2 to 2. Zero, which leaves the LoRA out, always fits.
-func strengthFits(known library.LoRAs, name string, strength float64) error {
-	low, high := known.Of(name).Range()
-	if strength != 0 && (strength < low || strength > high) {
-		return invalid(fmt.Sprintf("use a strength from %s to %s for %s", strconv.FormatFloat(low, 'g', -1, 64), strconv.FormatFloat(high, 'g', -1, 64), name))
+// strengthsFit refuses, naming each, LoRA strengths outside the range their Library records give,
+// else outside -2 to 2. Zero, which leaves a LoRA out, always fits.
+func strengthsFit(known library.LoRAs, loras []store.LoRA) error {
+	var problems []string
+	for _, lora := range loras {
+		low, high := known.Of(lora.Name).Range()
+		if lora.Strength != 0 && (lora.Strength < low || lora.Strength > high) {
+			problems = append(problems, fmt.Sprintf("from %s to %s for %s", strconv.FormatFloat(low, 'g', -1, 64), strconv.FormatFloat(high, 'g', -1, 64), lora.Name))
+		}
+	}
+	if len(problems) > 0 {
+		return plugin.Ruled{Rule: "lora strength", Err: invalid("use a strength " + strings.Join(problems, ", "))}
 	}
 	return nil
 }
@@ -731,10 +765,8 @@ func (s services) requestSettings(ctx context.Context, args generateArgs, model 
 		if err != nil {
 			return settings, nil, err
 		}
-		for _, lora := range settings.LoRAs {
-			if err := strengthFits(known, lora.Name, lora.Strength); err != nil {
-				return settings, nil, err
-			}
+		if err := strengthsFit(known, settings.LoRAs); err != nil {
+			return settings, nil, err
 		}
 		named, err := loras(known, args.LoRAs)
 		if err != nil {
