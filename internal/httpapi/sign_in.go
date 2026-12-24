@@ -85,6 +85,8 @@ func signInResult(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrWrongPassword):
 		plugin.Problem(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, auth.ErrTooManyTries):
+		plugin.Problem(w, http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, auth.ErrShortPassword), errors.Is(err, auth.ErrLongPassword), errors.Is(err, auth.ErrUsername):
 		plugin.Problem(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrSetUp), errors.Is(err, store.ErrUsernameTaken):

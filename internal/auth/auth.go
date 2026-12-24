@@ -37,6 +37,8 @@ type Service struct {
 	client    *http.Client
 	oauth     oauth2.Config
 	verifier  *oidc.IDTokenVerifier
+	// failures holds each username's wrong passwords in a row, guarded by checking.
+	failures map[string]failure
 }
 
 type Session struct {
@@ -45,7 +47,7 @@ type Session struct {
 }
 
 func New(ctx context.Context, db *store.Store, cfg config.Auth, publicURL string) (*Service, error) {
-	s := &Service{db: db, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
+	s := &Service{db: db, failures: map[string]failure{}, issuer: cfg.Issuer, adminSubject: cfg.AdminSubject, adminGroup: cfg.AdminGroup,
 		secure: strings.HasPrefix(publicURL, "https://")}
 	s.mode, s.passwords = cfg.Mode, cfg.Mode == "oidc" && cfg.PasswordSignIn
 	switch cfg.Mode {

@@ -117,6 +117,18 @@ func TestLocalSignInSetsUpItsAdministratorThenAccounts(t *testing.T) {
 
 // TestSessionsLastUntilSignOut checks that a session unused for a year still signs in, noting the
 // use, and that signing out ends it.
+func TestRepeatedWrongPasswordsHoldTheUsername(t *testing.T) {
+	t.Parallel()
+	browser := signInStudio(t, openStore(t), config.Auth{Mode: "local"})
+	request(t, browser(), "POST", "/api/sign-in/set-up", `{"username":"ada","password":"correct horse"}`, nil, 204).Body.Close()
+	guesser := browser()
+	for range 5 {
+		request(t, guesser, "POST", "/api/sign-in", `{"username":"ada","password":"wrong horse"}`, nil, 401).Body.Close()
+	}
+	request(t, browser(), "POST", "/api/sign-in", `{"username":"Ada","password":"correct horse"}`, nil, 429).Body.Close()
+	request(t, browser(), "POST", "/api/sign-in", `{"username":"bea","password":"wrong horse"}`, nil, 401).Body.Close()
+}
+
 func TestSessionsLastUntilSignOut(t *testing.T) {
 	t.Parallel()
 	db := openStore(t)
