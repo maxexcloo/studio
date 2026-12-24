@@ -1,9 +1,9 @@
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Clapperboard, GitBranch, IterationCw, Maximize2, Shuffle, Sparkles, Pencil } from "lucide";
 import { Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
+import { useAppNavigate } from "../../lib/navigate";
 import { desktop } from "../../lib/viewport";
 import { cachedMedia, useShownItem } from "../../queries/media";
 import { Button } from "../../ui/button";
@@ -189,7 +189,7 @@ function Row(props: { m: StoreMedia; actions: Actions; all: () => number[]; end?
     ];
   };
   const openViewer = useOpenViewer();
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   // A picture starts a new Iterate trail, so the next typed change builds on it.
   const iterate = (): MenuItem[] =>
     props.m.kind === "image"

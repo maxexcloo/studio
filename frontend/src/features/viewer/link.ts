@@ -1,9 +1,10 @@
-import { useLocation, useNavigate } from "@solidjs/router";
+import { useLocation } from "@solidjs/router";
 import { createEffect, createSignal, untrack } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import type { MediaFilter } from "../../data/core";
 import { leave } from "../../lib/back";
+import { useAppNavigate } from "../../lib/navigate";
 import { GALLERIES, type Kind } from "../gallery/state";
 
 type Item = Pick<StoreMedia, "id" | "kind">;
@@ -65,7 +66,7 @@ export const opening = new Map<number, Pick<StoreMedia, "id" | "kind" | "width" 
  * it opens, for a link to it.
  */
 export function useOpenViewer() {
-  const navigate = useNavigate(),
+  const navigate = useAppNavigate(),
     location = useLocation();
   const within = () => /^\/(images|videos|audio)\/\d/.test(location.pathname);
   const href = (m: Item, ids = [m.id]) => {
@@ -85,7 +86,7 @@ const extended = new WeakMap<number[], string>();
 
 /** Adds results that finish while a viewer is open over some of `ids` to the end of what it pages through. */
 export function useExtendViewer(ids: () => number[]) {
-  const navigate = useNavigate(),
+  const navigate = useAppNavigate(),
     location = useLocation();
   // The address is followed too, so a result that finishes while the viewer is opening still joins.
   createEffect(
