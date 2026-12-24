@@ -90,7 +90,7 @@ var reach = map[string]string{
 	"DELETE /api/characters/{id}":                        "delete_character",
 	"POST /share":                                        "upload",
 
-	"POST /api/admin/accounts":                  "accounts",
+	"POST /api/admin/accounts":                  "no: a new account's sign-in name and password are credentials an administrator sets in person",
 	"PATCH /api/admin/accounts/{id}":            "accounts",
 	"DELETE /api/admin/accounts/{id}":           "delete_account",
 	"DELETE /api/admin/accounts/{id}/gallery":   "delete_account",

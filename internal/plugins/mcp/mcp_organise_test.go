@@ -82,6 +82,14 @@ func TestMCPOrganisesGalleryAndCharacters(t *testing.T) {
 	if found.Total != 1 {
 		t.Fatalf("search by the saved view: %+v", found)
 	}
+	call("search", `{"days":7}`, &found)
+	if found.Total != 1 {
+		t.Fatalf("search the last week: %+v", found)
+	}
+	call("search", `{"min_seconds":1}`, &found)
+	if found.Total != 0 {
+		t.Fatalf("search by length kept a still image: %+v", found)
+	}
 	call("gallery", `{"action":"rename_view","view":"images","name":"Pictures"}`, &view)
 	call("search", `{"view":"Pictures"}`, &found)
 	if view.Name != "Pictures" || found.Total != 1 {

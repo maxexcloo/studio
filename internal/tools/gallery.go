@@ -46,6 +46,9 @@ func (s services) galleryTools() map[string]plugin.Tool {
 "collection":{"type":"string","description":"Only one collection, by name."},
 "from":{"type":"string","description":"Made on or after YYYY-MM-DD."},
 "until":{"type":"string","description":"Made before YYYY-MM-DD."},
+"days":{"type":"integer","minimum":1,"description":"Made in the last so many days; a saved view's range moves with the day."},
+"min_seconds":{"type":"number","minimum":0,"description":"Only videos and audio longer than this."},
+"max_seconds":{"type":"number","minimum":0,"description":"Only videos and audio up to this long."},
 "sort":{"enum":["newest","oldest","liked","shuffle"],"description":"Order; defaults to newest. liked puts liked items first; shuffle takes a seed."},
 "seed":{"type":"string","description":"shuffle: repeat the same order with the same seed."},
 "view":{"type":"string","description":"A saved gallery view's name; other filters add to it."},
@@ -99,6 +102,9 @@ type searchArgs struct {
 	Collection string   `json:"collection"`
 	From       string   `json:"from"`
 	Until      string   `json:"until"`
+	Days       int      `json:"days"`
+	MinSeconds *float64 `json:"min_seconds"`
+	MaxSeconds *float64 `json:"max_seconds"`
 	Sort       string   `json:"sort"`
 	Seed       string   `json:"seed"`
 	LoRAs      []string `json:"loras"`
@@ -281,6 +287,15 @@ func (s services) filter(args searchArgs, views []store.View, collections []stor
 	}
 	if args.Viewed != nil {
 		filter.Viewed = args.Viewed
+	}
+	if args.Days > 0 {
+		filter.Days = args.Days
+	}
+	if args.MinSeconds != nil {
+		filter.MinDuration = args.MinSeconds
+	}
+	if args.MaxSeconds != nil {
+		filter.MaxDuration = args.MaxSeconds
 	}
 	for value, target := range map[string]**int64{args.From: &filter.From, args.Until: &filter.Until} {
 		if value == "" {
