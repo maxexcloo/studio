@@ -268,7 +268,7 @@ function Row(props: {
     <div
       data-chat={c().id}
       class={[
-        "group relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-size:auto_60px] hover:bg-default",
+        "group relative flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-size:auto_4.125rem] md:[contain-intrinsic-size:auto_3.75rem] hover:bg-default",
         { "bg-default": selecting() ? selected().has(c().id) : c().id === current() },
       ]}
     >

@@ -1,15 +1,22 @@
 import { expect, open, settled, test } from "./fixtures";
 import { shown } from "./helpers";
-import { messageBox } from "./helpers-chat";
+import { chatWithReply, messageBox } from "./helpers-chat";
 
 type Seen = { shift: number; moved: string[]; empty: boolean };
 
 test("Pages paint once as they load, with nothing moving and no empty gallery first @shared", async ({
   page,
+  request,
   seeded,
 }) => {
   // Held back, the event stream can't bring what other specs make meanwhile, which rightly moves tiles.
   await page.route(/\/api\/events/, () => {});
+  // Pinned rows sit above a long day's, so a row drawn at another height than it held moves them.
+  for (let i = 0; i < 24; i++) await chatWithReply(request, `Row ${i}`, "Listed.");
+  for (let i = 0; i < 4; i++) {
+    const { id } = await chatWithReply(request, `Held ${i}`, "Listed.");
+    await request.put(`/api/plugins/chat/conversations/${id}`, { data: { pinned: true } });
+  }
   await page.addInitScript(() => {
     const seen: Seen = { shift: 0, moved: [], empty: false };
     Object.assign(window, { seen });
