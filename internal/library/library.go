@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"sync"
 
 	"github.com/maxexcloo/studio/internal/plugin"
 	"github.com/maxexcloo/studio/internal/queue"
@@ -40,10 +41,13 @@ func (Plugin) Core() bool { return true }
 type library struct {
 	plugin.Services
 	adapterPaths map[string]string
+	// titles are the names of what the downloads Studio started bring, by download ID, from their
+	// source's metadata, until a Library record names them.
+	titles *sync.Map
 }
 
 func (p Plugin) Configure(services plugin.Services, _ map[string]any) (plugin.Contribution, error) {
-	l := library{Services: services, adapterPaths: p.AdapterPaths}
+	l := library{Services: services, adapterPaths: p.AdapterPaths, titles: &sync.Map{}}
 	shared := &plugin.Library{List: l.list, Item: l.item, Export: l.export, Install: l.install}
 	tasks := []func(context.Context){l.normaliseOnStart}
 	if l.Agent != nil {

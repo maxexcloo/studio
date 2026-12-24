@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { ExternalLink, Play, RotateCw, Square, Trash2, X } from "lucide";
 import { createEffect, For, Show } from "solid-js";
 
-import type { AgentDownload } from "../../api/types.gen";
+import type { LibraryTitledDownload } from "../../api/types.gen";
 import { about, bytes } from "../../lib/format";
 import { useDownload, useDownloads, useStopDownload } from "../../queries/library";
 import { clearUpload, uploads, type Upload } from "../../queries/uploads";
@@ -16,6 +16,8 @@ export const FOLDERS: Record<string, string> = { loras: "LoRAs", models: "Models
 
 /** A file as people read it: its name without the extension. */
 export const fileTitle = (file: string) => file.replace(/\.[^.]+$/, "");
+/** A download by its Library record's or source's name, else its file's. */
+const titleOf = (d: LibraryTitledDownload) => d.title || fileTitle(d.name);
 
 /** A download or upload: its name and state over a progress bar and a detail line, then its icon actions, as a job's row has. */
 function TransferRow(props: {
@@ -60,7 +62,7 @@ const STATE: Record<string, string> = {
   queued: "Waiting",
 };
 
-function DownloadRow(props: { download: AgentDownload }) {
+function DownloadRow(props: { download: LibraryTitledDownload }) {
   const stop = useStopDownload();
   const retry = useDownload();
   const d = () => props.download;
@@ -71,7 +73,7 @@ function DownloadRow(props: { download: AgentDownload }) {
     retry.mutate({ url: d().url, directory: d().directory, name: d().name, sha256: d().sha256 });
   return (
     <TransferRow
-      name={fileTitle(d().name)}
+      name={titleOf(d())}
       state={
         d().reconnecting
           ? "Reconnecting"
@@ -87,9 +89,7 @@ function DownloadRow(props: { download: AgentDownload }) {
             : undefined
       }
       progress={
-        d().state === "done"
-          ? undefined
-          : { value: pct(), label: `Downloading ${fileTitle(d().name)}` }
+        d().state === "done" ? undefined : { value: pct(), label: `Downloading ${titleOf(d())}` }
       }
       detail={
         d().error ??
@@ -187,7 +187,7 @@ function UploadRow(props: { upload: Upload }) {
 }
 
 /** Tells of a download seen running that finishes or fails, wherever the person is. It renders nothing. */
-export function DownloadNotices(props: { downloads: AgentDownload[] }) {
+export function DownloadNotices(props: { downloads: LibraryTitledDownload[] }) {
   const retry = useDownload();
   const running = new Set<string>();
   createEffect(
@@ -196,9 +196,9 @@ export function DownloadNotices(props: { downloads: AgentDownload[] }) {
       for (const d of list) {
         if (d.state === "downloading") running.add(d.id);
         else if (running.delete(d.id)) {
-          if (d.state === "done") toast.success(`${fileTitle(d.name)} is ready`);
+          if (d.state === "done") toast.success(`${titleOf(d)} is ready`);
           if (d.state === "failed")
-            toast.error(`${fileTitle(d.name)} didn't download`, {
+            toast.error(`${titleOf(d)} didn't download`, {
               action: {
                 label: "Retry",
                 onClick: () =>
