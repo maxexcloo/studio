@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/maxexcloo/studio/internal/library"
 	"io/fs"
 	"net/http"
 	"slices"
@@ -206,13 +207,18 @@ func (c *cloud) models(w http.ResponseWriter, r *http.Request, a store.Account) 
 		plugin.Problem(w, 502, "Could not load cloud models")
 		return
 	}
+	unreviewed, err := library.Unreviewed(r.Context(), c.db, "models")
+	if err != nil {
+		plugin.Problem(w, 500, "Studio could not read the Library's models")
+		return
+	}
 	items := []generationModel{}
 	for _, m := range listed {
 		id := m.ID
 		for _, kind := range []string{"image", "video"} {
 			if matches(kind, id) {
 				items = append(items, generationModel{ID: id, Name: radiance.CloudModelName(id), Kind: kind, Family: radiance.CloudFamily,
-					Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id]})
+					Capabilities: capabilities(kind, id), Qualities: qualities[id], Resolutions: resolutions[id], Unreviewed: unreviewed[id]})
 			}
 		}
 	}
@@ -230,6 +236,8 @@ type generationModel struct {
 	Capabilities queue.Capabilities `json:"capabilities"`
 	Qualities    []string           `json:"qualities,omitempty"`
 	Resolutions  []string           `json:"resolutions,omitempty"`
+	// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
+	Unreviewed bool `json:"unreviewed,omitempty"`
 }
 
 // qualities are the quality choices a Grok model takes; it picks one itself when given none.

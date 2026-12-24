@@ -11,7 +11,7 @@ import {
   useCompareAgain,
   useRenameComparison,
 } from "../../queries/compare";
-import { type MediaModel, useMediaModels, useModels } from "../../queries/models";
+import { type MediaModel, offered, useMediaModels, useModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -76,7 +76,7 @@ export function useComparisonMenu() {
         // As Run Again lists them: the models that can run, by family, then the run on its own model.
         items: [
           ...byFamily(
-            (kind === "image" || kind === "video" ? models.loaded(kind) : []).filter(
+            (kind === "image" || kind === "video" ? offered(models.loaded(kind)) : []).filter(
               (m) => !shown.has(m.id) && canRun(m),
             ),
             (m) => ({ label: m.name, onSelect: () => void addVariant(c, m) }),

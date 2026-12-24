@@ -3,7 +3,7 @@ import { Clapperboard, FileCog, PenLine, ScanText, SlidersHorizontal, Timer } fr
 import type { ChatAnimateInputInput, StoreMedia } from "../../api/types.gen";
 import { ready } from "../../queries/client";
 import { useTemplates } from "../../queries/composer";
-import { useMediaModels } from "../../queries/models";
+import { offered, useMediaModels } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -28,9 +28,9 @@ function useAnimateSettings() {
   // The video models, Radiance's and the cloud's, that animate the kind: an image as a start frame
   // or reference, a video on any.
   const videoModels = (m: StoreMedia) =>
-    models
-      .loaded("video")
-      .filter((x) => m.kind === "video" || x.caps.startFrame || !!x.caps.videoReferences);
+    offered(models.loaded("video"), choices.videoModel(m)).filter(
+      (x) => m.kind === "video" || x.caps.startFrame || !!x.caps.videoReferences,
+    );
   const settings = (m: StoreMedia): MenuItem[] => {
     const video = videoModels(m);
     const caps = video.find((x) => x.id === choices.videoModel(m))?.caps;
@@ -111,7 +111,7 @@ export function useAnimateMenu(
 ) {
   const { writing } = jobs;
   const choices = useItemChoices(),
-    styles = useTemplates("animate");
+    styles = useTemplates("animate", () => choices.modifiers());
   const all = () => ready(styles) ?? [];
   const modifiers = (): MenuItem[] => {
     const offered = all().filter((t) => t.modifier);

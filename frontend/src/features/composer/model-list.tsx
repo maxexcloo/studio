@@ -3,10 +3,11 @@ import { For } from "solid-js";
 import { elapsed } from "../../lib/format";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
-import { type MediaModel, useModelName, useModelTimes } from "../../queries/models";
+import { type MediaModel, offered, useModelName, useModelTimes } from "../../queries/models";
 import { GroupedPicker } from "../../ui/grouped-picker";
 import { familyOrder } from "../../ui/menu-items";
 import { Choice } from "../../ui/picker-chip";
+import { NotReviewed } from "../library/review";
 import { modelLabel, stateOf } from "./profile";
 
 export const Dot = (props: { state: string }) => (
@@ -28,8 +29,10 @@ export function ModelList(props: {
     times = useModelTimes();
   const name = (p: MediaModel, all: MediaModel[]) =>
     modelLabel({ ...p, name: p.name || modelName(p.id) }, all);
+  // A model no administrator has reviewed lists only while it is the one chosen.
+  const shown = () => offered(props.list, props.current, ...(props.chosen ?? []));
   const groups = (q: string) => {
-    const all = props.list;
+    const all = shown();
     const find = q.trim().toLowerCase();
     const out = new Map<string, MediaModel[]>();
     for (const p of all)
@@ -48,26 +51,29 @@ export function ModelList(props: {
     // The dot shows readiness; only a state that blocks a run is named.
     stateOf(p.state).blocked ? stateOf(p.state).label : "";
   return (
-    <GroupedPicker
-      label="Search Models"
-      groups={groups}
-      id={(p) => p.id}
-      empty={props.list.length ? "No Matches" : "No Models"}
-    >
-      {(p) => (
-        <Choice
-          on={props.current === p().id || !!props.chosen?.includes(p().id)}
-          onClick={() => props.onPick(p())}
-        >
-          <span class="flex items-center gap-2">
-            <Dot state={p().state} />
-            <span class="truncate">{name(p(), props.list)}</span>
-          </span>
-          <For each={[details(p()), status(p())].filter(Boolean)}>
-            {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
-          </For>
-        </Choice>
-      )}
-    </GroupedPicker>
+    <>
+      <GroupedPicker
+        label="Search Models"
+        groups={groups}
+        id={(p) => p.id}
+        empty={shown().length ? "No Matches" : "No Models"}
+      >
+        {(p) => (
+          <Choice
+            on={props.current === p().id || !!props.chosen?.includes(p().id)}
+            onClick={() => props.onPick(p())}
+          >
+            <span class="flex items-center gap-2">
+              <Dot state={p().state} />
+              <span class="truncate">{name(p(), props.list)}</span>
+            </span>
+            <For each={[details(p()), status(p())].filter(Boolean)}>
+              {(line) => <span class="block truncate pl-4 text-xs text-muted">{line}</span>}
+            </For>
+          </Choice>
+        )}
+      </GroupedPicker>
+      <NotReviewed count={props.list.length - shown().length} section="models" />
+    </>
   );
 }

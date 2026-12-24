@@ -41,6 +41,8 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		Civitai string `json:"civitai,omitempty"`
 		// LoRABases are the base models whose LoRAs it takes, from its card.
 		LoRABases []string `json:"loraBases,omitempty"`
+		// Unreviewed says no administrator has reviewed its Library record, so choosers leave it out.
+		Unreviewed bool `json:"unreviewed,omitempty"`
 	}
 	names, err := library.ModelNames(r.Context(), a.DB)
 	if err != nil {
@@ -48,6 +50,11 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		return
 	}
 	cards, err := library.Capabilities(r.Context(), a.DB, models)
+	if err != nil {
+		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
+		return
+	}
+	unreviewed, err := library.Unreviewed(r.Context(), a.DB, "models")
 	if err != nil {
 		plugin.Problem(w, http.StatusInternalServerError, "Studio could not read the Library's models")
 		return
@@ -63,7 +70,7 @@ func (a API) models(w http.ResponseWriter, r *http.Request, session auth.Session
 		if model.Metadata.FamilyName != "" {
 			familyName = cmp.Or(brands[model.Metadata.FamilyName], radiance.ModelName(model.Metadata.FamilyName))
 		}
-		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, model.Metadata.LoRABaseModels})
+		entries = append(entries, entry{model.ID, name, model.State, cards[model.ID], model.Metadata.FamilyName, familyName, model.Metadata.Civitai, model.Metadata.LoRABaseModels, unreviewed[model.ID]})
 	}
 	plugin.JSON(w, http.StatusOK, map[string]any{"object": "list", "data": entries})
 }

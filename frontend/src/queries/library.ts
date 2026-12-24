@@ -37,6 +37,8 @@ export type Lora = {
   role?: string;
   /** Kept out of pickers by its record. */
   hidden: boolean;
+  /** No administrator has reviewed its record, so pickers leave it out. */
+  unreviewed: boolean;
 };
 /** What a LoRA's record keeps in its data. */
 type LoraRecord = Partial<
@@ -152,6 +154,7 @@ export const useLoras = (model: () => string | undefined = () => undefined) => {
             rank: ranks.get(name),
             role: data.role,
             hidden: data.hidden === true,
+            unreviewed: !!record?.version && !record.reviewed,
           };
         });
       },

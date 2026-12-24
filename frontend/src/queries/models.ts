@@ -99,7 +99,15 @@ export type MediaModel = {
   caps: QueueCapabilities;
   qualities?: string[];
   resolutions?: string[];
+  /** No administrator has reviewed its Library record, so choosers leave it out. */
+  unreviewed?: boolean;
 };
+
+/** The models a chooser offers: reviewed ones, and any of `keep` something already uses. */
+export const offered = <T extends { id: string; unreviewed?: boolean }>(
+  list: T[],
+  ...keep: (string | undefined)[]
+) => list.filter((m) => !m.unreviewed || keep.includes(m.id));
 
 /** A Radiance model as model pickers list it. */
 export const localModel = (m: Model): MediaModel => ({
@@ -109,6 +117,7 @@ export const localModel = (m: Model): MediaModel => ({
   cloud: false,
   family: m.familyName ?? "Other",
   caps: m.capabilities,
+  unreviewed: m.unreviewed,
 });
 
 function mediaModels(
@@ -129,6 +138,7 @@ function mediaModels(
         caps: m.capabilities,
         qualities: m.qualities,
         resolutions: m.resolutions,
+        unreviewed: m.unreviewed,
       })),
   ];
 }

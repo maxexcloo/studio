@@ -96,6 +96,7 @@ export function useSettingChoices(list: () => HttpapiAppSetting[]) {
                       ...cloudModel(m.id, m.name, m.capabilities),
                       qualities: m.qualities,
                       resolutions: m.resolutions,
+                      unreviewed: m.unreviewed,
                     },
                   ]
                 : [],

@@ -148,7 +148,8 @@ export function useRecordMenu() {
       ...(compose
         ? [
             {
-              label: "Use in Composer",
+              // An administrator tries a record no one has reviewed before choosers offer it.
+              label: unreviewed(e) ? "Try" : "Use in Composer",
               description: "Applies it to your draft.",
               icon: <Icon of={WandSparkles} />,
               onSelect: compose,
