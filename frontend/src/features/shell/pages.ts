@@ -1,8 +1,9 @@
-import { AudioLines, Film, Image, IterationCw, MessageSquare, WandSparkles } from "lucide";
+import { AudioLines, Film, Image, IterationCw } from "lucide";
 import { createSignal } from "solid-js";
 
 import { scrollTop } from "../../lib/taps";
 import { hasPlugin, useMe } from "../../queries/settings";
+import { PLUGINS } from "./plugins";
 
 /** The owner's page order. */
 export const PAGES = ["audio", "chat", "images", "videos", "dream", "iterate"] as const;
@@ -10,12 +11,12 @@ export type Page = (typeof PAGES)[number];
 export const isPage = (name: string): name is Page => (PAGES as readonly string[]).includes(name);
 /** `plugin` marks a page that goes while that plugin is off. */
 export const TABS: Record<Page, { icon: typeof Image; label: string; plugin?: string }> = {
-  chat: { icon: MessageSquare, label: "Chat", plugin: "chat" },
+  chat: { ...PLUGINS.chat.tab, plugin: "chat" },
   iterate: { icon: IterationCw, label: "Iterate" },
   images: { icon: Image, label: "Images" },
   videos: { icon: Film, label: "Videos" },
   audio: { icon: AudioLines, label: "Audio" },
-  dream: { icon: WandSparkles, label: "Dream", plugin: "dream" },
+  dream: { ...PLUGINS.dream.tab, plugin: "dream" },
 };
 
 /** The pages to show: all until Studio says which plugins run. */

@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/solid-query";
 import { type Component, lazy, Loading, onSettled } from "solid-js";
 
 import { App } from "./features/shell/app";
+import { PLUGINS } from "./features/shell/plugins";
 import { screens } from "./features/shell/preload";
 import { warmStart } from "./features/shell/warm";
 import { routeChange } from "./lib/back";
@@ -39,7 +40,7 @@ const Router = createRouter({
     { path: "/administration/:section?", component: own(screens.administration) },
     // Settings sends Library's old addresses on.
     { path: ["/settings/:section?", "/library/:section?"], component: own(screens.settings) },
-    { path: "/compare/:id", component: own(lazy(() => import("./features/compare/compare"))) },
+    { path: "/compare/:id", component: own(PLUGINS.compare.screen) },
     { path: ["/images/:id", "/videos/:id", "/audio/:id"], component: own(screens.viewer) },
     { path: ["/create", "/create/:id"], component: none },
     {

@@ -22,6 +22,7 @@ import { ReportDialog } from "../viewer/report";
 import { awayNotice, skipAway, useAwayNotice, useAwayTitle, useReadyNotice } from "./away";
 import { PageStack } from "./page-stack";
 import { isPage, page, setPage, setPagePlace, TABS, usePages } from "./pages";
+import { pluginList } from "./plugins";
 import { openShortcuts } from "./sheets";
 import { TopBar } from "./top-bar";
 import { UpdateBanner } from "./update-banner";
@@ -149,12 +150,14 @@ function Shell(props: { children: JSX.Element }) {
       if (!list.includes(p)) navigate("/images", { replace: true });
     },
   );
-  // A comparison whose plugin is off goes to Images too.
+  // A plugin's own address goes to Images too while it's off.
   createEffect(
     () => [location.pathname, me.isSuccess] as const,
     ([path, ready]) => {
-      if (ready && path.startsWith("/compare/") && !hasPlugin(me, "compare"))
-        navigate("/images", { replace: true });
+      const off = pluginList.some(
+        (p) => p.paths?.some((at) => path.startsWith(at)) && !hasPlugin(me, p.id),
+      );
+      if (ready && off) navigate("/images", { replace: true });
     },
   );
   // A link opens a view or narrows the gallery; the address then drops the query so a reload shows it whole.
