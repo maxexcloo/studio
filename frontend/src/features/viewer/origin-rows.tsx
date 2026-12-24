@@ -8,14 +8,12 @@ import { runTitle } from "../../queries/runs";
 import { hasPlugin, useMe } from "../../queries/settings";
 import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
-import { Row } from "../../ui/row";
+import { DetailLink, Row } from "../../ui/row";
 import { openRename } from "../gallery/dialogs";
 import { originName } from "../gallery/origins";
 import { chatOf } from "../gallery/stack";
 import { GALLERIES, narrow, openNarrowed, type Kind } from "../gallery/state";
 import { useOriginThread } from "./origin";
-
-const link = "underline underline-offset-2";
 
 /** Details' origin rows: where the item came from, linking to its chat, run and comparison. */
 export function OriginRows(props: { item: StoreMedia }) {
@@ -41,16 +39,15 @@ export function OriginRows(props: { item: StoreMedia }) {
           }
         >
           {(t) => (
-            <a
+            <DetailLink
               href={t().href}
               // The web's open in a new tab; the router follows the rest.
               target={t().href.startsWith("/") ? undefined : "_blank"}
               rel="noreferrer"
               title={t().label}
-              class={link}
             >
               {originName(props.item.origin)}
-            </a>
+            </DetailLink>
           )}
         </Show>
       </Row>
@@ -59,10 +56,15 @@ export function OriginRows(props: { item: StoreMedia }) {
           <Row dense label="Run">
             <span class="flex items-center gap-1">
               <Button
-                as="a"
-                href={GALLERIES[kind()]}
                 size="sm"
-                variant="secondary"
+                variant="ghost"
+                label="Run Title & Notes"
+                onClick={() => openRename(props.item, true)}
+              >
+                <Icon of={PenLine} />
+              </Button>
+              <DetailLink
+                href={GALLERIES[kind()]}
                 onClick={(e: MouseEvent) =>
                   // oxlint-disable-next-line solid/reactivity -- a click calls it
                   follow(e, () =>
@@ -75,16 +77,7 @@ export function OriginRows(props: { item: StoreMedia }) {
                 }
               >
                 {props.item.origin === "chat" ? "Results From This Run" : "Show Run"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                label="Run Title & Notes"
-                class="-mr-2"
-                onClick={() => openRename(props.item, true)}
-              >
-                <Icon of={PenLine} />
-              </Button>
+              </DetailLink>
             </span>
           </Row>
         )}
@@ -103,23 +96,18 @@ export function OriginRows(props: { item: StoreMedia }) {
       <Show when={hasPlugin(me, "chat") && props.item.origin === "chat" && props.item.originRef}>
         {(ref) => (
           <Row dense label="Chat">
-            <Button
-              as="a"
+            <DetailLink
               href={`${GALLERIES[kind()]}?origin=chat&origin-ref=${ref()}&title=${encodeURIComponent(props.item.originDetail ?? "")}`}
-              size="sm"
-              variant="secondary"
             >
               Results From This Chat
-            </Button>
+            </DetailLink>
           </Row>
         )}
       </Show>
       <Show when={hasPlugin(me, "compare") && props.item.comparisonId}>
         {(id) => (
           <Row dense label="Comparison">
-            <Button as="a" href={`/compare/${id()}`} size="sm" variant="secondary">
-              Open Comparison
-            </Button>
+            <DetailLink href={`/compare/${id()}`}>Open Comparison</DetailLink>
           </Row>
         )}
       </Show>
