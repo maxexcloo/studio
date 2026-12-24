@@ -11,7 +11,7 @@ import {
 
 test("A change finishes on its own trail after the page has left it", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A red lighthouse");
+  const first = unique("Red Lighthouse");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1);
   const back = async () => {
@@ -30,7 +30,7 @@ test("A change finishes on its own trail after the page has left it", async ({ p
     await expect(step.getByText(change, { exact: true })).toBeVisible();
   };
   // Another trail takes a step of its own, which stays on that trail.
-  const other = unique("A green tram");
+  const other = unique("Green Tram");
   await leaves(`${first} in fog`, async () => {
     await newTrail(page);
     await expect(page.getByRole("region", { name: `${first} in fog`, exact: true })).toHaveCount(0);

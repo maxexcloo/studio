@@ -22,7 +22,7 @@ test.describe.configure({ mode: "serial" });
 
 test("A first step shows at once and fills in with its results", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A blue apple");
+  const first = unique("Blue Apple");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step).toBeVisible();
@@ -35,7 +35,7 @@ test("A first step shows at once and fills in with its results", async ({ page }
 
 test("New Iterate starts an empty one @shared", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A green pear");
+  const first = unique("Green Pear");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step).toBeVisible();
@@ -46,7 +46,7 @@ test("New Iterate starts an empty one @shared", async ({ page }) => {
 
 test("A short change makes a second step headed by the rewritten prompt", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A blue apple");
+  const first = unique("Blue Apple");
   await send(page, first);
   await expect(
     page.getByRole("region", { name: first, exact: true }).locator(`[data-id]${shown}`).first(),
@@ -67,7 +67,7 @@ test("A short change makes a second step headed by the rewritten prompt", async 
 
 test("An edited prompt runs as written as the newest step", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A blue apple");
+  const first = unique("Blue Apple");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
@@ -114,7 +114,7 @@ test("A change that asks to vary makes one step of pictures with their own promp
   request,
 }) => {
   await freshTrail(page);
-  const first = unique("A wooden chair");
+  const first = unique("Wooden Chair");
   await send(page, first);
   await expect(pictures(page, first)).toHaveCount(1);
   // The second is slow, so the step can be seen half made.
@@ -154,7 +154,7 @@ test("A change that asks to vary makes one step of pictures with their own promp
 
 test("Vary makes variations of a step's prompt, or of one picture's", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A wool scarf");
+  const first = unique("Wool Scarf");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(pictures(page, first)).toHaveCount(1);
@@ -237,7 +237,7 @@ test("A trail's changes are written by the chat model picked in its composer", a
   // The pick lasts, until Use Default goes back to Studio's.
   await page.reload();
   await newTrail(page);
-  const next = unique("A paper lantern");
+  const next = unique("Paper Lantern");
   await send(page, next);
   await expect(picture(next)).toBeVisible();
   await chip.click();
@@ -275,7 +275,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
   page,
 }) => {
   await freshTrail(page);
-  const first = unique("A copper bell");
+  const first = unique("Copper Bell");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
@@ -304,7 +304,7 @@ test("An earlier trail opens again from the list, which a phone shows in the tra
 
 test("The list searches, renames and shows a trail in the gallery", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A glass heron");
+  const first = unique("Glass Heron");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await expect(step.locator(`[data-id]${shown}`).first()).toBeVisible();
@@ -314,7 +314,7 @@ test("The list searches, renames and shows a trail in the gallery", async ({ pag
   await expect(trailList(page).getByText("No Matches", { exact: true })).toBeVisible();
   await search.fill(first.toUpperCase());
   await expect(trailList(page).locator("[data-trail]")).toHaveCount(1);
-  const menu = row(page, first).getByRole("button", { name: `More for ${first}`, exact: true });
+  const menu = trailList(page).getByRole("button", { name: "More for Glass Heron" });
   await menu.click();
   await pick(page, "Rename…");
   const name = unique("Heron Study");
@@ -336,7 +336,7 @@ test("On a phone the list and the open trail scroll with the window, each to its
 }) => {
   test.skip(!isPhone(page), "Pages scroll with the window on phones");
   await freshTrail(page);
-  const first = unique("A long fence");
+  const first = unique("Long Fence");
   await send(page, first);
   // Another spec's slow job may hold the one image lane first.
   await expect(pictures(page, first).first()).toBeVisible({ timeout: 15_000 });
@@ -387,7 +387,7 @@ test("On a phone the list and the open trail scroll with the window, each to its
 
 test("A change the writer can't use stays in the field @shared", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A red kite");
+  const first = unique("Red Kite");
   await send(page, first);
   await expect(pictures(page, first).first()).toBeVisible();
   // The fake writer's plain reply has no prompt in it.
@@ -403,7 +403,7 @@ test("Another browser follows the trail a step was just added to @shared", async
   // Two browsers.
   test.slow();
   await freshTrail(page);
-  const first = unique("A brass key");
+  const first = unique("Brass Key");
   await send(page, first);
   await expect(
     page.getByRole("region", { name: first, exact: true }).locator(`[data-id]${shown}`).first(),
@@ -432,7 +432,7 @@ test("A picture's Animate menu says why Animate couldn't run @shared", async ({ 
     route.fulfill({ json: { prompts: [{ id: 1, error: "The motion writer failed" }], jobs: [] } }),
   );
   await freshTrail(page);
-  const first = unique("A paper boat");
+  const first = unique("Paper Boat");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
   await animate(page, step);
@@ -451,14 +451,14 @@ test("Iterate's composer makes pictures whatever another page made last", async 
 
 test("A clip animated from a step's Animate menu shows in that step", async ({ page }) => {
   await freshTrail(page);
-  const first = unique("A windmill");
+  const first = unique("Windmill");
   await send(page, first);
   const step = page.getByRole("region", { name: first, exact: true });
-  await expect(step.getByRole("link", { name: "Image" })).toHaveCount(1);
+  await expect(step.locator(`[data-id]${shown}`)).toHaveCount(1);
   await animate(page, step);
   // Review Prompt, a shared preference, may hold the motion prompt for Run.
   const review = page.getByRole("dialog", { name: "Review Prompt" });
-  const clip = step.getByRole("link", { name: "Video" });
+  const clip = step.getByRole("link", { name: /\(Video\)$/ });
   await expect(review.or(clip)).toBeVisible();
   if (await review.isVisible())
     await review.getByRole("button", { name: "Run", exact: true }).click();
@@ -476,7 +476,7 @@ test("A Chat result continues in Iterate on a trail that builds on it", async ({
   request,
 }) => {
   const title = unique("Kite Trail");
-  const first = unique("A yellow kite");
+  const first = unique("Yellow Kite");
   const id = await chatRuns(request, title, [first]);
   await openChat(page, { id, title });
   await withActions(page, "Generated 1 Image");
@@ -502,7 +502,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
   await open(page, "/chat");
   await tab(page, "Iterate").click();
   await newTrail(page);
-  const first = unique("A tin robot");
+  const first = unique("Tin Robot");
   const region = (name: string) => page.getByRole("region", { name, exact: true });
   const picture = (name: string) => region(name).locator(`[data-id]${shown}`).last();
   const composer = page.getByRole("form", { name: "Composer" });
@@ -560,7 +560,7 @@ test("A long trail opens at its newest step clear of the composer, and loads old
 test("Older steps load above without moving the step being read", async ({ page }) => {
   test.slow();
   await freshTrail(page);
-  const first = unique("A clay whale");
+  const first = unique("Clay Whale");
   const region = (name: string) => page.getByRole("region", { name, exact: true });
   const names = [first, ...["one", "two", "three", "four"].map((n) => `${first} ${n}`)];
   for (const [i, name] of names.entries()) {

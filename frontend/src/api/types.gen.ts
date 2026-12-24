@@ -3524,7 +3524,7 @@ export type StoreGalleryFilterInput = { "aspects"?: Array<string> | null; "chats
 
 export type StoreGalleryPeriod = { "items": number; "period": string; };
 
-export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": number; "latest": number; "members": number; "model": string; "name": string; "notes"?: string; "origin": string; "originDetail"?: string; "originRef"?: string; "pinned"?: boolean; "run"?: string; "title"?: string; };
+export type StoreGallerySet = { "cover"?: number; "hasVideo": boolean; "id": number; "latest": number; "members": number; "model": string; "name": string; "notes"?: string; "origin": string; "originDetail"?: string; "originRef"?: string; "pinned"?: boolean; "prompt"?: string; "run"?: string; "title"?: string; };
 
 export type StoreGroup = { "allModels": boolean; "features": Record<string, boolean> | null; "id": string; "models": Array<string> | null; "name": string; };
 
