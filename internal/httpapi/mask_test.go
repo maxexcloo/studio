@@ -173,3 +173,42 @@ func TestMaskModelMasksAPicturesSubject(t *testing.T) {
 		t.Fatal("the subject is not masked")
 	}
 }
+
+func TestEditsSendTheirStrengthAndCropAroundTheMask(t *testing.T) {
+	t.Parallel()
+	fake := radiancefake.New()
+	sent := make(chan map[string]any, 2)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/images/edits" {
+			body, _ := io.ReadAll(r.Body)
+			var fields map[string]any
+			_ = json.Unmarshal(body, &fields)
+			sent <- fields
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	f := studio(t, t.TempDir(), upstream.URL)
+	// Studio learns the cards as it lists them.
+	request(t, f, "GET", "/api/models", "", nil, 200).Body.Close()
+	events := stream(t, f, "")
+	picture := madeImage(t, f, events)
+	body := fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","size":"64x48","strength":0.6,"feather":8,"references":[{"id":%d}],"mask":%q}}`,
+		radiancefake.InpaintModel, picture, maskURL(t, 64, 48))
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	doneResult(t, events)
+	got := <-sent
+	if got["strength"] != 0.6 || got["mask_feather"] != 8.0 || got["mask_crop"] != true || got["size"] != nil {
+		t.Fatalf("a masked edit sent strength %v, feather %v, crop %v and size %v", got["strength"], got["mask_feather"], got["mask_crop"], got["size"])
+	}
+	// Without a mask, a strength goes alone.
+	body = fmt.Sprintf(`{"kind":"image","model":%q,"request":{"prompt":"a red gum tree","strength":0.6,"feather":8,"references":[{"id":%d}]}}`,
+		radiancefake.InpaintModel, picture)
+	request(t, f, "POST", "/api/jobs", body, nil, 202).Body.Close()
+	doneResult(t, events)
+	got = <-sent
+	if got["strength"] != 0.6 || got["mask_feather"] != nil || got["mask_crop"] != nil {
+		t.Fatalf("an edit without a mask sent strength %v, feather %v and crop %v", got["strength"], got["mask_feather"], got["mask_crop"])
+	}
+}

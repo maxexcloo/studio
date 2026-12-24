@@ -19,6 +19,8 @@ const draft: Draft = {
   seed: "7",
   sampler: "euler",
   rebalance: "detail",
+  strength: 0.6,
+  feather: 8,
   quality: "high",
   resolution: "1080p",
   sound: false,
@@ -60,6 +62,8 @@ const switches: [Partial<QueueCapabilities>, string[]][] = [
   [{ rebalance: [false, true, "detail"] }, ["rebalance"]],
   [{ transparent: true }, ["background"]],
   [{ inpaint: true }, ["mask"]],
+  [{ strength: true }, ["strength"]],
+  [{ inpaint: true, feather: true }, ["mask", "feather"]],
 ];
 
 test("a Radiance image request sends each setting only when the model takes it, in every combination", () => {

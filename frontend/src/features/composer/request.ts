@@ -54,6 +54,8 @@ export function request(d: Draft, p: MediaModel, count: number, seconds: number)
       d.rebalance !== undefined && p.caps.rebalance?.includes(d.rebalance)
         ? d.rebalance
         : undefined,
+    strength: p.caps.strength && refs.length ? d.strength : undefined,
+    feather: p.caps.feather && d.mask ? d.feather : undefined,
     background: p.caps.transparent && d.transparent ? "transparent" : undefined,
     speed: p.twoWays && !video ? d.speed || undefined : undefined,
     seconds: video && seconds ? seconds : undefined,

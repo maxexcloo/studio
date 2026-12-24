@@ -167,7 +167,9 @@ export function SettingsChip() {
     draft().steps !== undefined ||
     draft().guidance !== undefined ||
     !!draft().sampler ||
-    draft().rebalance !== undefined;
+    draft().rebalance !== undefined ||
+    draft().strength !== undefined ||
+    draft().feather !== undefined;
   const quality = () => current()?.qualities?.[0];
   // What the panel shows, but for the seed, which has a chip of its own.
   const changed = () =>
@@ -194,6 +196,8 @@ export function SettingsChip() {
                   guidance: undefined,
                   sampler: undefined,
                   rebalance: undefined,
+                  strength: undefined,
+                  feather: undefined,
                   speed: undefined,
                   transparent: false,
                   seed: "",
@@ -298,6 +302,30 @@ export function SettingsChip() {
                     />
                   </Labelled>
                 )}
+              </Show>
+              {/* An edit starts from its first picture, and a mask's edge softens. */}
+              <Show when={caps().strength && draft().references[0]}>
+                <Slider
+                  label="Strength"
+                  value={draft().strength ?? 1}
+                  onChange={(v) => updateDraft({ strength: unlessDefault(v, 1) })}
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  typed={0.01}
+                  initial={1}
+                />
+              </Show>
+              <Show when={caps().feather && draft().mask}>
+                <Slider
+                  label="Edge Softness"
+                  value={draft().feather ?? 0}
+                  onChange={(v) => updateDraft({ feather: unlessDefault(v, 0) })}
+                  min={0}
+                  max={64}
+                  typed={1}
+                  initial={0}
+                />
               </Show>
               <Show when={current()?.twoWays && caps().kind === "image"}>
                 <Labelled label="Speed">

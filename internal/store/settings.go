@@ -26,6 +26,10 @@ type Settings struct {
 	Background string   `json:"background,omitempty"`
 	// Rebalance is an image model's rebalance for the run: a boolean or a preset's name.
 	Rebalance any `json:"rebalance,omitempty"`
+	// Strength is how far an image edit moves from its first picture, below 1 starting from it, as
+	// Radiance's strength; Feather softens a masked edit's edge by that many pixels (mask_feather).
+	Strength *float64 `json:"strength,omitempty"`
+	Feather  *int64   `json:"feather,omitempty"`
 	// GuideFrame is the video's frame its song starts at, 0 the first, as Radiance's guide_frame.
 	GuideFrame *int64 `json:"guideFrame,omitempty"`
 	// Instructions shape an audio model's voice or, for music, its style; Voice names the voice
@@ -90,6 +94,7 @@ func SettingsOf(request json.RawMessage, references []Reference, triggers map[st
 	}
 	s := Settings{Steps: integer("num_inference_steps", "steps"), Guidance: number("guidance_scale"), Negative: text("negative_prompt"),
 		Seed: seedOf(r["seed"]), Size: text("size"), Aspect: text("aspect_ratio"), Seconds: number("seconds", "duration"), GuideFrame: integer("guide_frame"),
+		Strength: number("strength"), Feather: integer("mask_feather"),
 		Count: integer("n"), Sampler: text("sampler"), Scheduler: text("scheduler"), Quality: text("quality"),
 		Resolution: text("resolution"), Background: text("background"), Instructions: text("instructions"), Voice: text("voice"), Sound: boolOf(r["generate_audio"]), Served: text("served"),
 		LoRAs: LoRAsOf(r), References: references}
@@ -211,6 +216,11 @@ func (s Settings) Fields(kind string, provider Provider) map[string]json.RawMess
 		if s.Rebalance != nil {
 			set("rebalance", s.Rebalance)
 		}
+		// Radiance takes these only with the picture an edit starts from, and the feather only with a
+		// mask, which JobInput adds.
+		if s.Strength != nil && len(s.References) > 0 {
+			set("strength", *s.Strength)
+		}
 	}
 	if s.Seconds != nil {
 		if provider == ProviderCloud || kind == "audio" {
@@ -270,6 +280,9 @@ func (in JobInput) Job(kind string, provider Provider) Job {
 	}
 	if in.Mask != "" {
 		set("mask", in.Mask)
+		if in.Feather != nil && kind == "image" {
+			set("mask_feather", *in.Feather)
+		}
 	}
 	if in.Target != 0 {
 		set("target", in.Target)

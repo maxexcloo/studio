@@ -27,6 +27,10 @@ type Capabilities struct {
 	// card says.
 	Edit    bool `json:"edit,omitempty"`
 	Inpaint bool `json:"inpaint,omitempty"`
+	// Strength is an edit model that starts from its first picture at a chosen strength, and
+	// Feather an inpaint model that softens its mask's edge.
+	Strength bool `json:"strength,omitempty"`
+	Feather  bool `json:"feather,omitempty"`
 	// MaxPixels bounds an image's width × height and SizeMultiple divides each side, once the card
 	// says.
 	MaxPixels    int `json:"maxPixels,omitempty"`
@@ -165,6 +169,7 @@ func ModelCapabilities(m radiance.Model) Capabilities {
 	case m.Capabilities.Image:
 		c := m.Capabilities
 		out := Capabilities{Kind: "image", Edit: c.ImageEdit, Inpaint: inpaints(m),
+			Strength: c.ImageEditStrength, Feather: inpaints(m) && c.ImageMaskFeather,
 			MaxPixels: c.ImageMaxPixels, SizeMultiple: c.ImageSizeMultiple, DefaultSize: c.ImageDefaultSize, Batch: c.ImageMaxBatch, LoRAs: takesLoRAs(m),
 			FixedSteps: c.ImageFixedSteps, DefaultSteps: cmp.Or(int(requestDefault(m, "num_inference_steps")), c.ImageDefaultSteps),
 			StepRange: c.ImageRecommendedSteps, GuidanceRange: c.ImageRecommendedGuidance, LoRARank: c.MaxLoRARank, DefaultLoRAs: defaultLoRAs(m), Transparent: c.ImageTransparent,

@@ -57,8 +57,8 @@ var errNoSwitch = errors.New("no other model can take this job")
 
 // tuned are the request settings chosen for one model, which a job leaves behind when it switches
 // so the new model's defaults apply.
-var tuned = []string{"guidance_scale", "latent_upscale", "num_inference_steps", "rebalance", "sampler", "scheduler", "true_cfg_scale",
-	"upscale_refine_steps"}
+var tuned = []string{"guidance_scale", "latent_upscale", "mask_feather", "num_inference_steps", "rebalance", "sampler", "scheduler",
+	"strength", "true_cfg_scale", "upscale_refine_steps"}
 
 // AutoRetry has Studio run a failed job again after delay, which doubles each time, up to attempts
 // times, then once more on the closest working model, which gets as many retries; a job whose

@@ -49,6 +49,10 @@ export type Draft = {
   sampler?: string;
   /** An image model's rebalance for the run, as its card lists it; unset follows the model's default. */
   rebalance?: boolean | string;
+  /** How far an edit moves from its first picture, below 1 starting from it; unset is 1. */
+  strength?: number;
+  /** A mask's soft edge in pixels; unset is a hard edge. */
+  feather?: number;
   quality?: string;
   resolution?: string;
   /** False makes a cloud video model that makes sound silent. */
@@ -280,6 +284,8 @@ export function chooseModel(p: MediaModel) {
     guidance: undefined,
     sampler: undefined,
     rebalance: undefined,
+    strength: undefined,
+    feather: undefined,
     size: d && !(own && d.w === own.w && d.h === own.h) ? `${d.w}x${d.h}` : "",
     seconds: 0,
     quality: p.qualities?.[0],
@@ -300,6 +306,8 @@ const settled = (kind: Kind, p: StoreSettings): Draft => ({
   seed: p.seed ? String(p.seed) : "",
   sampler: p.sampler,
   rebalance: p.rebalance as Draft["rebalance"],
+  strength: p.strength,
+  feather: p.feather,
   resolution: p.resolution,
   sound: p.sound,
   instructions: p.instructions,
