@@ -179,8 +179,12 @@ export default function Viewer() {
       },
       () => {},
     );
+  // Over its gallery, though, it waits for the list as before, so the arrows step at once.
   const listed = createMemo<boolean>(
-    (was) => !!was || !source.isPending || !!cachedMedia(untrack(id)) || !!known() || !!stand,
+    (was) =>
+      !!was ||
+      !source.isPending ||
+      (!!scope() && (!!cachedMedia(untrack(id)) || !!known() || !!stand)),
   );
   createEffect(listed, (ready) => {
     if (!ready) return;
