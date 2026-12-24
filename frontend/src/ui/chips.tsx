@@ -3,15 +3,8 @@ import type { JSX } from "@solidjs/web";
 import { Check, X } from "lucide";
 import { For, Show } from "solid-js";
 
+import { Button } from "./button";
 import { Icon } from "./icon";
-
-/** An on/off chip: grey, a step darker with a check when on; its tap target reaches to 44 px on touch screens. */
-const TOGGLE = [
-  "relative isolate inline-flex h-9 w-fit max-w-full touch-target items-center justify-center gap-1.5 rounded-field px-4 text-sm font-medium whitespace-nowrap outline-none select-none no-highlight cursor-(--cursor-interactive) ",
-  "bg-default text-current [transition:background-color_var(--duration-fast)_var(--ease-out),box-shadow_var(--duration-fast)_var(--ease-out)] motion-reduce:transition-none focus-visible:status-focused disabled:status-disabled",
-  "hover:bg-default-hover active:bg-default-hover data-pressed:bg-(--selected) aria-[pressed=true]:bg-(--selected) aria-[checked=true]:bg-(--selected)",
-  "[&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:my-1 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:self-center pointer-coarse:[&_svg]:my-0.5 pointer-coarse:[&_svg]:size-5",
-];
 
 const TONES = {
   default: "text-default-foreground",
@@ -81,7 +74,7 @@ export function Chip(props: {
   );
 }
 
-/** One on/off chip; `radio` makes it one of a radiogroup's choices. */
+/** One on/off chip, a grey button; `radio` makes it one of a radiogroup's choices. */
 export function ToggleChip(props: {
   children: JSX.Element;
   pressed: boolean;
@@ -90,18 +83,20 @@ export function ToggleChip(props: {
 }) {
   const on = () => (props.pressed ? "true" : "false");
   return (
-    <KButton
+    // A step darker when on, with a check.
+    <Button
+      variant="tertiary"
       role={props.radio ? "radio" : undefined}
       aria-checked={props.radio ? on() : undefined}
       aria-pressed={props.radio ? undefined : on()}
-      class={TOGGLE}
+      class="max-w-full gap-1.5 aria-[checked=true]:bg-(--selected) aria-[pressed=true]:bg-(--selected)"
       onClick={() => props.onChange(!props.pressed)}
     >
       {props.children}
       <Show when={props.pressed}>
         <Icon of={Check} />
       </Show>
-    </KButton>
+    </Button>
   );
 }
 

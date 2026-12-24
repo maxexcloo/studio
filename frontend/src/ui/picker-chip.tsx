@@ -125,7 +125,7 @@ export function Choice(props: {
       onClick={() => props.onClick()}
       aria-pressed={props.on ? "true" : "false"}
       data-option
-      class="flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none hover:bg-default focus-visible:status-focused disabled:cursor-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
+      class="flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-3 rounded-field px-3 py-2 text-left text-sm outline-none hover:bg-default focus-visible:status-focused disabled:cursor-default disabled:opacity-40 data-highlighted:bg-default pointer-coarse:min-h-11"
     >
       {props.lead}
       <span class="min-w-0 flex-1">
