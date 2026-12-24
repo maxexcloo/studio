@@ -16,7 +16,7 @@ import { firstReady } from "../../data/models";
 import { keyHint, SHORTCUTS } from "../../lib/shortcuts";
 import { noop } from "../../queries/client";
 import { useSaveFrame, useVideoEdit } from "../../queries/edits";
-import { useMediaModels, useModelName } from "../../queries/models";
+import { offered, useMediaModels, useModelName } from "../../queries/models";
 import { askText } from "../../ui/dialogs";
 import { Icon } from "../../ui/icon";
 import type { MenuItem } from "../../ui/menu";
@@ -41,7 +41,9 @@ export function useEditSettings() {
     modelName = useModelName(),
     media = useMediaModels();
   return (m?: StoreMedia): MenuItem[] => {
-    const editors = media.loaded("image").filter((x) => x.caps.edit);
+    const editors = offered(media.loaded("image"), m && choices.editModel(m)).filter(
+      (x) => x.caps.edit,
+    );
     const rows =
       editors.length > 1
         ? [
@@ -121,10 +123,11 @@ export function useEditMenu(ctx: {
       },
     ].map((item, i) => ({ ...item, divider: i === 0 })),
   ];
-  const editable = () => media.loaded("image").filter((x) => x.caps.edit);
+  const editable = (m: StoreMedia) =>
+    offered(media.loaded("image"), choices.editModel(m)).filter((x) => x.caps.edit);
   const menu = (m: StoreMedia, suggest = true): MenuItem[] => {
     if (m.kind === "video") return video(m);
-    const editors = editable();
+    const editors = editable(m);
     // Paint Mask stays on the Edit model where it takes a mask, else the first ready one that does.
     const inpainters = editors.filter((x) => x.caps.inpaint);
     const masker = inpainters.find((x) => x.id === choices.editModel(m)) ?? firstReady(inpainters);
@@ -175,6 +178,6 @@ export function useEditMenu(ctx: {
     ];
   };
   /** Edit in Composer, as its row runs it: nothing while no model edits. */
-  const inComposer = (m: StoreMedia) => void (editable().length && ctx.editInComposer(m));
+  const inComposer = (m: StoreMedia) => void (editable(m).length && ctx.editInComposer(m));
   return Object.assign(menu, { inComposer });
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"maps"
 
 	"github.com/maxexcloo/studio/internal/store"
 )
@@ -35,6 +36,18 @@ func ImportedReferences(ctx context.Context, db *store.Store, ids []string, unce
 		return rows.Err()
 	})
 	return result, err
+}
+
+// Unoffered are the LoRAs Studio's own choices pass by: those the account may not use and those no
+// administrator has reviewed.
+func Unoffered(ctx context.Context, db *store.Store, a store.Account) (map[string]bool, error) {
+	restricted, err := RestrictedLoRAs(ctx, db, a)
+	if err != nil {
+		return nil, err
+	}
+	unreviewed, err := db.Unreviewed(ctx, "loras")
+	maps.Copy(restricted, unreviewed)
+	return restricted, err
 }
 
 // RestrictedLoRAs are the LoRAs marked uncensored, which an account without Uncensored Models may

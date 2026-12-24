@@ -1,8 +1,11 @@
+import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { shortDate } from "../../lib/format";
 import { useMarkReviewed } from "../../queries/library";
+import { isAdmin, useMe } from "../../queries/settings";
+import { Button } from "../../ui/button";
 import type { FilterFacet } from "../../ui/filter-popup";
 import { BulkButton } from "./selection";
 
@@ -52,6 +55,24 @@ export function MarkReviewed(props: {
       >
         Mark Reviewed
       </BulkButton>
+    </Show>
+  );
+}
+
+/** At a chooser's foot, for administrators: how many it leaves out unreviewed, opening the Library on them. */
+export function NotReviewed(props: { count: number; section: "loras" | "models" }) {
+  const me = useMe();
+  const navigate = useNavigate();
+  return (
+    <Show when={isAdmin(me) && props.count}>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="self-start"
+        onClick={() => navigate(`/administration/${props.section}?reviewed=no`)}
+      >
+        {props.count} Not Reviewed
+      </Button>
     </Show>
   );
 }

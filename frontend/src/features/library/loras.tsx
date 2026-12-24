@@ -1,5 +1,6 @@
+import { useSearchParams } from "@solidjs/router";
 import { Copy, Download, ExternalLink, FlaskConical, RefreshCw, WandSparkles } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import type { LibraryEntry } from "../../api/types.gen";
 import { copy } from "../../lib/clipboard";
@@ -53,7 +54,9 @@ export function Loras() {
   const [filter, setFilter] = kept("loras:filter", { family: "", role: "", uncensored: "" });
   const [status, setStatus] = kept<Status | "">("loras:status", "");
   const [rating, setRating] = kept("loras:rating", "");
-  const [reviewed, setReviewed] = kept("loras:reviewed", "");
+  // A chooser's "Not Reviewed" opens here on them.
+  const [search] = useSearchParams<{ reviewed?: string }>();
+  const [reviewed, setReviewed] = kept("loras:reviewed", untrack(() => search.reviewed) ?? "");
   const [testing, setTesting] = createSignal<LibraryEntry>();
   // Kept while its dialog closes.
   const tested = createMemo((prev?: LibraryEntry) => testing() ?? prev);

@@ -560,8 +560,12 @@ func (s services) loraModel(ctx context.Context, a store.Account, kind, tier, ch
 	if err != nil {
 		return "", err
 	}
+	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	if err != nil {
+		return "", err
+	}
 	entries = slices.DeleteFunc(entries, func(e modelEntry) bool {
-		return e.ID == chosen || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != tier || !takes(e.ID)
+		return e.ID == chosen || unreviewed[e.ID] || !e.Capabilities.LoRAs || edit && !e.Edits || tier != "" && e.Tier != tier || !takes(e.ID)
 	})
 	proven, err := s.Store.Proven(ctx, kind)
 	if err != nil {
@@ -1097,9 +1101,12 @@ func (s services) pickFrom(ctx context.Context, a store.Account, kind, tier, cho
 	if chosen != "" && s.served(ctx, a, models, kind, []string{chosen}) == nil {
 		return chosen, false, nil
 	}
-	if edit {
-		models = slices.DeleteFunc(models, func(m modelEntry) bool { return !m.Edits })
+	// Studio's own pick never lands on a model no administrator has reviewed.
+	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	if err != nil {
+		return "", false, err
 	}
+	models = slices.DeleteFunc(models, func(m modelEntry) bool { return unreviewed[m.ID] || edit && !m.Edits })
 	if chosen != "" && kind != "chat" {
 		for _, id := range s.Queue.Nearest(ctx, kind, chosen) {
 			if slices.ContainsFunc(models, func(m modelEntry) bool { return m.ID == id }) {
@@ -1185,7 +1192,12 @@ func (s services) models(ctx context.Context, a store.Account, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	models = append(models, cloud...)
+	// A model no administrator has reviewed isn't offered to choose from.
+	unreviewed, err := s.Store.Unreviewed(ctx, "models")
+	if err != nil {
+		return nil, err
+	}
+	models = slices.DeleteFunc(append(models, cloud...), func(m modelEntry) bool { return unreviewed[m.ID] })
 	first := map[string]string{}
 	for i, m := range models {
 		guides, err := library.GuideTexts(ctx, s.Store, a, m.kin)

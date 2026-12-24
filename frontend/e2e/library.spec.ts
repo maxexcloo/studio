@@ -394,3 +394,25 @@ test("A template made elsewhere waits as Not Reviewed until an administrator mar
   await expect(row).toBeVisible();
   await expect(page.getByText(/^Not Reviewed/)).toHaveCount(0);
 });
+
+test("The model picker leaves out a model no one has reviewed and names it for administrators @shared", async ({
+  page,
+}) => {
+  await page.route("**/api/models", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: { id: string }[] };
+    for (const m of body.data) if (m.id === "fixture-cold") Object.assign(m, { unreviewed: true });
+    await route.fulfill({ response, json: body });
+  });
+  await open(page, "/create");
+  await page
+    .getByRole("group", { name: "Generation Inputs", exact: true })
+    .getByRole("button", { name: /Fixture Image/ })
+    .first()
+    .click();
+  const picker = page.getByRole("dialog", { name: "Model", exact: true });
+  await expect(picker.getByText("Fixture Image", { exact: true })).toBeVisible();
+  await expect(picker.getByText("Fixture Cold", { exact: true })).toHaveCount(0);
+  await picker.getByRole("button", { name: "1 Not Reviewed", exact: true }).click();
+  await expect(page).toHaveURL(/\/administration\/models\?reviewed=no/);
+});

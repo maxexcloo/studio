@@ -1072,6 +1072,8 @@ func (b builder) change() (card, error) {
 		return card{}, nil
 	}
 	templates, err := library.Templates(b.ctx, b.s.Store, b.account, "change")
+	// Dream picks among the templates an administrator has reviewed.
+	templates = slices.DeleteFunc(templates, func(t library.Template) bool { return t.Unreviewed })
 	if err != nil || len(templates) == 0 {
 		return card{}, err
 	}

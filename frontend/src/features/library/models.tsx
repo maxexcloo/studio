@@ -1,4 +1,4 @@
-import { useNavigate } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
   BookOpen,
   Download,
@@ -14,7 +14,7 @@ import {
   Trash2,
   WandSparkles,
 } from "lucide";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 
 import { kept } from "../../lib/entry";
 import { count } from "../../lib/format";
@@ -74,7 +74,12 @@ export function Models() {
   const [q, setQ] = kept("models:q", "");
   const [card, setCard] = createSignal<Card>();
   const [type, setType] = kept("models:type", "");
-  const [filters, setFilters] = kept<Filters>("models:filters", {});
+  // A chooser's "Not Reviewed" opens here on them.
+  const [search] = useSearchParams<{ reviewed?: string }>();
+  const [filters, setFilters] = kept<Filters>(
+    "models:filters",
+    untrack(() => search.reviewed) === "no" ? { Reviewed: "Not Reviewed" } : {},
+  );
   const browse = useBrowseItems();
   const {
     cards,
