@@ -77,7 +77,7 @@ export function ReferenceStrip() {
                         }
                         onContextMenu={(ev) => !desktop() && ev.preventDefault()}
                         class={[
-                          "relative block size-14 cursor-grab overflow-hidden rounded-tile bg-media no-callout outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-inset focus-visible:ring-2 focus-visible:ring-focus",
+                          "relative block size-14 cursor-grab overflow-hidden rounded-tile bg-media no-callout outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-tile after:ring-inset focus-visible:status-focused-field",
                           over()
                             ? "after:ring-2 after:ring-danger"
                             : "after:ring-1 after:ring-on-media/10",

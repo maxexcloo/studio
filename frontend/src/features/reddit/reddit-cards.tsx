@@ -227,7 +227,7 @@ export function PostTile(props: CardProps & { square: boolean }) {
         stretch
         onPress={() => props.onOpen()}
         // Its focus ring sits over the picture, inside the tile.
-        class="after:ring-inset focus-visible:after:ring-2 focus-visible:after:ring-focus md:after:rounded-tile"
+        class="after:ring-inset focus-visible:after:status-focused-field md:after:rounded-tile"
       />
       <span class="pointer-events-none absolute inset-0 z-2">
         <Show when={!props.selecting}>

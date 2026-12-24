@@ -190,6 +190,9 @@
 @utility status-focused-field {
   @apply ring-2 ring-focus ring-offset-0 outline-hidden;
 }
+@utility status-focused-inset {
+  @apply ring-2 ring-focus ring-inset outline-hidden;
+}
 @utility status-disabled {
   opacity: 0.5;
   cursor: not-allowed;
