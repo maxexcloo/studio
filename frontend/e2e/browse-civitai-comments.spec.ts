@@ -44,6 +44,6 @@ test("A Civitai model without comments shows no Comments section", async ({ page
     route.fulfill({ json: { items: [] } }),
   );
   const details = await openModel(page);
-  await expect(details.getByText("Description", { exact: true })).toBeVisible();
+  await expect(details.getByText("Soft ink washes.", { exact: true })).toBeVisible();
   await expect(details.getByText("Comments", { exact: true })).toHaveCount(0);
 });

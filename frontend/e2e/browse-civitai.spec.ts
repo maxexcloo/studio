@@ -23,7 +23,7 @@ test("Civitai lists models and opens one in the viewer with its version, trigger
   page,
 }) => {
   const model = await openModel(page);
-  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
   await expect(model.getByText(/^LoRA · Flux\.1 D/)).toBeVisible();
   await expect(model.getByRole("button", { name: /^Version/ })).toHaveText("v2");
   await expect(model.getByRole("button", { name: /^inkwash/ })).toBeVisible();
@@ -42,21 +42,21 @@ test("A pasted Civitai link opens its model, which the address keeps over a relo
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?.*version=70/);
   await page.reload();
   const model = await modelDetails(page);
-  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
   // Back closes the model and leaves the listing.
   await page.goBack();
   await expect(viewer(page)).toHaveCount(0);
   await expect(browser(page)).toBeVisible();
 });
 
-test("A model's Details lead with its creator, and pin its version and Save under what scrolls", async ({
+test("A model's Details say where it came from before its version, and pin its version and Save under what scrolls", async ({
   page,
 }) => {
   const model = await openModel(page);
   const top = async (name: string) =>
     (await model.getByRole("heading", { name, exact: true }).boundingBox())!.y;
   // One Version group holds the version's facts and its file.
-  expect(await top("Creator")).toBeLessThan(await top("Version"));
+  expect(await top("Origin")).toBeLessThan(await top("Version"));
   await expect(model.getByRole("heading", { name: /^(File|Stats)$/ })).toHaveCount(0);
   // Pinned at the foot, wherever the info is scrolled to.
   const save = (await model.getByRole("button", { name: /^Saved?$/ }).boundingBox())!;
@@ -215,12 +215,12 @@ test("A Civitai image names what made it: its model on the tile, and each model 
   await expect(tile.getByText("inkpunk_v3", { exact: true })).toBeAttached();
   await tile.getByRole("link", { name: "Image by painter", exact: true }).click();
   const details = await modelDetails(page);
-  const used = details.locator("section", {
-    has: page.getByText("Models & LoRAs", { exact: true }),
+  const generation = details.locator("section", {
+    has: page.getByText("Generation", { exact: true }),
   });
   // Its name opens the model in Browse.
-  const lora = used.getByRole("button", { name: /^Ink Wash/ });
-  await expect(lora).toContainText("LoRA · v2 · at 0.8");
+  const lora = generation.getByRole("link", { name: /^Ink Wash/ });
+  await expect(lora).toHaveText("Ink Wash · v2 · 0.8");
   await lora.click();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
@@ -417,7 +417,7 @@ test("Civitai's address names the tab, its sort and the image open: a reload kee
   // A link from before Browse had addresses of its own.
   await page.goto("/images?civitai=models%3Fopen%3D7");
   const model = await modelDetails(page);
-  await expect(model.getByRole("heading", { name: "Ink Wash", exact: true })).toBeVisible();
+  await expect(model.getByText("Ink Wash", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/browse\/civitai\/models\/7\?/);
 });
 

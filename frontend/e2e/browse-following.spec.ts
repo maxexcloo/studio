@@ -70,11 +70,18 @@ test("A followed Civitai creator opens from the places' Following, which lists t
   await showTab(page, "Images");
   await browser(page).locator("[data-tile] a").first().click();
   await expect(civitaiViewer(page)).toBeAttached();
-  const details = page.getByRole("button", { name: "Details", exact: true });
-  if ((await details.getAttribute("aria-pressed")) !== "true") await details.click();
-  const by = page.locator("section", { has: page.getByText("Creator", { exact: true }) });
-  await by.getByRole("button", { name: "Follow", exact: true }).click();
-  await expect(by.getByRole("button", { name: "Following", exact: true })).toBeVisible();
+  const more = page.locator("[data-chrome]").getByRole("button", { name: "More", exact: true });
+  await more.click();
+  const followed = page.waitForResponse(
+    (r) => r.request().method() === "PUT" && r.url().includes("/follows/"),
+  );
+  await page.getByRole("menuitem", { name: `Follow ${creator}`, exact: true }).click();
+  await followed;
+  await more.click();
+  await expect(
+    page.getByRole("menuitem", { name: `Unfollow ${creator}`, exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(async () => {
     await page.keyboard.press("Escape");
     await expect(civitaiViewer(page)).toHaveCount(0, { timeout: 1000 });

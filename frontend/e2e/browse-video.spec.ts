@@ -53,7 +53,9 @@ test("A Browse video's controls sit on its picture, whatever size its source nam
   expect(last.y + last.height).toBeLessThanOrEqual(picture.y + picture.height);
   // Redlib names no length, so Details show the clip's own once it has loaded.
   if (!isPhone(page))
-    await expect(page.getByTitle("Length", { exact: true })).toHaveText(/^0:0\d$/);
+    await expect(
+      page.getByRole("complementary", { name: "Details", exact: true }).getByText(/^0:0\d$/),
+    ).toBeVisible();
 });
 
 test("A video tile playing under the mouse stops as it opens in the viewer", async ({ page }) => {

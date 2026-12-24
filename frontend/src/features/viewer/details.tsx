@@ -1,10 +1,9 @@
 import { useNavigate } from "@solidjs/router";
 import { PenLine } from "lucide";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
 import type { StoreMedia } from "../../api/types.gen";
 import { named } from "../../data/core";
-import { follow } from "../../lib/link";
 import { collate } from "../../lib/sort";
 import { ready } from "../../queries/client";
 import { useDetail, useUpscales, useVersions } from "../../queries/media";
@@ -16,11 +15,10 @@ import { CopyButton } from "../../ui/copy-button";
 import { DetailSection as Section } from "../../ui/detail-section";
 import { Icon } from "../../ui/icon";
 import { LongText } from "../../ui/long-text";
-import { DetailLink, Row } from "../../ui/row";
-import { NameOrId } from "../../ui/stored-id";
 import { TagList } from "../../ui/tag-list";
 import { openRename } from "../gallery/dialogs";
 import { choose, GALLERIES, setTransient, showFacet, type Kind } from "../gallery/state";
+import { FactSection, PromptSection, TitleSection, type Fact, type FactLink } from "./detail-parts";
 import { outputRows, plainModelName, settingRows, timingRows } from "./facts";
 import { Lineage } from "./lineage";
 import { useUpscaleNames } from "./upscale";
@@ -60,43 +58,12 @@ function Body(props: { item: StoreMedia }) {
     const m = props.item.sourceMetadata as { metadata?: string; model_name?: string } | undefined;
     return m?.metadata ? { tool: m.metadata, model: m.model_name } : undefined;
   };
-  // Rows sort by label, as the owner asked; Timing keeps its order, which is the order things happened.
-  // A row marked stored holds an ID nothing names any more.
   // A model's or LoRA's row opens the gallery filtered to it.
-  type Fact = [label: string, value: string | undefined, stored?: boolean, facet?: Facet];
-  type Facet = ["model" | "lora", string];
-  const showIn = (f: Facet) => showFacet(navigate, kind(), ...f);
-  const shown = (list: Fact[], keep = false) => {
-    const out = list.filter(([, v]) => v);
-    return keep ? out : out.sort(([a], [b]) => collate(a, b));
-  };
-  // A section's rows as Copy gives them: one "Label: value" line each.
-  const text = (list: Fact[], keep = false) =>
-    shown(list, keep)
-      .map(([label, v]) => `${label}: ${v}`)
-      .join("\n");
-  const rows = (list: Fact[], keep = false) => (
-    <For each={shown(list, keep)} keyed={([label, v]) => `${label} ${v}`}>
-      {(row) => (
-        <Row dense label={row()[0]} class="tabular-nums">
-          {row()[2] ? (
-            <NameOrId id={row()[1]!} />
-          ) : row()[3] ? (
-            <DetailLink
-              href={GALLERIES[kind()]}
-              title="Show in Gallery"
-              // oxlint-disable-next-line solid/reactivity -- a click calls it
-              onClick={(e: MouseEvent) => follow(e, () => showIn(row()[3]!))}
-            >
-              {row()[1]}
-            </DetailLink>
-          ) : (
-            row()[1]
-          )}
-        </Row>
-      )}
-    </For>
-  );
+  const showIn = (facet: ["model" | "lora", string]): FactLink => ({
+    href: GALLERIES[kind()],
+    title: "Show in Gallery",
+    open: () => showFacet(navigate, kind(), ...facet),
+  });
   // The upscale on screen: the one shown in the item's place, or the item when it is an upscale.
   const upscaleOf = () =>
     props.item.upscaleId
@@ -124,13 +91,12 @@ function Body(props: { item: StoreMedia }) {
     );
   const modelRow = (): Fact => {
     const name = named(props.item.model, props.item.modelName);
-    if (!name) return ["Model", props.item.model, true];
+    if (!name) return ["Model", props.item.model, "stored"];
     const cloudy = cloud.data?.some((m) => m.id === props.item.model) ? " · Cloud" : "";
     return [
       "Model",
       (admin() ? name : plainModelName(name)) + cloudy,
-      false,
-      ["model", props.item.model],
+      showIn(["model", props.item.model]),
     ];
   };
   const generation = (): Fact[] => [
@@ -142,7 +108,11 @@ function Body(props: { item: StoreMedia }) {
     ["Fallback", props.item.fallback],
     ...(p().loras ?? []).map((l): Fact => {
       const name = named(l.name, props.item.loraNames?.[l.name]);
-      return ["LoRA", `${name ?? l.name} · ${l.strength}`, !name, ["lora", l.name]];
+      return [
+        "LoRA",
+        `${name ?? l.name} · ${l.strength}`,
+        name ? showIn(["lora", l.name]) : "stored",
+      ];
     }),
     ...settingRows(
       props.item,
@@ -151,12 +121,9 @@ function Body(props: { item: StoreMedia }) {
   ];
   return (
     <div class="divide-y divide-separator select-text">
-      <section class="py-2">
-        {/* A phone's bar cuts a long title short, so Details holds it whole, beside its Edit and Copy. */}
-        <div class="flex min-h-11 items-start gap-2">
-          <p class="mt-2.5 line-clamp-2 flex-1 text-base font-medium" title={props.item.title}>
-            {props.item.title}
-          </p>
+      <TitleSection
+        title={props.item.title}
+        actions={
           <Button
             size="sm"
             variant="ghost"
@@ -166,10 +133,8 @@ function Body(props: { item: StoreMedia }) {
           >
             <Icon of={PenLine} />
           </Button>
-          <Show when={props.item.title}>
-            <CopyButton text={props.item.title} label="Copy Title" class="mt-1 -mr-2 md:mt-1.5" />
-          </Show>
-        </div>
+        }
+      >
         <Show when={props.item.notes}>
           <div class="flex items-start justify-between gap-2">
             <LongText of={props.item.id} class="whitespace-pre-line text-muted">
@@ -198,23 +163,10 @@ function Body(props: { item: StoreMedia }) {
             </TagList>
           </div>
         </Show>
-      </section>
+      </TitleSection>
       {/* A sound's words are on its stage. */}
       <Show when={props.item.kind !== "audio" && props.item.prompt}>
-        <Section title="Prompt" copy={{ text: props.item.prompt, label: "Copy Prompt" }}>
-          <LongText of={props.item.id}>{props.item.prompt}</LongText>
-          <Show when={p().negative}>
-            {(negative) => (
-              <div class="mt-2 flex items-start justify-between gap-2">
-                <LongText of={props.item.id} class="text-muted">
-                  <span class="text-foreground">Negative: </span>
-                  {negative()}
-                </LongText>
-                <CopyButton text={negative()} label="Copy Negative Prompt" class="-my-1 -mr-2" />
-              </div>
-            )}
-          </Show>
-        </Section>
+        <PromptSection prompt={props.item.prompt} negative={p().negative} of={props.item.id} />
       </Show>
       <Show when={p().sent || p().sentNegative}>
         <Section
@@ -231,41 +183,22 @@ function Body(props: { item: StoreMedia }) {
         </Section>
       </Show>
       <Show when={props.item.model}>
-        <Section title="Generation" copy={{ text: text(generation()), label: "Copy Generation" }}>
-          {rows(generation())}
-        </Section>
+        <FactSection title="Generation" rows={generation()} />
       </Show>
       <Show when={embedded()}>
         {(e) => (
-          <Section
+          <FactSection
             title="Embedded Metadata"
-            copy={{
-              text: text([
-                ["Made With", e().tool],
-                ["Model", e().model],
-              ]),
-              label: "Copy Embedded Metadata",
-            }}
-          >
-            {rows([
+            rows={[
               ["Made With", e().tool],
               ["Model", e().model],
-            ])}
-          </Section>
+            ]}
+          />
         )}
       </Show>
       <Lineage item={props.item} />
-      <Section title="File" copy={{ text: text(output()), label: "Copy File" }}>
-        {rows(output())}
-      </Section>
-      <Show when={shown(timingRows(full()), true).length}>
-        <Section
-          title="Timing"
-          copy={{ text: text(timingRows(full()), true), label: "Copy Timing" }}
-        >
-          {rows(timingRows(full()), true)}
-        </Section>
-      </Show>
+      <FactSection title="File" rows={output()} />
+      <FactSection title="Timing" rows={timingRows(full())} keep />
     </div>
   );
 }
