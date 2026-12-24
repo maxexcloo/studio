@@ -78,22 +78,26 @@ const actionRow = (a: ExternalAction): MenuItem => {
 
 const hideIcon = { item: EyeOff, creator: User, model: Box, place: Rss };
 
-/** Like's rows: saving it to Saved or a collection, then its model and following. */
+/** Like's rows: saving it to Saved or a collection, then its model. */
 export const likeRows = (o: Offer): MenuItem[] => [
   ...o.collections,
-  ...group([
-    ...(o.model
+  ...group(
+    o.model
       ? [{ label: "Save Model", checked: o.model.saved, toggle: true, onSelect: o.model.toggle }]
-      : []),
-    ...o.follows.map((f) => ({
-      label: `${f.following ? "Unfollow" : "Follow"} ${f.name}`,
-      icon: <Icon of={f.following ? UserCheck : UserPlus} />,
-      onSelect: f.toggle,
-    })),
-    ...(o.feeds
-      ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
-      : []),
-  ]),
+      : [],
+  ),
+];
+
+/** Following who made it and where, and adding its subreddit to a feed. */
+const followRows = (o: Offer): MenuItem[] => [
+  ...o.follows.map((f) => ({
+    label: `${f.following ? "Unfollow" : "Follow"} ${f.name}`,
+    icon: <Icon of={f.following ? UserCheck : UserPlus} />,
+    onSelect: f.toggle,
+  })),
+  ...(o.feeds
+    ? [{ label: "Add Subreddit to Feed", icon: <Icon of={ListPlus} />, items: o.feeds }]
+    : []),
 ];
 
 /** Dislike's rows: hiding it, then who made it, its model or its place, each undone the same way. */
@@ -117,12 +121,16 @@ const keepRows = (o: Offer, imports: ExternalAction[] = []): MenuItem[] => [
   ...imports.map(actionRow),
 ];
 
-/** ⋯'s rows, in the gallery's order: where it leads, then Use Prompt and Add to Project. */
-export const moreRows = (o: Offer): MenuItem[] => [...o.goTo, ...group(keepRows(o))];
+/** ⋯'s rows, in the gallery's order: where it leads, Use Prompt and Add to Project, then following. */
+export const moreRows = (o: Offer): MenuItem[] => [
+  ...o.goTo,
+  ...group(keepRows(o)),
+  ...group(followRows(o)),
+];
 
 /**
  * A tile's ⋯ and right click, in the gallery's order: Select, where it leads, making from it, Like
- * and Dislike, then Use Prompt, Add to Project and its imports.
+ * and Dislike, Use Prompt, Add to Project and its imports, then following.
  */
 export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
   ...(select ? [{ label: "Select", icon: <Icon of={SquareCheck} />, ...select }] : []),
@@ -133,6 +141,7 @@ export const menuOf = (o: Offer, select?: Select): MenuItem[] => [
     { label: "Dislike", icon: <Icon of={DISLIKE} />, items: dislikeRows(o) },
   ]),
   ...group(keepRows(o, o.imports)),
+  ...group(followRows(o)),
 ];
 
 /** Hides the item itself at once, as a tile's Dislike does. */
